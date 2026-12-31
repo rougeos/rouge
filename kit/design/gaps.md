@@ -45,7 +45,7 @@ Ordered by how many classes each covers; together the first eleven cover 77 of t
 | 6 | Colour in paint states: text and icon colour may change on hover and press without a view run (today only fill, border colour and scale may) | 5 | renderer (Rune) or core | The resting-secondary, hover-primary ink of nearly every button and icon button |
 | 7 | Overlay layer and positioning values: named layers instead of z-index, overlay placement instead of fixed position, the space left in the window and the trigger's width as values a popup can use | 5 | core | Menus, selects, tooltips, dialogs |
 | 8 | Text field properties: placeholder colour, caret colour, growing with content between line counts, focus-within for a frame around a field | 5 | core text element | Fields and text areas |
-| 9 | Text: underline with an offset, balanced wrapping with the box shrunk to its longest line, a fade at the end of truncated text | 4 | text element | Links, tooltips, overflow labels |
+| 9 | Text: underline with an offset, balanced wrapping with the box shrunk to its longest line (done: `text-balance`, T1602), a fade at the end of truncated text | 4 | text element | Links, tooltips, overflow labels |
 | 10 | Inherited text tone: a surface sets solid or translucent ink for its subtree | 3 | core (inherited text style) | Fields, dialogs, tooltips; else each text names its solid colour |
 | 11 | Continuous (superellipse) corners, with the radius scale that keeps them reading the same | 2 | renderer | Every rounded shape of the look; 2 classes but the whole character |
 
@@ -313,7 +313,7 @@ Class as written with our names; group; the components that use it (our names); 
 | `overscroll-none` | C | popup-surface | scroll-element properties: scroll bar visibility, bounce, chaining |
 | `scroll-fade-y` | C | popup-surface | a scroll edge fade: a mask, or a gradient overlay bound to the scroll offset, as a scroll-element property |
 | `scrollbar-none` | C | popup-surface | scroll-element properties: scroll bar visibility, bounce, chaining |
-| `text-balance` | C | tooltip | balanced wrapping and shrink-wrapping to the longest line (the tooltip measures this itself in the reference) |
+| `text-balance` | C | tooltip | balanced wrapping and shrink-wrapping to the longest line (the tooltip measures this itself in the reference); there since T1602 |
 | `underline` | C | text-link | underline as a text decoration, with an offset |
 | `underline-offset-2` | C | text-link | underline as a text decoration, with an offset |
 | `[&_svg]:h-full` | D | empty-state | styles a child icon: the component passes icon size and stroke to its icon slot (a context or a prop) |

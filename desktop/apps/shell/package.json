@@ -1,0 +1,68 @@
+{
+  "name": "@rouge-kit/shell",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The desktop's one program (T809): its parts, the menu bar first, each a component of its own folder, started by the compositor",
+  "kit": {
+    "id": "com.rougeos.Shell",
+    "name": "Desktop",
+    "hasWindow": false,
+    "endsWhenHung": true,
+    "readsShellFeed": true,
+    "takesSystemKeys": true,
+    "readsAppStates": true,
+    "locksScreen": true,
+    "ordersSessionEnd": true,
+    "restoresApps": true,
+    "showsAwakeApps": true,
+    "showsAppMenus": true,
+    "launcherSurface": "launcher",
+    "areaSurface": "column",
+    "questionSurface": "question",
+    "memorySurface": "memory",
+    "bannerSurface": "banners",
+    "menuSurface": "menu-bar",
+    "switcherSurface": "switcher",
+    "wordsSurface": "words",
+    "dockSurface": "dock",
+    "reservingSurfaces": [
+      "menu-bar",
+      "dock"
+    ],
+    "languages": [
+      "en",
+      "de",
+      "es",
+      "fr",
+      "it",
+      "ko",
+      "pt-BR",
+      "zh-Hans"
+    ]
+  },
+  "scripts": {
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-controls": "workspace:*",
+    "@rouge-kit/shell-dock": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/shell-launcher": "workspace:*",
+    "@rouge-kit/shell-menubar": "workspace:*",
+    "@rouge-kit/shell-notices": "workspace:*",
+    "@rouge-kit/shell-questions": "workspace:*",
+    "@rouge-kit/shell-switcher": "workspace:*",
+    "@rouge-kit/shell-words": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "workspace:*"
+  }
+}

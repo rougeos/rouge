@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies kit/ onto the GPU VM's own disk and builds what is stale there (npm ci, the native
+# Copies kit/ onto the GPU VM's own disk and builds what is stale there (yarn install, the native
 # module, the fonts; the renderer through the shared build lock). `open` runs this; it can also
 # be run alone to warm the VM up.
 #   prepare

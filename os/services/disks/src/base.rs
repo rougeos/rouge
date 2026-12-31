@@ -1,14 +1,16 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the service asks of the computer, and what it gets back. The rules
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
+use tokio::sync::oneshot;
 use tokio::time::Instant;
 
+use crate::asleep::Sleep;
 use crate::messages::{Kind, Name, ReadOnly, State};
+use crate::records::{Count, Records};
 
 /// Why something that was asked of udisks was not done.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,8 +56,9 @@ pub struct Disk {
     /// somebody who is no person.
     pub is_machines: bool,
     /// What is on it is known: it was looked at since it was put in, and every
-    /// partition that the kernel has found is there. That comes a moment after the
-    /// disk; until then it looks like one with nothing to read.
+    /// partition that the kernel has found is there, with its name. That comes a moment
+    /// after the disk; until then it looks like one with nothing to read. And it ends a
+    /// moment before the disk goes.
     pub is_whole: bool,
     /// What is said here is of the disk that was in its place before. An event is
     /// still to come that ends this.
@@ -76,7 +79,9 @@ pub struct Volume {
     pub content: Content,
     /// A switch on the card or the stick, or the disk as a whole.
     pub is_locked: bool,
-    pub mount: Option<Mount>,
+    /// Everybody's who has it open, in the order in which they were made. None is of the
+    /// same person as another.
+    pub mounts: Vec<Mount>,
 }
 
 impl Volume {
@@ -90,12 +95,35 @@ impl Volume {
             _ => None,
         }
     }
+
+    /// Whether a second person can have it open. (os/disk-views/src/look.rs has the same list.
+    /// Discs allow no other owner of the files, and the rest has not been tried.)
+    pub fn can_be_shared(&self) -> bool {
+        matches!(self.file_system.as_deref(), Some("vfat" | "exfat" | "ntfs" | "ext2" | "ext3" | "ext4" | "btrfs"))
+    }
+
+    /// Whether what is written to it is written out every few seconds while it is open for
+    /// writing: FAT and exFAT, which the sticks and cards have. (The others stay as the kernel
+    /// has them.)
+    pub fn is_kept_written(&self) -> bool {
+        matches!(self.file_system.as_deref(), Some("vfat" | "exfat"))
+    }
+
+    pub fn is_ntfs(&self) -> bool {
+        self.file_system.as_deref() == Some("ntfs")
+    }
+
+    /// Whether it can be opened for writing at all.
+    pub fn can_be_written(&self) -> bool {
+        !matches!(self.read_only(), Some(ReadOnly::Switch | ReadOnly::FileSystem))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Content {
     Files,
     Encrypted,
+    /// Or not here: see `bus::disks`.
     Unreadable,
 }
 
@@ -106,6 +134,8 @@ pub struct Mount {
     pub person: String,
     pub folder: String,
     pub is_read_only: bool,
+    /// Made from another person's, which was there already. udisks did not make it.
+    pub is_view: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,67 +158,15 @@ pub struct People {
     pub is_sleeping: bool,
 }
 
-/// What a disk has counted that it could not do. It counts more than lost
-/// writing: an optical drive also each question that it does not know, and it is
-/// asked some at every opening.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Errors {
-    /// Nothing was opened that can be written to since the last eject that ended
-    /// `done`, so nothing can be lost.
-    NotWritten,
-    /// What it answered with an error, and what it did not answer in time.
-    Counted(u64, u64),
-    /// This kind of disk does not count.
-    NotCounted,
-    NotKnown,
-}
-
-impl Errors {
-    /// Whether it is certain that there were none since, with this count now. One
-    /// that went down is no count of the same thing.
-    pub fn are_all(self, now: Errors) -> bool {
-        self == Errors::NotWritten || (self != Errors::NotKnown && self == now)
-    }
-
-    /// Whether it has counted more since, and nothing less.
-    pub fn are_fewer(self, now: Errors) -> bool {
-        matches!((self, now), (Errors::Counted(a, b), Errors::Counted(c, d)) if a <= c && b <= d && self != now)
-    }
-}
-
-/// What each disk had counted before its first volume that can be written to was
-/// opened, by its `seq`, until the computer starts again: also of a disk that is
-/// not on the list for a while. None: nothing was opened on it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Records {
-    of: BTreeMap<u64, Errors>,
-    /// Below this number, a disk that is not in here may have been.
-    lost_below: u64,
-}
-
-impl Records {
-    const MOST: usize = 256;
-
-    /// Of no disk, of those that are still to come neither.
-    pub fn not_known() -> Records {
-        Records { of: BTreeMap::new(), lost_below: u64::MAX }
-    }
-
-    pub fn get(&self, seq: u64) -> Option<Errors> {
-        self.of.get(&seq).copied().or_else(|| (seq < self.lost_below).then_some(Errors::NotKnown))
-    }
-
-    pub fn set(&mut self, seq: u64, errors: Option<Errors>) {
-        match errors {
-            Some(errors) => self.of.insert(seq, errors),
-            None => self.of.remove(&seq),
-        };
-        while self.of.len() > Records::MOST {
-            let oldest = self.of.pop_first().map_or(0, |(seq, _)| seq);
-            self.lost_below = self.lost_below.max(oldest + 1);
-        }
-    }
+/// What a disk had counted at a moment when nothing was on its way to it. Only of one
+/// without a memory of its own: one that has it can tell of a lost writing much later, with
+/// an error to whatever it is asked then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Still {
+    pub count: Count,
+    /// How many writings, givings back of blocks and flushes have ended. One that
+    /// failed has ended too. What a program asks the disk is none of them.
+    pub ended: [u64; 3],
 }
 
 /// Why it is not known that a disk has everything.
@@ -215,23 +193,46 @@ pub trait Base: 'static {
     async fn hold(&self, disk: &Disk) -> Option<Self::Held>;
     /// Whether it is that disk still, and not only its name.
     fn is_there(&self, disk: &Disk, held: &Self::Held) -> bool;
+    /// The number of the disk that has this name now.
+    fn seq(&self, device: &str) -> Option<u64>;
 
+    /// Whether a Windows sleeps on one of the disk's volumes: it had them all open.
+    async fn sleep(&self, disk: &Disk) -> Sleep;
     /// Has a volume looked at again, which gives its next folder a new name.
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault>;
-    /// The folder.
+    /// The folder. Only of a volume that nobody has open.
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault>;
-    /// It writes out first, for as long as that takes.
-    async fn close(&self, volume: &Volume) -> Result<(), Fault>;
+    /// One more person opens what somebody has open. The folder: its name ends with
+    /// `number`, which is never given again.
+    async fn view(&self, disk: &Disk, volume: &Volume, person: &str, number: u64) -> Result<String, Fault>;
+    /// `view`: the folder, if it is not the one that udisks made. With the last of a
+    /// volume's, it writes out first, for as long as that takes.
+    async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault>;
+    /// Has what is written to this volume written out every few seconds, until `stop` is sent
+    /// or its sender goes, or the volume is not open any more. It comes back once nothing of
+    /// that holds the volume. `round(true)` before each writing out, which keeps a record that
+    /// one is under way before it begins; `round(false)` once it has ended well. `Lost`:
+    /// something may not have been written.
+    async fn keep_written(&self, seq: u64, place: u32, stop: oneshot::Receiver<()>, round: &dyn Fn(bool)) -> Result<(), Fault>;
+    /// Has the views of disks that have gone taken away. `listed`: the disks that udisks has.
+    /// False: something may be left, and it is worth another try.
+    async fn clear(&self, listed: &BTreeSet<u64>) -> bool;
     /// Has the disk write out what it holds. While what comes back is kept,
     /// nobody else can use the disk.
     async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;
     async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
     async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
 
-    /// What it has counted since it was plugged in. Never `NotWritten`.
-    fn errors(&self, disk: &Disk) -> Errors;
-    /// Bytes written to it since it was plugged in.
-    fn written(&self, disk: &Disk) -> u64;
+    /// What it has counted since it was plugged in.
+    fn errors(&self, disk: &Disk) -> Count;
+    /// None: something is on its way to it, or it has a memory of its own, or neither can
+    /// be told.
+    fn still(&self, disk: &Disk) -> Option<Still>;
+    /// Bytes written to it since it was plugged in. None: not known.
+    fn written(&self, disk: &Disk) -> Option<u64>;
+    /// A number that changes with everything that is read from a volume or written to it.
+    /// None: it cannot be read.
+    fn moved(&self, volume: &Volume) -> Option<u64>;
     /// Whether something is being written to it at this moment.
     fn is_writing(&self, disk: &Disk) -> bool;
     /// Whether the volume at this folder can only be read now. None: there is

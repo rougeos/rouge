@@ -1,0 +1,38 @@
+{
+  "name": "@rouge-kit/installer",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The pages of the installer's stick (T2445), over its service (com.rougeos.Installer): so far the way that erases a disk",
+  "kit": {
+    "id": "com.rougeos.Installer",
+    "name": "Install Rouge",
+    "hasWindow": true,
+    "minSize": [
+      640,
+      480
+    ],
+    "size": [
+      720,
+      600
+    ],
+    "titleBar": "hidden"
+  },
+  "scripts": {
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "workspace:*"
+  }
+}

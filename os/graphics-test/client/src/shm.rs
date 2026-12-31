@@ -86,6 +86,17 @@ pub fn run(win: &mut Window, args: &Args) -> Result<()> {
         win.request_frame();
         win.surface.commit();
         stats.frame();
+        // `still`: one picture, then nothing but the compositor's events, so
+        // that it costs nothing while it stays.
+        if args.mode == "still" {
+            while !win.state.frame_done && !win.state.closed {
+                win.dispatch_timeout(100)?;
+            }
+            println!("still: shown at {}x{}", size.0, size.1);
+            while !win.state.closed {
+                win.dispatch_timeout(-1)?;
+            }
+        }
         // Paced by the compositor's frame callbacks; a window it does not
         // draw gets none, so the wait is bounded.
         while !win.state.frame_done && !stats.done() && !win.state.closed {

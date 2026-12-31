@@ -7,8 +7,13 @@ Description=Idle sleep guard (socket)
 [Socket]
 ListenStream=/run/rouge-idle-guard/socket
 SocketMode=0666
+FileDescriptorName=sleep
 DirectoryMode=0755
 Accept=no
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=sockets.target

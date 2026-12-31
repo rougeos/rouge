@@ -1,12 +1,11 @@
 ---
 id: T777
 title: Kit — A selectable grid for Files in large icon view
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:38Z
-blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
+updated: 2026-12-28T15:15Z
 parent: T775
 preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
 ---
@@ -19,8 +18,8 @@ Use stable keys and the existing selection and activation conventions. Coordinat
 
 ## Done when
 
-- [ ] Give Apps an interface for a keyboard-accessible grid with pointer selection, double-click activation, visible keys for thumbnails and focus that follows a selected item through resize.
-- [ ] Check long labels, missing images, resize, scrolling and large folders without building every element upfront. Verify the shared control with Files after design review.
+- [x] Give Apps an interface for a keyboard-accessible grid with pointer selection, double-click activation, visible keys for thumbnails and focus that follows a selected item through resize.
+- [x] Check long labels, missing images, resize, scrolling and large folders without building every element upfront. Verify the shared control with Files after design review.
 
 ## Log
 
@@ -73,3 +72,37 @@ Use stable keys and the existing selection and activation conventions. Coordinat
 - 2026-12-27T03:33Z blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
 - 2026-12-27T03:38Z Apps compared d5282ec21 with Files' own List: the heights match, 24 pt for one line and 40 for two, at three window widths, in light and dark and at both scales. Clearing the selection moves nothing.
   - It is with the owner as iteration 6 of T775.
+- 2026-12-28T12:56Z The owner, 28 December 2026, in T775 iteration 6 using d5282ec21 on the grid
+  - “Ok that's good. Ship it.”
+  - The height and spacing are approved. Apps will check real folders in T775 with the shared grid.
+- 2026-12-28T12:58Z started
+- 2026-12-28T13:02Z The T775 iteration 6 canvas at d12955fde initializes selectedLook to parts (Icon and name), with separate highlights. The owner approved that 24 pt selected name. Preserve parts if the comparison prop goes away.
+- 2026-12-28T13:02Z The one look of a selected item is "parts": a shape behind the icon and one behind the name, which the owner approved in T775's iteration 6.
+  - The other drawing and the prop `selectedLook` go. Apps is told.
+- 2026-12-28T13:03Z Took over from t642-table-pictures. Merged main and the 57th build. The approved drawing (T775 iteration 6, 'Icon and name') is the grid's one look; selectedLook and the other drawing are gone (kit-coordinator agreed). Added: a press on empty ground clears the selection; items say pressSelects, disabled and Open to a screen reader. Types clean, 216 plain tests pass.
+- 2026-12-28T13:08Z T775 integration at a3314d774 exposes Open to assistive technology on every tile. Try one folder and one regular file in Files. Only the folder has a working Open action today.
+  - Can the grid take Table’s isOpenable predicate and omit Open from the other tiles? Files already rejects presses on those keys.
+- 2026-12-28T14:15Z Behavior part and picture repairs on kit/t777-grid-main.
+  - Head the joint run takes: 6dc0a37ff; da25d67b1 adds one test-only commit (two walking loops in the check are bounded).
+  - Under our compositor on a hosted arm64 runner: the grid's part 63 pass 0 fail (gh-52308850633), before the three repairs.
+  - Faults: 34 tried over three jobs, 33 turned a check red; the one that did not (the grid taking focus on a press of the empty ground) shows the line is redundant, since the core focuses on the press. To be removed with T2382.
+  - Pictures at both scales (gh-52312113507): all picture checks pass; looked at the selected item (light, dark), sizes (dark) and widths (light) from the run before the repairs.
+  - Not run here: x86_64, the first-frame check with the new moving ids, the whole suites (the joint run).
+- 2026-12-28T14:15Z Correction: the faults number 33, not 34; 32 turned a check red and one (focus) did not.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9c063b5c6). Two canvas entries still fail the first-frame check for how they are declared; repaired in the 63rd. T2395 is the cause itself.
+- 2026-12-28T14:39Z First-frame check: the two failures at scale 2 were the check's: it left the declared elements' rectangles in points, not device pixels. Fixed in tests/lib/frames.py (bdbb311eb, branch kit/t777-frames, on kit/joint-62). The four entries pass at scale 1 and 2 (gh-52316670699).
+- 2026-12-28T14:40Z Kit coordinator: on main in the 61st and 62nd builds (9c063b5c6, 00733f960). Its check of the first frame is repaired for the 63rd (bdbb311eb): it measured in the wrong unit on a screen with a scale of two.
+- 2026-12-28T15:15Z unblocked
+- 2026-12-28T15:15Z checked: Give Apps an interface for a keyboard-accessible grid with pointer selection, double-click activation, visible keys for thumbnails and focus that follows a selected item through resize.
+- 2026-12-28T15:15Z checked: Check long labels, missing images, resize, scrolling and large folders without building every element upfront. Verify the shared control with Files after design review.
+- 2026-12-28T15:15Z done
+
+## Result
+
+The library has a grid of icons, and Files uses it for its icon view. It is on main since the 61st build (9c063b5c6).
+
+The owner approved the taller selected name in T775 on 2026-12-28 at 11:00Z: "Ok that's good. Ship it."
+
+Files' own checks with it passed on both processors on main at the 62nd build: 100 lines, with the change of views, live changes and what is restored.
+
+The first frame of a grid that opens at a place further down is T2395. The icons drawn in color come with T2386.

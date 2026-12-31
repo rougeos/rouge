@@ -267,7 +267,8 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | Menu, context menu, menu bar's menu, select's list | `menuList.tsx` | opens at once; leaves in 0.2 s (was no motion, D70) | on the set: Appear, its way out alone |
 | Popover | `popover.tsx` | 0.25 s in, 0.2 s out (was no motion, D70) | on the set: Appear |
 | Dialog, tooltip, the launcher's panel | `dialog.tsx`, `tooltip.tsx` | no motion (D70) | Appear, if ever given one |
-| Sidebar disclosure, segmented control, checkbox, radio, slider, buttons | the components | no motion (D62) | State or Resize, if ever |
+| Sidebar disclosure, segmented control, checkbox, radio, buttons | the components | no motion (D62) | State or Resize, if ever |
+| A slider's knob and fill, when the app or a key changes the value; the Control Center's level bars | `slider.tsx`, `levelBar.tsx` | 0.2 s; under the pointer, at a release and at a press on the track they land at once (T2763; the owner, 2026-12-29: "When slider controls change value programmatically (like when using keys to change volume) they should animate.") | on the set: State |
 
 ### The shell and the prototypes
 
@@ -277,7 +278,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | The notification column's content | the same | 0.25 s in, 40 ms behind the edge, 0.2 s out, with a blur (was on the edge's spring, 60 ms behind) | on the set: Appear; the delay and the blur the owner's (T203) |
 | Banners, and the notices of the column on black | `notificationBanners.tsx`, `notificationCard.tsx`, `notificationCenter.tsx` | 0.25 s in, 0.2 s out, with a blur; what they push 0.3 s (was no motion) | on the set: Appear, Resize |
 | The side panel's center (a candidate not taken), quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
-| The overlay pill in the shell's bar; its content | `apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
+| The overlay pill in the shell's bar; its content | `desktop/apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
 | The now-playing panel ("Current") | `apps/prototypes/desktop/nowPlaying.ts` | spring 0.3 s / 0.15; fades 200 ms | settled: left |
 | Now playing in the notch | `nowPlaying.ts`, `nowPlayingMover.tsx` | 0.3 s ease-in-out (0.8, −0.001, 0.2, 1), played exactly | Move (the owner: "pretty good for now") |
 | The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition`, 0.15 s with no bounce (it was written on `spring-smooth`, 0.5 s, which T614 found overridden) | Resize, Appear |
@@ -288,4 +289,5 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | listed by the coordinator as settled; not changed here |
 | The launcher, the app grid | `launcherPanel.tsx`, `combinedLauncher.tsx` | no motion | Appear, if ever |
 | Our compositor's windows | `desktop/compositor` | the standard Appear, from 96% and transparent; reduced motion a fade in 0.15 s | settled (D254, T1116) |
+| The icon at a minimized window's small picture | `desktop/compositor` (`to_dock.rs`), `desktop/apps/shell-dock` (`windowPicture.tsx`) | the standard Appear, from when the window is 2.5 times its place in the dock; on the way back it goes at once with its item | on the set: Appear (the owner: "only at the end, when the window is already pretty small", T1941) |
 | A screen's row of desktops | `desktop/compositor` (`row.rs`) | 0.3 s, no bounce, from the place and the speed it has; with reduced motion a fade in place, 0.18 s | on the set: Follow |

@@ -2,12 +2,10 @@
 id: T1897
 title: Desktop: the Wi-Fi menu, its tile and the data for Settings, over the base's network service
 status: in-progress
-owner: t1897-network
+owner: t1897-show
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T08:35Z
-blocked: the owner's word on the password popover (iteration 3)
-waiting: the owner
+updated: 2026-12-28T16:00Z
 parent: T193
 preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
 ---
@@ -33,6 +31,10 @@ The Wi-Fi password question: with a Show Password switch, or without?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T10:28Z option 1: With the switch; I added context.
+
 ## Thread
 
 - 2026-12-27T03:58Z agent, iteration 1: The Wi-Fi item is in the menu bar and in the Control Center, with one menu. A press on a network that the computer knows, or an open one, joins it.
@@ -57,6 +59,9 @@ Lean: 1
   - While it waits, the button says Joining… and Escape or Cancel gives it up. A press elsewhere closes it and what was typed is gone.
   - You can type in the field: Join lights up.
   - Your turn: is it right, and with or without the switch?
+- 2026-12-28T10:28Z owner: We now have a standard way to show input errors, we should use that.
+  - But yes, the design works. Let's have the show password switch.
+- 2026-12-28T10:28Z agent, state: Seen: the standard field error and the switch. Working on both.
 
 ## Done when
 
@@ -137,3 +142,28 @@ Lean: 1
 - 2026-12-28T08:35Z asked: The Wi-Fi password question: with a Show Password switch, or without? (1: With the switch; 2: Without it; 3: Change something first (I say what in the thread))
 - 2026-12-28T08:35Z Password popover drawn (kit/t1897-password-field 795decbc1), four states, looked at off screen in light and dark. In the owner's inbox. The snapshot tool ran npm ci in the worktree by itself (the lock file had changed), and memory pressure was at level 2.
 - 2026-12-28T08:35Z blocked: the owner's word on the password popover (iteration 3)
+- 2026-12-28T09:16Z A failed join told in a notification is on main with 934a62375. The call that takes a password is in the next build's trial (kit/joint-55a).
+- 2026-12-28T10:28Z answered: option 1 (With the switch); I added context.
+- 2026-12-28T10:28Z Owner on the password popover (2026-12-28T10:28Z): "We now have a standard way to show input errors, we should use that. But yes, the design works. Let's have the show password switch."
+- 2026-12-28T10:29Z Owner's answer taken: with the switch, standard error look. The look of the error is T1900's, not on main yet; showing the text needs a renderer change of its own. Coordinator asked whether to land the field before the switch. Wiring the field meanwhile.
+- 2026-12-28T10:30Z The password field is wired (kit/t1897-password-field 3ac10562a): a press on a network that needs one opens the popover; wrong password stays asked; Cancel gives up a join under way; drafts in seven languages. Node tests pass (18 and 10), with the controller's own. Show Password is not in it yet, and the error is a plain line until T1900 lands. Not tried against a network service on a running desktop. Run 52276258253 under way.
+- 2026-12-28T10:43Z Coordinator's ruling: the field lands first, without Show Password; the switch is its own piece and stays open on this task until it is in. Now: T1900 merged into the field's branch for the error look.
+- 2026-12-28T10:44Z T1900 merged and the field gives its reason with `error` (local commit, not pushed until run 52276258253 ends). As the library now has it, Join is not dimmed: pressed with nothing typed, the field says "Enter the password."; after a wrong one the field is emptied and says so. 18 node tests pass. Not looked at off screen: memory pressure 2 on the Mac.
+- 2026-12-28T10:50Z Run 52276258253 (the field before T1900) passed. Pushed the field with T1900 and main merged; run with x86_64 started.
+- 2026-12-28T11:30Z Run 52279351754 on 2732cd296 passed on both processor types. The password field is ready to land, without Show Password. Not tried against the network service on a running desktop, and its bubble inside the popover's own surface has not been looked at.
+- 2026-12-28T11:32Z Show Password written on kit/t1897-show-password (72d807791): the renderer's own revealed mode, a `revealed` prop only a password field takes, the switch going back to dots at the join, without the keyboard and at the lock. Checks in the password part (drawn, tree, copy and cut, keys, memory). On a hosted runner: gh-52286160212.
+- 2026-12-28T12:01Z gh-52289246534: the password checks pass clean (43) and both faults are seen; no copy of the typed letters found once the field closed. Whole run with x86_64 and macOS: 52290646775 (990e67b78). Not checked: the blur and lock going back to dots, input methods and spelling while shown (they rest on the renderer's secure field), a reader's text beyond the inspect tree.
+- 2026-12-28T12:21Z Run 52290646775: every arm64 job green but unit-rust, which wanted the new revealed prop in packages/cli/interface/core.json; added (fa4a5578b) with main merged. New whole run started.
+- 2026-12-28T12:41Z Run 52293865077 on fa4a5578b: every job that counts is green; head sent to kit-coordinator for the two readers. x86_64 still running.
+- 2026-12-28T12:47Z Handoff before the coordinator restarts. Ready to land: the field, kit/t1897-password-field 2732cd296. Show Password: kit/t1897-show-password fa4a5578b, arm64 green, x86_64 of run 52293865077 still to read, both outside readers to read it. Then the D465 client types once OS's commit is on main.
+- 2026-12-28T13:05Z assigned: t1897-show
+- 2026-12-28T13:05Z The field is on main with the 57th build (f2a40ee49): a network that needs a password asks for it where it was chosen.
+  - Show Password: both readings received, judged. The repairs are begun on a branch of its own from main, kit/t1897-show.
+- 2026-12-28T13:05Z t1897-show begins the Show Password repairs on kit/t1897-show from origin/main.
+- 2026-12-28T13:14Z Show Password: the repairs are written on kit/t1897-show (338244672). On the question's keyboard: the bar is never told of it, so the dismissal of the popover is the rule there (coordinator's yes). Node tests pass with their faults red. Hosted job gh-52302640798 runs the rest.
+- 2026-12-28T13:40Z Show Password: the repairs' own checks pass clean (hosted). The check in the running shell found that the question does not stay open at the bar; told the coordinator, not yet taken further. gh-52306914890 runs the faults.
+- 2026-12-28T14:25Z Show Password: both readings received, judged. Branch merged with kit/joint-62 (deb2075c8); hosted job gh-52314728804 runs the checks and the faults.
+- 2026-12-28T14:43Z Show Password: head kit/t1897-show 77ac152bf sent for the next joint build. gh-52314728804: core 39/39, node 30/30, types ok, password and wifi-question parts PASS 58 FAIL 0. The bar's half of the shell check waits for T2389; no x86_64, macOS or whole run.
+- 2026-12-28T14:43Z Kit coordinator: Show Password is in the 63rd joint build (77ac152bf). In the menu bar the question stays open with T2389.
+- 2026-12-28T15:29Z The red line wifi-question.column.again-starts-as-dots: the check looked for the column once while it was on its way out. It now waits for it to go, as a line of its own (kit/t1897-again 94e68cc1f). gh-52322825477: ten rounds, each 6 pass, 0 fail. The old form also passed 10 of 10 there, so the loss was not reproduced.
+- 2026-12-28T16:00Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

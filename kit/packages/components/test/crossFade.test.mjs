@@ -30,10 +30,11 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "crossFade.mjs")).href);
 
-/** The rendered box and its one layer. */
+/** The rendered box and its one layer, which one that keeps its center or its end holds deeper. */
 function parts(r) {
   const box = r.toJSON();
-  const layers = (box.children ?? []).filter((c) => typeof c === "object");
+  const layersIn = (n) => (n.children ?? []).filter((c) => typeof c === "object").flatMap((c) => (/^cf-\d+$/.test(c.props.testID) ? [c] : layersIn(c)));
+  const layers = layersIn(box);
   assert.equal(layers.length, 1, "one layer at a time in the tree");
   return { box, layer: layers[0] };
 }
@@ -133,8 +134,11 @@ test("the props give the styles: duration, blur, alignment, size, a status when 
   assert.equal(tw({}).layer.props.tw.blur_fade, "auto");
   assert.equal(tw({ blurFade: "none" }).layer.props.tw.blur_fade, "none");
   assert.equal(tw({ blurFade: 6 }).layer.props.tw.blur_fade, 6);
-  for (const align of ["start", "center", "end"]) {
-    assert.equal(tw({ align }).box.props.tw.justify, align);
+  assert.equal(tw({}).layer.props.tw.justify, undefined);
+  for (const align of ["center", "end"]) {
+    const { box, layer } = tw({ align });
+    assert.equal(layer.props.tw.justify, align);
+    assert.ok(!box.children.includes(layer), "held by a parent that starts at the point it keeps");
   }
   assert.ok(tw({}).box.props.tw.motion, "the box's size on a spring by default");
   assert.equal(tw({ resize: "instant" }).box.props.tw.motion, undefined);

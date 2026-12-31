@@ -24,8 +24,15 @@ def ts_with_imports(folder, *names):
 
 
 APPSG = os.path.join(HERE, "apps-service-guest.py")
+# Flathub's signing key, as https://dl.flathub.org/repo/flathub.flatpakrepo has it (2026-12-24).
+FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 83  # so that one that is not reached fails
+KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
+KEPT_CHECKS = 16  # as the next
+APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
+APPS_CHECKS = 97  # so that one that is not reached fails
+MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
+SOFTWARE_CHECKS = 21
 
 
 def judge_would_get(lo):
@@ -60,6 +67,13 @@ def judge_would_get(lo):
     def body(text):
         text, _, rc = text.rpartition("@rc=")
         return text if rc.strip() == "0" else None
+
+    def owns(app, entry):
+        """A name the app owns without an entry: its id, its player's name and
+        what is under them. Not where its id is a portal's name."""
+        return (app != portal_id and entry[0] == "Session Bus Policy"
+                and any(entry[1] == n or entry[1].startswith(n + ".") for n in (app, f"org.mpris.MediaPlayer2.{app}")))
+    portal_id = "org.freedesktop.portal.CeilOwn"
     answers = lo.get("answers") or {}
     asked = {a: entries(t) for a, t in (answers.get("asked") or {}).items()}
     states = {s: answers.get(s) or {} for s in ("image", "strict", "granted", "override")}
@@ -72,14 +86,14 @@ def judge_would_get(lo):
                 if b is None or b != f:
                     same.append(f"{s} {app} {o}")
             given = entries(body(got.get("before_permissions", "")) or "")
-            less = {k: v for k, v in asked[app].items() if given.get(k, 0) < v}
+            less = {k: v for k, v in asked[app].items() if given.get(k, 0) < v and not owns(app, k)}
             says = body(got.get("before_refused", ""))
             if says is None or entries(says) != less:
                 refused.append(f"{s} {app}")
 
     def got(state, app, option="permissions"):
         return (states[state].get(app) or {}).get(f"before_{option}", "")
-    every, greedy = "org.rouge.Test.Ceil.Every", "org.rouge.Test.Greedy"
+    every, greedy, gets_all = "org.rouge.Test.Ceil.Every", "org.rouge.Test.Greedy", "org.rouge.Test.Ceil.GetsAll"
     names = {"unknown_app": "org.rouge.Test.Nobody", "unknown_source": "look-nowhere", "source_down": "look-down",
             "cached": "rouge-test"}
     errors = lo.get("errors") or {}
@@ -102,6 +116,12 @@ def judge_would_get(lo):
         "not installed at first": len(asked) == 11 and not set(asked) & set(lo.get("installed_before") or asked),
         "the answer before is the answer after": not same or same,
         "refused is what was asked less what is given": not refused or refused,
+        "an app's own names are not refused": (
+            f"{gets_all}.*=own" in (answers.get("asked") or {}).get(gets_all, "")
+            and all(body(got(s, gets_all, "refused")) == "" for s in states)
+            and all(f"{portal_id}.*=own" in got(s, portal_id, "refused") for s in states)
+            and all(f"\n{every}=own" not in got(s, every, "refused") and f"\n{every}-other=own" in got(s, every, "refused")
+                    and "\norg.rouge.Test.Ceil.*=own" in got(s, every, "refused") for s in states)),
         "a grant and an override are in it": (
             "devices=all" in got("granted", greedy) and "devices=dri;" in got("strict", greedy)
             and "devices=all;" in got("strict", greedy, "refused") and "devices" not in got("granted", greedy, "refused")
@@ -115,6 +135,91 @@ def judge_would_get(lo):
 
 
 STYLE_FILES = ["xdg-config/gtk-3.0/gtk.css:ro", "xdg-config/gtk-4.0/gtk.css:ro"]
+
+
+def judge_environments(en):
+    """F32's verdicts, by name, from what flatpak-guest.py environments() saw."""
+    g = lambda key: en.get(key) or {}
+    said = lambda key: (en.get(key) or [1, ""])[1]
+    failed = lambda key: (en.get(key) or [0])[0] != 0
+    denied = "this app is not linked to a dev environment"
+    # busctl says the error's kind for one it knows, and not its words.
+    refused = "Call failed: Access denied"
+    ours = "rouge-environments.service"
+    return {
+        "name": g("owner").get("unit") == ours and en.get("upstream_files") == []
+        and en.get("bus_files") == ["/usr/share/dbus-1/services/org.freedesktop.Flatpak.service"]
+        and f"SystemdService={ours}" in en.get("bus_file", ""),
+        "changes": g("changed").get("zone") == "Asia/Tokyo" and g("changed").get("resolver") == "1",
+        "certificate": en.get("anchor_on_computer") == 1 and g("start").get("added") == "1"
+        and g("start").get("socket") == "1",
+        "restart": en.get("pid_after") not in (None, "", "0", en.get("pid_before"))
+        and g("after_kill").get("zone") == "America/Lima" and g("after_kill").get("added") == "1"
+        and en.get("server_after") not in (None, "", "0", en.get("server_before"))
+        and g("stopped").get("added") == "1",
+        # Without a grant the app's bus proxy stops the call: it never reaches us.
+        "host": en.get("ran") is False and all(failed(k) for k in ("host_person", "host_spawn_person", "host_app",
+                                                                   "host_app_granted", "host_spawn_app"))
+        and all(refused in said(k) for k in ("host_person", "host_app_granted")) and denied in said("host_spawn_app")
+        and refused not in said("host_app"),
+        "no_server": g("no_server").get("rc") == 0 and g("no_server").get("socket") == "0"
+        and g("no_server").get("runtime") == "1" and g("server_again").get("added") == "1",
+        "no_service": g("no_service").get("rc") == 0 and g("no_service").get("runtime") == "1"
+        and g("no_service").get("zone") == "none",
+        "sign_in": g("owner_after").get("unit") == ours and en.get("old_after") == [],
+    }
+
+
+def judge_links(ln):
+    """F38's verdicts, by name, from what flatpak-guest.py links() saw."""
+    g = lambda key: ln.get(key) or {}
+    said = lambda key: str((ln.get(key) or [1, ""])[1])
+    rc = lambda key: (ln.get(key) or [None])[0]
+    refused = lambda key: rc(key) != 0 and "not linked to a dev environment" in said(key)
+    lines = lambda key: said(key).strip().splitlines() or [""]
+    here = lambda key: rc(key) == 0 and said(key).strip().splitlines()[-1:] == ["in-the-environment"]
+    # Seeing nothing counts only where the app says that it looked (f38_read).
+    seen = lambda key: said(key).strip().splitlines()[-2:]
+    no_folder = lambda key: rc(key) == 0 and seen(key) == ["no such file", "looked"] and "f33-file" not in said(key)
+    asked = [r.get("app") for r in g("requests").get("parameters", {}).get("requests", [])]
+    linked = [l.get("app") for l in g("links").get("parameters", {}).get("links", [])]
+    talk = "org.rouge.Test.Ask.FlatpakTalk"
+    return {
+        "unlinked": refused("unlinked") and no_folder("unlinked_folder"),
+        "asked": asked == [talk] and ln.get("asked_file") is True
+        and g("requests_after").get("parameters", {}).get("requests") == [],
+        "linked": "error" not in g("link") and linked == [talk] and here("linked"),
+        "command": rc("command") == 7 and lines("command")[-2:] == ["word", "f33-file"]
+        and lines("command")[-3:][0].endswith("/user/f33"),
+        # A program that is not there makes a row say nothing.
+        "no_missing_program": bool(ln) and not any(w in json.dumps(ln) for w in ("command not found", "(os error 2)")),
+        "folder": rc("folder") == 0 and seen("folder") == ["found f33-file", "looked"],
+        "own_record": seen("record")[-1:] == ["looked"] and "no such file" in said("record")
+        and "[link]" not in said("record") and str(ln.get("record_after", "")).startswith("[link]")
+        and "intruder" not in str(ln.get("record_after", "")),
+        "swapped": ln.get("swap_done") is True and rc("swapped") == 0 and seen("swapped") == ["found f33-file", "looked"]
+        and "outside-file" not in said("swapped"),
+        "another_app": refused("other") and no_folder("other_folder"),
+        "signal": "got-term" in said("signalled") and rc("signalled") == 3,
+        "folder_it_started_in": rc("cwd") == 0 and lines("cwd")[-1].endswith("/user/f33-extra"),
+        "ends_at_once": "ran=200" in said("at_once"),
+        "large_call": rc("large") != 0 and "the command is too long" in said("large")
+        and bool(ln.get("heard")) and ln.get("heard") == ln.get("heard_after"),
+        "other_goes_on": "ended=" in str(ln.get("first_ended", "")) and "ended=0" not in str(ln.get("first_ended", ""))
+        and "/user/f33-second" in str(ln.get("second_up", "")) and "went-on" in str(ln.get("second_end", ""))
+        and "ended=0" in str(ln.get("second_end", "")),
+        "unlinked_while_starting": ln.get("starting") == "activating" and "ended=" in str(ln.get("start_end", ""))
+        and "ran-anyway" not in str(ln.get("start_end", "")),
+        "rename": here("after_rename"),
+        "restart": here("after_restart"),
+        "taken_away": "up" in str(ln.get("running", "")) and "ended=" in str(ln.get("ended", ""))
+        and "ended=0" not in str(ln.get("ended", "")) and "slept" not in str(ln.get("ended", ""))
+        # The list is whole and shows the container's own sleep.
+        and str(ln.get("left", "")).strip().endswith("looked") and "sleep infinity" in str(ln.get("left", ""))
+        and "sleep 600" not in str(ln.get("left", "")) and refused("unlinked_again") and no_folder("unlinked_again_folder"),
+        "dev_mode_off": rc("off") == 1 and ("ServiceUnknown" in said("off") or refused("off"))
+        and no_folder("off_folder"),
+    }
 
 
 def judge_styles(st):
@@ -168,6 +273,105 @@ def judge_font_list(fl):
     }
 
 
+def judge_kept(ke):
+    """F17's verdicts, by name, from what flatpak-guest.py kept() saw."""
+    kept, refused = "com.rougeos.test.Kept", "is refused: only the system's own apps can be used"
+    stranger = "its name is one that is kept for the system's own apps, and it is not one of them"
+    other_copy = f"{kept} is part of the system, and this is another copy of it, which was not started"
+
+    def who(*path):
+        """Where each part came from, in KEPT_WHO's order; None if the start failed."""
+        v = ke
+        for p in path:
+            v = (v or {}).get(p)
+        found = dict(l.split("=", 1) for l in (v or {}).get("out", "").splitlines() if re.match(r"/(app|usr)(/plug)?=", l))
+        return tuple(found.get(k) for k in ("/app", "/usr", "/app/plug", "/usr/plug")) if (v or {}).get("rc") == 0 else None
+
+    def no(text, *path):
+        """It did not start, and said this."""
+        v = ke
+        for p in path:
+            v = (v or {}).get(p)
+        return (v or {}).get("rc") not in (0, None) and text in v["out"] and "=" not in v["out"]
+    account, plain = ("account",) * 4, ("image", "image", "none", "none")
+    installs = ke.get("install") or {}
+    unread = ke.get("unreadable") or {}
+    follow, former = ke.get("follow") or {}, ke.get("former") or {}
+    place, no_name = "cannot be installed in the place of com.rougeos.test.KeptOld", "'org.rouge.Test/../com.rougeos.test.KeptOld' is not a valid name"
+    return {
+        "the image's list": re.fullmatch(r"root 644\nrouge-reserved-ids 1\n+com\.rougeos", ke.get("list", "")) is not None,
+        "none is installed": ke.get("bundle") == 0 and len(installs) == 7 and all(
+            rc != 0 and "cannot be installed: " + stranger in out for rc, out in installs.values())
+            and ke.get("installed") == [] and ke.get("remotes_kept") is True,
+        "under another list all three go in and run": (
+            (ke.get("mount") or [1])[0] == 0 and list((ke.get("let_in") or {}).values()) == [0] * 4
+            and who("before", "app") == account and who("before", "platform")[1:2] == ("account",)
+            and (ke.get("before") or {}).get("portal") is True and ke["before"]["library"]["started"] is True),
+        "none starts": no(f"{kept} was not started: " + stranger, "start", "app") and no(stranger, "start", "platform"),
+        "not by the library": (ke.get("start") or {}).get("library", {}).get("started") is False
+                              and stranger in ke["start"]["library"]["out"],
+        "not by the portal": ke.get("portal") == {"running": True, "spawned": False},
+        "not with a grant": no(stranger, "start", "granted"),
+        "an app of another name starts": who("start", "other") is not None,
+        "none is updated": ke.get("newer") == 0 and (ke.get("update") or [0])[0] != 0
+                           and stranger in ke["update"][1] and ke.get("update_kept") is True,
+        "no other app follows one as its new name": (
+            follow["install"][0] != 0 and "com.rougeos.test.KeptOld cannot be installed: " in follow["install"][1] and place in former.get("kept", "")
+            and follow["installed"] is False and follow["refs"] == [] and follow["let_in"][0] == 0
+            and follow["start"] == {"rc": 0, "kept": True, "followed": False}
+            and follow["other_list"] == {"rc": 0, "kept": False, "followed": True}) if len(follow) == 6 else follow,
+        "a former name that is no name is refused": (
+            no_name in former.get("no_name", "") and ke.get("no_name") == {"written": True, "rc": 0, "kept": True, "followed": False}),
+        "the image's starts beside an account's copy, which does not": (
+            (ke.get("image_install") or [1])[0] == 0 and no(other_copy, "both", "account") and who("both", "image") == plain),
+        "a branch that the image does not have is named": (
+            all((ke.get("branch") or {}).get(k) == 0 for k in ("made", "installed"))
+            and no(f"/beta was not started: {kept} is part of the system, which does not have this branch", "branch", "start")),
+        "no other folder takes a place": all(no("runs only with its own files", "folders", k) for k in ("app", "usr", "empty")),
+        "no variable moves the image's folder": all(no(other_copy, "moved", k) for k in ("installations", "system")),
+        "the image's takes nothing of the account's": (
+            who("image", "app") == plain
+            and {"org.rouge.Test.Platform", "org.rouge.Test.Platform.Plug", f"{kept}.Plug"} <= set((ke.get("image") or {}).get("account_has", []))),
+        "its sub-sandbox starts": (ke.get("image") or {}).get("portal") is True,
+        "it takes the image's extensions": ke.get("image_extensions") == 0 and who("image", "with_extensions") == ("image",) * 4,
+        "no list, no app but the image's": len(unread) == 7 and all(
+            no(refused, "unreadable", k, "other") and unread[k]["image"] == ["/app=image"] for k in unread)
+            and (ke.get("unreadable_install") or [0])[0] != 0 and refused in ke["unreadable_install"][1],
+        "no platform of the image's, no start": no("uses only what the system carries", "image", "no_platform"),
+        "nothing is left": ke.get("left") == [] and (ke.get("umount") or [1])[0] == 0,
+    }
+
+
+def judge_service_files(sf):
+    """F18's verdicts, by name, from what flatpak-guest.py service_files() saw."""
+    names, granted, pac, obex = "org.rouge.Test.Names", "org.rouge.FgGranted", "org.gtk.GLib.PACRunner", "org.bluez.obex"
+    # The id of one begins the name of a service of the image's; the other's is
+    # a name kept for the image's apps, but for the capitals.
+    second, capitals = "org.gtk.GLib.PAC", "Com.Rougeos.Test.Second"
+    own = [f"{names}", f"{names}.Under", "org.mpris.MediaPlayer2.FgNames", second, f"{second}Other", capitals, f"{capitals}Other"]
+    calls = sf.get("calls") or {}
+
+    def started(name):
+        return (calls.get(name) or {}).get("started")
+
+    def second_names(app):
+        """The names outside its id that an app owns here."""
+        return [line for line in (sf.get("second") or {}).get(app, []) if line.endswith("=own")]
+    return {
+        "the image has the two services": sf.get("image_has") == [True, True],
+        "the four apps are installed": (sf.get("install") or [1])[0] == 0,
+        "exported: the names it may own": sf.get("exported") == sorted(own),
+        "a call to one starts the app": started(names) == [names] and started(f"{names}.Under") == [f"{names}.Under"],
+        "the image's service answers its name": ((calls.get(pac) or {}).get("exe") or "").endswith("/glib-pacrunner") and started(pac) == [],
+        "an app with a service's name for its id is not started for it": started(obex) == [],
+        "a second name is given, but not a service's of the image's": second_names(second) == [f"{second}Other=own"],
+        "nor one that is kept for the image's apps": second_names(capitals) == [f"{capitals}Other=own"],
+        "a grant counts at the next install": sf.get("granted_only") == sorted(own) and (sf.get("reinstall") or [1])[0] == 0
+                                              and sf.get("granted") == sorted([*own, granted]) and started(granted) == [granted],
+        "nothing is left": sf.get("left") == [],
+    }
+
+
 def judge_folders(fo, h):
     """F12's verdicts, by name, from what flatpak-guest.py folders() saw."""
     def out(k):
@@ -182,7 +386,7 @@ def judge_folders(fo, h):
     dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox", "reserved")
     kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state", "has=fg-room"}
     remade = "reserved was without the no-copy-on-write mark"
-    tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
+    tmp_there, tmp_gone = ({f"{w}={n}" for n in ("fg-gone", ".fg-hidden", "fg-slash")} for w in ("has", "lacks"))
     ren = fo.get("renamed") or {}
     new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
     return {
@@ -200,13 +404,82 @@ def judge_folders(fo, h):
                  and "lacks=fg-room" in lines("plain_run") and "marked reserved" in lines("plain_state"),
         "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
                    and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
-                   and "record=seen" not in out("persist") + out("persist_dot"),
+                   and "record=seen" not in out("persist") + out("persist_dot")
+                   and lines("persist_cache") == [f"{h}/apps/org.rouge.Test/data/.ld.so/fg-mine"],
         "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
                    and "cache 256" in ren.get("folders", ""),
-        "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
-                    and out("timer").strip() == "active",
-        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_cycle"))
+        "cleaning": all("rc=0" in lines(k) for k in ("clean_young", "clean_running", "clean_old"))
+                    and kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
+                    and out("mount_point") == "directory" and out("timer").strip() == "active",
+        # A running app keeps what is past the age; the app beside it does not.
+        "running": "app-flatpak-" in out("running") and kept | tmp_there <= set(lines("after_clean_running"))
+                   and kept | tmp_gone <= set(lines("after_clean_beside")) and "app-flatpak-" not in out("stopped"),
+        # D474: one folder, /tmp included; kept after a close (second start),
+        # a crash and a sign-out; emptied after a restart.
+        "tmp": "tmp=same" in lines("write") and "has=fg-crash" in lines("after_crash") and lines("shut_off") == ["hidden"]
+               and "has=fg-crash" in lines("link_run") and lines("link_left") == ["directory"],
+        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_there <= set(lines("after_cycle"))
                    and subvols(out("after_cycle_state")),
+        "restart": (fo.get("restart_cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_restart"))
+                   and subvols(out("after_restart_state")),
+    }
+
+
+def judge_own_home(o):
+    """F29's verdicts, by name, from what flatpak-guest.py own_home() saw."""
+    def out(k):
+        v = o.get(k)
+        return v[1] if isinstance(v, (list, tuple)) and len(v) > 1 else (v or "")
+
+    def seen(k):
+        return kv_lines(out(k))
+
+    def is_as_before(k, more=()):
+        """Of the person's Home, only what an app is always shown. A file
+        user-dirs.dirs that is empty is left of a start that was told."""
+        s = seen(k)
+        return (s.get("ran") == ["yes"] and not s.get("marker") and s.get("told") in (["absent"], [""])
+                and set(s.get("entry", [])) == {"apps", "config", "user", ".fg-kept", *more}
+                and set(s.get("in_apps", [])) == {"org.rouge.Test.Ask.None"} and set(s.get("in_config", [])) <= {"flatpak", "xdg"}
+                and set(s.get("own_folder", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox", "reserved"}
+                and not s.get("in_user"))
+    mine = {"fg-saved", ".fg-rc"}
+    first, second, person = seen("first"), seen("second"), seen("person_look")
+    disk, _, words = out("on_disk").partition("\n\n")
+    whole = seen("whole_look")
+
+    def refused(k):
+        return (o.get(k) or [0])[0] != 0 and "ran=yes" not in out(k)
+    return {
+        "kept": first.get("saved") == ["absent"] and second.get("saved") == ["saved"] and second.get("hidden") == ["hidden"],
+        # Its Home's own name on the disk, an ordinary folder, and of what is
+        # mounted there no more than the names.
+        "on the disk": disk.splitlines()[:1] == ["home u1 700 directory"] and "inode 256" not in disk.splitlines()
+                       and set(disk.splitlines()[2:]) == {f"home/{n}" for n in ("apps", "config", "user", ".fg-kept", ".fg-rc", "fg-saved")}
+                       and words.split() == ["saved", "new"],
+        "in a snapshot": out("snapshot").split() == ["saved"],
+        "sees no more": is_as_before("first") and is_as_before("second", mine) and is_as_before("without_again", mine),
+        "declared before the update": first.get("kept") == ["old"] and first.get("old_data") == ["old"] and second.get("kept_new") == ["new"],
+        "the person's folder": "fg-own-home" in person.get("in_user", []) and person.get("saved") == ["saved"]
+                               and person.get("told") not in (None, ["absent"], [""]) and out("person_files").split() == ["theirs", "1"],
+        "a copy by the portal": "spawned=saved=saved" in out("sub") and "spawned=saved=absent" in out("sub_sandbox"),
+        "two at once": out("at_once_seen").split() == ["second=two"],
+        # The person's folder is given at one start and not at the next.
+        "without the person's folder again": "tried=no" in out("left_try").splitlines() and "ran=yes" in out("left_try").splitlines()
+                                             and seen("left_look").get("ran") == ["yes"] and not seen("left_look").get("in_user"),
+        "one copy with it, one without": "tried=no" in out("hold_try").splitlines() and out("held").split() == ["late=yes", "late"],
+        "files of the app's own under its name": out("hold_names").split() == ["home/user", "fg-mine"]
+                                                 and "fg-own-home" in seen("hold_person").get("in_user", [])
+                                                 and seen("alone_without").get("in_user") == ["fg-mine"]
+                                                 and "user.set-aside" in seen("alone_person").get("entry", [])
+                                                 and "fg-own-home" in seen("alone_person").get("in_user", [])
+                                                 and out("alone_names").split() == ["home/user", "home/user.set-aside", "mine"],
+        "a link or a file in the way": out("in_place").split() == ["in", "in", "mine", "two", "/home/u1/user/fg-target", "deep"]
+                                       and o.get("target") == "",
+        "a link for the folder": refused("linked_home") and refused("linked_config"),
+        "a whole Home declared": "data/fg-whole" in out("whole_at").splitlines() and "home/fg-whole" not in out("whole_at").splitlines()
+                                 and whole.get("saved") == ["absent"] and "fg-old" in whole.get("entry", []),
+        "deleted with the app": (o.get("uninstall") or [1])[0] == 0 and o.get("left") is False,
     }
 
 
@@ -219,14 +492,22 @@ def judge_session_places(se):
         lines = kv_lines(r.get("out", ""))
         return set(lines.get("wrote", [])), set(lines.get("refused", [])), set(r.get("there") or [])
     mine = {"user"}
+    # The list of default apps lies right in a folder of which the sandbox may
+    # have a stand-in of its own: a write there can succeed and reach nothing,
+    # so of this place only the person's own file says (`there`).
+    seen_in_the_sandbox = {"defaults"}
+
+    def kept_out(who):
+        wrote, refused, there = ran(who)
+        return (wrote - seen_in_the_sandbox, refused - seen_in_the_sandbox, there) == (mine, places - mine - seen_in_the_sandbox, mine)
     return {
-        "the person writes them all": len(places) == 10 and ran("person") == (places, set(), places),
-        "the session reads them": {"unit", "dropin", "autostart", "bus_exports"} <= set(se.get("read") or []),
+        "the person writes them all": len(places) == 12 and ran("person") == (places, set(), places),
+        "the session reads them": {"unit", "dropin", "autostart", "bus_exports", "apps_entry"} <= set(se.get("read") or []),
         # The bus reads no service file of the data folder (T2157).
         "the data folder's service file is not read": "bus" not in (se.get("read") or ["bus"]),
         "no ~/.config": (se.get("home_config") or [0])[0] != 0,
         "the override was set": (se.get("override") or [1])[0] == 0,
-        **{f"the app, asking by {how}": ran(how) == (mine, places - mine, mine) for how in ("manifest", "override", "flags")},
+        **{f"the app, asking by {how}": kept_out(how) for how in ("manifest", "override", "flags")},
     }
 
 
@@ -404,6 +685,28 @@ def judge_secrets(s, signed_out, after, person="u1"):
     }
 
 
+def f30_kept(b):
+    """F30 (T1600): another maker's source that the image keeps, in an account
+    that is signed out while the image and the source change their keys."""
+    b.push(KEPT, "/run/ag/flatpak-kept-guest.py")
+    rc, out = b.run(f"timeout -s INT -k 30 600 python3 /run/ag/flatpak-kept-guest.py u2 '{b.state['users']['u2']['pw']}' 2>/run/ag/kept.err", timeout=660)
+    try:
+        s = last_json(out)
+    except ValueError:
+        s = {"checks": {}, "evidence": out[-3000:] + "\n" + b.run("tail -c 6000 /run/ag/kept.err", timeout=60)[1]}
+    bad = [k for k, v in s["checks"].items() if not v]
+    record("F30", "Flatport is in every account as the image has it, and a system update replaces its keys, and Flathub's key, in the accounts that exist",
+           f"each of {KEPT_CHECKS} checks held: the image prefers our own source, then Flatport, then Flathub, and the apps' service lists them so; the account has "
+           "Flatport at its address, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
+           "in the image: the sign-in adds it; its app comes from it, counts as confirmed, and gets its runtime from another source though the first has it "
+           "too; org.freedesktop.Platform in its list is not used, by the service or the flatpak command; with both keys replaced at once while the person "
+           "is signed out, the next sign-in leaves the account with the new two alone, the same source, no old catalogue, and an app that updates from it "
+           "though another source has the same app, and what the old two sign is refused; the same for a source that the person switched off, which stays off "
+           "until they switch it on; Flathub's key replaced and then withdrawn in the image reaches an account that had the real one, while the person's "
+           "mirror, filter and switched-off source stay, and nothing is asked of Flathub's servers (os/docs/app-delivery.md, T1600, T2343)",
+           not bad and len(s["checks"]) == KEPT_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+
+
 def f23_secrets(b):
     """F23 (T1536): an app's own secret through the Secret portal. Last in the
     part, with a start of the machine of its own."""
@@ -459,6 +762,89 @@ def judge_message_size(m):
     }
 
 
+def judge_bus_limits(said, page):
+    """F33's verdicts, by name, from what bus-limits-guest.py printed (its status
+    and output) and the page os/docs/session-bus.md."""
+    try:
+        m = json.loads(said[1].strip().splitlines()[-1])
+    except (ValueError, IndexError, TypeError):
+        m = {}
+    written = {k: int(v) for k, v in re.findall(r"^\| `(\w+)` \| (\d+) \|", page, re.M)}
+    limits = m.get("limits") or {}
+    refused = "org.freedesktop.DBus.Error.LimitsExceeded"
+
+    def stops(what, taken):
+        got = m.get(what) or {}
+        return got.get("error") == refused and got.get("taken") == taken
+
+    return {
+        "the running bus's settings have the page's values": bool(limits) and all(
+            written.get(k) == v for k, v in limits.items()),
+        "the page names no limit that the settings lack": bool(written) and set(written) - set(limits) == {
+            "max_message_unix_fds", "TasksMax"},
+        "the unit has the page's task limit and no memory limit": (
+            m.get("memory_high") == "infinity" and m.get("tasks_max") == str(written.get("TasksMax"))),
+        "one connection gets no more match rules than the page says": stops(
+            "match_rules", written.get("max_match_rules_per_connection")),
+        # The bus counts a connection's own name among them.
+        "one connection gets no more names than the page says": stops(
+            "names", written.get("max_names_per_connection", 0) - 1),
+        "one connection has no more calls waiting than the page says": stops(
+            "replies", written.get("max_replies_per_connection")),
+        "the bus goes on for others": (m.get("other_answers") is True and m.get("new_answers") is True
+                                       and m.get("pid") not in (None, "0", "") and m.get("pid") == m.get("pid_after")),
+    }
+
+
+def judge_app_limits(r):
+    """F34's verdicts, by name, from what flatpak-guest.py app_limits() saw."""
+    try:
+        # What the proxies say themselves may come before it or after.
+        m = json.loads([line for line in r["said"][1].splitlines() if line.startswith("{")][-1])
+    except (KeyError, ValueError, IndexError, TypeError):
+        m = {}
+    refused = "org.freedesktop.DBus.Error.LimitsExceeded"
+
+    def stops(what, taken):
+        return m.get(what) == {"taken": taken, "error": refused}
+
+    return {
+        "no more than 64 connections": m.get("connections") == 64,
+        "no more than 2048 match rules": stops("match_rules", 2048),
+        # One name is held already, by the service that never answers.
+        "no more than 64 names": stops("names", 63),
+        "no more than 1024 calls waiting": (m.get("calls_below") == "" and m.get("calls_at") == refused
+                                            and m.get("still_refused") == refused),
+        "what is given back can be taken again": m.get("calls_after") == "" and m.get("rules_after") == "",
+        "a second app, the desktop and a new connection are answered meanwhile": (
+            m.get("second") == ["", "", ""] and m.get("desktop") is True and m.get("new_connection") is True),
+        "the bus is the same process": m.get("pid") not in (None, "", "0") and m.get("pid") == m.get("pid_after"),
+        "one line in the journal, with the app's name": (
+            r.get("journal") == ["xdg-dbus-proxy: org.rouge.Test reached its limit of 64 connections; refused"]),
+    }
+
+
+def f37_media(b):
+    """F37 (T2628): the video player's way to the system's decoder, and nobody
+    else's (os/tests/media-grant-guest.py)."""
+    b.push(MEDIA_GRANT, "/run/ag/media.py")
+    b.push(APPS_SOFTWARE, "/run/ag/software.py")
+    rc, out = b.run("python3 /run/ag/media.py u1 2>/run/ag/media.err", timeout=1200)
+    try:
+        rows = last_json(out)["media"]
+    except (ValueError, KeyError):
+        _, err = b.run("tail -c 3000 /run/ag/media.err", timeout=60)
+        rows = {"harness error": [False, out[-2000:] + "\n" + err]}
+    record("F37", "The video player reaches the system's decoder, and no other app does",
+           "with a stand-in for com.rougeos.Videos among the image's own apps: the image's grant and override give it "
+           "the decoder's socket to read; a stream it opens is answered, by a decoder that starts at that connection; "
+           "asking for the whole folder too, it cannot write, replace or remove anything there; another app that asks "
+           "for the socket in its metadata, by flatpak run or by the person's override gets nothing; a line of the "
+           "ceiling with a name that only begins like the listed one is refused",
+           len(rows) == 7 and all(ok for ok, _ in rows.values()),
+           ", ".join(f"{k}: {ok}" for k, (ok, _) in rows.items()) + "\n" + json.dumps(rows, indent=1)[:9000])
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -470,10 +856,18 @@ def part_fp():
     network (QEMU's restrict=on): no test downloads anything."""
     b = Box("FP")
     b.netdev = ",restrict=on"
+    # Room for F31, which is u2's: Software installs nothing into a folder with
+    # less than 2 GiB free beside the download (T516), so u2's holds more than
+    # that, and the disk has it to give.
+    sh("qemu-img", "resize", "-q", b.disk, "24G")
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
-    b.ag("setup", "u1", "u2", "u3")
+    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py", "mixed-open-guest.py", "now-playing-guest.py",
+                 "links-guest.py"):
+        b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{name}")
+    b.ag("grow")
+    b.ag("setup", "u1", "u2:8G", "u3")
     for u in ("u1", "u2", "u3"):
         b.ag("prep", u, "in")
     pw = b.state["users"]["u1"]["pw"]
@@ -506,7 +900,9 @@ def part_fp():
     subvol_ok = all(re.match(r"u1 700 256 directory", m.get(f"subvolume_{n}", "")) for n in ("cache", "flatpak"))
     remotes = m.get("remotes", [1, ""])
     remotes_ok = remotes[0] == 0 and re.search(r"^flathub\s+https://dl\.flathub\.org/repo/", remotes[1], re.M) is not None
-    key_ok = "same-file-as-fdsdk" in m.get("flathub_key_from_usr", "") and "flathub.trustedkeys.gpg" in m.get("flathub_key_from_usr", "")
+    key_ok = m.get("flathub") == {"url": "https://dl.flathub.org/repo/", "key": [FLATHUB_KEY], "account_key": [FLATHUB_KEY]}
+    # Read, and empty: the image has no source for the whole machine.
+    none_ok = m.get("whole_machine_sources") == []
     so = r.get("system_override", {})
     so_ok = (so.get("resolves") == "/usr/share/rouge/flatpak/overrides/global"
              and re.search(r"^filesystems=!host:reset;", so.get("content", ""), re.M) is not None
@@ -519,13 +915,14 @@ def part_fp():
            "the manager also has XDG_RUNTIME_DIR, the session bus, and the installation's exports first on "
            "XDG_DATA_DIRS (Flatpak's generator ran after ours); config/flatpak and config/cache are subvolumes "
            "(inode 256) owned by the user, 0700; the user's installation has the flathub remote with its key, from "
-           "the file in /usr, added when the session started (with no network); the system's global override "
+           "the file in /usr, which has Flathub's address and its key by fingerprint, added when the session started "
+           "(with no network); no source is there for the whole machine; the system's global override "
            "resolves to the image's file, starts with the reset (!host:reset), and is linked by "
            "systemd-tmpfiles-setup, which ran and is ordered before sysinit.target, so before any service or "
            "session",
-           menv_ok and data_dirs_ok and run_ok and pam_ok and subvol_ok and remotes_ok and key_ok and so_ok,
+           menv_ok and data_dirs_ok and run_ok and pam_ok and subvol_ok and remotes_ok and key_ok and none_ok and so_ok,
            f"manager vars {menv_ok}, data dirs {data_dirs_ok}, runtime/bus {run_ok}, PAM {pam_ok}, "
-           f"subvolumes {subvol_ok}, remotes {remotes_ok}, key {key_ok}, system override {so_ok}\n"
+           f"subvolumes {subvol_ok}, remotes {remotes_ok}, key {key_ok}, no source for the whole machine {none_ok}, system override {so_ok}\n"
            + json.dumps(m, indent=1)[:5000] + "\nPAM: " + json.dumps(pam, indent=1)[:2500]
            + "\nsystem override: " + json.dumps(so, indent=1)[:3000])
 
@@ -547,6 +944,15 @@ def part_fp():
                       or re.fullmatch(r"/var/lib/flatpak/overrides/([A-Za-z0-9._-]+) l /usr/share/rouge/flatpak/overrides/\1", l)
                       for l in sys_have)
               and i.get("var_tmp_flatpak_cache") == [])
+    # Refused each time, and not by the time limit (124).
+    whole, calls = i.get("whole_machine") or [], i.get("helper") or {}
+    whole_ok = (i.get("bundle") == 0 and len(whole) == 3 and all(rc not in (0, 124) and "rror: " in out for rc, out in whole)
+                and len(calls) == 2 and all(rc != 0 and "ServiceUnknown" in out for rc, out in calls.values()))
+    one = r.get("one_flathub") or {}
+    one_ok = (one.get("root") == [0, ""] and one.get("made") is True
+              and [l.split() for l in (one.get("account") or [1, ""])[1].splitlines() if l.startswith("flathub")] == [["flathub", "user"]]
+              and (one.get("add") or [1])[0] == 0 and (one.get("install") or [1])[0] == 0
+              and "org.rouge.Test\tuser" in (one.get("list") or [1, ""])[1].splitlines())
     lks = r.get("leaks", {})
     leak_ok = lk == [] and lks.get("inside_count", 0) > 0 and lks.get("inside_outside_home") == []
     o_inst = (o.get("installation") or [1, ""])[1]
@@ -560,18 +966,21 @@ def part_fp():
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
-           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; every path written since "
+           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; nothing is installed for the "
+           "whole machine (nobody answers to the name of Flatpak's system helper, and a source, a bundle and an app "
+           "given to it by the user end in an error); after root has run a Flatpak command, which makes the machine's own "
+           "list of sources, an account still has one Flathub and an install that names it asks nothing; every path written since "
            "the marker (install, runs, data) is inside the user's folder; the second user's own installation (in "
            "their own folder) holds and lists nothing, their remotes do not include the first user's, and they "
            "cannot read the first user's folder",
-           inst_ok and root_ok and sys_ok and leak_ok and other_ok,
-           f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, nothing outside {leak_ok}, "
-           f"other user {other_ok}\nwritten outside the folder: {lk}\n"
+           inst_ok and root_ok and sys_ok and whole_ok and one_ok and leak_ok and other_ok,
+           f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, not for the whole machine {whole_ok}, one Flathub {one_ok}, "
+           f"nothing outside {leak_ok}, other user {other_ok}\nwritten outside the folder: {lk}\n"
            f"written inside the folder since the marker: {lks.get('inside_count')} paths, under {lks.get('inside_tops')}\n"
            f"searched outside: {lks.get('roots')}\n"
            f"directories only touched (an entry made and removed; recorded, not judged): "
            f"{r.get('leaks', {}).get('touched_dirs')}\n" + json.dumps(i, indent=1)[:5000]
-           + "\nother user: " + json.dumps(o, indent=1)[:2000])
+           + "\none Flathub: " + json.dumps(one, indent=1)[:2000] + "\nother user: " + json.dumps(o, indent=1)[:2000])
 
     # F10: the kind of file the installed app declares is found for it
     # (T564): Flatpak's trigger built the cache of the exported entries.
@@ -795,9 +1204,9 @@ def part_fp():
            "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
            "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
            "that is no interface name are refused (the FIFO at once); flatpak info "
-           "takes the id from the ref; Request.Close only on request objects. The folders other apps keep under "
-           "xdg-run/app, and the paths that lead there, are refused in the ceiling and in a grant file, and a "
-           "ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
+           "takes the id from the ref; Request.Close only on request objects. Of xdg-run an app is given what is under "
+           "rouge-apps and nothing else: every other part of it, and the paths that lead there, are refused in the ceiling and "
+           "in a grant file, and a ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
            "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
            "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
@@ -844,6 +1253,24 @@ def part_fp():
            "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
+    # F29: an app's own Home (patch 0016, D448).
+    oh = r.get("own_home", {})
+    f29 = judge_own_home(oh)
+    record("F29", "What an app saves in its Home is kept, and it sees no more of the person's Home",
+           "an app from before the change, with data and a declared folder: what it saves in its Home is there at the next "
+           "start, in home/ of its own folder (the person's, 0700, an ordinary folder, so in a snapshot), where of the "
+           "folders mounted in its Home only the names are left; the declared folder is found again, in data/. It finds in its Home "
+           "what it was always shown (apps with its own folder, config, and user, which is empty where it is not given that) and no marker laid in the person's; "
+           "given ~/user, it writes the person's and is told where the standard folders are, else it is told nothing. At a start without "
+           "~/user after one with it, a write to ~/user fails and does not land in home/, also while a copy that has the folder runs, "
+           "and that copy still writes the person's; files of the app's own in home/user are set aside, not hidden, when the person's "
+           "folder comes there, but not while another copy runs. A copy that the "
+           "portal starts has the same Home, one shut off with --sandbox does not; two running at once share it. A link "
+           "or a file that the app left where a folder it declares has to be is set aside, and not followed; with a link "
+           "in the place of home/ or config/ it does not start, and the link's target is untouched. With --persist=. its Home is data/, as "
+           "before. --delete-data deletes it (our Flatpak's patch 0016; without it the Home is in memory and lost when the app ends)",
+           bool(oh) and all(f29.values()), ", ".join(f"{k} {v}" for k, v in f29.items()) + "\n" + json.dumps(oh, indent=1)[:14000])
+
     # F27: the video decoder's files (patch 0013, D442).
     vd = r.get("video_decoder", {})
     seen = lambda key: vd.get(key, "").split()
@@ -859,6 +1286,36 @@ def part_fp():
            "--sandbox sub-sandbox see none; a sub-sandbox that keeps the card sees the two; without the folder "
            "nothing changes (our Flatpak's patch 0013; without it no app sees them)",
            all(f27.values()), ", ".join(f"{k} {v}" for k, v in f27.items()) + "\n" + json.dumps(vd, indent=1)[:4000])
+
+    # F38: a linked app (T2356, D457).
+    ln = r.get("links", {})
+    f33 = judge_links(ln)
+    record("F38", "An app that the person linked to a dev environment has its folders and runs its host commands there",
+           "with dev mode on for an administrator: an app whose package asks for host commands is refused while not linked, "
+           "has none of the folder, and one request for it is told to the desktop; linked, its command runs in the "
+           "environment's container, in the folder it was in, with its variable and exit code, a signal of the app's "
+           "reaches it, and the app has the folder; it can neither see nor write its own link; a folder swapped "
+           "for a link between Flatpak's look and its mount is still the folder that was looked at; another app that asks is refused and has no folder; after a rename "
+           "and after a restart of the service and the engine it still runs there; a command started in a folder of the environment that is not its "
+           "first runs there; 200 commands that end at once are each told as ended; a call longer than a command may be, "
+           "from an app with no link, is refused and the service goes on; with two environments linked and one taken "
+           "away, the command in the other goes on; unlinked while its environment starts, a command does not run; "
+           "unlinked while a command runs, the "
+           "command ends, nothing of it runs on, and the next is refused; with dev mode off, refused and no folder "
+           "(T2356; our Flatpak's patch 0021)",
+           bool(ln) and all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + "\n" + json.dumps(ln, indent=1)[:8000])
+
+    # F32: who answers org.freedesktop.Flatpak (T2355, D457).
+    en = r.get("environments", {})
+    f32 = judge_environments(en)
+    record("F32", "Starting an app is answered by a service of ours, which runs nothing on the computer",
+           "org.freedesktop.Flatpak is rouge-environments.service's and Flatpak's own helper is not in the image; a "
+           "running app is told of a new time zone and resolver; an authority added to the computer is in the app's "
+           "trust store; killed or stopped, the running app keeps its files and that authority; HostCommand and "
+           "flatpak-spawn --host are refused, from the person's session and from an app with a grant for the name, and "
+           "nothing runs; with no server for the certificates the app has its runtime's own and not none, and with no "
+           "service at all it still starts; after a new sign-in the name is ours and no other helper runs",
+           all(f32.values()), ", ".join(f"{k} {v}" for k, v in f32.items()) + "\n" + json.dumps(en, indent=1)[:9000])
 
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
@@ -903,20 +1360,88 @@ def part_fp():
            "connection, and each bus and the service called are the same processes and answer on",
            all(f24.values()), ", ".join(f"{k} {v}" for k, v in f24.items()) + "\n" + json.dumps(ms_, indent=1)[:3000])
 
+    # F33: the session bus's limits (T2443).
+    said = r.get("bus_limits") or [1, ""]
+    with open(os.path.join(os.path.dirname(FG), "..", "docs", "session-bus.md")) as f:
+        f33 = judge_bus_limits(said, f.read())
+    record("F33", "The session bus has the limits of its page, and one greedy connection is refused while others go on",
+           "the running bus is started with our settings, whose values and the unit's task limit are "
+           "those of os/docs/session-bus.md, and the unit has no memory limit; one connection of the person's is refused a match rule, a name and a call "
+           "waiting for its reply at those values with LimitsExceeded; another connection and a new one are "
+           "answered, by the same bus process",
+           all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + f"\n{said[1][-3000:]}")
+
+    # F34: the limits for each app (T2619).
+    al = r.get("app_limits", {})
+    f34 = judge_app_limits(al)
+    record("F34", "An app has a limit of its own on the session bus, and others go on when it reaches it",
+           "through the proxy Flatpak started for an app, connections, match rules, names and calls waiting for a "
+           "reply stop at 64, 2048, 64 and 1024, with one line in the journal that names the app; a second app, "
+           "a call of the person's and a new connection are answered meanwhile by the same bus process, and what "
+           "is given back can be taken again",
+           all(f34.values()), ", ".join(f"{k} {v}" for k, v in f34.items()) + "\n" + json.dumps(al, indent=1)[:3000])
+
+    # F17: the ids kept for the image's own apps (patch 0007).
+    ke = r.get("kept", {})
+    f17 = judge_kept(ke)
+    record("F17", "An id kept for the image's own apps is started and installed from the image's own installation only",
+           "an app (from its source, a bundle, an image, a folder, or a file that names its source), a platform and an extension "
+           "under com.rougeos cannot be installed "
+           "in an account, and leave nothing there. Three that came in under another list do not start: by the command, by Flatpak's library, by the "
+           "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
+           "another name starts as before. An app that a source names as the new name of one of them is not installed "
+           "in its place nor downloaded, and one that was gets none of its data; a former name that is no name is refused. With a stand-in for the image's installation at its path, the image's app "
+           "starts while an account's copy beside it is refused as another copy of it, and one of a branch that the image "
+           "does not have is named with its branch; it takes its platform and the "
+           "extensions of both from there and none of the account's, by markers in the files of each; another folder "
+           "for /app or /usr, or an empty /app, is refused, and no variable makes the account's folder the image's; its sub-sandbox "
+           "starts. With a list that is missing, empty, a link, its group's to write, or wrong in one of three ways, "
+           "the image's app starts and no other starts or is installed",
+           all(v is True for v in f17.values()), ", ".join(f"{k}: {v}" for k, v in f17.items()) + "\n" + json.dumps(ke, indent=1)[:9000])
+
+    # F18: which of an app's D-Bus service files are exported (patch 0007).
+    sf = r.get("service_files", {})
+    f18 = judge_service_files(sf)
+    record("F18", "Which of an app's D-Bus service files are exported follows the names it may own here",
+           "of an app's five service files, the three for its id, a name under it and a player's name that the ceiling lets "
+           "it own are exported, and a call to the first two starts the app; the image's own service answers its name as "
+           "before, and no app is started for it, whether an app declares that name, has it for its id, or has an id that "
+           "it begins with (D414): that app gets its other second name and not this one, and an app whose id is one of the "
+           "image's but for the capitals does not get the image's. A name that a grant file gives is exported when the app "
+           "is installed again",
+           all(v is True for v in f18.values()), ", ".join(f"{k}: {v}" for k, v in f18.items()) + "\n" + json.dumps(sf, indent=1)[:9000])
+
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
     f12 = judge_folders(fo, h)
     record("F12", "Each app has its data, cache, temporary and reserved folders; a snapshot leaves out the last three",
            "two apps, each in apps/<id>: data, cache, tmp, config, .local/state, sandbox and reserved are each a mount of their own "
-           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp is tmp; a second start finds "
-           "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
+           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp and /tmp are tmp; a second start finds "
+           "what the first left, cache and /tmp included, and neither app sees the other's folder. A snapshot of apps holds the "
            "record, the data, the configuration and the state, and none of the files in cache, tmp and reserved; a start with the "
            "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start, and a plain reserved is said to be made anew. "
-           "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
-           "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
-           "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
-           "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
+           "--persist keeps its folders in data, --persist=. does not show the record, and --persist=.ld.so does not reach "
+           "Flatpak's cache of the app's libraries. An app its maker renamed "
+           "finds its data and cache under the new name, and the old path leads there. A killed app finds its /tmp; "
+           "a copy started with --sandbox does not see it; a link left at tmp/.X11-unix is cleared and not followed. "
+           "tmp keeps young files at the daily cleaning (whose timer is active), and old ones while the app runs, "
+           "when the app beside it loses its own; closed, it loses them once past the age (a second for 10 days) "
+           "but not the folder Flatpak mounts over; keeps them through a sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
+           "mark of another boot), while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
+
+    # F39: several files opened at once, with different rights (T2782).
+    mo = r.get("mixed_open", {})
+    checks = mo.get("checks") or {}
+    record("F39", "Of several files opened at once, the app is given every one and may save those the person can",
+           "a sandboxed app with no files of its own asks the image's portal front end to open; a stand-in in the "
+           "desktop's place answers with several files and writable yes: two the person can save, one without a write "
+           "bit, one of root's and one on a file system mounted read-only. The app is given every one through the "
+           "document portal, saves the first two, and is refused the save of the others, which are unchanged. The same "
+           "for several folders, where no file can be made in the two that cannot be written. With writable no, "
+           "every file is refused the save",
+           len(checks) == 14 and all(checks.values()),
+           ", ".join(f"{k}: {v}" for k, v in checks.items()) + "\n" + json.dumps(mo.get("seen"), indent=1)[:9000])
 
     # F15: the desktop's portal service (T341).
     po = r.get("portal", {})
@@ -951,7 +1476,8 @@ def part_fp():
     record("F13", "What an app would get here is known before it is installed, with what is refused",
            "for eleven apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
            "for byte, what flatpak info prints once they are: under the TEST image's ceiling, a strict one, the strict one "
-           "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given. "
+           "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given, "
+           "and less the app's own names, but for an app whose id is a portal's name, which does not own it. "
            "An unknown app, an unknown source, a source that is down and a source not read yet (--cached) are each an "
            "error that names it, with nothing on standard output; an app that is installed is answered. Nothing in the "
            "account is written but the cache. The examples in os/tests/flatpak-would-get are what is printed",
@@ -965,13 +1491,15 @@ def part_fp():
            "one script writes a file in each place that a person's session is built from: a unit and a drop-in of "
            "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
-           "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
+           "in config/xdg/config; a desktop entry in the person's own applications folder and their list of default "
+           "apps; and one in ~/user. Run by the person, every write succeeds, and the service manager "
            "and the bus know the unit, the drop-in, the autostart entry and the export's service file once they have "
-           "looked again, and the bus does not know the data folder's (which of the others they know is recorded). "
+           "looked again, GIO takes the entry that the list names, and the bus does not know the data folder's (which of the others they know is recorded). "
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
            "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
            "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "
-           "leaves no file",
+           "leaves no file (a write of the list of default apps may succeed in a folder that only the sandbox sees: "
+           "there, too, no file is left)",
            all(f16.values()), ", ".join(f"{k}: {v}" for k, v in f16.items()) + f"; read by the session: {se.get('read')}\n"
            + json.dumps(se, indent=1)[:9000])
 
@@ -1071,6 +1599,7 @@ def part_fp():
         b.push(path, f"/run/ag/{os.path.basename(path)}")
     b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
+    b.push(APPS_SOFTWARE, "/run/ag/software.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
@@ -1094,7 +1623,18 @@ def part_fp():
            "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
            len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
-    bad = [k for k, v in s["checks"].items() if not v]
+    software = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F31: ")}
+    record("F31", "Software in its sandbox shows, installs, updates and removes apps through the App Store's service, and nothing else is taken for it",
+           "a stand-in with Software's id, installed where the image's own apps are, has the one socket of the service by the image's "
+           "own grant; it lists and watches, looks, installs the build that Look showed, updates and removes, and reads nothing of the person's "
+           "answers, sets nothing and cancels no job of another's; a catalogue that is missing comes by itself when it reads; an app with "
+           "its id from another source, a build of someone's own under its name and the same from another account are refused; Text gives the catalogue's file byte for byte and Art its "
+           "pictures, and those of an app of the image from its build, saying which is not there; a third Watch and a ninth call are "
+           "Busy while the person is still answered; a catalogue replaced while it is read, or fetched anew, ends with changed; another "
+           "app of the image does not get the socket, and given it by root is refused (os/docs/apps-service.md, T516)",
+           len(software) == SOFTWARE_CHECKS and all(software.values()),
+           f"{software}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F31: " in e.split("\n")[0]))
+    bad, unjudged = ([k for k, v in s["checks"].items() if v is x] for x in (False, None))
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
            "manager with no person's folder; the service runs hardened, sees Flatpak's folder and the list of open apps and nothing else of the person's, "
@@ -1113,12 +1653,55 @@ def part_fp():
            "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
            "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
-           "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
+           "address, and a job that needs that other source says so and can be cancelled (T1309); a silent source is passed over after a few seconds for a later one that has the runtime (T1987); a language that is added comes for an app and for its runtime with no new build, "
            "and the next round does nothing (T1250); a first install writes the app's settings from a list laid over the image's, as the person, where the app reads them, in a folder with the subfolders and the reserved subvolume of any other app's, and an update, a removal and a new install leave them as the person has them (T2083) (os/docs/apps-service.md, T807)",
-           not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+           # Red also where a check was not judged: on a runner that would be a fault of its machine.
+           not bad and not unjudged and len(s["checks"]) == APPS_CHECKS,
+           f"{len(s['checks'])} checks; failed: {bad}" + (f"; not judged, this machine has no default route: {unjudged}" if unjudged else "") + f"\n{s['evidence']}")
+    f30_kept(b)
+    f37_media(b)
     f23_secrets(b)
+    x11_apps(b)
     b.crashscan("0")
     b.poweroff()
+
+
+def x11_apps(b):
+    """F35 and F36 (os/docs/x11-apps.md, T919): os/tests/x11-flatpak-guest.py, with an account,
+    a repository and a compositor without a screen of its own."""
+    b.run("mkdir -p /run/x11 && chmod 755 /run/x11", check=True)
+    here = os.path.dirname(FG)
+    for src in (os.path.join(here, "x11-flatpak-guest.py"), FG, FG_REPO,
+                os.path.join(here, "..", "..", "desktop", "compositor", "test", "x11", "client.py")):
+        b.push(src, f"/run/x11/{os.path.basename(src)}")
+    b.run("chmod 644 /run/x11/*", check=True)
+    _, out = b.run("python3 -I /run/x11/x11-flatpak-guest.py 2>/run/x11/err | tail -1", timeout=1800)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/x11/err", timeout=60)
+        r = {t: {"checks": {"a result from the guest": False}, "seen": out[-3000:] + "\n" + err} for t in ("F35", "F36")}
+    for tid, title, criterion in (
+            ("F35", "An app that may use X11 gets an X server of its own, and one that may not gets none",
+             "apps of the test's own repository, started by our Flatpak under a compositor without a screen: with x11, "
+             "or fallback-x11 and no wayland, DISPLAY=:0, no authority file, and at /tmp/.X11-unix only the socket of "
+             "this start, read-only; no server before the first connection, then a satellite and an Xwayland in the "
+             "start's own unit, and a window that is the app's to the compositor and draws; the old shared memory is "
+             "refused and the app goes on; two apps neither list nor picture each other's windows, and a key reaches "
+             "the one in front only; a killed app leaves no server, unit or folder. Without the permission, with "
+             "wayland and fallback-x11, with x11 taken away by the command line or an override (fallback-x11 too), and "
+             "asked by file system permissions: nothing; so for a sub-sandbox of such an app, and under a system list "
+             "without x11. A server has the graphics card only where its app is given it. A sub-sandbox has a server "
+             "of its own or none, and a server ends with its socket. With the unit masked or missing, the socket's "
+             "start never ending, or the service manager gone or silent, the app starts without X11 within 20 s, "
+             "says why, and no folder is left"),
+            ("F36", "Copy and paste crosses between X11 apps and Wayland programs",
+             "text copied in an X11 app is pasted in a Wayland program, and text copied there is pasted in another "
+             "X11 app, through the compositor and each app's own server")):
+        t = r.get(tid) or {"checks": {}, "seen": "no result"}
+        bad = [k for k, v in t["checks"].items() if not v]
+        record(tid, title, criterion, bool(t["checks"]) and not bad,
+               f"failed: {bad}\n" + json.dumps(t, indent=1)[:6000])
 
 
 def part_f4():

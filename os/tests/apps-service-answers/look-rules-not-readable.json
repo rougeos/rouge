@@ -12,7 +12,8 @@
       "disk": 512,
       "brings": [],
       "can": "AlreadyInstalled",
-      "permissions_missing": "rules-not-readable"
+      "permissions_missing": "rules-not-readable",
+      "asks": []
     }
   }
 ]

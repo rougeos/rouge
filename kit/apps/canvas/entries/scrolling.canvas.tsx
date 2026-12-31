@@ -4,9 +4,9 @@
 // KIT_SCROLL_RECORD=FILE, the window records every scroll event and every drawn offset of both
 // lists, for tests/bench/scroll_analyze.py; kit/apps/canvas/dev/open-appkit-ref opens a native
 // AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
-import { memo, useEffect, type FC, type ReactNode } from "react";
+import { memo, useEffect, useState, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { List as KitList, RadioGroup } from "@rouge-kit/components";
+import { DocumentEditor, List as KitList, RadioGroup, Table, TextArea, TextInput } from "@rouge-kit/components";
 import { request, TemplateList } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -34,9 +34,11 @@ const SHORT = Array.from({ length: 14 }, (_, i) => i);
 // empty, held to that end.
 const TWENTY = Array.from({ length: 20 }, (_, i) => i);
 const WIDE = Array.from({ length: 40 }, (_, i) => i);
+const LINES = LONG.map((i) => `Line ${i + 1}`).join("\n");
 
 const FEW = Array.from({ length: 5 }, (_, i) => i);
 const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
+const NAME_COLUMNS = [{ id: "name", title: "Name", value: (row: { readonly id: string }) => row.id }];
 const FEW_RECORDS: ShortRecord[] = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
 
 // How fast a flick's glide starts, for the whole window (T080): as a native list launches it
@@ -64,6 +66,12 @@ interface RowProps {
 interface PaneProps {
   readonly title: string;
   readonly children: ReactNode;
+}
+
+interface NoteProps {
+  readonly text: string;
+  readonly shouldBounce: boolean;
+  readonly testID: string;
 }
 
 interface ShortTemplateProps {
@@ -110,7 +118,6 @@ const PaneTitle = tiwi.text`
 const PaneFrame = tiwi.view`
   flex
   flex-col
-  rounded-lg
   border
   border-line-0
   bg-surface-1
@@ -128,6 +135,20 @@ const Content = tiwi.view`
   flex
   flex-col
   shrink-0
+`;
+
+const FieldBox = tiwi.view`
+  flex
+  flex-col
+`;
+
+const FieldPage = tiwi.input`
+  h-[364px]
+  w-full
+  p-3
+  text-sm
+  text-primary-solid
+  bg-surface-1
 `;
 
 const Low = tiwi.scroll`
@@ -155,7 +176,6 @@ const WideFrame = tiwi.view`
   flex
   flex-col
   h-16
-  rounded-lg
   border
   border-line-0
   bg-surface-1
@@ -192,6 +212,61 @@ const InsetTitle = tiwi.text`
   text-secondary
   px-1
   truncate
+`;
+
+const Card = tiwi.view`
+  flex
+  flex-col
+  h-[364px]
+  rounded-3xl
+  overflow-hidden
+  bg-surface-1
+`;
+
+const InnerCard = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+  rounded-lg
+  overflow-hidden
+  bg-surface-1
+`;
+
+const BareBox = tiwi.view`
+  flex
+  flex-col
+  h-[364px]
+  rounded-3xl
+`;
+
+const SquareBox = tiwi.view`
+  relative
+  flex
+  flex-col
+  h-[364px]
+  bg-surface-1
+`;
+
+const CardHead = tiwi.view`
+  h-11
+  shrink-0
+`;
+
+const CardFoot = tiwi.view`
+  h-1
+  shrink-0
+`;
+
+const Grown = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const Roomy = tiwi.scroll`
+  grow
+  min-h-0
+  pt-11
 `;
 
 const RoundScroll = tiwi(Tall)`
@@ -412,6 +487,13 @@ const Pane: FC<PaneProps> = props => {
   );
 };
 
+const Note: FC<NoteProps> = props => {
+  const { text, shouldBounce, testID } = props;
+  const [value, setValue] = useState(text);
+
+  return <DocumentEditor label="Note" value={value} shouldBounce={shouldBounce} testID={testID} onChange={setValue} />;
+};
+
 const ShortTemplate: FC<ShortTemplateProps> = props => {
   const { testID, shouldBounce } = props;
   return (
@@ -482,9 +564,8 @@ export const Bar = entry("Scroll bar", () => (
 ), { group: "Lab/Scrolling" });
 
 // The bar's insets (kit/docs/scrolling.md, "Insets"): a list with rounded corners of its own
-// keeps its bar clear of them; one rounded by a frame around it has corners that are not its own,
-// so its bar runs into them unless it is told (scroll-bar-inset-y-*); a list under a bar laid
-// over it starts its bar on the bar's edge (scroll-bar-inset-t-11, 44 points) and, with no
+// keeps its bar clear of them, and so does one rounded by a frame around it, with nothing written
+// (T2336); a list under a bar laid over it starts its bar on the bar's edge (scroll-bar-inset-t-11, 44 points) and, with no
 // rounded corner of its own, ends it on its bottom edge (T176). The lists are a
 // fixed 364 points tall.
 export const BarInsets = entry("Scroll bar: insets", () => (
@@ -512,6 +593,93 @@ export const BarInsets = entry("Scroll bar: insets", () => (
           <OverBarTitle>A bar over the list</OverBarTitle>
         </OverBar>
       </UnderFrame>
+    </PaneBox>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// A multi-line field that scrolls by itself has the bar too (T2738): a page filling a rounded
+// card, as a document does, and a text area. A short text, a growing field that still fits and a
+// single-line field have none. The check `scroll-bar.field.*` reads this entry.
+export const BarFields = entry("Scroll bar: fields", () => (
+  <Strip>
+    <PaneBox>
+      <InsetTitle>A page in a card (16 pt)</InsetTitle>
+      <Card testID="box-page">
+        <FieldPage testID="field-page" multiline aria-label="Page" defaultValue={LINES} />
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Text area</InsetTitle>
+      <FieldBox testID="box-area">
+        <TextArea testID="field-area" label="Text area" defaultValue={LINES} minLines={8} maxLines={8} spelling="off" />
+      </FieldBox>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Short, growing, one line</InsetTitle>
+      <TextArea testID="field-short" label="Short" defaultValue={"Line 1\nLine 2"} spelling="off" />
+      <TextArea testID="field-grow" label="Growing" defaultValue={"Line 1\nLine 2"} isGrowing />
+      <TextInput testID="field-one" label="One line" defaultValue={LINES.replaceAll("\n", " ")} />
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>A list beside the fields</InsetTitle>
+      <Tall testID="bar-outside">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </PaneBox>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// What stands around a list, and what its bar makes of it with nothing written (T2336): a frame's
+// corners where the bar meets them, and a content inset only where something lies over it. Every
+// pane is 364 points tall; the check `scroll-bar.corner.frame-*` reads each bar's ends.
+export const BarFrames = entry("Scroll bar: frames", () => (
+  <Strip>
+    <PaneBox>
+      <InsetTitle>Flush (16 pt)</InsetTitle>
+      <Card>
+        <Grown testID="frame-flush">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Under a header</InsetTitle>
+      <Card>
+        <CardHead />
+        <Grown testID="frame-header">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>4 pt short of the end</InsetTitle>
+      <Card>
+        <Grown testID="frame-short">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+        <CardFoot />
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Two frames (16, 8)</InsetTitle>
+      <Card>
+        <InnerCard>
+          <Grown testID="frame-nested">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+        </InnerCard>
+      </Card>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Nothing painted</InsetTitle>
+      <BareBox>
+        <Grown testID="frame-bare">{LONG.map((i) => <Row key={i} i={i} />)}</Grown>
+      </BareBox>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Room of its own</InsetTitle>
+      <SquareBox>
+        <Roomy testID="frame-room">{LONG.map((i) => <Row key={i} i={i} />)}</Roomy>
+      </SquareBox>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Room, a bar over it</InsetTitle>
+      <SquareBox>
+        <Roomy testID="frame-over">{LONG.map((i) => <Row key={i} i={i} />)}</Roomy>
+        <OverBar>
+          <OverBarTitle>A bar</OverBarTitle>
+        </OverBar>
+      </SquareBox>
     </PaneBox>
   </Strip>
 ), { group: "Lab/Scrolling" });
@@ -551,6 +719,47 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
     </Pane>
     <Pane title="100 rows">
       <Tall testID="bl-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </Pane>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// Lists and tables with no rows: with `shouldBounce` their empty state stretches under a drag
+// and springs back, as their rows would; without, it stays.
+export const BounceEmpty = entry("Bounce when it fits: empty", () => (
+  <Strip>
+    <Pane title="Empty List, bounce">
+      <ListBox><KitList label="No rows" items={[]} shouldBounce testID="el-on" /></ListBox>
+    </Pane>
+    <Pane title="Empty List">
+      <ListBox><KitList label="No rows" items={[]} testID="el-off" /></ListBox>
+    </Pane>
+    <Pane title="Empty Table, bounce">
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} shouldBounce testID="et-on" /></ListBox>
+    </Pane>
+    <Pane title="Empty Table">
+      <ListBox><Table label="No rows" columns={NAME_COLUMNS} rows={[]} rowKey={(row) => row.id} testID="et-off" /></ListBox>
+    </Pane>
+    <Pane title="100 rows">
+      <Tall testID="el-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+    </Pane>
+  </Strip>
+), { group: "Lab/Scrolling" });
+
+// The document editor: with `shouldBounce` a text of one line stretches under a drag and springs
+// back, without it it stays. A long one scrolls as ever, with its bar, either way.
+export const BounceEditor = entry("Bounce when it fits: editor", () => (
+  <Strip>
+    <Pane title="One line, bounce">
+      <ListBox testID="de-on"><Note text="One line" shouldBounce testID="de-on-editor" /></ListBox>
+    </Pane>
+    <Pane title="One line">
+      <ListBox testID="de-off"><Note text="One line" shouldBounce={false} testID="de-off-editor" /></ListBox>
+    </Pane>
+    <Pane title="100 lines, bounce">
+      <ListBox testID="de-many"><Note text={LINES} shouldBounce testID="de-many-editor" /></ListBox>
+    </Pane>
+    <Pane title="100 rows">
+      <Tall testID="de-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
     </Pane>
   </Strip>
 ), { group: "Lab/Scrolling" });

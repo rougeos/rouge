@@ -1,13 +1,12 @@
 ---
 id: T780
 title: Desktop: the dock
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T08:53Z
-preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down and empty; Dock: over every wallpaper; Dock: what an icon can say
-priority: high
+updated: 2026-12-29T07:37Z
+preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
 ## Goal
@@ -138,13 +137,51 @@ Lean: 1
   - Scrollbar doesn't end at the right place at the top (there's no rounded corner at the top, it should end higher).
   - Also as a check: is the spacing above and below the button (vs the scrollview) the same?
 - 2026-12-28T08:53Z agent, state: Working on it: the scroll bar up to the top of the list, and the same room above and below the button. It was 10 above and 12 below; both will be 10.
+- 2026-12-28T09:00Z agent, iteration 6: The scroll bar in the folder card goes up to the very top of the list now. At the bottom it still stops short of the rounded corner.
+  - The space around the button was not the same: 10 above and 12 below, down to the list. It is 10 and 10 now.
+  - A pressed item is still clear of the fade.
+  - To try: Dock: choose, then press Downloads in the dock and scroll.
+  - I looked at this in pictures and measured it with a pointer on a test machine. I have not seen the preview's own window.
+  - Still waiting for your choice, each in its own task: the folder icon (T1907) and the Settings icon (T2310). They go into the dock once you have chosen.
+  - Your turn: is the folder card right now, and with it the look of the dock, apart from those two icons?
+- 2026-12-28T09:16Z owner: Looks pretty good. Show me examples with just 1 file, and with just 2 files, and also an empty folder.
+- 2026-12-28T09:17Z agent, state: Working on it: a page with one file, two files and an empty folder.
+- 2026-12-28T09:22Z agent, iteration 7: One file, two files and an empty folder are on a page of their own: Dock: the folder card with few files.
+  - Each is there twice, side by side. On the left the card is as wide as always, which is four files. On the right it is only as wide as its files, and never narrower than two.
+  - My pick is the right one. With one file, the wide card is mostly blank. With two files, the narrow card is just full.
+  - What it costs: the narrow card has less room for the folder's name, so a long name fades out sooner. And the card's width changes from folder to folder.
+  - From four files on, both are the same. In Dock: choose the card is still always wide, until you have chosen.
+  - I looked at this in pictures, light and dark. I have not seen the preview's own window.
+  - Your turn: which width? And is the look of the dock settled with that, apart from the folder icon (T1907) and the Settings icon (T2310)?
+- 2026-12-28T09:40Z owner: Let's go for "as wide as its files", with a min of two files fro the width.
+  - Show me two more versions for that: 1 where we center a single file. And 2 where we adapt to the width of a single file by replacing the button by an iconbutton.
+- 2026-12-28T09:41Z agent, state: Working on it: a single file in the middle of the card, and a card only one file wide with an icon button.
+- 2026-12-28T09:49Z agent, iteration 8: The card is now as wide as its files, from two files to four, in the dock too. An empty folder is two files wide.
+  - **Dock: the folder card with one file** shows your two versions beside the present one, each with one file, with Downloads while its only file is arriving, and with long names.
+  - **1. The file in the middle.** Two files wide, "Open Folder" as it is.
+  - **2. A narrow card.** One file wide, with an open folder as the icon button. Its name, "Open Folder", shows when the pointer rests on it.
+  - What the narrow card costs is the title: 62 points are left for it. "Invoices" fits, "Downloads" is already cut.
+  - My pick is 1: the title fits in more cases, and the button stays the same whatever is in the folder.
+  - To try them live, open **Dock: choose** and press the last folder, Invoices, which now has one file. The switch "A single file" above the screen changes between the three.
+  - Your turn: 1, 2, or the file at the left?
+- 2026-12-28T09:54Z owner: Ok. Let's do 2 item width as minimum, but with the single item centered (no need for the iconbutton).
+- 2026-12-28T09:54Z agent, state: Working on it: the single file in the middle, the other versions out.
+- 2026-12-28T09:59Z agent, iteration 9: The folder card is as you chose: as wide as its files, never narrower than two, and a single file stands in the middle. The icon button and the switch are gone.
+  - **Dock: choose** has it live. The last folder in the dock, Invoices, has one file; Downloads has many.
+  - **Dock: the folder card with few files** shows three files, two, one, and an empty folder.
+  - I looked at it in pictures, light and dark, and opened it with a pointer on a test machine. I have not seen the preview's own window.
+  - Two choices are still yours, each in its own task: the folder icon (T1907) and the Settings icon (T2310). They go into the dock when you have chosen, and need not hold up the rest.
+  - Your turn: is the look of the dock right now, apart from those two icons, so that building the real one can start?
+- 2026-12-28T10:03Z owner: We might need to tweak the progress bar that appears on the folder, but pass that info to the agent working on the folders icons. For the work here we're done. Ship it.
+- 2026-12-28T10:03Z agent, state: Seen: the look is settled. The progress bar goes to the agent who draws the folder icons.
+- 2026-12-28T11:05Z agent, state: The look is settled and ready to land. The plan for building the real dock is with the coordinator.
 
 ## Done when
 
-- [ ] A design round with the owner from the prototype: size, material, what a press and a second press do, the mark of a running app, whether it hides, where a minimized window goes
-- [ ] Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
-- [ ] A window can be minimized to it and brought back; the frame's minimize button is live
-- [ ] Which app has which windows comes from the compositor's list, given to the shell only
+- [x] A design round with the owner from the prototype: size, material, what a press and a second press do, the mark of a running app, whether it hides, where a minimized window goes
+- [x] Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
+- [x] A window can be minimized to it and brought back; the frame's minimize button is live
+- [x] Which app has which windows comes from the compositor's list, given to the shell only
 
 ## Log
 
@@ -284,3 +321,224 @@ Lean: 1
   - "Scrollbar doesn't end at the right place at the top (there's no rounded corner at the top, it should end higher)."
   - "Also as a check: is the spacing above and below the button (vs the scrollview) the same?"
   - It was not the same: 10 above and 12 below. Both become 10.
+- 2026-12-28T09:00Z Iteration 6 posted, from ce38f13d4. Pictures and pointer trial: gh-52260768002, 21 pages drawn, the trial passed whole.
+  - Measured: 10 above the button and 10 below it, to the list; the bar starts at the list's top edge and ends 12 above the card's end.
+  - On the card of iteration 5 the checks for these two points and for the card's height fail, and no other.
+  - Every picture of the card looked at, light and dark. Not looked at: the preview's own window.
+- 2026-12-28T09:17Z The owner on iteration 6 (2026-12-28T09:16Z), in their words:
+  - "Looks pretty good. Show me examples with just 1 file, and with just 2 files, and also an empty folder."
+  - A page of its own for the three. Each is drawn twice: the card as wide as always, and one only as wide as its files.
+- 2026-12-28T09:22Z preview: canvas kit/t780-dock: Dock: the folder card with few files; Dock: choose; Dock: the folder card; Dock: the folder card, scrolled down; Dock: over every wallpaper; Dock: what an icon can say
+- 2026-12-28T09:22Z Iteration 7 posted, from 7cb0e0b76. Pictures and pointer trial: gh-52264464817, 22 pages drawn, the trial passed whole.
+  - A page with one file, two files and an empty folder, each in two widths. My pick is as wide as its files, two at least.
+  - The pictures of the new page looked at, light and dark. Not looked at: the preview's own window, and the narrow card where it opens over the dock.
+- 2026-12-28T09:41Z The owner on iteration 7 (2026-12-28T09:40Z), in their words:
+  - "Let's go for "as wide as its files", with a min of two files fro the width."
+  - "Show me two more versions for that: 1 where we center a single file. And 2 where we adapt to the width of a single file by replacing the button by an iconbutton."
+  - Settled by the first: the card's width follows its files, two at least and four at most. It goes into the dock itself now.
+- 2026-12-28T09:44Z Iteration 8 is built (71032df28 on kit/t780-dock); types pass, the pictures are being drawn (gh-52268823917).
+  - The card is as wide as its files, in the dock too.
+  - A single file has three versions beside each other: at the left, in the middle, and a card one file wide with an icon button.
+  - In the dock, Invoices now has one file, with a switch above the screen for the three.
+- 2026-12-28T09:49Z preview: canvas kit/t780-dock: Dock: the folder card with one file; Dock: choose; Dock: the folder card with few files
+- 2026-12-28T09:49Z Iteration 8 is posted (head 61a2efc25).
+  - Seen in the pictures, light and dark: the three versions of a single file, the card over the dock's icon in both new ones, two and three files, an empty folder, and the full card.
+  - On the narrow card the title has 62 points: "Downloads" is cut.
+  - The first job's pointer trial stopped at a fault of its own reading (with a card open the tree has nothing under it); repaired, and running again as gh-52269655374.
+- 2026-12-28T09:54Z The owner on iteration 8, in their words:
+  - "Ok. Let's do 2 item width as minimum, but with the single item centered (no need for the iconbutton)."
+  - Settled: the card is as wide as its files, two at least and four at most; a single file stands in the middle. The narrow card and its icon button go.
+  - A correction: the narrow card left its title 64 points, not 62 as said before; "Downloads" needs 70.
+- 2026-12-28T09:54Z The card with the owner's choice is a8ec25f35 on kit/t780-dock: two files wide at least, a single file in the middle, the switch and the other versions out. Types pass; pictures and the pointer trial run as gh-52270517332.
+  - The trial of iteration 8 passed whole after the repair of its own reading (gh-52269655374): both cards stand over the middle of the dock's icon, and the icon button showed its name.
+- 2026-12-28T09:59Z preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
+- 2026-12-28T09:59Z Iteration 9 is posted (head a8ec25f35), with the question whether the dock's look is settled.
+  - gh-52270517332 is green: 23 pages drawn, the pointer trial passed whole. The card with one file is 242 wide over the middle of the dock's icon, and the file stands in the card's middle.
+  - Seen in the pictures, light and dark: three, two, one and no files, and both folders open in the dock.
+  - Not seen: the preview's own window.
+- 2026-12-28T10:03Z The owner on iteration 9, in their words:
+  - "We might need to tweak the progress bar that appears on the folder, but pass that info to the agent working on the folders icons. For the work here we're done. Ship it."
+  - Settled by it: the look of the dock. The bar on the folder goes to the icons agent, with T1907.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:05Z The design as settled, for whoever builds the real dock. Branch kit/t780-dock at 4dbf553af, entries "Dock: choose", "Dock: what an icon can say", "Dock: the folder card" (three pages), "Dock: over every wallpaper".
+  - Said by the owner: "Give apps a little more space to breathe, also, make sure padding is same above and under"; "We need to support auto-hiding dock"; the name over an icon stays the app's name while it opens (2026-12-26); "Bigger docker is better"; "The list view is good: using a standard menu is the right call" (2026-12-27); the folder card's remarks of 2026-12-28, each logged above; "For the work here we're done. Ship it."
+  - Sizes at 48: 12 between tiles and on every side, corner 23, 8 to the screen's edge. At 40: 10, 10, 19, 8.
+  - Always there keeps 88 points of a zoomed window's height at 48, 76 at 40. Hidden, it comes when the pointer reaches the bottom edge, and goes 300 ms after the pointer left.
+  - An app that has not opened after 10 seconds, or does not answer, gets the veil with a spinner; the spinner stops after 10 seconds.
+  - The folder card: tiles of 112, two to four a line, 8 round them; the title 16 from the side; the button 10 from the top, the side and the list; the list 408 high at most; a window's corner; a single file in the middle.
+  - Never judged by the owner, my picks: one dot under a running app, no change on a second press of the app in front, a minimized window's own picture at the end of the dock.
+  - Still open elsewhere: the folder icons and the bar on them (T1907), the Settings icon (T2310), the way a window travels (T1941).
+- 2026-12-28T10:11Z Made ready to land: 4dbf553af on kit/t780-dock, with main merged in.
+  - Three files broke the rules for components and one the list of motions; repaired with no change of look. The dock's 30 pictures are the same as the owner's version, but for the turning spinner (52 pixels, by 4 of 255 at most).
+  - The pointer trial passes whole on it (gh-52272210416). The framework's full run is under way.
+  - The bar of a download on the folder went to the icons agent, in the owner's words (T1907).
+- 2026-12-28T10:26Z The full run (52272208146) found what a round does not check; none of it changes the look.
+  - First frames: the cards drawn in the page played an opening card's entrance, and three entries that move on purpose did not say so. Repaired.
+  - Picture checks: the drawn menu bar's words were taken for labels of the dock, and a hidden dock for content cut off. Repaired by naming the drawn screen and its bar.
+  - Three readings are false and are listed with their reasons: the shaded gear of Settings, a button under a zoomed window, and a button's fill in dark read as a focus ring.
+  - One failure is not of this branch, as far as I can see: the part app-size (T2309). I compare it with main's own run.
+- 2026-12-28T10:45Z started
+- 2026-12-28T10:45Z Resumed after a pause.
+  - The first frames of the dock's entries are right now: 13 of 13, and the pointer trial passed whole (gh-52275388089, on 58d561ef3).
+  - The picture checks were tried on that job's pages with the new names written in: 131 failures before, none after.
+  - Started on a9fc96073: the job with the picture checks, and the framework's full run.
+  - The app-size failure of the last full run is not explained: main's own run on 58f22078d passed it, and this branch changes nothing that it reads. The new run tells whether it comes again.
+- 2026-12-28T11:05Z Ready to land: a9fc96073 on kit/t780-dock. The coordinator has it, with the build plan of the real dock in nine pieces.
+  - The whole kit run is green on arm64 (52278649980). The job with first frames, picture checks and pointer trial is green too (gh-52278644759).
+  - The dock's 30 pictures are those the owner approved, but for the turning spinner.
+  - app-size failed once on 4dbf553af and passed in this run; its cause was not looked for.
+  - Not checked: the preview's own window, a real graphics card, x86_64, macOS.
+  - Nothing of the real dock is built before the coordinator's word on the plan.
+- 2026-12-28T11:05Z checked: A design round with the owner from the prototype: size, material, what a press and a second press do, the mark of a running app, whether it hides, where a minimized window goes
+- 2026-12-28T12:46Z Waiting for the coordinator since 11:05Z: whether `a9fc96073` lands as it is, and the order of the real dock's pieces and who builds each.
+  - Nothing runs meanwhile. The branch is pushed and clean, and not on `main` yet.
+  - The real dock is not started: that waits for the coordinator's word.
+- 2026-12-28T12:47Z Handed over: `kit/t780-dock` at `a9fc96073`, pushed, green, not on `main` yet. No job is running.
+  - Left: land it; take the hand-written bar numbers off the folder card once T2336 is on `main`; the folder icons and their bar come from T1907.
+  - Then the real dock, not started: its plan in nine pieces is with the coordinator, whose word on the order it waits for.
+- 2026-12-28T12:47Z Ruling on the nine pieces of the real dock: the order is right.
+  - t061-frost's: piece 1 (a piece's file names the surfaces that reserve room; the start waits for all), piece 2 (kit/apps/shell-dock; takes AppIcon from T2330), then 4, 8 and 9
+  - The compositor's: 3 (the list of windows by number, on the dock's own feed alone; both outside readers), 5 (minimizing with a plain fade), 6, 7; after T828 and T1941
+  - The dock does not come over a full screen window. The button to minimize is live only while a dock runs. The switcher brings back an app's last window
+  - Which desktop a minimized window returns to: as the classic Mac does (D63); my lean is the one it was minimized on
+  - The prototype (kit/t780-dock a9fc96073) lands with the next kit build, after a look at its three new exceptions in checks.mjs
+- 2026-12-28T12:56Z started
+- 2026-12-28T13:03Z The real dock has begun, on the coordinator's word. Piece 1, room for several surfaces, is written: kit/t780-room at e24c630e2.
+  - A piece's file names its surfaces that keep space (`zones`), from the app's declaration (`reservingSurfaces`), and the session's start waits for the space of each.
+  - `reserves = yes` stays as it is: the image's elements and tests read that line at the version they pin.
+  - Under way: three hosted jobs (the compositor's checks, the faults put back, the desktop's program as it starts). Meanwhile the page on piece 2.
+- 2026-12-28T13:06Z The page on piece 2 (the row) is with the coordinator, before any code of it.
+  - Two things wait for the coordinator's word: how the hook of T662 (kit/t662-hook, one commit, b36e16017) comes to the row's branch, as it is not on main; and a small word in the compositor so that the Apps button opens the launcher, which the plan had missed.
+  - Piece 1's three hosted jobs still run.
+- 2026-12-28T13:07Z The coordinator said yes to the page on piece 2 (the row), with these terms:
+  - The hook of T662 comes to kit/t780-row as the one commit b36e16017, and its first run against the real feed belongs to this piece.
+  - The word that opens the launcher from the Apps button is built here, as a commit of its own, under the same rule as the word to lock: once for a press on one of the piece's own surfaces.
+  - A press on a running app that only its command line reaches does not bring its window forward until piece 3.
+  - The row is drawn from what the feed says and never guesses: when the feed is gone, the kept apps stay and the dots go.
+  - Before anything goes to the owner, the coordinator gets one sheet of pictures (both sizes, light and dark, beside the prototype), and one picture of the dock with the development strip, with the area left for windows.
+- 2026-12-28T13:11Z Piece 1, on kit/t780-room: the compositor's checks are green and both faults were seen (hosted, arm64, on e24c630e2).
+  - Clean (gh-52300669751): clippy, 517 unit tests, 86 checks of the steps session_ready and pieces on both renderers, none failed.
+  - Faults (gh-52300699131): a start that goes on at the first space, and one that counts any space, each turn the new checks red.
+  - Now at 6aad6a815, with main merged in and the step's measured time. The desktop's program as it starts is still being checked.
+  - Piece 2, on kit/t780-row: the hook of T662 is in (48 plain tests pass), and the word that opens the launcher for a press is written (5df2a98dd); its two hosted jobs run.
+- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:24Z Piece 2, the row: written and pushed on `kit/t780-row` (fa3c4a42f); its checks run now, nothing is judged yet.
+  - `kit/t2330-app-icon` is merged in at 35a49b036, for the one app icon control.
+  - The launcher's word for a press is checked: 649 checks of nine steps on both renderers, 0 failed; with the rule taken out, the checks without a press turn red, and one of the lock's own.
+  - 18 plain tests of the dock, each seen red for a fault.
+- 2026-12-28T13:26Z Jobs running for the row (fa3c4a42f): the dock's own part with the launcher, switcher, column and notices; the desktop's other parts and the menus; pictures, one of them with the development strip.
+  - After them: 18 faults, each to be seen by the check that names it. f9b66d59b is pushed on top (arranging elements from Row and Column, the states page).
+- 2026-12-28T13:27Z More apps than fit (the coordinator: yes): on a screen 1280 points wide the tiles are 48 points up to 19 apps, and shrink from the 20th on; at 30 apps they are 32 points, and never under 16, which is reached at 59 apps. More than 61 do not fit.
+  - With the small size, 40 points hold up to 23 apps. The room kept at the screen's bottom does not change.
+  - A dock that hides will count as in at its first commit, by the compositor: the coordinator's yes, for piece 8.
+  - Piece 1's kit job was red by the new check's own fault: that case had no stand-in for systemctl, so the compositor ended before READY=1. Repaired and run again; the launcher's and the desktop program's parts passed in it.
+- 2026-12-28T13:40Z Piece 1 is proven: the session's start waits for the menu bar's room (green, READY=1 after 155 ms), and with a wrong name it waits to its 2 s limit and names the surface (red).
+  - The row has main with the 58th in it: c51926762. Its first run in a session: 20 checks passed, 2 red, and it stopped at a slip of the check; repaired, running again.
+  - Open: the launcher at another scale was red beside the dock, once; compared with and without the dock now.
+  - Not finished, for a person to know: a press on another maker's app that runs behind and is reached only by its command line does nothing until piece 3.
+- 2026-12-28T13:44Z The desktop's other parts on the older head (gh-52304165690): everything passed but two checks, both the check's own.
+  - `session-start.desktop` is the one repaired since (piece 1), and the menu bar's check pressed Lock Screen without saying on which surface, now that two are shown; repaired in d591e7c23. Its own job is gh-52307569116.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T13:53Z The row's own check, first whole reading (gh-52306777966, on c51926762): 24 passed, 2 red, then it stopped. Repaired in 1e4757888, which runs now with 22 faults.
+  - A real fault: a press on another maker's app that runs behind took the keyboard from the window in front, for up to 5 s by the compositor's code. The shell now asks for the press's token only once a running app is known to come (bcbbcacb8). Seen by the check as nobody having the keyboard; the repair is not proven yet.
+  - The bar's hairline moved its contents by a point at scale 1, 13 for 12; it is an edge of its own now.
+  - The compositor's steps after the merge with main are green (gh-52306933699): 646 checks, 0 failed. Pictures are made (gh-52306846960); with the development strip the windows' area is 651 points high of 800, 684 without.
+  - Pieces 3 and 5 are T2390's.
+- 2026-12-28T14:07Z Known in the 61st: launcher.right-at-another-scale is red with the dock (3 of 3 runs, green 3 of 3 without it), and the same was seen once in a trial without the dock.
+  - What a person sees: at the launcher's key the panel comes a moment late. Its first picture is empty and see-through, so nothing wrong flashes. It was whole at the next look, 0.4 s later; by the log its next pictures come 35 and 65 ms after the key (software drawing).
+  - Where: only on a screen lower than 680 points, the height the panel asks for. That is 1200x800 at 1.25 (640 points) in the check. At scale 1 it is right.
+  - The test PC (2560x1440) is not touched: 1440 points at scale 1, 1152 at 1.25, 720 at 2.
+  - Cause, not proven yet: the program leaves the compositor's answer about the size unread, about 450 ms in the logs, until something else wakes it. That is in the renderer, so the repair is not a small one for tonight.
+- 2026-12-28T14:11Z The dock's check on 1e4757888: 30 of 30, clean, in three jobs (gh-52308992988, gh-52309013180, gh-52309035799). Faults put back: 19 of 22 seen red; not seen: front, first-size, silent.
+  - The desktop's other parts on c51926762 (gh-52306904854): 565 passed, 0 red.
+  - Found in the pictures: a right press on the dock shows no menu while an app opens (under 5 s after its press). The compositor drops the press as the keyboard goes back to a window.
+  - Repair on kit/t780-row, 04da3fd3f, for the 62nd: the bar's rule for its next title's menu is one function now and holds here too. With a step in 'opening', a check in the dock's part, and the three gaps closed. Its jobs run: gh-52312204709, gh-52312239388, gh-52312267247, gh-52312297086.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (bf0ef2b07): the dock as the shell's own piece, with the space it reserves declared. It goes to the test computer with tonight's image.
+  - Known: on a screen lower than 680 points the launcher's first picture comes a moment late.
+- 2026-12-28T14:30Z The menu that a press takes away: proven, and on a branch of its own for the 63rd.
+  - On fec111f9d the compositor's job passed 858 with 0 failed (gh-52312865130), with both faults seen red (gh-52312899012). The dock's check passed 32 of 32 (gh-52312942688).
+  - Of the check's three gaps, front and first-size are seen red now; the name beside the menu (silent) was not (gh-52312983372). The check looked too late, and looks at the menu's first frame now.
+  - The branch for the 63rd is kit/t780-menu, the 62nd plus this change. Its own jobs run: gh-52315493516, gh-52315512561, gh-52315544178.
+  - A mistake of mine: kit/t780-row at 4e377101a holds a merge that would take back 20 commits of main. It is not to be merged past fec111f9d until I repair it, once the 62nd is on main.
+- 2026-12-28T14:50Z Piece 9 (after a fault) works: kit/t780-fault at cbcf2abb6, on the ground of the 63rd with the menu's repair in it.
+  - Its check passed 36 of 36 (gh-52314592618, gh-52316257132), and its part with the service manager six times in a row (gh-52316359742).
+  - Faults seen red: mark, dismiss, again, refused (gh-52316291152); start, others, quit (gh-52316324762).
+  - The menu of an app that ended, which did not open on bc0acff3a, opens since the compositor's repair was merged. That it was the cause is likely and not proven.
+  - A last run on cbcf2abb6 is under way: gh-52319146781.
+  - kit/t780-menu is at 5f2ba6c5d. I took back two things that were not proven: a stricter line about the name beside the menu, and a layout effect in the context menu that changed nothing. gh-52319037292 runs it; gh-52319056582 measures how long the name stays.
+- 2026-12-28T14:51Z Correction to the entry before: the compositor's repair was not why the ended app's menu opens now.
+  - With the old behavior put back (the fault refused, gh-52316291152) that menu still opened and dismiss-takes-the-mark-away stayed green.
+  - So the cause of the one red run on bc0acff3a (gh-52309808084) is not known. It has not come back since: three clean runs and six turns of that part.
+- 2026-12-28T15:00Z Two heads sent for the 63rd: kit/t780-menu at 5f2ba6c5d, its dock check 32 of 32 (gh-52319037292), and kit/t780-fault at cbcf2abb6, which holds it and piece 9, 36 of 36 (gh-52319146781; that job is red for launcher.right-at-another-scale alone, T2396).
+  - The menu of an app that ended was asked for after waits of 0 to 5 seconds and opened 18 times of 18 (gh-52319450686). The one red run on bc0acff3a stays unexplained.
+  - The prop isSilent does nothing: the name goes as the menu opens, with it or without (gh-52319056582). It comes out in the 64th.
+- 2026-12-28T15:16Z Piece 4 (folders) is approved as proposed, for the 65th. It starts after T2396 and on main after the 63rd.
+  - The question about Keep in Dock for any folder in Files' menu is with the apps coordinator.
+- 2026-12-28T15:25Z From the coordinator, for piece 4:
+  - A folder opens as the card or as a standard menu, chosen in the folder's own menu (D270). My page did not name the menu. It belongs to piece 4, or comes right after it if the first step gets too large.
+  - That Downloads is in the dock from the start is not decided: it stays an open point of T774, and ships that way until the owner has seen it. Remove from Dock holds for good, also over an update.
+  - Apps agrees to Keep in Dock in Files (T2417). I propose the call for it to them and the coordinator before it is built.
+- 2026-12-28T15:28Z The interface for Keep in Dock from Files is proposed and agreed by the coordinator, with bounds; Apps still answers one question. A socket of the desktop's own program, for this person alone; the dock's table keeps one writer.
+  - Order: T2396, the folders' first step, then this.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T16:09Z The tooltip's isSilent is out (93332cad6 on kit/t2396-first-picture, for the 64th): it did nothing. Dock 39 passed, menubar, system-menu-key and session-start with it 122, main and menus 187 (gh-52329751257).
+- 2026-12-28T16:33Z Keep in Dock for a folder from Files (T2417's other side) goes to t2390-dock-windows, whole; it was not begun. What stays here: the folders' first step (T774), then the dock that hides.
+- 2026-12-28T16:42Z Keep in Dock for a folder from Files: t061-frost handed it to t2390-dock-windows. Begun on kit/t780-keep-folder, from kit/t774-folders at 3bda0df00.
+  - The socket and its bounds stand, in a thread of their own beside the one that draws, and so does Files' side (@rouge-kit/system/dock-folders). 9 plain checks pass on the Mac; the one for mounted disks needs Linux.
+  - Not yet: the table, the dock's drawing of any folder, the measurement with the dock being drawn, the faults put back, both outside readings.
+- 2026-12-28T18:22Z The dock's work went on in T774 (folders in the dock, done for the 65th build) and T2417 (Keep in Dock, for the 66th). Next here: the dock that hides, its plan first.
+- 2026-12-28T18:22Z Piece 4, the folders (T774), is ready for the 65th; its log has the proof. Next is piece 8, the dock that hides: its plan goes to the coordinator first.
+- 2026-12-28T18:24Z Piece 8, the dock that hides: the plan is approved by the coordinator (#16813, #16814), for the 66th, or the 67th if it is not whole by 03:00Z.
+  - The choice is a checked line in the menu of the dock's first icon, kept over a restart.
+  - The compositor alone decides: a dock that reserves no room is one that hides. No new word between the two, and nothing at rest.
+  - It comes when the pointer is in the last 3 points of the screen over the dock's width, with no button held; not over a full screen window. It goes 300 ms after the pointer left.
+  - It is out for as long as a popup of its own is open, whether it was out before or not. So the message for an app that could not be opened brings it.
+  - Were the dock's surface given the keyboard, it comes and stays while it has it.
+  - It is away again after the main screen changed or its program started again, and no window's size jumps in between.
+  - A pointer that is at the edge already when the choice is made: it stays out until the pointer has left once.
+  - A window minimized while it is away goes down out of sight, and the dock does not come for it (to be agreed with who builds that way, T1941).
+- 2026-12-28T18:57Z Keep in Dock for a folder (t2390-dock-windows): the head is kit/t780-keep-folder a09c2eaca, for the 66th.
+  - It has T774 and T2434 merged, and no Remove from Dock in the folder menu. That line waits on kit/t780-remove-again for Files' own line (T2417).
+  - On x86_64 (gh-52359911425, at 6fbde1563): keep-folder 14, folders 20, dock 48, none failed.
+  - On aarch64 (gh-52357946374, at 326a141c0): keep-folder 14, folders 21, dock 47, none failed.
+  - 28 faults put back were caught, 24 in the plain tests and 4 with the real desktop. One line of keep-folder was never red with any fault, and is a measurement now.
+  - Not checked: a built image, an app in a sandbox, the joint tree.
+- 2026-12-28T19:21Z Keep in Dock (t2390-dock-windows): both outside readings received, judged. The points are written, the head is kit/t780-keep-folder e3de57c3b.
+  - The dock's folders are followed in one thread of their own, each watched once for all. A folder of 300,000 files takes 5 MB at most as it is read, 290 MB before.
+  - The service tells what the store has, and answers after that.
+  - The reader's plain tests: 20 of 20, 17 faults put back and caught, one missed by a weak test that is repaired (gh-52366068100). The desktop's run is gh-52367415837.
+- 2026-12-28T19:41Z The dock that hides is on the tree of the 66th build, after all its checks on both processors and its 21 faults.
+- 2026-12-28T19:53Z checked: A window can be minimized to it and brought back; the frame's minimize button is live
+- 2026-12-28T19:53Z checked: Which app has which windows comes from the compositor's list, given to the shell only
+- 2026-12-28T19:54Z Keep in Dock (t2390-dock-windows): accepted for the 66th at kit/t780-keep-folder e6e168fc4c, which has the dock that hides and the joint tree of the 65th in it.
+  - Before that merge: every part green on both processors (gh-52367415837 at 7c101d6ca, gh-52368038132 at e3de57c3b): keep-folder 13, folders 20, dock 48, and the plain tests.
+  - 32 faults put back and caught in gh-52367415837: 28 by the plain tests, 4 in the desktop. The one that a weak test had missed is among them.
+  - Four small repairs came after a second outside reading, each with a line that is red without it.
+  - The merged head runs now on both processors: gh-52372632962 and gh-52373198038.
+  - Not checked: an app in a real sandbox, a built image, Files itself, a share whose server is gone.
+- 2026-12-28T19:55Z Piece 8 on the merged head 4d5ecba19b, read: compositor 534 lines on each processor (gh-52369435273, gh-52369461437); dock 53, folders 20, menubar 68, switcher 12, launcher 56 on each (gh-52369489147, gh-52369506268), one KNOWN on arm64 (T577).
+  - Being looked at in T2450: at a scale that the screen gets while the dock is away, its picture 1.5 s after it comes is not the later one.
+- 2026-12-28T20:08Z Keep in Dock, at the merged head of kit/t780-keep-folder (e6e168fc4c), on aarch64: passed (gh-52372632962).
+  - Plain tests 19, 22, 14, 8, 9 and 1; keep-folder 13, folders 20, dock 53; none failed.
+  - The six faults of the last repairs are each caught, and the runs without one are green. The x86_64 run is still going.
+- 2026-12-28T20:13Z Keep in Dock on x86_64, at the merged head (e6e168fc4c): passed (gh-52373198038), with the same counts as on aarch64. With that both processors are green for what goes into the 66th build.
+- 2026-12-28T21:53Z The dock that hides and its repairs (T2450) are on the tree of the 66th build; the strip under an item and the quick coming after another scale (T2469, T2470) on that of the 67th. The windows' pictures in the dock are being worked on in T2393. This task stays open for the parts that wait for the owner's look.
+- 2026-12-28T21:53Z Piece 8 (the dock that hides) is on the tree of the 66th. The work since then is in tasks of its own:
+  - T2450, a screen reader is told that a hidden dock is away: in the 66th.
+  - T2469, the strip under an item is that item's, and T2470, a hidden dock comes at once after another scale: both proved, for the 67th (kit/t2469-strip, 28b611ec30).
+  - Open in the dock itself: T1941, a window that is minimized while the dock is away.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-29T00:29Z Nothing is being built here at the moment, and nothing is stuck. T2469 and T2470 are done and on main with the sixty-seventh build (d3b0f05777).
+  - Left of this task: the dock seen in the image, which is the coordinator's look.
+  - Left in tasks of its own: T1941 (a window minimized while the dock is away) and T774 (folders; the owner's word on Downloads from the start).
+  - Its agent is on T1394 meanwhile.
+- 2026-12-29T00:29Z blocked: On main. What is left is a look at the dock on an installed image; the coordinator does it with the next image on the test computer.
+- 2026-12-29T01:03Z "Remove from Dock" is on a branch of its own from today's main: kit/t780-remove-line, 16556885f4, green on aarch64 (gh-52418865969).
+  - It lands with Files' line for putting a folder back (T2417), after the owner has seen the words.
+- 2026-12-29T01:06Z The two faults put back for "Remove from Dock" were both seen red, in the folders' part and in the kept folders' (gh-52420538691).
+- 2026-12-29T07:36Z checked: Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
+- 2026-12-29T07:37Z done
+
+## Result
+
+The dock is in the desktop and was looked at on the test computer: running apps are marked, a minimized window becomes a small picture with its app's icon and comes back at a press, and a window that fills the screen stops above the dock.

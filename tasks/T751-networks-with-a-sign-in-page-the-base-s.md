@@ -5,7 +5,8 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T10:56Z
+updated: 2026-12-28T19:13Z
+blocked: Ready. It lands with the eighteenth joint branch; where the real server runs waits for the owner (T2329).
 ---
 
 ## Goal
@@ -129,3 +130,9 @@ Lean: 1
 - 2026-12-28T10:17Z Run 52268430291 on b94798ac4 is green: NW19 to NW23 and NW25 pass. Pushed 5e97c8dd2, the repairs from both readings, with the same tests named
 - 2026-12-28T10:56Z Run 52274213962 on 5e97c8dd2 is green: NW19 to NW23 and NW25 pass on x86_64.
   - The repair's diff is with the coordinator. The branch merges with today's main without a conflict.
+- 2026-12-28T11:08Z The coordinator has read the repair and accepts it. The piece waits for the eighteenth joint branch, where the full set runs on x86_64 and aarch64. base/online-server stays as it is.
+- 2026-12-28T11:19Z The repairs after the outside readings are read and accepted, and their run is green on x86_64. Waits for the eighteenth joint branch.
+- 2026-12-28T13:01Z The repair of the second stage (a question to a server) is green and ready on base/online-server. It lands with the eighteenth image.
+- 2026-12-28T13:01Z blocked: Ready. It lands with the eighteenth joint branch; where the real server runs waits for the owner (T2329).
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z On main with the eighteenth joint branch (run 52346729081): a network that wants a sign-in page is noticed, and the setup of a new computer may ask too. Left: T2329 runs, and one computer asks it.

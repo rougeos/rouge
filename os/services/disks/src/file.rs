@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! /run/rouge/disks/<user ID>/state.json: one State, replaced whole, for that
 //! person alone. No file means "not known". The folder above is the base's,
 //! there from the start of the computer; those in it are made once and stay, so
@@ -7,14 +7,16 @@
 //! /run/rouge/disks/errors.json: for the next process of this service alone.
 
 use std::ffi::CString;
-use std::fs::{self, DirBuilder, OpenOptions, Permissions};
-use std::io::{self, ErrorKind, Write};
+use std::fs::{self, DirBuilder};
+use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
-use crate::base::Records;
+use rouge_peer::state;
+
 use crate::messages::State;
+use crate::records::Records;
 
 const FILE: &str = "state.json";
 const ERRORS: &str = "errors.json";
@@ -25,20 +27,7 @@ pub struct Files {
 
 /// Replaces a file whole. `mode`: its rights, there before its name.
 fn put(path: &Path, text: &[u8], mode: u32) -> io::Result<()> {
-    let new = path.with_extension("new");
-    remove(&new)?;
-    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
-    file.write_all(text)?;
-    file.write_all(b"\n")?;
-    file.set_permissions(Permissions::from_mode(mode))?;
-    fs::rename(&new, path)
-}
-
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
+    state::publish(path, &path.with_extension("new"), text, mode)
 }
 
 /// An access list as the kernel takes it (linux/posix_acl_xattr.h): everything
@@ -69,7 +58,7 @@ impl Files {
         for person in fs::read_dir(folder)? {
             let person = person?;
             if person.file_type()?.is_dir() {
-                remove(&person.path().join(FILE))?;
+                state::remove(&person.path().join(FILE))?;
             }
         }
         Ok(Files { folder: folder.to_owned() })
@@ -96,7 +85,7 @@ impl Files {
     /// thing that was true: the caller ends the process, and systemd takes the
     /// file away.
     pub fn say(&self, uid: u32, state: Option<&State>) -> io::Result<()> {
-        let Some(state) = state else { return remove(&self.folder.join(uid.to_string()).join(FILE)) };
+        let Some(state) = state else { return state::remove(&self.folder.join(uid.to_string()).join(FILE)) };
         // Only that person gets as far as the file.
         put(&self.folder(uid)?.join(FILE), &serde_json::to_vec(state)?, 0o644)
     }
@@ -126,7 +115,8 @@ pub fn since_start() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::Errors;
+    use std::os::unix::fs::PermissionsExt;
+    use crate::records::{Account, Count};
 
     #[test]
     fn one_file_a_person() {
@@ -139,7 +129,7 @@ mod tests {
         // takes no list that names somebody it does not know.
         // SAFETY: it only gives a number.
         let me = unsafe { libc::geteuid() };
-        let state = State { version: 1, written: 7, disks: vec![], ejected: vec![], vanished: vec![] };
+        let state = State { version: 1, written: 7, can: None, disks: vec![], ejected: vec![], vanished: vec![] };
         match files.say(me, Some(&state)) {
             // Where the tests run, the file system may have no such lists.
             Err(e) if e.raw_os_error() == Some(libc::EOPNOTSUPP) => fs::create_dir(root.join(me.to_string())).unwrap(),
@@ -154,9 +144,15 @@ mod tests {
         // For the next process: what this one kept, and nothing from a file that is not whole.
         assert_eq!(files.remembered().unwrap(), Records::default());
         for mut records in [Records::default(), Records::not_known()] {
-            for (seq, errors) in [(41, Errors::Counted(3, 1)), (42, Errors::NotCounted), (43, Errors::NotKnown), (44, Errors::NotWritten)] {
-                records.set(seq, Some(errors));
-            }
+            // One of each.
+            records.opens(41, true, Count::Errors(3, 1));
+            records.is_open_to_write(41, Account::Clean);
+            records.opens(42, true, Count::Nothing);
+            records.closes(43);
+            records.opens(44, false, Count::Unread);
+            (45..=47).for_each(|seq| records.is_lost(seq));
+            (46..=47).for_each(|seq| records.is_told(seq));
+            records.is_open_to_read(47, Account::Told);
             files.remember(&records).unwrap();
             assert_eq!(Files::new(&root).unwrap().remembered().unwrap(), records);
         }

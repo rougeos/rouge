@@ -150,9 +150,6 @@ pub(crate) fn admits(h: &mut Host, id: NodeId, typed: &str) -> bool {
     if !h.is_password(id) {
         return true;
     }
-    if crate::shell::active() {
-        crate::shell::note_used_node(id);
-    }
     if has_run_out(id) {
         clear(h, id, true);
     }

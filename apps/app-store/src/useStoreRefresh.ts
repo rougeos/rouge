@@ -1,18 +1,22 @@
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { controller } from "@rouge-kit/react";
+import { useContext, useEffectEvent, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { addWindowSignalListener, controller, SurfaceContext } from "@rouge-kit/react";
 import { appsService, current, type AppSource, type followService } from "@rouge-kit/system";
 import { catalogMarks } from "./listings.ts";
 import type { StoreActionsController } from "./useStoreActions.ts";
-import type { StoreInventoryController } from "./useStoreInventory.ts";
+import type { StoreInventoryController, StoreMode } from "./useStoreInventory.ts";
 import type { StoreJobsSource } from "./useStoreJobs.ts";
 
 type Refresh = NonNullable<StoreInventoryController["refreshState"]>;
-type Origin = { readonly mark: string; readonly since: number; hasAttempted: boolean };
+type Origin = { readonly mark: string; readonly since: number };
 type Report = { readonly origin: Origin; readonly refresh: Refresh };
-type Reader = { readonly reread: () => void; readonly show: (state: Report | undefined) => void };
+type Reader = {
+  readonly reread: () => void;
+  readonly check: () => void;
+  readonly show: (state: Report | undefined) => void;
+};
 
 function needsSupplier(source: AppSource) {
-  if (source.catalogue.kind === "missing") return source.catalogue.reason === "never-fetched";
+  if (source.catalogue.kind === "missing") return true;
   const supplier = source.catalogue.value.sourceMark;
   return supplier.kind !== "value" || source.mark.kind !== "value" || supplier.value !== source.mark.value;
 }
@@ -21,6 +25,11 @@ function agrees(source: AppSource, sources: readonly AppSource[]) {
   const other = sources.find(row => row.name === source.name);
   const marks = catalogMarks(source);
   const current = other && catalogMarks(other);
+  // Both windows can agree on the pending source before it has a
+  // usable catalog. That still permits a press for that source.
+  if (!marks && !current) return source.isOn && !!other?.isOn &&
+    source.mark.kind === "value" && other.mark.kind === "value" && source.mark.value === other.mark.value &&
+    source.catalogueFetch === other.catalogueFetch;
   return !!marks && current?.source === marks.source && current.catalog === marks.catalog &&
     (other?.branch.kind === "value" ? other.branch.value : "") ===
     (source.branch.kind === "value" ? source.branch.value : "");
@@ -28,7 +37,7 @@ function agrees(source: AppSource, sources: readonly AppSource[]) {
 
 // One instance for the Store opening. Only List can confirm a supplier.
 // The service joins concurrent requests by name, even across an address change.
-export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followService) {
+export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followService, mode: StoreMode) {
   const readers = new Set<Reader>();
   const seen = new WeakSet<readonly AppSource[]>();
   const origins = new Map<string, Origin>();
@@ -37,6 +46,35 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
   let latest = 0;
   let observed: readonly AppSource[] = [];
   let report: Report | undefined;
+  let recheck: { key: string; timer: ReturnType<typeof setTimeout>; watch?: object } | undefined;
+
+  function needsCheck() {
+    return !!recheck && !active.size && current(jobs).kind === "value";
+  }
+
+  function checkLists() {
+    if (needsCheck()) readers.forEach(reader => reader.check());
+  }
+
+  // List owns unmetered fetches. A missing fetch state can also mean
+  // a metered source is still in its five-minute cooldown. Keep the
+  // spent timer until the unresolved sources change to avoid polling.
+  function schedule(sources: readonly AppSource[], watch: object) {
+    const missing = sources.filter(row => row.isOn && !row.catalogueFetch && needsSupplier(row));
+    const key = missing.length ? JSON.stringify(missing.map(row => [row.name, row.mark]).sort()) : undefined;
+    if (key === recheck?.key) {
+      if (recheck && recheck.watch !== watch) recheck.watch = undefined;
+      return;
+    }
+    clearTimeout(recheck?.timer);
+    recheck = undefined;
+    if (key) {
+      const timer = setTimeout(() => {
+        if (recheck?.timer === timer) checkLists();
+      }, 5 * 60_000);
+      recheck = { key, timer, watch };
+    }
+  }
 
   function publish(next?: Report) {
     report = next;
@@ -44,8 +82,7 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
   }
 
   function start(source: string, origin: Origin) {
-    if (active.has(source)) return;
-    origin.hasAttempted = true;
+    if (mode !== "manage" || active.has(source)) return;
     const request = new AbortController();
     active.set(source, { mark: origin.mark, request });
     pages.forEach(notify => notify());
@@ -75,6 +112,7 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
   }
 
   return {
+    needsCheck,
     subscribe(notify: () => void) {
       pages.add(notify);
       return () => { pages.delete(notify); };
@@ -102,13 +140,25 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
         for (const { request } of active.values()) request.abort();
         active.clear();
         origins.clear();
+        clearTimeout(recheck?.timer);
+        recheck = undefined;
         report = undefined;
         latest = 0;
         observed = [];
       };
     },
     observe(order: number, sources: readonly AppSource[]) {
-      if (current(jobs).kind !== "value" || seen.has(sources)) return;
+      const snapshot = current(jobs);
+      if (snapshot.kind !== "value") return;
+      if (seen.has(sources)) {
+        // A changed sources_mark already invalidates List in useStoreActions.
+        // Also take the next Watch that leaves that mark unchanged.
+        if (recheck?.watch && recheck.watch !== snapshot.value) {
+          recheck.watch = undefined;
+          checkLists();
+        }
+        return;
+      }
       seen.add(sources);
       if (order < latest) {
         // A delayed answer cannot replace or start a fetch for a newer
@@ -127,27 +177,23 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
       for (const source of sources) {
         if (!source.isOn || source.mark.kind !== "value") continue;
         const { name, mark } = source;
-        // Two overlapping Lists can disagree on the source. Do not
-        // forget the pending attempt before its post-refresh List.
+        // A replacement needs a fresh List after any ongoing Refresh.
         const pending = active.get(name);
         if (pending && pending.mark !== mark.value) continue;
-        let origin = origins.get(name);
-        if (!origin || origin.mark !== mark.value) {
-          origin = { mark: mark.value, since: order, hasAttempted: false };
-          origins.set(name, origin);
+        if (origins.get(name)?.mark !== mark.value) {
+          origins.set(name, { mark: mark.value, since: order });
         }
-        // A List taken during the attempt cannot rearm it. Even if this
-        // name changed away and back, the same call is still in flight.
-        if (pending) origin.hasAttempted = true;
-        else if (!needsSupplier(source)) origin.hasAttempted = false;
-        else if (!origin.hasAttempted) start(name, origin);
       }
+      if (mode === "manage") schedule(sources, snapshot.value);
       if (report && origins.get(report.refresh.source) !== report.origin) publish();
       pages.forEach(notify => notify());
     },
     press(order: number, source: AppSource) {
       const origin = origins.get(source.name);
+      const row = observed.find(item => item.name === source.name);
       if (origin && order >= origin.since && source.isOn && source.mark.kind === "value" &&
+          row?.isOn && row.mark.kind === "value" && row.mark.value === origin.mark &&
+          row.catalogueFetch === source.catalogueFetch &&
           source.mark.value === origin.mark && current(jobs).kind === "value") start(source.name, origin);
     },
   };
@@ -158,10 +204,26 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
 // inventory for job reconciliation, installed apps and source settings.
 export const useStoreRefresh = controller(function useStoreRefresh(
   store: StoreInventoryController, catalogs: StoreActionsController["catalogs"], shared: ReturnType<typeof storeRefreshes>,
+  listen: typeof addWindowSignalListener = addWindowSignalListener,
 ): StoreInventoryController {
   const [report, show] = useState<Report>();
   const { inventory, listOrder, rereadLocal, isCurrent } = store;
-  useLayoutEffect(() => shared.join({ show, reread: rereadLocal }), [shared, rereadLocal]);
+  const surface = useContext(SurfaceContext);
+  const check = useEffectEvent(() => {
+    if (isCurrent() && catalogs.isCurrent()) rereadLocal();
+  });
+  useLayoutEffect(() => shared.join({ show, reread: rereadLocal, check }), [shared, rereadLocal]);
+  useLayoutEffect(() => {
+    if (!surface) return;
+    let wasBlurred = false;
+    return listen(({ kind }) => {
+      if (kind === "blur") wasBlurred = true;
+      if (kind === "focus" && wasBlurred) {
+        wasBlurred = false;
+        if (shared.needsCheck()) check();
+      }
+    }, surface);
+  }, [surface, shared, listen]);
   useLayoutEffect(() => {
     if (inventory && isCurrent() && catalogs.isCurrent()) shared.observe(listOrder, inventory.sources);
   }, [shared, inventory, listOrder, isCurrent, catalogs]);

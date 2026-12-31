@@ -12,6 +12,12 @@ machine (T898). Run as root:
         encrypted). It gives the address 10.77.N.2, unless told not to. One
         that is full lets nobody in, whatever the password. One that is hidden
         answers only to who calls its name. One that runs already is replaced.
+    network-radios.py lease N LAST SECONDS
+        From now on base station N gives 10.77.N.LAST, for so long.
+    network-radios.py router N PREFIX VALID PREFERRED
+        Base station N says once, as a router does (RFC 4861), that the network
+        has the IPv6 addresses of PREFIX (a /64) for VALID seconds, PREFERRED of
+        them for new use. 0 and 0 take it away.
     network-radios.py stop N
     network-radios.py heard N
         The addresses of the radios that are joined to base station N.
@@ -20,7 +26,9 @@ The base stations live in a network of their own (a network namespace), so the
 computer's network service never sees them: no setting of the service's is
 changed for the test, and what it does to its radios does not reach theirs. The
 one exception is the switch for all radios, which the kernel keeps for the whole
-machine: after Wi-Fi was turned off, start the station again.
+machine: after Wi-Fi was turned off, start the station again, which switches its
+radio on. Radios that come while Wi-Fi is off are switched off by the kernel, and
+systemd-rfkill looks at each of them: `up` ends only once that is done.
 
 A base station is wpa_supplicant in its access point mode; the image has no
 hostapd.
@@ -37,6 +45,12 @@ AIR = "rouge-test-air"
 RUN = "/run/rouge-test-air"
 CHANNELS = (2412, 2437, 2462)
 IN_AIR = ["ip", "netns", "exec", AIR]
+
+# linux/rfkill.h: which switch, its kind (Wi-Fi), what to do, off by the system,
+# off by a key. By its number, as /sys hides the switch of a radio that is in
+# another network.
+RFKILL_EVENT = struct.Struct("=IBBBB")
+RFKILL_TYPE_WLAN, RFKILL_OP_CHANGE = 1, 2
 
 # linux/netlink.h, linux/genetlink.h and linux/nl80211.h; Python has no name
 # for the first.
@@ -68,7 +82,7 @@ def until(what, test, seconds=15):
         if got:
             return got
         time.sleep(0.1)
-    raise SystemExit(f"not within {seconds} s: {what}")
+    raise SystemExit(f"not within {seconds} s: {what() if callable(what) else what}")
 
 
 def attribute(kind, data):
@@ -118,13 +132,19 @@ def up(count):
     must(["modprobe", "mac80211_hwsim", f"radios={count + 1}"])
     names = until("the radios", lambda: (lambda n: n if len(n) == count + 1 else None)(
         sorted(p.split("/")[4] for p in glob.glob("/sys/class/net/*/phy80211"))))
+    # The radios have started it already, by its socket. It says that it is ready
+    # once it is through with those there are.
+    subprocess.run(["systemctl", "start", "systemd-rfkill.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for n, name in reversed(list(enumerate(names))):
         with open(f"/sys/class/net/{name}/phy80211/index") as f:
             index = int(f.read())
+        switch = glob.glob(f"/sys/class/net/{name}/phy80211/rfkill*/index")[0]
+        with open(switch) as f:
+            switch = int(f.read())
         if n:
             to_the_air(index)
         with open(f"{RUN}/{n}", "w") as f:
-            f.write(f"{name} phy{index}")
+            f.write(f"{name} {switch}")
     print(names[0])
 
 
@@ -138,13 +158,29 @@ def stop(n):
         subprocess.run(["systemctl", "stop", f"{unit}.service"], stderr=subprocess.DEVNULL)
 
 
+def switch_on(switch):
+    with open("/dev/rfkill", "wb", buffering=0) as f:
+        f.write(RFKILL_EVENT.pack(switch, RFKILL_TYPE_WLAN, RFKILL_OP_CHANGE, 0, 0))
+
+
+def is_on(switch):
+    fd = os.open("/dev/rfkill", os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        while True:  # one for each switch there is, and then none
+            number, _, _, by_system, by_key = RFKILL_EVENT.unpack(os.read(fd, RFKILL_EVENT.size))
+            if number == switch:
+                return not by_system and not by_key
+    except BlockingIOError:
+        return False
+    finally:
+        os.close(fd)
+
+
 def station(n, name, kind, password=None, words=()):
-    card, phy = radio(n)
+    card, switch = radio(n)[0], int(radio(n)[1])
     stop(n)
-    for f in glob.glob("/sys/class/rfkill/*/name"):
-        if open(f).read().strip() == phy:
-            with open(os.path.join(os.path.dirname(f), "soft"), "w") as soft:
-                soft.write("0")
+    switch_on(switch)
+    until(f"the radio of base station {n} is switched on", lambda: is_on(switch))
     ssid = name[4:] if name.startswith("hex:") else os.fsencode(name).hex()
     lines = [f"ssid={ssid}", "mode=2", f"frequency={CHANNELS[n - 1]}", *KINDS[kind], *(["ignore_broadcast_ssid=1"] if "hidden" in words else [])]
     if kind in ("wpa2", "both"):
@@ -157,7 +193,8 @@ def station(n, name, kind, password=None, words=()):
     must([*IN_AIR, "ip", "address", "replace", f"10.77.{n}.1/24", "dev", card])
     must(["systemd-run", "--quiet", "--collect", f"--unit=rouge-test-station-{n}", *IN_AIR,
           "wpa_supplicant", "-i", card, "-D", "nl80211", "-c", f"{RUN}/{n}.conf"])
-    until(f"base station {n}", lambda: "wpa_state=COMPLETED" in say(n, "status").splitlines())
+    until(lambda: f"base station {n} (its radio is {'on' if is_on(switch) else 'off'}; {' '.join(say(n, 'status').split())})",
+          lambda: "wpa_state=COMPLETED" in say(n, "status").splitlines())
     if "no-addresses" not in words:
         must(["systemd-run", "--quiet", "--collect", f"--unit=rouge-test-addresses-{n}", *IN_AIR,
               sys.executable, "-I", os.path.abspath(__file__), "addresses", card, str(n)])
@@ -172,9 +209,32 @@ def heard(n):
     return [w for w in say(n, "all_sta").split() if len(w) == 17 and w.count(":") == 5]
 
 
+def lease(n):
+    """The last part of the address that base station N gives, and for how long."""
+    try:
+        with open(f"{RUN}/{n}.lease") as f:
+            return [int(w) for w in f.read().split()]
+    except FileNotFoundError:
+        return [2, 3600]
+
+
+def router(n, prefix, valid, preferred):
+    """One router advertisement with one prefix, sent in the air."""
+    card = radio(n)[0]
+    with socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6) as s:
+        index = socket.if_nametoindex(card)
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 255)
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, index)
+        # No router's lifetime: addresses and no way out.
+        message = struct.pack("!BBHBBHII", 134, 0, 0, 64, 0, 0, 0, 0)
+        message += struct.pack("!BBBBIII16s", 3, 4, 64, 0xC0, valid, preferred, 0, socket.inet_pton(socket.AF_INET6, prefix))
+        s.sendto(message, ("ff02::1", 0, 0, index))
+
+
 def addresses(card, n):
-    """A DHCP server for one computer (RFC 2131): 10.77.N.2, for an hour."""
-    ours, theirs = bytes([10, 77, n, 1]), bytes([10, 77, n, 2])
+    """A DHCP server for one computer (RFC 2131): 10.77.N.2, for an hour, unless
+    `lease` says otherwise."""
+    ours = bytes([10, 77, n, 1])
     offer, ack, nak = 2, 5, 6
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -192,6 +252,8 @@ def addresses(card, n):
             options[m[at]] = m[at + 2:at + 2 + m[at + 1]]
             at += 2 + m[at + 1]
         kind = options.get(53, b"\0")[0]
+        last, seconds = lease(n)
+        theirs = bytes([10, 77, n, last])
         if kind == 1:
             answer = offer
         elif kind == 3 and options.get(54, ours) == ours:
@@ -202,8 +264,10 @@ def addresses(card, n):
         reply = (b"\x02\x01\x06\0" + m[4:8] + b"\0\0" + m[10:12] + b"\0" * 4 + (b"\0" * 4 if answer == nak else theirs)
                  + b"\0" * 8 + m[28:44] + b"\0" * 192 + m[236:240] + bytes([53, 1, answer, 54, 4]) + ours)
         if answer != nak:
-            reply += (b"\x33\x04" + struct.pack("!I", 3600) + b"\x01\x04\xff\xff\xff\0" + b"\x03\x04" + ours)
-        s.sendto(reply + b"\xff", ("255.255.255.255", 68))
+            reply += (b"\x33\x04" + struct.pack("!I", seconds) + b"\x01\x04\xff\xff\xff\0" + b"\x03\x04" + ours)
+        # A renewal is from the address it has, and is answered there.
+        renews = answer == ack and m[12:16] != b"\0" * 4
+        s.sendto(reply + b"\xff", (socket.inet_ntoa(m[12:16]) if renews else "255.255.255.255", 68))
         print({offer: "offered", ack: "given", nak: "refused"}[answer], ".".join(map(str, theirs)), flush=True)
 
 
@@ -214,6 +278,13 @@ def main(args):
         # A password is none of the three words.
         words = [a for a in args[4:] if a in ("no-addresses", "full", "hidden")]
         station(int(args[1]), args[2], args[3], *(a for a in args[4:] if a not in words), words=words)
+    elif args[:1] == ["lease"] and len(args) == 4:
+        with open(f"{RUN}/{int(args[1])}.lease", "w") as f:
+            f.write(f"{int(args[2])} {int(args[3])}")
+    elif args[:1] == ["router"] and len(args) == 5:
+        must([*IN_AIR, sys.executable, "-I", os.path.abspath(__file__), "say-router", *args[1:]])
+    elif args[:1] == ["say-router"] and len(args) == 5:
+        router(int(args[1]), args[2], int(args[3]), int(args[4]))
     elif args[:1] == ["stop"] and len(args) == 2:
         stop(int(args[1]))
     elif args[:1] == ["heard"] and len(args) == 2:

@@ -1,0 +1,119 @@
+#!/usr/bin/python3
+"""The installer's screen cannot be shown (task T2512): what that means for the
+computer, on the terminal. Nothing is said about the computer that the
+installer's service did not say: it is asked first, and while an installation
+runs, asked again until it has ended."""
+import json
+import os
+import subprocess
+import time
+
+SOCKET = "/run/rouge-installer/installer"
+CALL = ["varlinkctl", "--json=short", "call", SOCKET, "com.rougeos.Installer.Watch", "{}"]
+TEST_IMAGE = "/usr/libexec/rouge-test"
+# A service that is starting anew closes the call: it is back within 5 s.
+PAUSES = (1, 2, 4)
+
+GONE = "The installer's screen cannot be shown on this computer."
+NOTHING = [GONE, "Nothing on it was changed.", "Switch the computer off and take the stick out."]
+RUNNING = [GONE, "An installation is running. Leave the computer on.", "This text says when it has ended."]
+UNKNOWN = [GONE, "The installer does not answer, so whether an installation is running is not known.",
+           "Leave the computer on for an hour before you switch it off."]
+INSTALLED = ["The system was installed.", "Switch the computer off, take the stick out and switch it on again."]
+UNTOUCHED = ["The installation did not finish. Nothing on the disk was changed.",
+             "Switch the computer off and take the stick out."]
+UNFINISHED = ["The installation did not finish, and the chosen disk is not installed.",
+              "Switch the computer off. Start it from the stick again to install."]
+WINDOWS = "Then start Windows once, and look that the protection is on for every drive."
+
+
+def said(state):
+    """The sentences for a state that will not change any more, or for one
+    that runs."""
+    if state is None:
+        return UNKNOWN
+    if state["state"] == "running":
+        return RUNNING
+    if state["state"] == "idle":
+        return NOTHING
+    if state["state"] == "installed":
+        lines = INSTALLED
+    else:
+        lines = UNTOUCHED if state["disk_untouched"] else UNFINISHED
+        if note := state.get("note"):
+            lines = [lines[0], note["sentence"], *lines[1:]]
+    return lines + ([WINDOWS] if state.get("start_windows") else [])
+
+
+def ask(*more, timeout=200):
+    """The states the service tells, as they come. A call that fails or loses
+    its service prints a record too (`{}` or the error's own fields): that is
+    no state."""
+    child = subprocess.Popen(CALL[:3] + list(more) + CALL[3:], stdout=subprocess.PIPE, text=True)
+    try:
+        for line in child.stdout:
+            if line := line.strip("\x1e \n"):
+                got = json.loads(line)
+                if "state" in got:
+                    yield got
+    finally:
+        child.kill()
+        child.wait()
+
+
+def now():
+    """The state, or None. A call that is lost at once is made again; one that
+    took long is not."""
+    begun = time.monotonic()
+    for pause in (*PAUSES, None):
+        try:
+            if state := next(iter(ask("--timeout=180")), None):
+                return state
+        except (OSError, ValueError):
+            pass
+        if pause is None or time.monotonic() - begun > 10:
+            return None
+        time.sleep(pause)
+
+
+def end():
+    """The state once nothing runs any more. A service that ended under the
+    watcher is asked again: it says what became of the run."""
+    pauses = list(PAUSES)
+    while True:
+        try:
+            for state in ask("--more", "--timeout=infinity"):
+                if state["state"] != "running":
+                    return state
+                pauses = list(PAUSES)
+        except (OSError, ValueError):
+            pass
+        if not pauses:
+            return None
+        time.sleep(pauses.pop(0))
+
+
+def tell(lines):
+    print("\n" + "\n".join(lines), flush=True)
+
+
+def journal():
+    if os.path.isdir(TEST_IMAGE):
+        print("\nTEST image, the screen's last lines:", flush=True)
+        # By its name in the journal, not by the unit: PAM moves the screen's
+        # processes into their session's scope.
+        subprocess.run(["journalctl", "-b", "-t", "rouge-setup-screen", "-n", "12", "-o", "cat", "--no-pager"])
+
+
+def main():
+    state = now()
+    tell(said(state))
+    if state and state["state"] == "running":
+        journal()
+        tell(said(end()))
+    else:
+        journal()
+
+
+if __name__ == "__main__":
+    main()

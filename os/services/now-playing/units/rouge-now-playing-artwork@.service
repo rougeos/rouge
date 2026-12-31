@@ -1,5 +1,5 @@
 # One picture for one request, then it ends (os/services/now-playing/README.md). The program is the
-# framework's (kit/system/artwork); this unit holds what it may use, itself and the decoder that it
+# framework's (desktop/system/artwork); this unit holds what it may use, itself and the decoder that it
 # starts together.
 #
 # Two kinds of line are left out on purpose. The service's page has what each was seen to do.
@@ -20,6 +20,8 @@ Documentation=https://github.com/rougeos/rouge/blob/main/os/services/now-playing
 CollectMode=inactive-or-failed
 
 [Service]
+# A helper of the desktop, not an app: never paused or offered to end (spec 32).
+Slice=session.slice
 ExecStart=/usr/lib/rouge/kit/kit-artwork
 # The connection is its input. Without the next two lines it would be its output and its errors too.
 StandardInput=socket

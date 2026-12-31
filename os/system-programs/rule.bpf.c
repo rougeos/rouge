@@ -9,9 +9,9 @@
 // pid 1's mount namespace: in any other one, everything runs.
 //
 // This one file is offered under either of two licences, the MIT licence
-// (LICENSE) or the GNU General Public License, version 2 (COPYING), at the
-// choice of whoever takes it (D438; NOTICE). The rest of the repository is
-// MIT only. The licence string below is what the kernel asks of a security
+// (LICENSE-MIT) or the GNU General Public License, version 2 (COPYING), at the
+// choice of whoever takes it (D438; NOTICE). The rest of this folder is
+// GPL-3.0-only. The licence string below is what the kernel asks of a security
 // module in BPF (license_is_gpl_compatible, checked by bpf_lsm_verify_prog).
 // The three headers from libbpf are under LGPL-2.1 or BSD-2-Clause.
 #include "vmlinux.h"

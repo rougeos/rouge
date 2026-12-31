@@ -495,6 +495,19 @@ test("sixteen files of one request go to their app in one launch, in their order
   app.kill("SIGKILL");
 });
 
+test("an open that asks for a new window says so to its app (T2760)", options, async () => {
+  const id = "org.example.Taking";
+  rmSync(at("taken.json"), { force: true });
+  entry(id, "DBusActivatable=true");
+  const app = await standIn("taking", id, at("taken.json"));
+  const path = file("new window.kit");
+  assert.equal((await openFileWith(path, id, { isInNewWindow: true })).kind, "delivered");
+  assert.equal((await openFileWith(path, id)).kind, "delivered");
+  assert.deepEqual(taken().map(({ isInNewWindow }) => isInNewWindow), [true, undefined]);
+  app.kill("SIGKILL");
+  forget(id);
+});
+
 test("each file of a request is judged by itself, and goes with the others of its app", options, async () => {
   const id = "org.example.Taking";
   rmSync(at("taken.json"), { force: true });

@@ -2,7 +2,7 @@
 name = "rouge-example"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "The skeleton of a service on Rouge: one system service, one per-user service (os/docs/service.md)"
 publish = false
 

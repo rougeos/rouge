@@ -109,12 +109,26 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
 
 ## 4. The new recovery key
 
-**Recommended: it goes through JavaScript, closed in an object.** `newRecoveryKey` answers with a `RecoveryKey` that
-prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
+**The native part reads the answer and keeps the key; the app has a `RecoveryKey` with a number in it** (T1984,
+2026-12-28). `<RecoveryKeyText of={key}>` draws it, from the native part's own store.
 
-- **Why not as strictly as a password:** it comes once, not at every key, and it has to be drawn and read aloud.
-- **What it costs:** the key stays in Settings' memory after its page has closed, until that memory is used again.
-- **No Copy button,** as in the setup (T1817). **The connection stays open until `Confirm`,** or until the page is left.
+This section first recommended the other way, the key through JavaScript closed in an object: it comes once, not
+at every key, and it has to be drawn and read aloud. That was changed because the accounts service's own design
+has the key drawn by the system's part of the window and never in an app's state, and a text in JavaScript can
+neither be wiped nor counted: it stays in the program's memory until that memory is used again.
+
+- **Of the calls that make a key** (`NewRecoveryKey`, `Add`, `Protect`) the native part reads the answer to its
+  end, puts a number in the key's place and gives the app that. An answer that it cannot read so is not handed on.
+  The app gets the connection only with such a number: else the native part closes it, with what may lie in it.
+- **`Confirm` only once a frame with the key was drawn,** with all of it inside what clips it. **No Copy button,** as in the setup (T1817). **The
+  connection stays open until `Confirm`,** or until the page is left.
+- **The offer is its key:** a key that is wiped closes the connection.
+- **Wiped** by the offer's end (`Confirm`, leaving, a lapse, the signal), by the part that draws it leaving the
+  tree and by the app's code being loaded anew.
+- **What it cannot do:** a screen reader is told the key, letter by letter, over the accessibility bus, where
+  another program of the session can listen; a picture of the screen has it; the renderer's layout may leave
+  copies in memory that nothing wipes.
+- **macOS and tests:** the stand-in for the service sends the key to the app, as there is no service.
 
 ## 5. What the field does not protect from
 
@@ -137,11 +151,14 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 
 1. **The message** is plain UTF-8, never escaped: at most 4,096 bytes, on purpose fewer than the service's 8,192.
 2. **The field stops at 1,024 typed bytes.** The service says what is too long: today a new password has 1 to 256.
-   Each field runs out after **five minutes,** and **no button shows the password** at first.
+   Each field runs out after **five minutes,** and **no button shows the password** at first; a
+   "Show Password" switch came with the Wi-Fi question (`isRevealed`, T1897): the letters are drawn and all else
+   holds. A shared or captured screen shows them, and the text shaping library's working memory is not promised to
+   be wiped (in the check's run no copy of the letters was left once the field had closed).
 3. **A crash while something is typed:** the soft core limit is zero while a field holds a text. On our image
    systemd-coredump then gets the dump and stores nothing ([sealing](../../../os/docs/sealing.md), 5.5). Not tried in an
    app, and not certain elsewhere.
-4. **A Wi-Fi network's password** is one more line of the list, later (T898). **The setup keeps its way** (T1817).
+4. **A Wi-Fi network's password** is two more lines of the list (T1897). **The setup keeps its way** (T1817).
 
 ## 8. The order, each piece landing alone (both outside readers for 1 and 2)
 

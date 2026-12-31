@@ -144,7 +144,7 @@ export const PROPS = {
   flex: (v) => {
     const t = v.trim();
     if (t === "none") return r({ grow: 0, shrink: 0 });
-    if (t === "auto") return r({ grow: 1, shrink: 1 });
+    if (t === "auto") return r({ grow: 1, shrink: 1, basisAuto: true });
     if (t === "initial") return r({ grow: 0, shrink: 1 });
     const parts = splitSpace(t);
     const g = parseFloat(parts[0]);
@@ -152,7 +152,9 @@ export const PROPS = {
     // `flex: 0 auto` is grow and basis; `flex: 1 1 0%` grow, shrink and basis.
     if (parts.length === 2 && !Number.isFinite(Number(parts[1]))) parts.splice(1, 0, "1");
     if (parts[2] && parts[2] !== "0%" && parts[2] !== "0" && parts[2] !== "auto") return no(`flex-basis ${parts[2]}`);
-    return r({ grow: g, shrink: parts[1] != null ? parseFloat(parts[1]) : 1 });
+    // The basis is said where something grows: `flex-auto` from the content, a number from nothing.
+    const basis = parts[2] !== "auto" ? { basisAuto: false } : g > 0 ? { basisAuto: true } : {};
+    return r({ grow: g, shrink: parts[1] != null ? parseFloat(parts[1]) : 1, ...basis });
   },
   "flex-grow": (v) => r({ grow: parseFloat(v) }),
   "flex-shrink": (v) => r({ shrink: parseFloat(v) }),
@@ -359,6 +361,7 @@ export const PROPS = {
   "caret-color": color("caret"),
   "text-overflow": (v) => (v.trim() === "ellipsis" ? r({ truncate: true }) : v.trim() === "clip" ? r({ truncate: false }) : no(`text-overflow ${v.trim()}`)),
   "white-space": (v) => (v.trim() === "nowrap" ? IGNORE : v.trim() === "normal" ? r({ wrap_text: true }) : no(`white-space ${v.trim()}`)),
+  "text-wrap": (v) => { const m = { wrap: "auto", balance: "balance", pretty: "pretty" }[v.trim()]; return m ? r({ wrap_style: m }) : no(`text-wrap ${v.trim()}`); },
   "overflow-wrap": () => no("breaking inside words is not mapped"),
   "word-break": () => no("breaking inside words is not mapped"),
   "-webkit-line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),
@@ -459,6 +462,14 @@ export const COMPOSED = [
   { prop: "background-image", vars: /^--tw-gradient/, keys: ["grad"] },
   { prop: "translate", vars: /^--tw-translate/, keys: ["off"] },
 ];
+
+/** The style properties whose value is put together from parts, which several classes may give, with
+ *  what each is called in a message. */
+export const PARTED = { motion: "a transition's time and curve", presence: "an entrance's time and curve", abs: "a position's edges",
+  bw: "a border's widths", bws: "a border's widths", radius: "the corners", corners: "the corners", shadow: "a shadow and its color",
+  ring: "a ring and its color", grad: "a gradient", off: "an offset", lh: "a line height", lhr: "a line height" };
+/** What is said of two classes whose parts of one value are in two variants that can both be on. */
+export const LOST = (a, b, prop) => `"${a}" and "${b}" are in two variants that can both be on, and each gives a part of one value (${PARTED[prop]}), of which only one is drawn: write both in one variant`;
 
 /** Families for the coverage report, by Tailwind's documentation sections. */
 export const FAMILY_OF_PROP = [

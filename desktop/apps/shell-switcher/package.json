@@ -1,0 +1,24 @@
+{
+  "name": "@rouge-kit/shell-switcher",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The row of apps shown while one is chosen with Command-Tab (T2208), a part of the desktop's one program (desktop/apps/shell)",
+  "exports": {
+    ".": "./src/switcher.tsx",
+    "./said": "./src/switcherSaid.tsx"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  }
+}

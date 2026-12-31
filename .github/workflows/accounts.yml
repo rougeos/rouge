@@ -93,25 +93,7 @@ jobs:
       run: cd os/tests && python3 -m unittest test_harness test_request_times test_person_times
     - name: Prepare runner
       run: |
-        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        # No cleanup: measured in base run 50170158209 (task T084), a test
-        # job uses at most about 41 GB more than at its start, so it peaks
-        # near 105 of the disk's 155 GB without one.
-        CLEANUP=skip MIN_FREE_GB=40 os/tools/ci-prepare
-        sudo os/tools/disk-sampler start /tmp/disk
-        os/tools/ci-apt-install qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
-          dosfstools sbsigntool skopeo zstd python3-venv python3-cryptography python3-pefile
-        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-        # Ubuntu's AppArmor profile for swtpm refuses sockets in our work
-        # directory ("Could not open UnixIO socket: Permission denied").
-        if [ -e /etc/apparmor.d/usr.bin.swtpm ]; then
-          sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm || true
-        fi
-        python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
-        "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
-        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-        mkdir -p out
+        os/tools/ci-prepare-vm 40
     - name: Fetch image-x86_64
       env:
         GH_TOKEN: ${{ github.token }}
@@ -228,7 +210,7 @@ jobs:
           esac
         done < out/wanted.txt
         if [ -n "$missing" ]; then echo "parts with no result:$missing" | tee -a out/stress-results.txt; exit 1; fi
-        if grep -v '^#' out/stress-results.txt | grep -vq 'verdict=pass '; then echo "a part did not pass"; exit 1; fi
+        if ! awk '!/^#/ && !/verdict=pass / { bad = 1 } END { exit bad }' out/stress-results.txt; then echo "a part did not pass"; exit 1; fi
         # Every judged test must pass (O22 included since Q144 was closed: spec 26 section 6.6); O27 and F8
         # are records (D158 finding; the table of spec 03 section 5), not judged. UNJUDGED is F4's when
         # the network or Flathub, not ours, failed: shown, not failing.

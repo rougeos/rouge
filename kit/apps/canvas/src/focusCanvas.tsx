@@ -7,8 +7,8 @@ import { useCallback, useEffect, useMemo, useState, type FC } from "react";
 import { addKeyListener, quit, request, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
-import { localOffset } from "../../tasks/src/format.ts";
-import type { Replier } from "../../tasks/src/thread.ts";
+import { localOffset } from "../../../../tools/tasks/src/format.ts";
+import type { Replier } from "../../../../tools/tasks/src/thread.ts";
 import { useControl } from "./control.ts";
 import type { EntryFile, Item } from "./entries.ts";
 import { ErrorView } from "./errorView.tsx";
@@ -37,7 +37,7 @@ export interface Focus {
 //
 
 /** The smallest the window may be made: below it the thread, which keeps its width, leaves the
- *  toolbar too little, and the appearance switch covers the menu of pages (T1616). */
+ *  toolbar too little, and the appearance switch covers what is beside it (T1616). */
 const MIN_SIZE = { width: 720, height: 400 };
 
 //

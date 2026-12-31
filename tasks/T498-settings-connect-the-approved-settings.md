@@ -5,14 +5,33 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T10:25Z
-blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
+updated: 2026-12-31T00:26Z
+blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
 parent: T118
+preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
 
 ## Goal
 
 Kit is designing the layout in T372. Start with one real setting or status, such as battery state from OS T379. Keep provider experiments in T489 separate.
+
+## Thread
+
+- 2026-12-30T05:15Z agent, iteration 1: Does the switch make it clear who can connect to Checkers when you turn it on?
+  - In Open Preview, look below Notifications on the Checkers page. Try “Devices on the Same Network”. It starts off. This sample changes no real permissions.
+- 2026-12-30T23:02Z owner: The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.
+- 2026-12-30T23:06Z agent, state: I’ll keep just the first sentence for Devices on the Same Network and remove the background switch. I’ll check the other app pages for that switch too.
+- 2026-12-30T23:09Z agent, iteration 2: The network warning now ends after “even on public Wi-Fi.” I removed Keep Running in the Background from every app page in this preview. Open at Sign-In stays.
+  - The Checkers example uses sample permissions.
+  - your turn: Does the shorter warning explain who can connect?
+- 2026-12-30T23:13Z owner: Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?
+- 2026-12-30T23:13Z agent, state: Yes, this switch covers connections coming in to the app. I’m checking what the system allows in the other direction and will follow up here.
+- 2026-12-30T23:14Z agent: Yes. This switch lets another device start a connection to the app, like a phone joining a game you’re hosting.
+  - There’s no separate switch today for the other direction. An app with network access can look for a TV or connect to a printer even when this switch is off.
+  - I’d separate them. You could let a video player find your TV without letting other devices connect to the player. I’ll take that to the OS coordinator so we can check what the system can enforce before offering another switch.
+- 2026-12-30T23:54Z agent: One correction to my game example. This switch lets another device connect to an app that’s listening on a TCP port numbered 1024 or higher. A game that uses UDP won’t receive connections through it, and the switch doesn’t advertise the app by name.
+  - An app with internet access can still find a TV or contact a printer when the switch is off. T2820 has the proposal for a separate permission for that direction.
 
 ## Done when
 
@@ -151,3 +170,300 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - For T1813 keep the pending account connection only until confirmation or leaving the screen. Asked for a system presentation of the one-time key. The person needs to see which details the administrator still knows.
   - T2351 proposes 1–60 seconds and a default only on a two-system machine. T2352 distinguishes an unknown developer setting from off. Switching it off need not mean every environment has closed.
 - 2026-12-28T10:25Z OS clarified the T2344 reply. On changed, call ListSaved again. A new saving of the same network has its own ID. Approval will belong to the system prompt. The D465 rule is in spec 17 at 858e7846b.
+- 2026-12-28T11:13Z D466 adds a VPN page. Let the person choose one provider and decide whether to stay offline if it fails. Access from other devices to this person’s apps is a separate switch. Both switches start off. T1114 follows T2143.
+  - D467 adds location services and a manual place when disabled. App permission is still required. OS is preparing the information to show during setup.
+  - T2252 proposes paired_by and changed on a stale removal, as for Wi-Fi. T1813 requires confirmation on the original connection. If the reply is lost, refresh the list before offering to add anyone again.
+- 2026-12-28T11:23Z The T826 draft distinguishes what ends immediately on unlink from what lasts until the app closes. Commands and the engine connection stop. Explain that linked folders, including already open files, remain accessible until close. Leave closing and restarting the app to the person.
+- 2026-12-28T11:23Z Checked the proposed Add response for T1813 at 4aec6efbb. A sign-in name can be taken by an existing account or by another administrator adding it now.
+  - Say that the name is unavailable without claiming an account already exists. Check competing additions and refresh after a lost reply. This change is still on the OS branch.
+- 2026-12-28T11:36Z OS described the stage four account changes in T1813. Tell someone reusing their password to choose a different one. An unknown value for what an administrator knows should remain unknown. It does not add a sign-in step.
+  - Check display names before Add or Change. Use typographic quotation marks instead of straight double quotes and reject backslashes. When confirmation is refused, even if the service is busy, explain that the displayed recovery key cannot be used and begin again with a fresh key.
+- 2026-12-28T12:23Z OS confirmed the stage four interface in T1813. After NotKnown, reread the account list. The change can have succeeded despite a failed list write.
+  - The administrator’s knowledge stays unknown until both the password and recovery key have been replaced. The Kit examples will need to include that case when the OS change lands.
+- 2026-12-28T12:41Z OS T2344 passed its saved-network checks and awaits review for image 18. On landing, show the address if known and warn before forgetting a network unless saved_by is me. Treat unknown like another account. Never ask for an administrator password in Settings.
+  - Read may as guidance. Show a refusal if the service requires an administrator. Also recheck Wi-Fi as the account changes, even if the network revision stays the same.
+- 2026-12-28T13:35Z unblocked: The lead conveyed the owner’s direction to ship working app views for the installed desktop while design feedback stays open. Use the current T372 design with live values. Keep the review open.
+- 2026-12-28T13:35Z Asked OS for the Settings image element and launcher. Bringing up the first real pages, including Power on computers without a battery. The existing design example’s generated system state must not reach the installed app.
+- 2026-12-28T13:38Z OS T2387 targets image 19. The app launches from the dock and closes with the last window. The signed app bundle and Files will use the same Kit source revision. No sign-in launch.
+- 2026-12-28T13:39Z Reviewed T372 iteration 9 against the available system sources. Use its full-height content, titled Output group and regular controls.
+  - Only confirmed absence switches Battery to Power. The Sleep service reports both idle times and whether the current caller may change them. Sound reports the default device, volume and mute independently.
+- 2026-12-28T13:45Z Added the Settings launcher icon, staging recipe and Linux screen check to the app branch. The full Kit suite and the shorter Apps suite both include Settings. The partition check found each of 187 parts in one shard and all nine planner tests passed. The app bundle and launch still need checking.
+- 2026-12-28T13:46Z The app package declares com.rougeos.Settings, one window and no background start. Added the live battery, sound and sleep controllers and a separate window-state store.
+  - The sleep watcher uses the service’s full reading range. It suppresses edits if both timers are zero because that can mean the saved settings could not be used. A write names only the edited timer, then the app asks for both again.
+- 2026-12-28T13:48Z The Settings window and both pages pass TypeScript checking in the app worktree. Power and Sound have distinct missing-service, unknown and no-device messages. Search filters area names and settings. Sent the app to the coordinator for launch and package checks.
+- 2026-12-28T13:51Z All 67 Settings tests passed, including five new tests for real controller paths over local test inputs. The six structure tests and workspace localization check passed.
+  - The window test uses SQLite without the native WAL extension. The Linux app check covers the reserved folder. Reviewed the trial images at normal and minimum size.
+- 2026-12-28T13:51Z Staged the offline bundle, seven locale files, app-id, desktop entry, bus service, user unit and icon. The 421 KiB build had no warnings and the lockfile changed only for the Settings workspace. Reviewed offscreen Power, Battery, Sound and service loss with sample data. The Linux test will also reopen Sound from the reserved window database.
+- 2026-12-28T13:54Z Final local app checks passed. The 422 KiB bundle built without warnings. All 68 Settings tests passed, including a single replacement watch recovering both sleep timers and current permission after a service loss. Types, six structure checks and the workspace localization check passed.
+  - The revised offscreen samples show the rounded battery estimate and unavailable sleep service with Try Again. Sent the local changes to the coordinator. Installed Linux launch, real account permission and hardware checks remain open.
+- 2026-12-28T13:56Z Signed 1696c366f on top of joint 61 at 706d83c2b and handed it to Kit for 62. Local checks passed for all 68 Settings tests, TypeScript, six structure checks, localization and the 422 KiB production build.
+  - The first hosted trial requested a prebuilt module before one was available. Job 52309548484 builds it when needed, checks two starts on Linux and repeats the checks with faults.
+- 2026-12-28T14:00Z The Linux arm64 trial 52309548484 passed. Building Settings on joint 61 took 0.575 seconds and the screen checks took 1.281 seconds. All twelve checks went red with deliberate faults. The earlier job 52309391973 had no matching native module and ran no checks.
+  - The test used the production bundle and isolated helper replies. It restored Sound on a second launch and distinguished a missing battery from a service outage. Real hardware and launcher checks still belong to T2387.
+- 2026-12-28T14:06Z blocked: Kit has 1696c366f for build 62. Waiting for the joint checks on both architectures, then T2387 for an installed start from the launcher on the test PC. T372 remains open for design feedback.
+- 2026-12-28T14:17Z Kit 62 at eb12d5516 has started with Settings. Software follows in 63.
+- 2026-12-28T14:36Z Kit 62 run 52313311149 at eb12d5516 passed the arm64 build, unit and behaviour-1 jobs, including Settings. The Settings files at the intended image revision 00733f960 match 1696c366f. The other architecture and T2387 launcher checks are pending.
+- 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (c612fb1f5), and in the image that the base builds from it for the test computer.
+- 2026-12-28T14:40Z blocked: Settings landed in Kit 62. Waiting for x86_64 checks in main run 52317358443 and launch on the installed image in T2387. The design is still under review in T372.
+- 2026-12-28T14:48Z Compared T1813 stage four at c4ca93127 with image branches 18 and 19. The OS and Kit examples match in the image source. Kit’s account reader at e81b5c668 drops the old recovery marker but does not yet expose known_to_administrator. No installed Settings page reads it today.
+  - For the password page with T1825, keep unknown separate from an absent list. Only an explicit password entry prompts a change at sign-in. Check the Kit version actually built into the image before enabling this page.
+- 2026-12-28T14:49Z Kit started T2406 for the password and recovery key status in Settings. The service exposes it only on the signed-in person’s own row. Sent that scope to Kit with the interface location. Other accounts do not disclose these details.
+- 2026-12-28T15:00Z OS now targets image 20 for the saved Wi-Fi rules in T2344. Kit 63a recognizes the administrator refusal. The Settings part of T1897 still needs ListSaved, Change and Forget. T2405 covers the desktop menu.
+  - Refresh all saved rows when the list changes. The person who saved a network and the password warning can change without a new row revision. The list can stop at 300 without saying so. If a join has an unknown outcome, show the current state and never retry it automatically.
+- 2026-12-28T15:14Z On main at 00733f960, Kit 62 run 52317358443 passed all 68 Settings unit tests and 12 screen checks on arm64 and x86_64.
+  - Compared all three pictures and their accessibility trees. They match byte for byte. An unavailable battery service and a machine with no battery have different messages. Sound reopened with the right pane and showed speakers at 40 percent in the trial.
+- 2026-12-28T15:14Z blocked: Waiting for the installed launcher and live service checks on image 19 with T2387. Design review remains open in T372.
+- 2026-12-28T15:45Z Checked the image 19 candidate at 3748372c8. Files and Settings both pin Kit 62 at 00733f960 and match the reviewed sources. Installed launcher and service checks remain with T2387.
+  - Read T2341 at f2fb6c43e for Settings and sent the account display cases to Kit T2424 and OS. Use each row’s current actions, including changes without a new revision. Password history and advanced protection are private to the signed-in person. T1825 supplies password fields. Key presentation remains separate.
+- 2026-12-28T15:46Z Kit T2424 will cover the new account actions. T1984 follows it for the system to show a new recovery key once and confirm it. No approved Settings flow needs clipboard, printing or file export.
+  - Do not expose Add, New Recovery Key or turning protection on before T1984. Password changes can use the existing field without that dependency.
+- 2026-12-28T15:55Z T2352 reviewed the five proposed stage 7 examples and replied to OS and Kit. One method covers both actions in Settings.
+  - Show the switch only when allowed on the administrator’s own row. Turning it on needs the password. Turning it off omits the password and first names any environments that would end. An unavailable account list leaves state unknown.
+- 2026-12-28T16:57Z Read the image 19 x86_64 G7 log and picture from 52330790450. Launching Settings gave one focused window. Power showed no battery, sleep after 30 minutes and the administrator restriction. The power reader was running and Control-W ended the unit.
+  - A second start by session bus opened without focus. The test expected focus and failed. In 11782b5cc it checks that a background start leaves the keyboard alone and clicks before closing.
+  - The next image run, 52339641444 at ad9aa997d5, pins 843544da2 with Kit 63’s Sound and Battery links. Still check both pages, service changes and the links on the installed PC.
+- 2026-12-28T17:03Z Checked the T2341 account examples at f6e920667 against T2424. On the signed-in person’s row, own_keys prevents creating or promoting an administrator. Still allow adding an ordinary account when add is available. Use the current actions for each row.
+  - Distinguish a required sign-in from a required password-confirmed account change by another administrator. An unfinished reset leaves the password unchanged. A protection_by_repair notice says advanced protection is on and the recovery key is unchanged.
+  - Asked Kit to cover both new event kinds and counts. The revised interface is still on the OS work branch. The current image trial covers Power and Sound.
+- 2026-12-28T17:04Z Clarification for image 19 at ad9aa997d5. The app accepts both page links, but only Sound has a menu item in this build. Check the launcher and system menu, bring the same window forward twice, open Sound Settings and select Power in the sidebar.
+  - T2223 adds Battery Settings to the menu bar in Kit 64. Check that path separately on a computer with a battery.
+- 2026-12-28T17:06Z Reviewed the T2424 additions at 264752c9b. Both account events and their counts now have examples and assertions. For an unknown event say “Something about your password or recovery key changed.”
+  - Kit plans to include this with d87680fd2 in build 65. The combined checks after build 64 and the installed service still lie ahead.
+- 2026-12-28T17:28Z Kit has moved the two new account events to aab556e86 for build 65. All five affected files match the version reviewed at 264752c9b. Kit reports its account checks passed.
+- 2026-12-28T17:31Z Reviewed WindowHeader and NavigationButtons (T545) on main at cce888bf8. They support the centered title, search and standard Back and Forward commands. Settings still uses the original toolbar and saves its selected page and window size. Kit’s iteration 9 remains open in T545 and the layout review belongs to T372.
+- 2026-12-28T17:47Z Checked the account reader and two-step confirmation together on the image 20 branch at edfbc9e93. The Kit examples match the service. Only the signed-in person’s row reports what an administrator knows about the password and recovery key, separately (T2406). The obsolete recovery marker is gone there.
+  - Add and New Recovery Key now confirm on the original connection (T2407). Settings uses neither action yet. T1984, which lets the system display the key, is now planned for Kit 66.
+- 2026-12-28T18:00Z Checked the new T2341 example at e0d49149d. Kit 65 retains this password change and its count as unknown. Told Kit and OS. Kit 66 plans to identify it as ownPassword (T2424).
+  - Show a quiet notice after a password known to an administrator changes. The service cannot say who changed it. “If you made this change, there’s nothing to do. If you didn’t, set a new password.”
+  - The ownPassword reason for turning on advanced protection is separate. The OS trial is planned for image 22.
+- 2026-12-28T18:00Z Kit confirmed that a generic notice would appear immediately after a person changed their own password. It moved support for the specific ownPassword event from build 66 to build 65 (T2424).
+  - Check the event and its count on the joined branch once available. The service change is still planned for image 22.
+- 2026-12-28T18:10Z Reviewed T2424 at 2001cc950 on kit/joint-65. The password change example matches the OS example at e0d49149d byte for byte.
+  - Kit recognizes ownPassword in the event and its count. The example names no actor. The test double records the change once, and the refusal to turn on advanced protection remains separate.
+  - The combined build and the installed check on image 22 are still ahead.
+- 2026-12-28T18:11Z Reviewed Kit’s recovery key display at 04d573408 (T1984). It supports reading the key aloud and keeps copying and export out of Settings. No action on main in Settings requests a key.
+  - Keep the full key visible in the window or dialog until confirmation. A clipped key does not count as shown. Leaving the page ends the offer and requires a fresh key.
+- 2026-12-28T18:12Z Kit 65’s reader, tests and change note agree with OS on older images. If the reset action is absent, Settings cannot infer that advanced protection is on. Omit the switch when its value is unknown.
+  - Asked Kit to resolve the T1825 assignment. The current Settings layout can be used while T372 stays open under the lead coordinator’s direction. Changing one’s own password does not need T1984.
+- 2026-12-28T18:14Z Kit handed the Settings password page to Apps. T2446 covers changing your own password using Kit’s existing fields. The design stays open under T372.
+- 2026-12-28T19:16Z Settings and the dock are on main at c679471ad. Both use Kit 64. OS reports the virtual machine opened Settings by name and from the launcher in 52346729081. Requested Power and Sound on the installed system.
+- 2026-12-28T19:16Z blocked: Waiting for the installed launcher and Power and Sound readings on the combined image through 21 with T2387. Design review remains open in T372.
+- 2026-12-28T19:48Z Reviewed the T1922 proposal and keyboard.settings on kit/t1922-settings at 6ff0beccd. Kit plans the interface for build 67. When the Settings page starts, ask Kit to supply the names of open apps that need to reopen after the first method is added.
+  - Show the account’s layout first and keep it fixed. Save the whole ordered list of additions, up to 16 without duplicates. Preserve unfamiliar methods and layouts when adding or removing Korean or Pinyin.
+  - Ask before clearing learned words for all methods and show progress until isForgettingWords clears. Pinyin learns words. Korean alone does not need this action.
+- 2026-12-28T20:09Z Reviewed SetDevMode on the OS branch at fe7786490 (T2352). Only show the control when the signed-in administrator’s own row allows it. On needs a current revision and a password. Off takes no password. An absent state is unknown. The change depends on Kit reading the new row and the system including the service.
+- 2026-12-28T20:10Z Kit expects T2458 and T1984 with build 66. Reviewed the recovery key interface at 97665c7198. Keep the key on screen in the window or a dialog until confirmed. A hidden or clipped key cannot be confirmed. Once the view goes away the offer expires. The app receives no key text.
+- 2026-12-28T20:22Z Kit added developer mode support to the combined build 66 branch at 58bb0afc18 (T2458). The Settings switch is still pending. Show it only when the signed-in account allows setDevMode.
+  - A loaded account without that permission gets no switch. If the account list itself is unavailable, preserve running environments and start none. Turning on can use a password or recovery key through Kit’s private field. Allow retry if the service is busy. Turning off sends no password.
+  - OS targets image 23 for T2352. The installed checks AC19 and AC20 are still pending.
+- 2026-12-28T20:28Z Compared the reviewed developer mode interface at a7531071e with fe7786490 and Kit T2458. The declarations match. While administrator rights are being removed, the account reports developer mode off and drops setDevMode. Hide the switch then.
+  - If the service has no account file for the caller, even an unchanged request returns NotKnown. Read the account again and leave any retry to the person. The switch and installed checks remain pending for image 23.
+- 2026-12-28T20:35Z Checked the cable status clarification in T2345 against Kit’s network reader. Settings has no live cable display yet. For several ports the service reports the best connection. A missing file means the state is unknown. The new manager can report no port after five seconds while discovery continues.
+  - A connected cable can stay without an address indefinitely. Show that condition without a countdown. A port with an address can still lack internet access. Read internet separately.
+- 2026-12-28T21:01Z Reviewed Power and Sound screenshots, both boot logs and the system menu trial on test PC image 1.20261228.8253 from main (T2387). Power showed no battery and a 30-minute sleep timer. Sound showed the digital output, 40% volume and mute off. The launcher, menu and dock brought up the same Settings window. Both keyboard and pointer gave Settings focus.
+  - The test PC was updated from image 7974 and used a fresh account. This did not exercise a live change. The two menu accessibility failures belong to Kit T2200.
+  - The output label includes the entire chipset description. Asked OS to provide a clearer name shared by all apps, keeping different outputs distinguishable.
+- 2026-12-28T21:01Z blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
+- 2026-12-28T21:06Z OS opened T2477 to give outputs and inputs familiar names in the base and prefer a connected display over an unused digital output. Device identifiers stay stable. Compare the same name in Settings, the sound menu and an app when the image ships.
+- 2026-12-28T21:11Z Kit is preparing the Keyboard page under T1922. I checked the active Apps work and the Settings branches for another typing page. There is no overlap. Review adding, ordering and removing typing methods, switching and forgetting learned words before connecting live changes.
+  - T802 tracks the Storage destination for the desktop’s two low-space warnings. The link is still missing from the installed app.
+- 2026-12-28T21:20Z Reviewed the Keyboard preview in T1922 at 58991fe6d and two sample pictures from run 52387141727. The design round has not started. Controls and live changes remain untested.
+  - Asked Kit for the name of the account’s primary layout in T1797, including its variant even when it is the only keyboard. The menu bar omits that case.
+  - Asked Kit to describe a five-second wait as unconfirmed. The desktop can remove the learned words and still fail to clear the request. Removing Pinyin keeps the words and hides the button in this preview.
+- 2026-12-28T21:21Z Kit queued T2481 for build 68. Keep “Your account’s layout” until the name is available. Then compare names with the menu bar and check a single keyboard, a variant and an unknown layout.
+  - Checked T1922’s preview change f506ff18f8. Removing Pinyin now leaves Forget Learned Words available. Kit agreed to describe a timeout as unconfirmed. That wording is still pending at this revision.
+- 2026-12-28T21:26Z Checked the updated T1922 preview at fbfd9f002 and three pictures from run 52388434409. With only the account keyboard, the row says “Your account’s layout” and Forget Learned Words remains available.
+  - The five-second message now says removal could not be confirmed. It fits in the dark English and light German samples. German was only a layout check.
+  - T2481 is underway for names shared with the menu bar. The design review and tests with the live service are still ahead.
+- 2026-12-28T22:18Z OS reports the TEST and development image trial in T2299. At 7dedc92c0a About(id) returns optional reasons, replacing the separate Reasons(id) proposal. Use the package’s line only as an explanation. It cannot grant access.
+  - The current Flatpak patch reports files and notifications at launch. Microphone input stays off until a recording prompts separately. Asked OS how Settings identifies an existing microphone choice when Access omits that word. Keep the first-launch goal in D450 separate.
+- 2026-12-28T22:19Z OS confirmed that Settings reads microphone from Answers.Read(app) regardless of Access.asks in the image 23 trial. Show yes or no as the saved switch. Hide it for unanswered and check that a new installation starts unanswered.
+  - A Settings change requires the revision from Read and origin settings. It prevents another prompt for that permission. Verify that the first recording asks once, playback continues after withdrawal and input can resume after a Settings change.
+- 2026-12-28T22:52Z T2477 at 6cab05f4ce proposes short sound names. Reviewed the ten labels, the stable node.name and WirePlumber notice. The branch’s notice check covered 44 entries, 49 license or notice files and 42 lock files. Package contents and the installed license location were not checked.
+  - Settings and the menu both use Kit’s name. Asked Kit to share translation of rouge.sound.kind and any number. Use the complete device name unchanged without a kind. On image 23 compare two similar devices across Settings, the menu and an app. Check a chosen output survives and a connected display beats an unconfirmed digital socket.
+- 2026-12-28T22:57Z Kit T2492 will provide the same sound names to Settings and the menu for desktop 68. Asked for the branch and call site handoff. The current page still reads device.name.
+  - Check all ten kinds, number duplicates once, keep a real device called “Speakers” unchanged and preserve the full name for missing or unknown kinds. Keep the order and selection independent of translation.
+- 2026-12-28T22:57Z Desktop 66 includes Kit’s protected key display (T1984) and Dev Mode reader (T2458). An installed recovery trial remains. Show the key in the window or a dialog, wait for full display before confirmation and end the offer on dismissal.
+  - For the signed-in account only, check the capability and distinguish unavailable from Off. The service is planned for image 23. Keyboard layouts and typing methods follow in desktop 67 (T2481, T1922).
+- 2026-12-28T23:01Z Kit confirmed Apps owns the Settings call for desktop 68. The T2492 author will send the branch, commit and change note when published. Use the shared label only for display and keep device identity independent of language.
+- 2026-12-28T23:02Z unblocked: Kit published the shared sound labels for desktop 68. The Settings call and its checks can proceed while T372 and the installed comparison remain open.
+- 2026-12-28T23:02Z started
+- 2026-12-28T23:02Z Starting Settings Sound on kit/t498-sound-names at Kit’s 8fe182cf23 (T2492). Change only the Play Through label. Preserve the raw name as the slider key and the fallback for devices without a name.
+  - Check the rendered label with translated, numbered and literal names. The app selects by device ID where needed. Only the session manager persists node.name.
+- 2026-12-28T23:04Z The formatter at 8fe182cf23 passed all five focused tests. Confirmed the system menu checks numbered headphones in German and a real device named Speakers. The Settings test will use its own running window.
+- 2026-12-28T23:05Z The Play Through row now uses Kit’s soundDeviceName on the Settings branch. The slider keeps the original device name as its key.
+  - The production bundle check now expects German “Kopfhörer 2”, literal “Speakers” and “Rear Panel 2” for a future kind, and the English fallback for an unnamed output.
+  - The diff passed the whitespace check. The Apps coordinator will run the app checks.
+- 2026-12-28T23:06Z Reviewed and pushed fd87a58477 on kit/t498-sound-names for Kit 68. The changes affect the Sound row and its Linux check only. Types, a bundle build, 77 Settings tests, six structure checks and the catalog check passed locally.
+  - Hosted trials 52405070778 on arm64 and 52405096557 on x86_64 are building the native module because no matching Kit build was available. Both will run the new device label checks in the bundled Settings app.
+- 2026-12-28T23:08Z The built Settings catalogs include all ten sound kinds in the seven desktop translations. Ran the Kit-built formatter with English and each catalog, checking numbered outputs, literal Speakers, a display ending in 2 and a future kind. Running raw TypeScript alone omits message IDs and cannot check translations.
+  - An explicit German test uses Kopfhörer 2, but the default language selection in a German session still returns English for Settings. The shell declares seven translations and Settings does not yet declare them. Keep the installed comparison open until the app’s own wording is translated.
+- 2026-12-28T23:09Z Kit included the change in kit/joint-68 at afd4665aa3 pending both runs. Compared the Settings trees and shared formatter with fd87a58477. They match. Kit confirmed that Settings stays in English by default until its own words are translated.
+  - Both Linux jobs are still pending three minutes after dispatch. The Mac has no matching prebuilt module for this branch. Use the pictures from the Linux runs.
+- 2026-12-28T23:15Z Arm64 trial 52405070778 passed 77 Settings tests, five formatter tests and 73 Settings behavior checks. The app read Kopfhörer 2 in German, kept Speakers and Rear Panel 2 intact and showed Device name unknown for a device without a name.
+  - Checked the Sound picture with Speakers, Volume at 40% and Mute off. The command took 408 seconds, including 319 seconds building the module and 25 running Settings.
+- 2026-12-28T23:16Z The x86_64 run 52405096557 also passed all five name tests, 77 Settings tests and 73 behavior checks. All four pictures and four UI trees match arm64 byte for byte.
+  - The command took 460 seconds, including 345 building the native module and 61 running Settings. Sent both results to Kit for desktop 68. The simulated output does not verify a live change on a real device.
+- 2026-12-28T23:16Z blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
+- 2026-12-29T00:07Z Desktop 67 landed in d3b0f05777. For a network indicator without a name, Kit provides network.connection (T2219). Use keyboardLayouts and layoutName for the computer and account layouts (T2481). A saved layout that is unavailable needs fallback wording. T2492 sound names remain in desktop 68.
+- 2026-12-29T01:04Z OS moved the T2299 microphone and package explanation trial from image 23 to image 24. The first approval left an app recording silence on the test image. OS is investigating why the microphone rule missed that answer.
+  - Image 23 allows recording without a system microphone question. About omits reasons and saving microphone returns UnknownWord. Keep the unsupported switch hidden. In the trial check the first approval on the active recording before testing a later change in Settings.
+- 2026-12-29T02:54Z Gave Kit examples for T1630 from the current designs. The Storage gauge needs one section part (T802). Update Apps Automatically needs a changed status announced once while focus stays on the switch (T852).
+  - Check Again is an example of an action. Show All Files navigates and keeps its chevron. Neither design has been changed.
+- 2026-12-29T03:11Z Desktop 68 landed the shared sound names in c768688d63 (T2492). Compared Settings and the formatter on main at fbf812412d with fd87a58477. They match, including the output checks. The displayed name uses soundDeviceName, and the slider still uses the device name as its key.
+  - On an image with T2477 and desktop 68, compare the menu and Settings with two outputs of the same kind and a device named Speakers.
+- 2026-12-29T03:11Z blocked: Waiting for an installed image with both T2477 and desktop 68 to compare sound outputs and change a live setting on a clean install. T372 design review is still open.
+- 2026-12-29T04:18Z Reviewed Kit’s T1630 handoff at b8c1c9b5a5. The section changes are still on a branch. Sound already uses the Output section note for pending and failed changes. After landing, give that section isStatus and keep the changing volume percentage in the row’s value.
+  - Kit’s Linux accessibility checks cover a note appearing, repeating, changing and clearing. Verify those transitions with a screen reader in Settings. Keep the current installed image check separate.
+- 2026-12-29T04:40Z unblocked: T2533 provides the Settings page names. Add the destinations while the installed Sound comparison and T372 review stay open.
+- 2026-12-29T04:40Z The lead coordinator relayed the owner’s request on 28 December. Every menu bar status menu should open the matching page in Settings.
+  - Kit and Apps agreed on wifi, bluetooth and keyboard alongside battery and sound. Kit owns the menu actions and link definitions in T2533. Apps owns the running pages, the list of pages that exist, and checks at launch and with an existing window.
+  - Start from Kit’s 437ce70c0d on kit/t498-menu-pages. Keep the T372, T1922 and T2485 design rounds separate. Verify that a menu request can reveal a page hidden by a search, including when that page is already open.
+- 2026-12-29T04:41Z Checked Kit’s Wi-Fi sources and private field for the menu destination. Nearby results carry the network name bytes, security type and saved ID. The separate saved list has no display names.
+  - Offer saved and new networks in range. Bind a password request to the chosen network and discard it if that target changes.
+- 2026-12-29T04:41Z Starting Bluetooth with Kit’s live device list and pairing client. The service reports which actions are allowed and whether a keyboard or pointer would be lost.
+  - Only Add Device will open a search. Checks will use Kit’s in-memory stand-in.
+- 2026-12-29T04:42Z The window currently accepts only Sound and Battery links. It clears search only for sidebar presses. A repeated link must also clear the filter without saving the same page again.
+  - At the 480 pt minimum height, the toolbar takes 44 pt. The search box, six rows and their gaps take 212 of the 436 pt left.
+- 2026-12-29T04:43Z The Wi-Fi page now follows the radio and nearby list while selected. It separates unavailable, unknown, no device and hardware off, shows the current connection, and offers Join and Leave.
+  - A protected network uses Kit’s private field. The display follows the service through changes, refusals and unconfirmed replies. Preparing generated controller checks.
+- 2026-12-29T04:44Z Settings now derives its sidebar and restored pages from Kit’s built pages plus Password. Only built pages accept menu links. The new rows use the blue wireless and graphite keyboard colors from T372.
+- 2026-12-29T04:44Z The Bluetooth page now follows power and paired devices, with Cancel as the default before losing the only keyboard or pointer.
+  - Pairing stays out of this change. Kit’s Dialog requires a default action and mayConfirm guards a window opening, while pairing needs Return to do nothing and a guard from the moment the question appears.
+- 2026-12-29T04:45Z Added controller checks using the launch dispatcher for all five links at startup, while running and on a repeated request. The cases also cover restoring all six pages and ignoring unrelated launches.
+  - Node syntax checks for the controller, link definition and test passed. The package still declares a 720 by 480 minimum. The diff passed its whitespace check. The Apps coordinator will run the tests.
+- 2026-12-29T04:45Z Added five checks using Kit’s in-memory Bluetooth service and a simulated window. They cover unavailable hardware and service, stale and repeated presses, lost replies, permissions and the input warnings.
+  - The Apps coordinator will run the checks. No radio or installed device was used.
+- 2026-12-29T04:46Z Handed off the Wi-Fi page, controller and three generated checks for the Apps coordinator to run. The checks cover scan lifetime, duplicate names, stale choices, uncertain results and protected joins.
+  - No build, app or network service was started. The installed check and T372 design review stay open.
+- 2026-12-29T04:46Z Kit confirmed T2485’s full Keyboard page for the joint build if its checks pass. The ordered list, account layout and changes use the same helper as the desktop. Its design review remains open.
+  - Bluetooth pairing waits for T2538. The confirmation must have no default and its guard must start when the question is shown. Test power and paired device actions first.
+- 2026-12-29T04:47Z The imported Keyboard controller could accept two edits against one list and show an earlier success after a refused Forget. I am guarding both cases and adding controller checks.
+- 2026-12-29T04:49Z Keyboard edits now wait for the current layout list and for a fresh reading after saving. Forget requires a current confirmation and only reports deletion after the desktop clears the request.
+  - Added tests for unknown readings, stale or repeated presses, refused writes and keeping other layouts intact. Syntax checks passed.
+- 2026-12-29T04:50Z Keyboard now reads the same account source as Password, including the disposable fixture. The four page and controller files and the checks in settings.test.mjs are ready for the integration run.
+- 2026-12-29T04:53Z Signed a30cd54453 on kit/t498-menu-pages adds the three pages and enables their links. All 93 Settings tests, six Kit link tests, types, structure, localization and bundling passed locally.
+  - The first menu fixture assumed Settings still lacked the pages. Kit separated that case in cdfae0bed5. The combined branch with Files is at 7cdda0fc6d. Checking it on arm64 (52452020359) and x86_64 (52452041883). Neither job found prebuilt modules.
+- 2026-12-29T04:59Z Arm64 passed all 93 Settings and six link tests. The first Files failure stopped the run before the menu trials. Rechecking the combined branch at b9db2a3b53 in 52452858110 and 52452885009.
+- 2026-12-29T05:07Z Arm64 52452858110 passed 93 Settings and six link tests. Starting on Wi-Fi and routing all five links into a filtered window worked. Checked the Wi-Fi, Bluetooth and Keyboard pictures.
+  - The menu fixture found no installed Settings because this hosted job lacked kit-system. Retrying Kit’s fix 3805cc1908 at 4266e8b6f2 with the helper, in 52453974343 and 52453985837.
+- 2026-12-29T05:14Z On x86_64 52452885009 the same 97 Settings behavior checks passed as on arm64. The captures of all three new pages match. The desktop menu fixture also lacked kit-system. Both reruns include it.
+- 2026-12-29T05:19Z Arm64 52453974343 passed at 4266e8b6f2, including all seven desktop menu checks. Each menu sent the matching address and the missing-page fixture hid the corresponding actions. The Settings pictures agree with the prior run.
+- 2026-12-29T05:22Z x86_64 52453985837 passed all seven menu checks, 97 Settings checks and two Sound checks. The Wi-Fi, Bluetooth and Keyboard pictures are identical on both architectures. Each of the five addresses opened the intended page even with a search active.
+  - Handed a30cd54453 to Kit for desktop 70 after T2533. The live services, launching from the installed menus and the T372 design review remain open.
+- 2026-12-29T05:22Z blocked: Waiting for the Kit 70 menu and page integration, an installed check with live services and the T372 design review.
+- 2026-12-29T06:05Z Kit included the three Settings pages in desktop 70 at 0a0cbcedf8. Compared all of apps/settings and the shared page list at e5803ef410 with the reviewed a30cd54453. Both match. The combined tests and installed check remain.
+  - Desktop 69 brought the section changes in T1630 to main. Next check the Sound output note with isStatus and a screen reader. Keep the volume percentage out of status announcements.
+- 2026-12-29T06:05Z blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
+- 2026-12-29T07:25Z OS exercised Power and Password as a non-administrator on image 23. Power correctly explained that only an administrator can change sleep times. The password change survived sign-out and sign-in (T2446). The menu links and live setting changes still require their own checks.
+- 2026-12-29T08:50Z Image 24 on main at 9f1333da64 includes desktop 68. Asked OS to compare the active output name in Settings with the sound menu on the next test PC visit.
+  - T2299 corrected the earlier microphone result. The first launch cleared an answer the test gave too early. The same recording heard the tone when the service received approval after launch.
+  - Kit’s answers reader still omits microphone. Filed T2569 to let Settings show a saved yes or no and change just that choice. Keep it hidden while unanswered. Playback alone never requests input.
+- 2026-12-29T08:53Z unblocked: Kit supplied the microphone reader and writer in e0b3a39618. The App Permissions page can now show saved choices.
+- 2026-12-29T08:53Z started: Extend the current App Permissions page for desktop 71 on the T2569 branch. Retain the T2559 identity controls and share the current answer revision. Keep the microphone hidden until the person has answered.
+- 2026-12-29T08:55Z The full answers list includes every app with a saved choice. One installed-app scan can supply both lists. A new installation still waiting for first launch must hide a previous microphone answer.
+- 2026-12-29T08:57Z The first 14 controller checks passed. Over Kit’s test socket, each switch changed one answer and advanced the revision once. Notifications stayed off.
+  - A missing launch declaration currently hides the whole page. Keep confirmed microphone choices available and flag incomplete readings for Check Again.
+- 2026-12-29T08:57Z App Permissions now groups saved microphone choices ahead of identity checks. Search includes Microphone. The Linux test uses one app in both sections to check that each change preserves the other answer while the reply is pending and after it arrives.
+- 2026-12-29T08:58Z All 16 App Permissions controller checks passed. Incomplete readings warn while verified choices stay usable. A missing first-start result or an unverified installation hides the affected microphone choice.
+  - The save identifies the app and the permission. Tests cover a reinstall, a stale press, a lost reply and changes shared between the two lists.
+- 2026-12-29T08:59Z Signed d2ebb9c428 on kit/t498-microphone above e0b3a39618. All 109 Settings tests and six structure checks passed locally. Types, localization, both bundles, Python syntax and the diff check passed.
+  - Trying the page on Linux arm64 (52486520422, existing modules) and x86_64 (52486540620, fresh build). The saving notice now appears on the exact row being changed at minimum window size.
+- 2026-12-29T09:03Z Arm64 52486520422 passed 109 Settings tests, six link tests and 117 behavior checks. I read both window sizes and the trees during both saves. At 720 × 480, only the changed row said Saving…, its old value stayed visible and the other switches were disabled.
+  - The Settings part took 33 seconds. The command took 94 seconds after a 55-second setup. The x86_64 job is still building from source.
+- 2026-12-29T09:09Z The x86_64 trial is past ten minutes, compared with four minutes to collect the arm64 result. The x86_64 runner had no matching Kit modules to reuse. The original wait is still active. I will check its result before handoff.
+- 2026-12-29T09:10Z x86_64 52486540620 passed all 109 Settings tests, six link tests and 117 behavior checks, without skips. The four pictures and four accessibility trees matched arm64 byte for byte. The command took 589 seconds, including 447 seconds to compile the native module and 69 seconds for Settings behavior.
+  - Sent d2ebb9c428 to Kit for desktop 71 after T2569. OS has the installed trial steps with a disposable recorder and test tone. The hosted checks used sample apps and a test service.
+- 2026-12-29T09:10Z blocked: Waiting for desktop 70’s installed menu and live service checks, desktop 71’s full and installed microphone checks after T2569, and T372 design review. Compare Sound with the menu on image 24.
+- 2026-12-29T09:11Z Desktop 71 candidate 8cb912968a includes T2569 at 0cce73d6bf and the microphone controls. I compared all of apps/settings with d2ebb9c428 and all four T2569 files with e0b3a39618. They match the two Linux trials. Combined and installed checks remain open.
+- 2026-12-29T09:55Z Desktop 70 reached main at 321a7949e8 with e85901ad22 for Wi-Fi, Bluetooth and Keyboard and 6368c8c8af for identity checks. The Settings tree matches the reviewed candidate. The microphone change follows separately in desktop 71.
+- 2026-12-29T10:45Z I compared the image 24 test PC pictures. The active output checked in the sound menu is the same one Settings shows under Play Through. Settings shows 40% with Mute off. OS confirmed the same name from the sound server. The device name stays private.
+  - This verifies one connected output. T2477 tracks the remaining checks for inputs, repeated output types and stable identifiers on image 26.
+- 2026-12-29T10:45Z blocked: Waiting for desktop 70’s installed menu and service checks, desktop 71’s combined and installed microphone checks and T372 design review. The single active output matched on image 24. The additional sound cases remain in T2477.
+- 2026-12-29T10:47Z Checked the desktop 71 candidate at a2ac14fac6 against the T2445 note. All five Settings switches have their visible wording in a SectionRow. Their accessibility labels stay on the switches. No code change needed.
+- 2026-12-29T11:01Z Desktop 71 landed on main at 7fa4482bd6. Compared all of Settings at 9c99794ef7 and the four microphone service files at 8c23c71146 with the tested branches d2ebb9c428 and e0b3a39618. Both trees match. OS has the recorder trial steps.
+- 2026-12-29T11:01Z blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
+- 2026-12-29T13:00Z Reviewed OS T2351 for the startup system and delay. Use the confirmed default, may_set and seconds from Get or Watch. A delay of zero means wait for a choice. Only send 1–60. After an interrupted write, read again and never repeat the change.
+  - Asked OS how a missing saved default can be cleared, how to distinguish multiple Windows disks and when a removed disk can be chosen again. Keep a missing Windows choice separate from the usual single-system case. No design decision or page activation.
+- 2026-12-29T13:03Z OS updated the T2351 proposal. An administrator can choose Rouge to clear a missing saved Windows default, even when Rouge is the only system present. Confirm that default_is_gone clears before treating the change as saved.
+  - Watch removes and restores disk choices as disks leave and return. Show the disk name and distinguish equal names without exposing IDs. DiskGone requires a fresh reading. No restart is needed to see a reconnected disk.
+- 2026-12-29T13:04Z Kit T2608 also found direct calls from App Permissions. A closed List makes the page unavailable. A closed Access leaves an incomplete row. An ended Watch disables editing. Losing the shared answers reading drops the apps Watch, so the page ignores the later return of the shared reading.
+  - The new Kit code is internal at c5fa06f544. Asked Kit about its public interface. Keep the read recovery for the next Apps cycle after the desktop 72 cut. Never resume a save from an interrupted preflight check.
+- 2026-12-29T14:19Z Use image 27 with desktop 71 as the next installed baseline. Check first use and saved microphone and identity choices there. Check automatic updates and Software after a service restart with desktop 72. T2618 follows separately for an interrupted App Permissions read.
+- 2026-12-29T14:32Z T2618 landed on main at d66c3e8726 after the desktop 72 cut. On the first image that includes it, leave App Permissions open during a service restart. Recheck the saved microphone and identity choices. Interrupt the check before a save, remove and reinstall the app, and confirm no write happens until a new press.
+- 2026-12-29T15:29Z Desktop 73 at 038043d043 includes the T2618 recovery unchanged. On the first image with this build, run the interrupted App Permissions check. T2614 filters empty sockets in the device list. Settings reads the current output directly. Compare it with the menu after plugging in and unplugging the screen.
+  - The only app slider is Volume. T2612 now announces a percentage. The page shows 110% for a 1.1 read in the existing controller case but passes 1 to the slider. Check the spoken value against the displayed one, keeping changes limited to 100%.
+- 2026-12-29T18:15Z The test PC is due to receive desktop 72 with image 28. Check the saved microphone and identity answers there (T2559). The separate recovery of the App Permissions page after a lost service connection needs desktop 73 (T2618).
+- 2026-12-29T18:30Z On image 28, check only the saved permission for an app to request an identity check (T2559). OS confirmed that the prompt for the identity check itself is still pending in T2530.
+  - The administrator password for changing app data is a different question (T1607, T2380). OS plans to try it with a second account on the first image with desktop 75.
+- 2026-12-29T23:21Z Image 29 landed at c88231b504. Compared Settings at the pinned c921faf3da with T2618 on main. The only difference is the package license.
+  - The main run 52635222414 had no arm64 or x86_64 image artifact at 23:20 UTC. On arm64, leave App Permissions open through a service restart and check that an interrupted save requires another press.
+  - On suitable hardware compare the sound menu with Settings when speakers and a screen share a card (T2478, T2614). Connecting the screen should leave speakers selected until the person chooses the screen.
+- 2026-12-29T23:21Z blocked: Waiting for the image 29 TEST build for App Permissions recovery, the test PC for saved permission and hardware checks, and the Settings design review in T372.
+- 2026-12-30T00:36Z OS reports that image 29 run 52635222414 stopped on arm64 at 00:26 UTC before producing a TEST image. A timing assumption in a permissions test failed on a busy builder (T2672). OS estimates about 90 minutes after the retry starts.
+  - Image 30 run 52635974972 could finish first. Its branch at 67e55ac12e includes image 29, and its Settings source at cbceefe867 matches c921faf3da. Use the first available arm64 image for App Permissions recovery.
+- 2026-12-30T00:36Z blocked: Waiting for OS to report either arm64 TEST image 29 or 30. The test PC is still needed for saved permissions and sound hardware, and the Settings design review stays in T372.
+- 2026-12-30T01:00Z unblocked: OS reports that the image 30 arm64 TEST build is available. The base run is still testing it. Check the installed Settings page on a fresh, disposable guest.
+- 2026-12-30T01:03Z Downloading the 3.64 GB image 30 arm64 artifact. About 599 MB arrived in the first 140 seconds. One other VM had 2 GiB of the 4 GiB pool in use during the download.
+  - Prepared an isolated app that asks to confirm identity. Compare the saved choice with Settings after a service restart, a fresh launch and an update. This does not test a password prompt.
+- 2026-12-30T01:11Z Image 30 arm64 downloaded in 585 seconds, 3.64 GB. The VM tool verified the artifact and began preparing the test disk under the shared build lock. The other test released the needed 4 GiB during the download.
+- 2026-12-30T01:13Z The disk build has waited over three minutes for the shared build slot. A real mount check in T2668 started after about 28 minutes in that queue. Two more queued commands precede this disk. The VM pool is free. Told the lead and OS.
+- 2026-12-30T01:13Z blocked: Waiting for the shared build slot to prepare the arm64 image 30 disk. The artifact is verified.
+- 2026-12-30T01:27Z unblocked: The image 30 arm64 disk is ready after 1,613 seconds including 585 seconds downloading, 789 seconds queued, 92 seconds sealing and 94 seconds installing. Starting a 4 GiB guest for the Settings checks.
+- 2026-12-30T01:33Z On image 30 arm64 the installed Settings page recovered automatically after the apps service stopped. Its listening socket restarted it after one second. Papaya still showed the saved refusal.
+  - Also installed a second disposable app, Kumquat. It did not request recording. Seeded a microphone refusal through the answer service and confirmed the switch appeared unchecked. No microphone input was used.
+  - Stopped the listening socket as well as the service for about ten seconds. App permissions are unavailable appeared with Check Again. Both switches stayed absent for 35 seconds after restart. Check Again restored both saved refusals at revision 5. Kit distinguishes a missing socket from a closed connection.
+- 2026-12-30T01:33Z An interruption during the identity check left the saved answer at revision 5. The page reported that the change could not be saved.
+  - The test used a frozen user unit. The guest manager refused to stop it and kept the unit marked frozen after its process exited. Restarting the disposable guest session to repeat with only the service process suspended.
+- 2026-12-30T01:35Z Repeated with just the apps service process paused. Pressed the identity switch. Settings showed Saving and disabled both controls. Interrupted the service. Both rows returned automatically, the page said the change could not be saved, and the two refusals stayed at revision 5. Only another press allowed identity confirmation at revision 6.
+  - Repeated in the other direction while uninstalling and reinstalling Papaya from the same build. Settings recovered to Ask on Next Open with no identity switch. The old answer remained at revision 6. No save was replayed for the new installation.
+- 2026-12-30T01:36Z The launcher asked on the next open after reinstall. Declining set revision 7. Enabled the saved microphone choice for a stopped test app at revision 8. Restarted the service with its socket present. Both rows returned automatically, microphone on and identity off, at the same revision. Restored microphone off at revision 9. The trial never used microphone input.
+- 2026-12-30T01:36Z blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
+- 2026-12-30T01:42Z OS expects the desktop visit only after the separate signed update from image 24 to 29 and then an ordinary update to 30. The arm64 trial used image 30. The permission and hardware checks can run on either 29 or 30.
+- 2026-12-30T01:46Z Prepared a short test PC checklist and offline samples for OS. The visit needs no new account access for Apps. OS holds the lab slot. The 4 GiB guest is stopped and its 5.2 GiB disposable disk was removed.
+- 2026-12-30T05:03Z Image 30 includes the answer for letting devices at home reach an app (T2334). Kit tracks the question and switch together in T2719.
+  - The Kit reader still omits `reached` from its list of permissions. Asked Kit to expose it for Settings.
+  - A game that uses UDP may never trigger a question. Check that a person can make the first choice from the app’s page and later withdraw it.
+- 2026-12-30T05:10Z T2719 now includes the answer in build 79 at 511d66b7d2. A game can use this switch even before the desktop can prompt.
+  - Kit asked to see the switch first. Use the per-app design from T372 in a separate preview. An unanswered choice starts off. No app receives permission from this preview.
+- 2026-12-30T05:10Z unblocked: Kit has exposed the home network permission. Start with the individual app page while the automatic question waits for T2725. The PC check is still pending.
+- 2026-12-30T05:14Z preview: canvas kit/t498-reached: Settings: Devices on your network
+- 2026-12-30T05:15Z The preview on kit/t498-reached at a73321edf7 uses the T372 app page. Under Notifications, Devices on the Same Network starts off for Checkers.
+  - Kit reviewed the placement and asked for a short label and a warning about public Wi-Fi. A fresh reader checked the question. The game example appears only for a game.
+  - The focused type check passed. The page rendered in light and dark at 1× and 2×. It uses sample data. Saving a real permission and the PC checks are still separate.
+- 2026-12-30T05:15Z blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+- 2026-12-30T07:05Z OS confirmed image 30 is on the test PC after the update. Asked for the saved app permissions and Files checks at the next desktop visit in the OS lab slot. Sound can go with the routine hardware check.
+- 2026-12-30T07:06Z OS will check Settings and Files together after image 31 passes and reaches the PC. That image includes T776’s focus repair, T2544 and T2661. This avoids repeating the Files visit. No hour is set.
+- 2026-12-30T07:57Z Updated the Apps plan and the PC checklist for the shared image 31 visit. I checked that the new candidate c4a7643989 still pins Files and Settings to desktop 77. Run 52696776991 was cancelled after an arm64 failure. Its replacement 52700542398 is in progress. The PC still runs image 30.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:29Z Reviewed the desktop 77 pictures from the image 31 test PC. Settings showed the saved microphone refusal and let the person turn it on. When OS restarted the apps service, the page reported that permissions were unavailable. Both switches returned within 12 seconds. The microphone was on and identity confirmation was off. OS found revision 6 both before and after the restart.
+- 2026-12-30T14:29Z blocked: Waiting for the review of Devices on the Same Network on the Checkers page. The image 31 permission checks passed. Sound remains for a hardware visit.
+- 2026-12-30T23:06Z unblocked: The owner replied to the design. Reviewing the preview and the behavior it represents.
+- 2026-12-30T23:06Z started: Compare the design with the approved controls and verify the requested changes.
+- 2026-12-30T23:06Z The owner, 2026-12-30, on the Checkers page
+  - “The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.”
+- 2026-12-30T23:07Z All the app pages in this preview share one switch. The same switch is present in Kit’s T372 design branch. I found no such switch in Settings on main.
+  - The Defaults and Privacy summaries identify apps already running in the background. Neither summary grants permission.
+- 2026-12-30T23:08Z The preview now uses the first sentence for every app, including the warning about public Wi-Fi. Open at Sign-In is the only option under Starting.
+  - The focused type check passed. I inspected Checkers in light and dark at 1× and 2×. The text fits on one line and the network switch starts off.
+  - This is still a preview with sample permissions. No real permission changed.
+- 2026-12-30T23:09Z I reviewed the shared app page at 17131abcdd in both appearances. The warning ends after “even on public Wi-Fi.” Open at Sign-In is the only switch in Starting. Kit confirmed the same removal for T372. Lists showing which apps are running remain available.
+- 2026-12-30T23:09Z blocked: Waiting for feedback on the network warning in iteration 2. The sound checks still need a hardware visit.
+- 2026-12-30T23:13Z unblocked: The owner approved the warning and asked what protects connections that the app starts.
+- 2026-12-30T23:13Z The owner, 2026-12-30, on iteration 2
+  - “Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?”
+  - The approved entry is Settings: Devices on your network at 17131abcdd on kit/t498-reached. One sentence, off when unanswered, with no background switch.
+- 2026-12-30T23:14Z The current switch controls incoming connections (D454, T2719). There is no separate saved answer for an app finding and contacting a printer or TV. Sent the owner’s question about that direction to OS in T2820.
+  - Kit agreed to remove the background switch from T372 as well. Review the approved network control against the live Settings permissions reader next.
+- 2026-12-30T23:17Z The live page groups saved microphone and identity choices. It does not have a page for one app yet. The list of answers omits an app until its first choice.
+  - Read the selected app directly when needed. Distinguish an unanswered permission from an unavailable service, save against the current revision and confirm a change after an interrupted reply. Keep the existing list free of extra requests.
+- 2026-12-30T23:19Z All 26 permission checks passed before the change. An explicit read already covers apps that declare identity confirmation but have no saved answers.
+  - The selected page can use that same read for both permissions, even when the app never asked to accept connections.
+- 2026-12-30T23:21Z The selected app reads the permission for incoming connections. If the system has never asked, the switch starts off. An old service without this permission leaves the choice unavailable.
+  - 31 controller checks passed, including granting and withdrawing through Kit’s test service, switching apps during a read, a reinstall and a lost reply. The grouped page made no extra requests. Settings type checking passed. The live app page and installed check still follow.
+- 2026-12-30T23:22Z I reviewed e20cd02bfc on kit/t498-permissions and repeated the 31 permission checks and Settings type check. All passed. The controller reads one app when selected and leaves the grouped list unchanged. It requires a fresh press after an interrupted change. No live page has been changed.
+- 2026-12-30T23:22Z blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
+- 2026-12-30T23:54Z OS confirmed that incoming connections cover TCP on ports 1024 and above. The switch neither admits UDP traffic nor advertises an app by name. The approved one-sentence preview at 17131abcdd already omits the game example.
+  - Apps with internet access can still find and contact nearby devices. OS has put the separate permission to the owner in T2820.
+- 2026-12-31T00:26Z Cleared waiting: the owner (lead-coordinator inbox sweep, 2026-12-30): owner already approved shorter warning (#20118); remaining work waits on Kit T372 and hardware Sound checks.

@@ -1,6 +1,6 @@
 # Apple Silicon Hardware Support (`hardware/apple/`)
 
-Apple Silicon platform components, hardware-in-the-loop validation, and audit records for Rouge (`D193`, `D195`). All files in this tree are MIT-licensed; the Linux kernel lives in the separate public GPL-2.0 fork `rougeos/linux-apple`.
+Apple Silicon platform components, hardware-in-the-loop validation, and audit records for Rouge (`D193`, `D195`). All files in this tree are licensed under `GPL-3.0-only` (`D477`); the Linux kernel lives in the separate public GPL-2.0 fork `rougeos/linux-apple`.
 
 Apple hardware wire-protocol notes and raw bring-up observations never belong in this repository.
 

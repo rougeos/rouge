@@ -44,6 +44,7 @@ task's log, in `tasks/`.
 | `edge_fade.py` | What the fade at a list's edges costs while it scrolls | T315 |
 | `scroll_fade.py` | What the scroll fade costs while a list scrolls | T149 |
 | `truncate_fade.py` | What cut titles cost while a list of them scrolls (`--cut fade`, `--cut middle`) | T315, T861 |
+| `drawn_icons.py` | What icons in colors cost beside signs: a table of 10,000 rows that scrolls, a grid that opens | T2386 |
 
 The last three need the components' test app, which `packages/components/test/behaviour.sh` builds.
 

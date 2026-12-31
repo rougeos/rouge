@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T01:26Z
+updated: 2026-12-28T11:36Z
+blocked: Left: an app that is started by another app. No app of ours opens a file in another app yet; it is looked at when the opener is in the image (T625).
 parent: T761
 ---
 
@@ -50,3 +51,4 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 - 2026-12-24T10:19Z On main (T1321): the image's test starts an installed Flatpak app from the launcher by its name, in every build. Left: the same seen on the test PC.
 - 2026-12-25T01:26Z On the test PC (lab image of ab7a8fe60): a copy of Calculator started from the launcher, one started with flatpak run and its search helper started by the bus each have both files, read only.
   - Left of item 3: started by another app. No app of ours opens a file in another app yet; it is looked at when the opener is in the image (T625).
+- 2026-12-28T11:36Z blocked: Left: an app that is started by another app. No app of ours opens a file in another app yet; it is looked at when the opener is in the image (T625).

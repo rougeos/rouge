@@ -1,0 +1,37 @@
+{
+  "name": "@rouge-kit/shell-menubar",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The menu bar, an early version (T430): a black band along the top of the screen with the focused app's name at its start and the battery and the clock at its end, a part of the desktop's one program (desktop/apps/shell)",
+  "exports": {
+    ".": "./src/menuBar.tsx",
+    "./overlay": "./src/overlay.ts",
+    "./overlayPill": "./src/overlayPill.tsx",
+    "./recordingSign": "./src/recordingSign.tsx",
+    "./useRecording": "./src/useRecording.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-app-menus": "workspace:*",
+    "@rouge-kit/shell-controls": "workspace:*",
+    "@rouge-kit/shell-db": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/shell-launcher": "workspace:*",
+    "@rouge-kit/shell-notices": "workspace:*",
+    "@rouge-kit/shell-switcher": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*"
+  }
+}

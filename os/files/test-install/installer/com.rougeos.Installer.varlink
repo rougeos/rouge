@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # The installer of the stick. One installation at a time.
 interface com.rougeos.Installer
 
@@ -47,6 +48,27 @@ type Note (code: string, names: [string]string, sentence: string)
 #     recovery key: if Windows asks for one, nobody can open the drive.
 #   windows_unknown (disk, model, serial, size_bytes): whether there is such a
 #     drive on it, or whether its protection is on, cannot be read.
+# What to show before the last question (InstallPlan.warnings); it stops nothing:
+#   little_room (size_bytes, left_bytes, suggested_bytes): the disk is smaller
+#     than suggested (100 GB: 100000000000). left_bytes is about what is left for
+#     the person's own files once the system, its next version, the core apps and
+#     InstallPlan.swap_bytes are there.
+#   keys_delete_platform_only (): Windows stays, and the computer holds keys
+#     that are not ours (protection needs_cleared_keys): to delete in the
+#     firmware's settings is the platform key alone, or Windows would not
+#     start under Secure Boot.
+#   keys_gone (): Windows stays, and the computer's list of trusted keys was
+#     emptied: no keys are written (protection not_offered). The factory keys
+#     are restored in the firmware's settings, then the platform key alone is
+#     deleted.
+# Why the keys were not written (Watch.protection_note). Said at the end of an
+# installation, so with no advice: nothing in the installed system writes them
+# later.
+#   windows_would_not_start (): Windows would not start with Secure Boot under
+#     the keys this computer holds, so none were changed.
+#   windows_keys_missing (): this computer lacks a key that Windows needs for
+#     later security updates, so no keys were changed.
+#   not_written (): the keys were not written, for a reason that is in the log.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where
@@ -67,6 +89,9 @@ type Note (code: string, names: [string]string, sentence: string)
 #   finishing (): the installation could not be finished.
 #   discard_stuck (): a discard did not end; switch the computer off.
 #   room_short (): the disk has not the room its file system needs.
+# How a good installation ended (Watch, state installed):
+#   start_menu (): the computer's start list could not be changed: the person
+#     picks Rouge in the computer's own start menu.
 
 type Computer (
   uefi: bool,
@@ -81,10 +106,17 @@ type Computer (
   # that the protection is on for every drive (manage-bde -status)", when the
   # person is refused, turns back or switches off too. After a Start, Watch's
   # start_windows counts.
-  # Say how: our system starts by itself, and our start menu does not list
-  # Windows on another disk. It is chosen in the computer's own start menu
+  # Say how: our system starts by itself. Windows is chosen in the computer's
+  # own start menu
   # (often F12, F11, F9 or Esc, right after switching on).
-  start_windows: bool
+  start_windows: bool,
+  # What protecting this computer's start would take. can: the installation
+  # writes our keys. needs_cleared_keys: it holds somebody else's, to delete in
+  # the firmware's settings first, or go on without. already: nothing to do.
+  # turned_off: our keys are in and Secure Boot is off: say to turn it on.
+  # not_offered and unknown: say nothing of it. This is before a disk is
+  # chosen: once there is a plan, InstallPlan.protection counts.
+  protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown)
 )
 
 type Disk (
@@ -122,8 +154,21 @@ type InstallPlan (
   # who has the key, or gave the drive up, says so in one confirmation that
   # names the disk; without it Start is refused.
   windows: []Note,
+  # Computer.protection for this installation, and what the screens go by:
+  # not_offered too where another system than Windows may stay on this
+  # computer (a disk that is not erased may hold one). Beside Windows ours are
+  # written beside the keys that are there, and nobody is told to delete more
+  # than the platform key (warnings).
+  protection: (can, needs_cleared_keys, already, turned_off, not_offered, unknown),
+  # Whether this installation writes the computer's start-up keys once the
+  # system is installed (protection is can): only then is it said before
+  # erasing.
+  protect: bool,
   # Whether a paused drive is on a disk that stays.
-  start_windows: bool
+  start_windows: bool,
+  # In the order to show them; a code that a screen does not know is shown by its
+  # sentence.
+  warnings: []Note
 )
 
 # What the person told the stick, for the installed computer's setup to start
@@ -175,17 +220,30 @@ method Watch() -> (
   # is waited for; else null.
   percent: ?int,
   # failed: what happened. disk_untouched says whether anything was written.
+  # installed: null, or start_menu.
   note: ?Note,
   disk_untouched: bool,
   # installed and failed: say "start Windows once" last (Computer).
-  start_windows: bool
+  start_windows: bool,
+  # installed, where the plan had protect: whether the keys are in. A failure
+  # leaves the installation good. Else null.
+  protection: ?(protected, failed),
+  # Why protection is failed; null in every other case. Nothing was written
+  # that keeps a system from starting, and the installation is good. Codes,
+  # and more may come: treat one that is not known as not_written.
+  #   windows_would_not_start (): Windows would not start with Secure Boot
+  #     under the keys this computer holds, so none were changed.
+  #   windows_keys_missing (): this computer lacks a key that Windows needs for
+  #     later security updates, so no keys were changed.
+  #   not_written (): the keys were not written, for a reason that is in the log.
+  protection_note: ?Note
 )
 
 # Refused while an installation runs.
 method Restart(target: (system, firmware_settings)) -> ()
 
 # Stage 3: method FinishProtection(disk: int) -> ()
-# and Plan gets "protect: ?bool". Neither is here before.
+# is not here before.
 
 error Busy ()
 error ComputerRefused (note: Note)

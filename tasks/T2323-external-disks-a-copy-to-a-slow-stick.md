@@ -2,10 +2,11 @@
 id: T2323
 title: External disks: a copy to a slow stick ends when it is on the stick
 status: in-progress
-owner: t2034-external-disks
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:07Z
+updated: 2026-12-29T08:23Z
+blocked: Waits for a fast external disk to measure the last point with; none is at hand.
 parent: T2305
 ---
 
@@ -21,10 +22,10 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
 
 ## Done when
 
-- [ ] The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
+- [x] The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
 - [ ] A fast external disk is not slowed by it: copies of one large file and of many small ones to a virtual disk of 1 GB a second or more, with and without the limit, differ by 5 % at the most; else the limit follows the disk's speed
-- [ ] Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
-- [ ] Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
+- [x] Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
+- [x] Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
 
 ## Log
 
@@ -41,3 +42,16 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
   - The image test has a case for it, red without the rule in a virtual machine. No disk of 10 Gb/s could be tried
 - 2026-12-28T10:07Z At most 450 MB a second, which is what a USB 3.0 disk can do: large files took 1.77 s with 16 MiB and 1.72 s without (3 %), small ones less than without
   - The image test now reads the limit of a card in the computer's own reader too; that part has not run yet
+- 2026-12-28T11:27Z In the image: G29 passes (run 52272058346). 60 MB to a stick of 10 MB a second: the copy took 5.8 s, the eject after it 0.5 s, 60 of 60 MB whole
+  - A card in a reader is still to be seen in the image. Its row goes with the next run
+  - Speed: at most 3 % at 450 MB a second. A disk of 10 Gb/s and more has no limit by the rule; none could be tried
+- 2026-12-28T11:29Z checked: Two copies at once, one to a slow stick and one to a fast disk or to the computer's own, do not slow each other down
+- 2026-12-28T13:09Z assigned: t2305-disks
+- 2026-12-28T14:50Z Nothing open in this task's own code (the 16 MiB limit). It waits for T2305's range on the same branch, whose last check runs now.
+- 2026-12-29T00:02Z checked: The limit is set for each external disk when it is plugged in, for a card in a reader too, and never for the computer's own disks; shown by a test on an image that is red without the rule
+- 2026-12-29T00:02Z checked: Files is told: its progress bar for a slow stick is true with this, and the wait at the eject is short
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). At most 16 MiB of a copy wait in memory for an external disk, a card too (G29). Files' coordinator is told. Left: that a fast disk is not slowed, for which no disk of that speed was at hand.
+- 2026-12-29T01:42Z Nobody works on this now. The last point needs a fast external disk, and none is at hand.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T06:43Z Waits for a fast external disk to measure with. Nobody works on it now.
+- 2026-12-29T08:23Z blocked: Waits for a fast external disk to measure the last point with; none is at hand.

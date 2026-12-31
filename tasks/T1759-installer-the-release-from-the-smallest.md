@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-27T22:19Z
+updated: 2026-12-28T11:44Z
 blocked: The first stick made from published images, which needs the product's desktop, and the trial on real hardware. The look at the test PC without Nvidia's driver is done.
 parent: T1558
 ---
@@ -97,3 +97,4 @@ It waits for the stages before it (T1559, T1561, the start-up keys, the screens)
 - 2026-12-27T20:15Z Item 4: the description of the published stick file is rewritten with the review by Apps.
   - Tried with made-up sticks, cut at each point of the new order: a stick that starts at all has a body that was already read back whole.
 - 2026-12-27T22:19Z One more start of the test PC with somebody signed in and four apps open (image 1.20261227.7154): back in under a minute, no unit failed, no program crashed. The update's restart before it was the same.
+- 2026-12-28T11:44Z The first program that writes our installer to a USB stick runs on Windows, Linux and macOS (D562, T745); it may follow the first release. From here it needs what a published stick comes with: its address, size, checksum and signature, and how each is checked.

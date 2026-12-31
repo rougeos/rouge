@@ -49,8 +49,8 @@ config:
     ./abi_check
     rm -f abi_check
   # Element stages only services/audio-dsp (hardware-agnostic); repo-level cargo test runs the shipped j313.json test directly.
-  - cargo test --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --all-targets --jobs "${MAXJOBS}" -- --skip shipped_j313_profile_has_no_dsp_and_matches_stage1_formula_bit_for_bit
-  - cargo test --release --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --all-targets --jobs "${MAXJOBS}" -- --skip shipped_j313_profile_has_no_dsp_and_matches_stage1_formula_bit_for_bit
+  - cargo test --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --all-targets --jobs "${MAXJOBS}" -- --skip shipped_j313_profile_enables_phase2_dsp_and_enforces_minus_30_db_ceiling
+  - cargo test --release --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --all-targets --jobs "${MAXJOBS}" -- --skip shipped_j313_profile_enables_phase2_dsp_and_enforces_minus_30_db_ceiling
   - cargo build --release --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 services/audio-dsp/target/release/rouge-audio-dsp "%{install-root}%{libexecdir}/%{name}/rouge-audio-dsp"

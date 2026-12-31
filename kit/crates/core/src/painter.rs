@@ -1,7 +1,7 @@
 //! The desktop's painter (`docs/painter.md`): a process of the shell that draws the pieces of the
 //! desktop's look that the compositor puts together for every window (a title bar's parts, its
-//! buttons and title, the shadow, the corner's mask, the cursor, the spinner over a window whose
-//! app is not answering), each as an off-screen picture
+//! buttons and title, the shadow, the light line on its edge, the corner's mask, the cursor, the
+//! spinner over a window whose app is not answering), each as an off-screen picture
 //! (`crate::picture`). The compositor asks for a piece by its kind, state, size, scale and
 //! appearance; the interface answers with a tree, and the backend renders it at exactly the size
 //! asked and hands it over.
@@ -18,16 +18,10 @@ use crate::protocol::Batch;
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Piece {
-    /// The title bar's start (the leading corner), its middle (stretched across) and its end.
-    BarStart,
-    BarMiddle,
-    BarEnd,
     /// One of the window's three buttons, in one of its looks.
     Button,
     /// The window's shadow as a nine-slice picture, clear where the window is.
     Shadow,
-    /// The window's top-left corner as a mask, in its alpha.
-    CornerMask,
     /// A window's title.
     Title,
     /// One frame of a cursor.
@@ -36,6 +30,9 @@ pub enum Piece {
     /// cells, `columns` a row, left to right then top to bottom, the first `phases` of them one
     /// clockwise turn (the rest are not read).
     Spinner,
+    /// The light line just inside the window's edge as a nine-slice picture, the window's edge the
+    /// picture's, clear but for the line.
+    Rim,
 }
 
 /// The spinner's phases in its sheet (one turn), and its cells a row (the protocol's).
@@ -80,7 +77,7 @@ pub struct Request {
     pub button: Option<Button>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub look: Option<Look>,
-    /// Shadows and corner masks: the window's corner radius in points.
+    /// Shadows, rims and corner masks: the window's corner radius in points.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radius: Option<u32>,
     /// Titles: the window's title.

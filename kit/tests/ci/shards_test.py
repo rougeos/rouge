@@ -4,7 +4,7 @@ parts and logs made here. No container; Python and bash only.
 
     python3 kit/tests/ci/shards_test.py
 """
-import contextlib, io, os, re, sys, tempfile, unittest
+import contextlib, io, os, re, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
@@ -21,6 +21,11 @@ class Table(unittest.TestCase):
             matrices = re.findall(r"^\s*suite: \[(behaviour-.+)\]$", f.read(), re.M)
         wanted = [f"behaviour-{n}" for n in shards.table()]
         self.assertEqual([m.split(", ") for m in matrices], [wanted] * 3)
+
+    def test_a_name_that_no_part_has_is_refused_before_anything_is_built(self):
+        runner = os.path.join(shards.PARTS, "..", "behaviour.sh")
+        r = subprocess.run(["bash", runner, "--only", "lists,list"], capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", "behaviour.sh: no part named list (--list)\n"))
 
 
 class Shards(unittest.TestCase):

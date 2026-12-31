@@ -90,38 +90,44 @@
      primary at 40%, the same in light and dark (T862, D250), and so what `opacity-disabled` makes
      of a label. Anything with parts (a control, a row, a menu's item) fades whole with that. */
   --text-color-disabled: light-dark(rgb(0 0 0 / 0.36), rgb(255 255 255 / 0.36));
+  /* What a pane says when it has nothing in it (emptyState.tsx, T951): its title and sentence, and
+     its icon, a step fainter. */
+  --text-color-empty: light-dark(rgb(0 0 0 / 0.75), rgb(255 255 255 / 0.75));
+  --text-color-empty-icon: light-dark(rgb(0 0 0 / 0.65), rgb(255 255 255 / 0.65));
   --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
   --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
 
   /* ------------------------------------------------------------------ accent
-     One accent recolours every accented control; pressed is the accent mixed with black by
-     30% in Oklab, precomputed here. Controls do not change colour on hover (D62), so there
-     is no hover step. The reference's accent is a warm yellow (Tailwind yellow-500 in light,
-     yellow-600 in dark). */
-  --color-accent: light-dark(#f0b100, #d08700);
-  --color-accent-active: light-dark(#956c00, #805100);
-  --color-on-accent: #ffffff;
+     One accent recolours every accented control. `var(--chosen-NAME, ours)` is the color made
+     from the accent a person chose, by the one rule in accent.md, which the core fills in when it
+     draws (crates/core/src/accent.rs); ours stands until someone chooses. What is written here is
+     that rule's answer for our own accent, a warm yellow (Tailwind yellow-500 in light,
+     yellow-600 in dark), and a test holds it to it. A theme that sets a token anew, with no
+     `--chosen-`, keeps its own. Controls do not change colour on hover (D62), so there is no
+     hover step. */
+  --color-accent: var(--chosen-accent, light-dark(#f0b100, #d08700));
+  --color-accent-active: var(--chosen-accent-active, light-dark(#956c00, #805100));
+  --color-on-accent: var(--chosen-on-accent, #ffffff);
   /* Text and icons on the accent where they must be read (T127: a selected row in a focused list,
      the `accent-ink` look): of white and #1a1a1a, white when it reaches 4.5:1 on the accent, else
-     #1a1a1a (black when even that falls short), per appearance (packages/components/src/
-     accent-ink.ts holds the rule; a test holds this value to it). On this yellow, white is 1.9:1
+     #1a1a1a (black when even that falls short), per appearance. On this yellow, white is 1.9:1
      (light) and 2.9:1 (dark), so the ink is #1a1a1a: 9.1:1 and 5.9:1. */
-  --color-accent-ink: light-dark(#1a1a1a, #1a1a1a);
+  --color-accent-ink: var(--chosen-accent-ink, light-dark(#1a1a1a, #1a1a1a));
   /* Text on a fill of the accent's ink: the unread count's capsule in a row selected in the accent
-     (T1973). White when that ink is dark, else #1a1a1a (accent-ink.ts, onAccentInk). */
-  --color-on-accent-ink: light-dark(#ffffff, #ffffff);
+     (T1973). White when that ink is dark, else #1a1a1a. */
+  --color-on-accent-ink: var(--chosen-on-accent-ink, light-dark(#ffffff, #ffffff));
   /* A selected row's soft tint of the accent (the `tint` look, T127), under primary text. */
-  --color-accent-tint: light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3));
+  --color-accent-tint: var(--chosen-accent-tint, light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3)));
   --color-knob: #ffffff;  /* the switch thumb, on and off */
   --color-knob-pressed: light-dark(#e6e6e6, #d1d1d1);  /* the thumb while the switch is pressed (ours; the track does not change) */
 
   /* Focus ring: the accent at half strength, 2 px, no offset. The owner's choice (2026-12-16):
      an opaque, darker ring (#b47a00, tried for a 3:1 contrast) was "way too strong". The
      canvas's comparison of the candidates was removed once chosen (T145). */
-  --color-focus-ring: light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5));
+  --color-focus-ring: var(--chosen-focus-ring, light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5)));
 
   /* Selected text: the accent at 35%. */
-  --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));
+  --color-selection: var(--chosen-selection, light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35)));
 
   /* ------------------------------------------------------------------ text caret
      The insertion point of every text field, as macOS AppKit draws it (measured; see
@@ -247,6 +253,21 @@
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
+
+  /* ------------------------------------------------------------------ spaces
+     One name for each kind of place (T454; which place takes which: docs/spacing.md). A value is
+     written once, here, and is one of the macOS steps: 2, 4, 6, 8, 10, 12, 16, 20, 24, 32. What
+     differs by a control's size is in scale.ts. */
+  --spacing-icon: 6px;       /* gap-icon: an icon to its label */
+  --spacing-related: 4px;    /* gap-related: controls that belong together; a label above its field */
+  --spacing-controls: 8px;   /* gap-controls, p-controls: controls side by side; a bar */
+  --spacing-fields: 12px;    /* gap-fields: fields, and the parts of a panel, one under another */
+  --spacing-section: 24px;   /* gap-section: the groups of a page */
+  --spacing-panel: 12px;     /* p-panel: a popover, a card, a floating panel */
+  --spacing-dialog: 20px;    /* p-dialog: a dialog's edge */
+  --spacing-page: 20px;      /* p-page: a page's edge */
+  --spacing-row-inset: 10px; /* mx-row-inset: a row's selection from its list's edge */
+  --spacing-row: 6px;        /* px-row: a row's content from its selection's edge */
 
   /* ------------------------------------------------------------------ radii
      The perceived values. Where continuous (superellipse) corners are drawn, each radius is

@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:11Z
+updated: 2026-12-28T15:59Z
 blocked: the owner's word on iteration 2 (two looks, with the share of an installation)
 waiting: the owner
 parent: T771
@@ -45,6 +45,13 @@ Lean: 1
   - Videos and Player show their share in the Status column. The switch above the tables lets both go on, and each app takes its full contrast when it is done.
   - What to look at: whether the changing number is easy to read on the paler row and on a selected one.
   - The two looks are as they were. What I still wait for is whether two looks instead of three is right.
+- 2026-12-28T10:13Z owner: We need to keep the lighter rows lighter even when focused.
+- 2026-12-28T10:13Z agent, state: Seen: a selected row that is not there keeps its paler text. Some minutes.
+- 2026-12-28T10:15Z agent, iteration 3: The paler rows stay paler when they are selected.
+  - With the focus, on the yellow, their words are the dark ink at 70%, and the app's icon stays faded. Without the focus, on the gray, they are as at rest.
+  - An app that is there keeps its full contrast, so the two can be told apart in a selection too.
+  - What to look at: whether "Installing, 42%" is still easy to read on the yellow in dark. It is the faintest of them, 3.6 to 1; at 80% it would be 4.4 to 1, and less paler.
+  - Is this right to go in?
 
 ## Done when
 
@@ -106,3 +113,11 @@ Lean: 1
 - 2026-12-27T03:11Z Apps replayed the cancel with simulated replies (T1933): the two looks are enough for it, and the table needs nothing more.
   - An app being installed stays selectable all the time. Move to Trash can cancel it while it waits, is prepared or downloads; once the files are being put in place, it can no longer be canceled.
   - The entry's note says an app being installed can be moved to the Trash, without that limit. The sentence is corrected with the work after the owner's word, and Files' own behavior stays with Apps.
+- 2026-12-28T10:15Z The owner's word, 2026-12-28T10:13Z: "We need to keep the lighter rows lighter even when focused."
+  - Done in c77bf794c on kit/t772-absent-main: a row whose item is not there keeps its paler text, icon and picture when it is selected, with the focus and without it.
+  - Types and 191 plain tests pass, one of them rewritten for this. Looked at the entry in light and dark. Shown as iteration 3.
+- 2026-12-28T14:08Z t2060-lists: on kit/t2060-lists as the owner settled it on 2026-12-28T10:13Z (paler rows stay paler when selected), brought over the rows that open (T1661). The picture check of this look is written for two looks and a paler selection. Hosted run to come. The question stays open.
+- 2026-12-28T14:41Z t2060-lists: gh-52311841795: 3 faults seen red; the no-line check looked at the old place of the icon and is repaired. Rerun gh-52317673950.
+- 2026-12-28T15:26Z gh-52323554828: table-drawn-back checks pass at both scales, the dim fault (no fade on a drawn icon) turns all four red.
+- 2026-12-28T15:35Z The entry of rows that stand back looked at again with its ordinary icon (gh-52325815935 pictures).
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

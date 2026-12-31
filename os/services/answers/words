@@ -3,3 +3,6 @@ rouge-answers-words 1
 # A word is never taken out or given another meaning: people have answered it.
 notifications
 files
+microphone
+reauthentication
+reached

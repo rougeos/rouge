@@ -8,17 +8,22 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import type { RecoveryKey as RecoveryKeyHandle } from "@rouge-kit/react";
+import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
+import { ENVIRONMENTS_SOCKET, environmentsAt, type AppLink, type Environment, type EnvironmentLinks, type EnvironmentLinksService, type Environments, type LinkChange, type LinksRead } from "./environments.ts";
 import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
 import { fakeBluetoothService, type FakeBluetoothControls, type FakeBluetoothStart } from "./bluetoothTesting.ts";
+import { PERMISSIONS_SOCKET, permissionQuestionsAt, type PermissionQuestions } from "./permissionQuestions.ts";
+import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
-import type { ComputerKeyboard, Remembered } from "./sources.ts";
+import type { ComputerKeyboard, OwnSource, Remembered } from "./sources.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
@@ -232,18 +237,26 @@ export interface FakeAnswers {
 }
 
 /** A stand-in for the answers service, which keeps `answers` (an app's id to what was said about its
- *  notifications) from revision 41, and refuses a save for an older one. A test that wants another
- *  end of a call takes it in `onCall`, and calls `serve` for the usual one. */
+ *  notifications) from revision 41, and refuses a save for an older one. It keeps `microphone` and
+ *  `reauthentication` too, once saved, and `reached`, which it says of every app, `unanswered` until
+ *  saved. A test that wants another end of a call takes it in `onCall`,
+ *  and calls `serve` for the usual one. */
 export async function startFakeAnswers(
   answers: Readonly<Record<string, boolean>> = {},
   onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
 ): Promise<FakeAnswers> {
   const kept = new Map(Object.entries(answers));
+  /** What was said about each other word, by app. */
+  const others = { microphone: new Map<string, boolean>(), reauthentication: new Map<string, boolean>(), reached: new Map<string, boolean>() };
+  const isOther = (word: string): word is keyof typeof others => Object.hasOwn(others, word);
   let revision = 41;
   const appOf = (id: string) => {
     const yes = kept.get(id);
     const state: AnswerState = yes === undefined ? "unanswered" : yes ? "yes" : "no";
-    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }] };
+    const more = Object.entries(others).flatMap(([word, said]) => said.has(id)
+      ? [{ word, state: said.get(id) ? "yes" : "no", may_ask: false }]
+      : word === "reached" ? [{ word, state: "unanswered", may_ask: true }] : []);
+    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }, ...more] };
   };
   let folder = "";
   const file = () => join(folder, `${process.getuid!()}.json`);
@@ -256,6 +269,7 @@ export async function startFakeAnswers(
   };
   const forget = (app: string) => {
     kept.delete(app);
+    for (const said of Object.values(others)) said.delete(app);
     revision++;
     say();
   };
@@ -263,7 +277,7 @@ export async function startFakeAnswers(
     const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
     if (call.method === "Read") {
       say();
-      return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+      return call.answer({ apps: (app === undefined ? [...new Set([kept, ...Object.values(others)].flatMap((said) => [...said.keys()]))].sort() : [app]).map(appOf), revision });
     }
     if (call.method === "Forget" && app !== undefined) {
       forget(app);
@@ -271,8 +285,8 @@ export async function startFakeAnswers(
     }
     if (call.method !== "Save" || app === undefined || given === undefined || (origin === "settings" && known === undefined)) return call.fail("BadRequest");
     if (known !== undefined && known !== revision) return call.fail("Changed");
-    if (given.some(({ word }) => word !== "notifications")) return call.fail("UnknownWord");
-    for (const { yes } of given) kept.set(app, yes);
+    if (given.some(({ word }) => word !== "notifications" && !isOther(word))) return call.fail("UnknownWord");
+    for (const { word, yes } of given) (isOther(word) ? others[word] : kept).set(app, yes);
     revision++;
     say();
     call.answer({ app: appOf(app), revision });
@@ -306,6 +320,125 @@ export const fakeAnswers: {
   changed: { kind: "refused", reason: "changed" },
   notKnown: { kind: "notKnown" },
   noService: { kind: "noService" },
+};
+
+export interface FakeEnvironmentsStart {
+  /** Each with its stable id and its name. */
+  readonly environments?: readonly Environment[];
+  /** An app's id to the environments' ids, in the order linked; an empty list is a "Don't Link". */
+  readonly links?: Readonly<Record<string, readonly string[]>>;
+  /** The apps that wait for an answer. */
+  readonly requests?: readonly string[];
+}
+
+export interface FakeEnvironments {
+  /** XDG_RUNTIME_DIR for an app under test. */
+  readonly folder: string;
+  /** The service's socket and its `requests` file. */
+  readonly path: string;
+  readonly file: string;
+  readonly links: EnvironmentLinks;
+  readonly linksService: EnvironmentLinksService;
+  /** The desktop's question. */
+  readonly environments: Environments;
+  /** The methods called, in order. */
+  readonly calls: readonly string[];
+  /** A change made elsewhere: what is given takes the place of what was, and the file is replaced. */
+  readonly set: (changes: FakeEnvironmentsStart) => void;
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the environments service: it keeps the links and the requests, and replaces the
+ *  `requests` file at each change, as the service does. It refuses a link to an environment that it has
+ *  not. A test that wants another end of a call takes it in `onCall` (`call.fail("Refused", { reason:
+ *  "not_installed" })`, `call.close()`), and calls `serve` for the usual one. */
+export async function startFakeEnvironments(
+  start: FakeEnvironmentsStart = {},
+  onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
+): Promise<FakeEnvironments> {
+  let environments = start.environments ?? [];
+  const links = new Map(Object.entries(start.links ?? {}).map(([app, ids]) => [app, { ids: [...ids], isRefused: ids.length === 0 }]));
+  let requests = [...(start.requests ?? [])];
+  let written = 0;
+  let file = "";
+  const changed = () => {
+    writeFileSync(`${file}.new`, String(++written));
+    renameSync(`${file}.new`, file);
+  };
+  const serve = (call: FakeCall) => {
+    const { app = "", environment } = call.parameters as { app?: string; environment?: string };
+    const done = () => {
+      changed();
+      call.answer({});
+    };
+    switch (call.method) {
+      case "List":
+        return call.answer({ environments: environments.map((one) => ({ ...one, folders: [], state: "stopped", apps: [], sessions: [], ended: [] })) });
+      case "Links":
+        return call.answer({ links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { ids, isRefused }]) => ({ app: id, environments: ids, refused: isRefused })) });
+      case "Requests":
+        return call.answer({ requests: requests.map((id) => ({ app: id, instance: "1", reason: "host_command" })) });
+      case "Dismiss":
+        requests = requests.filter((id) => id !== app);
+        return done();
+      case "Link":
+      case "Answer": {
+        if (environment !== undefined && !environments.some(({ id }) => id === environment)) return call.fail("Refused", { reason: "no_environment" });
+        const had = links.get(app)?.ids ?? [];
+        const ids = environment === undefined || had.includes(environment) ? had : [...had, environment];
+        links.set(app, { ids, isRefused: ids.length === 0 });
+        requests = requests.filter((id) => id !== app);
+        return done();
+      }
+      case "Unlink": {
+        const had = links.get(app);
+        const ids = environment === undefined ? [] : (had?.ids ?? []).filter((id) => id !== environment);
+        const isRefused = environment !== undefined && !!had?.isRefused;
+        if (ids.length === 0 && !isRefused) links.delete(app);
+        else links.set(app, { ids, isRefused });
+        return done();
+      }
+      default:
+        return call.fail("BadRequest");
+    }
+  };
+  const fake = await startFakeService({ interface: "com.rougeos.Environments", socket: { perPerson: ENVIRONMENTS_SOCKET } }, (call) => onCall(call, () => serve(call)));
+  const path = join(fake.folder, ENVIRONMENTS_SOCKET);
+  file = join(dirname(path), "requests");
+  changed();
+  const own = environmentsAt({ file, socket: { path } });
+  return {
+    folder: fake.folder, path, file, calls: fake.calls, stop: fake.stop,
+    links: own.links, linksService: own.linksService, environments: own,
+    set: (changes) => {
+      environments = changes.environments ?? environments;
+      if (changes.links) {
+        links.clear();
+        for (const [app, ids] of Object.entries(changes.links)) links.set(app, { ids: [...ids], isRefused: ids.length === 0 });
+      }
+      requests = changes.requests ? [...changes.requests] : requests;
+      changed();
+    },
+  };
+}
+
+const FAKE_WORK: Environment = { id: "0123456789ab", name: "work" };
+const FAKE_HOME: Environment = { id: "ba9876543210", name: "home-server" };
+const FAKE_EDITOR: AppLink = { id: "org.example.Editor", environments: [FAKE_WORK, FAKE_HOME], isRefused: false };
+
+/** What `environmentLinksService` answers, for the fake controller of a canvas entry. */
+export const fakeEnvironmentLinks: {
+  readonly list: LinksRead;
+  readonly refused: LinksRead;
+  readonly noService: LinksRead;
+  readonly notInstalled: LinkChange;
+  readonly notKnown: LinkChange;
+} = {
+  list: { kind: "read", environments: [FAKE_WORK, FAKE_HOME], apps: [FAKE_EDITOR, { id: "org.example.Ide", environments: [], isRefused: true }] },
+  refused: { kind: "refused", reason: "notInDevMode" },
+  noService: { kind: "noService" },
+  notInstalled: { kind: "refused", reason: "notInstalled" },
+  notKnown: { kind: "notKnown" },
 };
 
 export interface FakeComputerStart {
@@ -419,6 +552,10 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
   const serve = async (call: FakeCall) => {
     const { on, name, network: savedId } = call.parameters;
     if (call.method === "Look") return call.progress({ networks: seen, is_looking: false, is_complete: true });
+    if (call.method === "ListSaved") {
+      const networks = seen.filter((one) => one.network !== undefined);
+      return call.answer({ networks: networks.map(({ network, security }) => ({ network, security, join_by_itself: true })), revision: 1 });
+    }
     const wifi = now.wifi as Readonly<Record<string, unknown>> | undefined;
     const change = (changed: object) => setState({ ...now, wifi: { ...wifi, ...changed } });
     if (call.method === "SetWifi") {
@@ -463,6 +600,17 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
   };
 }
 
+/** A recovery key that is made up, for a canvas entry that shows one (`RecoveryKeyText`). */
+export function fakeRecoveryKey(text: string): RecoveryKeyHandle {
+  return new RecoveryKey(text);
+}
+
+/** As a page that draws the key: a test with no window says so before `confirm`, which is refused as
+ *  `notShown` for a key that was never on screen. Of a stand-in's key alone. */
+export function showRecoveryKey(key: RecoveryKeyHandle): void {
+  key.wire();
+}
+
 export interface FakeAccounts {
   /** `accounts`, read from this stand-in's file. */
   readonly accounts: Accounts;
@@ -493,7 +641,12 @@ function isLocale(value: unknown): boolean {
  *
  *  A call ends as `changed` for another revision than the row has. SetAppDataChanges follows the
  *  pre-prompt rules for permission, unchanged values and older revisions. Change checks the languages
- *  and formats and keeps the revision when nothing changes. Other calls check no rights.
+ *  and formats and keeps the revision when nothing changes. `Protect` and `Unprotect` switch the row's
+ *  `advanced_protection` and add the event to its own. `SetPassword` where an administrator had or may have
+ *  had the password ends that and adds `own_password`, as for the password before: the recovery key in its
+ *  place is not told apart. Other calls check no rights: a test gives the
+ *  refusals of a new password and of advanced protection (`protected`, `own_keys`, `needs_sign_in` with its
+ *  `account`, `wrong` for a recovery key) by `call.fail`, and what Ann or Ben sees by its list.
  *  A test that wants another end takes the call in `onCall`: `call.fail`
  *  (`Refused` with its `reason`, `NotKnown`, `NotYet`), `call.close`, nothing at all for an end that never
  *  comes, or `serve` for the usual one.
@@ -509,6 +662,8 @@ export async function startFakeAccounts(
   const file = join(folder, "accounts-list", "1000.json");
   let now = list;
   let added = 0;
+  /** What waits for `Confirm`, by the connection that asked for the key (`FakeCall.left`). */
+  const waiting = new Map<Promise<void>, () => Promise<object | string>>();
   const setList: FakeAccounts["setList"] = async (next) => {
     now = next;
     if (next === undefined) return rm(file, { force: true });
@@ -524,15 +679,40 @@ export async function startFakeAccounts(
     const rows = now.accounts as readonly AccountRow[];
     const put = (accounts: readonly AccountRow[]) => setList({ ...(now as object), accounts });
     const given = call.parameters;
+    // As the service: the key first, and nothing until `Confirm` on the same connection.
+    const offer = (confirmed: () => Promise<object | string>) => {
+      waiting.set(call.left, confirmed);
+      void call.left.then(() => waiting.delete(call.left));
+      return answer({ recovery_key: "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv" });
+    };
+    if (call.method === "Confirm") {
+      const confirmed = waiting.get(call.left);
+      waiting.delete(call.left);
+      const end = confirmed ? await confirmed() : "changed";
+      return typeof end === "string" ? refuse(end) : answer(end);
+    }
     if (call.method === "Add") {
-      const id = `00000000-0000-4000-8000-${String(++added).padStart(12, "0")}`;
-      await put([...rows, {
-        account: id, revision: 1, own: false, name: given.name, display_name: given.display_name,
-        administrator: given.administrator, signed_in: false, may: [],
-      }]);
-      return answer({ account: id });
+      return offer(async () => {
+        // The list as it is now: something may have come in between.
+        const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
+        const id = `00000000-0000-4000-8000-${String(++added).padStart(12, "0")}`;
+        await put([...rows, {
+          account: id, revision: 1, own: false, name: given.name, display_name: given.display_name,
+          administrator: given.administrator, signed_in: false, may: [],
+        }]);
+        return { account: id, revision: 1 };
+      });
     }
     const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
+    if (call.method === "SetDevMode") {
+      if (row?.administrator !== true) return refuse("not_allowed");
+      // Off takes any revision.
+      if (given.dev_mode === true && row.revision !== given.revision) return refuse("changed");
+      if ((row.dev_mode ?? false) === given.dev_mode) return answer({ revision: row.revision });
+      const revision = (row.revision as number) + 1;
+      await put(rows.map((one) => (one === row ? { ...row, revision, dev_mode: given.dev_mode } : one)));
+      return answer({ revision });
+    }
     if (call.method === "SetAppDataChanges") {
       const admin = rows.some((one) => one.own && one.administrator);
       const on = given.app_data_changes;
@@ -547,13 +727,53 @@ export async function startFakeAccounts(
       return answer({ revision });
     }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
+    // The row with what happened, as the service notes it.
+    const noted = (own: AccountRow, what: string) => {
+      const time = Math.floor(Date.now() / 1000);
+      const events = (own.events ?? []) as readonly AccountRow[];
+      const counts = (own.event_counts ?? []) as readonly AccountRow[];
+      const count = counts.find((one) => one.what === what);
+      return {
+        ...own,
+        events: [{ what, time, new: true }, ...events],
+        event_counts: [...counts.filter((one) => one !== count), { what, count: ((count?.count ?? 0) as number) + 1, last: time }],
+      };
+    };
+    const protection = (own: AccountRow, isOn: boolean) => ({
+      ...noted(own, isOn ? "protection_on" : "protection_off"),
+      revision: (own.revision as number) + 1, advanced_protection: isOn,
+    });
+    if (call.method === "NewRecoveryKey" || call.method === "Protect") {
+      return offer(async () => {
+        const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
+        const own = rows.find((one) => one.own === true);
+        if (own === undefined || own.revision !== given.revision) return "changed";
+        const next = call.method === "Protect" ? protection(own, true) : { ...own, revision: (own.revision as number) + 1 };
+        await put(rows.map((one) => (one === own ? next : one)));
+        return { account: own.account as string, revision: next.revision };
+      });
+    }
+    if (call.method === "Unprotect") {
+      if (row.advanced_protection !== true) return answer({ revision: row.revision });
+      const next = protection(row, false);
+      await put(rows.map((one) => (one === row ? next : one)));
+      return answer({ revision: next.revision });
+    }
     if (call.method === "RemoveOwn") return answer({});
     if (call.method === "Remove") {
       await put(rows.filter((one) => one !== row));
       return answer({});
     }
     const next: Record<string, unknown> = { ...row, revision: (given.revision as number) + 1 };
-    if (call.method === "SetAdministrator") next.administrator = given.administrator;
+    const known = (row.known_to_administrator ?? []) as readonly string[];
+    if (call.method === "SetPassword" && known.some((word) => word !== "recovery_key")) {
+      const left = known.filter((word) => word === "recovery_key");
+      Object.assign(next, noted(next, "own_password"), { known_to_administrator: left.length ? left : undefined });
+    }
+    if (call.method === "SetAdministrator") {
+      next.administrator = given.administrator;
+      if (given.administrator === false) delete next.dev_mode;
+    }
     if (call.method === "Change") {
       const { display_name: displayName, language, more_languages: moreLanguages, formats, keyboard } = given as {
         display_name?: string; language?: string; more_languages?: readonly string[]; formats?: string; keyboard?: { layout: string };
@@ -613,6 +833,14 @@ export interface FakeDisk {
   readonly volumes?: readonly FakeDiskVolume[];
 }
 
+/** Another account that has a disk open beside the one that asks. */
+export interface FakeDiskOther {
+  /** Its sign-in name. */
+  readonly name: string;
+  /** The volumes that it holds: an eject ends `busy` on them. */
+  readonly holds?: readonly string[];
+}
+
 export interface FakeDisks {
   /** What an app takes as `disks`, asked of this stand-in. */
   readonly disks: Disks;
@@ -624,7 +852,13 @@ export interface FakeDisks {
   readonly plugIn: (disk?: FakeDisk) => string;
   /** Taken out without an eject. */
   readonly unplug: (attachment: string) => void;
-  /** A volume that is held: an eject of its disk ends `busy` until this is taken back. */
+  /** Who else has the disk open, all of them, in the order of their openings; `[]` for nobody. Of an
+   *  older service the first has it alone: it lists no volumes, and what is asked of it is refused. */
+  readonly setOthers: (attachment: string, others: readonly FakeDiskOther[]) => void;
+  /** Another account ejects the disk, as `disks.eject` would: `askedByOther` is their name. It ends
+   *  when the eject has, after `finish` where one is held. A `disks.eject` meanwhile waits for it. */
+  readonly otherEjects: (attachment: string, name: string) => Promise<void>;
+  /** A volume that the one who asks holds: an eject of its disk ends `busy` until this is taken back. */
   readonly setBusy: (volume: string, isBusy: boolean) => void;
   /** The next eject ends `failed`. */
   readonly failNextEject: () => void;
@@ -634,6 +868,9 @@ export interface FakeDisks {
   readonly loseReply: () => void;
   /** The next call is left alone until `release`, then done. */
   readonly holdCall: () => { readonly release: () => void };
+  /** What follows `disks.state` is told nothing until `release`, then how things are by then: a watch
+   *  that is late. The file goes on, and so do the calls. */
+  readonly holdState: () => { readonly release: () => void };
   /** `soon`: the open volume is about to be closed. `closed`: it was closed for that. `undefined`:
    *  the rest is given up. Any other word is a newer service's. It throws at `soon` where an `open` of
    *  the opening did not say `canRest`. */
@@ -653,7 +890,8 @@ type Json = Record<string, any>;
  *  a test says otherwise. */
 export async function startFakeDisks(
   { isMountRoot = async () => true, isOlderService = false }: Pick<DisksPlaces, "isMountRoot"> & {
-    /** One that knows no rest and does not say whether a disk can be taken out. */
+    /** One that knows no rest, does not say whether a disk can be taken out, and gives a disk to one
+     *  person at a time. */
     readonly isOlderService?: boolean;
   } = {},
 ): Promise<FakeDisks> {
@@ -662,6 +900,11 @@ export async function startFakeDisks(
   let count = 1000;
   let now: { disks: Json[]; ejected: Json[]; vanished: Json[] } = { disks: [], ejected: [], vanished: [] };
   const busy = new Set<string>();
+  /** By attachment. */
+  const others = new Map<string, readonly FakeDiskOther[]>();
+  const othersOf = (attachment: string) => others.get(attachment) ?? [];
+  /** The ejects under way, by attachment. */
+  const ejecting = new Map<string, Promise<Json>>();
   /** The openings that may rest: each `open` of them agreed. */
   const restable = new Map<number, boolean>();
   /** The disks of which not everything may have been written. */
@@ -673,7 +916,7 @@ export async function startFakeDisks(
 
   /** `taking_out` as the service keeps it: a new `since` at each change of `now`. */
   const takingOutOf = (disk: Json, told?: { readonly now: string; readonly why?: string }) => {
-    const isInUse = disk.volumes.some((v: Json) => v.opening !== undefined);
+    const isInUse = othersOf(disk.attachment).length > 0 || disk.volumes.some((v: Json) => v.opening !== undefined);
     const now = told?.now ?? (isInUse ? "not_safe" : unsettled.has(disk.attachment) ? "not_known" : "safe");
     const why = told ? told.why : isInUse ? "open" : undefined;
     const since = disk.taking_out?.now === now ? disk.taking_out.since : ++count;
@@ -685,7 +928,13 @@ export async function startFakeDisks(
       if (isOlderService || (told?.disk === disk && !told.takingOut)) delete disk.taking_out;
       else takingOutOf(disk, told?.disk === disk ? told.takingOut : undefined);
     }
-    writeFileSync(`${file}.new`, JSON.stringify({ version: 1, written: ++count, ...now }));
+    const disks = now.disks.map((disk) => {
+      const names = othersOf(disk.attachment).map((other) => other.name);
+      if (!names.length) return disk;
+      return isOlderService ? { ...disk, used_by: names[0], volumes: [] } : { ...disk, used_by: names[0], also_open_for: names };
+    });
+    const can = isOlderService ? undefined : ["shared_open"];
+    writeFileSync(`${file}.new`, JSON.stringify({ version: 1, written: ++count, can, ...now, disks }));
     renameSync(`${file}.new`, file);
   };
   write();
@@ -713,7 +962,7 @@ export async function startFakeDisks(
     if (isOlderService && rests !== undefined) return call.fail("BadRequest", {});
     const disk = now.disks.find((d) => d.volumes.some((v: Json) => v.volume === id));
     const volume = disk?.volumes.find((v: Json) => v.volume === id);
-    const refused = !volume ? "gone" : disk!.closing ? "closing"
+    const refused = !volume ? "gone" : isOlderService && othersOf(disk!.attachment).length ? "in_use" : disk!.closing ? "closing"
       : volume.state === "encrypted" || volume.state === "not_readable" ? volume.state : undefined;
     if (refused) return call.fail("Refused", { reason: refused });
     if (volume.state !== "open") {
@@ -729,11 +978,13 @@ export async function startFakeDisks(
     call.answer({ opening: volume.opening, folder: volume.folder });
   };
 
-  const eject = async (call: FakeCall, attachment: string) => {
-    const disk = now.disks.find((d) => d.attachment === attachment);
-    if (!disk) return call.fail("Refused", { reason: "gone" });
+  /** One eject, from `closing` in the file to its entry. `by`: another account asked for it. The
+   *  answer is what a reply and a NotEjected say. */
+  const runEject = async (disk: Json, by?: string): Promise<Json> => {
+    const { attachment } = disk;
     const eject = ++count;
-    disk.closing = { eject, asked_by: "person", written: 0 };
+    const asked = { eject, ...(by !== undefined && { asked_by_other: by }) };
+    disk.closing = { ...asked, asked_by: "person", written: 0 };
     for (const volume of disk.volumes) {
       if (volume.state === "open") volume.state = "closing";
       delete volume.rest;
@@ -743,27 +994,52 @@ export async function startFakeDisks(
     ejectHeld = undefined;
     await wait;
     // Taken out meanwhile: `unplug` has said so.
-    if (!now.disks.includes(disk)) return call.fail("NotEjected", { eject, reason: "gone" });
-    const stillHeld = disk.volumes.filter((v: Json) => busy.has(v.volume) && v.state === "closing").map((v: Json) => v.volume);
+    if (!now.disks.includes(disk)) return { ...asked, reason: "gone" };
+    const holders = othersOf(attachment).filter((other) => other.holds?.length);
+    const isMine = (v: Json) => busy.has(v.volume) && v.state === "closing";
+    const stillHeld = disk.volumes
+      .filter((v: Json) => isMine(v) || holders.some((other) => other.holds!.includes(v.volume)))
+      .map((v: Json) => v.volume);
     for (const volume of disk.volumes) {
-      if (stillHeld.includes(volume.volume)) volume.state = "open";
+      if (isMine(volume)) volume.state = "open";
       else if (volume.state === "closing") close(volume);
     }
     delete disk.closing;
     const end = stillHeld.length ? "busy" : isFailing ? "failed" : "done";
     isFailing = false;
-    if (end === "failed") unsettled.add(disk.attachment);
-    else if (end === "done") unsettled.delete(disk.attachment);
-    const entry = {
-      ...formerOf(disk), eject, asked_by: "person", end,
-      ...(end === "busy" && { busy: stillHeld }),
+    // Who holds nothing has it open no more.
+    others.set(attachment, end === "busy" ? holders : []);
+    if (end === "failed") unsettled.add(attachment);
+    else if (end === "done") unsettled.delete(attachment);
+    const said = {
+      ...asked,
+      ...(end === "busy" && holders.length && { held_by: holders.map((other) => other.name) }),
       ...(end === "done" && { power: disk.kind === "card" ? "on" : "off" }),
     };
+    const entry = { ...formerOf(disk), ...said, asked_by: "person", end, ...(end === "busy" && { busy: stillHeld }) };
     now.ejected = [...now.ejected.filter((e) => e.attachment !== attachment), entry].slice(-20);
     if (entry.power === "off") now.disks = now.disks.filter((d) => d !== disk);
     write();
-    if (end === "done") call.answer({ eject, power: entry.power });
-    else call.fail("NotEjected", { eject, reason: end, ...(end === "busy" && { volumes: stillHeld }) });
+    return end === "done" ? said : { ...said, reason: end, ...(end === "busy" && { volumes: stillHeld }) };
+  };
+
+  /** The eject under way of this disk, or a new one. */
+  const ejectOnce = (disk: Json, by?: string) => {
+    let under = ejecting.get(disk.attachment);
+    if (!under) {
+      under = runEject(disk, by).finally(() => ejecting.delete(disk.attachment));
+      ejecting.set(disk.attachment, under);
+    }
+    return under;
+  };
+
+  const eject = async (call: FakeCall, attachment: string) => {
+    const disk = now.disks.find((d) => d.attachment === attachment);
+    if (!disk) return call.fail("Refused", { reason: "gone" });
+    if (isOlderService && othersOf(attachment).length) return call.fail("Refused", { reason: "in_use" });
+    const answer = await ejectOnce(disk);
+    if (answer.reason !== undefined) call.fail("NotEjected", answer);
+    else call.answer(answer);
   };
 
   const service = await startFakeService({ interface: "com.rougeos.Disks", socket: { perPerson: "disks" } }, (call) => {
@@ -787,8 +1063,22 @@ export async function startFakeDisks(
     return { promise, release };
   };
 
+  const real = disksAt({ file, socket: join(folder, "disks"), isMountRoot });
+  let isStateHeld = false;
+  /** By follower, the last that it was not told. */
+  const untold = new Map<object, () => void>();
+  const observe: Disks["state"]["observe"] = (onValue, onNoService, onUnknown) => {
+    const follower = {};
+    const tell = (told: () => void) => void (isStateHeld ? untold.set(follower, told) : told());
+    const end = real.state.observe((value) => tell(() => onValue(value)), () => tell(onNoService), () => tell(onUnknown));
+    return () => {
+      untold.delete(follower);
+      end();
+    };
+  };
+
   return {
-    disks: disksAt({ file, socket: join(folder, "disks"), isMountRoot }),
+    disks: { ...real, state: { ...real.state, observe } },
     folder,
     calls: service.calls,
     plugIn: ({ name, kind = "stick", size = 16_000_000_000, volumes = [{}] } = {}) => {
@@ -809,15 +1099,26 @@ export async function startFakeDisks(
       const disk = now.disks.find((d) => d.attachment === attachment);
       if (!disk) return;
       now.disks = now.disks.filter((d) => d !== disk);
-      const wasOpen = disk.volumes.some((v: Json) => v.opening !== undefined);
+      const wasOpen = othersOf(attachment).length > 0 || disk.volumes.some((v: Json) => v.opening !== undefined);
       if (disk.closing) {
         now.ejected = [...now.ejected.filter((e) => e.attachment !== attachment),
-          { ...formerOf(disk), eject: disk.closing.eject, asked_by: "person", end: "gone" }].slice(-20);
+          { ...formerOf(disk), eject: disk.closing.eject, asked_by: "person", asked_by_other: disk.closing.asked_by_other, end: "gone" }]
+          .slice(-20);
       }
       now.vanished = [...now.vanished, {
         ...formerOf(disk), vanished: ++count, was_open: wasOpen, was_writing: wasOpen ? "not_known" : "no", during_sleep: false,
       }].slice(-20);
       write();
+    },
+    setOthers: (attachment, list) => {
+      if (!now.disks.some((d) => d.attachment === attachment)) throw new Error("No such disk");
+      others.set(attachment, list);
+      write();
+    },
+    otherEjects: async (attachment, name) => {
+      const disk = now.disks.find((d) => d.attachment === attachment);
+      if (!disk) throw new Error("No such disk");
+      await ejectOnce(disk, name);
     },
     setBusy: (volume, isBusy) => void (isBusy ? busy.add(volume) : busy.delete(volume)),
     failNextEject: () => { isFailing = true; },
@@ -831,6 +1132,15 @@ export async function startFakeDisks(
       const { promise, release } = hold();
       held = promise;
       return { release };
+    },
+    holdState: () => {
+      isStateHeld = true;
+      return { release: () => {
+        isStateHeld = false;
+        const late = [...untold.values()];
+        untold.clear();
+        for (const told of late) told();
+      } };
     },
     setRest: (id, rest) => {
       const volume = now.disks.flatMap((d) => d.volumes).find((v) => v.volume === id);
@@ -908,5 +1218,145 @@ export async function startFakeBluetooth(options: FakeBluetoothStart = {}): Prom
       await end();
       await rm(folder, { recursive: true, force: true });
     },
+  };
+}
+
+/** A question as the service writes it. */
+export interface FakeQuestion {
+  readonly number: string;
+  readonly kind: "first" | "update" | "alone";
+  readonly id: string;
+  readonly name: string;
+  readonly name_from: "source" | "app";
+  readonly source: string;
+  readonly maker: "ours" | "confirmed" | "not_confirmed";
+  readonly publisher?: string;
+  readonly is_packaged_by_source?: boolean;
+  readonly risks: readonly string[];
+  readonly running: boolean;
+  readonly token?: string;
+  readonly permissions: readonly { readonly word: string; readonly on: boolean; readonly reason?: string }[];
+}
+
+export interface FakePermissions {
+  /** `permissionQuestions`, asked of this stand-in. */
+  readonly questions: PermissionQuestions;
+  /** XDG_RUNTIME_DIR for the desktop's piece under test. */
+  readonly folder: string;
+  /** Puts a question in the place of the one that stands, and returns its number. What `question` does
+   *  not say is a first start of a confirmed app that asks for your files. */
+  readonly ask: (question?: Partial<Omit<FakeQuestion, "number">>) => string;
+  /** The question that stands. */
+  readonly standing: () => FakeQuestion | undefined;
+  /** Nobody waits for it any more, as when its app was removed. */
+  readonly takeBack: () => void;
+  /** The number whose `Shown` came, while that question stands. */
+  readonly shown: () => string | undefined;
+  /** Each answer that was kept, and each close, in order. */
+  readonly said: readonly ({ readonly number: string; readonly answers: unknown } | { readonly number: string; readonly isClosed: true })[];
+  /** True: an answer is not kept (`Failed`), and the question stands. */
+  readonly refuse: (isRefused: boolean) => void;
+  readonly followers: () => number;
+  /** `deviceUses`, asked of this stand-in. */
+  readonly uses: OwnSource<readonly DeviceUse[]>;
+  /** Who records from now on, told to each that follows: nobody at first. `undefined`: not known, as
+   *  when the rule beside the sound server is not there, until a next list. */
+  readonly record: (uses: readonly FakeUse[] | undefined) => void;
+  /** The calls that came, by method, in order. */
+  readonly calls: readonly string[];
+  readonly stop: () => Promise<void>;
+}
+
+/** A use as the service writes it: without `app`, `name` is what the program calls itself. */
+export interface FakeUse {
+  readonly word: string;
+  readonly state: "open" | "waiting" | "refused";
+  readonly app?: string;
+  readonly name: string;
+  readonly since: number;
+}
+
+/** A stand-in for the service of the questions (`com.rougeos.Permissions`): one follower, and an answer
+ *  or a close counts only after `Shown`. */
+export async function startFakePermissions(): Promise<FakePermissions> {
+  let standing: FakeQuestion | undefined;
+  let shown: string | undefined;
+  let follower: FakeCall | undefined;
+  let isRefused = false;
+  let count = 0;
+  const said: FakePermissions["said"][number][] = [];
+  let uses: readonly FakeUse[] | undefined = [];
+  const listeners = new Set<FakeCall>();
+  const record: FakePermissions["record"] = (now) => {
+    uses = now;
+    for (const listener of listeners) {
+      if (uses === undefined) listener.close();
+      else listener.progress({ uses });
+    }
+  };
+  const tell = () => follower?.progress(standing ? { question: standing } : {});
+  const take = (question: FakeQuestion | undefined) => {
+    standing = question;
+    shown = undefined;
+    tell();
+  };
+  const fake = await startFakeService({ interface: "com.rougeos.Permissions", socket: { perPerson: PERMISSIONS_SOCKET } }, (call) => {
+    if (call.method === "Uses" && call.isFollowed) {
+      if (uses === undefined) return call.close();
+      listeners.add(call);
+      void call.left.then(() => listeners.delete(call));
+      return call.progress({ uses });
+    }
+    if (call.method === "Watch" && call.isFollowed) {
+      follower?.close();
+      follower = call;
+      shown = undefined;
+      void call.left.then(() => {
+        if (follower === call) follower = undefined;
+      });
+      return tell();
+    }
+    const { number, answers } = call.parameters as { number?: string; answers?: { word: string; yes: boolean }[] };
+    const isStanding = standing !== undefined && standing.number === number && follower !== undefined;
+    if (call.method === "Shown") {
+      if (!isStanding) return call.fail("Gone");
+      shown = number;
+      return call.answer({});
+    }
+    if (call.method !== "Answer" && call.method !== "Close") return call.fail("BadRequest");
+    if (!isStanding || shown !== number) return call.fail("Gone");
+    if (call.method === "Close") {
+      said.push({ number: number!, isClosed: true });
+    } else {
+      if (!answers || answers.some(({ word }) => !standing!.permissions.some((one) => one.word === word))) return call.fail("BadRequest");
+      if (isRefused) return call.fail("Failed");
+      said.push({ number: number!, answers });
+    }
+    call.answer({});
+    take(undefined);
+  });
+  return {
+    questions: permissionQuestionsAt({ path: join(fake.folder, PERMISSIONS_SOCKET) }),
+    uses: deviceUsesAt({ path: join(fake.folder, PERMISSIONS_SOCKET) }),
+    record,
+    folder: fake.folder,
+    ask: (question) => {
+      const number = String(++count);
+      take({
+        number, kind: "first", id: "org.example.App", name: "App", name_from: "source", source: "Flathub", maker: "confirmed",
+        risks: [], running: false, permissions: [{ word: "files", on: true }], ...question,
+      });
+      return number;
+    },
+    standing: () => standing,
+    takeBack: () => take(undefined),
+    shown: () => shown,
+    said,
+    refuse: (value) => {
+      isRefused = value;
+    },
+    followers: () => (follower ? 1 : 0),
+    calls: fake.calls,
+    stop: fake.stop,
   };
 }

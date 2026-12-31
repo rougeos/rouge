@@ -109,12 +109,13 @@ mod sys {
     /// its place.
     pub fn create(directory: BorrowedFd<'_>, name: &CStr, mode: u32, meanwhile: impl FnOnce()) -> Result<File, CreateFolderError> {
         let file_system = platform::file_system(directory.as_raw_fd()).map_err(CreateFolderError::Other)?;
+        // Asked first: on NTFS nothing is held, and the caller then makes the folder by itself.
+        if super::super::is_refused(directory.as_raw_fd(), name) {
+            return Err(CreateFolderError::NameRefused);
+        }
         // Where an item can be held, the folder that is made can be told from another.
         if !held::HOLDING.contains(&file_system) {
             return Err(CreateFolderError::Unsupported);
-        }
-        if super::super::is_refused(directory.as_raw_fd(), name) {
-            return Err(CreateFolderError::NameRefused);
         }
         let mut before = file_time().map_err(CreateFolderError::Other)?;
         // FAT and exFAT date a new item in steps of 10 ms, rounded down.

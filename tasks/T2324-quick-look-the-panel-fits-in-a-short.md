@@ -1,11 +1,11 @@
 ---
 id: T2324
 title: Quick Look: the panel fits in a short window
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T08:43Z
+updated: 2026-12-28T12:48Z
 parent: T102
 ---
 
@@ -52,3 +52,36 @@ Found by the Apps coordinator while putting the shared panel into Files' chooser
   - The 32 older Quick Look pictures are the same bytes as main's.
   - Not checked: Files' real chooser with the panel open at 680 x 360. The check uses a stand-in with bars of 48 points; a taller bar could still be covered in a short window.
 - 2026-12-28T08:43Z Accepted by the coordinator; in the train under test. T102's branch takes it in once the owner has answered there.
+- 2026-12-28T09:09Z Apps check from T659 on desktop 54. The inline panel at 680 × 360 leaves 12 pt before the buttons. The offscreen app window with the actual FileDialog and generated files has a panel at y56–304 and ordinary buttons at y320–348. Both are clear.
+  - A taller footer still overlaps in the app window. In Save, enter an existing directory name, select a picture and press Space. The error moves the buttons to y298–326, covering 6 pt. With File Type alone, 24 pt of the selector at y280–308 is covered in either dialog. With both, it disappears at y258–286. At 980 × 600 the controls are clear.
+  - Please account for the actual footer height, including a wrapped error. Sent the trees and pictures to Kit in message 15310. This is separate from T102’s design round and the pending installed trial.
+- 2026-12-28T09:16Z unchecked: In a window of 680 x 360 and of 980 x 600 points the panel, its failure text and the window's own buttons are all in sight and none lies over another; pictures in light and dark
+- 2026-12-28T09:16Z On main with 934a62375, and not done: the apps' coordinator tried it in the real save dialog at 680 x 360.
+  - With one row of buttons it is clear. With a name error, the File Type menu, or both, the bar at the bottom is taller, and the panel covers 6 pt, 24 pt or all of it.
+  - Next: the panel keeps clear of what the window really has above and below, whatever its height, with nothing for the app to write.
+- 2026-12-28T09:18Z started
+- 2026-12-28T09:18Z One more step, from the real save dialog: its bottom bar can be taller than the 56 points kept free.
+  - Proposed to the coordinator before code: the panel keeps to the height of the element it is rendered in, by the renderer's own layout. Branch kit/t2324-bars. First the check, with a name error, a File Type menu and both, red on main.
+- 2026-12-28T09:23Z The check has the save dialog's rows now (ceed8bca8), at the heights measured in the real one. On main's panel, in gh-52264774759 (arm64), 7 lines are red, each foretold.
+  - They are in-room and buttons with a name error, with the File Type menu and with both; and the rows that change while the panel is open.
+  - The other 41 are green. The panel itself waits for the coordinator's answer on how it learns the room.
+- 2026-12-28T09:29Z The coordinator agreed: the panel's room is the element it is rendered in, and the fixed 56 points go. Built on kit/t2324-bars.
+  - An overlay can now name the element it stays inside (within); the renderer works that out in the same layout pass. A hosted job runs the check, with one more case: a notice that wraps while the panel is open.
+- 2026-12-28T09:36Z The panel stays between the bars, in gh-52266453099 (arm64): the check's 7 red lines are green, with the notice that wraps too, and so with overlays in surfaces of their own.
+  - With both rows it is 194 points high, from 56 to 250. At 980 x 600 and 1400 x 900 it stands where it did.
+  - Two of our own rules failed there and are fixed in 5cd3f6667: the new field was missing in the interface's list, and a side was named by left and right. A second job runs them.
+- 2026-12-28T09:41Z Second hosted job, gh-52267542967 (arm64): the panel's room check, Quick Look's own part and the same with overlays in surfaces of their own have 0 failures. Files' tests 780 of 780, the components' 210 of 210, the interface's 8 of 8.
+  - The job ended red for its format step alone: that step looked at other crates, and nothing in the repository asks for it.
+  - Main merged (c57a4932d); one whole run with macOS is started.
+- 2026-12-28T10:02Z checked: In a window of 680 x 360 and of 980 x 600 points the panel, its failure text and the window's own buttons are all in sight and none lies over another; pictures in light and dark
+- 2026-12-28T10:02Z The one whole run with macOS, 52268379625 at c57a4932d: every job that counts is green. The extra macOS 27 job, which decides nothing, was still going.
+  - behaviour-4 has both Quick Look parts: 86 lines, all pass, 48 of them the panel's room
+  - the macOS job has no Quick Look check: it shows that the rest holds there. Two lines about the display's scale are unjudged, since that runner has one scale only
+  - the canvas's Quick Look pictures are the same as main's, byte for byte
+  - Not checked: the real save dialog with the new panel, a real window on a GPU, x86_64.
+- 2026-12-28T10:03Z Reported to the coordinator for landing: c57a4932d. Ten pictures outside Quick Look differ from main's and none comes from this change: one page prints its own timings, two show something that moves.
+- 2026-12-28T12:48Z done
+
+## Result
+
+On main since 4c377e2b6: Quick Look stands between the bars of the window it is in, also in a small one.

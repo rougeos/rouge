@@ -2,7 +2,7 @@
 name = "rouge-network"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "The computer's networks, for the person at the screen (os/services/network/README.md)"
 publish = false
 
@@ -24,6 +24,8 @@ tokio = { version = "1", default-features = false, features = ["macros", "net", 
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [dev-dependencies]
+# The tests' time, which passes when nothing waits.
+tokio = { version = "1", default-features = false, features = ["test-util"] }
 # The tests' own NetworkManager, over a connection without a bus.
 zbus = { version = "5", default-features = false, features = ["p2p", "tokio"] }
 

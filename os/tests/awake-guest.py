@@ -13,6 +13,11 @@ piece, which writes down each line it reads. The app asks from inside its
 sandbox, with this machine's Python lent to it as in now-playing-guest.py,
 which must be in the same folder.
 
+The older way to ask, the name org.freedesktop.ScreenSaver, is not an app's
+(D451). A stand-in program of the user's takes the name, and the app, asking to
+talk to it, is told that nobody has it; with a grant file for the app it is told
+the truth, which shows that the question and the stand-in work.
+
 Prints one JSON object on its last line: {"checks": {name: true or false}, "seen": {...}}.
 """
 import contextlib
@@ -27,10 +32,10 @@ import traceback
 
 LOG = "awake-piece"  # in the session's runtime folder
 CLIENT = "rouge-gfx-client"
+OLD = "org.freedesktop.ScreenSaver"
 
-# Asks as an app does (Inhibit, the flag "idle"), says the request's path or the
-# error, and holds its connection to the bus until its input ends.
-ASKS = r'''
+# A connection to the bus, with no library for it.
+BUS = r'''
 import os, socket, struct, sys
 bus = socket.socket(socket.AF_UNIX); bus.settimeout(20)
 bus.connect(os.environ["DBUS_SESSION_BUS_ADDRESS"].split("path=", 1)[1].split(",")[0])
@@ -58,16 +63,38 @@ def answer(serial):
         rest = whole((fields + 7) // 8 * 8); body = whole(size)
         # The field "answers this serial" (5), an unsigned number.
         if head[1] in (2, 3) and b"\x05\x01u\0" + struct.pack("<I", serial) in rest:
-            n, = struct.unpack_from("<I", body) if body else (0,)
-            return ("taken " if head[1] == 2 else "error ") + body[4:4 + n].decode()
+            return head[1], body
 bus_name = "org.freedesktop.DBus"
 call(1, "/org/freedesktop/DBus", bus_name, bus_name, "Hello"); answer(1)
+'''
+
+# Asks as an app does (Inhibit, the flag "idle"), says the request's path or the
+# error, and holds its connection to the bus until its input ends.
+ASKS = BUS + r'''
 desktop = "org.freedesktop.portal.Desktop"
 body = pad(text(""), 4) + struct.pack("<I", 8)       # no window named; idle
 body = pad(body + struct.pack("<I", 0), 8)            # no options
 call(2, "/org/freedesktop/portal/desktop", desktop, "org.freedesktop.portal.Inhibit", "Inhibit", "sua{sv}", body)
-print(answer(2), flush=True)
+kind, said = answer(2)
+n, = struct.unpack_from("<I", said) if said else (0,)
+print(("taken " if kind == 2 else "error ") + said[4:4 + n].decode(), flush=True)
 sys.stdin.read()
+'''
+
+# Takes the name that is its argument and holds it until its input ends: "2 1"
+# when the name is its own.
+HOLDS = BUS + r'''
+call(2, "/org/freedesktop/DBus", bus_name, bus_name, "RequestName", "su", pad(text(sys.argv[1]), 4) + struct.pack("<I", 4))
+kind, said = answer(2)
+print(kind, *struct.unpack_from("<I", said), flush=True)
+sys.stdin.read()
+'''
+
+# Whether somebody has the name that is its argument: "2 1" yes, "2 0" no.
+HAS = BUS + r'''
+call(2, "/org/freedesktop/DBus", bus_name, bus_name, "NameHasOwner", "s", text(sys.argv[1]))
+kind, said = answer(2)
+print(kind, *struct.unpack_from("<I", said), flush=True)
 '''
 
 
@@ -114,9 +141,10 @@ def main(user, app):
             with open(lent.GRANT) as f:
                 granted = f.read()
         lent.make_python()
-        with open(f"{lent.WORK}/asks.py", "w") as f:
-            f.write(ASKS)
-        os.chmod(f"{lent.WORK}/asks.py", 0o644)
+        for name, script in (("asks.py", ASKS), ("holds.py", HOLDS), ("has.py", HAS)):
+            with open(f"{lent.WORK}/{name}", "w") as f:
+                f.write(script)
+            os.chmod(f"{lent.WORK}/{name}", 0o644)
         seen["at first"] = listed()
         checks["the piece is told, and no app keeps the screen on"] = comes([]) == []
         procs.append(window())
@@ -138,6 +166,23 @@ def main(user, app):
         time.sleep(3)
         seen["asked, with no window"] = [said, listed()]
         checks["with no window of the app its request counts for nothing"] = said.startswith("taken ") and listed() == []
+        # The older way (D451). The app asks to talk to the name each time, as a
+        # package does; what differs is what the system lets it have.
+        procs.append(subprocess.Popen([*lent.AS_USER, "python3", "-I", f"{lent.WORK}/holds.py", OLD],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+        held_by = seen["the stand-in takes the old name"] = procs[-1].stdout.readline().strip()
+
+        def has_old():
+            r = subprocess.run([*lent.in_app(f"--talk-name={OLD}")[:-1], app, *lent.THERE, f"{lent.WORK}/has.py", OLD],
+                               capture_output=True, text=True, timeout=120)
+            return (r.stdout + r.stderr).strip()[-300:]
+
+        got = seen["the app and the old name"] = has_old()
+        checks["the old way, by its own name on the bus, is not the app's"] = held_by == "2 1" and got == "2 0"
+        with open(lent.GRANT, "a") as f:  # beside the line that lends the app its Python
+            f.write(f"talk {OLD}\n")
+        got = seen["the app and the old name, granted to it"] = has_old()
+        checks["granted to the app, the same question finds the name"] = got == "2 1"
     except Exception:  # noqa: BLE001
         checks["it ran to its end"] = False
         seen["stopped"] = traceback.format_exc()[-1500:]

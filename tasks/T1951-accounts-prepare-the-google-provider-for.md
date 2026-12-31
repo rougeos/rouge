@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T04:37Z
+updated: 2026-12-28T13:33Z
 blocked: The demonstration needs a real account provider and the Mail and Calendar clients (T500, T501). The Settings trial uses samples. Verify the per-user grant and backup paths before a live demonstration.
 parent: T405
 ---
@@ -37,3 +37,4 @@ This is a preparation task. Keep live data, client settings, recordings and subm
   - Confirm who renews each grant and how the page is isolated from workers sharing its app identity. D418 supplies an app key. T402 leaves online account storage and restore open.
   - Spec 20 includes durable app data in proposed backups. Trace that path, logs, background delivery and agent access separately before describing the demonstration as device-only.
 - 2026-12-27T04:37Z blocked: The demonstration needs a real account provider and the Mail and Calendar clients (T500, T501). The Settings trial uses samples. Verify the per-user grant and backup paths before a live demonstration.
+- 2026-12-28T13:33Z Confirmed Apps ownership of the provider and sign-in integration to Communications. No submission or client settings. The live demonstration depends on T500, T501 and the provider grant and storage checks.

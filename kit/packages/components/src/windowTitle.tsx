@@ -1,5 +1,5 @@
 // A window's title, as the window frame shows it in its bar (windowFrame.tsx) and as the desktop's
-// painter paints it for the compositor's frames (apps/shell-painter): one line, semibold, faded at
+// painter paints it for the compositor's frames (desktop/apps/shell-painter): one line, semibold, faded at
 // its end when it does not fit, dimmer when the window is inactive.
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";

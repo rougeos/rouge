@@ -650,47 +650,49 @@ pub(crate) fn show(app: &rune::AppHandle<Host>) {
     }
 }
 
+/// What a token has in the place of an app's name where the press may open no window: no app can have
+/// this name. Our compositor then leaves the keyboard where it is (docs/activation.md there).
+const CAN_OPEN_NOTHING: &str = "can-open-nothing";
+
 /// Answers with one `activationtoken` (kit-core's protocol.rs), by [`ask_token`].
-pub(crate) fn give_token(req: u64) {
-    ask_token(None, move |token| crate::emit(Event::ActivationToken { req, environment: kit_core::launch::token_environment(token.as_deref()) }));
+pub(crate) fn give_token(req: u64, can_open_nothing: bool) {
+    ask_token(can_open_nothing.then_some(CAN_OPEN_NOTHING), move |token| crate::emit(Event::ActivationToken { req, environment: kit_core::launch::token_environment(token.as_deref()) }));
 }
 
 /// Asks the compositor for a token for a program the app starts now, for the person's last press or
-/// key. From a piece of the shell, on the surface the person last used; else for an ordinary window.
-/// `app`: the one that the token is for, which our compositor then shows as opening. On the
+/// key. `app`: the one that the token is for, which our compositor then shows as opening. On the
 /// JavaScript thread.
 pub(crate) fn ask_token(app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
-    if crate::shell::active() {
-        ask_shell(app, answer);
-    } else {
-        ask_window(taken(), app, answer);
-    }
+    ask_for(taken(), app, answer);
 }
 
-/// As [`ask_token`], for a program that is known later: a window's press is taken now, and its token
-/// asked for with the app's id. A piece of the shell asks now, with `app` as far as it is named.
-pub(crate) fn press_token(app: Option<&str>) -> PressAsk {
+/// As [`ask_token`], for a program that is known later: the press is taken now, and its token asked
+/// for with the app's id. A piece of the shell asks now, with `app` as far as it is named: from the
+/// token on nobody has the keyboard, until a window takes it. Where it is not `is_sure` that the app
+/// comes, it asks later too.
+pub(crate) fn press_token(app: Option<&str>, is_sure: bool) -> PressAsk {
     let (tx, rx) = std::sync::mpsc::channel();
     let answer = move |token| _ = tx.send(token);
-    if crate::shell::active() {
-        ask_shell(app, answer);
+    let press = taken();
+    if crate::shell::active() && is_sure {
+        ask_for(press, app, answer);
         return Box::new(move |_| rx);
     }
-    let press = taken();
     Box::new(move |found| {
-        ask_window(press, Some(found), answer);
+        ask_for(press, Some(found), answer);
         rx
     })
 }
 
-/// The press that an ordinary window's token is asked for: the person's last in this app, with the
-/// app's own handle, which outlives its windows. None off Wayland.
+/// The press that a token is asked for: the person's last in this app, whichever of its surfaces had
+/// it (a window, a piece of the shell, a menu out of either), with the app's own handle, which outlives
+/// them. None off Wayland.
 fn taken() -> Option<(rune::AppHandle<Host>, rune::LaunchPress)> {
     let app = &crate::HANDLE.get()?.app;
     Some((app.clone(), app.launch_press()?))
 }
 
-fn ask_window(press: Option<(rune::AppHandle<Host>, rune::LaunchPress)>, app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
+fn ask_for(press: Option<(rune::AppHandle<Host>, rune::LaunchPress)>, app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
     let answer = checked(answer);
     let app = sendable(app);
     if let Some(token) = test_token(app) {
@@ -700,24 +702,6 @@ fn ask_window(press: Option<(rune::AppHandle<Host>, rune::LaunchPress)>, app: Op
         Some((handle, press)) => handle.activation_token(press, app, answer),
         None => answer(None),
     }
-}
-
-fn ask_shell(app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
-    let answer = checked(answer);
-    let app = sendable(app);
-    if let Some(token) = test_token(app) {
-        return answer(Some(token));
-    }
-    let app = app.map(str::to_string);
-    let Some(h) = crate::HANDLE.get() else { return answer(None) };
-    h.app.update_if(move |h, _tx| {
-        match (crate::shell::last_used(h), app) {
-            (Some(o), Some(app)) => o.activation_token_for(app, answer),
-            (Some(o), None) => o.activation_token(answer),
-            (None, _) => answer(None),
-        }
-        false
-    });
 }
 
 /// `answer`, given only what may be a token.

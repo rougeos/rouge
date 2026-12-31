@@ -48,10 +48,13 @@ async function check(name, run) {
   }
 }
 
+/** An app's answer about notifications, which is what this trial changes: the service says more words. */
+const notices = (app) => ({ ...app, words: app.words.filter((word) => word.word === "notifications") });
+
 async function read() {
   const result = await service.read(APP);
   assert.equal(result.kind, "read", JSON.stringify(result));
-  return result;
+  return { ...result, apps: result.apps.map(notices) };
 }
 
 const said = (state, mayAsk) => [{ id: APP, words: [{ word: "notifications", state, mayAsk }] }];
@@ -69,7 +72,7 @@ async function inSession() {
   await check("a save is kept, and read back", async () => {
     const saved = await service.save(APP, ON, { revision: first.revision });
     assert.equal(saved.kind, "kept", JSON.stringify(saved));
-    assert.deepEqual([saved.app], said("yes", false));
+    assert.deepEqual([notices(saved.app)], said("yes", false));
     assert.ok(saved.revision > first.revision, "the revision is not higher");
     assert.deepEqual(await read(), { kind: "read", apps: said("yes", false), revision: saved.revision });
   });

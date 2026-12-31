@@ -63,14 +63,14 @@ The helper does this first, before it reads a byte:
 
 It ends if one of them fails. It writes with `writeln!` and handles the error, never with `println!` or
 `eprintln!`: these panic when the app has closed the pipe, and with `panic = "abort"` that is a core (T1988).
-Its release profile is that of `kit/system`.
+Its release profile is that of `desktop/system`.
 
 A helper left running matters more in a sandbox: Flatpak keeps the old sandbox as long as anything in it runs.
 
 ## Packaging it
 
 ```sh
-npx kit-react package --framework framework.json --arch x86_64 --out DIR --helper FILE --helper-licenses DIR
+yarn kit-react package --framework framework.json --arch x86_64 --out DIR --helper FILE --helper-licenses DIR
 ```
 
 The command compiles nothing. The base system's element builds the program for each architecture, offline from

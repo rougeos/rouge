@@ -1,23 +1,23 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { BRAND } from '../../brand'
+import {createFileRoute} from "@tanstack/react-router";
+import {BRAND} from "../../brand";
 
-export const Route = createFileRoute('/api/health')({
+export const Route = createFileRoute("/api/health")({
   server: {
     handlers: {
       GET: async () => {
         return Response.json(
           {
-            status: 'ok',
+            status: "ok",
             service: BRAND.workerName,
-            runtime: 'cloudflare-workers',
+            runtime: "cloudflare-workers",
           },
           {
             headers: {
-              'cache-control': 'no-store',
+              "cache-control": "no-store",
             },
-          },
-        )
+          }
+        );
       },
     },
   },
-})
+});

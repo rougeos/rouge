@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens what a task's preview names (specs/14-task-board.md, "Previews and the thread"): the
-# Tasks app's Open Preview and Open Page run it. Works from the main checkout or any worktree.
+# Tasks app runs it for a canvas preview. Works from the main checkout or any worktree.
 #
 #   kit/apps/canvas/dev/preview-mac --task ID [--background]
 #   kit/apps/canvas/dev/preview-mac --task ID --close
@@ -10,8 +10,6 @@
 #   with hot reload, and the task's thread at the right. Pressed again while it is open, it asks
 #   macOS to bring that window forward (refused on macOS 27: see activate below); while it is being built or started, it does nothing. A window open on
 #   another branch for the same task is closed first. Closing the window ends its process.
-# - A page (`preview: page <name>`): its https address, kept in build/preview/targets.json of the
-#   main checkout, opened in the default browser.
 # Its state is in build/preview/<ID>/status.json of the main checkout, which the Tasks app reads;
 # the native module's build log beside it. Once the window is open, dev/preview-record waits for its
 # process to end and says so there. It never stops or replaces the main checkout's own
@@ -91,11 +89,6 @@ fi
 
 info=$(python3 "$tool" --dir "$main/tasks" preview "$tid" --print) || die "$tid has no preview"
 kind=$(field "$info" kind)
-if [[ $kind == page ]]; then
-  url=$(field "$info" url)
-  [[ $url == https://* ]] || die "the address of $tid's page is not on this machine (tools/task preview $tid --page NAME --url ADDRESS)"
-  exec open "$url"
-fi
 [[ $kind == canvas ]] || die "$tid's preview is not one this script opens"
 branch=$(field "$info" branch)
 title=$(field "$info" title)

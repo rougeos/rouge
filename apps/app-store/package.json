@@ -3,16 +3,50 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
+  "description": "Browse apps and see available updates",
+  "kit": {
+    "id": "com.rougeos.Store",
+    "name": "Software",
+    "summary": "Browse apps and see available updates",
+    "description": "Search the catalog and see which apps are installed or have updates available.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "usesAppsService": true,
+    "size": [
+      1024,
+      724
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      640,
+      360
+    ],
+    "helper": {
+      "name": "catalog-reader",
+      "purpose": "Reads the catalog of apps"
+    }
+  },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/live-query": "*",
-    "@rouge-kit/react": "*",
-    "@rouge-kit/system": "*"
+    "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/live-query": "workspace:*",
+    "@rouge-kit/pictures": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1",
     "react-test-renderer": "19.3.1"
   }
 }

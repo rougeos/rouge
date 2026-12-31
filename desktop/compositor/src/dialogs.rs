@@ -349,6 +349,8 @@ impl Comp {
     fn set_over(&mut self, w: &Window, over: Option<Over>) {
         let (Some(d), Some(surface)) = (data(w), surface_of(w)) else { return };
         let before = std::mem::replace(&mut d.borrow_mut().over, over.clone());
+        // (Which windows are main ones: feed.rs, `isOnly`.)
+        self.feed_apps();
         if let Some(of) = before.as_ref().and_then(|o| data(&o.window)) {
             of.borrow_mut().dialogs.retain(|o| o != w);
         }
@@ -368,6 +370,8 @@ impl Comp {
         if before.is_some() && is_modal(w) {
             self.put_inside_with_its(w);
         }
+        // A dialog is not in the dock's list, and one that is none any more is.
+        self.dock_changed();
         self.pointer_recheck = true;
         self.schedule_redraw();
     }
@@ -443,9 +447,17 @@ impl Comp {
         self.set_over(w, None);
     }
 
+    /// Whether no shortcut of a declared menu is pressed in this window (T2542): it has a parent, it is modal
+    /// also with none just now, or a modal dialog holds it.
+    pub fn takes_no_chord(&self, w: &Window) -> bool {
+        parent_of(w).is_some() || is_modal(w) || self.holder(w).is_some()
+    }
+
     /// A dialog on the screen may hold its window from now on, or no more: it
     /// was marked, has another parent, or its app answers again.
     pub fn holds_now(&mut self, dialog: &Window) {
+        // (Where a declared menu's shortcuts are gray: feed.rs.)
+        self.feed_apps();
         self.pointer_recheck = true;
         self.schedule_redraw();
         let Some(held) = self.held_by(dialog).filter(|_| is_shown(dialog)) else { return };

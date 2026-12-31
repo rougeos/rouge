@@ -1,4 +1,5 @@
-//! Whether there is room for one more password check (task T1305).
+//! Whether there is room for one more password check (task T1305), and for one
+//! more person's desktop (task T1940).
 //!
 //! Room is what `/proc/meminfo` calls available and, where all swap is zram,
 //! what moving memory into the free part of it would still free: idle programs
@@ -18,6 +19,18 @@ const MEASURED_FROM: u64 = 64 << 20;
 const ASSUMED: f64 = 2.0;
 const LEAST: f64 = 1.0;
 const MOST: f64 = 3.0;
+
+/// What has to be available, in KiB, before somebody signs in beside a person who
+/// has a desktop: 1.5 GiB, a first limit, to be corrected by what a real computer
+/// shows. The reckoning, in MiB:
+///   464  the most that a second desktop took, with the program of its locked
+///        screen, in five trials of G45 (373 to 464; a virtual machine, aarch64);
+///   576  kept free for one password check (turns.rs), or nobody could unlock;
+///   387  kept free for the sign-in screen that comes when somebody asks for it
+///        (320 the program that draws it, 67 the compositor; x86_64);
+///   109  the rest: a change, and an administrator who signs somebody out.
+/// (The sign-in screen that asks is still there meanwhile, and goes after.)
+const DESKTOP_KIB: u64 = 1536 * 1024;
 
 /// A field of /proc/meminfo, in KiB.
 fn field(meminfo: &str, name: &str) -> Option<u64> {
@@ -72,6 +85,13 @@ fn group_allows(root: &Path) -> Option<u64> {
 /// allows it. What cannot be read is not there; a limit that is none allows.
 pub fn enough(root: &Path, kib: u64) -> bool {
     room(root).is_some_and(|r| r >= kib) && group_allows(root).is_none_or(|a| a >= kib)
+}
+
+/// Whether another desktop can be opened beside somebody's. By what is available
+/// now, without what zram would still free: a desktop is not idle.
+pub fn enough_for_a_desktop(root: &Path) -> bool {
+    let meminfo = std::fs::read_to_string(root.join("proc/meminfo")).unwrap_or_default();
+    field(&meminfo, "MemAvailable").is_some_and(|kib| kib >= DESKTOP_KIB)
 }
 
 #[cfg(test)]
@@ -174,5 +194,18 @@ mod tests {
         let r = Root::new("nogroup", &[("proc/meminfo", meminfo(KIB, 0, 0))]);
         assert!(enough(&r.0, KIB));
         assert!(!enough(&r.0.join("nothing"), KIB));
+    }
+
+    #[test]
+    fn a_desktop_beside_somebodys_needs_the_limit_and_not_a_page_less() {
+        let has = |name: &str, text: String| {
+            let files = [("proc/meminfo", text), ("proc/swaps", ZRAM.into()), ("sys/block/zram0/mm_stat", "0 0 0".into())];
+            enough_for_a_desktop(&Root::new(name, &files).0)
+        };
+        assert!(has("desktop", meminfo(DESKTOP_KIB, 0, 0)));
+        assert!(!has("nodesktop", meminfo(DESKTOP_KIB - 4, 0, 0)));
+        // What zram would free is not counted, and what cannot be read is not there.
+        assert!(!has("zramdesktop", meminfo(DESKTOP_KIB - 4, 8 << 20, 8 << 20)));
+        assert!(!has("unread", "MemTotal: 9 kB\n".into()));
     }
 }

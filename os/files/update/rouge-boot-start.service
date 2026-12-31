@@ -1,0 +1,20 @@
+# Early in a start, where the loader has been told what to start by itself
+# (task T2351): a version on trial keeps its next try before Windows.
+[Unit]
+Description=Keep a version on trial before Windows until it is good (rouge-update boot start)
+ConditionPathExists=|/sys/firmware/efi/efivars/LoaderEntryPreferred-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+ConditionPathExists=|/sys/firmware/efi/efivars/LoaderEntryDefault-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+DefaultDependencies=no
+After=local-fs.target
+WantsMountsFor=/boot
+Before=systemd-bless-boot.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rouge-update boot start
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -2,10 +2,11 @@
 id: T2252
 title: Bluetooth: the service between the desktop and BlueZ
 status: in-progress
-owner: os-coordinator
+owner: t2252-bluetooth
 area: os
 created: 2026-12-27
-updated: 2026-12-28T10:19Z
+updated: 2026-12-30T02:57Z
+blocked: Built and tested with made-up devices; on main. Left is a try with real headphones, a mouse and a keyboard beside a computer.
 parent: T193
 ---
 
@@ -19,10 +20,10 @@ The interface file and its examples come first. Kit reads them before anything i
 
 ## Done when
 
-- [ ] The interface file with its file of examples is agreed with Kit
-- [ ] Tests with the virtual controllers: each call and each end, who is refused, a pairing nobody asked for is refused, a restart of either service
-- [ ] No name and no address of a device in the journal or in a file that everybody reads
-- [ ] Both outside readers have read it, and their points are repaired
+- [x] The interface file with its file of examples is agreed with Kit
+- [x] Tests with the virtual controllers: each call and each end, who is refused, a pairing nobody asked for is refused, a restart of either service
+- [x] No name and no address of a device in the journal or in a file that everybody reads
+- [x] Both outside readers have read it, and their points are repaired
 - [ ] Headphones, a mouse and a keyboard on a real machine
 
 ## Log
@@ -60,3 +61,42 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T09:48Z The service's last changes are read and accepted. Before it goes into the eighteenth: two more checks on an image (a pairing that nobody asked for; off stays off), and three faults shown red.
 - 2026-12-28T10:19Z The owner's rule for forgetting a device (2026-12-28, in T2224; D465): the service remembers who paired it. That person may forget it, an administrator any, everybody else with an administrator's password.
   - It comes as a second step on this branch, after the run that is being prepared.
+- 2026-12-28T11:11Z Tests and page before the merge: BS2 and BS6 are image rows now and the sleep case is part of BS7.
+  - On a local VM, BS2, BS6 and BS12 were each seen red with their fault; the other rows have not been.
+  - Waiting on the Mac's build lock (over 15 minutes) to rebuild the unaltered service for a last full run.
+- 2026-12-28T11:22Z Pushed 3bcd23a01 with [image] [integrity:BS1]: run 52284418750.
+  - The VM is stopped and deleted.
+- 2026-12-28T11:54Z Run 52284418750 at 3bcd23a01 is green: BS1-BS4 and BS6-BS12, the sleep case included.
+  - Ready for the coordinator to merge. Who may forget a device is being written on top, not pushed yet.
+- 2026-12-28T11:56Z The service is read with its image run (eleven rows, all as wanted) and goes into the eighteenth joint branch at 3bcd23a01. Next on top: who paired a device, and who may remove it (D465).
+- 2026-12-28T12:21Z Who may forget a device is coded and committed locally (33 unit tests and clippy pass), with image row BS13.
+  - Waiting for the coordinator to read the diff before the push.
+- 2026-12-28T12:31Z Who paired a device is kept, and only that person or an administrator may forget it (D465). Read and accepted; its image run is under way. The new lines of the interface are with Kit.
+- 2026-12-28T12:50Z Pushed fc2d85800 (the element now brings the shared file): run 52298445629.
+  - The session restarts; the next steps are in build/t2246/handoff.md.
+- 2026-12-28T13:09Z assigned: t2252-bluetooth
+- 2026-12-28T13:26Z Run 52298445629 (fc2d85800) read: BS1-BS4 and BS6-BS13 all ran and passed, 56 checks, none NOT OK; BS13 ran for the first time (10 checks). BS5 is not part of this group.
+- 2026-12-28T13:27Z BS1 is green on an image (run 52298445629). Next: its rows are read, and the test is seen red once with a deliberate fault.
+- 2026-12-28T13:57Z Review points of the change on who may forget a device are repaired and committed locally; waiting for the coordinator's reading before the push.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba): 37 unit tests and clippy green on a hosted x86_64 runner. BlueZ 5.88 loads the paired devices in the same step that registers an adapter. A test line in BS13 (531ae34af) waits for the coordinator's reading; it has not run on an image.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba); unit tests and clippy are green on a hosted runner. It joins the next landing. A run of the Bluetooth tests on an image with the repairs comes first.
+- 2026-12-28T14:10Z The repairs' tests were seen red against the old code on a hosted runner: the 4 new ones and the 2 changed ones fail, 31 pass. The fault for BS8 and BS13 compiles on top of the repairs (hosted), not pushed. Image run of the repaired service: 52311436235.
+- 2026-12-28T14:42Z Run 52311436235 read: BS7, BS9 and BS13 red by the new test line itself. It restarts bluetoothd while the second virtual controller advertises, and that controller is not heard again. Not the service: BS3 pairs after BS2's restart of bluetoothd in the same run. Corrected line drafted, not run.
+- 2026-12-28T14:45Z Corrected BS13 line pushed (1e310f533); image run 52318297503. The fault for BS8 and BS13 is ready on a local copy and runs after it.
+- 2026-12-28T15:20Z The corrected test is green on the image (52318297503). It lands with tonight's last image.
+- 2026-12-28T15:20Z Run 52318297503 (1e310f533) green: BS1-BS4, BS6-BS13 and PT-machine; it goes into the twentieth. The fault for BS8 and BS13 is on base/bluetooth-fault: run 52324635688.
+- 2026-12-28T16:42Z Fault run 52324635688 read: BS8 red on its two checks (sandboxed app, system service), BS13 red on five (a person who may not is shown forget and does forget, the rest follows from that); every other BS row green. Both are red for the faults put in.
+- 2026-12-28T17:09Z Shutdown asked: no journal in the run's reports has bluetoothd running at a shutdown. Trial in a systemd container with stand-ins: after a plain stop of bluetoothd a call starts it again; during a power-off the call is refused at once, nothing is started and the shutdown ends. No change to the service.
+- 2026-12-28T17:10Z The branch with the fault put in on purpose is deleted, on the lead coordinator's word (28 December); its red rows are logged above. The page's words on which tests were seen red come with the next joint branch.
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z The service is in the development image, on main with the eighteenth joint branch (run 52346729081).
+- 2026-12-28T19:13Z The points of the readings are repaired on main (c679471ad, run 52346729081), and the rights to a paired device outlast a new start of the Bluetooth service, shown on the image. Left: headphones, a mouse and a keyboard on a real computer.
+- 2026-12-28T20:58Z On the test PC with its real adapter: the Bluetooth menu opens and says on, no paired devices. A pairing waits for a real device near the computer.
+- 2026-12-28T22:38Z checked: The interface file with its file of examples is agreed with Kit
+- 2026-12-28T22:38Z checked: No name and no address of a device in the journal or in a file that everybody reads
+- 2026-12-28T22:38Z checked: Both outside readers have read it, and their points are repaired
+- 2026-12-28T22:38Z Checked against the evidence, three items ticked: the interface went to main with Kit's points in it, row BS10 finds no name and no address in the log or the file, and both readings' points are on main.
+  - What is left needs a real device beside a computer: headphones, a mouse and a keyboard. Nobody works on it until one is there.
+- 2026-12-28T22:38Z checked: Tests with the virtual controllers: each call and each end, who is refused, a pairing nobody asked for is refused, a restart of either service
+- 2026-12-29T00:18Z blocked: Built and tested with made-up devices; on main. Left is a try with real headphones, a mouse and a keyboard beside a computer.
+- 2026-12-30T02:57Z Image 30: two red Bluetooth rows did not come back in repeats; the test now says more when they fail

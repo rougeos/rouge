@@ -27,7 +27,7 @@ Research date: 2026-12-10. Facts were checked on the web on that date and are ci
 
 [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) replaced the earlier installer-only plan for core Flatpaks. Section 4 describes the read-only copy in the image and updates in each account. Whether the store can ship this way depends on the permission trial (T288, Q212).
 
-**Decided (D459, owner, 2026-12-28, answering T1600): three sources of apps, in one order.** A new computer of a person's own knows Rouge's own source, FlatPort and Flathub. Where two have the same app, the first in that order is installed; an installed app stays with its source. The order is written once, in the image. Being built (T1600); until then the image names Flathub alone. See [D459](../decisions/D459-three-sources-of-apps-in-one-order.md).
+**Decided (D459, owner, 2026-12-28, answering T1600): three sources of apps, in one order.** A new computer of a person's own knows Rouge's own source, Flatport and Flathub. Where two have the same app, the first in that order is installed; an installed app stays with its source. The order is written once, in the image. On `main` since 2026-12-28 (T1600). See [D459](../decisions/D459-three-sources-of-apps-in-one-order.md).
 
 **Decided (D402, owner, 2026-12-22, answering T245): the form of the shared framework, and where the platform comes from.** Our apps run on the stock Freedesktop Platform, with the framework as one Flatpak extension each of them declares ("Let's go with 1"); the platform is published by us too, from the freedesktop-sdk release the image is built from ("we'll host the platform ourselves too. I don't want a dependency on flathub for the core system."). What we publish is signed with a key that starts as a workflow secret, with a second signature on everything so that keys can be rotated ("We'll start with a secret, but we'll double sign so that we can rotate keys over time and move to a more secure system once the user base grows."). Decided on 2026-12-23 ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)): they are served in Flatpak's native format, as plain files on Cloudflare storage, and the keys a machine trusts live in the OS image only, never in an account ("Native format + keys directly in image."). Not decided: where the second private key lives. No real key exists. The record of the form is [D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md); the measurements are in T245.
 
@@ -97,6 +97,8 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 - Nvidia userspace drivers are rebuilt per runtime and downloaded per driver version.
 
 **Apps that need host access.** IDEs, system tools, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image. VPN clients are the exception: they are sandboxed apps that get their tunnel from an interface of the system ([D412](../decisions/D412-vpn-apps-in-the-sandbox.md)). A VPN carries its person's whole session and nobody else's ([D455](../decisions/D455-a-vpn-carries-one-persons-whole-session.md)). Any app may offer one, after the person's yes; each person has one on at a time and picks it in Settings ([D466](../decisions/D466-choosing-and-losing-a-vpn.md)).
+
+**Apps that want to know where the computer is.** They get "about here", after the person's yes to that app. The place is the one that the person typed, or, with location services switched on, what a service of ours works out ([D467](../decisions/D467-finding-where-the-computer-is.md)). The first start offers the switch. No app and no part of the system asks an outside service directly. Not built (T2056).
 
 ### Maintenance health and direction
 
@@ -175,7 +177,7 @@ A second patch, `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` (T09
 
 The open upstream pull request flatpak#6230 (a configured default data directory, `<dir>/<id>`) was read for where the code changes; its layout was not taken. The root helper (route B) was not built.
 
-**Built (T756, D513).** With patch 0005 an installed app has seven folders in `~/apps/<id>/`, each a mount of its own:
+**Built (T756, D513).** With patches 0005 and 0016 an installed app has eight folders in `~/apps/<id>/`, each a mount of its own:
 
 | Folder | The app finds it as |
 | --- | --- |
@@ -184,10 +186,13 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `.local/state` | `XDG_STATE_HOME` |
 | `sandbox` | the files it shares with a sub-sandbox |
 | `cache` | `XDG_CACHE_HOME` |
-| `tmp` | `TMPDIR` and `/var/tmp` |
+| `tmp` | `TMPDIR`, `/var/tmp` and `/tmp` |
 | `reserved` | `ROUGE_RESERVED_DIR` |
+| `home` | its Home, in the place of the person's ([D448](../decisions/D448-every-app-has-a-home-of-its-own.md), T2297) |
 
-`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
+`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at the first sign-in after a restart, and while the app is not running a file untouched for 10 days is deleted (a running app's folder is left alone as a whole); closing the app, a crash, or signing out and in again deletes nothing ([D474](../decisions/D474-temporary-files-in-one-folder-for-ten-days.md)). It is a sandboxed app's `/tmp` too.
+
+**Ids kept for the image's own apps (T527).** Every id under `com.rougeos` is ours ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). The list is a file of the image, `/usr/share/rouge/flatpak/reserved-ids`. A Flatpak under such an id starts only from the installation that the image carries; a copy from anywhere else is neither installed nor started, and the person reads why. The rule and what it means for tests and developers are in [os/docs/apps.md](../os/docs/apps.md#the-ids-kept-for-the-images-own-apps).
 
 An app of the image has `data`, `cache`, `tmp` and `reserved` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
 
@@ -197,7 +202,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 ### 4.6 Temporary files
 
-A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp`, which is its `tmp` folder and its `TMPDIR` (section 4.4). An app of ours in the image has its `tmp` folder in `TMPDIR` (section 4.4). Any other program that runs as an app's service gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when it stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. `/tmp` and that folder are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
+A sandboxed app's `/tmp`, `/var/tmp` and `TMPDIR` are its `tmp` folder, on disk, private to the app (section 4.4; [D474](../decisions/D474-temporary-files-in-one-folder-for-ten-days.md)). One given the host's `/tmp` has that there, and a copy started with `--sandbox` has a `/tmp` of its own in memory. An app of ours in the image has its `tmp` folder in `TMPDIR` (section 4.4). Any other program that runs as an app's service gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when it stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. The system's `/tmp` and that folder are in memory, so in an app of the image large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
 
 ### 4.7 Installing and updating (D410)
 
@@ -235,7 +240,8 @@ Built so far: the part that reads (T807).
 - What an app sees about the machine with no permission (the network card's address, the model, the disks, the machine's ID) is hidden wherever it is not needed.
 - X11 apps are to work by the first release, through an X server for them; not built, and its form is open.
 - Our own apps: what they need is allowed without a question; whether one of ours may have what is refused to all others is not decided.
-- Not ruled, so blocked: 32-bit code, virtual machines, Bluetooth, raw USB.
+- Not ruled, so blocked: virtual machines, Bluetooth, raw USB.
+- 32-bit code stays blocked. A [translator of our own](../decisions/D568-32-bit-programs-through-a-translator.md) in the app's sandbox may run it later; it is off in every image, and on trial (D568).
 
 **Decided since (D196, the owner, the same day), the five points that were left:**
 
@@ -272,14 +278,16 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 **Decided (D143).** The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md); the owner calls it something to try.
 
-- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443).
+- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443), and asking whether it is you starts on (D475).
 - It asks for everything the app's package declares, the microphone and the camera included ([D443](../decisions/D443-what-the-first-dialog-asks.md)). Flatpak has no word for either, so a package says it in a section of ours, `[X-Rouge-Permissions]`, with the reason ([D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md)). Other systems pass over that section, so the package stays an ordinary Flatpak. The system carries a list of the well-known apps that do not say it. An app in neither asks once, when it first wants one.
+- **Its look (D269):** the warning stands with the app, before the switches. Each permission is one line, with the app's reason under it in quotation marks. A press counts half a second after the dialog appears, and Return opens the app only when the person started it and the publisher is confirmed ([D269](../decisions/D269-the-first-dialogs-look.md)).
 - It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog, unless there is a risk to tell (D443).
 - After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
   - an update that requests new permissions shows the dialog again, with the new ones;
   - an app may ask once more, by itself and at the moment it needs it, for one permission that was blocked.
 - "Files" is one yes/no switch for the app's access to the `user` folder (D26's default). It replaces the "files only through the picker" switch in the table above.
 - The microphone must be blockable on its own.
+- **Whether it is you** ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md)): an app that declares that it talks to polkit has one more line, with its switch on, also where nobody confirmed the publisher. A yes lets it ask polkit and nothing else of polkit's; a no leaves it no way to ask. The base's half is built (T2530, [flatpak-ceiling.md](../os/docs/flatpak-ceiling.md#whether-it-is-you)); the prompt and the dialog's word are not.
 - The file picker is outside all of this: opening a file or folder the user chose is the user's own act.
 - **An app may state why it wants each permission, and the dialog shows the reason beside it when the app gives one (D204, owner, 2026-12-21: "Yes, when provided").** The reason stands in the package's section of ours (D450). How the dialog marks it as the app's own words is part of T1734.
 - Apps verified in our own registry (D144) are treated differently in the dialog and in the store. How is open (Q142). Possible, not decided: Flathub's own mark shown as a lower tier.
@@ -317,7 +325,7 @@ None of these stops an app with network access from reading documents and sendin
 │   │   ├── app.toml                    our record: app id, remote, branch, installed commit,
 │   │   │                                 user-granted permissions, install date (section 4.2)
 │   │   └── data/                       the app's private folder (today ~/.var/app/<id>; section 4.4)
-│   │       ├── config/  data/  cache/  .local/state/
+│   │       ├── config/  data/  home/  cache/  .local/state/
 │   └── org.kde.kate/ …
 ├── config/
 │   ├── flatpak/                        this user's Flatpak installation: re-downloadable, its own subvolume (section 4.1)

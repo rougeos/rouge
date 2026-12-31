@@ -33,7 +33,7 @@ Under our compositor with no screen, frames as pixels in memory, renderer on llv
 
 **Repaired: a page was painted at one pixel a point** (T1688), whatever we answered when the engine asked
 for the screen's scale (M, P). The engine asked the page's window for the scale, and an off-screen page has
-none. It takes ours now: the engine's feature `WaylandFractionalScaleV1` is off (`web-cef/src/lib.rs`).
+none. It takes ours now: the engine's feature `WaylandFractionalScaleV1` is off (`web-cef/src/main.rs`).
 `web-probe scales` checks it, and would say so if a later engine dropped that name (M, through memory; a
 graphics card's frames are not measured again yet).
 

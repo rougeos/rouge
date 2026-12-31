@@ -464,6 +464,19 @@ const DialogDemo: FC<DialogDemoProps> = props => {
   );
 };
 
+// The dialog comes a moment after the press, as a device's question would.
+const UnaskedDemo: FC = () => {
+  const [open, setOpen] = useState(true);
+  return (
+    <Preview><DialogStage>
+      <Button onPress={() => setTimeout(() => setOpen(true), 2000)}>Ask in Two Seconds</Button>
+      {open ? (
+        <Dialog title="Pair This Device?" description="“Keyboard” wants to connect to this computer." confirmLabel="Pair" isUnasked hasNoDefaultButton onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
+      ) : null}
+    </DialogStage></Preview>
+  );
+};
+
 // A field, a select and a checkbox, given no size: large in a dialog, regular in a popover.
 const ExportFields: FC<ExportFieldsProps> = props => {
   const { id } = props;
@@ -484,7 +497,7 @@ const ExportFields: FC<ExportFieldsProps> = props => {
 // as I'm going to want to tweak the icon spacing."). Its row spacing was settled on this page.
 export const Dropdowns = entry("Dropdowns", () => (
   <Stage>
-    <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select. A row: 10 pt of padding, the icon (14 pt) and 9 pt to the label; a row without an icon keeps the space, so labels line up. A shortcut, a check and a submenu's chevron end at the row's end padding; a row that can be checked draws no shortcut. A submenu lies 4 pt over its menu, its first row on its item (the owner settled these here, 2026-12-21).</Note>
+    <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select. A row: 8 pt of padding, as a regular control's, the icon (14 pt) and 8 pt to the label; a row without an icon keeps the space, so labels line up. A shortcut, a check and a submenu's chevron end at the row's end padding; a row that can be checked draws no shortcut. A submenu lies 4 pt over its menu, its first row on its item (the owner settled these here, 2026-12-21).</Note>
     <DropdownLine>
       <DropdownColumn $width="short">
         <Caption>Icons, short labels</Caption>
@@ -544,6 +557,26 @@ export const MenuEntryOpen = entry("Menu", () => (
   </Stage>
 ), { group: "Components/Menu", size: [640, 540], keywords: ["dropdown"] });
 
+const ALTERNATES: MenuEntry[] = [
+  { value: "keep", label: "Keep in Dock", isChecked: true },
+  { separator: true },
+  { value: "quit", label: "Quit", alternate: { value: "forceQuit", label: "Force Quit", isDestructive: true } },
+];
+
+export const MenuAlternate = entry("Menu: Option held", () => (
+  <Stage>
+    <Note>An item may have an alternate, shown and chosen in its place while Option is held. The row is as wide as the wider of the two, so that nothing moves. Left: as it opens. Right: with Option held.</Note>
+    <Line4>
+      <Menu label="App" entries={ALTERNATES} onAction={() => {}} isInitiallyOpen testID="alternate-off" trigger={<Button>App</Button>} />
+    </Line4>
+    <MenuRoom />
+    <Line4>
+      <Menu label="App" entries={ALTERNATES} onAction={() => {}} isInitiallyOpen isInitiallyOptionHeld testID="alternate-on" trigger={<Button>App</Button>} />
+    </Line4>
+    <MenuRoom />
+  </Stage>
+), { group: "Components/Menu", size: [640, 800], keywords: ["alternate"] });
+
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
     <Note>{SUBMENU_NOTE}</Note>
@@ -570,7 +603,7 @@ export const MenuBarOpen = entry("Menu bar", () => (
 // its label where the trigger's is.
 export const SelectOpen = entry("Select: open", () => (
   <Stage>
-    <Note>The list opens over its trigger, as a pop-up button on a Mac: the chosen row lies over the trigger with its label exactly where the trigger's label is, and the list goes on above and below it. Its rows are the trigger's height and text (24 pt and 13 / 18 at the regular size; 20 pt and 12 / 16 at small), so the label does not move or change size. Where the window has no room above or below, the list shifts to stay inside it and the chosen row is no longer over the trigger, as AppKit moves a pop-up menu onto the screen. The list is as wide as the trigger plus the room to line the labels up.</Note>
+    <Note>The list opens over its trigger, as a pop-up button on a Mac: the chosen row lies over the trigger with its label exactly where the trigger's label is, and the list goes on above and below it. Its rows are the trigger's height and text (24 pt and 13 / 18 at the regular size; 20 pt and 12 / 16 at small), so the label does not move or change size. Where the window has no room above or below, the list shifts to stay inside it and the chosen row is no longer over the trigger, as AppKit moves a pop-up menu onto the screen. The list is as wide as the trigger and 4 pt at each side, so the chosen row is the trigger's shape.</Note>
     <Top6>
       <Labeled>
         <Text $weight="medium">Regular</Text>
@@ -621,6 +654,8 @@ export const TooltipOpen = entry("Tooltip", () => (
       <Tooltip label="New Folder" shortcut="Mod+Shift+N" isInitiallyOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
       <Gap24 />
       <Tooltip label="Below, when there is no room above" side="bottom" isInitiallyOpen><Button>Below</Button></Tooltip>
+      <Gap24 />
+      <Tooltip label="Keeps the versions of this file for thirty days, then removes the oldest" side="bottom" isInitiallyOpen><Button>Two Lines</Button></Tooltip>
     </Line6>
   </Stage>
 ), { group: "Components/Tooltip", size: [720, 260] });
@@ -629,6 +664,8 @@ export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Com
 
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
 export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
+
+export const DialogUnasked = entry("Dialog: comes by itself, no default", () => <UnaskedDemo />, { group: "Components/Dialog", size: [640, 400] });
 
 export const DialogGuidelines = entry("Dialog: large controls, a fixed title", () => (
   <Stage>

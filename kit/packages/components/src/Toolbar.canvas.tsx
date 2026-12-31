@@ -163,7 +163,7 @@ const Window: FC<WindowProps> = props => {
 
 export const Toolbars = entry("Toolbar", () => (
   <Page>
-    <WindowNote>The window's toolbar (Toolbar in the frame's toolbar area): a group of navigation buttons, the title with a subtitle, flexible space, a segmented control, a group of actions and the search field. 10 pt between items and 4 pt inside a group (ours); icon buttons carry the standard button's fill (owner, 2026-12-15). Forward is disabled. Below, the same window inactive, with a search typed: the title, the controls' icons and segments and the field's text turn secondary while their fills stay, as macOS dims a toolbar (measured on macOS 27: a toolbar symbol drops to about a third of its contrast, a search field's text to about half; the magnifier, already faint, stays). The window drags by the toolbar's empty areas once the core can say so (not yet).</WindowNote>
+    <WindowNote>The window's toolbar (Toolbar in the frame's toolbar area): a group of navigation buttons, the title with a subtitle, flexible space, a segmented control, a group of actions and the search field. 8 pt between items and 4 pt inside a group; icon buttons carry the standard button's fill. Forward is disabled. Below, the same window inactive, with a search typed: the title, the controls' icons and segments and the field's text are secondary and their fills stay, as macOS dims a toolbar. The toolbar's empty areas do not drag the window yet.</WindowNote>
     <Window title="Documents" />
     <Window title="Documents (inactive)" isActive={false} search="Reports" />
   </Page>
@@ -171,7 +171,7 @@ export const Toolbars = entry("Toolbar", () => (
 
 export const ToolbarSizes = entry("Toolbar: control size (compare)", () => (
   <Page>
-    <WindowNote>For the owner to compare. Large (the default now, owner 2026-12-16): controls in a toolbar that are given no size are 28 pt, the sidebar rows' height (icon buttons 28 pt square with 16 pt icons, the segmented control and the search field 28 pt with 13 pt text). Regular: 24 pt, as before (the frame's toolbarSize). A control given a size keeps it. The bar follows the size: the controls plus 8 above and below, the 8 the last control keeps from the window's end edge (T126): 44 pt with large controls, 40 with regular, the window lights centred on the controls.</WindowNote>
+    <WindowNote>The two control sizes of a toolbar. A control that is given no size is large: 28 pt, the sidebar rows' height (icon buttons 28 pt square with 16 pt icons, the segmented control and the search field with 13 pt text). With the frame's toolbarSize "regular" it is 24 pt. A control given a size keeps it. The bar is the controls plus 8 above and below, as much as the last control keeps from the window's end edge: 44 pt with large controls, 40 with regular, the window lights centred on the controls.</WindowNote>
     <Caption>Large (default)</Caption>
     <Window title="Large" />
     <Caption>Regular</Caption>

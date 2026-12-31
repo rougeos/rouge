@@ -2,9 +2,13 @@
 name = "rouge-peer"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Who is on the other end of a Unix socket, for a service on Rouge (os/docs/service.md)"
 publish = false
 
 [dependencies]
 libc = "0.2"
+
+[features]
+# `caller_for_tests`, for a service's own tests: a dev-dependency's alone.
+tests = []

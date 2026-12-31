@@ -38,6 +38,19 @@ pub struct Running {
     pub branch: String,
     /// Empty when Flatpak's note of the start does not say.
     pub commit: String,
+    /// The extensions of the app's own that the start took, in order: not the
+    /// runtime's. Part of the mark, so that a start with another build of one
+    /// (the web engine, say) is told from the one before it.
+    pub took: Vec<Took>,
+}
+
+/// An extension that a start took, in the build that it took.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Took {
+    pub id: String,
+    /// As the app declares it; without a word there, the app's own.
+    pub branch: String,
+    pub commit: String,
 }
 
 /// The apps that are open. `not-known` when that cannot be told: see `of`.
@@ -114,10 +127,16 @@ fn start(folder: &Path) -> Or<Option<Start>> {
     let branch = get("Instance", "branch").ok_or("not-known")?;
     // `runtime/ID/ARCH/BRANCH`, and lists of `ID=commit;`.
     let runtime = get("Application", "runtime").and_then(|r| Some(r.strip_prefix("runtime/")?.split('/').next()?.to_string()));
-    let taken = ["runtime-extensions", "app-extensions"].into_iter().filter_map(|k| get("Instance", k));
-    let extensions = taken.flat_map(|list| list.split(';').filter_map(|e| Some(e.split_once('=')?.0.to_string())).collect::<Vec<_>>());
-    let uses = runtime.into_iter().chain(extensions).collect();
-    Ok(Some(Start { running: Running { id, branch, commit: get("Instance", "app-commit").unwrap_or_default() }, uses }))
+    let list = |key: &str| get("Instance", key).unwrap_or_default();
+    let pairs = |list: String| list.split(';').filter_map(|e| e.split_once('=').map(|(id, commit)| (id.to_string(), commit.to_string()))).collect::<Vec<_>>();
+    let own = pairs(list("app-extensions"));
+    let uses = runtime.into_iter().chain(pairs(list("runtime-extensions")).into_iter().chain(own.clone()).map(|(id, _)| id)).collect();
+    let mut took: Vec<Took> = own
+        .into_iter()
+        .map(|(id, commit)| Took { branch: get(&format!("Extension {id}"), "version").unwrap_or_else(|| branch.clone()), id, commit })
+        .collect();
+    took.sort();
+    Ok(Some(Start { running: Running { id, branch, commit: get("Instance", "app-commit").unwrap_or_default(), took }, uses }))
 }
 
 /// A plain file of at most `max` bytes, read without waiting for anyone. None:

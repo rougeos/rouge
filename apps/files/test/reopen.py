@@ -14,7 +14,7 @@ from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, MANIFEST, App, rows, click, check, check_size, failures, launch_env, node
+from check import APP, KIT, MANIFEST, App, capture, rows, click, check, check_size, failures, launch_env, node
 from kitapp import CLI, NODE, window_rect
 
 # The components' first: the bench has a launches.py of its own.
@@ -28,7 +28,83 @@ ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
 
 
-def opened(root, *, full=False):
+def database_start(root):
+    """Fail only the pre-migration copy, then reopen and try a rollback with a readable copy."""
+    bundle = str(APP / "dist/app.mjs")
+    env = {**launch_env(root), "KIT_LANG": "en"}
+    path = Path(env["XDG_DATA_HOME"]) / "windows.sqlite"
+    (root / "user" / "Work").mkdir(parents=True)
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL,
+                selected TEXT NOT NULL, direction TEXT NOT NULL) STRICT;
+            INSERT INTO open_windows VALUES ('saved', 'Work', '[]', 'ascending');
+            PRAGMA user_version = 1;
+        """)
+    original = path.read_bytes()
+    kept = path.with_name("windows.sqlite.before-change")
+    # --require also runs inside the worker that opens Files' database.
+    full = root / "full.cjs"
+    full.write_text("""
+        const fs = require("node:fs");
+        const { join } = require("node:path");
+        const copy = fs.copyFileSync;
+        fs.copyFileSync = (source, ...rest) => {
+            if (source === join(process.env.XDG_DATA_HOME, "windows.sqlite")) {
+                throw Object.assign(new Error("no space"), { code: "ENOSPC" });
+            }
+            return copy(source, ...rest);
+        };
+    """)
+
+    def refusal(name, title, advice):
+        app.wait_sockets()
+        assert wait_for(lambda: window_rect(app.p.pid), 8, .02)
+        app.inspect.idle(5)
+        status = node(app, "files-startup")
+        check("files-startup." + name, status.get("label") == title and advice in status.get("description", "")
+              and not node(app, "files-table-list"), [status.get("label"), status.get("description")])
+        capture(app, "files-startup-" + name)
+        click(app, "files-startup-quit")
+        assert app.p.wait(5) == 0
+
+    with patch.dict(os.environ, env):
+        os.environ.pop("KIT_NEW_INSTANCE", None)
+        app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
+                  env={"NODE_OPTIONS": "--require=" + json.dumps(str(full))})
+        try:
+            app.wait_sockets()
+            assert wait_for(lambda: owner_pid(ID) == app.p.pid, 8, .05)
+            check("files-startup.quiet", window_rect(app.p.pid) is None, "background start")
+            subprocess.run([NODE, CLI, "start", "--bundle", bundle], cwd=APP, check=True, timeout=10)
+            refusal("full", "Not Enough Disk Space", "Free up space")
+        finally:
+            app.stop()
+    check("files-startup.unchanged", path.read_bytes() == original and not kept.exists(), "version 1")
+
+    app = App(bundle=bundle, cwd=APP, size=None, env=env)
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        assert wait_for(lambda: node(app, "files-table-list"))
+    finally:
+        app.stop()
+    with closing(sqlite3.connect(path)) as db:
+        saved = db.execute("SELECT path FROM open_windows WHERE window_key = 'saved'").fetchone()
+        check("files-startup.retry", kept.read_bytes() == original and saved == ("Work",)
+              and db.execute("PRAGMA user_version").fetchone() == (7,), saved)
+        db.execute("PRAGMA user_version = 8")
+    newer = path.read_bytes()
+    app = App(bundle=bundle, cwd=APP, size=None, env=env)
+    try:
+        refusal("newer", "Files Needs an Update", "Update Files")
+    finally:
+        app.stop()
+    check("files-startup.no-rollback", path.read_bytes() == newer and kept.read_bytes() == original,
+          "both versions unchanged")
+
+
+def opened(root, *, full=False, with_proof=False):
     """The saved windows, from a copy: the app keeps the database itself for its own process. The log is
     copied first, so that what goes from it into the database meanwhile is in one of the two at least."""
     db = root / "apps" / ID / "data/windows.sqlite"
@@ -37,8 +113,11 @@ def opened(root, *, full=False):
             shutil.copy(f"{db}-wal", into)
         shutil.copy(db, into)
         with closing(sqlite3.connect(Path(into) / db.name)) as connection:
+            # A selection first has a temporary marker. Only a completed identity
+            # capture can bring the highlighted rows back after a session ends.
+            where = " where selection_proof like '{%'" if with_proof else ""
             records = connection.execute(
-                "select window_key, path, selected, direction from open_windows order by rowid").fetchall()
+                "select window_key, path, selected, direction from open_windows" + where + " order by rowid").fetchall()
     return records if full else [record[:3] for record in records]
 
 
@@ -255,6 +334,10 @@ def run(root):
     home = root / "user"
     home.mkdir()
     names = [f"File-{i:04d}" for i in range(999)]
+    # A drawing inside a row shares the row's ID prefix. Count only the
+    # generated rows, including every old revision so stale frames still fail.
+    row_ids = {"files-table-" + name for name in names}
+    row_ids.update(f"files-table-.revision-{i}" for i in range(2 * ROUNDS + 1))
     for name in names:
         (home / name).touch()
     saved = shipping_entry(root, home)
@@ -313,7 +396,7 @@ def run(root):
             def visible(frame):
                 found = []
                 for key, n in frame["nodes"].items():
-                    if not key.startswith(("files-table-File-", "files-table-.revision-")):
+                    if key not in row_ids:
                         continue
                     _, y, _, h = n["rect"]
                     if y < top + height and y + h > top and n["opacity"] >= .99 and not n["exiting"]:
@@ -364,6 +447,8 @@ def run(root):
 
 
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=os.environ.get("FILES_TEST_ROOT", KIT.parent / "build")) as name:
+        database_start(Path(name).resolve())
     with tempfile.TemporaryDirectory(dir=os.environ.get("FILES_TEST_ROOT", KIT.parent / "build")) as name:
         run(Path(name).resolve())
     for windowless in (False, True):

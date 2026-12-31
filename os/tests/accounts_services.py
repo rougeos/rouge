@@ -12,7 +12,7 @@ from accounts_lib import *  # noqa: E402,F401,F403
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16", "SV17", "SV18"]
 SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
@@ -37,7 +37,7 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
-             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB and the skeleton's folder 1 MiB, each filled until "
+             "shared/bluetooth/ 2 MiB, shared/networkmanager/ 1 MiB, shared/networkmanager-state/ 256 KiB and the skeleton's folder 1 MiB, each filled until "
              "a write fails with 'Disk quota exceeded'; with all of them full an account is made, renamed and given a "
              "new password; a folder with room again is written and the service answers"),
     "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
@@ -74,11 +74,17 @@ SV_TITLES = {
     "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
              "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
              "that can be opened are seen"),
+    "SV17": ("A service that cannot start costs little and comes back", "its start made to fail by a drop-in and the "
+             "socket called without pause for a minute: no call is answered, at most 30 starts and 10 s of processor "
+             "time over the idle machine's; the reason taken away, one call is answered, the socket never stopped"),
+    "SV18": ("A start stopped before the program costs little", "by an assert, then by a required unit that fails, the "
+             "socket called without pause for 20 s: at most 40 tries and 5 s of processor time over the idle machine's; "
+             "the reason taken away, a call is answered; the machine area's unit is paced the same way"),
 }
 
 
 def part_sv():
-    """SV1 to SV15: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV18: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -142,7 +148,8 @@ AN_TITLES = {
             "area, 0700, with a declared limit of 1 MiB"),
     "AN2": ("Each person has their own answers", "with two people signed in: what one saves the other's calls do not have; "
             "the question alone is answered once; a switch drawn before a change, or before the app was removed, changes "
-            "nothing (Changed); all of it is there in the next process after a kill"),
+            "nothing (Changed); all of it is there in the next process after a kill; "
+            "an app chosen for a kind of link is that person's alone, and goes when it is forgotten"),
     "AN3": ("Calls at once, and a person who takes all their places", "nobody can list or read the service's folder; of two "
             "switches at the same moment, drawn alike, one is kept and the other gets Changed; a person's fifth connection is "
             "closed without an answer while another person is served, and the first is served again after it; stopped, the "
@@ -162,7 +169,7 @@ AN_TITLES = {
             "rouge-apps.service there is no way to the answers' socket, from outside there is"),
     "AN9": ("A change is told in /run", "fifty saves by the person, and at each reply their file has its revision already; "
             "another person cannot read, write or remove it, nor can the person write it; a refused call leaves it as it is; "
-            "after a kill the folder is the same one and the file is back with the next answer; with no room for the file two "
+            "after a kill the folder is the same one, the file from before is gone and the next answer has one with the true number; with no room for the file two "
             "saves are kept, with one line in the journal, and the next call writes it; it goes at the sign-out and stays "
             "gone when the account is removed"),
 }
@@ -231,11 +238,14 @@ RP_TITLES = {
     "RP7": ("What an ordinary start pays", "40 starts with nothing to ask: the call to rouge-answers takes at most 10 ms in the middle one"),
     "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes, and rouge-apps says so when the answers cannot be read, which words an app declares, and which app has its first question still to come; the command line gives nothing that was not answered; without the ask "
             "lines neither service is asked"),
+    "RP9": ("Whether it is the person", "an app that declares polkit is asked about it, the switch on also where nobody confirmed the maker; after a yes it "
+            "reaches polkit's list and question and no other method; after a no, in the dialog or later, it has no system bus at all; one that does not "
+            "declare it has no line and nothing; an update that declares it asks again"),
 }
 
 
 def part_rp():
-    """RP1 to RP8: a start that waits for the person's answer (our Flatpak's
+    """RP1 to RP9: a start that waits for the person's answer (our Flatpak's
     patch 0014, os/services/permissions; task T1733), with two people signed
     in and a ceiling of the test's in the place of the image's."""
     t0 = time.time()
@@ -347,8 +357,9 @@ def part_sp():
         b.boot()
         b.run("mkdir -p /run/sp && chmod 755 /run/sp", check=True)
         b.push(SPG, "/run/sp/spg.py")
+        b.push(FG, "/run/sp/fg.py")
         b.push(FG_REPO, "/run/sp/flatpak-repo.sh")
-        b.run("chmod 644 /run/sp/spg.py /run/sp/flatpak-repo.sh", check=True)
+        b.run("chmod 644 /run/sp/spg.py /run/sp/fg.py /run/sp/flatpak-repo.sh", check=True)
         made = b.ag("setup", "u1").get("result", {})
         if not (isinstance(made.get("u1"), dict) and made["u1"].get("uid")):
             raise RuntimeError(f"setup: {made}")

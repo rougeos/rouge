@@ -1,6 +1,10 @@
 use super::super::{Pixels, Plane};
 use super::*;
-use kit_core::surface::{Button, Layer, Mods};
+use kit_core::surface::{Button, Layer, Mods, Part};
+
+fn part(from: usize, to: usize) -> Part {
+    Part { from, to, is_chosen: true }
+}
 
 /// The words of number 1. A line that has to change here, but by a field more, is a new number
 /// (`NUMBER`): an engine of last month still says and hears these.
@@ -10,10 +14,15 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
     const MODS: &str = r#""mods":{"shift":true,"ctrl":false,"alt":false,"meta":false}"#;
     let input = |input: Input, words: String| (ToEngine::Input { page: 1, input }, &*format!(r#"{{"is":"input","page":1,"input":{words}}}"#).leak());
     vec![
-        (ToEngine::Hello { number: 1, can: vec!["offers".into()], folder: "/f".into(), is_new: true }, r#"{"is":"hello","number":1,"can":["offers"],"folder":"/f","is_new":true}"#),
+        (ToEngine::Hello { number: 1, can: vec!["offers".into()], folder: "/f".into(), is_new: true, software: false, again: false }, r#"{"is":"hello","number":1,"can":["offers"],"folder":"/f","is_new":true}"#),
+        (ToEngine::Hello { number: 1, can: vec![], folder: "/f".into(), is_new: false, software: true, again: true }, r#"{"is":"hello","number":1,"can":[],"folder":"/f","is_new":false,"software":true,"again":true}"#),
         (
-            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size },
+            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size, profile: Profile::default() },
             r#"{"is":"new-page","page":1,"address":"https://a.example/","transparent":true,"rate":60,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#,
+        ),
+        (
+            ToEngine::NewPage { page: 3, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse(":2").unwrap() },
+            r#"{"is":"new-page","page":3,"address":"","transparent":false,"rate":0,"size":{"width":640.0,"height":480.5,"scale":2.0},"profile":":2"}"#,
         ),
         (ToEngine::Adopt { page: 2, size }, r#"{"is":"adopt","page":2,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::Close { page: 2 }, r#"{"is":"close","page":2}"#),
@@ -22,9 +31,17 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Script { page: 1, script: "1".into() }, r#"{"is":"script","page":1,"script":"1"}"#),
         (ToEngine::Resize { page: 1, size }, r#"{"is":"resize","page":1,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::PictureDone { page: 1, picture: 7 }, r#"{"is":"picture-done","page":1,"picture":7}"#),
+        (ToEngine::Save { download: 1, path: "/chosen".into() }, r#"{"is":"save","download":1,"path":"/chosen"}"#),
+        (ToEngine::Cancel { download: 1 }, r#"{"is":"cancel","download":1}"#),
         (ToEngine::Answer { question: 3, answer: Answer::Refuse }, r#"{"is":"answer","question":3,"answer":"refuse"}"#),
         (ToEngine::Heard { page: 1, count: 2 }, r#"{"is":"heard","page":1,"count":2}"#),
         (ToEngine::StillThere { mark: 4 }, r#"{"is":"still-there","mark":4}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Copy { ticket: 5 } }, r#"{"is":"edit","page":1,"edit":{"do":"copy","ticket":5}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Cut { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"cut","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Delete { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"delete","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::SelectAll }, r#"{"is":"edit","page":1,"edit":{"do":"select-all"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Undo }, r#"{"is":"edit","page":1,"edit":{"do":"undo"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Redo }, r#"{"is":"edit","page":1,"edit":{"do":"redo"}}"#),
         (ToEngine::End, r#"{"is":"end"}"#),
         input(Input::PointerMove { x: 1.5, y: -2.0, mods }, format!(r#"{{"pointer-move":{{"x":1.5,"y":-2.0,{MODS}}}}}"#)),
         input(Input::PointerLeave, r#""pointer-leave""#.into()),
@@ -45,7 +62,11 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
             format!(r#"{{"key":{{"key":"page-up","down":false,"repeat":false,{MODS},"native":0,"text":null}}}}"#),
         ),
         input(Input::Commit { text: "é".into() }, r#"{"commit":{"text":"é"}}"#.into()),
-        input(Input::Compose { text: "k".into(), cursor: 1 }, r#"{"compose":{"text":"k","cursor":1}}"#.into()),
+        input(Input::Compose { text: "k".into(), cursor: 1, parts: vec![] }, r#"{"compose":{"text":"k","cursor":1}}"#.into()),
+        input(
+            Input::Compose { text: "ka".into(), cursor: 1, parts: vec![part(0, 1)] },
+            r#"{"compose":{"text":"ka","cursor":1,"parts":[{"from":0,"to":1,"is_chosen":true}]}}"#.into(),
+        ),
         input(Input::Focus { on: true }, r#"{"focus":{"on":true}}"#.into()),
     ]
 }
@@ -60,12 +81,16 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Hello { number: 1, can: vec![] }, r#"{"is":"hello","number":1,"can":[]}"#),
         (ToApp::Here { mark: 4 }, r#"{"is":"here","mark":4}"#),
         (
-            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true },
+            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true, ended: None, shows_error: false },
             r#"{"is":"state","page":1,"life":"live","address":"https://a.example/","title":"T","loading":true,"can_back":false,"can_forward":true}"#,
         ),
         (
-            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false },
+            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false, ended: None, shows_error: false },
             r#"{"is":"state","page":1,"life":"live","title":"","loading":true,"can_back":false,"can_forward":false}"#,
+        ),
+        (
+            ToApp::State { page: 1, life: Life::Crashed, address: None, title: "".into(), loading: false, can_back: false, can_forward: false, ended: Some(Ended { cause: Cause::OutOfMemory, code: -9 }), shows_error: false },
+            r#"{"is":"state","page":1,"life":"crashed","title":"","loading":false,"can_back":false,"can_forward":false,"ended":{"cause":"out-of-memory","code":-9}}"#,
         ),
         (ToApp::LoadFailed { page: 1, address: address(), reason: "R".into() }, r#"{"is":"load-failed","page":1,"address":"https://a.example/","reason":"R"}"#),
         (picture(Pixels::Memory { stride: 16 }), r#"{"is":"picture","page":1,"layer":"main","picture":9,"width":4,"height":2,"pixels":{"in":"memory","stride":16}}"#),
@@ -76,7 +101,8 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Popup { page: 1, place: Some([1.0, 2.0, 3.0, 4.5]) }, r#"{"is":"popup","page":1,"place":[1.0,2.0,3.0,4.5]}"#),
         (ToApp::Popup { page: 1, place: None }, r#"{"is":"popup","page":1,"place":null}"#),
         (ToApp::Cursor { page: 1, cursor: Cursor::ColResize }, r#"{"is":"cursor","page":1,"cursor":"col-resize"}"#),
-        (ToApp::Caret { page: 1, place: None }, r#"{"is":"caret","page":1,"place":null}"#),
+        (ToApp::Caret { page: 1, place: None, is_secret: false }, r#"{"is":"caret","page":1,"place":null}"#),
+        (ToApp::Caret { page: 1, place: Some([1.0, 2.0, 1.0, 0.0]), is_secret: true }, r#"{"is":"caret","page":1,"place":[1.0,2.0,1.0,0.0],"is_secret":true}"#),
         (ToApp::FocusLeaves { page: 1, forward: true }, r#"{"is":"focus-leaves","page":1,"forward":true}"#),
         (
             ToApp::Question { page: 1, question: 3, asks: Asks::Permission { wants: vec![Want::Camera, Want::Screen], origin: "https://b.example".into(), top: "https://a.example".into() } },
@@ -84,8 +110,11 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         ),
         (ToApp::Offered { page: 2, opener: 1, address: address(), from_press: true }, r#"{"is":"offered","page":2,"opener":1,"address":"https://a.example/","from_press":true}"#),
         (ToApp::Visit { page: 1, address: address() }, r#"{"is":"visit","page":1,"address":"https://a.example/"}"#),
+        (ToApp::Downloaded { download: 1, saved: true }, r#"{"is":"downloaded","download":1,"saved":true}"#),
         (ToApp::Download { page: 1, download: 1, address: address(), name: "n".into() }, r#"{"is":"download","page":1,"download":1,"address":"https://a.example/","name":"n"}"#),
         (ToApp::Closed { page: 1 }, r#"{"is":"closed","page":1}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "a".into(), more: false, too_long: false }, r#"{"is":"copied","page":1,"ticket":5,"text":"a"}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "".into(), more: true, too_long: true }, r#"{"is":"copied","page":1,"ticket":5,"text":"","more":true,"too_long":true}"#),
     ]
 }
 
@@ -119,9 +148,32 @@ fn what_is_not_known_is_ignored() {
 }
 
 #[test]
+fn a_profile_is_a_plain_name_or_a_number() {
+    let longest = "x".repeat(PROFILE);
+    for name in ["default", "work", "a", "0", "a-b_c", &longest] {
+        assert_eq!(Profile::parse(name).and_then(|p| p.name().map(String::from)).as_deref(), Some(name));
+    }
+    assert!(Profile::parse(":0").is_some_and(|p| p.name().is_none()) && Profile::parse(":4294967295").is_some());
+    let longer = "x".repeat(PROFILE + 1);
+    let refused = [
+        "", &longer, ".", "..", "a.b", "a/b", "../a", "/a", "a\\b", "-a", "_a", "a b", "a\n", "a\0", "\u{e9}", "Work", "wORK", ":", ":a", ":-1", ":+1", ":01", ":4294967296", "a:1",
+    ];
+    let size = SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    let page = ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse("work").unwrap() };
+    let said = String::from_utf8(write(&page, 0).unwrap()).unwrap();
+    assert!(read::<ToEngine>(said.as_bytes(), 0).is_ok());
+    for name in refused {
+        assert!(Profile::parse(name).is_none(), "{name:?}");
+        // Nor off the line, where it would end it.
+        let hostile = said.replace("\"work\"", &serde_json::to_string(name).unwrap());
+        assert_eq!(read::<ToEngine>(hostile.as_bytes(), 0).err(), Some(End::Broken("not a message")), "{name:?}");
+    }
+}
+
+#[test]
 fn every_limit_holds() {
     let long = |n: usize| "x".repeat(n + 1);
-    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false };
+    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false, ended: None, shows_error: false };
     let ask = |wants: usize, origin: String, top: String| ToApp::Question { page: 1, question: 1, asks: Asks::Permission { wants: vec![Want::Camera; wants], origin, top } };
     let card = |fourcc: u32, modifier: u64, planes: &[(u32, u32)]| picture(Pixels::Card { fourcc, modifier, planes: planes.iter().map(|&(offset, stride)| Plane { offset, stride }).collect() });
     let sized = |width: u32, height: u32, stride: u32| ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width, height, pixels: Pixels::Memory { stride } });
@@ -130,7 +182,7 @@ fn every_limit_holds() {
     let download = |name: &str| ToApp::Download { page: 1, download: 1, address: String::new(), name: name.into() };
     assert_eq!(download("..a report\\.é").check(), Ok(()));
     assert_eq!(download(&"\"".repeat(NAME)).check(), Ok(()), "a file system counts the bytes");
-    let caret = |place: [f32; 4]| ToApp::Caret { page: 1, place: Some(place) };
+    let caret = |place: [f32; 4]| ToApp::Caret { page: 1, place: Some(place), is_secret: false };
     assert_eq!(caret([-5.0, -5.0, 0.0, 0.0]).check(), Ok(()), "a caret has no width, and may lie outside");
     const AR24: u32 = 0x3432_5241;
     for (what, m) in [
@@ -144,6 +196,7 @@ fn every_limit_holds() {
         ("top", ask(1, String::new(), long(WORDS))),
         ("offer", ToApp::Offered { page: 2, opener: 1, address: long(ADDRESS), from_press: true }),
         ("visit", ToApp::Visit { page: 1, address: long(ADDRESS) }),
+        ("copied", ToApp::Copied { page: 1, ticket: 1, text: long(TYPED), more: false, too_long: false }),
         ("an address of quotes", state("\"".repeat(ADDRESS / 2 + 1), String::new())),
         ("download's name", download(&long(NAME))),
         ("a name that turns around", download("a\u{202e}gpj.exe")),
@@ -186,12 +239,15 @@ fn every_limit_holds() {
     let typed = |input: Input| ToEngine::Input { page: 1, input };
     for (what, m) in [
         ("address", ToEngine::Go { page: 1, address: long(ADDRESS) }),
-        ("folder", ToEngine::Hello { number: 1, can: vec![], folder: long(ADDRESS), is_new: false }),
+        ("folder", ToEngine::Hello { number: 1, can: vec![], folder: long(ADDRESS), is_new: false, software: false, again: false }),
         ("width", size(-1.0, 1.0, 1.0)),
         ("height", size(1.0, f32::NAN, 1.0)),
         ("scale", size(1.0, 1.0, 0.0)),
         ("commit", typed(Input::Commit { text: long(TYPED) })),
-        ("cursor", typed(Input::Compose { text: String::new(), cursor: usize::MAX })),
+        ("cursor", typed(Input::Compose { text: String::new(), cursor: usize::MAX, parts: vec![] })),
+        ("a part too far", typed(Input::Compose { text: String::new(), cursor: 0, parts: vec![part(0, TYPED + 1)] })),
+        ("a part that ends before it begins", typed(Input::Compose { text: String::new(), cursor: 0, parts: vec![part(1, 0)] })),
+        ("parts", typed(Input::Compose { text: String::new(), cursor: 0, parts: vec![part(0, 1); LIST + 1] })),
         ("pointer", typed(Input::PointerMove { x: f32::INFINITY, y: 0.0, mods: Mods::default() })),
     ] {
         assert!(m.check().is_err(), "{what}");
@@ -217,7 +273,7 @@ fn a_text_is_as_long_as_it_is_written() {
         assert!(written(part) <= most && written(part) + written(&next) > most && all.starts_with(part));
     }
     // The longest that there is of each fits in one message.
-    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true };
+    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true, ended: None, shows_error: false };
     assert!(write(&state, 0).is_ok());
 }
 
@@ -244,7 +300,7 @@ fn only_what_the_newer_one_replaces_is_merged() {
     let all: Vec<ToApp> = to_app().into_iter().map(|(m, _)| m).collect();
     let replaced: Vec<&ToApp> = all.iter().filter(|m| m.replaces(m)).collect();
     assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
-    assert!(replaced.len() == 7 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
+    assert!(replaced.len() == 9 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
     assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
 }
 
@@ -324,4 +380,23 @@ fn no_bytes_do_harm() {
     assert!(taken.iter().all(|n| *n > 1000), "{taken:?}");
     let deep = [b"{\"is\":\"closed\",\"page\":".as_slice(), &[b'['; 30_000]].concat();
     assert!(read::<ToApp>(&deep, 0).is_err(), "lists in lists");
+}
+
+/// An engine and an app may be of different ages: what one does not say or know is no fault of the line's.
+#[test]
+fn an_end_is_said_or_not_and_its_cause_is_one_of_ours() {
+    let ended = |more: &str| {
+        let state = format!(r#"{{"is":"state","page":1,"life":"crashed","title":"","loading":false,"can_back":false,"can_forward":false{more}}}"#);
+        match read::<ToApp>(state.as_bytes(), 0) {
+            Ok(ToApp::State { ended, .. }) => Ok(ended),
+            other => Err(format!("{other:?}")),
+        }
+    };
+    assert_eq!(ended(""), Ok(None), "an engine from before");
+    // As an app from before reads what is new to it.
+    assert_eq!(ended(r#","a-field-of-later":{"a":1}"#), Ok(None));
+    assert_eq!(ended(r#","ended":{"cause":"https://a.example/","code":1}"#), Ok(Some(Ended { cause: Cause::Unknown, code: 1 })));
+    for none in [r#","ended":{"cause":"killed","code":4294967296}"#, r#","ended":{"cause":"killed","code":"9"}"#] {
+        assert!(ended(none).is_err(), "{none}");
+    }
 }

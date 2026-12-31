@@ -1,11 +1,11 @@
 ---
 id: T2054
 title: Web view: the engine runs in a program of its own
-status: in-progress
+status: done
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T08:36Z
+updated: 2026-12-30T02:12Z
 ---
 
 ## Goal
@@ -23,11 +23,11 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 
 ## Done when
 
-- [ ] The engine runs in a program of its own inside the app's sandbox, on Linux and on macOS, and the app talks to it by messages of ours that name no engine
+- [x] The engine runs in a program of its own inside the app's sandbox, on Linux and on macOS, and the app talks to it by messages of ours that name no engine
 - [x] A crash of the engine leaves the app's window and its other pages' state; the page says so and can be loaded again
 - [x] Measured against today's single process: the time from a key and a pointer move to the picture, memory for each app with a page open, and how soon it is given back after the last page closes
 - [x] It is stated who owns a picture at each moment, and a check covers a picture that is given back late or never
-- [ ] What a hostile page or a hostile app could do with the messages is written down, and both outside readers have read the program before it merges
+- [x] What a hostile page or a hostile app could do with the messages is written down, and both outside readers have read the program before it merges
 
 ## Log
 
@@ -180,3 +180,31 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - Linux (gh-52252943746): lints, the tests of kit-web, the probe's check, scales, states and the pack's reading. macOS (gh-52252948285): states, latency, pages, show.
   - Found on the way and repaired in a commit of its own: text from an input method never reached a page of the real engine. The probe has a check for it, red without the repair (gh-52254856132).
   - What web-probe can no longer compare: the engine in the app's process against the engine in a program of its own. That was a moving page's hand-over, start of drawing and submit; a move and a key on a page at rest; the memory of the two; the engine's start marks. Each is still measured for the one way there is, except the start marks. No measurement we still need had the old way as its only control, so the probe does not keep it.
+- 2026-12-28T09:29Z The engine is only ever a program of its own: handed in on kit/t2054-in-process-out (d9448ccae).
+  - The whole run is green (52259027569, 39 jobs, both architectures, macOS and macOS 27). With the real engine: gh-52252943746 on Linux, gh-52252948285 and gh-52258013341 on macOS.
+  - Not covered by a check with the real engine: that a page is told it has the keyboard, and the new picture that is asked for after all were lent.
+- 2026-12-28T11:12Z The merge of main (51fc09a07) is pushed to kit/t2054-in-process-out and its whole run is going (52278449760): arm64 and macOS 15 have ended without a failure, macOS 27 and x86_64 are still running.
+  - When it is read, the head goes to kit-coordinator for the next train.
+- 2026-12-28T11:27Z The whole run on 51fc09a07 is read (52278449760): arm64, macOS 15 and macOS 27 are green; on x86_64 two lines are red, canvas.switch and spinner.back.
+  - Neither is of this piece, which changes no component and no canvas. The first is over its limit on main too, where it was left unjudged on a slower runner; the second passed in every other run that was read. Both jobs run once more on the same head; the head and both results are with kit-coordinator.
+- 2026-12-28T11:40Z Both red jobs of 52278449760 passed when run again, once, on the same head. canvas.switch was at 5.98 frames of 6, so it stays on its limit; spinner.back read the arc whole this time. Told to kit-coordinator as one red and one green each.
+  - 51fc09a07 is ready for the next train.
+- 2026-12-28T12:24Z The next piece is begun, on top of T2303's app half. Its check runs on a Mac now (gh-52294340994).
+- 2026-12-28T12:36Z The Mac job of the last piece has run (gh-52294340994). Its result and a question on how to go on are with kit-coordinator; nothing of the piece is handed in or pushed.
+- 2026-12-28T12:47Z Handed over. kit/t2054-in-process-out at 51fc09a07 is pushed and ready to land; its whole run is 52278449760.
+  - Left: landing it, one question on the last piece that is with kit-coordinator, and the design round of the notice when it is called for. No job is running.
+- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T15:24Z blocked: The coordinator: the last piece is being weighed and nothing of it lands for now. The first three pieces are on main; no agent is at work on it.
+- 2026-12-30T02:12Z unblocked
+- 2026-12-30T02:12Z checked: The engine runs in a program of its own inside the app's sandbox, on Linux and on macOS, and the app talks to it by messages of ours that name no engine
+- 2026-12-30T02:12Z checked: What a hostile page or a hostile app could do with the messages is written down, and both outside readers have read the program before it merges
+- 2026-12-30T02:12Z done
+
+## Result
+
+The engine that draws web pages runs in a program of its own, on Linux and on macOS, inside the app's sandbox. A crash leaves the app's window as it is, and all its memory is back within 11 seconds after the last page closes. On main since the 59th build (dee5decaf); both halves were read by both outside readers.
+
+The piece that was still being weighed does not land. The task stood as blocked for that longer than it had to: the coordinator's mistake.
+
+What a browser needs next are tasks of their own: pages that live apart from their view, profiles, and copying on Linux (T2342).

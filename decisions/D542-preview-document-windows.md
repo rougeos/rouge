@@ -32,7 +32,7 @@ The owner preferred a separate window and the page-based sizing of Apple Preview
 
 ## Consequences
 
-The square’s side length still needs a design trial. Allow for the available work area and window controls. A restored window keeps its saved size where possible.
+The owner approved the portrait and landscape examples in T643 on 30 December 2026. The trial used a 728-point square, which gives the sample portrait page the same 520-point width as Peek. The page fills the content area without an extra margin. Allow for the available work area and window controls. A restored window keeps its saved size where possible.
 
 ## Relationship to earlier decisions
 

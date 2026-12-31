@@ -8,37 +8,23 @@ use crate::wire::Or;
 use std::io::ErrorKind;
 use std::path::Path;
 
-pub const LIST: &str = "/usr/share/rouge/flatpak/reserved-ids";
-const HEADER: &str = "rouge-reserved-ids 1";
+pub const LIST: &str = rouge_peer::RESERVED_IDS;
+pub use rouge_peer::{is_under, reserved_ids as names};
 /// The rule of an image without the list.
 const BEFORE: &str = "com.rougeos.";
 
 /// Whether an id is kept. `is_ours`: the source is one of ours. Not known when
 /// the list is there and has a fault: Flatpak then refuses every install.
 pub fn is_kept(list: &Path, id: &str, is_ours: bool) -> Or<bool> {
-    let names = match std::fs::read_to_string(list) {
-        Ok(text) => names(&text),
-        // It goes when T527 is in the image.
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(id.starts_with(BEFORE) && !is_ours),
-        Err(_) => None,
-    };
-    let names = names.ok_or_else(|| {
+    // It goes when T527 is in the image.
+    if matches!(std::fs::symlink_metadata(list), Err(e) if e.kind() == ErrorKind::NotFound) {
+        return Ok(id.starts_with(BEFORE) && !is_ours);
+    }
+    let names = names(list).ok_or_else(|| {
         rouge_peer::log!("rouge-apps: the list of the ids kept for the system cannot be read");
         "not-known"
     })?;
-    // A name stands for itself and for every name under it.
-    Ok(names.iter().any(|n| id.strip_prefix(n.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))))
-}
-
-/// The names of the list, one a line. None for a list with a fault.
-fn names(text: &str) -> Option<Vec<String>> {
-    let mut lines = text.lines();
-    if lines.next() != Some(HEADER) {
-        return None;
-    }
-    let names: Vec<String> = lines.filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect();
-    let is_name = |n: &String| n.contains('.') && n.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')));
-    (!names.is_empty() && names.iter().all(is_name)).then_some(names)
+    Ok(is_under(id, &names))
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ const threadCountBadge = document.getElementById("thread-count");
 const previewStage = document.getElementById("preview-stage");
 const serverBanner = document.getElementById("server-banner");
 const webview = document.getElementById("preview-webview");
+const linkTarget = document.getElementById("link-target");
 const threadPane = document.getElementById("thread-pane");
 const threadIteration = document.getElementById("thread-iteration");
 const threadList = document.getElementById("thread-list");
@@ -72,7 +73,8 @@ function showBanner(text, isError = false) {
 function renderThread(payload) {
   const entries = Array.isArray(payload?.entries) ? payload.entries : [];
   const wasNearBottom =
-    threadList.scrollHeight - threadList.scrollTop - threadList.clientHeight < 48;
+    threadList.scrollHeight - threadList.scrollTop - threadList.clientHeight <
+    48;
 
   threadList.textContent = "";
 
@@ -84,19 +86,23 @@ function renderThread(payload) {
   } else if (entries.length === 0) {
     const empty = document.createElement("div");
     empty.className = "thread-empty";
-    empty.textContent = "No thread entries yet. Leave feedback below to start the design round.";
+    empty.textContent =
+      "No thread entries yet. Leave feedback below to start the design round.";
     threadList.appendChild(empty);
   }
 
   let latestIter;
   for (let i = entries.length - 1; i >= 0; i--) {
-    if (entries[i].kind === "iteration" && entries[i].iteration != null) {
+    if (
+      entries[i].kind === "iteration" &&
+      Number.isInteger(entries[i].iteration)
+    ) {
       latestIter = entries[i].iteration;
       break;
     }
   }
 
-  if (latestIter != null) {
+  if (Number.isInteger(latestIter)) {
     threadIteration.hidden = false;
     threadIteration.textContent = `Iteration ${latestIter}`;
   } else {
@@ -123,7 +129,8 @@ function renderThread(payload) {
       continue;
     }
 
-    const isLatest = entry.kind === "iteration" && entry.iteration === latestIter;
+    const isLatest =
+      entry.kind === "iteration" && entry.iteration === latestIter;
     const item = document.createElement("div");
     item.className = "thread-entry";
     item.setAttribute("role", "listitem");
@@ -142,7 +149,7 @@ function renderThread(payload) {
     whoEl.textContent = who;
     head.appendChild(whoEl);
 
-    if (entry.kind === "iteration" && entry.iteration != null) {
+    if (entry.kind === "iteration" && Number.isInteger(entry.iteration)) {
       const badge = document.createElement("span");
       badge.className = `thread-badge${isLatest ? " is-latest" : ""}`;
       badge.textContent = isLatest
@@ -210,7 +217,8 @@ async function submitReply() {
     threadList.scrollTop = threadList.scrollHeight;
   } catch (err) {
     composerError.hidden = false;
-    composerError.textContent = err instanceof Error ? err.message : String(err);
+    composerError.textContent =
+      err instanceof Error ? err.message : String(err);
   } finally {
     sending = false;
     btnSend.disabled = false;
@@ -218,7 +226,7 @@ async function submitReply() {
 }
 
 // Viewport presets
-viewportGroup.addEventListener("click", (event) => {
+viewportGroup.addEventListener("click", event => {
   const btn = event.target.closest("[data-viewport]");
   if (!btn) {
     return;
@@ -229,14 +237,14 @@ viewportGroup.addEventListener("click", (event) => {
 });
 
 // Appearance switcher
-themeGroup.addEventListener("click", async (event) => {
+themeGroup.addEventListener("click", event => {
   const btn = event.target.closest("[data-theme]");
   if (!btn) {
     return;
   }
   const source = btn.getAttribute("data-theme");
   setActiveSegment(themeGroup, "data-theme", source);
-  await window.previewApi.setTheme(source);
+  void window.previewApi.setTheme(source).catch(console.error);
 });
 
 function syncRouteFromUrl(url) {
@@ -293,12 +301,12 @@ btnReload.addEventListener("click", () => {
   }
 });
 
-btnDevTools.addEventListener("click", async () => {
+btnDevTools.addEventListener("click", () => {
   if (!webviewReady) {
     return;
   }
   const id = webview.getWebContentsId();
-  await window.previewApi.toggleDevTools(id);
+  void window.previewApi.toggleDevTools(id).catch(console.error);
 });
 
 btnThread.addEventListener("click", () => {
@@ -309,19 +317,19 @@ btnThread.addEventListener("click", () => {
 });
 
 // Composer submission
-threadForm.addEventListener("submit", (event) => {
+threadForm.addEventListener("submit", event => {
   event.preventDefault();
   void submitReply();
 });
 
-threadInput.addEventListener("keydown", (event) => {
+threadInput.addEventListener("keydown", event => {
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
     event.preventDefault();
     void submitReply();
   }
 });
 
-window.addEventListener("keydown", (event) => {
+window.addEventListener("keydown", event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "r") {
     event.preventDefault();
     if (webviewReady) {
@@ -330,19 +338,37 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+// Electron resolves relative links in the guest, including links inside frames.
+function clearLinkTarget() {
+  linkTarget.textContent = "";
+}
+
+webview.addEventListener("update-target-url", event => {
+  linkTarget.textContent = event.url || "";
+});
+webview.addEventListener("mouseleave", clearLinkTarget);
+webview.addEventListener("render-process-gone", clearLinkTarget);
+window.addEventListener("blur", clearLinkTarget);
+
 // Webview lifecycle
+webview.addEventListener("did-start-navigation", event => {
+  if (event.isMainFrame) {
+    clearLinkTarget();
+  }
+});
+
 webview.addEventListener("dom-ready", () => {
   webviewReady = true;
   showBanner("");
   void refreshNavState();
 });
 
-webview.addEventListener("did-navigate", (event) => {
+webview.addEventListener("did-navigate", event => {
   syncRouteFromUrl(event.url);
   void refreshNavState();
 });
 
-webview.addEventListener("did-navigate-in-page", (event) => {
+webview.addEventListener("did-navigate-in-page", event => {
   if (event.isMainFrame !== false) {
     syncRouteFromUrl(event.url);
   }
@@ -353,11 +379,14 @@ webview.addEventListener("did-finish-load", () => {
   void refreshNavState();
 });
 
-webview.addEventListener("did-fail-load", (event) => {
+webview.addEventListener("did-fail-load", event => {
   if (event.errorCode === -3) {
     return; // ERR_ABORTED on rapid reload/navigation.
   }
-  showBanner(`Preview failed to load (${event.errorDescription || event.errorCode})`, true);
+  showBanner(
+    `Preview failed to load (${event.errorDescription || event.errorCode})`,
+    true
+  );
 });
 
 // Initial bootstrap
@@ -384,22 +413,22 @@ async function init() {
   }
 
   applyNavState(cfg.navState);
-  window.previewApi.onNavState((state) => {
+  window.previewApi.onNavState(state => {
     applyNavState(state);
   });
 
-  showBanner("Starting dev server…");
+  showBanner(cfg.isPage ? "Loading preview…" : "Starting dev server…");
   webview.src = cfg.url;
 
   const initialThread = await window.previewApi.getThread();
   renderThread(initialThread);
   threadList.scrollTop = threadList.scrollHeight;
 
-  window.previewApi.onThreadUpdate((payload) => {
+  window.previewApi.onThreadUpdate(payload => {
     renderThread(payload);
   });
 
-  window.previewApi.onServerStatus((status) => {
+  window.previewApi.onServerStatus(status => {
     if (status?.state === "ready") {
       showBanner("");
       if (!webviewReady && webview.src !== cfg.url) {
@@ -408,7 +437,7 @@ async function init() {
     } else if (status?.state === "error") {
       showBanner(status.message || "Dev server stopped", true);
     } else if (status?.state === "starting") {
-      showBanner("Starting dev server…");
+      showBanner(cfg.isPage ? "Loading preview…" : "Starting dev server…");
     }
   });
 }

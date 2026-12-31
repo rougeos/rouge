@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""The names under which an app may ask "is it really you?" (task T2530;
+os/docs/apps.md, "Asking whether it is you").
+
+    auth-actions-lint policy LIST
+        prints the polkit .policy file made from the list
+    auth-actions-lint list LIST
+        the list's own rules, and those of the policy file made from it
+    auth-actions-lint check [ROOT]
+        ROOT (default /) is an image's root or an element's install folder:
+        its list, its .policy file against the list, and every other polkit
+        file in it, which may neither define nor open one of the names
+    auth-actions-lint self-test
+        each fault planted once
+
+The rules: an action is never open to a program outside the session at the
+screen (allow_any and allow_inactive no), asks for the person's own password
+every time (allow_active auth_self, never a `_keep`), and carries no
+annotation (so no `imply` and no `owner`).
+
+A rules file is a program, and no check can say what it answers. This one
+refuses a rules file that names a listed action or its namespace; the image
+test asks polkit itself (os/tests/integrity_machine.py, AQ1).
+"""
+import os
+import re
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+LIST = "usr/share/rouge/auth-actions/auth-actions.list"
+POLICY = "usr/share/polkit-1/actions/com.rougeos.auth.policy"
+# The folders polkit reads (polkit 128).
+TOPS = ("etc", "run", "usr/local/share", "usr/share")
+ACTION_DIRS = [f"{t}/polkit-1/actions" for t in TOPS]
+RULE_DIRS = [f"{t}/polkit-1/rules.d" for t in TOPS]
+GENERIC = "com.rougeos.reauthenticate"
+# Each word's description and message. The system's prompt words its own
+# sentence; polkit's text is seen by tools such as pkaction.
+WORDS = {
+    "reauthenticate": ("Check that it is you", "Authentication is required to check that it is you"),
+    "unlock": ("Unlock an app", "Authentication is required to unlock an app"),
+    "command_line": ("Allow an app's command line tool",
+                     "Authentication is required to allow an app's command line tool"),
+    "ssh_agent": ("Allow an app's SSH agent", "Authentication is required to allow an app's SSH agent"),
+}
+DEFAULTS = {"allow_any": "no", "allow_inactive": "no", "allow_active": "auth_self"}
+PART = r"[A-Za-z0-9_-]+"
+NAME = re.compile(rf"{PART}(\.{PART}){{2,}}")
+APP = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*){2,}")
+
+
+class Refused(Exception):
+    pass
+
+
+def parse_list(text):
+    """[(name, apps, word)], or Refused with every fault."""
+    entries, bad, seen = [], [], set()
+    for n, line in enumerate(text.split("\n"), 1):
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split()
+        if len(fields) != 3:
+            bad.append(f"line {n}: not NAME APPS WORD")
+            continue
+        name, apps, word = fields
+        if len(name) > 255 or not NAME.fullmatch(name):
+            bad.append(f"line {n}: {name!r} is not an action name")
+        if name in seen:
+            bad.append(f"line {n}: {name} is listed twice")
+        seen.add(name)
+        if word not in WORDS:
+            bad.append(f"line {n}: {word!r} is not a word ({', '.join(WORDS)})")
+        if apps == "any":
+            if name != GENERIC:
+                bad.append(f"line {n}: any app is for {GENERIC} alone")
+        elif apps != "-":
+            for app in apps.split(","):
+                if len(app) > 255 or not APP.fullmatch(app):
+                    bad.append(f"line {n}: {app!r} is not an app id")
+        entries.append((name, apps, word))
+    if not entries:
+        bad.append("no action at all")
+    if bad:
+        raise Refused(bad)
+    return entries
+
+
+def policy(entries):
+    out = ['<?xml version="1.0" encoding="UTF-8"?>',
+           '<!DOCTYPE policyconfig PUBLIC',
+           ' "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"',
+           ' "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">',
+           '<!--',
+           '  The "is it really you?" actions (T2530), made from',
+           f'  /{LIST}. A yes gives nothing on the system.',
+           '-->',
+           '<policyconfig>']
+    for name, _, word in entries:
+        description, message = WORDS[word]
+        out += [f'  <action id="{name}">',
+                f'    <description>{description}</description>',
+                f'    <message>{message}</message>',
+                '    <defaults>']
+        out += [f'      <{k}>{v}</{k}>' for k, v in DEFAULTS.items()]
+        out += ['    </defaults>', '  </action>']
+    out.append('</policyconfig>')
+    return "\n".join(out) + "\n"
+
+
+def policy_faults(data, entries):
+    """What is wrong with our .policy file, judged by itself and against the list."""
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as e:
+        return [f"not XML: {e}"]
+    bad, ids = [], []
+    if root.tag != "policyconfig":
+        bad.append(f"the root is {root.tag}, not policyconfig")
+    for action in root:
+        if action.tag != "action":
+            bad.append(f"an element {action.tag} beside the actions")
+            continue
+        name = action.get("id")
+        ids.append(name)
+        tags = sorted(c.tag for c in action)
+        if tags != ["defaults", "description", "message"]:
+            bad.append(f"{name}: holds {', '.join(tags)}; only a description, a message and defaults may be there"
+                       " (no annotation: no imply, no owner)")
+        defaults = action.find("defaults")
+        got = [] if defaults is None else [(c.tag, (c.text or "").strip()) for c in defaults]
+        if sorted(got) != sorted(DEFAULTS.items()):
+            bad.append(f"{name}: defaults are {dict(got)}, not {DEFAULTS}")
+    listed = [e[0] for e in entries]
+    bad += [f"{n}: listed, and not in the policy file" for n in listed if n not in ids]
+    bad += [f"{n}: in the policy file, and not listed" for n in ids if n not in listed]
+    bad += [f"{n}: twice in the policy file" for n in sorted(set(ids), key=str) if ids.count(n) > 1]
+    return bad
+
+
+def mentions(text, name):
+    """Whether a rules file speaks of the action, or of every name beside it."""
+    text = text.replace("\\", "")
+    space = name.rsplit(".", 1)[0] + "."
+    return name in text or re.search(re.escape(space) + r"""["'*/(.\[$^)|]""", text) is not None
+
+
+def files(root, folders, ending):
+    for folder in folders:
+        path = os.path.join(root, folder)
+        if os.path.isdir(path):
+            for n in sorted(os.listdir(path)):
+                if n.endswith(ending):
+                    yield f"{folder}/{n}", os.path.join(path, n)
+
+
+def others(root, names):
+    """Another file that defines or opens a listed name."""
+    bad = []
+    for rel, path in files(root, ACTION_DIRS, ".policy"):
+        if rel == POLICY:
+            continue
+        try:
+            tree = ET.parse(path).getroot()
+        except (ET.ParseError, OSError) as e:
+            bad.append(f"/{rel}: cannot be read, so what it defines is not known: {e}")
+            continue
+        for action in tree.iter("action"):
+            if action.get("id") in names:
+                bad.append(f"/{rel}: defines {action.get('id')} too")
+        for note in tree.iter("annotate"):
+            for name in sorted(names & set((note.text or "").split())):
+                bad.append(f"/{rel}: an annotation ({note.get('key')}) names {name}")
+    for rel, path in files(root, RULE_DIRS, ".rules"):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError as e:
+            bad.append(f"/{rel}: cannot be read: {e}")
+            continue
+        bad += [f"/{rel}: a rule that speaks of {n} or its namespace" for n in sorted(names) if mentions(text, n)]
+    return bad
+
+
+def check(root):
+    try:
+        with open(os.path.join(root, LIST), encoding="utf-8") as f:
+            entries = parse_list(f.read())
+        with open(os.path.join(root, POLICY), "rb") as f:
+            data = f.read()
+    except Refused as e:
+        return [f"/{LIST}: {b}" for b in e.args[0]]
+    except (OSError, UnicodeDecodeError) as e:
+        return [str(e)]
+    return [f"/{POLICY}: {b}" for b in policy_faults(data, entries)] + others(root, {e[0] for e in entries})
+
+
+def report(bad, good):
+    for b in bad:
+        print(f"auth-actions: {b}", file=sys.stderr)
+    print(f"auth-actions: {'refused' if bad else good}")
+    return 1 if bad else 0
+
+
+def self_test():
+    two = "# x\ncom.rougeos.reauthenticate any reauthenticate\norg.example.App.unlock org.example.App unlock\norg.example.App.more - unlock\n"
+    xml = policy(parse_list(two))
+    other = "usr/share/polkit-1/actions/org.example.policy"
+    harmless = ('<policyconfig><action id="org.example.other"><defaults><allow_active>yes</allow_active></defaults>'
+                '</action></policyconfig>')
+    rule = "usr/share/polkit-1/rules.d/50-x.rules"
+
+    def edit(old, new):
+        assert old in xml, old
+        return {POLICY: xml.replace(old, new, 1)}
+
+    def note(key, value):
+        return edit("    </defaults>\n", f'    </defaults>\n    <annotate key="org.freedesktop.policykit.{key}">{value}</annotate>\n')
+
+    good = {LIST: two, POLICY: xml, other: harmless,
+            rule: 'polkit.addRule(function(a) { if (a.id.indexOf("org.freedesktop.login1.") == 0) return "no"; });\n'}
+    # (name, files that differ from the good root, words of the fault; None: none)
+    cases = [
+        ("a good root", {}, None),
+        ("_keep", edit(">auth_self<", ">auth_self_keep<"), "defaults are"),
+        ("auth_admin", edit(">auth_self<", ">auth_admin<"), "defaults are"),
+        ("yes without a question", edit(">auth_self<", ">yes<"), "defaults are"),
+        ("allow_any", edit("<allow_any>no<", "<allow_any>auth_self<"), "defaults are"),
+        ("allow_inactive", edit("<allow_inactive>no<", "<allow_inactive>yes<"), "defaults are"),
+        ("a second allow_active", edit("    </defaults>", "      <allow_active>yes</allow_active>\n    </defaults>"),
+         "defaults are"),
+        ("imply", note("imply", "org.example.other"), "no annotation"),
+        ("owner", note("owner", "unix-user:one"), "no annotation"),
+        ("a second defaults", edit("  </action>", "    <defaults/>\n  </action>"), "only a description"),
+        ("listed, not in the file", {LIST: two + "org.example.App.new org.example.App unlock\n"}, "not in the policy"),
+        ("in the file, not listed", {LIST: two.replace("org.example.App.unlock", "org.example.App.lock")}, "not listed"),
+        ("twice in the file", edit("</policyconfig>", xml[xml.index("  <action"):xml.index("  </action>\n") + 12]
+                                   + "</policyconfig>"), "twice in the policy"),
+        ("not XML", {POLICY: "<policyconfig>"}, "not XML"),
+        ("no policy file", {POLICY: None}, "No such file"),
+        ("no list", {LIST: None}, "No such file"),
+        ("an unknown word", {LIST: two.replace("App unlock", "App open")}, "not a word"),
+        ("a name of two parts", {LIST: two.replace("org.example.App.unlock", "example.unlock")}, "not an action name"),
+        ("a name with a quote", {LIST: two.replace("App.unlock", 'App."x')}, "not an action name"),
+        ("a name twice", {LIST: two + "org.example.App.unlock org.example.App unlock\n"}, "listed twice"),
+        ("not an app id", {LIST: two.replace(" org.example.App ", " org.* ")}, "not an app id"),
+        ("any app for another name", {LIST: two.replace(" org.example.App ", " any ")}, "any app is for"),
+        ("a line of two fields", {LIST: two.replace(" unlock\n", "\n")}, "not NAME APPS WORD"),
+        ("an empty list", {LIST: "# x\n"}, "no action"),
+        ("a second .policy", {other: harmless.replace("org.example.other", "org.example.App.unlock")}, "defines"),
+        ("a second .policy, spelt with a reference",
+         {other: harmless.replace("org.example.other", "org.example.App&#46;unlock")}, "defines"),
+        ("a second .policy in /etc", {"etc/polkit-1/actions/a.policy": xml}, "defines"),
+        ("another action that implies one",
+         {other: harmless.replace("</action>", '<annotate key="org.freedesktop.policykit.imply">a.b.c org.example.App.unlock'
+                                  "</annotate></action>")}, "annotation"),
+        ("another .policy that is broken", {other: "<x"}, "cannot be read"),
+        ("a rule naming it", {rule: 'if (a.id == "org.example.App.unlock") return "yes";'}, "a rule that speaks"),
+        ("a rule for the namespace", {rule: 'if (a.id.indexOf("org.example.App.") == 0) return "yes";'},
+         "a rule that speaks"),
+        ("a rule's pattern for the namespace", {rule: r"if (/^com\.rougeos\./.test(a.id)) return 'yes';"},
+         "a rule that speaks"),
+        ("a rule in /etc", {"etc/polkit-1/rules.d/1.rules": '"com.rougeos.reauthenticate"'}, "a rule that speaks"),
+    ]
+    failed = 0
+    for name, change, expect in cases:
+        with tempfile.TemporaryDirectory() as t:
+            for p, text in {**good, **change}.items():
+                if text is None:
+                    continue
+                os.makedirs(os.path.dirname(os.path.join(t, p)), exist_ok=True)
+                with open(os.path.join(t, p), "w") as f:
+                    f.write(text)
+            bad = check(t)
+        ok = not bad if expect is None else any(expect in b for b in bad)
+        failed += not ok
+        print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: {bad[:1]}", file=sys.stderr)
+    print(f"auth-actions-lint self-test: {len(cases) - failed} of {len(cases)} cases pass")
+    return 1 if failed else 0
+
+
+def main(argv):
+    if argv[1:] == ["self-test"]:
+        return self_test()
+    if len(argv) in (2, 3) and argv[1:2] == ["check"]:
+        return report(check(argv[2] if len(argv) == 3 else "/"), "the list, its policy file, and no other polkit file")
+    if len(argv) == 3 and argv[1] in ("policy", "list"):
+        try:
+            with open(argv[2], encoding="utf-8") as f:
+                entries = parse_list(f.read())
+        except Refused as e:
+            return report(e.args[0], "")
+        if argv[1] == "policy":
+            sys.stdout.write(policy(entries))
+            return 0
+        return report(policy_faults(policy(entries).encode(), entries), f"{len(entries)} actions")
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

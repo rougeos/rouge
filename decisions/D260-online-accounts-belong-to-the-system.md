@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D564]
 refines: [D500]
 specs:
   - specs/19-adapters.md
@@ -42,9 +42,13 @@ The first sentence of the owner's answer goes further than the question: an adap
 - **An app needs a permission for contacts and for calendars,** for each account.
 - **An adapter hands changes to the app** and never opens its database ([D259](D259-an-apps-database-is-its-own.md)).
 
+## Adapter lifetime
+
+[D564](D564-adapter-process-lifetime.md) settles the process lifetime in T2081. The same app and source can reuse a process until idle. Each attempt gets a fresh channel.
+
 ## Open
 
-- What exactly an adapter is given, how, and when that ends (T2081).
+- How to enforce access for each protocol (Q209) and which updates need a continuous connection (Q547). See the [access proposal](../specs/adapter-access.md).
 - The design of the service for contacts and calendars. It is the least worked out part of this record, and nobody has tested it.
 - Which apps get the contacts without being asked, if any.
 

@@ -5,9 +5,8 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-27T02:13Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-30T03:23Z
+priority: high
 ---
 
 ## Goal
@@ -22,54 +21,35 @@ Not a first brick: nothing is blocked on it until a language that needs it is su
 
 ## Choice
 
-You pick an emoji in the picker, and it should land in the text field of the app in front. That works in every app we tried, with no copy and paste for you to do. There are three ways to do it. The one that suits most apps fails in Chromium and Electron apps, so the choice is what we do in those.
+You are right: accents are the desktop's job, and GTK 4 leaving them to us is a good thing. Yes, we can offer both ways.
 
-**A. Type it, like a key on the keyboard**
+It has also become easier since I last asked. For Chinese and Korean typing, the desktop learned to make accents itself and to keep fast typing in the right order, GTK 4 apps included. Today that is on only for somebody who added Chinese or Korean.
 
-The desktop gives the app a keyboard layout that has the emoji on a key, presses that key, and gives the normal layout back. It takes a few milliseconds.
+**What I take from your answer**
 
-- Relies on: the keyboard part of Wayland (`wl_keyboard`). Every app that takes typing already uses it.
-- Works in: GNOME's apps (GTK 3 and GTK 4), KDE's apps (Qt 6), Firefox, LibreOffice, five terminals, small SDL game programs, and our own apps.
-- Fails in: Chromium, and apps built with Electron, such as VS Code, Slack and Discord. They cut the emoji's code short, so a wrong character arrives, or nothing.
-- For it: the app needs nothing special and is told nothing new. Accents keep working.
-- Against it: the desktop can't see where the text cursor is, so the picker opens in the middle of the window. It can't tell a password field from another. An accent you began and didn't finish is lost, or the emoji is.
+- The desktop offers to put text into apps (text-input-v3) for everybody, and makes the accents in every app that takes it. So accents work the same everywhere.
+- The emoji picker hands its emoji over that way too, in Chromium, Electron and GTK 4 apps as well. Typing it like a key stays only for programs that do not take text this way, some terminals and games among them.
+- It is switched on for everybody only once a trial in each kind of app shows that ordinary and very fast typing stay right.
 
-**B. Hand over the finished text**
+**The two ways to type an accent**
 
-The app says that a text field is in use, and the desktop answers "insert this".
+- **Accent key, then the letter.** ´ then e gives é. This works on every keyboard layout that has such keys, and can stay on for everybody.
+- **Hold the letter, as on the Mac.** Hold e, and a small menu opens beside the text with é è ê ë, each with a number. Press the number, or click.
 
-- Relies on: a part of Wayland made for this, `text-input-v3`. Typing in Japanese or Chinese and on-screen keyboards use it too.
-- Works in: Chromium, Electron, Firefox, GTK 3 and Qt 6. In GTK 4 the emoji arrives too, but accents break. Not tried in terminals and games.
-- For it: it is made for the job. The app says where its text cursor is, so the picker can open beside it. It also says which field is a password, so we can refuse there.
-- Against it: once a desktop offers this, GTK 4 stops making accents itself and leaves them to the desktop. The accent key and then e gives a plain e, in the whole app, even if you never open the picker. We tried making the accents for it, and very fast typing then came out in the wrong order.
-- What the app learns: the emoji you chose, and that the picker was opened. What the desktop learns: the place of the cursor and the kind of field. Some apps also send the words around the cursor. The desktop throws those away.
+They do not get in each other's way, so a person can have both at once. The only thing that changes is what a held letter does: it opens the menu, and no longer repeats (eeeee).
 
-**C. Paste it for you**
+In terminals, games and password fields a held key goes on repeating as today. Arrows, Backspace and the other keys that are no letters repeat everywhere.
 
-The desktop puts the emoji on the clipboard and presses Control-V in the app.
+Settings has the choice in either case. What should a held letter do on a new computer?
 
-- Relies on: the clipboard (`wl_data_device`) and the app's own paste key.
-- Works in: Chromium, Electron, Firefox, Qt 6 and GTK 4. Not in terminals, where Control-V means something else.
-- For it: the app needs nothing new.
-- Against it: it replaces what you had copied. In GTK 4, a letter typed right after it landed before the emoji.
-
-**What I would do**
-
-A in every app, and B only in Chromium and Electron. Then the emoji arrives in every app we tried, accents keep working, and what you copied stays.
-
-One side effect: when an app starts, the desktop can't tell an Electron app from an older GNOME app (GTK 3), so those are offered B as well. Their accents kept working in the trial.
-
-Not tried yet: programs that still use the older window system, X11.
-
-This is about the emoji picker alone. Typing in Japanese or Chinese needs B in every app, GTK 4 included, and I will bring that to you separately when we get there.
-
-How should the emoji get into Chromium and Electron apps?
-
-1. B, hand over the text: it arrives, and what you copied stays
-2. C, paste it: it arrives, and replaces what you had copied
-3. Neither: no emoji from the picker in those apps
+1. Open the accent menu, as on the Mac; Settings can turn it back to repeating
+2. Repeat the letter, as on GNOME; Settings can turn the accent menu on
 
 Lean: 1
+
+## Answer
+
+- 2026-12-30T03:22Z option 1: Open the accent menu, as on the Mac; Settings can turn it back to repeating
 
 ## Thread
 
@@ -78,7 +58,7 @@ Lean: 1
 ## Done when
 
 - [ ] A proposal: the protocols carried (text-input-v3 toward apps, an input-method protocol toward the engine), where the candidate window is drawn (ours, as a shell surface), what the framework's text fields need, the engines that exist with their licences, and what the image must carry; the choices for the owner listed
-- [ ] The owner's choices recorded
+- [x] The owner's choices recorded
 - [ ] Built in stages, each with checks: a GTK app and one of ours composing text through a test engine
 
 ## Log
@@ -103,3 +83,13 @@ Lean: 1
 - 2026-12-26T10:49Z assigned: kit-coordinator
 - 2026-12-27T02:10Z answered: I still don't have a good understanding of my choice here. Explain clearly what the different ways to do this are, and give pros and cons for each. Explain the underlying APIs it relies on, and what apps are compatible with each.
 - 2026-12-27T02:13Z asked: You pick an emoji in the picker, and it should land in the text field of the app in front. That works in every app we tried, with no copy and paste for you to do. There are three ways to do it. The one that suits most apps fails in Chromium and Electron apps, so the choice is what we do in those. **A. Type it, like a key on the keyboard** The desktop gives the app a keyboard layout that has the emoji on a key, presses that key, and gives the normal layout back. It takes a few milliseconds. - Relies on: the keyboard part of Wayland (`wl_keyboard`). Every app that takes typing already uses it. - Works in: GNOME's apps (GTK 3 and GTK 4), KDE's apps (Qt 6), Firefox, LibreOffice, five terminals, small SDL game programs, and our own apps. - Fails in: Chromium, and apps built with Electron, such as VS Code, Slack and Discord. They cut the emoji's code short, so a wrong character arrives, or nothing. - For it: the app needs nothing special and is told nothing new. Accents keep working. - Against it: the desktop can't see where the text cursor is, so the picker opens in the middle of the window. It can't tell a password field from another. An accent you began and didn't finish is lost, or the emoji is. **B. Hand over the finished text** The app says that a text field is in use, and the desktop answers "insert this". - Relies on: a part of Wayland made for this, `text-input-v3`. Typing in Japanese or Chinese and on-screen keyboards use it too. - Works in: Chromium, Electron, Firefox, GTK 3 and Qt 6. In GTK 4 the emoji arrives too, but accents break. Not tried in terminals and games. - For it: it is made for the job. The app says where its text cursor is, so the picker can open beside it. It also says which field is a password, so we can refuse there. - Against it: once a desktop offers this, GTK 4 stops making accents itself and leaves them to the desktop. The accent key and then e gives a plain e, in the whole app, even if you never open the picker. We tried making the accents for it, and very fast typing then came out in the wrong order. - What the app learns: the emoji you chose, and that the picker was opened. What the desktop learns: the place of the cursor and the kind of field. Some apps also send the words around the cursor. The desktop throws those away. **C. Paste it for you** The desktop puts the emoji on the clipboard and presses Control-V in the app. - Relies on: the clipboard (`wl_data_device`) and the app's own paste key. - Works in: Chromium, Electron, Firefox, Qt 6 and GTK 4. Not in terminals, where Control-V means something else. - For it: the app needs nothing new. - Against it: it replaces what you had copied. In GTK 4, a letter typed right after it landed before the emoji. **What I would do** A in every app, and B only in Chromium and Electron. Then the emoji arrives in every app we tried, accents keep working, and what you copied stays. One side effect: when an app starts, the desktop can't tell an Electron app from an older GNOME app (GTK 3), so those are offered B as well. Their accents kept working in the trial. Not tried yet: programs that still use the older window system, X11. This is about the emoji picker alone. Typing in Japanese or Chinese needs B in every app, GTK 4 included, and I will bring that to you separately when we get there. How should the emoji get into Chromium and Electron apps? (1: B, hand over the text: it arrives, and what you copied stays; 2: C, paste it: it arrives, and replaces what you had copied; 3: Neither: no emoji from the picker in those apps)
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T02:48Z answered: For the text-input-3 approach, arguably the "right" approach: we will want to handle accents regardless no? That sounds like more of an OS concern than an app concern, so it's maybe a good thing that GTK4 give it up in that case. Could we offer the user two options then, the Gnome approach of accent + key, and the mac approach of key long press with floating menu (+ number key press)?
+- 2026-12-30T02:48Z asked: You are right: accents are the desktop's job, and GTK 4 leaving them to us is a good thing. Yes, we can offer both ways. It has also become easier since I last asked. For Chinese and Korean typing, the desktop learned to make accents itself and to keep fast typing in the right order, GTK 4 apps included. Today that is on only for somebody who added Chinese or Korean. **What I take from your answer** - The desktop offers to put text into apps (text-input-v3) for everybody, and makes the accents in every app that takes it. So accents work the same everywhere. - The emoji picker hands its emoji over that way too, in Chromium, Electron and GTK 4 apps as well. Typing it like a key stays only for programs that do not take text this way, some terminals and games among them. - It is switched on for everybody only once a trial in each kind of app shows that ordinary and very fast typing stay right. **The two ways to type an accent** - **Accent key, then the letter.** ´ then e gives é. This works on every keyboard layout that has such keys, and can stay on for everybody. - **Hold the letter, as on the Mac.** Hold e, and a small menu opens beside the text with é è ê ë, each with a number. Press the number, or click. They do not get in each other's way, so a person can have both at once. The only thing that changes is what a held letter does: it opens the menu, and no longer repeats (eeeee). In terminals, games and password fields a held key goes on repeating as today. Arrows, Backspace and the other keys that are no letters repeat everywhere. Settings has the choice in either case. What should a held letter do on a new computer? (1: Open the accent menu, as on the Mac; Settings can turn it back to repeating; 2: Repeat the letter, as on GNOME; Settings can turn the accent menu on)
+- 2026-12-30T02:48Z The owner, 2026-12-30: the text-input way is "arguably the \"right\" approach", accents are "more of an OS concern than an app concern", and two ways to type one could be offered: accent key and letter, and a held letter with a floating menu and number keys.
+  - What changed since the question was asked: the desktop makes accents itself for a person who has a typing method (T1922), GTK 4 included. The trials that spoke against it are older.
+  - One question goes back: what a held letter does on a new computer. The trials begin now, since they are needed for either answer.
+- 2026-12-30T03:22Z answered: option 1 (Open the accent menu, as on the Mac; Settings can turn it back to repeating)
+- 2026-12-30T03:23Z checked: The owner's choices recorded
+- 2026-12-30T03:23Z The owner, 2026-12-30, option 1: a held letter opens the accent menu on a new computer, as on the Mac; Settings can turn it back to repeating. Accent key and then letter works beside it.
+  - Next: the trial with real apps (T2693), and the look of the menu with the owner.

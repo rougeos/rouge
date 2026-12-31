@@ -39,6 +39,13 @@ export interface WindowSize {
   readonly height: number;
 }
 
+/** A window's width in points, and the height of what it shows: its `<WindowFit>` (the components')
+ *  with what the window draws around its content. For `<Window size>` alone. */
+export interface ContentHeightSize {
+  readonly width: number;
+  readonly height: "content";
+}
+
 /** Another program's window, as the desktop names it: what a request that comes from it says (`FileRequest.parent`,
  *  @rouge-kit/apps). For `<Window parent>` alone: never shown, and never logged. */
 export interface WindowParent {
@@ -72,6 +79,14 @@ export interface WindowProps {
    *  False for one that belongs to a moment: a chooser, a Quick Look, a transfer. It opens as a new
    *  one each time, and no place is kept for it. Nor is one for a window with a `parent`. */
   readonly isRestorable?: boolean;
+  /** Whether the window stays out of captures, from its first frame on; default false. A recording
+   *  or a shared screen then shows a flat shape in its place, its menus and dialogs with it, it
+   *  cannot be shared by itself, and no picture of it is kept for a restart. The person's own
+   *  screenshot of this one window still shows it. A password field says this by itself, for the
+   *  field alone, so an app says it only for a window whose whole content is private. It is no lock: a
+   *  phone can photograph the screen. Our desktop alone heeds it; elsewhere, macOS included, it
+   *  does nothing, and the desktop captures nothing yet. */
+  readonly isHiddenFromCaptures?: boolean;
   /** Whether the person may close the window; default true. False for a window that has to stay
    *  while it is the one place to see work under way: its close control is disabled, a close by a
    *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
@@ -123,8 +138,18 @@ export interface WindowProps {
    *  it floats again. Left out, the window keeps the size it has.
    *
    *  For a window that changes form while it is open. For one that only opens at a size the person
-   *  chose before, `initialSize`. */
-  readonly size?: WindowSize;
+   *  chose before, `initialSize`.
+   *
+   *  Give a number for a height the app knows. `height: "content"` is for one that a text decides,
+   *  such as a translated line that wraps: the window has a `<WindowFit>`, and takes its height
+   *  again whenever that changes. The height is only known once the content is laid out, so for a
+   *  moment the new content shows in the window as it was (two frames on Linux, one on macOS). With
+   *  a number and no animation there is no such moment on Linux; macOS shows one frame of it
+   *  for any new size. */
+  readonly size?: WindowSize | ContentHeightSize;
+  /** Whether changes of `size` while the window is open follow the standard resize motion.
+   *  Default false. The first size and changes under reduced motion always take effect at once. */
+  readonly shouldAnimateResize?: boolean;
   /** The smallest the window may be made, by the person or by the app. It may change while the
    *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum
    *  depends on what it shows; one that is always the same is `kit.minSize`, which this goes over.
@@ -150,8 +175,8 @@ export interface WindowProps {
 
 export const Window: FC<WindowProps> = props => {
   const {
-    id, title, parent, isModal = false, isRestorable = true, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
-    initialContentSize, initialSize, size, minSize, onClose, onShown, onResizeEnd, children,
+    id, title, parent, isModal = false, isRestorable = true, isHiddenFromCaptures = false, isClosable = true, isMinimizable = true, isShown = true, isLoading = false,
+    initialContentSize, initialSize, size, shouldAnimateResize = false, minSize, onClose, onShown, onResizeEnd, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
@@ -201,11 +226,14 @@ export const Window: FC<WindowProps> = props => {
   useLayoutEffect(() => (isDrawn && element.current ? mountSurface(element.current.id, surface) : undefined), [isDrawn, surface]);
   useLayoutEffect(() => (isDrawn ? addWindowSignalListener(({ kind }) => { if (kind === "shown") latest.current.onShown?.(); }, surface) : undefined), [isDrawn, surface]);
   const around = useContext(WindowActionsContext);
-  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id) }, [around]);
+  // (A dialog over another program's window is no place to quit this one from: Command-Q there would
+  // close other windows than the one in front.)
+  const isOthersDialog = parent !== undefined;
+  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id), isQuitByClose: !isOthersDialog && around.isQuitByClose }, [around, isOthersDialog]);
 
   if (!isDrawn) return null;
   return (
-    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, size, initialContentSize, minSize, parent, isModal, isRestorable }}>
+    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, size, shouldAnimateResize, initialContentSize, minSize, parent, isModal, isRestorable, isHiddenFromCaptures }}>
       <SurfaceContext value={surface}>
         <WindowActionsContext value={actions}>{children}</WindowActionsContext>
       </SurfaceContext>

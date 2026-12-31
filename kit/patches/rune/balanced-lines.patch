@@ -1,0 +1,882 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Date: Mon, 28 Dec 2026 18:19:48 -0800
+Subject: [PATCH] text: a text's lines may be of about equal length
+
+El::wrap_balanced() breaks a wrapped text as text-wrap-style: balance does in Chromium: as many
+lines as before, but at about equal length, for a heading, a short message or a tooltip.
+
+The lines are the greedy ones of the narrowest width that takes no more of them. The text is
+already shaped, so finding that width is only breaking its few lines again at each width tried:
+halving down to 4 px, and then once just below the longest line. It is found exactly, so it depends
+on the text and its number of lines and not on the box's width: the lines stay where they are
+while the box is resized, until there is one more or one less.
+
+A text with a max_w of its own is measured at that width, so its box is as wide as its longest line.
+Without this it was as wide as max_w: the text is first measured with no limit, on one line, and that
+width is cut to max_w afterwards, with the empty side that balanced lines leave.
+
+Every paragraph is balanced by itself. More than six lines keep their greedy breaks, as do lines
+with a word that had to be broken inside, and any text cut to a number of lines.
+
+Because each try is an ordinary pass over the lines, soft hyphens, text that runs right to left,
+indents and pills need no case of their own.
+---
+ .../unreleased/2026-12-29-balanced-lines.md   |  1 +
+ crates/rune-el/src/el/text/wrap.rs            | 11 +++
+ crates/rune-el/src/el/text_spec.rs            | 33 ++++++-
+ crates/rune-el/src/el/text_spec/storage.rs    |  2 +-
+ .../src/runtime/web/export/css.rs             |  1 +
+ .../commit/text_layout/leaf_measure.rs        | 17 +++-
+ crates/rune-text-types/src/spec.rs            |  4 +
+ crates/rune-text/src/layout/balance_tests.rs  | 80 ++++++++++++++++
+ .../rune-text/src/layout/box_decos_tests.rs   |  3 +-
+ crates/rune-text/src/layout/cursor_tests.rs   |  1 +
+ .../src/layout/decorations/styled_tests.rs    |  4 +-
+ .../rune-text/src/layout/decorations_tests.rs |  2 +
+ .../rune-text/src/layout/inline_box_tests.rs  |  2 +
+ crates/rune-text/src/layout/line_break.rs     | 44 ++++++---
+ .../src/layout/line_break/balance.rs          | 94 +++++++++++++++++++
+ .../rune-text/src/layout/line_break_tests.rs  |  6 ++
+ crates/rune-text/src/layout/shape.rs          | 15 ++-
+ .../rune-text/src/layout/shape/cold_ascii.rs  |  1 +
+ .../rune-text/src/layout/shape/incremental.rs |  2 +-
+ crates/rune-text/src/layout/shape/rich.rs     |  2 +-
+ .../rune-text/src/layout/text_indent_tests.rs |  1 +
+ .../src/paragraphs/certified_tests.rs         |  1 +
+ .../rune-text/src/paragraphs/nowrap_tests.rs  |  1 +
+ crates/rune-text/src/paragraphs/tests.rs      |  2 +
+ crates/rune-text/src/quality_tests.rs         |  1 +
+ 25 files changed, 303 insertions(+), 28 deletions(-)
+ create mode 100644 changelog/unreleased/2026-12-29-balanced-lines.md
+ create mode 100644 crates/rune-text/src/layout/balance_tests.rs
+ create mode 100644 crates/rune-text/src/layout/line_break/balance.rs
+
+diff --git a/changelog/unreleased/2026-12-29-balanced-lines.md b/changelog/unreleased/2026-12-29-balanced-lines.md
+new file mode 100644
+index 000000000..78c5da0ff
+--- /dev/null
++++ b/changelog/unreleased/2026-12-29-balanced-lines.md
+@@ -0,0 +1 @@
++- **Lines of about equal length (`rune-el`, `rune-text`).** `El::wrap_balanced()` breaks a wrapped text as `text-wrap-style: balance` does in Chromium: a heading, a short message or a tooltip takes as many lines as before, but its lines are about equally long. The lines stay where they are while the box is resized, up to the width at which there is one more or one less. With an `El::max_w` of its own the text is only as wide as its longest line. Text of more than six lines, cut to a number of lines, justified or in a monospace family keeps greedy lines.
+diff --git a/crates/rune-el/src/el/text/wrap.rs b/crates/rune-el/src/el/text/wrap.rs
+index 0d18b100a..bcd012c9a 100644
+--- a/crates/rune-el/src/el/text/wrap.rs
++++ b/crates/rune-el/src/el/text/wrap.rs
+@@ -142,6 +142,17 @@ impl El {
+         /// It takes no more lines than before. This is [`crate::text::set_pretty_wrap`] for one
+         /// text, with the same exceptions, whatever the app's own text does.
+         [text(t)] wrap_pretty() => t.cold.wrap_style = crate::el::text_spec::WrapStyle::Pretty;
++        /// Break this wrapped text's lines to about equal length, as `text-wrap-style: balance`
++        /// does in Chromium: a heading, a short message, a tooltip. It takes as many lines as
++        /// before, each paragraph for itself, and is aligned in the same box; its lines stay where
++        /// they are while the box is resized, up to the width at which it takes one line more or
++        /// less. With an [`El::max_w`] of its own, the text is as wide as its longest line, so that
++        /// a box around it is no wider. A text of more than six lines keeps greedy lines, as does one cut to
++        /// [`El::max_lines`], one with a word broken inside to fit, and what
++        /// [`crate::text::set_pretty_wrap`] excepts. A [`text_input`] ignores it.
++        [el(e)] wrap_balanced() => if e.cold.input.is_none() && let Some(t) = &mut e.text {
++            t.cold.wrap_style = crate::el::text_spec::WrapStyle::Balanced;
++        };
+         /// [`El::truncate`] keeping both ends: "…" replaces the middle, as AppKit's
+         /// `NSLineBreakByTruncatingMiddle` does for paths and file names. Cuts fall between
+         /// graphemes and refit when the element resizes; copying and the accessibility text keep
+diff --git a/crates/rune-el/src/el/text_spec.rs b/crates/rune-el/src/el/text_spec.rs
+index 4bc9824c7..7ccbfc45e 100644
+--- a/crates/rune-el/src/el/text_spec.rs
++++ b/crates/rune-el/src/el/text_spec.rs
+@@ -50,6 +50,8 @@ pub enum RevealUnit {
+     App = 0,
+     /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
+     Pretty = 1,
++    /// See [`El::wrap_balanced`](crate::El::wrap_balanced).
++    Balanced = 2,
+ }
+ 
+ /// A text element's record. Hot fields stay inline (112 bytes on 64-bit, so `Rc<TextSpec>` fits
+@@ -489,6 +491,7 @@ impl TextSpec {
+             shape_key,
+             wrap_anywhere: self.wrap_anywhere(),
+             pretty: self.pretty(),
++            balanced: self.balanced(),
+             total_fit: self.total_fit(),
+             redacted: self.redacted,
+             by_line: self.by_line,
+@@ -608,11 +611,23 @@ impl TextSpec {
+     /// Whether its lines break as Chromium's `text-wrap-style: pretty` does, because the app's do
+     /// ([`crate::text::set_pretty_wrap`]) or because it asks ([`El::wrap_pretty`](crate::El::wrap_pretty)).
+     #[doc(hidden)] pub fn pretty(&self) -> bool {
+-        let asked = match self.cold.wrap_style {
+-            WrapStyle::App => crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY),
+-            WrapStyle::Pretty => true,
+-        };
+-        asked && !self.redacted && !self.justify
++        self.wrap_style() == WrapStyle::Pretty
++    }
++
++    /// Whether its lines are about equally long ([`El::wrap_balanced`](crate::El::wrap_balanced)).
++    #[doc(hidden)] pub fn balanced(&self) -> bool {
++        self.wrap_style() == WrapStyle::Balanced
++    }
++
++    /// How its lines break after the greedy pass; `App` for the greedy lines themselves.
++    fn wrap_style(&self) -> WrapStyle {
++        if self.redacted || self.justify {
++            return WrapStyle::App;
++        }
++        match self.cold.wrap_style {
++            WrapStyle::App if crate::text::pretty_wrap() && !self.flags.has(TextFlags::GREEDY) => WrapStyle::Pretty,
++            asked => asked,
++        }
+     }
+ 
+     /// Whether its justified lines break total-fit ([`El::justify_total_fit`](crate::El::justify_total_fit)).
+@@ -937,6 +952,14 @@ mod tests {
+         assert!(!pretty(crate::text("one two three").wrap().justify().wrap_pretty()));
+     }
+ 
++    #[test]
++    fn a_text_is_balanced_or_pretty() {
++        let ways = |e: crate::El| e.text.as_ref().map(|t| (t.balanced(), t.pretty())).unwrap();
++        assert_eq!(ways(crate::text("one two three").wrap().wrap_balanced()), (true, false));
++        assert_eq!(ways(crate::text("one two three").wrap().wrap_balanced().wrap_pretty()), (false, true));
++        assert_eq!(ways(crate::text("one two three").wrap().justify().wrap_balanced()), (false, false));
++    }
++
+     #[test]
+     fn single_cold_as_text_input_and_mix_order_match_populated_specs() {
+         let plain = TextSpec::new(TextStr::from_static("hello\nworld"));
+diff --git a/crates/rune-el/src/el/text_spec/storage.rs b/crates/rune-el/src/el/text_spec/storage.rs
+index 32c2a12c8..eb6ed8ca4 100644
+--- a/crates/rune-el/src/el/text_spec/storage.rs
++++ b/crates/rune-el/src/el/text_spec/storage.rs
+@@ -54,7 +54,7 @@ use super::{LineFill, TextShadow, TextSpec, TextStroke};
+     #[doc(hidden)] pub no_drag_selection: bool,
+     /// See [`El::ring_one_shape`](crate::El::ring_one_shape).
+     #[doc(hidden)] pub ring_one_shape: bool,
+-    /// See [`El::wrap_pretty`](crate::El::wrap_pretty).
++    /// See [`El::wrap_pretty`](crate::El::wrap_pretty) and [`El::wrap_balanced`](crate::El::wrap_balanced).
+     #[doc(hidden)] pub wrap_style: super::WrapStyle,
+     /// Resolved non-secure content language stamped during flatten (`El::lang`).
+     #[doc(hidden)] pub lang: Option<crate::text::Language>,
+diff --git a/crates/rune-runtime-a11y/src/runtime/web/export/css.rs b/crates/rune-runtime-a11y/src/runtime/web/export/css.rs
+index a37c6a5a7..e411ca27b 100644
+--- a/crates/rune-runtime-a11y/src/runtime/web/export/css.rs
++++ b/crates/rune-runtime-a11y/src/runtime/web/export/css.rs
+@@ -597,6 +597,7 @@ fn family(f: crate::tok::Family) -> Cow<'static, str> {
+         push_b(d, "white-space", if spec.wrap { "pre-wrap" } else { "pre" });
+         if spec.wrap_anywhere() { push_b(d, "overflow-wrap", "anywhere"); }
+         if spec.pretty() { push_b(d, "text-wrap-style", "pretty"); }
++        if spec.balanced() { push_b(d, "text-wrap-style", "balance"); }
+     }
+     if spec.cold.mono_tab_columns != crate::text::DEFAULT_MONO_TAB_COLUMNS
+         && (matches!(spec.style.family, crate::tok::Family::Mono | crate::tok::Family::SystemMono) || spec.spans.iter().any(|s| s.mono))
+diff --git a/crates/rune-runtime/src/runtime/commit/text_layout/leaf_measure.rs b/crates/rune-runtime/src/runtime/commit/text_layout/leaf_measure.rs
+index 73617aba0..433a2144d 100644
+--- a/crates/rune-runtime/src/runtime/commit/text_layout/leaf_measure.rs
++++ b/crates/rune-runtime/src/runtime/commit/text_layout/leaf_measure.rs
+@@ -253,7 +253,8 @@ fn compute_layout_inner(
+         let Some(i) = ctx else { return rune_layout::compute_leaf_layout(inputs, style, |_, _| Size::ZERO); };
+         let want_baseline = inputs.run_mode == RunMode::PerformLayout;
+         let mut leaf_baseline: Option<(f32, f32)> = None;
+-        let mut out = rune_layout::compute_leaf_layout(inputs, style, |known, avail| {
++        let mut out = rune_layout::compute_leaf_layout(inputs, style, |known, mut avail| {
++            avail.width = balanced_room(nodes.as_slice()[i].text_spec(), style, inputs.parent_size.width, avail.width);
+             let is_horiz_min = inputs.run_mode == RunMode::ComputeSize
+                 && inputs.axis == rune_layout::types::RequestedAxis::Horizontal
+                 && avail.width == AvailableSpace::MinContent;
+@@ -634,6 +635,20 @@ fn compute_layout_inner(
+ /// Resolved `(top, bottom)` padding + border inset in points for a leaf node, matching
+ /// `rune_layout::compute_leaf_layout` (percentage insets resolve against the parent's width).
+ #[inline]
++/// The room of a balanced text ([`El::wrap_balanced`](crate::El::wrap_balanced)) that may be as wide
++/// as it likes: its own `max_w`. The layout cuts it to that width in any case; asked here, it is as
++/// wide as its longest line there, and a box around it no wider.
++fn balanced_room(spec: Option<&TextSpec>, style: &CompactStyle, parent_width: Option<f32>, width: AvailableSpace) -> AvailableSpace {
++    if width != AvailableSpace::MaxContent || !spec.is_some_and(|s| s.wrap && s.balanced()) {
++        return width;
++    }
++    let Some(max) = CoreStyle::max_size(style).width.maybe_resolve(parent_width) else { return width };
++    let pad = CoreStyle::padding(style);
++    let border = CoreStyle::border(style);
++    let inset: f32 = [pad.left, pad.right, border.left, border.right].map(|v| v.resolve_or_zero(parent_width)).iter().sum();
++    AvailableSpace::Definite((max - inset).max(0.0))
++}
++
+ fn vertical_inset(style: &CompactStyle, parent_width: Option<f32>) -> (f32, f32) {
+     let pad = CoreStyle::padding(style);
+     let border = CoreStyle::border(style);
+diff --git a/crates/rune-text-types/src/spec.rs b/crates/rune-text-types/src/spec.rs
+index 4f91b7aa9..e72edcfcb 100644
+--- a/crates/rune-text-types/src/spec.rs
++++ b/crates/rune-text-types/src/spec.rs
+@@ -42,6 +42,8 @@ pub struct TextInput<'a, P> {
+     pub shape_key: Option<u64>,
+     pub wrap_anywhere: bool,
+     pub pretty: bool,
++    /// Lines of about equal length, in place of `pretty`.
++    pub balanced: bool,
+     /// Break and space justified lines total-fit (see `justify`), when the text is aligned
+     /// [`Alignment::Justify`] and can be.
+     pub total_fit: bool,
+@@ -97,6 +99,7 @@ impl<'a, P> TextInput<'a, P> {
+             shape_key: None,
+             wrap_anywhere: false,
+             pretty: false,
++            balanced: false,
+             total_fit: false,
+             redacted: false,
+             masked_display: false,
+@@ -128,6 +131,7 @@ impl<'a, P> TextInput<'a, P> {
+             span_styles,
+             shape_key: None,
+             pretty: false,
++            balanced: false,
+             dir: if spec.is_byte_order() {
+                 TextDir::ByteOrder
+             } else {
+diff --git a/crates/rune-text/src/layout/balance_tests.rs b/crates/rune-text/src/layout/balance_tests.rs
+new file mode 100644
+index 000000000..6dec6b3a4
+--- /dev/null
++++ b/crates/rune-text/src/layout/balance_tests.rs
+@@ -0,0 +1,80 @@
++use std::collections::HashMap;
++use std::rc::Rc;
++
++use crate::layout::rich::TextInput;
++use crate::{Alignment, BreakReason, BrokenParagraph, TextStyle, TextSystem};
++
++const LATIN: &str = "A long line of a short message breaks near its middle";
++const HEBREW: &str = "אבגד הוזח טיכל מנסע פצקר שתאב גדהו זחטי כלמנ";
++const HYPHENS: &str = "The con\u{ad}nec\u{ad}tion to the serv\u{ad}er was in\u{ad}ter\u{ad}rupt\u{ad}ed";
++const PARAGRAPHS: &str = "The first of two has more to say\nThe second is also rather long";
++
++fn lay(ts: &mut TextSystem, text: &str, width: f32, balanced: bool, align: Alignment) -> Rc<BrokenParagraph> {
++    let input = TextInput {
++        balanced,
++        wrap_anywhere: true,
++        ..TextInput::plain(text, &[], TextStyle::new(14.0, 400.0).lh(20.0))
++    };
++    ts.layout_for_spec(&input, 1.0, Some(width), align)
++}
++
++fn starts(laid: &BrokenParagraph) -> Vec<usize> {
++    laid.lines().map(|l| l.text_range().start).collect()
++}
++
++fn widest(laid: &BrokenParagraph) -> f32 {
++    laid.lines().map(|l| l.metrics()).map(|m| m.advance - m.hanging_advance).fold(0.0, f32::max)
++}
++
++#[test]
++fn balanced_lines_are_as_many_and_stand_still_while_the_box_is_resized() {
++    for text in [LATIN, HEBREW, HYPHENS, PARAGRAPHS] {
++        let mut ts = TextSystem::default();
++        // The lines each paragraph has, and where they start.
++        let mut seen: HashMap<Vec<usize>, Vec<usize>> = HashMap::new();
++        for width in (40..500).step_by(3).map(|w| w as f32) {
++            let greedy = lay(&mut ts, text, width, false, Alignment::Start);
++            let balanced = lay(&mut ts, text, width, true, Alignment::Start);
++            assert_eq!(balanced.len(), greedy.len(), "{text} at {width}: as many lines as before");
++            if greedy.len() > 6 || greedy.lines().any(|l| l.break_reason() == BreakReason::Emergency) {
++                assert_eq!(starts(&balanced), starts(&greedy), "{text} at {width}: left as it was");
++                continue;
++            }
++            assert!(widest(&balanced) <= widest(&greedy), "{text} at {width}: no wider than before");
++            let mut counts = vec![0];
++            for line in greedy.lines() {
++                *counts.last_mut().unwrap() += 1;
++                if line.break_reason() == BreakReason::Explicit {
++                    counts.push(0);
++                }
++            }
++            let first = seen.entry(counts).or_insert_with(|| starts(&balanced));
++            assert_eq!(*first, starts(&balanced), "{text} at {width}: the lines moved, but not their number");
++        }
++        assert!(seen.len() > 2, "{text}: seen at too few numbers of lines");
++    }
++}
++
++#[test]
++fn balanced_lines_take_the_least_room_for_their_number() {
++    let mut ts = TextSystem::default();
++    let balanced = lay(&mut ts, LATIN, 300.0, true, Alignment::Start);
++    let room = widest(&balanced);
++    assert_eq!(balanced.len(), 2);
++    assert_eq!(lay(&mut ts, LATIN, room + 0.05, false, Alignment::Start).len(), 2);
++    assert_eq!(lay(&mut ts, LATIN, room - 0.05, false, Alignment::Start).len(), 3);
++}
++
++#[test]
++fn balanced_lines_are_aligned_in_the_whole_box_and_cached_apart() {
++    let mut ts = TextSystem::default();
++    let greedy = starts(&lay(&mut ts, LATIN, 300.0, false, Alignment::Center));
++    let balanced = lay(&mut ts, LATIN, 300.0, true, Alignment::Center);
++    assert_ne!(starts(&balanced), greedy);
++    assert_eq!(starts(&lay(&mut ts, LATIN, 300.0, false, Alignment::Center)), greedy);
++    for line in balanced.lines() {
++        let m = line.metrics();
++        let middle = m.min_coord + (m.advance - m.hanging_advance) / 2.0;
++        assert!((middle - 150.0).abs() < 1.0, "a line's middle is at {middle}");
++    }
++}
+diff --git a/crates/rune-text/src/layout/box_decos_tests.rs b/crates/rune-text/src/layout/box_decos_tests.rs
+index 770463bea..5e02a42f3 100644
+--- a/crates/rune-text/src/layout/box_decos_tests.rs
++++ b/crates/rune-text/src/layout/box_decos_tests.rs
+@@ -35,6 +35,7 @@ fn layout_with_boxes(
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+@@ -829,7 +830,7 @@ fn span_box_decorations_linear_visits_and_bit_exact_parity_across_ltr_rtl_and_bi
+         span_styles: &[], element_features: &[], mono_tab_columns: crate::DEFAULT_MONO_TAB_COLUMNS,
+         line_height_mode: crate::LineHeightMode::Relative, text_indent: 0.0,
+         hanging_indent: crate::HangingIndent::None, line_layouts: &[], style, shape_key: None,
+-        wrap_anywhere: false, pretty: false, total_fit: false, redacted: false, masked_display: false,
++        wrap_anywhere: false, pretty: false, balanced: false, total_fit: false, redacted: false, masked_display: false,
+         by_line: false, by_paragraph: false, dir: TextDir::Fixed(Flow::Ltr), language: None,
+     };
+     let split_layout = ts.layout_for_spec(&split_input, scale, None, Alignment::Start);
+diff --git a/crates/rune-text/src/layout/cursor_tests.rs b/crates/rune-text/src/layout/cursor_tests.rs
+index 99da517b2..ba8eb0700 100644
+--- a/crates/rune-text/src/layout/cursor_tests.rs
++++ b/crates/rune-text/src/layout/cursor_tests.rs
+@@ -489,6 +489,7 @@ fn replaced_pill_hit_testing_splits_at_midpoint_and_carets_bracket_image() {
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+diff --git a/crates/rune-text/src/layout/decorations/styled_tests.rs b/crates/rune-text/src/layout/decorations/styled_tests.rs
+index bf2a32d2b..fea1524f6 100644
+--- a/crates/rune-text/src/layout/decorations/styled_tests.rs
++++ b/crates/rune-text/src/layout/decorations/styled_tests.rs
+@@ -234,7 +234,7 @@ fn range_box_cache_and_styled_line_are_linear_and_bit_exact_across_bidi_images_a
+             span_styles: &[], element_features: &[], mono_tab_columns: crate::DEFAULT_MONO_TAB_COLUMNS,
+             line_height_mode: crate::LineHeightMode::Relative, text_indent: 0.0,
+             hanging_indent: crate::HangingIndent::None, line_layouts: &[], style, shape_key: None,
+-            wrap_anywhere: false, pretty: false, total_fit: false, redacted: false, masked_display: false,
++            wrap_anywhere: false, pretty: false, balanced: false, total_fit: false, redacted: false, masked_display: false,
+             by_line: false, by_paragraph: false, dir, language: None,
+         };
+         let layout = ts.layout_for_spec(&input, scale, Some(180.0), Alignment::Start);
+@@ -271,7 +271,7 @@ fn range_box_cache_and_styled_line_are_linear_and_bit_exact_across_bidi_images_a
+             span_styles: &[], element_features: &[], mono_tab_columns: crate::DEFAULT_MONO_TAB_COLUMNS,
+             line_height_mode: crate::LineHeightMode::Relative, text_indent: 0.0,
+             hanging_indent: crate::HangingIndent::None, line_layouts: &[], style, shape_key: None,
+-            wrap_anywhere: false, pretty: false, total_fit: false, redacted: false, masked_display: false,
++            wrap_anywhere: false, pretty: false, balanced: false, total_fit: false, redacted: false, masked_display: false,
+             by_line: false, by_paragraph: true, dir: TextDir::Fixed(Flow::Ltr), language: None,
+         },
+         true, scale, None, Alignment::Start, None,
+diff --git a/crates/rune-text/src/layout/decorations_tests.rs b/crates/rune-text/src/layout/decorations_tests.rs
+index d1015f093..32b1d8c02 100644
+--- a/crates/rune-text/src/layout/decorations_tests.rs
++++ b/crates/rune-text/src/layout/decorations_tests.rs
+@@ -768,6 +768,7 @@ fn range_boxes_matches_linear_scan_across_multiline_pills_and_inline_only_lines(
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false, masked_display: false,
+         by_line: false,
+@@ -929,6 +930,7 @@ fn strike_and_highlight_match_reference_for_unsorted_overlaps_bidi_and_paragraph
+             shape_key: None,
+             wrap_anywhere: false,
+             pretty: false,
++            balanced: false,
+             total_fit: false,
+             redacted: false, masked_display: false,
+             by_line: false,
+diff --git a/crates/rune-text/src/layout/inline_box_tests.rs b/crates/rune-text/src/layout/inline_box_tests.rs
+index ebb82d50b..91993b1b9 100644
+--- a/crates/rune-text/src/layout/inline_box_tests.rs
++++ b/crates/rune-text/src/layout/inline_box_tests.rs
+@@ -352,6 +352,7 @@ fn measure_inline_matches_layout_to_the_bit() {
+             shape_key: None,
+             wrap_anywhere: false,
+             pretty: false,
++            balanced: false,
+             total_fit: false,
+             redacted: false,
+             masked_display: false,
+@@ -456,6 +457,7 @@ fn lay_spec(
+         shape_key: None,
+         wrap_anywhere,
+         pretty,
++        balanced: false,
+         total_fit,
+         redacted: false,
+         masked_display: false,
+diff --git a/crates/rune-text/src/layout/line_break.rs b/crates/rune-text/src/layout/line_break.rs
+index 38e62c0c5..8f0fffbb2 100644
+--- a/crates/rune-text/src/layout/line_break.rs
++++ b/crates/rune-text/src/layout/line_break.rs
+@@ -9,6 +9,7 @@ use crate::engine::{
+ };
+ use crate::*;
+ 
++mod balance;
+ mod pills;
+ 
+ #[cfg(test)]
+@@ -44,6 +45,8 @@ pub(super) struct CapsMap {
+     pub(super) by_anchor: FxHashMap<(usize, Anchor), LineCap>,
+     tried: FxHashSet<((usize, Anchor), u8, u32)>,
+     set: FxHashMap<(usize, usize), f32>,
++    /// The room each paragraph breaks in where it is less than the box's; 0 for the box's.
++    rooms: [f32; balance::MAX_LINES],
+ }
+ 
+ impl CapsMap {
+@@ -216,7 +219,8 @@ impl<'a> BreakSpec<'a> {
+             ..EngineBreakParams::default()
+         };
+         scratch.rebreak_into_with(target, shaped, &params, |para_idx, line_in_para| {
+-            let (line_x, line_max, line_nowrap, line_indent) = self.line_room(para_idx, line_in_para, is_rtl);
++            let (line_x, box_max, line_nowrap, line_indent) = self.line_room(para_idx, line_in_para, is_rtl);
++            let line_max = caps.rooms.get(para_idx).filter(|&&r| r > 0.0).map_or(box_max, |r| r.min(box_max));
+             let key = (para_idx, line_in_para);
+             let content_room = if line_nowrap {
+                 f32::MAX
+@@ -229,7 +233,7 @@ impl<'a> BreakSpec<'a> {
+                 Some(LineCap::Chars(n)) => LineConstraint {
+                     line_x,
+                     break_max: line_max,
+-                    align_width: self.max_width.map(|_| line_max),
++                    align_width: self.max_width.map(|_| box_max),
+                     indent: line_indent,
+                     char_cap: Some(n),
+                 },
+@@ -243,8 +247,8 @@ impl<'a> BreakSpec<'a> {
+                     };
+                     let align_width = if let Some(&set) = (!line_nowrap).then(|| caps.set.get(&key)).flatten() {
+                         Some(line_indent + set)
+-                    } else if (line_nowrap || cap.is_some()) && self.max_width.is_some() {
+-                        Some(line_max)
++                    } else if (line_nowrap || cap.is_some() || line_max < box_max) && self.max_width.is_some() {
++                        Some(box_max)
+                     } else {
+                         None
+                     };
+@@ -304,7 +308,8 @@ pub(crate) fn rebreak_at_y_with_gaps(
+ 
+ 
+ /// Breaks `shaped` into `target`: handles total-fit directly on `ShapedParagraph` (no dummy
+-/// pre-break pass!), indented blocks + pills, pretty wrap, or fast single-pass greedy breaking.
++/// pre-break pass!), indented blocks + pills, pretty or `balanced` lines after the greedy ones
++/// (`pretty` for both), or fast single-pass greedy breaking.
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn break_new(
+     scratch: &mut EngineScratch,
+@@ -322,6 +327,7 @@ pub(crate) fn break_new(
+     max_width: Option<f32>,
+     wrap_anywhere: bool,
+     pretty: bool,
++    balanced: bool,
+     no_wrap_ranges: &[(usize, usize)],
+     fit: Option<f32>,
+     align: Alignment,
+@@ -369,7 +375,9 @@ pub(crate) fn break_new(
+                 && blocks.iter().all(|&b| b == crate::Block::Paragraph),
+             max_width,
+         ) {
+-            if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
++            if balanced {
++                spec.balance(scratch, target, &shaped);
++            } else if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
+                 spec.break_with_blocks(scratch, target, shaped, caps, 0.0, &[]);
+             }
+         }
+@@ -386,9 +394,11 @@ pub(crate) fn break_new(
+     };
+     scratch.rebreak_into(target, Arc::clone(&shaped), &params);
+     if let (true, Some(width)) = (pretty && target.len() >= 2, max_width) {
+-        if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
+-            BreakSpec { blocks: &[], code_block: crate::CodeBlockLayout::DEFAULT, line_layouts: &[], ..spec }
+-                .break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]);
++        let spec = BreakSpec { blocks: &[], code_block: crate::CodeBlockLayout::DEFAULT, line_layouts: &[], ..spec };
++        if balanced {
++            spec.balance(scratch, target, &shaped);
++        } else if let Some(caps) = pretty_caps(target, text, no_wrap_ranges, font_size, scale, width) {
++            spec.break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]);
+         }
+     }
+ }
+@@ -408,7 +418,7 @@ fn pretty_caps(
+ 
+ /// Applies `text-wrap-style: pretty` line caps to an already-greedily-broken plain (unindented,
+ /// non-justified, single-paragraph) `target` when it spans at least two lines and
+-/// `pretty::with_caps` requests a rebreak.
++/// `pretty::with_caps` requests a rebreak, or balances its lines.
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn apply_plain_pretty(
+     scratch: &mut EngineScratch,
+@@ -418,14 +428,16 @@ pub(crate) fn apply_plain_pretty(
+     scale: f32,
+     max_width: f32,
+     wrap_anywhere: bool,
++    balanced: bool,
+     alignment: Alignment,
+ ) {
+     if target.len() < 2 {
+         return;
+     }
+-    let Some(caps) = pretty_caps(target, text, &[], font_size, scale, max_width) else {
++    let caps = if balanced { None } else { pretty_caps(target, text, &[], font_size, scale, max_width) };
++    if caps.is_none() && !balanced {
+         return;
+-    };
++    }
+     let shaped = Arc::clone(&target.shaped);
+     let spec = BreakSpec {
+         blocks: &[],
+@@ -440,7 +452,10 @@ pub(crate) fn apply_plain_pretty(
+         alignment_options: super::justify::alignment(false),
+         wrap_anywhere,
+     };
+-    spec.break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]);
++    match caps {
++        Some(caps) => spec.break_capped(scratch, target, shaped, &caps, &mut Vec::new(), 0.0, &[]),
++        None => spec.balance(scratch, target, &shaped),
++    }
+ }
+ 
+ /// Re-breaks `l` in place if uniquely owned (`Rc::strong_count == 1`), else pops a recycled
+@@ -484,6 +499,9 @@ pub(crate) fn rebreak_rc_at_y_with_gaps(
+ #[path = "text_indent_tests.rs"]
+ mod tests;
+ 
++#[cfg(test)]
++#[path = "balance_tests.rs"]
++mod balance_tests;
+ #[cfg(test)]
+ #[path = "line_break_tests.rs"]
+ mod line_break_tests;
+\ No newline at end of file
+diff --git a/crates/rune-text/src/layout/line_break/balance.rs b/crates/rune-text/src/layout/line_break/balance.rs
+new file mode 100644
+index 000000000..62a3bca1e
+--- /dev/null
++++ b/crates/rune-text/src/layout/line_break/balance.rs
+@@ -0,0 +1,94 @@
++//! `text-wrap-style: balance` for [`super`]: a paragraph's lines at about equal length.
++//!
++//! The lines are the greedy ones of the narrowest width that takes no more of them, as in
++//! Chromium. That width depends on the text and its number of lines alone, not on the box's width,
++//! so the lines stand still while the box is resized.
++
++use std::sync::Arc;
++
++use crate::engine::{BreakReason, BrokenParagraph, EngineScratch, ShapedParagraph};
++
++use super::{BreakSpec, CapsMap};
++
++/// The most lines a text is balanced in, as in Chromium: a longer one is read line by line, where
++/// even lines are worth less than what each more costs at every width tried.
++pub(super) const MAX_LINES: usize = 6;
++/// The finest difference between two widths, in device px (`LayoutUnit`'s).
++const STEP: f32 = 1.0 / 64.0;
++/// Once the narrowest width is known to this many device px, the next one tried is just below it:
++/// words are wider than this, so that it seldom fits.
++const NEAR: f32 = 4.0;
++
++#[derive(Clone, Copy, Default)]
++struct Lines {
++    count: usize,
++    widest: f32,
++}
++
++/// The lines of each paragraph of `layout`, its first [`MAX_LINES`] paragraphs.
++fn lines(layout: &BrokenParagraph) -> [Lines; MAX_LINES] {
++    let mut out = [Lines::default(); MAX_LINES];
++    let mut para = 0;
++    for line in layout.lines() {
++        let Some(p) = out.get_mut(para) else { break };
++        p.count += 1;
++        let m = line.metrics();
++        p.widest = p.widest.max(match line.break_reason() {
++            // A word broken inside to fit: no width does that for even lines.
++            BreakReason::Emergency => f32::INFINITY,
++            _ => m.indent + m.advance - m.hanging_advance,
++        });
++        para += usize::from(line.break_reason() == BreakReason::Explicit);
++    }
++    out
++}
++
++impl BreakSpec<'_> {
++    /// Breaks `target`, which holds the greedy lines of `shaped`, again with balanced ones.
++    pub(super) fn balance(&self, scratch: &mut EngineScratch, target: &mut BrokenParagraph, shaped: &Arc<ShapedParagraph>) {
++        let Some(max_width) = self.max_width else { return };
++        if !(2..=MAX_LINES).contains(&target.len()) {
++            return;
++        }
++        let greedy = lines(target);
++        // Nothing to even out, or a word broken inside or wider than the box.
++        if greedy.iter().all(|p| p.count < 2) || greedy.iter().any(|p| p.widest > max_width + STEP) {
++            return;
++        }
++        // For each paragraph, the widest width found to take more lines, and the longest line at
++        // the narrowest one found not to.
++        let mut low = [0.0f32; MAX_LINES];
++        let mut high = greedy.map(|p| p.widest);
++        loop {
++            let mut rooms = [0.0; MAX_LINES];
++            let mut found = true;
++            for i in (0..MAX_LINES).filter(|&i| greedy[i].count > 1) {
++                let left = high[i] - low[i];
++                found &= left <= STEP;
++                rooms[i] = if left <= STEP {
++                    high[i] + STEP
++                } else if left <= NEAR {
++                    high[i] - STEP
++                } else {
++                    low[i] + left / 2.0
++                };
++            }
++            let caps = CapsMap { rooms, ..CapsMap::default() };
++            self.break_with_blocks(scratch, target, Arc::clone(shaped), caps, 0.0, &[]);
++            if found {
++                return;
++            }
++            let tried = lines(target);
++            for i in 0..MAX_LINES {
++                if greedy[i].count < 2 || high[i] - low[i] <= STEP {
++                    continue;
++                }
++                if tried[i].count <= greedy[i].count && tried[i].widest < rooms[i] + STEP {
++                    high[i] = tried[i].widest;
++                } else {
++                    low[i] = rooms[i];
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/rune-text/src/layout/line_break_tests.rs b/crates/rune-text/src/layout/line_break_tests.rs
+index 5f225ff9e..da7e38b3e 100644
+--- a/crates/rune-text/src/layout/line_break_tests.rs
++++ b/crates/rune-text/src/layout/line_break_tests.rs
+@@ -72,6 +72,7 @@ fn inline_box_only_line_at_same_byte_offset_does_not_inherit_text_line_cap() {
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+@@ -137,6 +138,7 @@ fn multiple_wrapped_inline_box_lines_and_mid_paragraph_offsets_keep_distinct_anc
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+@@ -185,6 +187,7 @@ fn multiple_wrapped_inline_box_lines_and_mid_paragraph_offsets_keep_distinct_anc
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+@@ -450,6 +453,7 @@ fn pill_input<'a>(
+         shape_key: None,
+         wrap_anywhere,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+@@ -511,6 +515,7 @@ fn wrapped_long_pills_and_trailing_caret_stay_within_wrap_anywhere_width() {
+                 shape_key: None,
+                 wrap_anywhere: true,
+                 pretty: false,
++                balanced: false,
+                 total_fit: false,
+                 redacted: false,
+                 masked_display: false,
+@@ -609,6 +614,7 @@ fn wrapped_long_pills_and_trailing_caret_stay_within_wrap_anywhere_width() {
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+diff --git a/crates/rune-text/src/layout/shape.rs b/crates/rune-text/src/layout/shape.rs
+index 5e51f9211..b79de18e5 100644
+--- a/crates/rune-text/src/layout/shape.rs
++++ b/crates/rune-text/src/layout/shape.rs
+@@ -32,6 +32,8 @@ const LINE_BREAK_CONFIG: LineBreakConfig = LineBreakConfig {
+ 
+ /// Cache key discriminator mixed in when `text-wrap: pretty` is active.
+ const PRETTY_KEY_MASK: u64 = 0x7072_6574_7479_0001;
++/// The same for a text whose lines are balanced.
++const BALANCED_KEY_MASK: u64 = 0x6261_6c61_6e63_0001;
+ 
+ /// Indices of the sans and mono `Route::Emoji` stacks in [`ShapeScratch::stacks`].
+ const ROUTE_EMOJI_SANS_STACK: usize = 2;
+@@ -313,6 +315,8 @@ impl TextSystem {
+         self.layout_input_mode_with_prev(spec, scale, max_width, align, keep, false, true, true, prev_hint)
+     }
+ 
++    /// Whether it has indented blocks, whether it is broken total-fit, and whether its lines are
++    /// broken again after the greedy pass: prettily, or balanced if `spec.balanced`.
+     #[inline]
+     pub(super) fn layout_mode_flags(
+         spec: &TextInput<'_>,
+@@ -323,7 +327,7 @@ impl TextSystem {
+         let fit = spec.total_fit
+             && align == Alignment::Justify
+             && justify::eligible(spec.content, spec.blocks, spec.style, spec.base());
+-        let pretty = spec.pretty
++        let pretty = (spec.pretty || spec.balanced)
+             && max_width.is_some()
+             && !matches!(spec.style.family, Family::Mono | Family::SystemMono);
+         (has_indented_blocks, fit, pretty)
+@@ -370,7 +374,11 @@ impl TextSystem {
+                 has_indented_blocks.then_some(spec.blocks),
+             ),
+             spec.line_layouts,
+-        ) ^ if pretty { PRETTY_KEY_MASK } else { 0 };
++        ) ^ match (pretty, spec.balanced) {
++            (false, _) => 0,
++            (true, false) => PRETTY_KEY_MASK,
++            (true, true) => BALANCED_KEY_MASK,
++        };
+         (sk, k)
+     }
+ 
+@@ -541,7 +549,7 @@ impl TextSystem {
+                     && spec.hanging_indent == crate::HangingIndent::None
+                     && {
+                         let min_key = hash::break_key(shape_key, Some(0.0), align, None, 0.0, crate::HangingIndent::None);
+-                        prev == min_key || prev == (min_key ^ PRETTY_KEY_MASK)
++                        [0, PRETTY_KEY_MASK, BALANCED_KEY_MASK].contains(&(prev ^ min_key))
+                     }
+             });
+             let promoted_prev = entry.is_promoted() || entry.used != g;
+@@ -656,6 +664,7 @@ impl TextSystem {
+                 max_width,
+                 spec.wrap_anywhere,
+                 pretty,
++                spec.balanced,
+                 no_wrap,
+                 fit.then_some(-justify::BASE_EM * spec.style.size * scale),
+                 align,
+diff --git a/crates/rune-text/src/layout/shape/cold_ascii.rs b/crates/rune-text/src/layout/shape/cold_ascii.rs
+index e56832c23..c403db5b2 100644
+--- a/crates/rune-text/src/layout/shape/cold_ascii.rs
++++ b/crates/rune-text/src/layout/shape/cold_ascii.rs
+@@ -638,6 +638,7 @@ impl TextSystem {
+                 scale,
+                 width,
+                 spec.wrap_anywhere,
++                spec.balanced,
+                 align,
+             );
+         }
+diff --git a/crates/rune-text/src/layout/shape/incremental.rs b/crates/rune-text/src/layout/shape/incremental.rs
+index 885df9b5d..3a15b027d 100644
+--- a/crates/rune-text/src/layout/shape/incremental.rs
++++ b/crates/rune-text/src/layout/shape/incremental.rs
+@@ -635,7 +635,7 @@ impl TextSystem {
+             line_break::break_new(
+                 &mut self.engine_scratch, target, Arc::clone(&s1.shaped), text, spec.blocks,
+                 spec.code_block, spec.text_indent, spec.hanging_indent, spec.line_layouts, false,
+-                spec.style.size, scale, max_width, spec.wrap_anywhere, false, &[], None, align,
++                spec.style.size, scale, max_width, spec.wrap_anywhere, false, false, &[], None, align,
+             );
+             max_width.filter(|w| w.is_finite() && *w >= 0.0).map(|_| scan_broken_top2(target))
+         };
+diff --git a/crates/rune-text/src/layout/shape/rich.rs b/crates/rune-text/src/layout/shape/rich.rs
+index bd3a7a396..5db4bb0b5 100644
+--- a/crates/rune-text/src/layout/shape/rich.rs
++++ b/crates/rune-text/src/layout/shape/rich.rs
+@@ -315,7 +315,7 @@ pub(super) fn run_build_pass(
+             sys.engine_scratch, sys.target, shaped, ctx.spec.content, ctx.spec.blocks,
+             ctx.spec.code_block, ctx.spec.text_indent, ctx.spec.hanging_indent,
+             ctx.spec.line_layouts, ctx.indented, style.size, ctx.scale, ctx.max_width,
+-            ctx.spec.wrap_anywhere, ctx.pretty, &ctx.scratch.no_wrap,
++            ctx.spec.wrap_anywhere, ctx.pretty, ctx.spec.balanced, &ctx.scratch.no_wrap,
+             ctx.fit.then_some(-justify::BASE_EM * style.size * ctx.scale), ctx.align,
+         );
+     });
+diff --git a/crates/rune-text/src/layout/text_indent_tests.rs b/crates/rune-text/src/layout/text_indent_tests.rs
+index 730113cb4..3efdb34f1 100644
+--- a/crates/rune-text/src/layout/text_indent_tests.rs
++++ b/crates/rune-text/src/layout/text_indent_tests.rs
+@@ -30,6 +30,7 @@ fn spec<'a>(content: &'a str, text_indent: f32, dir: TextDir, pretty: bool, by_p
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+diff --git a/crates/rune-text/src/paragraphs/certified_tests.rs b/crates/rune-text/src/paragraphs/certified_tests.rs
+index f33314ad7..aa4086753 100644
+--- a/crates/rune-text/src/paragraphs/certified_tests.rs
++++ b/crates/rune-text/src/paragraphs/certified_tests.rs
+@@ -33,6 +33,7 @@ fn by_line_input<'a>(content: &'a str, spans: &'a [Span], style: TextStyle) -> T
+         shape_key: None,
+         wrap_anywhere: true,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false, masked_display: false,
+         by_line: true,
+diff --git a/crates/rune-text/src/paragraphs/nowrap_tests.rs b/crates/rune-text/src/paragraphs/nowrap_tests.rs
+index e34c22006..36c93cd1c 100644
+--- a/crates/rune-text/src/paragraphs/nowrap_tests.rs
++++ b/crates/rune-text/src/paragraphs/nowrap_tests.rs
+@@ -31,6 +31,7 @@ fn nowrap_input<'a>(content: &'a str, spans: &'a [Span], style: TextStyle, by_li
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false,
+         masked_display: false,
+diff --git a/crates/rune-text/src/paragraphs/tests.rs b/crates/rune-text/src/paragraphs/tests.rs
+index d2ace071d..c81c61d80 100644
+--- a/crates/rune-text/src/paragraphs/tests.rs
++++ b/crates/rune-text/src/paragraphs/tests.rs
+@@ -20,6 +20,7 @@ fn input<'a>(content: &'a str, blocks: &'a [Block], style: TextStyle, dir: TextD
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false, masked_display: false,
+         by_line: false,
+@@ -149,6 +150,7 @@ fn rich_input<'a>(
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false, masked_display: false,
+         by_line,
+diff --git a/crates/rune-text/src/quality_tests.rs b/crates/rune-text/src/quality_tests.rs
+index 0d3de3e24..e0c8ee3ab 100644
+--- a/crates/rune-text/src/quality_tests.rs
++++ b/crates/rune-text/src/quality_tests.rs
+@@ -588,6 +588,7 @@ fn text_flow_line_span_covers_single_wrapped_multiline_and_blank_lines() {
+         shape_key: None,
+         wrap_anywhere: false,
+         pretty: false,
++        balanced: false,
+         total_fit: false,
+         redacted: false, masked_display: false,
+         by_line: false,

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The framework demo's screens as an ordinary React DOM and Tailwind web app, for the shared web engine evaluation",
   "scripts": {
     "dev": "vite",

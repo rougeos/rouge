@@ -191,6 +191,12 @@ So a viewer shows the thumbnail until the picture comes.
 
 - **How a JPEG is made fast.** libjpeg-turbo, already in the image, decodes straight to 1/2, 1/4 or 1/8 of each side. The helper takes the smallest that still has a pixel for each one asked for, then reduces it. Through the picture library the same JPEG took 232 ms (an earlier version). It is C code on hostile data, inside the sandbox, with the strictest filter. A JPEG it does not take (CMYK, for one) goes through the library.
 - **Where the time goes:** most of it is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
+- **A progressive JPEG at an eighth** (T907: thumbnails of a large photo, the panel at scale 1). There the parts stored at full size come from the first value of each block alone, so the helper leaves their other passes out before libjpeg-turbo reads the file, and puts in their place a pass of a few bytes that says those values are zero: without it, libjpeg-turbo would smooth the picture and change it. The pixels are the same to the last bit. Only a file understood from start to end, with every value sent in full, is changed. At a quarter or more, every pass counts and nothing changes. In a build machine on aarch64 (2026-12-29, the middle of 15, the whole request at 520 × 325, a made-up picture of 24 megapixels), not yet measured on the test machine:
+
+  | | Usual | Progressive, before | Progressive, now |
+  | --- | --- | --- | --- |
+  | 4:2:0 | 126 ms | 338 ms | 73 ms |
+  | 4:4:4 | 144 ms | 416 ms | 64 ms |
 - **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): 118 ms (114 to 124).
 
 ### Other requests
@@ -337,7 +343,8 @@ Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so th
 - **What it does not ask for:** an end when the app leaves the bus (flag 16, `--watch-bus`). The signal that the portal then sends can come while the sandbox is being made, and one of 800 stayed behind for good (T1016). It is not needed: an app that dies closes the output, and the helper ends itself.
 - **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` in the app's own sandbox, in a plain start by the portal, in a sub-sandbox that has a network, and when the kernel's Landlock is missing or older than version 6 (Linux 6.12).
 - **It is never a fallback.** Without the option, a helper that cannot use `bwrap` refuses.
-- **To cancel,** close your end of the output. The process you would end is not your child there. If it must be a signal, `SIGINT` is the one that reaches every program in the sandbox; `SIGTERM` leaves the rest running.
+- **To cancel,** close your end of the output. The process you would end is not your child there. The helper then ends, its decoder with it, and Poppler's command with `page` (T2647: seen in a sandboxed app, nothing left 2 s after the close, also while a page was being drawn). If it must be a signal, `SIGINT` is the one that reaches every program in the sandbox; `SIGTERM` leaves the rest running.
+- **Killing `flatpak-spawn` instead cancels nothing** if the output stays open: the helper, its decoder and Poppler's command go on until the helper's own time is up, 10 s after its start or less with `--max-seconds`, and then all end (tried once with `SIGKILL` on a page that takes longer: gone 10.3 s after Poppler was first seen). So close the output, whatever else you do.
 - **The cost** (x86_64 test machine, in a tiny runtime): 20 to 37 ms for the smallest picture (48 ms for the first of all), **102 to 120 ms for the 24-megapixel JPEG at 975 × 650, over the bar of 100**, and 426 ms for the AVIF. It is the portal's start that is added. The full platform may start slower: not measured.
 - **Tried with the program** (a tiny runtime, 2026-12-23): in the aarch64 VM of our image and on the x86_64 test machine JPEG, PNG, AVIF, WebP, JPEG XL and SVG decode. GIF, TIFF and BMP were not tried there. A probe in the picture library's decoder's place reached none of the app's data, a file to write, a network port, a bus, another process. Started by the portal without the helper, it could write files; in the app itself it reached all of them. On the stock Platform (2026-12-25, arm64) the framework's call read a JPEG, a PNG and an AVIF, and probes reached nothing of the account, no bus and no network: the delivery test with `--stock-platform` holds this ([app-delivery.md](app-delivery.md), "On the stock Platform"), and is run by hand.
 
@@ -345,7 +352,7 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
 
 **Pictures are in the extension** (T1017): the helper, `jpeg`, `library`, `loader` and `processors.so`, the image's own files, at `/app/lib/kit/libexec/rouge/` as the app sees it. The test is part of DL1 ([app-delivery.md](app-delivery.md)).
 
-**PDF there is a second step.** The stock platform has the picture library and libjpeg-turbo, and not Poppler. Our extension then carries, besides the helper (1.9 MB with its decoders) and its `page`, Poppler's `pdfinfo` and `pdftoppm`, started and never linked, on the same terms as in the image, and `libpoppler`: 5.2 MB on aarch64. Every other library they need is in the platform (read from its definition at our pin, not tried). Until then a PDF is `unsupported` with `--in-flatpak`.
+**PDF pages too** (T2647). The stock platform has the picture library and libjpeg-turbo, and not Poppler. The extension carries, besides the helper and its decoders, `pdfinfo`, `pdftoppm` and `libpoppler` in `libexec/rouge/poppler/` ([app-delivery.md](app-delivery.md)). With `--in-flatpak`, `page` starts the two there, with their library path for them alone, and its Landlock rules allow those three paths beside what every decoder has. The file reaches them as a stream, never by a name, so a page of a large PDF costs more there than in the image.
 
 ## The checks
 
@@ -360,7 +367,7 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
   - a page of a PDF of 500 MB takes at most 0.35 s and 64 MiB more than one of 10 MB; a reading of it that is canceled leaves no process; a file cut short while it is read gives a picture or an error;
   - a unit that forbids sandboxes gets an error and no pixels;
   - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone, with a pipe as the output and with a pair of sockets.
-- **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line.
+- **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line, and the passes left out of a progressive JPEG (the same pixels; a file cut short, out of order or with too many passes is left as it is).
 - **By hand**, on aarch64, with the program as it is now:
   - 1,000 files of every kind, damaged at random: each gave a picture or one line of error;
   - 2,040 requests for PDF pages with fractional crop boxes, turned all four ways: each gave its page at the right size;

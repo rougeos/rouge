@@ -1,0 +1,497 @@
+Subject: Keep an app's home in a directory of its own
+
+An app that is not given the person's home had one in memory: what it
+saved there, by a Save dialog of its own or without asking, was gone when
+it ended. With FLATPAK_APP_DATA_DIR (0001, 0005) its home is "home" in
+its data directory (Rouge, decision D448):
+
+- "home" is made at the first start and opened as the other directories
+  are: a link in its place is not followed, and the app does not start.
+  It is an ordinary directory, so a snapshot or a backup has it;
+- the app has it as its home only. It is not shown in the data directory
+  as well, so the names that mounts stand on can be changed only where
+  they are mounted;
+- the exports are not changed: what the app is given of the person's home
+  is mounted over it as before, and what an app is told it can see is the
+  same. The directories that only lead there (apps and config on Rouge)
+  are in memory, as they were: of them only the name is left in "home";
+- a name that a mount left there would be an ordinary directory at a start
+  without that mount: an app without the person's directory (user on
+  Rouge) would save in its own home what it says is in theirs. So an empty
+  directory in memory, read only, is mounted on it. The name is not
+  removed or renamed: that takes the mount from a copy of the app that runs
+  in a namespace of its own;
+- a directory of the app's own with something in it, where a mount comes
+  to stand, gets another name, so that nothing is hidden. Not while another
+  copy of the app runs, for the same reason: the per-app lock tells;
+- a directory named by --persist stays where it is, beneath "data".
+  bwrap mounts a directory only on a directory, so a link or a file that
+  the app left in that place gets another name. It is not followed and
+  not deleted. "a/." and "a" are one place;
+- with --persist=. the app's home is "data" already: nothing changes, and
+  there is no "home". Nor is there for an app that is given the person's
+  home;
+- a start with --sandbox has no data directory and its home stays in
+  memory.
+
+flatpak_bwrap_add_bind_arg leaves out the mount of a --persist directory
+whose parent is not in the person's home. Such a path is an ordinary one of
+the app's home, and is now kept there.
+
+Without the variable nothing changes. Against Flatpak 1.18.6, after 0015.
+
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index 16ff6e0..d3867c1 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -192,6 +192,13 @@ FlatpakExports *flatpak_context_get_exports_full (FlatpakContext *context,
+                                                   gchar         **xdg_dirs_conf,
+                                                   gboolean       *home_access_out);
+ 
++gboolean flatpak_context_append_bwrap_home (FlatpakContext  *context,
++                                            FlatpakBwrap    *bwrap,
++                                            GFile           *app_id_dir,
++                                            FlatpakExports  *exports,
++                                            gboolean         home_access,
++                                            int              per_app_dir_lock_fd,
++                                            GError         **error);
+ void flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+                                               FlatpakBwrap    *bwrap,
+                                               const char      *app_id,
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index 940af9c..6149113 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -4585,6 +4585,293 @@ ensure_config_file_target (GFile      *app_config_dir,
+   return TRUE;
+ }
+ 
++/* A --persist path without empty and "." components, so that each place has
++ * one name ("a/." is "a"); "" for the whole home. NULL if there is a ".." in
++ * it, which mkdir_p_open_nofollow_at refuses. */
++static char *
++tidy_persist_path (const char *path)
++{
++  g_auto(GStrv) names = g_strsplit (path, "/", -1);
++  g_autoptr(GPtrArray) kept = g_ptr_array_new ();
++
++  for (size_t i = 0; names[i] != NULL; i++)
++    {
++      if (strcmp (names[i], "..") == 0)
++        return NULL;
++      if (*names[i] != 0 && strcmp (names[i], ".") != 0)
++        g_ptr_array_add (kept, names[i]);
++    }
++
++  g_ptr_array_add (kept, NULL);
++  return g_strjoinv ("/", (char **) kept->pdata);
++}
++
++/* Give what stands at @name another name: it is the app's own */
++static gboolean
++set_aside_in_home (int         dir_fd,
++                   const char *name,
++                   GError    **error)
++{
++  for (int i = 1; i < 100; i++)
++    {
++      g_autofree char *aside = i == 1 ? g_strdup_printf ("%s.set-aside", name)
++                                      : g_strdup_printf ("%s.set-aside-%d", name, i);
++
++      if (glnx_renameat2_noreplace (dir_fd, name, dir_fd, aside) >= 0)
++        {
++          g_message ("%s in the app's home was in the way of a directory or file "
++                     "that has to be there: it is now %s", name, aside);
++          return TRUE;
++        }
++
++      if (errno == ENOENT)
++        return TRUE; /* Another start of the app was first */
++      if (errno != EEXIST)
++        break;
++    }
++
++  return glnx_throw_errno_prefix (error, "Unable to set %s aside", name);
++}
++
++/* FALSE if there is something in the directory @name, or if it cannot be read */
++static gboolean
++is_empty_dir_at (int         dir_fd,
++                 const char *name)
++{
++  g_auto(GLnxDirFdIterator) iter = { 0, };
++  struct dirent *entry = NULL;
++
++  return glnx_dirfd_iterator_init_at (dir_fd, name, FALSE, &iter, NULL) &&
++         glnx_dirfd_iterator_next_dent (&iter, &entry, NULL, NULL) &&
++         entry == NULL;
++}
++
++/* Whether another copy of the app runs: each holds the lock of
++ * flatpak_instance_ensure_per_app_dir. It is only asked for, not taken, as
++ * bwrap does not wait for it. TRUE if that is not known. */
++static gboolean
++other_copy_runs (int per_app_dir_lock_fd)
++{
++  struct flock lock = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
++
++  return per_app_dir_lock_fd < 0 ||
++         fcntl (per_app_dir_lock_fd, F_GETLK, &lock) != 0 ||
++         lock.l_type != F_UNLCK;
++}
++
++/* The app's home keeps what the app left in it, and bwrap takes only a
++ * directory for a directory's mount and a file for a file's, never a link.
++ * So see to it that nothing else stands at @path, nor on the way to it.
++ * bwrap makes what is not there.
++ *
++ * Nor does a mount hide what the app has in a directory of its own there: that
++ * one gets another name too. Not while another copy of the app runs: it may
++ * have its own mount on the directory, which would go with the name, and what
++ * it saves there would no longer reach the person's. */
++static gboolean
++clear_home_place (int                home_fd,
++                  const char        *path,
++                  FlatpakExportPlace place,
++                  int                per_app_dir_lock_fd,
++                  GError           **error)
++{
++  g_auto(GStrv) names = g_strsplit (path, "/", -1);
++  glnx_autofd int dir_fd = -1;
++
++  dir_fd = TEMP_FAILURE_RETRY (openat (home_fd, ".", O_PATH | O_DIRECTORY | O_CLOEXEC));
++  if (dir_fd < 0)
++    return glnx_throw_errno_prefix (error, "Unable to open the app's home");
++
++  for (size_t i = 0; names[i] != NULL; i++)
++    {
++      gboolean is_last = names[i + 1] == NULL;
++      gboolean fits;
++      glnx_autofd int next_fd = -1;
++      struct stat stbuf;
++
++      if (fstatat (dir_fd, names[i], &stbuf, AT_SYMLINK_NOFOLLOW) != 0)
++        {
++          if (errno == ENOENT)
++            return TRUE;
++          return glnx_throw_errno_prefix (error, "Unable to look at %s in the app's home", path);
++        }
++
++      if (is_last && place == FLATPAK_EXPORT_PLACE_SYMLINK)
++        {
++          /* bwrap keeps only a link that leads where the new one does */
++          if (!S_ISLNK (stbuf.st_mode))
++            return set_aside_in_home (dir_fd, names[i], error);
++          if (unlinkat (dir_fd, names[i], 0) != 0 && errno != ENOENT)
++            return glnx_throw_errno_prefix (error, "Unable to remove %s from the app's home", path);
++          return TRUE;
++        }
++
++      if (is_last && place == FLATPAK_EXPORT_PLACE_FILE)
++        fits = S_ISREG (stbuf.st_mode);
++      else
++        fits = S_ISDIR (stbuf.st_mode);
++
++      if (!fits)
++        return set_aside_in_home (dir_fd, names[i], error);
++      if (is_last)
++        {
++          if (S_ISDIR (stbuf.st_mode) && !is_empty_dir_at (dir_fd, names[i]) &&
++              !other_copy_runs (per_app_dir_lock_fd))
++            return set_aside_in_home (dir_fd, names[i], error);
++          return TRUE;
++        }
++
++      next_fd = TEMP_FAILURE_RETRY (openat (dir_fd, names[i],
++                                            O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
++      if (next_fd < 0)
++        return glnx_throw_errno_prefix (error, "Unable to open %s in the app's home", path);
++
++      glnx_close_fd (&dir_fd);
++      dir_fd = g_steal_fd (&next_fd);
++    }
++
++  return TRUE;
++}
++
++/* With FLATPAK_APP_DATA_DIR an app's home is a directory of its own, "home"
++ * in its data directory, and no longer one in memory: what the app saves
++ * there is there at the next start. To be called before
++ * flatpak_context_append_bwrap_filesystem, which mounts over it what the app
++ * is given of the person's home and what it keeps with --persist.
++ *
++ * The app sees the directory as its home only. It is not shown in the data
++ * directory too, where the app could put a link in the place of a mount.
++ *
++ * A mount leaves its name in the directory. At a start without the person's
++ * directory of that name, an empty one that cannot be written is mounted
++ * there: else the app would take it for the person's, and save in its own
++ * home what it says is in theirs. The name is not removed, as that would take
++ * the mount from a copy of the app that runs with it.
++ *
++ * Nothing is done for an app that is given the person's home, nor for one
++ * with --persist=., whose home is a directory of its own already. */
++gboolean
++flatpak_context_append_bwrap_home (FlatpakContext  *context,
++                                   FlatpakBwrap    *bwrap,
++                                   GFile           *app_id_dir,
++                                   FlatpakExports  *exports,
++                                   gboolean         home_access,
++                                   int              per_app_dir_lock_fd,
++                                   GError         **error)
++{
++  /* The directories of a person's home */
++  static const char * const person_dirs[] = { "apps", "config", "user" };
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  g_autoptr(GPtrArray) persistent = g_ptr_array_new_with_free_func (g_free);
++  g_autoptr(GHashTable) persistent_names = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++  g_autoptr(GHashTable) places = NULL;
++  glnx_autofd int app_id_dir_fd = -1;
++  glnx_autofd int home_fd = -1;
++  GHashTableIter iter;
++  gpointer key, value;
++
++  if (app_id_dir == NULL || flatpak_get_data_dir_mounts () == NULL ||
++      home == NULL || home_access || flatpak_exports_path_is_visible (exports, home))
++    return TRUE;
++
++  g_hash_table_iter_init (&iter, context->persistent);
++  while (g_hash_table_iter_next (&iter, &key, NULL))
++    {
++      g_autofree char *path = tidy_persist_path (key);
++      g_autofree char *dest = NULL;
++      g_autofree char *dest_dir = NULL;
++      g_autofree char *dest_dir_real = NULL;
++      g_autofree char *name = NULL;
++      g_autofree char *in_home = NULL;
++
++      if (path == NULL)
++        continue;
++      if (*path == 0)
++        return TRUE;
++
++      /* flatpak_bwrap_add_bind_arg leaves out a mount whose parent is not in
++       * the person's home. Such a path is then an ordinary one of the app's
++       * home, and what the app has there is not touched. */
++      dest = g_build_filename (home, path, NULL);
++      dest_dir = g_path_get_dirname (dest);
++      dest_dir_real = realpath (dest_dir, NULL);
++      if (dest_dir_real == NULL || !flatpak_has_path_prefix (dest_dir_real, home))
++        continue;
++
++      name = g_path_get_basename (path);
++      in_home = g_build_filename (dest_dir_real + strlen (home), name, NULL);
++      g_ptr_array_add (persistent, tidy_persist_path (in_home));
++    }
++
++  app_id_dir_fd = glnx_chaseat (AT_FDCWD, flatpak_file_get_path_cached (app_id_dir),
++                                GLNX_CHASE_MUST_BE_DIRECTORY, error);
++  if (app_id_dir_fd < 0)
++    return FALSE;
++
++  /* Opened as the other directories of the app are: a link is not followed */
++  home_fd = glnx_chase_and_mkdirat (app_id_dir_fd, "home",
++                                    GLNX_CHASE_RESOLVE_BENEATH |
++                                    GLNX_CHASE_RESOLVE_NO_SYMLINKS,
++                                    0700, error);
++  if (home_fd < 0)
++    return glnx_prefix_error (error, "Unable to open the app's home");
++
++  places = flatpak_exports_get_places_in (exports, home);
++
++  for (size_t i = 0; i < persistent->len; i++)
++    {
++      const char *path = g_ptr_array_index (persistent, i);
++      char *name = g_strndup (path, strcspn (path, "/"));
++
++      g_hash_table_add (persistent_names, name);
++
++      /* In memory, below */
++      if (GPOINTER_TO_INT (g_hash_table_lookup (places, name)) == FLATPAK_EXPORT_PLACE_PARENT)
++        continue;
++
++      if (!clear_home_place (home_fd, path, FLATPAK_EXPORT_PLACE_DIRECTORY,
++                             per_app_dir_lock_fd, error))
++        return FALSE;
++    }
++
++  if (!flatpak_bwrap_add_args_data_fd_dup (bwrap, "--bind-fd", home_fd, home, error))
++    return FALSE;
++
++  g_hash_table_iter_init (&iter, places);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      const char *name = key;
++      FlatpakExportPlace place = GPOINTER_TO_INT (value);
++
++      if (!clear_home_place (home_fd, name, place, per_app_dir_lock_fd, error))
++        return FALSE;
++
++      /* A directory of Flatpak's making, such as the one around the apps'
++       * directories: in memory, as it was, and nothing of it is left in the
++       * app's home but its name */
++      if (place == FLATPAK_EXPORT_PLACE_PARENT)
++        {
++          g_autofree char *path = g_build_filename (home, name, NULL);
++
++          flatpak_bwrap_add_args (bwrap, "--tmpfs", path, NULL);
++        }
++    }
++
++  for (size_t i = 0; i < G_N_ELEMENTS (person_dirs); i++)
++    {
++      const char *name = person_dirs[i];
++      g_autofree char *path = g_build_filename (home, name, NULL);
++
++      /* One with something in it is the app's own */
++      if (!g_hash_table_contains (places, name) &&
++          !g_hash_table_contains (persistent_names, name) &&
++          is_empty_dir_at (home_fd, name))
++        flatpak_bwrap_add_args (bwrap, "--tmpfs", path, "--remount-ro", path, NULL);
++    }
++
++  return TRUE;
++}
++
+ void
+ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+                                          FlatpakBwrap    *bwrap,
+@@ -4614,7 +4901,8 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+           g_autoptr(GFile) persist_dir = flatpak_get_data_dir_mounts () != NULL
+             ? g_file_get_child (app_data_dir, "data") : g_object_ref (app_data_dir);
+           const char *appdir = flatpak_file_get_path_cached (persist_dir);
+-          g_autofree char *dest = g_build_filename (g_get_home_dir (), persist, NULL);
++          g_autofree char *tidy = flatpak_get_data_dir_mounts () != NULL ? tidy_persist_path (persist) : NULL;
++          g_autofree char *dest = g_build_filename (g_get_home_dir (), tidy != NULL ? tidy : persist, NULL);
+           g_autoptr(GError) local_error = NULL;
+ 
+           if (g_mkdir_with_parents (appdir, 0755) != 0)
+diff --git a/common/flatpak-exports-private.h b/common/flatpak-exports-private.h
+index a9c474d..490c96e 100644
+--- a/common/flatpak-exports-private.h
++++ b/common/flatpak-exports-private.h
+@@ -62,6 +62,29 @@ gboolean flatpak_exports_add_path_dir (FlatpakExports  *exports,
+ 
+ gboolean flatpak_exports_path_is_visible (FlatpakExports *exports,
+                                           const char     *path);
++
++/*
++ * FlatpakExportPlace:
++ * @FLATPAK_EXPORT_PLACE_NONE: Nothing of the exports.
++ * @FLATPAK_EXPORT_PLACE_PARENT: A directory that only leads to exports below
++ *  it, or an empty one that hides what the host has there.
++ * @FLATPAK_EXPORT_PLACE_DIRECTORY: A directory of the host's.
++ * @FLATPAK_EXPORT_PLACE_FILE: A file of the host's.
++ * @FLATPAK_EXPORT_PLACE_SYMLINK: A symbolic link that bwrap makes.
++ *
++ * What the exports put under a name of a directory.
++ */
++typedef enum
++{
++  FLATPAK_EXPORT_PLACE_NONE = 0,
++  FLATPAK_EXPORT_PLACE_PARENT,
++  FLATPAK_EXPORT_PLACE_DIRECTORY,
++  FLATPAK_EXPORT_PLACE_FILE,
++  FLATPAK_EXPORT_PLACE_SYMLINK
++} FlatpakExportPlace;
++
++GHashTable *flatpak_exports_get_places_in (FlatpakExports *exports,
++                                           const char     *dir);
+ FlatpakFilesystemMode flatpak_exports_path_get_mode (FlatpakExports *exports,
+                                                      const char     *path);
+ 
+diff --git a/common/flatpak-exports.c b/common/flatpak-exports.c
+index 26b7cef..3ecf11f 100644
+--- a/common/flatpak-exports.c
++++ b/common/flatpak-exports.c
+@@ -667,6 +667,59 @@ flatpak_exports_append_bwrap_args (FlatpakExports *exports,
+     flatpak_bwrap_add_args (bwrap, "--ro-bind", "/usr/lib/os-release", "/run/host/os-release", NULL);
+ }
+ 
++/* What flatpak_exports_append_bwrap_args puts in @dir, which is not exported
++ * itself: a FlatpakExportPlace for each name directly in it. */
++GHashTable *
++flatpak_exports_get_places_in (FlatpakExports *exports,
++                               const char     *dir)
++{
++  GHashTable *places = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++  g_autoptr(GList) eps = g_hash_table_get_values (exports->hash);
++
++  /* Sorted, so that a name comes before what is below it */
++  eps = g_list_sort (eps, (GCompareFunc) compare_eps);
++
++  for (GList *l = eps; l != NULL; l = l->next)
++    {
++      ExportedPath *ep = l->data;
++      FlatpakExportPlace place;
++      const char *rest;
++      const char *slash;
++      g_autofree char *name = NULL;
++
++      if (!flatpak_has_path_prefix (ep->path, dir) || strcmp (ep->path, dir) == 0)
++        continue;
++
++      /* Left out there too */
++      if ((ep->mode == FAKE_MODE_TMPFS || ep->mode == FAKE_MODE_DIR) &&
++          !path_is_dir (exports, ep->path))
++        continue;
++
++      rest = ep->path + strlen (dir);
++      while (*rest == '/')
++        rest++;
++
++      slash = strchr (rest, '/');
++      name = slash != NULL ? g_strndup (rest, slash - rest) : g_strdup (rest);
++
++      if (g_hash_table_contains (places, name))
++        continue;
++
++      if (slash != NULL || ep->mode == FAKE_MODE_TMPFS || ep->mode == FAKE_MODE_DIR)
++        place = FLATPAK_EXPORT_PLACE_PARENT;
++      else if (ep->mode == FAKE_MODE_SYMLINK)
++        place = FLATPAK_EXPORT_PLACE_SYMLINK;
++      else if (path_is_dir (exports, ep->path))
++        place = FLATPAK_EXPORT_PLACE_DIRECTORY;
++      else
++        place = FLATPAK_EXPORT_PLACE_FILE;
++
++      g_hash_table_insert (places, g_steal_pointer (&name), GINT_TO_POINTER (place));
++    }
++
++  return places;
++}
++
+ /* Returns FLATPAK_FILESYSTEM_MODE_NONE if not visible */
+ FlatpakFilesystemMode
+ flatpak_exports_path_get_mode (FlatpakExports *exports,
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 8a1c579..af3e510 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -670,6 +670,11 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
+                               NULL);
+     }
+ 
++  if (!flatpak_context_append_bwrap_home (context, bwrap, app_id_dir, exports,
++                                          home_access, per_app_dir_lock_fd,
++                                          error))
++    return FALSE;
++
+   flatpak_context_append_bwrap_filesystem (context, bwrap, app_id, app_id_dir,
+                                            exports, xdg_dirs_conf, home_access);
+ 
+diff --git a/doc/flatpak.xml b/doc/flatpak.xml
+index bc2a9ab..15fcb11 100644
+--- a/doc/flatpak.xml
++++ b/doc/flatpak.xml
+@@ -645,6 +645,10 @@
+                         named to the app in
+                         <envar>ROUGE_RESERVED_DIR</envar>; the app is without
+                         it where that cannot be had.
++                        The app's home is <filename>home</filename> in the
++                        directory, and is kept, unless the app may use the
++                        person's home or keeps its whole home with
++                        <option>--persist=.</option>.
+                         If this is not set, <filename>~/.var/app/{id}</filename>
+                         is used.
+                     </para></listitem>

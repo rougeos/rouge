@@ -15,6 +15,8 @@
 //! - **Not before the session is in front** once, with its input devices open
 //!   (udev.rs): after a sign-in it starts behind the sign-in screen. That is also when
 //!   it is seen whether Shift is held, which sets aside all of it, at a sign-in alone.
+//! - **It comes back where it stood,** which after a step aside (uncovered.rs) is not its place: the
+//!   entry has where it stood, and the place stays as it is (sessions.rs).
 //! - **A window comes back if a person has seen it:** once in the session, `LEAST`
 //!   points each way of it on a screen, in a picture that the display was given, and
 //!   not covered by a window that says it is opaque, nor under the lock or at the sign-in screen. One that
@@ -83,7 +85,7 @@ use smithay::{
         },
         wayland_server::{Client, Resource},
     },
-    utils::{Logical, Rectangle, Size},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::compositor::{TraversalAction, with_surface_tree_downward},
 };
 
@@ -93,10 +95,12 @@ use crate::{
     disk::{self, Disk, End, State, Wanted},
     entries::{Entries, Entry, Name, Verdict, Went},
     guard::Started,
+    mode::{Mode, mode_of},
+    places::Place,
     record::{self, Kept, Opened, Record},
     screens::ScreenId,
     sessions,
-    state::{ClientState, Comp},
+    state::{ClientState, Comp, WinData},
     waiting::{self, HeldQuestion, Question},
 };
 
@@ -223,6 +227,8 @@ pub struct Restore {
     is_decided: bool,
     /// When it is over by itself.
     ends_until: Duration,
+    /// An order of the desktop's stands (closing.rs): the end does not expire by itself.
+    pub stands: bool,
     /// It cannot be taken back.
     is_final: bool,
     timer: Option<(Duration, RegistrationToken)>,
@@ -279,7 +285,7 @@ impl Restore {
         self.is_kept() && (self.is_changed || self.disk.is_writing() || !self.disk.is_read())
     }
 
-    fn is_ending(&self) -> bool {
+    pub fn is_ending(&self) -> bool {
         self.end != End::No
     }
 
@@ -442,7 +448,7 @@ impl Comp {
 
     fn restore_follow(&mut self) {
         let now = self.restore.now();
-        if self.restore.is_ending() && now >= self.restore.ends_until {
+        if self.restore.is_ending() && !self.restore.stands && now >= self.restore.ends_until {
             tracing::warn!("the session was to end and has not: what is open is kept again");
             self.end_is_over(true);
         }
@@ -465,7 +471,7 @@ impl Comp {
         let of_who_waits = r.answers.iter().map(|(until, _)| *until).chain(r.questions.iter().map(|(until, _)| *until));
         let of_who_waits = of_who_waits.chain(r.held_questions.iter().map(|(until, _)| *until));
         let of_its_own = if r.is_ending() {
-            [Some(r.ends_until), None]
+            [(!r.stands).then_some(r.ends_until), None]
         } else {
             [r.entries.due().filter(|_| r.is_in_front), Some(r.settles).filter(|at| now < *at)]
         };
@@ -752,7 +758,35 @@ impl Comp {
         if name.is_none() && client.as_ref().is_some_and(has_named) {
             return None;
         }
-        Some(Entry { app, name, place: self.place_now(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+        Some(Entry { app, name, place: self.place_stood(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+    }
+
+    /// The place that an entry has: that of the window, but where it stands, which is elsewhere after a step
+    /// aside (uncovered.rs). Only in the room that the place is of: in another, where it stands says nothing.
+    fn place_stood(&self, w: &Window) -> Option<Place> {
+        let mut place = self.place_now(w)?;
+        let at = self.space.element_location(w)?;
+        if let Some(rect) = &mut place.rect
+            && mode_of(w) == Mode::Normal
+            && place.room == sessions::rect_of(self.usable_rect(self.window_screen(w)))
+        {
+            (rect[0], rect[1]) = (at.x, at.y);
+        }
+        Some(place)
+    }
+
+    /// Where a window that comes back by itself stands: where it did, if that was in the room of now, else `at`.
+    /// Its own place stays what it was, and it counts as one that stepped aside from that (uncovered.rs).
+    pub fn restore_stands(&self, w: &Window, entry: &Entry, at: Point<i32, Logical>) -> Point<i32, Logical> {
+        let Some([x, y, ..]) = entry.place.rect else { return at };
+        let room = sessions::rect_of(self.usable_rect(self.window_screen(w)));
+        if at == (x, y).into() || entry.place.room != room {
+            return at;
+        }
+        if let Some(data) = w.user_data().get::<std::cell::RefCell<WinData>>() {
+            data.borrow_mut().is_aside = true;
+        }
+        (x, y).into()
     }
 
     /// The window that has the keyboard, or gets it back: from the desktop's own
@@ -875,6 +909,7 @@ impl Comp {
         let open = self.entries_open();
         let r = &mut self.restore;
         let End::Told(then) = std::mem::take(&mut r.end) else { return };
+        r.stands = false;
         let is_kept = r.keeps_open.take().is_none_or(|(_, on)| on) && r.is_on();
         // (Nobody could be started meanwhile.)
         let now = r.now();

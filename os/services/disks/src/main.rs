@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! rouge-disks: external disks, for the person at the screen
 //! (os/services/disks/README.md). As its own user, with no capability and no
 //! network. udisks does the mounting.
@@ -9,6 +9,7 @@
 //! - The main thread alone decides and acts (disks.rs). The calls reach it
 //!   through hub.rs.
 
+mod asleep;
 mod base;
 mod bus;
 mod device;
@@ -17,15 +18,16 @@ mod file;
 mod hub;
 mod messages;
 mod real;
+mod records;
 mod view;
+mod views;
 
-use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use rouge_peer::{Caller, ReadError, Slots, log, read_message, write_message};
+use rouge_peer::{Caller, PEOPLE, ReadError, Slots, has_left, log, read_message, write_message};
 
 use disks::Disks;
 use file::Files;
@@ -45,15 +47,6 @@ const TOTAL: usize = 24;
 /// Threads that wait for disks: two for each that is listed would never be
 /// needed, and past this one disk waits for another.
 const FOR_DISKS: usize = 16;
-
-/// Is the other end closed? One that only said it will send no more is still
-/// there.
-fn has_left(s: &UnixStream) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open.
-    let n = unsafe { libc::poll(&mut p, 1, 0) };
-    n > 0 && p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0
-}
 
 /// Everything a caller is told. `uid`: a person's program outside a sandbox;
 /// None: anybody else.
@@ -90,7 +83,7 @@ fn answer(hub: &Hub, s: &mut UnixStream, uid: Option<u32>) -> Option<Reply> {
 
 /// The kernel says who calls. Root is no person.
 fn person(caller: &Caller) -> Option<u32> {
-    Some(caller.uid()).filter(|uid| caller.is_user_unsandboxed() && bus::PEOPLE.contains(uid))
+    Some(caller.uid()).filter(|uid| caller.is_user_unsandboxed() && PEOPLE.contains(uid))
 }
 
 fn run() -> Result<(), String> {
@@ -109,7 +102,7 @@ fn run() -> Result<(), String> {
     std::thread::Builder::new().name("accept".into()).spawn(accept).map_err(|e| e.to_string())?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(FOR_DISKS).build().map_err(|e| e.to_string())?;
     tokio::task::LocalSet::new().block_on(&runtime, async {
-        Disks::new(Real::new(files).await?, boot).run(orders).await;
+        Disks::new(Real::new(files, boot.clone()).await?, boot).run(orders).await;
         Ok(())
     })
 }

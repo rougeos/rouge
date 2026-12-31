@@ -1,0 +1,51 @@
+{
+  "name": "@rouge-kit/shell-controls",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The Control Center (T1732): the column the clock opens at the end of the screen, a part of the desktop's one program (desktop/apps/shell)",
+  "exports": {
+    ".": "./src/controlCenter.tsx",
+    "./edge": "./src/useDesktopEdge.ts",
+    "./batteryTime": "./src/batteryTime.ts",
+    "./bluetoothFixture": "./src/bluetoothFixture.ts",
+    "./bluetoothMenu": "./src/bluetoothMenu.ts",
+    "./bluetoothModel": "./src/bluetoothModel.ts",
+    "./bluetoothTile": "./src/bluetoothTile.tsx",
+    "./useBluetooth": "./src/useBluetooth.ts",
+    "./soundFixture": "./src/soundFixture.ts",
+    "./soundMenu": "./src/soundMenu.ts",
+    "./soundModel": "./src/soundModel.ts",
+    "./soundTile": "./src/soundTile.tsx",
+    "./useSound": "./src/useSound.ts",
+    "./menuNote": "./src/menuNote.ts",
+    "./useHasSettings": "./src/useHasSettings.ts",
+    "./useSettingsRow": "./src/useSettingsRow.ts",
+    "./levelBar": "./src/levelBar.tsx",
+    "./quickTile": "./src/quickTile.tsx",
+    "./useWifi": "./src/useWifi.ts",
+    "./wifiMenu": "./src/wifiMenu.ts",
+    "./wifiModel": "./src/wifiModel.ts",
+    "./wifiPassword": "./src/wifiPassword.tsx",
+    "./wifiTile": "./src/wifiTile.tsx"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/shell-db": "workspace:*",
+    "@rouge-kit/shell-feed": "workspace:*",
+    "@rouge-kit/shell-notices": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*"
+  }
+}

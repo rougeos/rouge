@@ -55,7 +55,7 @@ The promise gives one of these. Only `renamed` changed anything (and a `failed` 
 | `exists` | An item has the new name: a file, a folder (an empty one too) or a link. Both are as they were. The same name twice gives this too, and so does a second hard link of the same file. |
 | `missing` | No entry has the present name. |
 | `unsupported` | This file system cannot promise a rename that does not replace: an SMB or an NFS share, for example. Nothing was changed. |
-| `invalidName` | `name` (`from` or `to`) is not one entry's name: it is empty, `.` or `..`, holds a `/` or a NUL, or is a string with half of a surrogate pair. Refused before any call. With `reason: "fileSystem"` it is a name, and [this disk does not take it](#names-that-a-fat-or-exfat-disk-does-not-take). |
+| `invalidName` | `name` (`from` or `to`) is not one entry's name: it is empty, `.` or `..`, holds a `/` or a NUL, or is a string with half of a surrogate pair. Refused before any call. With `reason: "fileSystem"` it is a name, and [this disk does not take it](#names-that-a-fat-exfat-or-ntfs-disk-does-not-take). |
 | `failed` | Any other reason, as the system's `code`: `EACCES`, `EROFS`, `ENAMETOOLONG` and so on. |
 
 - **A change of case on a FAT or exFAT disk** (`photo.jpg` to `Photo.jpg`) is done, though the disk
@@ -623,13 +623,20 @@ It releases every hold that this process made on the volume of `directory`, from
 that `holdEntries` was still making. It works where the mount was detached or the disk is gone. An
 open directory keeps a volume busy as a held item does, and those are the app's to close.
 
-## Names that a FAT or exFAT disk does not take
+## Names that a FAT, exFAT or NTFS disk does not take
 
 `rename`, `move`, `copy`, `createFolder` and `putBack` answer `invalidName` with `reason:
 "fileSystem"` before they change or write anything, for a new name with one of `* ? < > | " : \`
 or a control character, with a dot at the end (on FAT, a space at the end too), which the disk
 would silently drop, or that is not text where the disk is mounted to take only text. So an app can
 say that this disk does not take the name.
+
+NTFS would take them, and Windows then could not open the item, so the same names are refused there,
+and those of Windows' old devices: `CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9` and `LPT1` to `LPT9`,
+in any case, also with an ending. An item that has such a name already is opened as any other, renamed
+to a good one, moved, put in the Trash and put back. This is the library's rule: a program that writes
+there by other means is not held to it. Nothing is held on NTFS, so `createFolder` answers
+`unsupported` there for a good name.
 
 **What else differs on a stick:**
 
@@ -792,5 +799,5 @@ They block, as `std::fs` does: call them away from the interface thread. The Rus
     mount that really does not, which `tests/ci/fs-volumes.sh` makes.
 - `cargo run -p kit-core --example identify -- FOLDER [NAME ...]`: what a volume answers, to compare
   before and after it is mounted again.
-- `npm test -w @rouge-kit/fs`: the same through the native module. Without a module they are
+- `tools/yarn workspace @rouge-kit/fs run test`: the same through the native module. Without a module they are
   skipped, and say so; where `CI` is set they fail instead.

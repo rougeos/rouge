@@ -150,7 +150,7 @@ Icon states: off, `bluetoothOff`; on with nothing connected, `bluetooth`; someth
 | --- | --- |
 | "Bluetooth" with a switch | M2 |
 | Heading "Devices", then each paired device: its kind's icon, its name, a second line "Connected" or nothing, its battery level at the end; a press connects or disconnects | group heading, M3 |
-| Separator, "Add Device…" (pairing happens in a small window of its own: [bluetooth.md](../docs/proposals/bluetooth.md)) | exists |
+| No row adds a device: pairing happens only in Settings ([D268](../../decisions/D268-bluetooths-menu-connects-what-is-paired.md)) | |
 
 **Base system.**
 

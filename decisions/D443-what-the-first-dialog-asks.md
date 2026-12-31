@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D450]
+refined_by: [D450, D269]
 refines: [D143, D196]
 specs:
   - specs/03-app-model.md
@@ -17,7 +17,7 @@ specs:
 
 The first time an app starts, one dialog asks for everything the app's package declares, the microphone and the camera included. It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog.
 
-**Status:** decided on 2026-12-27 by the owner, answering task T1733. Of the parts, only the service that keeps the answers is built.
+**Status:** decided on 2026-12-27 by the owner, answering task T1733. Built, and switched on in the development image since 2026-12-28.
 
 ## The question
 

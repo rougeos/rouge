@@ -2,9 +2,19 @@
 // (textInput.tsx says how a field shows focus, invalid text and Escape).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { FieldReason } from "./fieldReason.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, fieldInset, type ControlSize } from "./scale.ts";
+import { useFieldError } from "./useFieldError.ts";
 import type { Text } from "@rouge-kit/intl";
+
+//
+// Constants.
+//
+
+const BORDER = 1;
+/** From the box's edge to its first line, and from its last line to its edge. */
+const EDGE = 6;
 
 //
 // Props.
@@ -34,7 +44,8 @@ export interface TextAreaProps {
    *  (`check`), or also correct a typing slip when the correction is near certain (`correct`, the
    *  default). Until the correcting rule exists, `correct` marks exactly as `check` does. */
   readonly spelling?: "off" | "check" | "correct";
-  readonly isInvalid?: boolean;
+  /** Why the text cannot be used: "Shorter, please: 200 letters at most." As a text input's `error`. */
+  readonly error?: Text;
   readonly isDisabled?: boolean;
   /** The field takes the keyboard focus as it appears: in the window's first frame, or mounted
    *  later (once its data has loaded). Only the first field in tree order that asks takes it,
@@ -61,7 +72,6 @@ const Area = tiwi.input`
   shrink
   corner-continuous
   border
-  py-1.5
 
   bg-surface-2
   border-line-0
@@ -76,6 +86,7 @@ const Area = tiwi.input`
   ${{
     invalid: `
       border-danger
+      ring-danger/50
       caret-danger
     `,
   }}
@@ -86,43 +97,57 @@ const Area = tiwi.input`
 //
 
 export const TextArea: FC<TextAreaProps> = props => {
-  const { label, value, defaultValue, placeholder, size: sizeGiven, isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, spelling = "correct", isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
+  const { label, value, defaultValue, placeholder, size: sizeGiven, isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, spelling = "correct", error, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
   const forced = useForced(forceState);
   const m = useMetrics(useControlSize(sizeGiven));
+  const refusal = useFieldError(error, !!forced.forceState?.includes("focus"), testID);
+  const isInvalid = error !== undefined;
   // The size's line, the font's own (scale.ts `line`): the caret, each line's selection
   // highlight and the line are one height, so a selection over several lines is equal bands.
   const line = m.line;
-  // The space around the lines, hairlines included: the box form's 6 pt above and below; the
+  // The space around the lines, hairlines included: the box form's 6 pt above and below (T454); the
   // growing form's makes one line as tall as a text input, its text where a text input puts it
   // (the same padding inside the hairlines, lowered where the scale says).
-  const around = isGrowing ? m.height - line : 14;
+  const around = isGrowing ? m.height - line : 2 * EDGE;
   const inset = fieldInset(m);
+  // Inside the 1 pt border; at its sides as a text input's.
+  const side = m.pad - BORDER;
+  const boxed = EDGE - BORDER;
 
   return (
-    <Area
-      $invalid={isInvalid}
-      aria-invalid={isInvalid}
-      multiline
-      returnSubmits={shouldReturnSubmit}
-      spelling={spelling}
-      role="textbox"
-      aria-label={label}
-      value={value}
-      defaultValue={defaultValue}
-      placeholder={placeholder}
-      onChangeText={onChange}
-      onSubmit={onSubmit}
-      keys={onCancel ? ["Escape"] : undefined}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          onCancel?.();
-        }
-      }}
-      disabled={isDisabled}
-      autoFocus={shouldAutoFocus}
-      forceState={forced.forceState}
-      testID={testID}
-      style={{ radius: m.radius, size: m.text, lh: line, pl: m.pad, pr: m.pad, pt: isGrowing ? inset.pt : 6, pb: isGrowing ? inset.pb : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
-    />
+    <>
+      <Area
+        $invalid={isInvalid}
+        aria-invalid={isInvalid}
+        multiline
+        returnSubmits={shouldReturnSubmit}
+        spelling={spelling}
+        role="textbox"
+        aria-label={label}
+        aria-description={error}
+        value={value}
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        onChangeText={onChange}
+        onSubmit={onSubmit && (next => {
+          onSubmit(next);
+          refusal.sayAgain();
+        })}
+        onFocus={refusal.onFocus}
+        onBlur={refusal.onBlur}
+        keys={onCancel ? ["Escape"] : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            onCancel?.();
+          }
+        }}
+        disabled={isDisabled}
+        autoFocus={shouldAutoFocus}
+        forceState={forced.forceState}
+        testID={isInvalid ? refusal.anchor : testID}
+        style={{ radius: m.radius, size: m.text, lh: line, pl: side, pr: side, pt: isGrowing ? inset.pt : boxed, pb: isGrowing ? inset.pb : boxed, min_h: minLines * line + around, max_h: maxLines * line + around }}
+      />
+      {isInvalid ? <FieldReason anchor={refusal.anchor} text={error} metrics={m} said={refusal.said} isShown={refusal.isShown} /> : undefined}
+    </>
   );
 };

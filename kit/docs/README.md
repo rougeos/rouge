@@ -30,17 +30,21 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [painter.md](painter.md) | The desktop's painter: `painter.serve(set, request => tree)`, the pieces of every window's frame and the cursor painted for the compositor, the rules kept on our side, its check against our compositor (T258) | `crates/core/src/painter.rs`, `crates/backend-rune/src/painter.rs`, `packages/react/src/painter.ts`, `packages/components/test/painter.py` |
 | [commands.md](commands.md) | Commands (T094): declarations, the shortcut table, scopes and handlers, keys and text fields, controls and menus, the platforms, the menu bar, inspect; what is left out and the owner's choices | `packages/commands`; the command controls in `packages/components`; `crates/core/src/props.rs` (`claims_key`) |
 | [component-style.md](component-style.md) | How every component is written: the three sections, Tiwi for every style, props, files and parts (D94); what is open for the owner | every `*.tsx` under `kit/` |
-| [app-structure.md](app-structure.md) | Where an app's logic lives: controller hooks beside the components that call them, fakes of them on the canvas (`controller()`, `<Fakes>`), the Tasks app as the worked example (T287) | `packages/react/src/fakes.tsx`; `apps/tasks/src/use*.ts` |
+| [app-structure.md](app-structure.md) | Where an app's logic lives: controller hooks beside the components that call them, fakes of them on the canvas (`controller()`, `<Fakes>`), the Tasks app as the worked example (T287) | `packages/react/src/fakes.tsx`; `tools/tasks/src/use*.ts` |
 | [app-helper.md](app-helper.md) | The one compiled program an app may carry (`kit.helper`): declaring, finding, starting and packaging it | `packages/cli/node/declaration.mjs`, `package.mjs`, `packages/system/src/appHelper.ts` |
 | [review-checklist.md](review-checklist.md) | The rules for a new component, app or canvas entry, one line each, answered yes or no, each pointing to where it is explained; what the structure check covers; conventions no document states yet | every `*.tsx` and app under `kit/` |
 | [motion.md](motion.md) | The standard motion (D229): six purposes, each a spring with no bounce, as classes (`motion-*`) and tokens (`--motion-*`); reduced motion; what the framework cannot do yet | `design/theme.css`, `packages/style/utilities.css`, `apps/canvas/entries/motion-set.ts` |
 | [drags.md](drags.md) | Elements the user drags (`Draggable`): the constraints they declare, how the interface thread draws them ahead of the app and how the app keeps the last word, the checks | `crates/core/src/drag.rs`, `crates/backend-rune/src/draggable.rs`, `drags.rs`, `packages/react/src/drag.ts`, `packages/components/src/draggable.tsx` |
 | [scenes.md](scenes.md) | Scenes: moving pictures drawn on the GPU by our own code, as an element (`SceneView`) | `packages/react/src/sceneView.tsx`, `crates/backend-rune/src/scene.rs`, `scene/` |
 | [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
+| [zoom.md](zoom.md) | A view that zooms and pans what is in it (`ZoomView`): using it, what moves how, why each drawn frame is within the edges, its check | `crates/core/src/zoom_view.rs`, `crates/backend-rune/src/zoom_view.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
+| [video.md](video.md) | `useVideo` and `<Video>`: what an app is told, how the picture is fitted, what plays (T2632) | `packages/components/src/useVideo.ts`, `video.tsx`, `crates/node-host/src/video.rs`, `crates/video` |
+| [terminal.md](terminal.md) | A terminal inside an app: the control, its contract, what is built | `crates/core/src/terminal`, `crates/backend-rune/src/terminal.rs` |
 | [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
 | [canvas-control.md](canvas-control.md) | The canvas's control API, the protocol under the agents' guide | `packages/canvas/node/control`, `packages/inspect` |
 | [environment.md](environment.md) | Every environment variable, by group | the whole tree |
+| [installer-by-ear.md](installer-by-ear.md) | What the screen reader says on each page of the installer, and how it is walked (T2710) | `desktop/apps/installer`, `desktop/apps/installer/test/orca-walk.py` |
 | [on-our-image.md](on-our-image.md) | What the apps and a compositor of ours need from our OS image, checked against it; the plan for kit as image elements (a proposal) | `os/elements` (the image), `crates/node-host` |
 
 Package and crate references live beside their code: `packages/style/README.md` (styling and the
@@ -103,7 +107,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [proposals/held-input.md](proposals/held-input.md) | Input in order: a press or a key that comes while the app is still answering the one before is held until the app has answered; what is held, what never waits, the bound, the cost and the checks (T444, 2026-12-22; the choices are the kit coordinator's) |
 | [proposals/window-content-size.md](proposals/window-content-size.md) | A window whose first size comes from its document: the prop an app writes (`initialContentSize`), what bounds it, a point against a screen pixel, a restored window, a second document, a slow one, and the checks; built, but for reading the display's scale (T668, 2026-12-23) |
 | [proposals/several-surfaces.md](proposals/several-surfaces.md) | Several desktop surfaces, and later several windows, in one program (T808, T820): what it costs in memory, measured against one program each; one tree with several roots, the events that name their root, what the backend keeps for each, what a window needs besides, the checks and the order (a design, 2026-12-23) |
-| [proposals/app-names.md](proposals/app-names.md) | An app's name in the menu bar from what it installed (T613); built, and described in `system/README.md` |
+| [proposals/app-names.md](proposals/app-names.md) | An app's name in the menu bar from what it installed (T613); built, and described in `desktop/system/README.md` |
 | [proposals/app-icons.md](proposals/app-icons.md) | An installed app's icon, beside its name (T869) |
 | [proposals/system-values.md](proposals/system-values.md) | The study behind `@rouge-kit/system` (T556, D228) |
 | [proposals/system-menus.md](proposals/system-menus.md) | The Mac's own menus on a Mac (T624) |
@@ -120,6 +124,7 @@ reference; the parts dated in their text are records.
 
 | Document | Open question |
 | --- | --- |
+| [proposals/shares.md](proposals/shares.md) | Files on a share (T2381): calls that never hold up an app when the server is gone. A small process for each connection, how a call and a save end, when further calls are refused, an app in a sandbox, the cost, what the base's state file must say (a plan, nothing is built, 2026-12-28) |
 | [proposals/first-account.md](proposals/first-account.md) | The first account of a new computer, for the setup program (T1817; built, not tried on the image yet): one operation from the password to the signed-in person, its states and their moves, every way it can end, where the password and the recovery key are held, the stand-in for Apps, the checks, and what OS and Apps agreed to |
 | [proposals/command-key.md](proposals/command-key.md) | Command as the key for shortcuts on our desktop (T1796): which key it is on a PC's keyboard, what our apps do (being built), what apps of other makers get, what was tried |
 | [proposals/localization.md](proposals/localization.md) | The localization interface a developer writes (`<Tr>`, `tr`, `tr!`), the tooling and the catalog files, with a survey of the leading libraries; for the owner's review (Q86, T165, 2026-12-18) |
@@ -147,7 +152,7 @@ reference; the parts dated in their text are records.
 | [proposals/bluetooth.md](proposals/bluetooth.md) | Bluetooth in the menu bar, with pairing (T2224): what a person does, the base's service between the desktop and BlueZ, the dialogs, names, sound, and the pieces in order |
 | [proposals/notifications-and-controls.md](proposals/notifications-and-controls.md) | Notifications and the Control Center on the real desktop (T1599; a design, nothing built): the tiles and their services, who receives what apps send and with which limits, what is kept, the crop, the steps; how long notices are kept is the owner's |
 | [proposals/bar-center-piece.md](proposals/bar-center-piece.md) | The bar's middle as a real part of the shell (T555): where its values come from |
-| [proposals/app-commands-on-the-desktop.md](proposals/app-commands-on-the-desktop.md) | An app's commands in the desktop's launcher and in a list of every shortcut (T741): what an app says, who may ask, how one is run; nothing built |
+| [proposals/app-commands-on-the-desktop.md](proposals/app-commands-on-the-desktop.md) | App menus in the desktop's bar and launcher by DBusMenu, for our apps and others' (T741, T2300): the way of a menu and of a press, who may ask, limits, build order; nothing built |
 | [proposals/live-scene-values.md](proposals/live-scene-values.md) | A scene's numbers changed while it runs, for a design round (T295); not built |
 | [proposals/hyphens.md](proposals/hyphens.md) | A hyphen where a word longer than its line is cut (T958): the soft hyphen, which is drawn; and patterns by language, their data, licenses and sizes |
 | [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); not built |
@@ -160,7 +165,7 @@ reference; the parts dated in their text are records.
 | [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
 | [proposals/launcher.md](proposals/launcher.md) | The launcher's first step (T972): who shows the installed apps, the key, the surface, what it shows, kept warm, its checks. Ruled on and being built. |
 | [proposals/paged-scrolling.md](proposals/paged-scrolling.md) | A scroll area that moves by pages (T1605): the props, what a stroke, the wheel and the keys do, what it takes to build. The shape is agreed, nothing is built. |
-| [proposals/live-visualizer.md](proposals/live-visualizer.md) | A few bars from the sound the computer plays (T1614): how the sound is read, when, how far the bars lag, what an app can learn through it. Step 1 accepted; step 2 is `sound.levels` in `kit/system`. |
+| [proposals/live-visualizer.md](proposals/live-visualizer.md) | A few bars from the sound the computer plays (T1614): how the sound is read, when, how far the bars lag, what an app can learn through it. Step 1 accepted; step 2 is `sound.levels` in `desktop/system`. |
 | [proposals/app-frame-cost.md](proposals/app-frame-cost.md) | What an app's own frame costs and what to cut (T1568): measured and ranked. The first cut is made, the others are proposals. |
 
 ## The design language

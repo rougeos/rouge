@@ -28,7 +28,7 @@ Push the branch first (`[skip ci]`); it must hold `.github/workflows/kit-job.yml
 once if it does not.
 
 ```sh
-id=$(kit/tests/tools/remote start --hosted kit/t061-menu-keys -- 'npm ci && npm test')
+id=$(kit/tests/tools/remote start --hosted kit/t061-menu-keys -- 'cd .. && tools/yarn install --immutable && tools/yarn test')
 kit/tests/tools/remote wait "$id"      # the output once it has ended; exits with the command's status
 kit/tests/tools/remote status "$id"    # queued, running, passed, failed, stopped, unknown
 kit/tests/tools/remote log "$id"       # the output again, from the copy in build/hosted-jobs/
@@ -122,7 +122,7 @@ kit/tests/tools/remote run kit/t061-menu-keys -- crates/node-host/build-addon.sh
 kit/tests/tools/remote run kit/t061-menu-keys -- 'eval "$(tests/lib/session.sh start 2)"; bash packages/components/test/behaviour.sh --only menus24'
 kit/tests/tools/remote suite kit/t061-menu-keys behaviour   # the workflow's job, after its build job
 
-id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'npm ci && npm test')
+id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'cd .. && tools/yarn install --immutable && tools/yarn test')
 kit/tests/tools/remote status "$id"    # queued, running, passed, failed, lost, unknown
 kit/tests/tools/remote wait "$id"      # prints the output as it comes, exits with the run's status
 kit/tests/tools/remote log "$id"       # the whole output so far
@@ -225,9 +225,9 @@ again in under a minute. The compositor's own `target` there is bounded the same
   starts itself, once per head (`gh workflow run kit.yml --ref <branch>`, `kit/tests/tools/ci
   macos|x86|all`); nothing is pushed to the branch while that run goes. (On 2026-12-23 sixteen jobs stood in line there, six of them first
   compiles that a free runner would have done at once.)
-- Never wait on the machine. If it cannot be reached (exit 3), if it says its disk is short, or
-  if your run is queued behind others for long, push and use the workflow instead, and say so in
-  your task's log.
+- Never wait on the machine. If it cannot be reached (exit 3), if it says its disk is short (it has
+  then cleaned what it may, see "Limits"), or if your run is queued behind others for long, push and
+  use the workflow instead, and say so in your task's log.
 - Pictures and anything on macOS stay elsewhere: the machine runs the Linux container only.
 - A cargo command there carries `--locked`, as the workflow's do. Without it cargo quietly
   repairs a `Cargo.lock` that a merge left short, the remote proof passes, and the workflow's
@@ -238,7 +238,7 @@ again in under a minute. The compositor's own `target` there is bounded the same
 
 On the machine, under the checkout's gitignored `build/` and nowhere else:
 
-- `build/kit-remote/`: cargo's home (the downloaded crates and the renderer's git checkout), npm's
+- `build/kit-remote/`: cargo's home (the downloaded crates and the renderer's git checkout), Yarn's
   cache, the locks, the runs (`runs/<id>/`: log, exit status, times) and the scripts the command
   sends with every call (it installs nothing on the machine).
 - `build/worktrees/kit-remote-<n>`: one worktree per slot, each with its own `kit/target`.
@@ -303,6 +303,18 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   - The image, about 3.4 GB, one at a time; each slot's worktree a few hundred MB with
     its `node_modules` (178 MB).
 
+  A start that finds less than 15 GB free cleans first (T2498), since no run could start to do it. It
+  removes what the bounds above allow, in every slot and in cargo's home; then, one at a time, the
+  largest leftover of any slot, until there is room. What goes is named in the start's answer.
+  - Nothing goes while a run or an image's set-up is up, or when docker does not answer. The start is then
+    refused as before, and the next one with nobody up cleans.
+  - Starts come one at a time, so that no run begins under a cleaning. One that has waited 5 minutes
+    for the others is refused.
+  - A target folder within its bound, Yarn's cache and the image are never removed for room. When that is
+    all there is, the start is refused and says what each slot's target and cargo's home hold.
+  - The check of it, `tests/ci/remote_disk_test.py`, runs the script on a copy of the folders, with
+    stand-ins for docker and the free disk.
+
   Measured on 2026-12-22, before these bounds: kit used 62 GB. Each slot held 14 to 25 GB, most
   of it leftovers (12.5 GB in one slot, 60 and more entries under its `build/`, of which only
   about 0.5 GB was unwritten for three days, so an age rule alone bounds little), and cargo's home
@@ -316,9 +328,9 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   slots are locked since, which a prune respects, and a slot that has lost its record is given it
   back over its files by the next run. To build another branch's code in a job, merge it into
   your branch first.
-- A slot is a worktree that keeps its ignored files between runs. A run of a commit with the npm
+- A slot is a worktree that keeps its ignored files between runs. A run of a commit with the Yarn
   workspace at the repository's root (T244) first removes a `kit/node_modules` left by a run of an
-  older commit, which npm would take for the workspace; `npm ci` (from `kit/` or the root) then
+  older commit, which would be found before the root's packages; `tools/yarn install` (from `kit/` or the root) then
   installs at the root.
 - arm64 only: x86_64 is checked by the workflow.
 - The command reads output through the remote tool's terminal: a run's output is plain text,

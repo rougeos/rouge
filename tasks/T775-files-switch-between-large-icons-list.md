@@ -5,9 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T03:51Z
-blocked: Waiting for the owner’s review of the name highlight and icon spacing in iteration 6.
-waiting: the owner
+updated: 2026-12-30T14:29Z
+blocked: Check a late result after navigating away during a nested Columns read in T776. The PC completed the read before it could be interrupted. Quick Look remains in T650.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -52,10 +51,12 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-27T03:31Z agent, state: I’ll match the selected name’s height to the List row and keep Line as the folder for now. I’ll check the spacing in the grid at both window sizes.
 - 2026-12-27T03:38Z agent, iteration 6: In Folder Views, 1 Line and Icon and name are selected by default. Select a folder in Large Icons, then switch to List. Both highlights now measure 24 pt. A two-line name gets 40 pt, and the icons stay in place when you clear the selection.
   - How does the spacing between the icon and the name feel now?
+- 2026-12-28T11:00Z owner: Ok that's good. Ship it.
+- 2026-12-28T12:56Z agent, state: Approved. I’ll keep the selected name as tall as a List row and use the Line folder for now. I’ll check switching views with real folders, a search and a selection, then reopening two windows.
 
 ## Done when
 
-- [ ] Show all three views in the same Files window. Check switching with a selection, a search and a nested folder. Review keyboard, resize and toolbar behavior with the owner in the design round.
+- [x] Show all three views in the same Files window. Check switching with a selection, a search and a nested folder. Review keyboard, resize and toolbar behavior with the owner in the design round.
 - [ ] Connect all three views to the real directory listing, exact filename keys and shared navigation. Keep icon placement automatic with no saved coordinates. Keep selection, Quick Look and commands consistent.
 - [ ] Verify approved interactions and window restoration, large folders and live changes. Land on verified checks for both architectures and check the installed app.
 
@@ -131,3 +132,102 @@ Use the same folder, selection and search across three views. Large icons follow
   - A 106-byte renderer socket path caused a local timeout. The same entry with a 92-byte path drew both appearances in under a second. The comparison uses simulated focus. No live input or workflow.
 - 2026-12-27T03:38Z blocked: Waiting for the owner’s review of the name highlight and icon spacing in iteration 6.
 - 2026-12-28T03:51Z T1133 verified sorting by date and size with the real installed List, including keyboard selection and resizing. The current review of switching to icons and columns stays open.
+- 2026-12-28T12:56Z The owner, 28 December 2026, approved iteration 6 of Folder Views.
+  - “Ok that’s good. Ship it.”
+- 2026-12-28T12:56Z unblocked: The owner, 28 December 2026, on iteration 6 of Folder Views: “Ok that's good. Ship it.”
+- 2026-12-28T12:58Z Opened kit/t775-integration from main at 807a5e13d. Bring over the approved views onto the live selection, search, edit and window controllers. Keep the comparison canvas separate.
+  - Kit has the approval for the T777 grid. Check exact keys, keyboard behavior, resizing and both Linux targets before the installed trial.
+- 2026-12-28T12:58Z started: Connecting the toolbar to the saved view of each Files window and checking the interaction with the shared browser commands.
+- 2026-12-28T13:00Z The saved layout already has its own subscription. The same live listing can feed all three views without changing the current visit.
+  - Only the table has a name editor. Testing a temporary List while a rename is open, keeping the saved view unchanged.
+- 2026-12-28T13:00Z Kit has resumed T777 checks. The approved grid API at d5282ec21 is available for local integration only. Kit will share the landing commit and change note.
+  - T2382 requests the inline name editor from T634 for IconGrid and List. Verify Rename in place in all three views before release.
+- 2026-12-28T13:03Z The browser now shares one set of rows, search and navigation across the three views. The picker appears only in a browser, and the Columns title follows a selected folder.
+  - The sample has stable listings for opening a neighboring folder. The name dialog still identifies the actual containing folder.
+- 2026-12-28T13:04Z Large Icons now takes the same live rows, names, ordering and commands as List. The grid requests visible thumbnails at display scale, uses the 96-point Line folder and separates the icon and label highlights.
+- 2026-12-28T13:06Z Added interaction checks for exact byte-name selections through all three views, nested columns, New Folder and Rename.
+  - The first run stopped in Kit’s IconGrid because the current style compiler does not recognize text-tertiary. Reported the fixture mismatch to Apps.
+- 2026-12-28T13:06Z With the refreshed T777 grid, all 13 Files edit and browser interaction checks passed in Node.
+  - These include switching views after a search with colliding byte labels, visiting a nested folder, using Back and Forward, creating a folder, and saving or cancelling Rename from both new views.
+- 2026-12-28T13:07Z Checked the app against Kit 57 on main with Kit’s updated T777 grid at a3314d774 applied locally. Its one selection style matches iteration 6.
+  - The first 13 interaction tests passed, including separate window state and switching views with a search. Rename still borrows List in this local check. T2382 is needed before release.
+- 2026-12-28T13:07Z Large Icons passes focused tests for resize, keyboard, double click, Open, Select All and screen reader actions. A same-name replacement canceled the old thumbnail and retained the selection. The updated Kit grid owns the approved highlight.
+- 2026-12-28T13:08Z All 14 browser and editing checks passed, including the two-window reopen. The separate stale or replaced folder check also passed.
+  - Installed UI, window sizing and both Linux architectures remain to be checked.
+- 2026-12-28T13:08Z Before landing, move Rename in Large Icons and Columns to the inline editing support in Kit T2382.
+  - This local trial temporarily displays the List editor, then restores the chosen view and focus on save or cancellation. The trial does not change the saved view.
+- 2026-12-28T13:12Z TypeScript and all six structural checks passed. Both Files catalogs contain all 116 draft messages. The app built without warnings.
+  - No prebuilt Mac renderer for Kit 57 was available on either check. The nearest one differs in three Rust files. I left it alone and kept the native review open.
+- 2026-12-28T13:13Z Large Icons now offers Open only on folders, and on no items while busy. Eight focused Large Icons and Columns tests and their strict TypeScript check passed on the T777 overlay.
+  - Prepared a Linux files-home exercise. After Back, it switches the selected Documents folder through Large Icons, Columns and List. It checks file creation and removal inside the neighboring pane, then reuses the existing Forward check. Python compilation passed. The native exercise has not run yet.
+- 2026-12-28T13:15Z Reviewed and signed local Files commit 902938700 on kit/t775-integration. All 728 applicable app tests passed. The Mac skipped 100. TypeScript, localization, structure, dependency and bundle checks passed.
+  - All five local grid files match Kit 0fc6706ab and are outside the app commit. A folder alone offers Open. T777 and the in-place editor in T2382 must reach main before release. No push or installation.
+- 2026-12-28T13:17Z blocked: Waiting for the grid (T777) and inline Rename in Large Icons and Columns (T2382). Replace the temporary editor switch, verify both architectures, then check the installed app.
+- 2026-12-28T13:18Z The last reusable Mac module was for build 56. Build 57 changed three Rust inputs. Its full workflow does not publish the module for worktrees.
+  - Started the separate kit-mac-module workflow on main at 13:18 UTC and told Kit. No native compile on this Mac.
+- 2026-12-28T13:19Z Kit confirmed the grid with per-item Open for build 60. Inline editing in T2382 follows separately. The 57th build had missed its Mac module and Kit now plans to check that step at every landing.
+- 2026-12-28T13:24Z Reviewed all six offscreen pictures of the integrated app with sample folders. Kit 57 module run 52303208384 succeeded in 3 min 37 s. The worktree matched its inputs. No local compile.
+  - Large Icons shows five folders across, with a separate 24 pt name highlight on the selected image. Columns shows Projects and Atlas selected, the Atlas title and padding above each pane. At 680 pt List keeps the toolbar and all four headings visible. Both appearances agree.
+  - The sample used a file icon for the photo. Real thumbnail edges, focus and installed interaction still need checking.
+- 2026-12-28T13:24Z Confirmed with Kit that the proposed T822 split view can keep a fixed sidebar and optional preview. The whole scrolling strip of folder columns lives in one growing pane. Requested a hide and restore check at 680 pt.
+- 2026-12-28T13:25Z Rendered the selected thumbnail through FilesIcons and Kit with the approved landscape sample from iteration 6 in place of the empty preview reader. The fine border and rounded corners follow the 96 by 60 pt picture inside its square selection in light and dark. No tracked files changed.
+  - The design round is complete. Native input, the real decoder and the installed two-window checks remain part of release verification.
+- 2026-12-28T13:25Z checked: Show all three views in the same Files window. Check switching with a selection, a search and a nested folder. Review keyboard, resize and toolbar behavior with the owner in the design round.
+- 2026-12-28T13:38Z The lead relayed the owner’s instruction to ship working views for live feedback. OS requests the first joint run with T777. Asked Kit to include 902938700 and both architectures’ files-home checks. Keep the working Rename path through List until T2382.
+- 2026-12-28T13:38Z unblocked: Move the working views into Kit’s shared build with T777. Check inline editing as its own follow-up in T2382.
+- 2026-12-28T13:42Z Kit confirmed it will take 902938700 with T777 in build 61 and check files-home on both architectures.
+- 2026-12-28T13:51Z Kit started the full joint build on kit/joint-61a including Files 902938700 and the shared grid ebd1595ef. Checking Files independently of reported Dock failures.
+- 2026-12-28T14:06Z Run 52309284427 built on arm64. All 24 picture failures reported so far are in Kit’s IconGrid examples. The largest scroll view takes the full width as its height. Asked Kit about the examples and am checking Files separately.
+- 2026-12-28T14:07Z Kit confirmed T777 is correcting the picture rule for its invisible ruler. There were no failures in Files’ own pictures.
+- 2026-12-28T14:14Z In Kit run 52309284427 on 706d83c2b, arm64 behaviour-1 including files-home passed in 12m28s. The unit, Rust and conformance jobs also passed. Desktop run 52310004710 passed all eight parts on each architecture.
+  - The Kit run has failures in IconGrid examples, first frames and the launcher. Its x86_64 tests are held. Kit has the details.
+- 2026-12-28T14:14Z blocked: Kit is repairing its grid examples and launcher checks for build 61. Waiting for the x86_64 Files checks and main before the installed two-window review. Inline Rename in the grid remains T2382.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (d5ac63ca1): icons, list and columns in Files.
+- 2026-12-28T14:25Z unblocked
+- 2026-12-28T14:25Z Kit 61 is on origin/main at 26caf9275. Compared apps/files with 902938700 and found no differences. Files passed behaviour-1, unit and Rust checks on arm64. The shared grid examples and launcher still have separate first-frame checks to repair.
+  - The desktop suite passed all eight parts on both architectures. Checking x86_64 and the installed Files app remains open.
+- 2026-12-28T14:25Z blocked: Waiting for the x86_64 Files run and the installed image with Kit 61 or later. Check restoration, selection and two windows. Inline Rename switches to List until T2382.
+- 2026-12-28T15:14Z Kit 62 on main at 00733f960, run 52317358443. Both architectures passed 828 Files unit tests with one skip and all 100 Files checks in behaviour-1.
+  - Large Icons kept the selection. Columns showed Plan.md appear and disappear. Returning to List, forward navigation, search and opening four lookalike names all passed. The four saved List trees matched across architectures apart from Modified times.
+  - The ten restore checks include two windows with independent selections. Live Quick Look in the browser still depends on T650. Inline Rename goes through List until T2382.
+- 2026-12-28T15:14Z blocked: Waiting for installed checks of focus, live folders and two different views after sign-in with T776 and T786 on image 19. T650 covers Quick Look.
+- 2026-12-28T15:21Z Checked Kit’s ItemEdit interface on 51202ca40 against Files. Each view can use the exact filename as its edit key and share the existing validation and extension confirmation.
+  - In run 52318414642 both IconGrid and List failed to bring an offscreen item into view when Rename started. Kit is checking this in T2382. Keep the temporary switch to List until the control is ready.
+- 2026-12-28T15:34Z Kit confirmed that a selected item outside the visible rows must scroll into view when Rename starts. T2382 is fixing this in the shared control for both Grid and Table. Files needs no additional scroll action. Wait for the checked revision.
+- 2026-12-28T16:57Z Reviewed the x86_64 image 19 Files capture in G7 from 52330790450. It shows List selected, Large Icons and Columns available, and two file names including a color emoji. The launcher focused Files and Control-W closed its window.
+  - The job failed two other checks. Switching views, focus after editing and restoration of two different views still need the installed PC.
+- 2026-12-28T17:56Z Reviewed Kit 65’s Files test changes at f30e4cb42 for T2382. They check focus on the name field separately from its pane and still check the draft after Cancel.
+  - Kit reports all 19 edit tests passed. Across Files, 733 of 734 passed. The new-account folders test timed out and passed three times alone. Check it in the hosted run alongside the live focus checks.
+- 2026-12-28T18:08Z T2382 reports 107 of 107 editing checks passed on x86_64 at 6fbcadac6 in run 52351742189. The control brings an offscreen item into view and returns to a refused name without changing selection. Files needs no extra scroll step.
+  - Verified that the Kit 65 branch uses the shared focus handling in IconGrid, List and Table. This checks the controls. Files still needs the integrated checks and the installed trial.
+- 2026-12-28T19:16Z blocked: Waiting for the combined image through 21 to check keyboard focus, live folders and two saved views after sign-in with T776 and T786. T650 covers Quick Look.
+- 2026-12-28T19:34Z The new-account folders test that exceeded three seconds on the Mac passed in the full Files suite on both hosted machines at bbd12b3f1.
+  - Run 52364435827 took 29 ms for that test on arm64 and 52364675220 took 20 ms on x86_64. The test file is unchanged in Kit 65 at 1c167502b. The installed focus check is still pending.
+- 2026-12-28T20:03Z Reviewed Kit’s new ItemEdit and the shared press handling on 3d698d72c. Adapt the approved Files views to use it. Preserve the current confirmation for extension changes, the exact filename behind the label and the active window’s saved view.
+- 2026-12-28T20:03Z unblocked
+- 2026-12-28T20:06Z The first integration type checks. List still starts with the shortened name when the extension is hidden. Large Icons and Columns keep the visible extension and select the stem (D560). The grid and active column use the original item key throughout.
+- 2026-12-28T20:09Z Types, 738 Files tests and all six component structure checks passed on the Mac. The bundle built without warnings. The Mac skipped 100 tests, including Linux filesystem cases.
+  - Kit will take the change with the 66th build after both Linux trials. Signed 4d5e48939 on kit/t775-inline from 3d698d72c. It includes the view checks, the updated Files guide and the plan.
+- 2026-12-28T20:10Z Started 52375985861 on arm64 and 52375988004 on x86_64 from 4d5e48939. Each runs the Files suite, then renames a real file in each view under the headless desktop. Check focus, the rejected draft and Cancel, saved bytes, the next keyboard selection and window restoration.
+- 2026-12-28T20:14Z On 4d5e48939 both hosted trials passed types, 838 Files tests and 142 desktop checks. The one skipped test needs a missing helper and passed on the Mac. The ten new checks include a rejected name followed by a click, Escape, a real rename with unchanged contents and the next key in each view.
+  - Reviewed the two editors. Columns selects Lake in Lake.txt and Large Icons selects Shore in Shore.txt. All 16 screenshots and their trees match across arm64 and x86_64. Sent the signed change to Kit for build 66.
+- 2026-12-28T20:14Z blocked: Waiting for Kit 66 to include in-place Rename. The installed checks still need focus, live folders and two views restored after sign-in with T776 and T786. T650 covers Quick Look.
+- 2026-12-28T20:16Z Kit confirmed the change, documentation and plan are in the combined tree for build 66. This is still awaiting the combined checks and landing.
+- 2026-12-28T20:16Z Compared 4949179079 on the Kit 66 branch with 4d5e48939. All ten Files, test and documentation files are identical.
+- 2026-12-28T20:18Z Correction to the 18:08 entry. The Kit author confirmed in T2382 that the 107 control checks in 52351742189 ran on arm64. I had recorded x86_64.
+  - I checked the runner metadata for the separate Files trials on 4d5e489390. Run 52375985861 used arm64 and 52375988004 used x86_64. All ten new inline Rename checks passed in each.
+- 2026-12-28T21:00Z T786 passed on test PC image 1.20261228.8253 (Kit 64). The launcher and Ctrl+N showed Home in List. Two windows set to Columns and Large Icons kept those views independently after sign-in. This image predates inline Rename.
+- 2026-12-28T21:00Z blocked: Waiting for Kit 66 to land inline Rename and for installed keyboard and live folder checks with T776. T650 covers Quick Look.
+- 2026-12-28T21:06Z On image 8253 the Columns keyboard and sidebar checks in T776 kept the selected file and the detail pane together. Both window close orders and independent sidebar widths passed in T1490 and T875. The installed inline Rename trial still needs Kit 66.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:52Z Kit 66 on main at a936014a4d has exactly the Files tree I reviewed at 4d5e48939. Inline Rename is now in all three views. On the next installed image check that Escape and Return keep the view, selection and keyboard focus, then move Down after hiding the sidebar. T776 also covers interrupted reads.
+- 2026-12-28T22:52Z blocked: Waiting for a test PC image with Kit 66 to check inline Rename, focus and live folder changes with T776. T650 covers Quick Look.
+- 2026-12-28T22:57Z OS confirmed the test PC will get desktop 66 with image 23 after image 22’s second run. T776 will share that window for the keyboard and live folder checks.
+- 2026-12-29T05:24Z OS confirmed that image 23 on main (145881156f) now includes desktop 67 and the inline editor. OS will check Escape and Return in Icons and Columns once the test PC is available and the image passes its own main run. T2536 changes the menu separately.
+- 2026-12-29T05:24Z blocked: Waiting for OS to install image 23 with desktop 67 for inline Rename, focus and live folder checks with T776. T650 covers Quick Look.
+- 2026-12-29T07:24Z OS verified inline Rename in Large Icons, List and Columns on the test PC with image 23. Return selected the stem, Escape left the name intact and confirming with Return changed it on disk.
+  - List alone shortened the unambiguous .txt names and showed .md. This matches folderRows and the initial set in spec 16. D560 keeps the displayed name when editing begins. Which extensions to shorten by default remains open.
+- 2026-12-29T07:24Z blocked: Check navigation during live changes, focus after Rename and a nested column read interrupted on the installed desktop with T776. Quick Look awaits T650.
+- 2026-12-29T07:36Z Reviewed the installed pictures of editing in all three views. The name fields stayed inside the current view. Columns and Large Icons showed .txt outside the selected stem. List showed the shortened name.
+- 2026-12-30T14:29Z The image 31 PC showed inline Rename in all views. Focus returned to the renamed item. List can shorten an unambiguous .txt name while Columns and Large Icons show the complete name. This matches D560 and the initial extension list in spec 16. New Window opened the same folder with no selection and left both title bars reachable. Commands followed the front window.
+- 2026-12-30T14:29Z blocked: Check a late result after navigating away during a nested Columns read in T776. The PC completed the read before it could be interrupted. Quick Look remains in T650.

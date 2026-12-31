@@ -46,7 +46,10 @@ PC_SMBIOS = "rouge-it-smbios-credential-applied"
 PC_FWCFG = "rouge-it-fwcfg-credential-applied"
 PC_EXTRA = "io.systemd.stub.kernel-cmdline-extra="
 PC_SKIP = "systemd.import_credentials=no is set, skipping importing of credentials."
-PC_PID1 = r"systemd\[1\]: systemd \S+ running in system mode"  # once in the initrd, once on the root
+# What PID 1 says first, once in the initrd and once on the root: three lines,
+# one after the other. A serial console loses some letters now and then (run
+# 52439662278), and one line of the three is enough to know a start by.
+PC_PID1 = r"systemd\[1\]: (?:systemd \S+ running in system mode|Detected virtualization|Detected architecture)"
 PC_IMPORTED = r"systemd\[1\]: (Received (untrusted|regular) credentials|Acquired \d+ regular credentials)"
 PC_SB = "Secure boot enabled"  # the kernel's own line (arch/x86, efi)
 PC_ADDONS = {  # name: (where, signed by)
@@ -99,6 +102,16 @@ def since(v, m):
         return v.buf[m:].decode("utf-8", "replace").replace("\r", "")
 
 
+def pc_starts(text):
+    """Where PID 1 starts: the first of its lines that stand together."""
+    starts, last = [], None
+    for x in re.finditer(PC_PID1, text):
+        if last is None or x.start() - last > 1500:
+            starts.append(x.start())
+        last = x.start()
+    return starts
+
+
 def pc_reading(text):
     """What one start shows: Secure Boot, the kernel command line and its
     credential switch read as PID 1 reads it, PID 1's skip line in the initrd
@@ -106,7 +119,7 @@ def pc_reading(text):
     any credential in, add-on arguments, and which markers appear."""
     m = re.search(r"Kernel command line: ([^\n]*)", text)
     args = kargs.split(m.group(1)) if m else []
-    starts = [x.start() for x in re.finditer(PC_PID1, text)]
+    starts = pc_starts(text)
     skips = [x.start() for x in re.finditer(re.escape(PC_SKIP), text)]
     if len(starts) >= 2:
         initrd = sum(starts[0] < s < starts[1] for s in skips)

@@ -4,10 +4,10 @@
 Run as root by os/tests/accounts.py, part RP, on the TEST image. With our
 Flatpak, rouge-answers, rouge-permissions and rouge-apps as they are in the
 image, a small signed repository (flatpak-repo.sh, beside this file) and a
-ceiling with the two `ask` lines, put in the place of the image's.
+ceiling with the `ask` lines, put in the place of the image's.
 
     permissions-guest.py all  makes the accounts rp1 and rp2, signs them in, and
-                              runs RP1 to RP8
+                              runs RP1 to RP9
     permissions-guest.py call SOCKET METHOD PARAMETERS
                               (as anybody) one call; prints the reply
     permissions-guest.py refuse SOCKET
@@ -45,6 +45,15 @@ SPOKEN = "org.freedesktop.Notifications=talk"
 # The apps of the test: what each asks for.
 FILES = "[Context]\nfilesystems=home;\n"
 NOTICES = f"[Session Bus Policy]\n{SPOKEN}\n"
+# Whether it is the person (D475): the app declares that it talks to polkit.
+POLKIT = "[System Bus Policy]\norg.freedesktop.PolicyKit1=talk\n"
+# From inside an app: whether polkit's list and its question can be reached, and
+# one of its other methods.
+ASK_POLKIT = ("c() { o=$(gdbus call --system --dest org.freedesktop.PolicyKit1 --object-path /org/freedesktop/PolicyKit1/Authority "
+              '--method org.freedesktop.PolicyKit1.Authority."$@" 2>&1); o=${o//$\'\\n\'/ }; echo "${o:0:150}"; }; '
+              'echo "list=$(c EnumerateActions en)"; '
+              'echo "check=$(c CheckAuthorization "(\'system-bus-name\', {\'name\': <\':1.999999\'>})" com.rougeos.reauthenticate "@a{ss} {}" "uint32 0" "")"; '
+              'echo "other=$(c RevokeTemporaryAuthorizationById x)"')
 CHECKS = {
     "RP1": ["asked", "yes", "once", "no", "closed", "closed-again", "risk-alone", "nothing-to-ask", "by-the-image",
             "family", "odd-token", "apps-brought-back", "apps-gone"],
@@ -55,6 +64,7 @@ CHECKS = {
     "RP6": ["copy", "copy-after-update", "copy-after-removal", "copy-newest", "copy-other-install", "newest-other-install", "copy-own-words", "bus", "own-status", "variable", "only-1"],
     "RP7": ["call", "start"],
     "RP8": ["shown", "access", "asks", "first-start", "access-unread", "command-line", "switch-off"],
+    "RP9": ["asked", "asks-only", "no", "switched-off", "switched-on", "undeclared", "update"],
 }
 # The most that asking rouge-answers may add to an ordinary start, in the
 # middle of COUNT of them, and a start in which nothing is asked.
@@ -256,7 +266,12 @@ class Dialog:
             raise RuntimeError(f"{self.user}: no dialog: {sh('journalctl -b -n 30 --no-pager')[1]}")
 
     def close(self):
-        must(f"systemctl --user -M {self.user}@ stop rp-dialog")
+        """It ends by itself once the service it watches has stopped, and its
+        unit is forgotten then: gone already is as good as stopped (5)."""
+        cmd = f"systemctl --user -M {self.user}@ stop rp-dialog"
+        rc, out = sh(cmd)
+        if rc not in (0, 5):
+            raise RuntimeError(f"{cmd}: {rc}: {out[-800:]}")
 
     def do(self, **plan):
         with open(self.plan + ".new", "w") as f:
@@ -328,12 +343,16 @@ def ceiling(is_asking):
     if not is_asking:
         return
     share = f"{HERE}/share"
-    must(f"rm -rf {share}; mkdir {share}; cp -a {SHARE}/. {share}/")
+    # Without the image's own apps, 1.5 GB of them (T515), whose folder stays, empty.
+    must(f"rm -rf {share}; mkdir -p {share}/core; find {SHARE} -mindepth 1 -maxdepth 1 ! -name core -exec cp -a -t {share} {{}} + && chmod 755 {share} {share}/core")
     with open(f"{share}/ceiling") as f:
         text = f.read()
     asking, n = re.subn(r"(?ms)^#yes$.*?^#end$\n", "ask files\nask notifications\nportal org.freedesktop.portal.Notification\n", text)
     if n == 0 and "\nask files\n" not in text:
         raise RuntimeError("the image's ceiling has neither a #yes block nor the questions")
+    # The image's list gets this line once its dialog has the word (T2530).
+    if "\nask reauthentication\n" not in asking:
+        asking += "ask reauthentication\n"
     with open(f"{share}/ceiling", "w") as f:
         f.write(asking)
     must(f"mount --bind {share} {SHARE}")
@@ -838,6 +857,79 @@ def rp8(repo, d):
     ran = [must("systemctl show -P ActiveState rouge-answers.service"), must("systemctl --user -M rp1@ show -P ActiveState rouge-permissions.service")]
     note("RP8", "switch-off", all(x.has(files=True) for x in s) and had == (True, True, False, ["files"]) and ran == ["inactive"] * 2 and not d.new(n), (s, had, ran))
     must("systemctl start rouge-answers.socket")
+    with open(f"{HERE}/share/ceiling", "w") as f:
+        f.write(asking)
+
+
+def may_ask(user, name):
+    """Settings: the person changes the switch of "reauthentication"."""
+    def answers(method, parameters):
+        out = as_user(user, f"python3 -I {ME} call {ANSWERS} com.rougeos.Answers.{method} '{json.dumps(parameters)}'")[1]
+        return json.loads(out.splitlines()[-1])
+
+    def change(yes):
+        revision = answers("Read", {"app": app(name)})["parameters"]["revision"]
+        said = answers("Save", {"app": app(name), "origin": "settings", "answers": [{"word": "reauthentication", "yes": yes}], "revision": revision})
+        if said.get("error"):
+            raise RuntimeError(f"Save: {said}")
+    return change
+
+
+def rp9(repo, d):
+    """Whether it is the person (D475): a line for an app that declares polkit,
+    on for every app; after a no, polkit cannot be reached at all."""
+    word = ["reauthentication"]
+    # RP8 stopped the service that the dialog watched.
+    d.close()
+    d.open()
+
+    def reaches(s):
+        """It can ask polkit, and no more: the other method is the proxy's to refuse."""
+        lines = dict(line.split("=", 1) for line in s.out.splitlines() if "=" in line)
+        return (s.rc == 0 and lines.get("list", "").startswith("([(") and "NameHasNoOwner" in lines.get("check", "")
+                and "org.freedesktop.DBus.Error.AccessDenied" in lines.get("other", ""))
+
+    def no_bus(s):
+        return s.rc == 0 and s.out.count("Could not connect") == 3
+
+    n = len(d.questions())
+    d.do(yes=word)
+    s = Start("rp1", app("Asks"), ASK_POLKIT).end()
+    asked = d.questions()[n:]
+    note("RP9", "asked", len(asked) == 1 and asked[0]["kind"] == "first" and asked[0]["maker"] == "not_confirmed"
+         and asked[0]["permissions"] == [{"word": "reauthentication", "on": True}], asked)
+    note("RP9", "asks-only", reaches(s), s)
+
+    d.do(yes=[])
+    s = Start("rp1", app("Refused"), ASK_POLKIT).end()
+    note("RP9", "no", no_bus(s) and d.new(n)[1:] == [("first", app("Refused"), word)]
+         and answers_of("rp1", app("Refused")) == ([], word, True), (s, d.new(n), answers_of("rp1", app("Refused"))))
+
+    change = may_ask("rp1", "Asks")
+    n = len(d.questions())
+    change(False)
+    s = Start("rp1", app("Asks"), ASK_POLKIT).end()
+    note("RP9", "switched-off", no_bus(s) and not d.new(n), (s, d.new(n)))
+    change(True)
+    s = Start("rp1", app("Asks"), ASK_POLKIT).end()
+    note("RP9", "switched-on", reaches(s) and not d.new(n), (s, d.new(n)))
+
+    # One that does not declare it: no line, and a switch set for it gives nothing.
+    may_ask("rp1", "Quiet")(True)
+    s = Start("rp1", app("Quiet"), ASK_POLKIT).end()
+    note("RP9", "undeclared", no_bus(s) and not d.new(n), (s, d.new(n)))
+
+    d.do(yes=["files"])
+    first = Start("rp1", app("Learns"), ASK_POLKIT).end()
+    repo.publish((app("Learns"), FILES + "\n" + POLKIT, "The learner"))
+    updated = as_user("rp1", f"flatpak update --user -y --noninteractive {app('Learns')} 2>&1", 300)
+    n = len(d.questions())
+    d.do(yes=word)
+    s = Start("rp1", app("Learns"), ASK_POLKIT).end()
+    asked = d.questions()[n:]
+    note("RP9", "update", no_bus(first) and reaches(s) and [(q["kind"], q["permissions"]) for q in asked] == [("update", [{"word": "reauthentication", "on": True}])],
+         (first, updated, s, asked))
+    d.do()
 
 
 def everything():
@@ -853,9 +945,10 @@ def everything():
         repo.publish((app("Files"), FILES, "The asker"), (app("Both"), FILES + "\n" + NOTICES, None), (app("Close"), FILES, None), (app("None"), "", None),
                      (app("Quiet"), "", "The quiet one"), (app("Grows"), FILES, "The grower"), (app("Later"), FILES, "The late one"), (app("Never"), FILES, "Nobody's"),
                      (app("Twice"), FILES, "Two of it"), (app("Gone"), FILES, "The leaver"), (app("Bus"), FILES, "The called one"), (app("Shared"), FILES, None), (app("Vouched"), "", None), (app("Moves"), FILES, "The mover"),
-                     (app("Family"), "[Session Bus Policy]\norg.freedesktop.Notifications.*=talk\n", "The family"))
-        # Nothing answers for Flathub: nothing waits for it.
-        must("echo 127.0.0.1 dl.flathub.org >> /etc/hosts")
+                     (app("Family"), "[Session Bus Policy]\norg.freedesktop.Notifications.*=talk\n", "The family"),
+                     (app("Asks"), POLKIT, None), (app("Refused"), POLKIT, None), (app("Learns"), FILES, "The learner"))
+        # Nothing answers for Flathub or Flatport: nothing waits for them.
+        must("echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts")
         must(f"systemd-run --unit=rp-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {repo.dir}/repo")
         with open("/run/rp/source.flatpakrepo", "w") as f:
             f.write("[Flatpak Repo]\nTitle=The test\n")
@@ -864,11 +957,11 @@ def everything():
         added = as_user("rp1", f"flatpak remote-add --user --gpg-import={repo.dir}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/ 2>&1")
         if added[0] != 0:
             raise RuntimeError(f"remote-add: {added}")
-        install("Files", "Both", "Close", "None", "Quiet", "Grows", "Later", "Never", "Twice", "Gone", "Bus", "Vouched", "Moves", "Family")
+        install("Files", "Both", "Close", "None", "Quiet", "Grows", "Later", "Never", "Twice", "Gone", "Bus", "Vouched", "Moves", "Family", "Asks", "Refused", "Learns")
         fetched = as_user("rp1", f"python3 -I {ME} call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.Refresh '{json.dumps({'source': SOURCE})}'")
         print(f"the catalogue: {fetched}", file=sys.stderr)
         d = Dialog("rp1")
-        for part in (rp1, rp2, rp3, rp4, rp5, rp6, rp7, rp8):
+        for part in (rp1, rp2, rp3, rp4, rp5, rp6, rp7, rp8, rp9):
             part(repo, d)
     except Exception:  # noqa: BLE001 - what was reached is in the results
         import traceback

@@ -1,8 +1,8 @@
 //! The app's name on the session bus, and the launches that reach it there (Linux;
 //! docs/proposals/app-lifetime.md, section 4; docs/app-structure.md, "Launches").
 //!
-//! Every use of the bus library is in this file and its two parts, the dialogs that Files shows for
-//! other apps ([`dialogs`]) and "Show in Files" ([`show`]). What is decided about a call (who may make it, what it may carry) is not:
+//! Every use of the bus library is in this file and its three parts, the dialogs that Files shows for
+//! other apps ([`dialogs`]), "Show in Files" ([`show`]) and the windows' menus for the desktop ([`menus`]). What is decided about a call (who may make it, what it may carry) is not:
 //! it is `kit_core::launch`, plain functions this file asks. Here:
 //!
 //! - [`claim`]: before any of the app's code runs. On a system whose image ships the app's unit,
@@ -86,6 +86,7 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 use crate::start::{self, NotStarted, Program};
 
 mod dialogs;
+pub(crate) mod menus;
 mod show;
 
 /// How long connecting and asking for the name may take before the app starts without them.
@@ -612,6 +613,45 @@ enum Moment {
 /// [`Shared`] for why a poisoned one is taken.
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Who has a name on the bus, followed on one connection.
+struct Owner {
+    changes: SubscriptionId,
+    owner: Mutex<Option<String>>,
+}
+
+impl Owner {
+    fn follow(conn: &Connection, name: &str) -> rune_dbus::Result<Owner> {
+        let rule = MatchRule::signal().sender(BUS).path(BUS_PATH).interface(BUS).member("NameOwnerChanged").arg(0, name);
+        // The changes first, so that none is missed after the answer.
+        let changes = conn.subscribe(rule, SETUP_WITHIN)?;
+        let owner = match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(name,), SETUP_WITHIN) {
+            Ok(owner) => Some(owner),
+            Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => None,
+            Err(e) => return Err(e),
+        };
+        Ok(Owner { changes, owner: Mutex::new(owner) })
+    }
+
+    /// Reads what changed: whether it was somebody else's meanwhile.
+    fn read(&self, conn: &Connection) -> bool {
+        let mut is_other = false;
+        while let Some(change) = conn.try_next_signal(self.changes) {
+            // The sender a rule names is checked here too.
+            if change.header.sender.as_deref() != Some(BUS) {
+                continue;
+            }
+            let Ok((_, _, owner)) = change.decode_body::<(String, String, String)>() else { continue };
+            let owner = Some(owner).filter(|owner| !owner.is_empty());
+            is_other |= std::mem::replace(&mut *held(&self.owner), owner.clone()) != owner;
+        }
+        is_other
+    }
+
+    fn is(&self, unique: &str) -> bool {
+        held(&self.owner).as_deref() == Some(unique)
+    }
 }
 
 /// The gate, under its lock (`Shared::gate`). `R`: a reply, or its stand-in in the tests.
@@ -1657,7 +1697,8 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         let answer: Result<(), _> = match own {
             // (A start has none of its own to hand on: it is made in the running app.)
             Launch::Activate | Launch::Restore { .. } => conn.call(Some(&owner), &path, Some(APPLICATION), "Activate", &(platform_data.clone(),), FORWARD_WITHIN),
-            Launch::Open { paths } => {
+            // (A start's own has no window to ask a new one beside.)
+            Launch::Open { paths, .. } => {
                 let uris: Vec<String> = paths.iter().map(|p| launch::file_uri(p)).collect();
                 let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
                 conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(uris, platform_data.clone()), within)
@@ -1904,6 +1945,9 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
     if handing.is_without_press() {
         platform_data.insert(launch::WITHOUT_PRESS_IN_CALL.into(), Value::Bool(true));
     }
+    if handing.is_in_new_window() {
+        platform_data.insert(launch::NEW_WINDOW_IN_CALL.into(), Value::Bool(true));
+    }
     let began = Instant::now();
     let name_by = times.until.and_then(|until| until.checked_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN));
     let capped = |at: Instant| name_by.map_or(at, |by| at.min(by));
@@ -2074,8 +2118,8 @@ impl Deliver for Apps {
         }
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here is started by this process"));
+        let given = launch::start_environment(command, handing.press_token().as_deref(), handing.is_without_press());
         let mut command = command.clone();
-        let given = launch::token_environment(handing.press_token().as_deref());
         command.env.extend(given.into_iter().map(|(name, token)| (name.into(), token.into())));
         let Some(program) = Program::new(&command) else { return not_started("its command line holds a zero byte") };
         if handing.is_given_up() {
@@ -2104,7 +2148,8 @@ impl Deliver for Apps {
 /// - `no-env-expand`: without it the manager would put its variables in the arguments, in a file
 ///   named `$HOME` too.
 /// - Its environment and its two outputs are the manager's: nothing of this process goes with it, but
-///   for the token of the person's press, good for one window and a few seconds.
+///   for the token of the person's press, good for one window and a few seconds, and for `flatpak run`
+///   of a start nobody pressed for, that it must not ask ([`launch::start_environment`]).
 fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Command, handing: &Handing) -> Result<Option<Handed>, String> {
     // The bus carries text alone.
     if !command.is_name_text {
@@ -2128,7 +2173,7 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
         // Gone with its last process, however that one ended.
         ("CollectMode".into(), text("inactive-or-failed")),
     ];
-    let given = launch::token_environment(handing.press_token().as_deref());
+    let given = launch::start_environment(command, handing.press_token().as_deref(), handing.is_without_press());
     if !given.is_empty() {
         // Beside the manager's own variables.
         properties.push(("Environment".into(), array("s", given.iter().map(|(name, token)| text(&format!("{name}={token}"))).collect())?));
@@ -2141,6 +2186,7 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     if !handing.may_go() {
         return Ok(Some(Handed::NotHanded));
     }
+    handing.starts_in(&unit);
     let unknown = |why: &str| {
         eprintln!("kit: {} may have started, or not ({unit}): {why}", launch::printable(id));
         Ok(Some(Handed::NoAnswer))
@@ -2514,7 +2560,7 @@ impl Deferred {
             if gate.is_shut || is_unowned {
                 return false;
             }
-            crate::launches::deliver(launch, token(&platform_data));
+            crate::launches::deliver(launch.as_called(is_in_new_window(&platform_data)), token(&platform_data));
             true
         });
         let (reply, answer) = match judged {
@@ -2702,7 +2748,7 @@ impl Interface for Application {
         if launch == Launch::Activate && token.is_none() && is_without_press(&platform_data) && (gate.has_given || !self.shared.is_for_a_call) {
             crate::launches::ask_for_windows();
         } else {
-            crate::launches::deliver(launch, token);
+            crate::launches::deliver(launch.as_called(is_in_new_window(&platform_data)), token);
         }
         gate.has_given = true;
         // While the app's code loads, the reply is deferred, and answered once that is settled.
@@ -2726,6 +2772,11 @@ fn platform_data(token: Option<String>) -> VarDict {
         data.extend(launch::TOKENS_IN_CALL.map(|name| (name.into(), Value::Str(token.clone()))));
     }
     data
+}
+
+/// Whether an open's platform data asks for a new window.
+fn is_in_new_window(platform_data: &VarDict) -> bool {
+    matches!(platform_data.get(launch::NEW_WINDOW_IN_CALL).cloned().map(Value::into_unwrapped), Some(Value::Bool(true)))
 }
 
 /// Whether a call's platform data says that nobody pressed for it.

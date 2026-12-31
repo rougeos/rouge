@@ -5,11 +5,12 @@ integrity.py's NW4 (T898).
     network-service-guest.py PART...
         As root, with network-radios.py beside this file. PART is one of
         prepare (first), file, ends, who, secrets, restarts, names, looks,
-        flood, room, costs (last), closed and after-closed (without the
+        flood, room, addresses, costs (last), closed and after-closed (without the
         machine area), setup and after-setup (a computer with no account, and
         its next start), no-radio (before prepare), helper and slept (the Wi-Fi
-        helper), or state. The last line is JSON: {"checks": {part: {what:
-        bool}}, "seen": [...]}.
+        helper), rules, choices and after-rules (whose the networks and the
+        switch are, and the next start), or state. The last line is JSON:
+        {"checks": {part: {what: bool}}, "seen": [...]}.
     network-service-guest.py session NAME
         Inside a person's session: makes the calls it is asked to make, so
         that they come from a program of that person's.
@@ -376,12 +377,15 @@ def prepare(check):
 
 
 def the_file(check):
+    card = radios("up", 2).splitlines()[-1]
     before = state()
     got = join("ann", HOME, RIGHT)
     now = got["file"]
+    held = list(port_addresses(card))
     check("right after the reply it says joined, with a new count", end(got) == "done" and on(now) == HOME
-          and wifi(now)["joined"] == {"name": {"text": HOME, "bytes": b64(HOME)}, "security": "password", "bars": 3, "network": network(got)}
-          and "joining" not in wifi(now) and now["saved"] > before["saved"], got)
+          and held and wifi(now)["joined"] == {"name": {"text": HOME, "bytes": b64(HOME)}, "security": "password", "bars": 3, "network": network(got),
+                                               "addresses": held}
+          and "joining" not in wifi(now) and now["saved"] > before["saved"], [got, held])
     s = os.stat(FILE)
     check("everyone may read it, only the service writes it", (stat.S_IMODE(s.st_mode), s.st_uid) == (0o644, SERVICE)
           and in_session("ann", {"run": ["cat", FILE]})[0] == 0)
@@ -471,9 +475,108 @@ def ends(check):
     until(lambda: f"{HOME}:WPA2" in sh("nmcli", "-t", "-f", "SSID,SECURITY", "device", "wifi", "list", "--rescan", "yes")[1].splitlines(), 40, 1)
 
 
+def port_addresses(card):
+    """What the kernel says of one port: each address that reaches further than
+    the link, with its flags."""
+    links = json.loads(must("ip", "-j", "address", "show", "dev", card))
+    return {a["local"]: sorted(k for k in ("tentative", "deprecated", "dadfailed") if a.get(k))
+            for link in links for a in link.get("addr_info", []) if a["scope"] == "global"}
+
+
+def addresses(check):
+    """The joined network's addresses in the file (T2764): the port's own, and
+    as they come and go. A cable is joined all along."""
+    card = radios("up", 2).splitlines()[-1]
+    wired = next(os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/device")
+                 if not os.path.basename(os.path.dirname(p)).startswith("wl"))
+    cables = set(port_addresses(wired))
+    heard = []
+
+    def said():
+        now = wifi().get("joined", {}).get("addresses")
+        if now != (heard[-1][1] if heard else None):
+            heard.append([time.monotonic(), now])
+        return now
+
+    def becomes(test, seconds=60):
+        return until(lambda: said() is not None and test(said()), seconds)
+
+    def v6(prefix, all_of):
+        return [a for a in all_of if a.startswith(prefix)]
+
+    home = at_home()
+    forget([home])
+    until(lambda: not on(), 10)
+    radios("lease", 1, 2, 30)
+    station(1, HOME, "wpa2", RIGHT)
+    got = join("ann", HOME, RIGHT)
+    check("right after the reply it says the port's address", end(got) == "done"
+          and got["file"]["wifi"]["joined"].get("addresses") == ["10.77.1.2"], got["said"])
+    check("the cable is joined, and none of its addresses is there", state()["cable"] == "joined" and bool(cables)
+          and said() == ["10.77.1.2"] and not cables & set(said()), [sorted(cables), said()])
+
+    def given():
+        return must("journalctl", "-b", "-u", "rouge-test-addresses-1", "-o", "cat", "--no-pager").count("given 10.77.1.2")
+    before, written = given(), os.stat(FILE).st_ino
+    renewed = until(lambda: given() > before, 40)
+    time.sleep(3)
+    check("a renewal with the same address says nothing", renewed and os.stat(FILE).st_ino == written, [given() - before, said()])
+
+    radios("lease", 1, 7, 30)
+    check("a renewal with another address is said, and the old one goes", becomes(lambda a: a == ["10.77.1.7"]), heard)
+    check("it is the port's", "10.77.1.7" in port_addresses(card), port_addresses(card))
+    radios("lease", 1, 7, 3600)
+
+    radios("router", 1, "2001:db8:77::", 600, 600)
+    came = becomes(lambda a: v6("2001:db8:77:", a), 30)
+    now = said() or []
+    check("an IPv6 address that comes later is said, after the IPv4 one", came and now[0] == "10.77.1.7"
+          and set(v6("2001:db8:77:", now)) <= set(port_addresses(card)), [now, port_addresses(card)])
+    check("none that works on the link alone", came and not [a for a in now if a.startswith(("fe80:", "169.254.", "127.")) or a == "::1"], now)
+
+    # What NetworkManager does with one that is deprecated, or not checked yet:
+    # seen, and not judged.
+    radios("router", 1, "2001:db8:77::", 600, 0)
+    time.sleep(4)
+    print(f"seen deprecated: the kernel {port_addresses(card)}; the file {said()}", flush=True)
+    with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits") as f:
+        checks_first = f.read().strip()
+    with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits", "w") as f:
+        f.write("8")
+    radios("router", 1, "2001:db8:78::", 600, 600)
+    for _ in range(12):
+        print(f"seen checking: the kernel {port_addresses(card)}; the file {said()}", flush=True)
+        time.sleep(1)
+    with open(f"/proc/sys/net/ipv6/conf/{card}/dad_transmits", "w") as f:
+        f.write(checks_first)
+
+    # One that runs out. A router that takes one back at once is not believed
+    # (RFC 4862, 5.5.3), so it is given for a short time from the start.
+    radios("router", 1, "2001:db8:79::", 25, 25)
+    came = becomes(lambda a: v6("2001:db8:79:", a), 20)
+    check("one that runs out is gone from the file", came and becomes(lambda a: not v6("2001:db8:79:", a) and "10.77.1.7" in a, 60),
+          [came, said(), port_addresses(card)])
+
+    left = ask("ann", "Leave")
+    check("after a disconnect there is no address", end(left) == "done" and "joined" not in wifi(left["file"])
+          and "10.77.1." not in json.dumps(left["file"]), left["file"])
+    station(2, WORK, "wpa2", RIGHT)
+    got = join("ann", WORK, RIGHT)
+    check("on another network only that one's address", end(got) == "done"
+          and got["file"]["wifi"]["joined"].get("addresses") == ["10.77.2.2"], got["file"])
+    log = must("journalctl", "-b", "-u", "rouge-network.service", "-o", "cat", "--no-pager")
+    check("the service's log has no address", not [a for a in ("10.77.1.", "10.77.2.", "2001:db8:7") if a in log])
+    ask("ann", "Leave")
+    no_station(2)
+    radios("lease", 1, 2, 3600)
+    station(1, HOME, "wpa2", RIGHT)
+    forget(saved())
+
+
 def every_call(saved_one):
     return {"Look": {}, "Join": {"name": b64(HOME), "security": "password", "password": b64(RIGHT)},
-            "JoinSaved": {"network": saved_one}, "Leave": {}, "SetWifi": {"on": False}}
+            "JoinSaved": {"network": saved_one}, "Leave": {}, "SetWifi": {"on": False}, "ListSaved": {},
+            "Change": {"network": saved_one, "revision": 0, "join_by_itself": False}, "Forget": {"network": saved_one, "revision": 0}}
 
 
 def who(check):
@@ -912,7 +1015,10 @@ def costs(check):
 
     def a_round(costs_it):
         must("nmcli", "connection", "modify", "id", home, "connection.metered", "yes" if costs_it else "no")
-        must("nmcli", "-w", "30", "connection", "up", "id", home)
+        # Joining is judged in other parts. On a busy machine the test's radio
+        # is not heard now and then, and the network is looked for once more.
+        if not until(lambda: sh("nmcli", "-w", "30", "connection", "up", "id", home)[0] == 0, 90, 2):
+            must("nmcli", "-w", "30", "connection", "up", "id", home)
         # The cable counts first: it is the way out.
         for c in must("nmcli", "-g", "UUID,TYPE", "connection", "show", "--active").splitlines():
             if c.endswith("ethernet"):
@@ -1120,6 +1226,8 @@ def after_setup(check):
     sign_in("ann")
     row = near(HOME, "ann")
     check("the account's person sees it as saved", row and row.get("network") == home, row)
+    row = rows("ann").get(HOME, {})
+    check("and as saved by nobody knows whom", row.get("network") == home and row.get("saved_by") == "unknown", row)
     cannot_read(check, "ann", home)
 
 
@@ -1168,11 +1276,15 @@ def home_again():
 
 
 def nothing_refused(check):
-    """Nothing that it tried was refused, in its log since the start."""
+    """Nothing that it tried was refused, in its log since the start: what a
+    missing right makes it say. A thing that failed to open is not that by
+    itself: a card that the test has just taken away says the same. The line
+    with the reason is printed, and judged by its words."""
     log = must("journalctl", "-b", "-q", "-o", "cat", "-u", HELPER)
-    lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|not open|can(not|'t)|fail|error", x)})
+    lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|not open|can(not|'t)|fail|error|l2_packet|not supported by protocol", x)})
     print("helper: its log's lines about something that failed:", *(lines or ["none"]), sep="\n  ", flush=True)
-    check("nothing that it tried was refused", log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill|(can(not|'t)|not|fail(ed)? to) open", x)])
+    check("nothing that it tried was refused",
+          log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill|address family not supported", x)])
 
 
 def helper_on_the_bus(check):
@@ -1279,9 +1391,241 @@ def slept(check):
     nothing_refused(check)
 
 
+# ---- Whose the networks and the switch are (NW26) ----
+
+# Root's own, on the computer's encrypted folder: what the first start found.
+NOTE = "/var/lib/rouge/area/nw26"
+SWITCHES, CHOICES = "/var/lib/rouge/area/shared/networkmanager-state", "/var/lib/rouge/area/services/rouge-network"
+
+
+def rows(who):
+    """The saved networks as `who` is told of them, by name."""
+    got = ask(who, "ListSaved")
+    if end(got) != "done":
+        raise RuntimeError(f"no list for {who}: {got['said']}")
+    return {r["name"]["text"]: r for r in got["said"][-1][1]["parameters"]["networks"]}
+
+
+def told(who):
+    """Who saved each, and whether `who` may forget it."""
+    return {name: (r["saved_by"], "forget" in r["may"]) for name, r in rows(who).items()}
+
+
+def forgets(who, name):
+    row = rows(who)[name]
+    return ask(who, "Forget", network=row["network"], revision=row["revision"])
+
+
+def seen_by(n):
+    return [a.lower() for a in radios("heard", n).split()]
+
+
+def card():
+    """The computer's radio: its name, its own address, and its switch."""
+    name = radios("up", 2)
+    with open(f"/sys/class/net/{name}/phy80211/name") as f, open(f"/sys/class/net/{name}/phy80211/macaddress") as own:
+        phy, address = f.read().strip(), own.read().strip()
+    (switch,) = [os.path.dirname(f) for f in glob.glob("/sys/class/rfkill/*/name") if open(f).read().strip() == phy]
+    return name, address, f"{switch}/soft"
+
+
+def is_up(name):
+    with open(f"/sys/class/net/{name}/flags") as f:
+        return int(f.read(), 16) & 1 == 1
+
+
+def watch(name, seconds):
+    """How often this radio was up in that time, and of how many looks."""
+    up, looks, stop = 0, 0, time.monotonic() + seconds
+    while time.monotonic() < stop:
+        up, looks = up + is_up(name), looks + 1
+        time.sleep(0.005)
+    return up, looks
+
+
+def rules(check):
+    """Three people. None is an administrator at first; the second one is at
+    the end."""
+    PEOPLE["carol"] = 10
+    must("rouge-accounts", "signin", "carol", env={**os.environ, "PASSWORD": "nw-password"}, timeout=200)
+    front("ann")
+    home = at_home()
+    station(2, WORK, "wpa2", RIGHT)
+    front("bob")
+    got = ask("bob", "Leave"), ask("bob", "JoinSaved", network=home), join("bob", HOME, RIGHT)
+    check("the second person joins the first one's network, also with its password", [end(g) for g in got] == ["done"] * 3 and network(got[2]) == home, got)
+    got = join("bob", WORK, RIGHT)
+    check("and one of their own", end(got) == "done" and len(saved()) == 2, [got["said"], saved()])
+    bobs, roots = told("bob"), told("root")
+    check("the second person is told whose each is, and may forget their own alone", bobs == {HOME: ("another", False), WORK: ("me", True)}, bobs)
+    check("root may forget each, and saved none", roots == {HOME: ("another", True), WORK: ("another", True)}, roots)
+    front("ann")
+    anns = told("ann")
+    check("the first one the other way round", anns == {HOME: ("me", True), WORK: ("another", False)}, anns)
+
+    # The addresses.
+    name, own, _ = card()
+    there = rows("ann")
+    at_work = seen_by(2)
+    got = ask("ann", "JoinSaved", network=home)
+    at = {HOME: seen_by(1), WORK: at_work}
+    given = {n: r.get("address") for n, r in there.items()}
+    check("each network sees the address that the list says", end(got) == "done" and all(given[n] in at[n] for n in given), [given, at])
+    check("they are two, and neither is the card's own", len(set(given.values())) == 2 and own not in {*given.values(), *at[HOME], *at[WORK]}, [own, given, at])
+    # A network of root's own tools, which has no address in it.
+    must("nmcli", "connection", "add", "type", "wifi", "con-name", "by-hand", "ifname", name, "ssid", NEAR, "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", RIGHT, "connection.autoconnect", "no")
+    gets = until(lambda: rows("root").get(NEAR, {}).get("address"), 10, 0.3)
+    met = []
+    for _ in range(2):
+        station(2, NEAR, "wpa2", RIGHT)
+        until(lambda: sh("nmcli", "-w", "40", "connection", "up", "by-hand")[0] == 0, 90, 2)
+        met.append(seen_by(2))
+    check("one that root saved by hand is given one too, and nobody saved it", gets and gets not in {own, *given.values()} and met == [[gets], [gets]] and told("ann")[NEAR] == ("unknown", False), [own, gets, met, told("ann")])
+    must("nmcli", "connection", "delete", "by-hand")
+    station(2, WORK, "wpa2", RIGHT)
+
+    # Change, which anybody at the screen may.
+    ask("ann", "JoinSaved", network=home)
+    row = rows("ann")[WORK]
+    got = ask("ann", "Change", network=row["network"], revision=row["revision"], join_by_itself=False)
+    check("another's network is changed", end(got) == "done" and rows("ann")[WORK]["join_by_itself"] is False and rows("ann")[HOME]["join_by_itself"] is True, got["said"])
+    late = ask("ann", "Change", network=row["network"], revision=row["revision"], join_by_itself=True)
+    check("not by somebody who saw an older state of it", end(late) == "Refused changed" and rows("ann")[WORK]["join_by_itself"] is False, late["said"])
+    got = ask("ann", "JoinSaved", network=row["network"])
+    check("its password and its address stay as they were", end(got) == "done" and on(got["file"]) == WORK and given[WORK] in seen_by(2) and rows("ann")[WORK]["address"] == given[WORK], [got["said"], given, seen_by(2)])
+
+    # Forget.
+    was = saved()
+    got = forgets("ann", WORK)
+    check("another's is not forgotten, and nothing changes", end(got) == "Refused not_administrator" and saved() == was and on() == WORK, [got["said"], saved(), state()])
+    front("bob")
+    got = forgets("bob", HOME)
+    check("nor by the other one", end(got) == "Refused not_administrator" and saved() == was, got["said"])
+    got = forgets("bob", WORK)
+    check("one's own is, by somebody who is no administrator, and the computer leaves it", end(got) == "done" and saved() == [home] and on(got["file"]) != WORK, [got, saved()])
+    check("the other one's is back", until(lambda: on() == HOME, 60), state())
+    got = join("bob", WORK, RIGHT)
+    check("saved anew it is another one, with another address", end(got) == "done" and network(got) not in was and rows("bob")[WORK]["address"] not in given.values(), [got["said"], given])
+    got = forgets("bob", WORK)
+
+    # Whoever saved it is gone.
+    sign_in("carol")
+    got = join("carol", WORK, RIGHT)
+    front("bob")
+    before = told("bob")
+    must("systemctl", "stop", "nw-carol")
+    sh("rouge-accounts", "signout", "carol", timeout=100)
+    must("rouge-accounts", "wipe", "carol", timeout=100)
+    front("ann")
+    after = until(lambda: (lambda t: t if t[WORK][0] == "unknown" else None)(told("ann")), 15, 0.5)
+    check("once the account of whoever saved it is gone, nobody knows whose it is", end(got) == "done" and before[WORK] == ("another", False) and after == {HOME: ("me", True), WORK: ("unknown", False)}, [before, after or told("ann")])
+    got = forgets("ann", WORK)
+    check("and not everybody may forget it", end(got) == "Refused not_administrator" and len(saved()) == 2, got["said"])
+
+    front("bob")
+    must("rouge-accounts", "admin", "bob", "on", timeout=60)
+    now = told("bob")
+    check("an administrator may forget each, from the next call on", now == {HOME: ("another", True), WORK: ("unknown", True)}, now)
+    got = forgets("bob", WORK), forgets("bob", HOME)
+    check("and does", [end(g) for g in got] == ["done", "done"] and saved() == [], [got, saved()])
+    check("no reply held a password", RIGHT not in "\n".join(REPLIES) and b64(RIGHT) not in "\n".join(REPLIES))
+    front("ann")
+    no_station(2)
+
+
+def choices(check):
+    """The switch, as each person left it."""
+    home = at_home()
+    front("bob")
+    check("who never chose finds it on, and the network stays", not until(lambda: on() != HOME, 3), state())
+    up = watch(card()[0], 1)
+    check("while it is on, each look at the radio finds it up", up[0] == up[1] > 50, up)
+    off = ask("bob", "SetWifi", on=False)
+    front("ann")
+    came = until(lambda: wifi().get("on") is True, 15)
+    again()
+    check("off for one, on for the other when they come to the screen", end(off) == "done" and came and until(lambda: on() == HOME, 60), [off["said"], state()])
+    front("bob")
+    check("and off again for the first", until(lambda: wifi() == {"on": False}, 15), state())
+
+    name, pid = card()[0], main_pid()
+    looked = POOL.submit(watch, name, 14)
+    os.kill(pid, signal.SIGKILL)
+    back = until(lambda: main_pid() not in (0, pid), 10)
+    looked = looked.result()
+    check("the service is killed while it is off: it stays off", back and wifi() == {"on": False} and not is_up(name) and looked[0] == 0 and looked[1] > 500, [looked, state()])
+    looked = POOL.submit(watch, name, 20)
+    must("systemctl", "restart", "NetworkManager.service")
+    looked = looked.result()
+    check("NetworkManager starts anew: the same", until(lambda: wifi() == {"on": False}, 10) and looked[0] == 0 and looked[1] > 500, [looked, state()])
+
+    must("systemctl", "stop", "nw-bob")
+    time.sleep(2)
+    front("ann")
+    came = until(lambda: wifi().get("on") is True, 15)
+    sign_in("bob")
+    check("the one with it off signs out, and in again: on in between, and off again", came and until(lambda: wifi() == {"on": False}, 15), state())
+
+    modes = {p: (stat.S_IMODE(os.stat(p).st_mode), os.stat(p).st_uid) for p in (SWITCHES, CHOICES)}
+    check("both are kept in folders that one user alone may enter", modes == {SWITCHES: (0o700, 0), CHOICES: (0o700, SERVICE)}, modes)
+    kept_file = "".join(open(f).read() for f in glob.glob(f"{SWITCHES}/*"))
+    check("NetworkManager's says off", re.search(r"(?m)^WirelessEnabled=false$", kept_file), kept_file)
+    ann = in_session("ann", {"run": ["ls", SWITCHES, CHOICES]})
+    check("a person cannot look in", ann[0] != 0 and ".json" not in ann[1] and ".state" not in ann[1], ann)
+    # Who saved what goes by the file, not by the service's memory.
+    must("systemctl", "restart", UNIT)
+    list_now = until(lambda: end(ask("ann", "Leave")) == "Refused not_allowed" and rows("root"), 15)
+    with open(os.open(NOTE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump({"home": home, "address": list_now[HOME]["address"]}, f)
+    os.sync()
+
+
+def after_rules(check):
+    """The next start: Wi-Fi was left off, by the second person."""
+    with open(NOTE) as f:
+        was = json.load(f)
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o1777)
+    says = sh("busctl", "get-property", NM, NM_PATH, NM, "WirelessEnabled")[1]
+    check("NetworkManager has it off, before anybody came", says == "b false" and "wifi" not in (state() or {}), [says, state()])
+    # The virtual radio comes too late to be there at the start. So the two
+    # services start once more, as they do at a start, with it there.
+    must("systemctl", "stop", UNIT, "NetworkManager.service", HELPER)
+    radios("up", 2)
+    name, own, switch = card()
+    station(1, HOME, "wpa2", RIGHT)
+    looked = POOL.submit(watch, name, 25)
+    must("systemctl", "start", "NetworkManager.service", UNIT)
+    looked = looked.result()
+    check("in the 25 s after the start the radio is never up, with a saved network near", looked[0] == 0 and looked[1] > 1000 and wifi() == {"on": False}, [looked, state(), open(switch).read()])
+    check("and nobody heard it", seen_by(1) == [], seen_by(1))
+    log = must("journalctl", "-b", "-q", "-o", "cat", "-u", "NetworkManager.service")
+    print("after-rules: what NetworkManager says of the switch:", *[x for x in log.splitlines() if re.search(r"(?i)rfkill|radio|killswitch", x)], sep="\n  ", flush=True)
+
+    for who in ("ann", "bob"):
+        must("rouge-accounts", "signin", who, env={**os.environ, "PASSWORD": "nw-password"}, timeout=200)
+    sign_in("bob")
+    check("the one who left it off finds it off", not until(lambda: wifi().get("on"), 5), state())
+    sign_in("ann")
+    came = until(lambda: wifi().get("on") is True, 20)
+    again()
+    check("the other one finds it on, and the network", came and until(lambda: on() == HOME, 60), state())
+    row = rows("ann")[HOME]
+    check("it is still theirs", (row["network"], row["saved_by"], "forget" in row["may"]) == (was["home"], "me", True), [row, was])
+    check("and sees the address that it saw before", row["address"] == was["address"] and was["address"] in seen_by(1) and own not in seen_by(1), [row, was, own, seen_by(1)])
+    front("bob")
+    # Who is an administrator since the first start.
+    check("for the second person it is another's", told("bob") == {HOME: ("another", True)} and until(lambda: wifi() == {"on": False}, 15), told("bob"))
+    front("ann")
+    until(lambda: wifi().get("on"), 15)
+    got = forgets("ann", HOME)
+    check("and its own one forgets it", end(got) == "done" and saved() == [], [got["said"], saved()])
+
+
 PARTS = {"prepare": prepare, "file": the_file, "ends": ends, "who": who, "secrets": secrets, "restarts": restarts, "names": names,
-         "looks": looks, "flood": flood, "room": room, "costs": costs, "closed": closed, "after-closed": after_closed,
-         "setup": setup, "after-setup": after_setup, "no-radio": no_radio, "helper": helper, "slept": slept}
+         "looks": looks, "flood": flood, "room": room, "addresses": addresses, "costs": costs, "closed": closed, "after-closed": after_closed,
+         "setup": setup, "after-setup": after_setup, "no-radio": no_radio, "helper": helper, "slept": slept,
+         "rules": rules, "choices": choices, "after-rules": after_rules}
 
 
 def main(parts):

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1661-expand
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T06:17Z
+updated: 2026-12-28T14:46Z
 waiting: the owner
 parent: T1957
 preview: canvas kit/t1960-table-groups: Table: groups
@@ -41,3 +41,5 @@ Please propose the shared Table support and tell Apps how to use it.
   - Seen in the trial, on main too: after a press on a table's column header or under its rows, the arrow keys stop working (headless session). Told to kit-coordinator.
 - 2026-12-27T05:51Z For Apps' sample: a combined branch kit/t1960-with-row-menu (305c94736) with T1661, T1960, T1671 and T1670. Merged by hand, not type-checked or run.
 - 2026-12-27T06:17Z The one FAIL of gh-52064629678 (arrows after a press on a heading) was the trial's mistake, not the table's (T1970). Corrected: gh-52067606497, 21 PASS, 0 FAIL. The design round is unchanged.
+- 2026-12-28T12:47Z Handoff: kit/t1960-table-groups at 4f98fac7e9, open only on the owner's answer to iteration 1. Checks, docs and the kit run follow the yes.
+- 2026-12-28T14:46Z t2060-lists: not taken to main with the other list rounds. The log and thread show only the agent's iteration 1, with no remark of the owner's on it; told kit-coordinator. kit/t1960-table-groups is as it was.

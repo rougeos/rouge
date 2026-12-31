@@ -1009,6 +1009,65 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(self.read(path), before)
         self.assertFalse(os.path.exists(self.store()))
 
+    def project(self, name, package=True, vite=0o755):
+        cwd = os.path.join(self.dir, name)
+        os.makedirs(os.path.join(cwd, "node_modules", ".bin"))
+        if package:
+            with open(os.path.join(cwd, "package.json"), "w") as f:
+                f.write("{}\n")
+        if vite is not None:
+            path = os.path.join(cwd, "node_modules", ".bin", "vite")
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(path, vite)
+        return cwd
+
+    def test_preview_dev_server(self):
+        import json
+        tid, path = self.new()
+        cwd = self.project("site")
+        self.ok("preview", tid, "--page", "The local site", "--dev-server", cwd, "--route", "/docs/a")
+        text = self.read(path)
+        self.assertIn("preview: page The local site\n", text)
+        self.assertNotIn(cwd, text)
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {tid: {"devServer": {"cwd": cwd, "route": "/docs/a"}}})
+        self.assertEqual(json.loads(self.ok("preview", tid, "--print").stdout),
+                         {"id": tid, "title": "Scroll bar insets", "kind": "page", "name": "The local site", "url": None})
+        # without --route it opens at /; a folder given from where the tool is run is kept whole
+        self.ok("preview", tid, "--page", "The local site", "--dev-server", os.path.relpath(cwd))
+        with open(self.store()) as f:
+            entry = json.load(f)[tid]["devServer"]
+        self.assertEqual((os.path.realpath(entry["cwd"]), entry["route"]), (os.path.realpath(cwd), "/"))
+        self.assertTrue(os.path.isabs(entry["cwd"]))
+        # an address takes the project's place
+        self.ok("preview", tid, "--page", "P", "--url", "https://example.com/p")
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {tid: {"url": "https://example.com/p"}})
+
+    def test_preview_dev_server_refusals(self):
+        tid, path = self.new()
+        before = self.read(path)
+        good = self.project("good")
+        page = ["--page", "P", "--dev-server"]
+        for folder, says in ((os.path.join(self.dir, "absent"), "no such folder"),
+                             (os.path.join(good, "package.json"), "no such folder"),
+                             (self.project("empty", package=False), "no web project"),
+                             (self.project("bare", vite=None), "no Vite installed"),
+                             (self.project("unrunnable", vite=0o644), "no Vite installed")):
+            self.assertIn(says, self.fails("preview", tid, *page, folder).stderr)
+        for args in (page + [good, "--route", "docs"],
+                     page + [good, "--route", ""],
+                     page + [good, "--url", "https://a.b"],
+                     page + [good, "--entry", "A"],
+                     ["--dev-server", good],                                  # no page's name
+                     ["--branch", "kit/x", "--route", "/", "--dev-server", good],
+                     ["--clear", "--dev-server", good],
+                     ["--print", "--dev-server", good]):
+            self.fails("preview", tid, *args)
+        self.assertEqual(self.read(path), before)
+        self.assertFalse(os.path.exists(self.store()))
+
     def test_preview_web(self):
         import json
         tid, path = self.new()
@@ -1679,6 +1738,80 @@ class ListenTest(unittest.TestCase):
         self.assertEqual((code, out), (0, f"{a} new: While nobody listens (unassigned, nobody has it yet)\n"))
         p = self.start("--as", "k", "--area", "kit", "--timeout", "2")
         self.assertEqual(self.finish(p)[:2], (0, ""))
+
+    # ---- what waits for another task (T2640)
+
+    def test_a_task_that_is_done_is_told_to_whoever_names_it(self):
+        self.put(44, "First", status="in-progress")
+        self.put(46, "Second", status="queued")
+        self.put(55, "Waiter", status="queued", fields="blocked: after T044 and T046, see kit/T099-branch\n")
+        args = ("--as", "k", "--area", "kit")
+        self.assertEqual(self.lines(self.listen(*args)), [])
+        self.put(44, "First", status="done")
+        self.assertEqual(self.lines(self.listen(*args)),
+                         ["T055 waited: Waiter: T044 done; still not done: T046"])
+        self.assertEqual(self.lines(self.listen(*args)), [])
+        # reopened and closed again (or put back by a pull): told once
+        self.put(44, "First", status="in-progress")
+        self.assertEqual(self.lines(self.listen(*args)), [])
+        self.put(44, "First", status="done")
+        self.assertEqual(self.lines(self.listen(*args)), [])
+        p = self.start(*args)
+        self.assertTrue(self.until(lambda: "listening since" in self.ok("listen", "--who").stdout))
+        time.sleep(1.2)
+        self.ok("done", "T046", "closed", "--by", "coordinator")
+        code, out, _ = self.finish(p)
+        self.assertEqual((code, out), (0, "T055 waited: Waiter: T046 done; nothing else it names is open\n"))
+
+    def test_what_was_closed_before_the_first_listener_is_one_line(self):
+        import json
+        self.put(1, "Closed", status="done")
+        self.put(2, "Also closed", status="done", area="os")
+        self.put(3, "Open")
+        self.put(10, "Waits for closed", fields="blocked: after T001\n")
+        self.put(11, "For two closed", status="queued", fields="blocked: T001, then T002 (D001, Q002)\n")
+        self.put(12, "Still waits", fields="blocked: T001 and T003\n")
+        self.put(13, "Words only", fields="blocked: the owner's look at t001\n")
+        self.put(14, "Itself and its parent", fields="parent: T001\nblocked: T014 closes with T001\n")
+        self.put(15, "No such task", fields="blocked: T999\n")
+        args = ("--as", "k", "--area", "kit")
+        r = self.listen(*args)
+        self.assertEqual(self.lines(r), ["waited: 2 open task(s) wait only for closed ones: T010 T011"])
+        self.assertEqual(self.lines(self.listen(*args)), [])
+        # a later block that names a task closed long ago is no news
+        self.put(16, "Blocked later", fields="blocked: T002\n")
+        self.assertEqual(self.lines(self.listen(*args)), [])
+        rows = [json.loads(l) for l in self.lines(self.listen("--as", "other", "--area", "kit", "--json"))]
+        self.assertEqual([(e["kind"], e["ids"]) for e in rows], [("waited", ["T010", "T011", "T016"])])
+
+    def test_an_agent_hears_when_what_its_task_names_is_done(self):
+        self.put(44, "First")
+        a, _ = self.put(55, "Mine", fields="blocked: after T044\n")
+        os.mkfifo(os.path.join(self.tasks, "T900-other.md"))  # never opened
+        p = self.start("--as", "a", "--task", a)
+        self.assertTrue(self.until(lambda: f"task {a}" in self.ok("listen", "--who").stdout))
+        time.sleep(1.2)
+        self.assertIsNone(p.poll())
+        self.ok("done", "T044", "closed", "--by", "coordinator")
+        code, out, _ = self.finish(p)
+        self.assertEqual((code, out), (0, f"{a} waited: Mine: T044 done; nothing else it names is open\n"))
+
+    def test_status_lists_the_tasks_whose_reason_to_wait_is_gone(self):
+        self.put(1, "Closed", status="done")
+        self.put(3, "Open")
+        self.put(10, "Waits for closed", status="queued", fields="blocked: after T001\n")
+        self.put(11, "Still waits", fields="blocked: T001 and T003\n")
+        self.put(12, "Its parent alone", fields="parent: T001\nblocked: T001\n")
+        self.put(13, "Words only", fields="blocked: the owner\n")
+        self.put(14, "OS waits", area="os", owner="os agent", fields="blocked: T001\n")
+        self.put(15, "Done itself", status="done", fields="blocked: T001\n")
+        out = self.ok("status", "--area", "kit").stdout
+        table, _, gone = out.partition("\ntheir reason to wait is gone:\n")
+        self.assertEqual([l.split()[0] for l in table.splitlines()], ["T003", "T011", "T012", "T013"])
+        self.assertEqual(gone, "T010  kit agent  queued  waited for T001  Waits for closed\n")
+        out = self.ok("status", "--stale").stdout
+        self.assertIn("T014  os agent   in-progress  waited for T001  OS waits\n", out)
+        self.assertNotIn("gone", self.ok("status", "--owner", "nobody").stdout)
 
     # ---- the read commands
 

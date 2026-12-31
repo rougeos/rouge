@@ -70,12 +70,11 @@ enable dev-zram0.swap
 # never the session (rouge/memory.bst, spec 32 section 2).
 enable systemd-oomd.service
 enable systemd-oomd.socket
-# The memory guard (rouge/memory-guard.bst, task T1308): watches only.
+# The memory guard (rouge/memory-guard.bst, task T1308): watches only, unless
+# rouge/memory-pausing.bst is in the image.
 enable rouge-memory.service
 
 # --- Security, TPM, audit -----------------------------------------------------
-# polkit's authentication helper.
-enable polkit-agent-helper.socket
 # Kernel crash records saved from pstore at boot: systemd-pstore copies them
 # into the journal, and rouge-crash-logs keeps them in the machine area and
 # then erases them from the firmware's store (D157, spec 22 section 11).
@@ -120,6 +119,10 @@ enable rouge-boot-deadline.timer
 enable rouge-boot-fallback.service
 # Removes what a failed start wrote down, after the next good one (T1540).
 enable rouge-boot-clear.service
+# A version on trial, or gone back to, comes before a Windows that starts by
+# itself (T2351); skipped where the loader was told nothing.
+enable rouge-boot-start.service
+enable rouge-boot-restart.service
 # Withdraws an older signing key (T1937); it runs only on an image that carries
 # a notice.
 enable rouge-update-keys.service

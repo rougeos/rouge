@@ -3,20 +3,23 @@
   "batches": [
     {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"first_size":{"height":600.0,"width":800.0},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
     {"content_size":null,"first_size":null,"min_size":null,"ops":[]},
-    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{"window":{"content_size":{"height":480.0,"width":640.0},"first_size":[800.0,600.0],"id":"main","size":[440.0,175.0]}}],["c",13,"image",{}]]},
-    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["cp",5],["rv",4],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
+    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{"window":{"content_size":{"height":480.0,"width":640.0},"first_size":[800.0,600.0],"id":"main","size":[440.0,175.0],"size_content":440.0}}],["c",13,"image",{}],["c",14,"terminal",{}]]},
+    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["an",true],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["zt",6,"fit"],["zt",6,1.5,[1.5,2.5]],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["ed",5,"taskList"],["cp",5],["rv",4],["sa",4,"said"],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rs"],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 51,
-    "examples": 111,
-    "fields": 307,
-    "kinds": 13,
-    "listen": 20,
-    "operations": 23,
-    "requests": 21,
-    "words": 122
+    "events": 59,
+    "examples": 114,
+    "fields": 346,
+    "kinds": 14,
+    "listen": 22,
+    "operations": 27,
+    "requests": 24,
+    "words": 129
   },
   "events": {
+    "accent": [
+      {"t":"accent"}
+    ],
     "action": [
       {"early":"shown","id":7,"n":1,"t":"action"},
       {"id":7,"n":1,"t":"action"}
@@ -31,6 +34,9 @@
       {"id":7,"limit":"max","t":"adjust"},
       {"id":7,"t":"adjust","value":1.5}
     ],
+    "altkey": [
+      {"held":true,"id":7,"t":"altkey"}
+    ],
     "closed": [
       {"t":"closed"}
     ],
@@ -44,6 +50,9 @@
     ],
     "context": [
       {"id":7,"t":"context","x":1.5,"y":2.5}
+    ],
+    "copied": [
+      {"req":2,"t":"copied","taken":true}
     ],
     "cuttext": [
       {"rect":[1.5,2.5,3.5,4.5],"req":5,"t":"cuttext","text":"a.pdf"},
@@ -65,15 +74,19 @@
       {"canceled":false,"id":7,"input":9,"phase":"move","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"},
       {"canceled":false,"id":7,"input":9,"phase":"up","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"}
     ],
+    "drop": [
+      {"files":["/a",{"bytes":"2f61ff"}],"id":7,"t":"drop"},
+      {"id":7,"t":"drop","text":"a"}
+    ],
     "edits": [
-      {"can":["undo","redo","cut","copy","paste","selectAll"],"id":7,"root":1,"t":"edits"},
+      {"can":["undo","redo","cut","copy","paste","selectAll","taskList"],"id":7,"root":1,"t":"edits"},
       {"t":"edits"}
     ],
     "error": [
       {"message":"bad batch","t":"error"}
     ],
     "focus": [
-      {"id":7,"on":true,"t":"focus"}
+      {"id":7,"keyboard":true,"on":true,"t":"focus"}
     ],
     "focusedfirst": [
       {"ask":7,"found":true,"t":"focusedfirst"}
@@ -103,7 +116,7 @@
       {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
     ],
     "keydown": [
-      {"alt":true,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
+      {"alt":true,"began":9,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
       {"alt":true,"cmd":true,"ctrl":true,"id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"}
     ],
     "launch": [
@@ -128,8 +141,12 @@
       {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
     ],
     "longpress": [
-      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"longpress"},
+      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
+    ],
+    "menuitem": [
+      {"number":12,"root":7,"t":"menuitem"},
+      {"number":12,"t":"menuitem"}
     ],
     "motionreduced": [
       {"on":true,"t":"motionreduced"}
@@ -155,17 +172,30 @@
       {"ask":9,"shown":true,"t":"presentedin"}
     ],
     "press": [
-      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"press"},
+      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"press"},
       {"id":7,"t":"press"}
+    ],
+    "quitcopies": [
+      {"copy":0,"req":6,"said":"asked","t":"quitcopies"},
+      {"copy":1,"req":6,"said":"noWindow","t":"quitcopies"},
+      {"req":6,"said":"refused","t":"quitcopies"},
+      {"copy":0,"req":6,"said":"kept","t":"quitcopies"},
+      {"answers":false,"copy":0,"req":6,"said":"kept","t":"quitcopies"},
+      {"req":6,"said":"done","t":"quitcopies"}
     ],
     "quitrequest": [
       {"t":"quitrequest"}
     ],
     "range": [
-      {"first":1,"id":7,"last":20,"t":"range"}
+      {"first":1,"id":7,"last":20,"t":"range"},
+      {"columns":4,"first":1,"id":7,"last":20,"t":"range"}
+    ],
+    "reorder": [
+      {"before":"r2","id":7,"input":4,"key":"r1","t":"reorder"},
+      {"id":7,"input":4,"key":"r1","t":"reorder"}
     ],
     "row": [
-      {"action":3,"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
+      {"action":3,"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","repeat":true,"shift":true,"t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"},
       {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"}
     ],
@@ -214,6 +244,10 @@
       {"id":7,"phase":"begin","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5},
       {"id":7,"phase":"change","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5},
       {"id":7,"phase":"end","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5}
+    ],
+    "zoomed": [
+      {"center":[15.5,20.5],"id":7,"scale":1.5,"t":"zoomed","visible":[1.5,2.5,30.5,40.5],"zoom":"fit"},
+      {"center":[15.5,20.5],"id":7,"scale":1.5,"t":"zoomed","visible":[1.5,2.5,30.5,40.5],"zoom":1.5}
     ]
   },
   "examples": {
@@ -239,7 +273,8 @@
       "#abc",
       "#aabbcc",
       "#aabbccdd",
-      {"d":"#000000","l":"#ffffff"}
+      {"d":"#000000","l":"#ffffff"},
+      {"a":"accent-ink","d":"#000000","l":"#ffffff"}
     ],
     "style::values::CornerSmoothing": [0.6],
     "style::values::Insets": [[1.0,2.0],[1.0,2.0,3.0,4.0],["50%",null],[null,null,0.0,0.0],true,false],
@@ -254,7 +289,8 @@
     "style::values::Shadow": [[0.0,1.0,2.0,0.0,"#00000040"],[0.0,1.0,2.0,0.0,"#00000040",true]],
     "style::values::TransformOrigin": ["top","bottom","left","right","start","end","center top","50% 0%","top 25%"],
     "style::values::Transition": ["fade","scale","slide-up","slide-down","slide-left","slide-right","push","blur","roll-up","roll-down","scale-110","zoom-94"],
-    "style::values::Truncate": [true,false,"ellipsis","fade","middle"]
+    "style::values::Truncate": [true,false,"ellipsis","fade","middle"],
+    "zoom_view::Zoom": ["fit",1.5]
   },
   "fields": {
     "backend::ContentSize": {
@@ -284,10 +320,16 @@
       "gap": "number",
       "margin": "number",
       "modal": "bool",
+      "opener": "text or null",
       "outside": "bool",
       "passive": "bool",
       "restore": "bool",
-      "side": "overlay::Side"
+      "side": "overlay::Side",
+      "within": "text or null"
+    },
+    "props::AssistiveRefusal": {
+      "with_keyboard": "text, needed",
+      "without": "text, needed"
     },
     "props::Bind": {
       "extend": "bool",
@@ -307,6 +349,10 @@
       "o": "text, needed",
       "v": "u32"
     },
+    "props::Offer": {
+      "files": "list of text",
+      "text": "text or null"
+    },
     "props::Password": {
       "key": "u64, needed",
       "repeats": "u64 or null"
@@ -315,6 +361,8 @@
       "actions": "list of text or null",
       "active_descendant": "text or null",
       "appearance": "props::Appearance or null",
+      "assistive_hidden": "bool",
+      "assistive_refusal": "props::AssistiveRefusal or null",
       "autofocus": "bool",
       "bind": "list of props::Bind or null",
       "cancel_action": "bool",
@@ -323,6 +371,7 @@
       "default_action": "bool",
       "description": "text or null",
       "disabled": "bool",
+      "document": "bool",
       "drag": "props::Drag or null",
       "draggable": "drag::Draggable or null",
       "estimate": "number or null",
@@ -346,10 +395,15 @@
       "inactive": "bool",
       "index": "u64 or null",
       "initial_selection": "as props::InitialSelection or null",
+      "inserts_tab": "bool",
       "invalid": "bool",
       "is_destructive": "bool",
       "is_window_content": "bool",
+      "is_window_fit": "bool",
+      "is_window_fit_room": "bool",
       "is_window_material": "bool",
+      "item_width": "number or null",
+      "kept_key": "text or null",
       "keys": "list of text or null",
       "label": "text or null",
       "layout": "bool",
@@ -361,6 +415,7 @@
       "multiselectable": "bool",
       "needs_window_controls": "bool",
       "no_scroll_bar": "bool",
+      "offer": "props::Offer or null",
       "overlay": "overlay::Overlay or null",
       "panning": "props::Panning",
       "params": "map of number or null",
@@ -371,8 +426,10 @@
       "press_selects": "bool",
       "range": "props::RangeValue or null",
       "reader_focus": "bool",
+      "recovery_key": "u32 or null",
       "return_submits": "bool",
       "reveal": "props::Reveal or null",
+      "revealed": "bool",
       "role": "as role::Role or null",
       "scene": "text or null",
       "scroll_start": "props::ScrollPlace or null",
@@ -388,6 +445,7 @@
       "spring": "[number, number] or null",
       "stroke": "number or null",
       "style": "style::Style or null",
+      "takes": "list of props::Taken",
       "takes_pointer": "bool",
       "text": "text or null",
       "tw": "style::Style or null",
@@ -395,12 +453,15 @@
       "vertical": "bool",
       "window": "props::WindowProps or null",
       "window_controls": "props::WindowControls or null",
-      "window_radius": "number or null"
+      "window_picture": "props::WindowPicture or null",
+      "window_radius": "number or null",
+      "zoomable": "zoom_view::Zoomable or null"
     },
     "props::RangeValue": {
       "max": "number, needed",
       "min": "number, needed",
       "step": "number or null",
+      "text": "text or null",
       "v": "number, needed"
     },
     "props::ScrollPlace.top": {
@@ -411,10 +472,16 @@
       "center": "number, needed",
       "start": "number, needed"
     },
+    "props::WindowPicture": {
+      "front": "[number, number, number, number, number] or null",
+      "shade": "number",
+      "window": "u64, needed"
+    },
     "props::WindowProps": {
       "closable": "bool",
       "content_size": "backend::ContentSize or null",
       "first_size": "[number, number] or null",
+      "hidden_from_captures": "bool",
       "id": "text or null",
       "loading": "bool",
       "min_size": "[number, number] or null",
@@ -422,7 +489,9 @@
       "modal": "bool",
       "parent": "text or null",
       "restorable": "bool",
+      "should_animate_resize": "bool",
       "size": "[number, number] or null",
+      "size_content": "number or null",
       "tells_late_size": "bool",
       "title": "text or null"
     },
@@ -435,6 +504,7 @@
       "name": "text, needed",
       "needsDisplay": "bool",
       "offset": "number",
+      "opaque": "bool",
       "pointer": "shell::Pointer",
       "reservedThickness": "number or null",
       "reserves": "bool",
@@ -452,6 +522,7 @@
       "bar_end": "number or null",
       "bar_start": "number or null",
       "bar_top": "number or null",
+      "basisAuto": "bool or null",
       "bblur": "number or null",
       "bc": "as style::values::ColorValue or null",
       "blur": "number or null",
@@ -579,6 +650,7 @@
       "w": "as style::values::Length or null",
       "weight": "number or null",
       "wrap": "bool or null",
+      "wrap_style": "style::values::WrapStyle or null",
       "wrap_text": "bool or null",
       "xl": "style::Style or null",
       "xxl": "style::Style or null"
@@ -603,14 +675,29 @@
     "style::values::Tween": {
       "d": "number, needed",
       "e": "[number, number, number, number], needed"
+    },
+    "zoom_view::Place": {
+      "center": "[number, number], needed",
+      "zoom": "as zoom_view::Zoom, needed"
+    },
+    "zoom_view::Zoomable": {
+      "inset": "number",
+      "max": "number, needed",
+      "min": "number, needed",
+      "place": "zoom_view::Place or null",
+      "size": "[number, number], needed",
+      "starts": "zoom_view::StartsAt",
+      "zoom": "as zoom_view::Zoom, needed"
     }
   },
-  "kinds": ["icon","image","input","raw","scene","scroll","shell_surface","surface","text","tlist","view","vlist","window"],
+  "kinds": ["icon","image","input","raw","scene","scroll","shell_surface","surface","terminal","text","tlist","view","vlist","window"],
   "listen": {
     "adjust": 4096,
+    "alt_key": 2097152,
     "context": 2048,
     "dismiss": 1024,
     "double_press": 64,
+    "drop": 1048576,
     "focus": 8,
     "focus_within": 131072,
     "hover": 16,
@@ -628,13 +715,14 @@
     "track": 8192,
     "zoom": 256
   },
-  "operations": ["a","b","c","cm","cp","d","ed","f","ff","fp","gl","hd","it","pi","rd","rv","s","sh","st","sv","t","u","v"],
+  "operations": ["a","an","b","c","cm","cp","d","ed","f","ff","fp","gl","hd","it","pi","rd","rs","rv","s","sa","sh","st","sv","t","u","v","zt"],
   "props": "props::Props",
   "requests": [
     {"op":"stats"},
     {"id":5,"op":"rect"},
     {"id":5,"op":"scroll"},
     {"id":5,"op":"caret"},
+    {"id":5,"op":"zoom"},
     {"name":"feed","op":"value"},
     {"dark":true,"op":"appearance"},
     {"op":"language","tag":"fr","words":{"cut":"Couper"}},
@@ -646,7 +734,10 @@
     {"anchor":"edit","entries":[{"icon":{"o":"M4 12h16","v":20},"isChecked":true,"label":"Copy","shortcut":"Mod+C","value":"copy"},{"separator":true},{"group":"Change"},{"entries":[{"isDestructive":true,"label":"Upper","value":"upper"}],"isDisabled":true,"label":"More"}],"gap":2.0,"iconSize":14.0,"iconStroke":1.5,"id":7,"minWidth":160.0,"op":"system-menu","selected":"copy"},
     {"at":[12.0,34.5],"entries":[],"id":8,"op":"system-menu","root":9},
     {"op":"activationToken","req":3},
+    {"canOpenNothing":true,"op":"activationToken","req":3},
+    {"op":"copy","req":2,"text":"84"},
     {"op":"heldWindows","req":4},
+    {"copies":[["0123456789abcdef0123456789abcdef"]],"op":"quitCopies","req":6,"within":3000},
     {"op":"unfinished","summary":"Copying","window":"transfer"},
     {"asks":true,"op":"quit"},
     {"ask":3,"op":"launched","root":7},
@@ -659,7 +750,7 @@
     {"launch":"native","op":"launch"}
   ],
   "templates": [
-    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"context":6,"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
+    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"offer":{"f":"v"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"context":6,"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
   ],
   "texts": {
     "props::Props.force": ["press","focus"],
@@ -743,6 +834,10 @@
       "correct": "",
       "off": ""
     },
+    "props::Taken": {
+      "files": "",
+      "text": ""
+    },
     "shell::EdgeAlign": {
       "center": "",
       "end": "",
@@ -821,6 +916,11 @@
       "right": "",
       "start": ""
     },
+    "style::values::WrapStyle": {
+      "auto": "",
+      "balance": "",
+      "pretty": ""
+    },
     "surface::Cursor": {
       "alias": "",
       "cell": "",
@@ -847,6 +947,10 @@
       "wait": "",
       "zoom-in": "",
       "zoom-out": ""
+    },
+    "zoom_view::StartsAt": {
+      "center": "",
+      "top": ""
     }
   }
 }

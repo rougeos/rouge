@@ -1,11 +1,17 @@
 // TextInput (components.md, section 7).
 //
 // Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
-// classic macOS; the border does not change. An invalid field keeps its danger border under the
-// ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the
-// solid ink (fields are opaque surfaces), the placeholder the second gray, selected text the accent at
+// classic macOS; the border does not change. A value that cannot be used turns the border and the ring
+// to danger, and its reason stands under the field that has the keyboard (`error`, useFieldError.ts). Text
+// is the solid ink (fields are opaque surfaces), the placeholder the second gray, selected text the accent at
 // 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
 // Cancel, as on macOS).
+//
+// `row` is the value of a settings row, typed where it stands (sectionRow.tsx; T2787): no box, no
+// fill and no ring in any state, its text and hint ending where a row's value ends. It takes the
+// row's room after the label, at the row's height, so a click there puts the caret in it. The caret,
+// the hint and, on the first focus by Tab, the whole value selected show where typing goes. A value
+// that cannot be used is in the danger color.
 import { useState, type FC, type ReactNode } from "react";
 import type { Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -15,7 +21,17 @@ import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
 import { useOnMaterial } from "./material-context.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import { FieldReason } from "./fieldReason.tsx";
+import { useFieldError } from "./useFieldError.ts";
 import { t, type Text } from "@rouge-kit/intl";
+
+//
+// Constants.
+//
+
+const BORDER = 1;
+/** A section row's least height (sectionRow.tsx, `min-h-10`), which a `row` field fills. */
+const ROW = 40;
 
 //
 // Props.
@@ -27,10 +43,18 @@ export interface TextInputProps {
   readonly value?: string;
   readonly defaultValue?: string;
   readonly placeholder?: Text;
-  /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
-  readonly variant?: "base" | "light";
+  /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). `row`:
+   *  bare, ending at the end of a `SectionRow`, as its child; for one line of text, without
+   *  `leading`, `trailing` or `isClearable`. */
+  readonly variant?: "base" | "light" | "row";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
+  /** Why the value cannot be used: "Enter an address with an @." The field turns red, and the reason is
+   *  drawn under it while it has the keyboard, over what is below; nothing moves. It stays as long as
+   *  the app gives it: take it away in `onChange`. */
+  readonly error?: Text;
+  /** The red look alone, for a field whose reason the app draws itself in a place that is always there
+   *  (the locked screen's password). Everything else gives `error`. */
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   /** Dots in the place of the text, which `onChange` still gives. A password that the app does not
@@ -38,6 +62,8 @@ export interface TextInputProps {
   readonly isSecure?: boolean;
   /** `PasswordInput`'s: the password the field asks for. */
   readonly password?: Password;
+  /** `PasswordInput`'s: the field draws its letters. */
+  readonly isRevealed?: boolean;
   /** What the field does with misspelled words, with the platform's spell checker (D216):
    *  nothing (`off`), mark them (`check`, the default), or also correct a typing slip when the
    *  correction is near certain (`correct`, for a one-line field of prose such as a subject).
@@ -74,9 +100,6 @@ export interface TextInputProps {
   readonly shouldClearOnCancel?: boolean;
   /** Show the field focused: previews, and the locked screen's, which has no keyboard (T2218). */
   readonly forceState?: ("focus")[];
-  /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
-   *  on an invalid field. Default: the accent, as on every control. */
-  readonly invalidRing?: "accent" | "danger";
   readonly testID?: string;
   readonly onChange?: (text: string) => void;
   /** Return in the field. */
@@ -97,9 +120,21 @@ export interface TextInputProps {
 // wrapper when an accessory comes or goes (the clear button with the first character typed, an
 // icon an app toggles) would remount the input and drop its focus and selection.
 const Layout = tiwi.view`
-  w-full
   min-w-0
   shrink
+
+  ${{
+    fill: {
+      line: "w-full",
+      // The room beside a row's label. The row's padding is inside the field, so that a click
+      // there is the field's too.
+      row: `
+        flex-1
+        min-w-2/5
+        -my-1.5
+      `,
+    },
+  }}
 `;
 
 const Field = tiwi.input`
@@ -131,9 +166,9 @@ const Field = tiwi.input`
     },
     invalid: `
       border-danger
+      ring-danger/50
       caret-danger
     `,
-    invalidRing: { accent: "", danger: "ring-danger/50" },
     // In a toolbar of an inactive window (toolbar-context.ts): the text dims to about half its
     // contrast, as measured (secondary ink); the fill stays. The translucent one, as the
     // placeholder's: on the search field's fill the solid twin is fainter than it.
@@ -144,6 +179,32 @@ const Field = tiwi.input`
     // The light field on a window's material (material-context.ts), where its fill is see-through.
     material: "placeholder:text-secondary-material",
     $defaultVariants: { variant: "base" },
+  }}
+`;
+
+// A `row` field: the text alone. A line longer than it rests at its start, faded at its end (the
+// renderer's doing, for a one-line field). A class list of its own, since a ring or a border written in the
+// other's could only be taken away by one more variant, and a ring is one value.
+const RowField = tiwi.input`
+  w-full
+  min-w-0
+  outline-none
+
+  bg-transparent
+  text-primary-solid
+  text-end
+
+  placeholder:text-secondary
+  selection:bg-selection
+
+  disabled:opacity-disabled
+
+  ${{
+    // It has no edge to turn red.
+    refused: `
+      text-danger
+      caret-danger
+    `,
   }}
 `;
 
@@ -200,14 +261,22 @@ const ClearDisc = tiwi.view`
 // Component.
 //
 
-// Side padding from the scale; vertical padding centres the line in the field, inside its
-// 1 pt border (borders take room in layout, as in CSS). The line is the size's (`line`, the
+// The text stands the scale's side padding from the field's edge, as a button's label does, so
+// its padding is that less the 1 pt border (borders take room in layout, as in CSS; T454).
+// Vertical padding centres the line in the field, inside the border. The line is the size's (`line`, the
 // font's own: as tall as the caret and the selection's highlight); centred, the baseline stays
 // where a label's line would put it.
 function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean) {
   // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
   const s = controlStyle(m, { gap: false });
-  return { ...s, lh: m.line, ...fieldInset(m), pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+  const side = m.pad - BORDER;
+  return { ...s, lh: m.line, ...fieldInset(m), pl: hasLeading ? side + m.icon + m.gap : side, pr: hasTrailing ? m.height : side };
+}
+
+// A row's field: as tall as the row, its line centred, with no padding at its sides.
+function rowStyle(m: ReturnType<typeof useMetrics>) {
+  const pad = (ROW - m.line) / 2;
+  return { h: ROW, size: m.text, lh: m.line, pt: pad + m.lower, pb: pad - m.lower, pl: 0, pr: 0 };
 }
 
 // The keys the field takes before its own editing: Escape for a cancel, the arrows while empty.
@@ -217,42 +286,56 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, password, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
+  const isRow = variant === "row";
   const isInToolbar = useInToolbar();
   const hasMaterial = useOnMaterial() && variant === "light";
   const m = useMetrics(useControlSize(sizeGiven));
+  const refusal = useFieldError(error, !!forced.forceState?.includes("focus"), testID);
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;
   const change = (next: string) => { if (value === undefined) { setOwn(next); } onChange?.(next); };
+  const [hasBeenFocused, setHasBeenFocused] = useState(false);
   const trailing = isClearable && !trailingGiven && text !== "" && !isDisabled ? (
     <Clear role="button" aria-label={clearLabel ?? t`Clear`} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
       <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>
     </Clear>
   ) : trailingGiven;
 
-  const style = fieldStyle(m, !!leading, !!trailing || !!isClearable);
-  // The field's side padding and its 1 pt border, without its height.
-  const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + 1, pr: style.pr + 1 };
+  const style = isRow ? rowStyle(m) : fieldStyle(m, !!leading, !!trailing || !!isClearable);
+  // The field's side padding and its border, without its height.
+  const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + BORDER, pr: style.pr + BORDER };
+
+  const Input = isRow ? RowField : Field;
 
   return (
-    <Layout>
-      <Field
-        $variant={variant}
+    <Layout $fill={isRow ? "row" : "line"}>
+      <Input
+        $variant={isRow ? undefined : variant}
         $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
         $material={hasMaterial}
         $invalid={isInvalid}
-        $invalidRing={isInvalid ? invalidRing : "accent"}
+        $refused={isRow && isInvalid}
         style={style}
         role="textbox"
         aria-label={label}
+        aria-description={error}
         aria-invalid={isInvalid}
         value={isClearable ? text : value}
         defaultValue={isClearable ? undefined : defaultValue}
         placeholder={placeholder}
-        onChangeText={isClearable ? change : onChange}
-        onSubmit={onSubmit}
+        onChangeText={isClearable || isRow ? change : onChange}
+        onSubmit={onSubmit && (next => {
+          onSubmit(next);
+          refusal.sayAgain();
+        })}
+        onFocus={() => {
+          setHasBeenFocused(true);
+          refusal.onFocus();
+        }}
+        onBlur={refusal.onBlur}
         keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -270,13 +353,15 @@ export const TextInput: FC<TextInputProps> = props => {
         disabled={isDisabled}
         secure={isSecure}
         password={password}
+        revealed={isRevealed}
         spelling={spelling}
-        initialSelection={initialSelection}
+        // The first Tab into a `row` field selects its whole value, as on macOS; a click places its caret.
+        initialSelection={initialSelection ?? (isRow && !hasBeenFocused && text !== "" ? { start: 0, end: text.length } : undefined)}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
-        testID={testID}
+        testID={error === undefined ? testID : refusal.anchor}
       />
-      {placeholder ? (
+      {placeholder && !isRow ? (
         <PlaceholderWidth style={placeholderWidthStyle} role="none">{placeholder}</PlaceholderWidth>
       ) : undefined}
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
@@ -288,6 +373,7 @@ export const TextInput: FC<TextInputProps> = props => {
         {/* The slot fades with the field; a control in it should also be given `isDisabled`. */}
         {trailing ? <Slot $side="trailing" $off={isDisabled}>{trailing}</Slot> : undefined}
       </IconContext.Provider>
+      {error !== undefined ? <FieldReason anchor={refusal.anchor} text={error} align={isRow ? "end" : "start"} metrics={m} said={refusal.said} isShown={refusal.isShown} /> : undefined}
     </Layout>
   );
 };

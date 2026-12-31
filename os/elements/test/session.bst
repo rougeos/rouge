@@ -4,7 +4,7 @@
 # (rouge/compositor.bst) by default or anvil (test/anvil.bst) when asked; the
 # sign-in screen comes only when asked for, and a start without a screen ends at
 # the text login.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -31,9 +31,10 @@ config:
   install-commands:
   - install -Dm755 rouge-session "%{install-root}%{bindir}/rouge-session"
   - install -Dm755 compositor "%{install-root}%{sessiondir}/compositor"
+  - install -Dm644 61-rouge-test-status.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/61-rouge-test-status.conf"
   - install -Dm644 40-rouge-test-open.conf "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service.d/40-rouge-test-open.conf"
   - install -Dm644 51-rouge-test-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/51-rouge-test-screen.conf"
-  # Two marks rouge-screen reads: the sign-in screen only where asked for, and
-  # the text login kept where no screen comes (T1540), the tests' way in.
-  - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/greeter-only-when-asked"
+  # Two marks rouge-screen reads: the text login in the sign-in screen's
+  # place where asked for, and kept where no screen comes (T1540), the tests' way in.
+  - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/text-login-when-asked"
   - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/keeps-text-login"

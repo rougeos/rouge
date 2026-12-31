@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! SEP kernel transport abstraction (`SepTransport`), real Linux ioctl + sysfs
 //! backend (`LinuxSepTransport`), and deterministic in-process simulator
 //! (`MockSepTransport`) for the `machine-secret` keeper.

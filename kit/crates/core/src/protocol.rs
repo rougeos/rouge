@@ -32,6 +32,8 @@ pub enum Kind {
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
+    /// A terminal's screen (`source` names it): [`crate::terminal`].
+    Terminal,
     /// A moving picture drawn on the GPU by one of the framework's built-in scenes, chosen by
     /// name (`scene`) with numeric `params`: a lock screen's or a wallpaper's background. It
     /// takes no input and is not in the accessibility tree unless given a role.
@@ -63,6 +65,7 @@ impl Kind {
             "tlist" => Kind::TList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
+            "terminal" => Kind::Terminal,
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
@@ -82,6 +85,7 @@ impl Kind {
             Kind::TList => "tlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
+            Kind::Terminal => "terminal",
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",
@@ -106,6 +110,9 @@ pub enum Op {
     /// Change props; a `null` value removes the prop. `classes` is there when they change: the new
     /// ones, or none.
     Patch { id: NodeId, changes: Map<String, Value>, classes: Option<Option<Arc<ClassList>>> },
+    /// The ops after it in this batch are of a change that moves, or of one that lands at once, whatever
+    /// [`Batch::animate`] says: both kinds can be in one batch, and so in one frame.
+    Animate { on: bool },
     /// Set a raw text node's text.
     Text { id: NodeId, text: String },
     /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
@@ -126,6 +133,8 @@ pub enum Op {
     /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
     /// undo step, and an [`Event::Input`] to the interface.
     InsertText { id: NodeId, text: String },
+    /// Zoom a zoomable scroll area about a place of it, or about its middle.
+    ZoomTo { id: NodeId, zoom: crate::zoom_view::Zoom, about: Option<[f32; 2]> },
     /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
     Edit { id: NodeId, edit: FieldEdit },
     /// Empty a password field ([`crate::props::Password`]).
@@ -133,6 +142,9 @@ pub enum Op {
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
+    /// Say these words to assistive technology, in the window that draws the node, also where nothing
+    /// there has the keyboard or a modal menu is open over it.
+    Say { id: NodeId, words: String },
     /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
     /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
     /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
@@ -148,6 +160,10 @@ pub enum Op {
     /// with this batch, by [`Event::Handed`] with the same `ask`. The display server may show it later,
     /// or not at all.
     Handed { ask: u64 },
+    /// The picture is to stand as this batch leaves it, whatever [`Batch::animate`] says: its changes land
+    /// at once, and what an earlier batch set moving is at its end too, what was leaving gone. In
+    /// everything the program draws, also where the batch changes nothing.
+    Rest,
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
@@ -157,7 +173,7 @@ pub enum Op {
     SetValue { name: String, value: f32 },
     /// Publish the app's commands as the window whose node is `root` ([`ROOT`]: the app's one) has them now: their state, their shortcuts and
     /// its menus (`docs/commands.md`, "What the core holds"). The core keeps the last one whole,
-    /// for the inspect interface (`commands`) and, later, for the shell's menu bar.
+    /// for the inspect interface (`commands`) and for the desktop's menu bar. `Null`: it has none any more.
     Commands { root: NodeId, doc: Value },
 }
 
@@ -169,7 +185,7 @@ pub struct Batch {
     pub notify: bool,
     /// The changes in this batch move as each element's motion asks ([`crate::motion`]):
     /// transitions, springs, enters and exits play. Without it the batch lands at once, as an
-    /// app's first render or a hot reload should.
+    /// app's first render or a hot reload should. An [`Op::Animate`] says otherwise of what follows it.
     pub animate: bool,
     pub ops: Vec<Op>,
     /// This batch answers the [`Event::Rows`] request with this number (and every earlier one):
@@ -203,6 +219,13 @@ pub struct Batch {
     pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+impl Batch {
+    /// Whether any change in it moves.
+    pub fn is_moving(&self) -> bool {
+        self.animate || self.ops.iter().any(|op| matches!(op, Op::Animate { on: true }))
+    }
 }
 
 /// What the person may do with a window: close it, minimize it. The app says so for a window that
@@ -280,6 +303,10 @@ pub mod listen {
     pub const SELECTION: u32 = 262144;
     /// A press of the pointer held still on the node ([`super::Event::LongPress`]).
     pub const LONG_PRESS: u32 = 524288;
+    /// Something dragged from outside the window is let go over the node ([`super::Event::Drop`]).
+    pub const DROP: u32 = 1048576;
+    /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
+    pub const ALT_KEY: u32 = 2097152;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -450,12 +477,18 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
             "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },
             "d" => Op::Remove { parent: id_at(a, 1)?, child: id_at(a, 2)? },
+            "an" => Op::Animate { on: a.get(1).and_then(Value::as_bool).unwrap_or(false) },
             "f" => Op::Focus { id: id_at(a, 1)? },
             "b" => Op::Blur,
             "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
             "sh" => Op::Show {
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
+            },
+            "zt" => Op::ZoomTo {
+                id: id_at(a, 1)?,
+                zoom: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("zt: {e}"))?,
+                about: a.get(3).and_then(|at| serde_json::from_value(at.clone()).ok()),
             },
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "ed" => Op::Edit {
@@ -464,10 +497,12 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             },
             "cp" => Op::ClearPassword { id: id_at(a, 1)? },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
+            "sa" => Op::Say { id: id_at(a, 1)?, words: str_at(a, 2) },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "hd" => Op::Handed { ask: u64_at(a, 1) },
+            "rs" => Op::Rest,
             "rd" => {
                 let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
@@ -505,18 +540,22 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Value { id, value, ack } => json!(["v", id, value, ack]),
             Op::Insert { parent, child, before } => json!(["a", parent, child, before]),
             Op::Remove { parent, child } => json!(["d", parent, child]),
+            Op::Animate { on } => json!(["an", on]),
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
+            Op::ZoomTo { id, zoom, about } => json!(["zt", id, zoom, about]),
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::ClearPassword { id } => json!(["cp", id]),
             Op::Reveal { id } => json!(["rv", id]),
+            Op::Say { id, words } => json!(["sa", id, words]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
             Op::Handed { ask } => json!(["hd", ask]),
+            Op::Rest => json!(["rs"]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
@@ -579,10 +618,33 @@ pub struct PressMods {
     pub early: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
+    /// When the pointer or the key that made this press went down, in
+    /// ms since 1970, as the program read it. None for a press that no device made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub began: Option<u64>,
+    /// A held key that came again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeat: bool,
 }
 
 fn single(n: &u32) -> bool {
     *n <= 1
+}
+
+/// What the desktop says of an order to quit copies of an app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum QuitWord {
+    /// Their windows are asked to close.
+    Asked,
+    /// None of them has a window.
+    NoWindow,
+    /// Not taken, or taken back.
+    Refused,
+    /// A window of the copy stays.
+    Kept,
+    /// The order is over: nothing more is said of it. A copy that had no answer is not asked.
+    Done,
 }
 
 /// What the core reports back to the interface.
@@ -650,7 +712,13 @@ pub enum Event {
         early: Option<&'static str>,
     },
     #[serde(rename = "focus")]
-    Focus { id: NodeId, on: bool },
+    Focus {
+        id: NodeId,
+        on: bool,
+        /// The focus came by the keyboard: the one a ring is drawn for.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keyboard: bool,
+    },
     /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
     /// elsewhere in the window, or the focused descendant was removed. A move between two
     /// descendants sends nothing, nor does the window losing the keyboard (the focus stays where
@@ -687,10 +755,24 @@ pub enum Event {
     /// `wheel` says it came from a wheel rather than a pinch.
     #[serde(rename = "zoom")]
     Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
+    /// A zoomable scroll area came to rest and shows something else than last told.
+    #[serde(rename = "zoomed")]
+    Zoomed {
+        id: NodeId,
+        #[serde(flatten)]
+        shown: crate::zoom_view::Shown,
+    },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
-    /// change; `first <= last <= count`, empty only for an empty list (T471).
+    /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
+    /// side by side tells its items in view, and `columns`, how many stand in a line.
     #[serde(rename = "range")]
-    Range { id: NodeId, first: usize, last: usize },
+    Range {
+        id: NodeId,
+        first: usize,
+        last: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        columns: Option<usize>,
+    },
     /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
     /// for them (D70: no frame shows an empty slot that should have content). The interface
     /// renders rows `first` up to `last` (exclusive) at once, ahead of other work, and marks the
@@ -774,6 +856,15 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// An item of a window's menu bar is run from outside the app: the one that the window's commands
+    /// ([`Op::Commands`]) give this number. The app runs it as its key would, or nothing where it is
+    /// gone or cannot run now. `root`: that window, by its node.
+    #[serde(rename = "menuitem")]
+    MenuItem {
+        number: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
@@ -787,6 +878,9 @@ pub enum Event {
         repeat: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
+        /// As [`PressMods::began`].
+        #[serde(skip_serializing_if = "Option::is_none")]
+        began: Option<u64>,
     },
     /// The app's last window closed.
     #[serde(rename = "closed")]
@@ -829,6 +923,9 @@ pub enum Event {
     /// token. A secret for a few seconds: never written to a log.
     #[serde(rename = "activationtoken")]
     ActivationToken { req: u64, environment: BTreeMap<&'static str, String> },
+    /// The answer to [`Request::Copy`], once for each: whether the clipboard took the text.
+    #[serde(rename = "copied")]
+    Copied { req: u64, taken: bool },
     /// The answer to [`Request::HeldWindows`], once for each: the `id`s of the app's windows that the
     /// desktop may still ask it to bring back. Without `windows` nobody knows which they are, which is
     /// never the same as none.
@@ -837,6 +934,20 @@ pub enum Event {
         req: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
         windows: Option<Vec<String>>,
+    },
+    /// What the desktop says of a [`Request::QuitCopies`]: `refused` for the whole order, or `asked`
+    /// or `noWindow` once for each copy (`copy`: its place in the request); after `asked`, `kept` if
+    /// a window of that copy stays. With `kept`, `answers` says whether its app answers (T2656): a
+    /// desktop that says it sends `kept` also at once for one that does not answer, and again each
+    /// time that changes; none from an older desktop, which does not say.
+    #[serde(rename = "quitcopies")]
+    QuitCopies {
+        req: u64,
+        said: QuitWord,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copy: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answers: Option<bool>,
     },
     /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
     /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
@@ -859,6 +970,10 @@ pub enum Event {
     /// `isCommandLogo` has another answer now, and what shows a shortcut is drawn again.
     #[serde(rename = "commandkey")]
     CommandKey,
+    /// The person chose another accent (T1530): the module's `accent` has another answer, and what
+    /// the app draws in it in code is drawn again. Classes follow it by themselves.
+    #[serde(rename = "accent")]
+    Accent,
     /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
     /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
@@ -964,10 +1079,35 @@ pub enum Event {
     /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
     #[serde(rename = "drag")]
     Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
+    /// The user dragged the row keyed `key` of template list `id` to another place ([`crate::reorder`]):
+    /// before the row keyed `before`, or after the last one that moves. `input` as [`Event::Track`]'s:
+    /// the list shows the place until the batch that names it.
+    #[serde(rename = "reorder")]
+    Reorder {
+        id: NodeId,
+        key: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        input: u64,
+    },
+    /// Something dragged from outside the window was let go over a node that takes it (its `takes`
+    /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.
+    #[serde(rename = "drop")]
+    Drop {
+        id: NodeId,
+        #[serde(serialize_with = "crate::launch::given_paths", skip_serializing_if = "Vec::is_empty")]
+        files: Vec<std::ffi::OsString>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
+    /// For a node listening for [`listen::ALT_KEY`] that has the focus: whether Option (Alt) is held,
+    /// at each change of a modifier; false as the keyboard is lost.
+    #[serde(rename = "altkey")]
+    AltKey { id: NodeId, held: bool },
     /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
     /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
     #[serde(rename = "system-menu-closed")]
@@ -999,6 +1139,8 @@ pub enum Request {
     /// and `"rect"`, where its caret's line is in the window; null for a secure input, one not
     /// drawn yet, and any other node.
     Caret { id: NodeId },
+    /// Where a zoomable scroll area is going, or stands: `{"op":"zoom","id":5}`.
+    Zoom { id: NodeId },
     /// A named shared value (a scroll offset or a drag), or null.
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
@@ -1029,12 +1171,23 @@ pub enum Request {
     SystemMenu { id: u64, menu: SystemMenu },
     /// A token that lets a program the app starts now bring its window forward, for the person's
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
-    /// [`Event::ActivationToken`] with the same number.
-    ActivationToken { req: u64 },
+    /// [`Event::ActivationToken`] with the same number. With `"canOpenNothing":true` it is for a press
+    /// that may open no window: a piece of the shell then leaves the keyboard where it is (T2301).
+    ActivationToken { req: u64, can_open_nothing: bool },
+    /// Puts plain text on the clipboard, for the person's press or key that the app is answering
+    /// (T143): `{"op":"copy","req":1,"text":"84"}`. The system may refuse it at any other time.
+    /// Answered by one [`Event::Copied`] with the same number.
+    Copy { req: u64, text: String },
     /// Which windows of the app the desktop may still ask it to bring back (`forgottenWindows`,
     /// T1771): `{"op":"heldWindows","req":1}`. Answered by one [`Event::HeldWindows`] with the same
     /// number, a few seconds later at the most.
     HeldWindows { req: u64 },
+    /// For the system's Task Manager, at the person's press: the windows of these copies are asked to
+    /// close (T1151), each copy the service manager's ids of its live units' starts:
+    /// `{"op":"quitCopies","req":1,"copies":[["…","…"],["…"]],"within":3000}`. Answered by [`Event::QuitCopies`]
+    /// with the same number. `within`: how many milliseconds there are for the desktop to take it.
+    /// The desktop takes it from no other app.
+    QuitCopies { req: u64, copies: Vec<Vec<String>>, within: u64 },
     /// Whether the text under `at` (window points), inside the node `id`, is drawn cut (one line or
     /// a clamp that does not hold it all): `{"op":"cutText","req":1,"id":7,"at":[120,48]}`. Read
     /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
@@ -1047,7 +1200,8 @@ pub enum Request {
     /// then waits for the app, and the last one's.
     Unfinished { summary: Option<String>, window: Option<String> },
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
-    /// way is asked first ([`Event::QuitRequest`]).
+    /// way is asked first ([`Event::QuitRequest`]). In an app that runs without a window, that one
+    /// with `asks` ends nothing: its windows close, each as at the person's close.
     Quit { asks: bool },
     /// The interface's answer to the [`Event::Launch`] numbered `ask`, after the batches sent before
     /// it: `{"op":"launched","ask":3,"root":7}`, `"window":"b"`, `"refused":true` or nothing more.
@@ -1083,6 +1237,7 @@ impl Request {
             "rect" => Request::Rect { id },
             "scroll" => Request::Scroll { id },
             "caret" => Request::Caret { id },
+            "zoom" => Request::Zoom { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "language" => Request::Language {
@@ -1093,6 +1248,10 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "copy" => Request::Copy {
+                req: v.get("req").and_then(Value::as_u64).ok_or("copy: `req` must be a number")?,
+                text: v.get("text").and_then(Value::as_str).ok_or("copy: `text` must be a string")?.to_string(),
             },
             "cutText" => Request::CutText {
                 req: v.get("req").and_then(Value::as_u64).ok_or("cutText: `req` must be a number")?,
@@ -1109,9 +1268,18 @@ impl Request {
             },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
+                can_open_nothing: v.get("canOpenNothing").and_then(Value::as_bool).unwrap_or(false),
             },
             "heldWindows" => Request::HeldWindows {
                 req: v.get("req").and_then(Value::as_u64).ok_or("heldWindows: `req` must be a number")?,
+            },
+            "quitCopies" => Request::QuitCopies {
+                req: v.get("req").and_then(Value::as_u64).ok_or("quitCopies: `req` must be a number")?,
+                copies: v
+                    .get("copies")
+                    .and_then(|copies| Vec::<Vec<String>>::deserialize(copies).ok())
+                    .ok_or("quitCopies: `copies` must be a list of lists of texts")?,
+                within: v.get("within").and_then(Value::as_u64).ok_or("quitCopies: `within` must be a number")?,
             },
             "unfinished" => {
                 let text = |field: &str| v.get(field).and_then(Value::as_str).map(str::to_string);
@@ -1140,7 +1308,8 @@ impl Request {
     }
 }
 
-/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu.
+/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu,
+/// and a document's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FieldEdit {
@@ -1150,6 +1319,9 @@ pub enum FieldEdit {
     Copy,
     Paste,
     SelectAll,
+    /// The selected lines of a document become tasks, or text again; from its title, a new task
+    /// under it.
+    TaskList,
 }
 
 /// Where the held close of a window is ([`Event::WindowClosed`]).

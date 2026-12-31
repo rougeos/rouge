@@ -16,9 +16,11 @@ use crate::failure::{is_offline, of_network, reason};
 use crate::flatpak::{self, Act, Error, Half, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Transaction, Watcher};
 use crate::framework::{self, TooOld};
 use crate::landlock::{shut_in, Access};
+use crate::data::{self, Has};
 use crate::lock;
 use crate::open;
 use crate::permissions;
+use crate::records;
 use crate::rules;
 use crate::settings;
 use crate::sources::Source;
@@ -26,7 +28,7 @@ use crate::wire::{Ask, Reason};
 use crate::worker::{next, words, Limits};
 use rouge_peer::{read_message, write_message};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{ErrorKind, Write};
 use std::net::Shutdown;
 use std::os::fd::AsRawFd;
@@ -64,6 +66,11 @@ pub enum Task {
     Remove { id: String, installations: BTreeSet<String> },
     /// What a removal that was cut may have left of its app.
     Leftovers { id: String },
+    /// Brings the apps' records up to what is installed, and finishes the
+    /// removals that were cut.
+    Records,
+    /// Which of these apps have data (data.rs).
+    Data { ids: BTreeSet<String> },
     /// `keeps_pulls`: a second half is still to come.
     Clean { keeps_pulls: bool },
 }
@@ -73,6 +80,8 @@ pub enum Task {
 pub enum Word {
     /// It is there: one before it would have been closed at once.
     Begun,
+    /// The bytes that are to be fetched, said once, before any of them.
+    Needs(u64),
     /// Something came: this far, in percent.
     Came(u32),
     /// Another source than the app's own is asked for the runtime it needs, or
@@ -85,6 +94,9 @@ pub enum Word {
     /// `is_gone`: no installation has the app any more, the image's neither.
     Removed { is_gone: bool },
     Cleaned,
+    /// `is_removed`: a removal that was cut is made now.
+    Recorded { is_removed: bool },
+    Data(BTreeMap<String, Has>),
     Failed(Reason, Option<TooOld>),
 }
 
@@ -130,17 +142,19 @@ impl Pulling<'_> {
 
     /// The framework of an app that has one, and whether the two fit. The
     /// framework is the one that will be there: the plan's, else the one that
-    /// is installed.
+    /// is installed. Gives what must not fail beside the app: every extension
+    /// that an app of the framework declares, the framework itself and, say,
+    /// the web engine, without which the app comes half.
     fn check_framework(&self, plan: &[Operation]) -> Result<HashSet<String>, TooOld> {
         let arch = flatpak::arch();
         let of_plan = |p: &Piece| plan.iter().find(|o| o.piece == *p).map(|o| o.metadata.as_ref().and_then(framework::serves));
         let installed = |p: &Piece| self.account.iter().chain(&self.image).find(|i| i.piece == *p).and_then(|i| i.metadata().ok()).and_then(|m| framework::serves(&KeyFile::read(&m).ok()?));
-        let mut frameworks = HashSet::new();
+        let mut vital = HashSet::new();
         for (needs, extensions) in plan.iter().filter_map(|o| framework::of_app(o.metadata.as_ref()?, &arch)) {
+            vital.extend(extensions.iter().map(Piece::to_string));
             let found = extensions.iter().find_map(|p| of_plan(p).unwrap_or_else(|| installed(p)).map(|serves| (p, serves)));
             match found {
-                Some((piece, serves)) => {
-                    frameworks.insert(piece.to_string());
+                Some((_, serves)) => {
                     framework::fits(&needs, &serves)?;
                 }
                 // Until the framework in our source says what it serves
@@ -152,19 +166,20 @@ impl Pulling<'_> {
         for i in self.account.iter().filter(|i| i.piece.kind == Kind::App && !plan.iter().any(|o| o.piece == i.piece)) {
             let Some((needs, extensions)) = i.metadata().ok().and_then(|m| framework::of_app(&KeyFile::read(&m).ok()?, &arch)) else { continue };
             for piece in &extensions {
-                if let Some(Some(serves)) = of_plan(piece) {
-                    frameworks.insert(piece.to_string());
+                let Some(serves) = of_plan(piece) else { continue };
+                vital.insert(piece.to_string());
+                if let Some(serves) = serves {
                     framework::fits(&needs, &serves).inspect_err(|_| rouge_peer::log!("rouge-apps: {} needs {needs} of {piece}, and would get {serves}", i.piece))?;
                 }
             }
         }
-        Ok(frameworks)
+        Ok(vital)
     }
 }
 
 impl Watcher for Pulling<'_> {
     fn choose(&mut self, sources: &[String]) -> Option<usize> {
-        sources.iter().position(|s| self.apps.source(s).is_ok())
+        sources.iter().position(|s| self.apps.source(s).is_ok_and(|(source, _)| !source.is_apps_only))
     }
 
     fn is_ready(&mut self, plan: &[Operation]) -> bool {
@@ -190,8 +205,11 @@ impl Watcher for Pulling<'_> {
                 return self.stop(only(Reason::Failed));
             }
         }
-        let frameworks = match self.check_framework(plan) {
-            Ok(frameworks) => frameworks,
+        if let Err(reason) = self.apps.may_come_together(plan, &self.account) {
+            return self.stop(only(reason));
+        }
+        let vital = match self.check_framework(plan) {
+            Ok(vital) => vital,
             Err(too_old) => return self.stop((Reason::NoFramework, Some(too_old))),
         };
         let runtimes: HashSet<String> =
@@ -200,10 +218,11 @@ impl Watcher for Pulling<'_> {
             .iter()
             .map(|o| {
                 let piece = o.piece.to_string();
-                let is_vital = o.piece.kind == Kind::App || runtimes.contains(&piece) || frameworks.contains(&piece);
+                let is_vital = o.piece.kind == Kind::App || runtimes.contains(&piece) || vital.contains(&piece);
                 (Part { source: o.source.clone(), commit: o.commit.clone(), paths: o.paths.clone(), is_update: o.act == Act::Update, piece, is_vital }, o.download)
             })
             .collect();
+        (self.say)(&Word::Needs(self.parts.iter().fold(0, |all, (_, size)| all.saturating_add(*size))));
         true
     }
 
@@ -232,15 +251,15 @@ impl Watcher for Pulling<'_> {
 /// would look for it itself, and ask every source of the account, also when the
 /// app's own has it: one that is silent would hold up what has nothing to do
 /// with it, or end it (T1309).
-fn runtime_to_fetch(apps: &Apps, installation: &Installation, app: &Offered, source: &str, offered: &[Offered], is_here: &dyn Fn(&Piece) -> bool, say: &dyn Fn(&Word)) -> Result<Option<(String, String)>, Failure> {
+fn runtime_to_fetch(apps: &Apps, installation: &Installation, app: &Offered, source: &Source, offered: &[Offered], is_here: &dyn Fn(&Piece) -> bool, say: &dyn Fn(&Word)) -> Result<Option<(String, String)>, Failure> {
     let runtime = KeyFile::read(&app.metadata()).ok().and_then(|m| m.value("Application", "runtime").ok()).and_then(|r| Piece::runtime(&r));
     // One that cannot be read is Flatpak's to refuse.
     let Some(runtime) = runtime.filter(|r| !is_here(r)) else { return Ok(None) };
     let has_it = |all: &[Offered]| all.iter().any(|o| o.piece == runtime);
-    if has_it(offered) {
-        return Ok(Some((source.into(), runtime.to_string())));
+    if !source.is_apps_only && has_it(offered) {
+        return Ok(Some((source.name.clone(), runtime.to_string())));
     }
-    let found = apps.in_another(installation, source, &runtime, &|other| say(&Word::Asks(Some(other.into()))), &mut |_, all| Ok(has_it(all)));
+    let found = apps.in_another(installation, &source.name, &runtime, &|other| say(&Word::Asks(Some(other.into()))), &mut |_, all| Ok(has_it(all)));
     say(&Word::Asks(None));
     match found {
         Ok(Some(other)) => Ok(Some((other, runtime.to_string()))),
@@ -262,7 +281,7 @@ pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Fa
     let transaction = Transaction::new(&installation, Half::Pull, image.as_ref()).map_err(|e| of_job("a transaction", &e))?;
     let is_here = |p: &Piece| account.iter().chain(of_image.iter().flatten()).any(|i| i.piece == *p);
     // Before the app: what is fetched already is not looked for.
-    let add_runtime = |app: &Offered, source: &str, offered: &[Offered]| match runtime_to_fetch(apps, &installation, app, source, offered, &is_here, say)? {
+    let add_runtime = |app: &Offered, source: &Source, offered: &[Offered]| match runtime_to_fetch(apps, &installation, app, source, offered, &is_here, say)? {
         Some((from, runtime)) => match transaction.install(&from, &runtime, &[]) {
             // Somebody else installed it in the meantime, from there or not.
             Err(e) if e.domain == "flatpak-error-quark" && matches!(e.code, 0 | 3) => Ok(()),
@@ -279,14 +298,14 @@ pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Fa
     let mut wanted = None;
     match ask {
         Ask::Install { id, source, commit } => {
-            let (_, remote) = apps.source(source).map_err(only)?;
+            let (from, remote) = apps.source(source).map_err(only)?;
             let offered = installation.offered(source, true).map_err(|e| of_job(source, &e))?;
             let app = crate::apps::pick(&offered, id, remote.default_branch.as_deref()).ok_or(only(Reason::UnknownApp))?;
             if app.commit != *commit {
                 return Err(only(Reason::Changed));
             }
             wanted = Some((id.as_str(), commit.as_str()));
-            add_runtime(app, source, &offered)?;
+            add_runtime(app, &from, &offered)?;
             transaction.install(source, &app.piece.to_string(), &[]).map_err(|e| of_job(id, &e))?;
         }
         Ask::Update { id, installations } => {
@@ -299,11 +318,11 @@ pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Fa
             }
             let languages = languages(&installation);
             for app in branches {
-                apps.source(&app.source).map_err(only)?;
+                let (from, _) = apps.source(&app.source).map_err(only)?;
                 let offered = installation.offered(&app.source, true).map_err(|e| of_job(&app.source, &e))?;
                 // The newest build may need another one than this.
                 if let Some(new) = offered.iter().find(|o| o.piece == app.piece) {
-                    add_runtime(new, &app.source, &offered)?;
+                    add_runtime(new, &from, &offered)?;
                 }
                 transaction.update(&app.piece.to_string(), None).map_err(|e| of_job(id, &e))?;
                 // Flatpak goes from the app to its translation only as long as
@@ -354,6 +373,8 @@ pub fn is_of(ask: &Ask, parts: &[Part], sources: &[Source]) -> bool {
 
 /// The second half's view of the plan.
 struct Placing<'a> {
+    apps: &'a Apps,
+    account: &'a [Installed],
     parts: HashMap<&'a str, &'a Part>,
     failure: Option<Failure>,
     is_stopped: bool,
@@ -365,11 +386,14 @@ impl Watcher for Placing<'_> {
         let is_known = |o: &Operation| match o.act {
             // Flatpak takes some of what nothing needs any more by itself.
             Act::Remove => o.piece.kind == Kind::Runtime,
-            _ => self.parts.get(o.piece.to_string().as_str()).is_some_and(|p| p.commit == o.commit),
+            _ => self.parts.get(o.piece.to_string().as_str()).is_some_and(|p| p.commit == o.commit && p.source == o.source),
         };
         if let Some(other) = plan.iter().find(|o| !is_known(o)) {
-            rouge_peer::log!("rouge-apps: {} at {} is not what the first half got", other.piece, other.commit);
+            rouge_peer::log!("rouge-apps: {} at {} from {} is not what the first half got", other.piece, other.commit, other.source.escape_debug());
             self.failure = Some(only(Reason::Changed));
+            self.is_stopped = true;
+        } else if let Err(reason) = self.apps.may_come_together(plan, self.account) {
+            self.failure = Some(only(reason));
             self.is_stopped = true;
         }
         !self.is_stopped
@@ -389,7 +413,17 @@ impl Watcher for Placing<'_> {
 }
 
 /// The second half of an install or an update. `home`: the person's folder.
+/// The apps' records are written before the job is said to be done, also
+/// after one that put only a part of it in place.
 pub fn place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> {
+    let word = put_in_place(apps, home, parts);
+    if let Ok(account) = apps.in_account() {
+        records::sync(apps, home, &account);
+    }
+    word
+}
+
+fn put_in_place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> {
     let installation = apps.open().map_err(only)?;
     let account = apps.in_account().map_err(only)?;
     let image = if apps.has_image() { Some(Installation::at(&apps.image).map_err(|e| of_job("the image's apps", &e))?) } else { None };
@@ -416,10 +450,10 @@ pub fn place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> 
     // An app of which the account had no branch before: its first install.
     let is_first = |p: &&Part| !p.is_update && account.iter().all(|i| Piece::read(&p.piece).is_none_or(|new| i.piece.id != new.id) || i.piece.to_string() == p.piece);
     let firsts: Vec<String> = parts.iter().filter(is_first).filter_map(|p| Piece::read(&p.piece)).filter(|p| p.kind == Kind::App).map(|p| p.id).collect();
-    let of_parts = |all: Vec<Installed>| -> Vec<_> { parts.iter().map(|p| all.iter().find(|i| i.piece.to_string() == p.piece).map(|i| (i.commit.clone(), i.paths.clone()))).collect() };
-    let (before, mut now) = (of_parts(account), None);
+    let of_parts = |all: &[Installed]| -> Vec<_> { parts.iter().map(|p| all.iter().find(|i| i.piece.to_string() == p.piece).map(|i| (i.commit.clone(), i.paths.clone()))).collect() };
+    let (before, mut now) = (of_parts(&account), None);
     if added > 0 {
-        let mut watcher = Placing { parts: parts.iter().map(|p| (p.piece.as_str(), p)).collect(), failure: None, is_stopped: false, failed: 0 };
+        let mut watcher = Placing { apps, account: &account, parts: parts.iter().map(|p| (p.piece.as_str(), p)).collect(), failure: None, is_stopped: false, failed: 0 };
         let result = transaction.run(&mut watcher);
         match (result, watcher.failure) {
             (_, Some(failure)) if watcher.is_stopped || watcher.failed == added => return Err(failure),
@@ -428,7 +462,7 @@ pub fn place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> 
         }
         // It ends well too when it finds nothing to do, because what the first
         // half got is gone.
-        let after = now.insert(of_parts(apps.in_account().map_err(only)?));
+        let after = now.insert(of_parts(&apps.in_account().map_err(only)?));
         if let Some((part, _)) = parts.iter().zip(after).find(|(p, there)| p.is_vital && there.as_ref().is_none_or(|(commit, _)| *commit != p.commit)) {
             rouge_peer::log!("rouge-apps: {} is not in place after the second half", part.piece);
             return Err(only(Reason::Failed));
@@ -437,8 +471,14 @@ pub fn place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failure> 
     for id in firsts {
         settings::write(&apps.settings, &apps.cards, home, &id);
     }
-    let new: Vec<(Piece, &str)> = parts.iter().filter_map(|p| Some((Piece::read(&p.piece)?, p.commit.as_str()))).filter(|(p, _)| p.kind == Kind::App).collect();
-    let restart = open::now().is_ok_and(|all| all.iter().any(|r| new.iter().any(|(p, commit)| p.id == r.id && p.branch == r.branch && r.commit != *commit)));
+    let new: Vec<(Piece, &str)> = parts.iter().filter_map(|p| Some((Piece::read(&p.piece)?, p.commit.as_str()))).collect();
+    let is_old = |r: &open::Running| {
+        new.iter().any(|(p, commit)| match p.kind {
+            Kind::App => p.id == r.id && p.branch == r.branch && r.commit != *commit,
+            Kind::Runtime => r.took.iter().any(|t| p.id == t.id && p.branch == t.branch && t.commit != *commit),
+        })
+    };
+    let restart = open::now().is_ok_and(|all| all.iter().any(is_old));
     Ok(Word::Placed { changed: now.is_some_and(|now| now != before), restart })
 }
 
@@ -466,25 +506,60 @@ pub fn remove(apps: &Apps, home: &Path, id: &str, installations: &BTreeSet<Strin
     if apps.installations(&branches) != *installations {
         return Err(only(Reason::Changed));
     }
+    take_away(apps, home, id, &installation, &account)
+}
+
+/// The removal itself, once it is clear which app goes.
+fn take_away(apps: &Apps, home: &Path, id: &str, installation: &Installation, account: &[Installed]) -> Result<Word, Failure> {
+    let branches = apps.branches(account, id);
     let exported = |i: &&Installed| std::fs::read_dir(apps.folder(&i.piece).join("active/export/share/applications")).into_iter().flatten().flatten().filter_map(|f| f.file_name().into_string().ok()).collect::<Vec<_>>();
     let entries: Vec<String> = branches.iter().flat_map(exported).collect();
-    let transaction = Transaction::new(&installation, Half::Place, None).map_err(|e| of_job("a transaction", &e))?;
-    for app in &branches {
-        transaction.remove(&app.piece.to_string()).map_err(|e| of_job(id, &e))?;
-    }
-    let mut watcher = Removing(None);
-    let result = transaction.run(&mut watcher);
-    if let (Err(e), failure) = (result, watcher.0) {
-        return Err(failure.unwrap_or_else(|| of_job(id, &e)));
+    // Before the program goes: a power cut from here on is a removal that is
+    // finished at the next start.
+    let before = records::removing(apps, home, id, account);
+    let transaction = Transaction::new(installation, Half::Place, None).map_err(|e| of_job("a transaction", &e))?;
+    let run = || {
+        for app in &branches {
+            transaction.remove(&app.piece.to_string()).map_err(|e| of_job(id, &e))?;
+        }
+        let mut watcher = Removing(None);
+        let result = transaction.run(&mut watcher);
+        match (result, watcher.0) {
+            (Err(e), failure) => Err(failure.unwrap_or_else(|| of_job(id, &e))),
+            (Ok(()), _) => Ok(()),
+        }
+    };
+    if let Err(failure) = run() {
+        if let Some(before) = &before {
+            records::put_back(home, before);
+        }
+        return Err(failure);
     }
     // The app is gone. What follows are leftovers: one that stays is said in
     // the journal, and does not make it a removal that failed.
-    remove_unused(&installation);
+    remove_unused(installation);
     let is_gone = |entry: &String| ![&apps.account, &apps.image].iter().any(|i| i.join("exports/share/applications").join(entry).exists());
     let gone: Vec<String> = entries.into_iter().filter(is_gone).collect();
     let folder = home.join("config/xdg");
     stays(&folder.join(DEFAULTS), forget_defaults(&folder, &gone));
-    leftovers(apps, home, id)
+    let word = leftovers(apps, home, id);
+    records::sync(apps, home, &apps.in_account().map_err(only)?);
+    word
+}
+
+/// What the service has done at each of its starts, before any job: the
+/// removals that were cut are made, and the records say what is installed.
+pub fn record(apps: &Apps, home: &Path) -> Result<Word, Failure> {
+    let installation = apps.open().map_err(only)?;
+    let mut is_removed = false;
+    for id in records::cut_removals(apps, home, &apps.in_account().map_err(only)?) {
+        match take_away(apps, home, &id, &installation, &apps.in_account().map_err(only)?) {
+            Ok(_) => is_removed = true,
+            Err(e) => rouge_peer::log!("rouge-apps: the removal of {id} that was cut is not finished: {e:?}"),
+        }
+    }
+    records::sync(apps, home, &apps.in_account().map_err(only)?);
+    Ok(Word::Recorded { is_removed })
 }
 
 fn stays(what: &Path, result: std::io::Result<()>) {
@@ -608,7 +683,7 @@ pub fn clean(apps: &Apps, keeps_pulls: bool) -> Result<(), Failure> {
 /// last asked. Flatpak keeps that in a folder of ostree's, which takes away
 /// every file there that has not the name of a source: `List` would not know
 /// of any update until the next time.
-fn keeping_the_lists<T>(cache: &Path, clean: impl FnOnce() -> T) -> T {
+pub fn keeping_the_lists<T>(cache: &Path, clean: impl FnOnce() -> T) -> T {
     let (lists, aside) = (cache.join("summaries"), cache.join("summaries.kept"));
     let names = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.file_name()).collect::<Vec<_>>();
     let _ = std::fs::remove_dir_all(&aside);
@@ -677,7 +752,12 @@ pub fn work(uid: u32, apps: &Apps, home: &Path, half: Half) -> Result<(), String
         }
         Half::Place => None,
     };
-    answer(&mut s, apps, home, half)
+    answer(&mut s, apps, home, half)?;
+    if half == Half::Pull {
+        // SAFETY: ends the process here: the clean-up at exit must not run under a source's thread that in_another left in the library.
+        unsafe { libc::_exit(0) }
+    }
+    Ok(())
 }
 
 /// The last word is on its way: from here on nothing is cut.
@@ -714,6 +794,8 @@ pub fn answer(s: &mut UnixStream, apps: &Apps, home: &Path, half: Half) -> Resul
     let last = match (half, task) {
         (Half::Pull, Task::Pull(ask)) => pull(apps, &ask, &say).map_or_else(failed, Word::Pulled),
         (Half::Place, Task::Place(parts)) => place(apps, home, &parts).unwrap_or_else(failed),
+        (Half::Place, Task::Records) => record(apps, home).unwrap_or_else(failed),
+        (Half::Place, Task::Data { ids }) => Word::Data(data::of_all(home, &ids)),
         (Half::Place, Task::Remove { id, installations }) => remove(apps, home, &id, &installations).unwrap_or_else(failed),
         (Half::Place, Task::Leftovers { id }) => leftovers(apps, home, &id).unwrap_or_else(failed),
         (Half::Place, Task::Clean { keeps_pulls }) => clean(apps, keeps_pulls).map_or_else(failed, |()| Word::Cleaned),
@@ -767,7 +849,7 @@ impl Halves {
         let end = Instant::now() + total;
         let last = loop {
             match next(&heard, silence, end) {
-                Ok(Ok(word @ (Word::Came(_) | Word::Asks(_)))) => on_word(&word),
+                Ok(Ok(word @ (Word::Needs(_) | Word::Came(_) | Word::Asks(_)))) => on_word(&word),
                 Ok(Ok(last)) => break Ok(last),
                 Ok(Err(e)) => break Err(format!("its word is not one: {e}")),
                 Err(RecvTimeoutError::Disconnected) => break Err("it ended without an answer".into()),

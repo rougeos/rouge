@@ -5,7 +5,6 @@
 #
 #   crates/web-cef/fetch.sh [DEST]
 #   export CEF_PATH=DEST/<distribution>    # read by the `cef` crate's build script
-#   export KIT_CEF_DIR=$CEF_PATH/Release   # read at run time
 set -eu
 
 VERSION="158.0.7+g8900448+chromium-158.0.8127.108"

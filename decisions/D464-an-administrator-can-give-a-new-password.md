@@ -18,7 +18,7 @@ When somebody who is not an administrator forgets their password, an administrat
 
 The administrator who adds a person is shown that person's recovery key. When the person turns on advanced protection, they get a new key that the administrator does not have.
 
-**Status:** decided on 2026-12-28 by the owner, answering task T2341. Not built yet.
+**Status:** decided on 2026-12-28 by the owner, answering task T2341. Built, and on `main` since 2026-12-28.
 
 ## Context
 

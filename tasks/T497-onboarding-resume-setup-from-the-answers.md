@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T08:14Z
-blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
+updated: 2026-12-30T23:52Z
+blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.
 waiting: the owner
 parent: T118
-preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
+preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
+priority: high
 ---
 
 ## Goal
@@ -57,6 +58,61 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T04:14Z agent, iteration 4: Reopen Welcome to Rouge and compare the top bar with Welcome to Rouge (soft controls). Try going offline or picking a network, then search for a city. The city list comes from the time zone database. The network suggestion and sign-in are simulated.
   - Personal setup goes straight to appearance. Pick a wallpaper to see the background and accent swatch change, then try Go to Desktop. Which bar do you prefer?
 - 2026-12-27T04:50Z agent: I’d pick the standard bar. On the brightest wallpaper, its background keeps the network and accessibility icons easier to see. Both versions are still in the preview.
+- 2026-12-29T11:11Z owner: - Accessibility button should be normal lock screen accessibility menu. Not a different onboarding page.
+  - Pick wifi: can we see the password flow too?
+  - Choose time zone: control sizes are bad, list size is bad, list padding is bad. We should have standard controls for things like this. We should support timezone aliases (I should be able to type San Francisco).
+  - Why do we have a "sample account" notice? We're trying to build a real mockup or what?
+  - Recovery: You can center the checkbox maybe? Let's try.
+  - Theme setup: Spacing is weird. Maybe center the controls vertically in the view? Also, avatar at that size has a border that looks a little small. Let's have another agent do a review of the standard control in a task.
+  - Wallpapers: we should show the actual wallpaper,. not the animation.
+  - The UX for the accent color is a little strange. I would be expecting to see colors, but maybe greyed out if matching is enabled?
+  - Also, let's try showing previews for the dark/light.
+  - For the soft controls, the look is interesting, but I need to see how it interacts with the lock screen. Get another agent to work on this in a different task and give me options. Not a blocker for you (re-use the existing look for now).
+- 2026-12-29T11:19Z agent, state: seen
+- 2026-12-29T11:19Z agent, state: I’ll use the standard lock screen bar and accessibility menu, add the Wi-Fi password step and rebuild the city picker with San Francisco as a search example. I’ll remove the sample notice, center the recovery check and try the appearance changes. I’ll send the avatar review and lock screen control options to Kit as two separate tasks.
+- 2026-12-29T11:44Z agent, iteration 5: Start at Welcome or jump straight to Wi-Fi, Choose a time zone or Personal setup. Accessibility opens the lock screen menu from any step.
+  - Pick Home to see the password dialog. Use made-up text only. Joining, sign-in and accessibility are simulated. The preview changes no system settings.
+  - Search for San Francisco and select it. Continue to see the account page without the notice and the centered recovery checkbox.
+  - In Personal setup, compare Light, Dark and Auto. The wallpaper you pick stays on the desktop. Turn off Match Wallpaper to choose a color. The avatar and softer lock screen options are in T2594 and T2595.
+  - How do the city list and the spacing in Personal setup feel now?
+- 2026-12-30T04:12Z owner: - Weird place to cut the text on the first page.
+  - The style of lists is still weird. Is there another agent working on this standard component or should we decide the actual style here?
+  - The "You'll be the admin of X-PC" text is not a bad idea, but the problem is that it'll move as people type their name. Don't prefill the name so we can actually test that interaction.
+  - Theme: The light/dark picker doesn't show the actual wallpaper. Also, these previous are too squished. Also, why is auto right? Also, why do they bounce on press, we don't have any control like that.
+- 2026-12-30T04:15Z agent, state: I’ll start with a blank name so you can try typing, keep the admin line steady and fix the Welcome text break. I’ll put Auto first and try taller previews with the wallpaper you selected. I’ll also remove the bounce. I’m checking which list decisions Kit is already working on.
+- 2026-12-30T04:16Z agent, state: Kit has opened T2720 for the shared list design. It will use the city, language and Wi-Fi lists from setup. Let’s decide their style there. The next setup preview keeps the lists as they are and changes the other items you raised.
+- 2026-12-30T04:24Z agent, iteration 6: Reopen the preview and start at Choose a time zone. Pick a city and continue. Type a made-up name, then edit the suggested account name. Does the separate Computer name row work for you? The administrator line stays still. The password dots are just a sample.
+  - Welcome has one shorter line. In Personal setup, try switching wallpapers. Auto comes first, the previews are taller and all three use the selected wallpaper. The controls no longer bounce.
+  - Kit has the shared list options in T2720. This preview leaves the lists unchanged.
+- 2026-12-30T06:48Z owner: We need a different style of input for text in a settings section. Something that doesn't have a border.
+  - Theme picker is pretty good, but everything is too compressed. Maybe make the controls smaller so that it has more space to breathe.
+  - For the animation to desktop: question for the coordinators: is it a lot harder because these are different programs? Should we combine more bricks into the same program?
+- 2026-12-30T07:41Z agent, state: I’ll give the theme controls more room and check a borderless text field with Kit. I’m also checking how the desktop can take over the transition when setup finishes, and I’ll answer that here.
+- 2026-12-30T07:42Z agent: Separate programs add some timing work. I’d keep them separate for now. By the time you choose Go to Desktop, you’re already signed in. The desktop can draw your wallpaper and first screen behind setup, then start the transition when both are ready. That avoids a flash or a blank frame if startup is slow.
+  - The preview draws both screens in one program. Setup and the lock screen already share the animation code. Combining programs would make timing simpler, but it would also tie their startup and failures together. I’d first measure the gap on the Air. We haven’t tried that handoff on the installed system yet.
+- 2026-12-30T07:45Z agent, iteration 7: Do the name fields and the spacing in Personal setup feel right now?
+  - Reopen the preview and try Your first account. The name fields have a light fill and no border. In Personal setup the choices are smaller, with more room between the groups. I kept the wallpaper in each theme preview.
+- 2026-12-30T11:31Z owner: The name fields have literally not changed. I asked for a fully borderless/bacgroundless input that could have right aligned text and a placeholder for typing inside a settings row.
+  - Personal setup is better, but there needs to be a little more space between the section headers and their content.
+- 2026-12-30T11:31Z agent, state: I used a light fill last time, so the fields still looked like separate boxes. I’ll use the settings row itself as the background, with the label on the left and the value or placeholder on the right. I’ll also add space under each Personal setup heading.
+- 2026-12-30T13:54Z agent, iteration 8: Full name and Account name now sit directly in their rows, with no border or fill. I doubled the space below Wallpaper and Accent Color.
+  - In Your first account, Jamie Park and jamie are placeholders. Type a made-up name, then edit the suggested account name. Both fields start empty. The password dots are samples.
+  - Your turn: Do the right-aligned fields and the spacing in Personal setup feel right now?
+- 2026-12-30T22:28Z owner: The inputs work. The placeholders shouldn't be an actual name.
+  - Also, since we're doing this anyway, might as well make the computer name editable.
+  - And yes personal setup spacing is better.
+  - Also, we need a step to ask the user if they opt-in to telemetry/error reporting.
+- 2026-12-30T22:28Z owner: And location services. Let's make it the same page.
+- 2026-12-30T22:55Z agent, state: I’ll replace the example names with prompts, make Computer name editable and keep the Personal setup spacing. I’ll add one page for location, usage data and error reports, with each choice off until you turn it on. The preview won’t send anything.
+- 2026-12-30T23:00Z agent, iteration 9: Privacy now comes just after the time zone. You can continue with everything off, enter a city, or turn on location services. Usage data and error reports have separate switches. This preview sends nothing.
+  - On Your first account, try a made-up name. Edit Computer name, then change Account name. Your choice stays in place. The password dots are still samples.
+  - Does this placement work, and would you keep usage data and error reports separate?
+- 2026-12-30T23:44Z owner: Location services explanation is too long. It should be on by default.
+  - These two line setting rows are still not great, we need to tweak their design. Is the 2nd line already a smaller size?
+- 2026-12-30T23:48Z agent, state: Yes. The label is 13 pt and the second line is 12 pt. Both use 16 pt line spacing, so the difference is small. I’ll work with Kit on the shared row. I’ll shorten the location explanation and start that switch on. Usage data and error reports will stay off.
+- 2026-12-30T23:52Z agent, iteration 10: Location services now starts on. One sentence explains how Rouge estimates your location. Turn it off to enter a city or town. Usage data and error reports start off. The preview sends nothing.
+  - Kit is comparing designs for the two-line rows in T2823. This preview keeps the current row so you can judge the shorter wording separately.
+  - Is the location explanation short enough now?
 
 ## Done when
 
@@ -254,3 +310,99 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-28T02:51Z assigned: apps-coordinator
 - 2026-12-28T08:14Z D453 allows setup to call CheckInternet once after the person chooses a network. Use Kit’s sign-in window (T2161) if required. Asked Kit to include the setup caller. Check the image for T751 first.
   - A connection alone cannot establish internet access. Wait for a confirmed result before showing Online. Sign-in on an already configured computer makes no check.
+- 2026-12-28T08:44Z Kit confirmed in T2161 that the desktop sign-in window will also work during setup without the menu bar. The window handles sign_in_open and its fallback. Setup only needs to request the check and open that shared window when the result requires sign-in.
+- 2026-12-28T11:13Z The owner’s T2056 answer adds a location choice during setup (D467). With permission, the system can ask its cloud service for an approximate location. When off, a person can type a place. The current comparison is still open. Wait for the service disclosure before revising the wording.
+- 2026-12-28T14:42Z OS confirmed the display name rule in T1813 also applies when creating the first account. Before submitting the name, replace straight double quotes with typographic quotes and reject a backslash in the field. The service can reject the whole request without identifying the field.
+  - Check this in the system setup flow with T1757. The current preview still uses sample accounts.
+- 2026-12-29T05:42Z priority: high
+- 2026-12-29T06:56Z Checked the format question from T1868 against the setup code. G26 uses progress.json in its stand-in. T1845 tried JSON and T1849 and T1885 tried SQLite. The production format remains open.
+  - Kit records only whether it showed a recovery key in the empty key-shown file. Preserve that marker when clearing setup answers. Shared the distinction with Kit and OS.
+- 2026-12-29T11:19Z unblocked: Owner feedback arrived on iteration 4. Preparing iteration 5 in the existing preview. Use the regular lock screen controls while Kit explores the alternative separately.
+- 2026-12-29T11:23Z Owner, 2026-12-29, on iteration 4
+  - “Accessibility button should be normal lock screen accessibility menu. Not a different onboarding page.”
+  - “Pick wifi: can we see the password flow too?”
+  - “We should support timezone aliases (I should be able to type San Francisco).”
+  - “Recovery: You can center the checkbox maybe? Let's try.”
+- 2026-12-29T11:23Z Owner, 2026-12-29, on appearance
+  - “Wallpapers: we should show the actual wallpaper,. not the animation.”
+  - “The UX for the accent color is a little strange. I would be expecting to see colors, but maybe greyed out if matching is enabled?”
+  - “Also, let's try showing previews for the dark/light.”
+  - “Not a blocker for you (re-use the existing look for now).”
+- 2026-12-29T11:23Z Kit assigned the two independent reviews to separate agents in T2594 and T2595. Preserved iteration 4 on kit/t497-look for their reference. Iteration 5 uses desktop 71 and Kit’s public appearance package on kit/t497-round5. No matching Mac module was available, so the off-screen preview needs a build.
+- 2026-12-29T11:25Z The local canvas module for desktop 71 had no matching build available. My 160-second wait limit also stopped the build after the slot was acquired. I corrected the timer to cover the wait alone and resumed the build. The city picker and appearance controls are ready to integrate.
+- 2026-12-29T11:28Z Integrated the standard lock bar, Wi-Fi password dialog, city search, centered recovery check and personal setup. The preview uses Kit’s password field and passes no password to the simulated Join operation. The same static wallpaper appears in the thumbnail, behind setup and on the desktop. Preparing off-screen views for review.
+- 2026-12-29T11:32Z The native build has run for about seven minutes since the restart. The last five similar builds took about five minutes. The local queue is serial, so the type check and pictures will run once this module is ready.
+- 2026-12-29T11:40Z The native build reached the final host module near the 15-minute limit. Asked Kit whether there is a newer prebuilt module available to the other previews. This build can be reused once it finishes.
+- 2026-12-29T11:41Z Kit supplied a matching prebuilt module from run 52511006995 after the earlier lookup. Verified its input stamp and stopped the local compile. The memory pressure guard held the first type check.
+- 2026-12-29T11:43Z The four preview entries drew in light and dark. The time zone caption was clipped, so I removed the duplicate instruction above Search. A live modal took focus from the snapshot reader. Checking the dialog in Kit’s preview wrapper for the additional pictures.
+- 2026-12-29T11:44Z Iteration 5 is signed locally at ff07506024 on kit/t497-round5. The setup panel stays 504 × 528. The city list uses Kit’s large search field and six 34 pt rows with 8 pt padding. The time zone database is supplemented with 22 city aliases.
+  - Type checking passed. Reviewed four focused entries and eight additional views off screen, including the Join dialog, San Francisco, recovery, both accent modes and the desktop. The caption now fits. The separate Kit comparisons are available in T2594 and T2595.
+- 2026-12-29T11:44Z preview: canvas kit/t497-round5: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone; Apps/Onboarding/Personal setup
+- 2026-12-29T11:44Z blocked: Waiting for the owner’s review of iteration 5. T2594 and T2595 compare the shared avatar and lock screen controls separately.
+- 2026-12-29T19:31Z Kit corrected the screen-reader shortcut coverage for desktop 74. Command-F5 and Command-Option-S work in an existing session and at the lock screen. A real setup before sign-in must wait for separate desktop support. Iteration 5 stays unchanged.
+- 2026-12-30T04:15Z unblocked: The owner requested changes to the first page, account typing and appearance previews and asked who owns the list style.
+- 2026-12-30T04:16Z Owner, December 29, 2026
+  - “Weird place to cut the text on the first page.”
+  - “The style of lists is still weird. Is there another agent working on this standard component or should we decide the actual style here?”
+  - “The "You'll be the admin of X-PC" text is not a bad idea, but the problem is that it'll move as people type their name. Don't prefill the name so we can actually test that interaction.”
+  - “Theme: The light/dark picker doesn't show the actual wallpaper. Also, these previous are too squished. Also, why is auto right? Also, why do they bounce on press, we don't have any control like that.”
+  - Kit took the shared list style in T2720.
+- 2026-12-30T04:24Z Iteration 6 shortens Welcome and starts with two empty name fields. The administrator line stays in place and the computer name appears on its own row. Auto is first and the taller previews use the selected wallpaper. Removed the press scaling.
+  - The style compiler rejected the initial opacity change. The final version has no scaling or opacity change on press. Its type check and all four entries passed at both scales, as did nine extra views at both scales. I compared the blank and filled account screens and the Sunset and Glacier previews.
+  - The password dots are still samples. Kit has the shared list choices in T2720.
+- 2026-12-30T04:24Z blocked: Waiting for feedback on the empty account fields and appearance choices in iteration 6. The shared list design is in T2720.
+- 2026-12-30T07:41Z unblocked: Review the shared borderless field, loosen the theme controls and answer how setup hands the screen to the desktop.
+- 2026-12-30T07:42Z Owner, December 29, 2026
+  - “We need a different style of input for text in a settings section. Something that doesn't have a border.
+  - Theme picker is pretty good, but everything is too compressed. Maybe make the controls smaller so that it has more space to breathe.
+  - For the animation to desktop: question for the coordinators: is it a lot harder because these are different programs? Should we combine more bricks into the same program?”
+- 2026-12-30T07:42Z The prototype draws the desktop and setup together. T1945 shares the transition with sign-in. I recommended keeping the existing boundaries and measuring the first desktop frame on the Air. This is a proposal. No installed transition has been timed.
+- 2026-12-30T07:45Z preview: canvas kit/t497-round5: Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
+- 2026-12-30T07:45Z Iteration 7 at d59c1d59f9 opens directly on the account fields. Both use the regular Kit light input. Theme previews are 120 × 76 pt, wallpapers 72 × 44 pt and accent choices 28 pt. Groups have 24 pt between them.
+  - Types passed. I checked all five entries and nine extra screens in both themes and scales, plus the account and appearance samples with larger text at 1×. The focus ring still belongs to Kit. Accounts, passwords and the desktop remain samples.
+- 2026-12-30T07:45Z blocked: Waiting for the owner to review the borderless name fields and roomier appearance choices. T2720 covers shared lists.
+- 2026-12-30T11:31Z unblocked: The owner clarified that the fields must have no background and asked for more space below setup headings.
+- 2026-12-30T11:31Z The owner, December 30, 2026 UTC
+  - “The name fields have literally not changed. I asked for a fully borderless/bacgroundless input that could have right aligned text and a placeholder for typing inside a settings row.”
+  - “Personal setup is better, but there needs to be a little more space between the section headers and their content.”
+- 2026-12-30T11:34Z Signed ad0f437337 on kit/t497-round5. Increased the gap under Wallpaper and Accent Color from 4 to 8 pt. Kept 24 pt between groups. Setup types passed. I checked light and dark drawings at 1× and 2× plus a larger-text sample. Kit is supplying the transparent right-aligned input in T2787.
+- 2026-12-30T11:34Z blocked: Waiting for the Kit T2787 field to show the two account inputs and revised Personal setup together. No account is created by the preview.
+- 2026-12-30T12:16Z unblocked: Kit has a candidate row input at 5f542bb492. Checking both name fields and the Personal setup spacing in an isolated copy while the shared control’s interaction review is pending. The owner preview stays unchanged.
+- 2026-12-30T12:18Z In an isolated copy of ad0f437337 I applied Kit’s proposed row field at 5f542bb492. The existing native module matched. Types passed and both pages drew in light and dark at 1× and 2×. The empty fields show Jamie Park and jamie as examples aligned to the right, with no separate box or fill. Both values stay empty and Continue stays disabled. I also checked filled and larger-text examples.
+- 2026-12-30T12:18Z blocked: Waiting for Kit’s T2787 typing and selection checks and reviewed revision. Apply the prepared name fields with the heading changes and check the actual preview branch before posting. The public preview is unchanged.
+- 2026-12-30T13:53Z unblocked: Kit reviewed T2787 at 5f542bb492 and verified typing and selection. Applying the shared row input to Full name and Account name on the preview branch and checking both setup pages with the existing native module.
+- 2026-12-30T13:54Z The preview at 4f8549a53b uses the shared T2787 input directly inside both rows. Jamie Park and jamie are placeholders. No border or fill is drawn around the inputs. Wallpaper and Accent Color now have 8 points below each heading. The sample password rows are unchanged.
+  - All five entries drew off screen at 1× and 2× in light and dark with the existing native module. Types passed. Both fields were empty with Continue disabled. In the filled example the suggested account and computer names appeared and Continue became available. I also checked the larger text examples.
+- 2026-12-30T13:54Z blocked: Awaiting the owner’s feedback on iteration 8, including both name fields and the spacing in Personal setup. Kit is following the shared row input in T2787.
+- 2026-12-30T14:41Z Kit accepted the row version of PasswordInput at 85baf2f36e for desktop 82. It needs the editor’s renderer revision and macOS module 52769605904.
+  - Keep iteration 8 unchanged until feedback arrives. Use the shared field for sample passwords in the next pass.
+- 2026-12-30T22:55Z unblocked: The owner approved the fields and spacing, requested new placeholders and an editable computer name, and asked for a privacy step.
+- 2026-12-30T22:55Z started: Check the setup sequence, use prompts in the rows and prepare a single page for the privacy choices.
+- 2026-12-30T22:55Z The owner, 2026-12-30, on iteration 8
+  - “The inputs work. The placeholders shouldn't be an actual name.
+  - Also, since we're doing this anyway, might as well make the computer name editable.
+  - And yes personal setup spacing is better.
+  - Also, we need a step to ask the user if they opt-in to telemetry/error reporting.”
+  - “And location services. Let's make it the same page.”
+- 2026-12-30T22:57Z The lead coordinator confirmed that the choices start off. The design asks before creating the first account so the last step still shows appearance. Where to place the page and whether to ask about usage and errors separately are still under review. Q129 still covers what any report contains and where it goes.
+- 2026-12-30T23:00Z In the local preview at 73f21486b0, the three name fields start empty and use prompts. The computer name follows the account suggestion until edited. Privacy comes after the time zone. Location services, usage data and error reports each start off. You can enter a place with location services off.
+  - Types passed. All six entries rendered at 1× and 2× in light and dark. The accessibility trees show three unchecked switches and an enabled Continue. I also checked samples with larger text, an edited computer name and a mix of switch positions. Nothing is sent or saved.
+  - The sample password dots are unchanged. Moving them to the new password input needs the matching desktop 82 editor and renderer.
+- 2026-12-30T23:00Z preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
+- 2026-12-30T23:00Z blocked: Waiting for feedback on iteration 9. Check the privacy step and editable computer name. Real setup still needs the OS handoff and reporting policy.
+- 2026-12-30T23:48Z unblocked: The owner wants a shorter location explanation, location on by default and a clearer distinction between lines.
+- 2026-12-30T23:48Z started: Revise Privacy and check the shared settings row with Kit.
+- 2026-12-30T23:48Z The owner, 2026-12-30, on iteration 9
+  - “Location services explanation is too long. It should be on by default.
+  - These two line setting rows are still not great, we need to tweak their design. Is the 2nd line already a smaller size?”
+- 2026-12-30T23:48Z At normal size the SectionRow label is 13 pt and the detail is 12 pt. Each line is 16 pt high. Kit has the shared design request in T2823.
+  - The location switch starts on in setup. Usage data and error reports stay off. Location requests still require setup confirmation and permission for the requesting app. The preview sends nothing.
+- 2026-12-30T23:49Z The setup preview already shows City or town when location is off. That field and both reporting switches have separate local state.
+  - I’ll also change “leave everything off” in the Privacy introduction because one switch now starts on.
+- 2026-12-30T23:50Z The first draft passed the setup type check and drew at both scales once memory pressure eased. I revised the location line to say why Rouge’s servers receive the IP address and nearby Wi-Fi IDs. Checking that wording in the preview.
+- 2026-12-30T23:51Z The Privacy preview now starts with only Location services on. Its explanation fits two lines at both scales in light and dark.
+  - The setup type check passed. Both accessibility trees show usage and error reporting off and Continue enabled.
+  - A separate larger-text sample with location off showed the optional City or town field. The preview neither sends nor saves answers.
+- 2026-12-30T23:52Z I reviewed the Privacy preview at 5b2340f084, including the accessibility tree and the larger-text example with manual entry. Kit is preparing alternatives for the two-line row in T2823. The current preview keeps the existing shared row.
+  - OS confirmed that setup can change the static computer name. The real app should suggest the system name and check that an edit is accepted and kept. The preview still uses the sample account suggestion.
+- 2026-12-30T23:52Z blocked: Waiting for review of the shorter location explanation in iteration 10. Kit is showing alternatives for the shared two-line row in T2823.

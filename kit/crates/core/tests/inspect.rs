@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 struct Fake {
     acted: Mutex<Vec<(String, Action)>>,
     snaps: Mutex<Vec<(String, Option<[f32; 4]>)>>,
+    items: Mutex<Vec<(u32, Option<String>)>>,
 }
 
 impl Inspector for Fake {
@@ -30,6 +31,10 @@ impl Inspector for Fake {
             return Err("no node missing".into());
         }
         self.acted.lock().unwrap().push((id.into(), action));
+        Ok(())
+    }
+    fn menu_item(&self, number: u32, surface: Option<&str>) -> Result<(), String> {
+        self.items.lock().unwrap().push((number, surface.map(Into::into)));
         Ok(())
     }
     fn snapshot(&self, path: &str, area: Option<[f32; 4]>, _surface: Option<&str>) -> Result<(), String> {
@@ -56,6 +61,13 @@ fn answers_each_op() {
     assert_eq!(*f.acted.lock().unwrap(), vec![("inc".to_string(), Action::Press), ("inc".to_string(), Action::Focus)]);
     assert_eq!(handle(&f, r#"{"op":"act","id":"missing"}"#), json!({"error": "no node missing"}));
     assert!(handle(&f, r#"{"op":"act","id":"inc","action":"dance"}"#)["error"].is_string());
+    // An item of the menu bar, by its number, in the window named or in none.
+    assert_eq!(handle(&f, r#"{"op":"menuitem","number":12}"#), json!({"ok": true}));
+    assert_eq!(handle(&f, r#"{"op":"menuitem","number":3,"surface":"two"}"#), json!({"ok": true}));
+    for not_one in [r#"{"op":"menuitem"}"#, r#"{"op":"menuitem","number":-1}"#, r#"{"op":"menuitem","number":"3"}"#, r#"{"op":"menuitem","number":4294967296}"#] {
+        assert!(handle(&f, not_one)["error"].is_string(), "{not_one}");
+    }
+    assert_eq!(*f.items.lock().unwrap(), vec![(12, None), (3, Some("two".to_string()))]);
     assert_eq!(handle(&f, r#"{"op":"frames"}"#), json!({"ok": 42}));
     assert_eq!(handle(&f, r#"{"op":"idle","timeout":1}"#), json!({"ok": true}));
     // A backend that cannot present on request says so.
@@ -78,6 +90,9 @@ fn answers_each_op() {
     // Reduced motion, the same: refused by the default, and a value that is not a boolean.
     assert!(handle(&f, r#"{"op":"reduced_motion","on":true}"#)["error"].is_string());
     assert!(handle(&f, r#"{"op":"reduced_motion","on":"yes"}"#)["error"].as_str().unwrap().contains("true, false or null"));
+    // The accent, the same: refused by the default, and a value that is no color.
+    assert!(handle(&f, r#"{"op":"accent"}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"accent","color":"blue"}"#)["error"].as_str().unwrap().contains("#rrggbb or null"));
     let t = f.tree(None).unwrap();
     assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
     // This stand-in reports no drawing: the default refuses.

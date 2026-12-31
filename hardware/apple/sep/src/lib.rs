@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-sep`: Apple Silicon SEP `machine-secret` keeper (`rouge-machine-secret-apple`).
 //!
 //! Modules:

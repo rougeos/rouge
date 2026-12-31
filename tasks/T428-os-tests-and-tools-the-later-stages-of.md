@@ -1,11 +1,11 @@
 ---
 id: T428
 title: OS tests and tools: the later stages of the organization review
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T04:30Z
+updated: 2026-12-29T19:01Z
 ---
 
 ## Goal
@@ -29,3 +29,8 @@ The review and its plan are in the untracked build/os-org-review/review-2026-12-
 
 - [ ] Each stage is landed inside a merge, or dropped with a reason in the log
 - [ ] The same test keys and plan output before and after each stage
+
+## Log
+
+- 2026-12-29T19:01Z Taken over by T2584, which is done. One stage is dropped: os/tools/vmtest.py stays where it is, since nothing is gained by moving it.
+- 2026-12-29T19:01Z done

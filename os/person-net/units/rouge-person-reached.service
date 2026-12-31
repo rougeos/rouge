@@ -1,0 +1,35 @@
+# Lets another device at home reach a server inside an app that the person has
+# said yes for (os/person-net/README.md, Reached from home). It ends at once
+# when no app has a yes, and is started by the person's network and by a change
+# of their answers.
+[Unit]
+Description=Apps that other devices at home may reach
+# app.slice, which is watched, is there only once something is in it.
+Wants=app.slice
+After=rouge-person-net.service app.slice
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-person-net/rouge-person-net reached
+Restart=on-failure
+RestartSec=2
+# One thread for all connections, its child and what that runs; the memory is
+# mostly the kernel's buffers of at most 128 connections.
+Slice=session.slice
+MemoryMax=96M
+MemorySwapMax=0
+TasksMax=16
+LimitNOFILE=1024
+LimitCORE=0
+NoNewPrivileges=yes
+# The person's holder and their answers; the network; the way back inside.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=user net
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM

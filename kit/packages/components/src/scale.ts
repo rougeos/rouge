@@ -122,6 +122,15 @@ export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: bo
   return s;
 }
 
+/** What a segmented control's track leaves round its segments (its `p-0.5`). */
+const TRACK = 2;
+
+/** The style of one segment, in its track: as tall as the track lets it be, its corner inside the
+ *  track's, and its label the scale's side padding from the control's edge, the track counted (T454). */
+export function segmentStyle(m: ControlMetrics) {
+  return { ...controlStyle(m), h: undefined, radius: m.radius - TRACK, pl: m.pad - TRACK, pr: m.pad - TRACK };
+}
+
 /**
  * The padding above and below a single-line field's text (a text input, a growing text area at
  * one line), inside its 1 pt border: its line centred in the control and moved by `lower`, the

@@ -8,8 +8,8 @@
 # hold a secret, a personal detail, a path of someone's machine or a security fault not yet fixed.
 #
 # What keeps a trial apart from the runs that are trusted:
-# - It runs on the branch it tries, never on main. A real run takes the artifacts of main and of
-#   its own branch only (kit/tests/ci/renderer.sh, find), and a red trial marks no commit of main.
+# - It runs on the branch it tries, never on main, and a red trial marks no commit of main. A real run
+#   takes a compiled renderer of another run (kit/tests/ci/renderer.sh, find), and a trial keeps none.
 # - It may read the repository and its artifacts, and nothing more: no secret, no environment.
 # - It uses no Actions cache, and saves nothing but its one artifact, kit-job, which no run reads.
 # - Every input reaches a shell through an environment variable, never as text of a script.
@@ -65,6 +65,11 @@ defaults:
 concurrency:
   group: kit-job-${{ github.run_id }}
   cancel-in-progress: false
+
+env:
+  # A checkout whose connection stands still is given up after 30 s and asked for again (T1394).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
 
 jobs:
   job:
@@ -156,6 +161,24 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
+    # For a command that compiles nothing on a Mac: the module that a preview of this branch would
+    # take, fetched and checked as the preview does it (apps/canvas/dev/addon-prebuilt), in a worktree
+    # of the branch at build/worktrees/preview, where `dev/snapshot-mac` then finds it kept. The
+    # command itself gets no token.
+    - name: Get the Mac module a preview of this branch would take
+      if: inputs.arch == 'macos' && !inputs.rust
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        git fetch -q --unshallow origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" "+refs/heads/main:refs/remotes/origin/main"
+        git checkout -q --detach
+        git worktree add -q build/worktrees/preview "$BRANCH"
+        for f in '' terminal-engine; do
+          KIT_ADDON_FEATURES=$f KIT_MAC_BUILD="$PWD/build/kit-mac" build/worktrees/preview/kit/apps/canvas/dev/addon-prebuilt fetch "$PWD/build/worktrees/preview" \
+            || echo "no module kept${f:+ with $f}"
+        done
+
     - name: The toolchain of kit/rust-toolchain.toml, on a Mac
       if: inputs.arch == 'macos'
       working-directory: kit
@@ -171,14 +194,14 @@ jobs:
       run: |
         case "$CONTAINER" in
         kit)
-          for f in release/vinput release/kit-web-stand-in release/examples/scroll_trace addon/kit-system addon/kit-system-fake-{helper,units,power,player} compositor/rouge-compositor compositor/rouge-portal compositor/probe-client; do
+          for f in release/vinput release/kit-web-stand-in release/examples/scroll_trace addon/kit-system addon/rouge-menus addon/kit-system-fake-{helper,units,status-app,power,player} compositor/rouge-compositor compositor/rouge-portal compositor/probe-client; do
             if [ -f "kit/target/$f" ]; then chmod +x "kit/target/$f"; fi
           done
           kit/tests/ci/box.sh start --card --rust
           { echo "BOX=kit-box"; echo "BOX_USER=ci"; echo "BOX_DIR=/src/kit"; } >> "$GITHUB_ENV"
           # The workspace's packages, unless the command installs them itself.
-          if [[ "$COMMAND" != *"npm ci"* ]]; then
-            docker exec -u ci -w /src kit-box bash -lc 'npm ci --no-audit --no-fund' || echo "::warning::npm ci failed: the command runs without the workspace's packages"
+          if [[ "$COMMAND" != *"yarn install"* ]]; then
+            docker exec -u ci -w /src kit-box bash -lc 'tools/yarn install --immutable' || echo "::warning::yarn install failed: the command runs without the workspace's packages"
           fi ;;
         *) echo "::error::no container named $CONTAINER"; exit 2 ;;
         esac

@@ -3,6 +3,8 @@
 //! size on standard error. One with a list has a second picture over the first, which sticks out by
 //! 20 points on each side.
 //!
+//! `told` says each input it gets on standard error.
+//!
 //! Two do what a producer may, and an engine in order does not:
 //! - `refused` goes on with pictures that no graphics card takes;
 //! - `late` gives up the keyboard when it has just lost it.
@@ -30,7 +32,7 @@ impl Painter {
     fn paint(&self, hold: &dyn SurfaceHold, layer: Layer, size: SurfaceSize, bgra: [u8; 4]) {
         let (width, height) = size.pixels();
         let data = bgra.repeat(width as usize * height as usize);
-        hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &data, stride: width * 4 }, width, height, alpha: Alpha::Opaque }, None);
+        hold.present(layer, Frame { handle: FrameHandle::Bgra { data: &data, stride: width * 4 }, width, height, alpha: Alpha::Opaque, form: Default::default() }, None);
     }
 }
 
@@ -57,6 +59,16 @@ impl SurfaceClient for Painter {
     }
 
     fn input(&self, input: Input) {
+        if self.has("told") {
+            let said = match &input {
+                Input::Button { button, down, clicks, .. } => format!("{} {button:?} {clicks}", if *down { "down" } else { "up" }),
+                Input::PointerMove { .. } => "move".into(),
+                Input::Wheel { .. } => "wheel".into(),
+                Input::Focus { on } => format!("focus {on}"),
+                _ => "other".into(),
+            };
+            eprintln!("kit: test surface {} got {said}", self.source);
+        }
         if let (true, Input::Focus { on: false }, Some(hold)) = (self.has("late"), input, self.hold.get()) {
             hold.focus_next(true);
         }
@@ -77,7 +89,7 @@ fn refused(hold: Arc<dyn SurfaceHold>, size: SurfaceSize) {
             // DRM_FORMAT_ARGB8888, in an order of its pixels that nobody makes: a card in software takes plain rows
             // from any memory.
             let handle = FrameHandle::Dmabuf { fourcc: 0x3432_5241, modifier: 0x7f00_0000_0000_0001, planes: &planes };
-            hold.present(Layer::Main, Frame { handle, width, height, alpha: Alpha::Opaque }, None);
+            hold.present(Layer::Main, Frame { handle, width, height, alpha: Alpha::Opaque, form: Default::default() }, None);
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         eprintln!("kit: test surface went on with ten that are refused");

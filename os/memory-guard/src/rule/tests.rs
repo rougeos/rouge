@@ -14,13 +14,14 @@ fn replay(text: &str, halved: bool) -> Option<(f64, Why)> {
             swap_total: total * MIB,
             swap_free: free * MIB,
             zram: Some((orig, (orig as f64 / ratio) as u64)),
-            // Not recorded: judged by the average.
+            // Not recorded: judged by the average. The price of the moment is
+            // taken below as if all that zram holds had just gone out.
             swapped: None,
             // Not recorded: the trials' loads were anonymous memory.
             anon: u64::MAX,
             full_us: None,
         };
-        judge(room(&r, price.take(Duration::from_secs_f64(f[0]), r.zram)), Some(stall), halved).map(|w| (f[0], w))
+        judge(room(&r, price.take(Duration::from_secs_f64(f[0]), r.zram.map(|z| (z.0, 0)), r.zram)), Some(stall), halved).map(|w| (f[0], w))
     })
 }
 
@@ -192,13 +193,15 @@ fn what_goes_in_now_is_priced_apart_from_the_average() {
     // Swapped out, and of it incompressible.
     let zram = |out: u64, huge: u64| Some((out * MIB, huge * MIB));
     let mut p = Price::default();
-    assert_eq!(p.take(s(1), zram(1000, 100)), 0.0);
-    assert_eq!(p.take(s(2), zram(1063, 163)), 0.0, "too little to say");
-    assert_eq!(p.take(s(3), zram(1128, 228)), 1.0, "none of it compresses");
-    assert_eq!(p.take(s(4), zram(1256, 260)), 0.25);
-    assert_eq!(p.take(s(5), zram(900, 200)), 0.0, "nothing went in");
-    assert_eq!(p.take(s(20), zram(2000, 1300)), 0.0, "the looks before are too old");
-    assert_eq!(p.take(s(21), None), 0.0);
+    // zram takes a hundredth for what it holds: the incompressible decides.
+    let take = |p: &mut Price, at: u64, out: u64, huge: u64| p.take(s(at), zram(out, huge), zram(out, out / 100));
+    assert_eq!(take(&mut p, 1, 1000, 100), 0.0);
+    assert_eq!(take(&mut p, 2, 1063, 163), 0.0, "too little to say");
+    assert_eq!(take(&mut p, 3, 1128, 228), 1.0, "none of it compresses");
+    assert_eq!(take(&mut p, 4, 1256, 260), 0.25);
+    assert_eq!(take(&mut p, 5, 900, 200), 0.0, "nothing went in");
+    assert_eq!(take(&mut p, 20, 2000, 1300), 0.0, "the looks before are too old");
+    assert_eq!(p.take(s(21), None, None), 0.0);
     // The room counts the free swap at the worse of the two.
     let r = Reading { available: 100 * MIB, swap_total: 8000 * MIB, swap_free: 4800 * MIB, zram: zram(3000, 500), anon: u64::MAX, full_us: None, swapped: None };
     assert_eq!(room(&r, 0.0) / MIB, 100 + 4000 * 2 / 3);
@@ -304,4 +307,87 @@ fn a_failed_reading_does_not_sleep_past_the_trigger() {
     j.fired(ms(1000));
     assert_eq!(j.look(ms(1000), None), None);
     assert!(j.wait(ms(1000)) <= DEAF, "{:?}", j.wait(ms(1000)));
+}
+
+/// A trial with its counters (rule/swap-*.txt): for each look the time, the
+/// room, and the room by the average price alone.
+fn rooms(text: &str) -> Vec<(f64, u64, u64)> {
+    let mut price = Price::default();
+    text.lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| {
+            let f: Vec<f64> = l.split_whitespace().map(|w| w.parse().unwrap()).collect();
+            let m = |i: usize| f[i] as u64 * MIB;
+            // Not recorded: what did not compress at all.
+            let r = Reading {
+                zram: Some((m(1), m(2))),
+                swapped: Some((m(7), 0)),
+                available: m(3),
+                swap_free: m(4),
+                swap_total: m(5),
+                anon: m(6),
+                full_us: None,
+            };
+            let now = price.take(Duration::from_secs_f64(f[0]), r.swapped, r.zram);
+            (f[0], room(&r, now), room(&r, 0.0))
+        })
+        .collect()
+}
+
+fn first_short(rooms: impl Iterator<Item = (f64, u64)>) -> Option<f64> {
+    rooms.filter(|r| r.1 < PAUSE_ROOM).map(|r| r.0).next()
+}
+
+#[test]
+fn programs_used_in_turn_lose_no_room_to_the_price_of_the_moment() {
+    for t in [include_str!("swap-turns-3.txt"), include_str!("swap-turns-5.txt")] {
+        let name = t.lines().next().unwrap();
+        let r = rooms(t);
+        let least = r.iter().map(|x| x.1).min().unwrap();
+        let by_average = r.iter().map(|x| x.2).min().unwrap();
+        assert!(by_average - least <= 16 * MIB, "{} MiB: {name}", (by_average - least) / MIB);
+        assert_eq!(first_short(r.iter().map(|x| (x.0, x.1))), first_short(r.iter().map(|x| (x.0, x.2))), "{name}");
+    }
+}
+
+#[test]
+fn a_runaway_is_priced_at_what_it_costs() {
+    // The second: when zram's memory against what it holds would say so, the
+    // price this one replaced, and five seconds before the average does.
+    for (t, at) in [(include_str!("swap-runaway-slow.txt"), 124.24), (include_str!("swap-runaway-fast.txt"), 64.96)] {
+        let name = t.lines().next().unwrap();
+        let r = rooms(t);
+        assert_eq!(first_short(r.iter().map(|x| (x.0, x.1))), Some(at), "{name}");
+        assert!(first_short(r.iter().map(|x| (x.0, x.2))).unwrap() > at + 3.0, "{name}");
+    }
+}
+
+#[test]
+fn what_compresses_badly_but_is_stored_compressed_is_priced() {
+    let s = Duration::from_secs;
+    let mut p = Price::default();
+    // None of it stored whole; zram takes three quarters of what went out.
+    let take = |p: &mut Price, at: u64, out: u64| p.take(s(at), Some((out * MIB, 0)), Some((out * MIB, out * 3 / 4 * MIB)));
+    assert_eq!(take(&mut p, 1, 1000), 0.0);
+    assert_eq!(take(&mut p, 2, 1400), 0.75);
+}
+
+#[test]
+fn a_computer_too_small_for_the_limits_is_only_watched() {
+    assert_eq!(PAUSE_MEMORY, 3072 * MIB);
+    assert!(!may_pause(Some(PAUSE_MEMORY - 1)), "just under");
+    assert!(may_pause(Some(PAUSE_MEMORY)), "just over");
+    assert!(may_pause(None), "not readable: as before");
+    // The virtual machines of the trials, as MemTotal showed them: 2048 MiB
+    // and 4 GiB.
+    assert!(!may_pause(Some(1970 * MIB)));
+    assert!(may_pause(Some(3_977_952 * 1024)));
+}
+
+/// systemd's limits are left alone by a unit that asks the same size.
+#[test]
+fn the_unit_for_a_small_computer_asks_the_same_size() {
+    let unit = include_str!("../../pausing/system/rouge-memory-small.service");
+    let line = format!("ConditionMemory=<{}M", PAUSE_MEMORY / MIB);
+    assert!(unit.lines().any(|l| l == line), "{line}");
 }

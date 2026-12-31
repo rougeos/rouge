@@ -1,11 +1,11 @@
 ---
 id: T2208
 title: Desktop: a key switches between the open apps and windows
-status: in-progress
+status: done
 owner: t2208-switch-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T08:30Z
+updated: 2026-12-28T12:48Z
 preview: canvas kit/t2208-switcher: Switcher: play it
 ---
 
@@ -54,7 +54,7 @@ Lean: 1
 - [x] A short study from public sources: what the key does on a Mac, Windows and GNOME, between apps and between one app's windows, with minimized windows and several desktops
 - [x] Drawn in the canvas over the desktop as it is, with our own icons and material: few and many apps, two windows of one app, light and dark, and played as it moves
 - [x] The owner has chosen; a record says what the keys do
-- [ ] Built: the key is the compositor's own, no app can take it or hold it up, the switcher shows within one frame of its delay and never blank; checks under our compositor, each seen failing first
+- [x] Built: the key is the compositor's own, no app can take it or hold it up, the switcher shows within one frame of its delay and never blank; checks under our compositor, each seen failing first
 
 ## Log
 
@@ -89,3 +89,10 @@ Lean: 1
 - 2026-12-28T08:02Z Piece 2: the row's pictures redone after the coordinator's remarks and sent again. A check of the row as it ships (kit/apps/shell-switcher/test) is written; it, the compositor's step and its faults are running on hosted runners.
 - 2026-12-28T08:11Z Piece 1 is on main with 4646f0429: Command-Tab or Alt-Tab goes between apps, the key above Tab between one app's windows. The row of icons (piece 2) is in its last checks; its pictures are accepted.
 - 2026-12-28T08:30Z Piece 2: the row check and the end-to-end check pass on arm64; Tab to row 151-159 ms (median 155) over 20 tries on a hosted arm64 runner, none over 180. Whole kit and desktop runs started on the branch with main merged. One order case of the compositor check is being made to go red.
+- 2026-12-28T09:21Z Piece 2 handed to kit-coordinator at head 4e8078f3d. Whole kit and desktop runs passed on 20d94e59e, both processor types; the two changes asked for after that (two apps with one id or none; the row leaves the screen it came on) are checked with clippy and the switcher steps on arm64.
+- 2026-12-28T12:48Z checked: Built: the key is the compositor's own, no app can take it or hold it up, the switcher shows within one frame of its delay and never blank; checks under our compositor, each seen failing first
+- 2026-12-28T12:48Z done
+
+## Result
+
+On main since 4c377e2b6: the keys that go between apps and between one app's windows, and the row of icons after 150 ms. Follow-ups: T2346 and T2347.

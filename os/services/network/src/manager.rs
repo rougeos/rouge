@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! NetworkManager on the system bus: how things are, read whole; what is
 //! heard; and the few changes that are asked of it. Its words end in this
 //! file, so that something else can take its place one day (D411).
@@ -6,6 +6,7 @@
 //! It is written from NetworkManager's published interface, not its source.
 
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -33,6 +34,10 @@ const POINTS: &str = "/org/freedesktop/NetworkManager/AccessPoint";
 /// The slash: everything below it.
 const ACTIVES: &str = "/org/freedesktop/NetworkManager/ActiveConnection/";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
+const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
+const IP6: &str = "org.freedesktop.NetworkManager.IP6Config";
+/// The most addresses that are said of a port.
+const ADDRESSES_MAX: usize = 8;
 const SETTINGS: &str = "org.freedesktop.NetworkManager.Settings";
 const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 
@@ -50,6 +55,11 @@ const LOCK: &str = "802-11-wireless-security";
 /// profiles of one network, the higher is the newer; no clock says that, which
 /// may be wrong until the computer is on a network.
 const TURN: &str = "rouge.turn";
+/// The hardware address that a network sees, or a word of NetworkManager's for
+/// how to make one.
+const ADDRESS: &str = "assigned-mac-address";
+/// Whether it is joined by itself. Not there: it is.
+const BY_ITSELF: &str = "autoconnect";
 
 /// Why a call brought nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +107,8 @@ pub struct Radio {
     pub joins: Vec<Joined>,
     /// Of the base station it is joined to.
     pub point: Option<String>,
+    /// Of this port now, as the interface says them: see `addresses`.
+    pub addresses: Vec<String>,
 }
 
 /// What the radio is on, or tries to be on.
@@ -140,10 +152,10 @@ impl Picture {
     }
 
     /// Whether nothing that a call can change is different: the switch, what is
-    /// joined, and which networks are saved.
+    /// joined, which networks are saved, and which are joined by themselves.
     pub fn is_like(&self, before: &Picture) -> bool {
         let of = |p: &Picture| (p.is_on, p.is_held_off, p.radio.as_ref().map(|r| (r.path.clone(), r.joins.clone())));
-        let profiles = |p: &Picture| p.profiles.iter().map(|p| (p.uuid.clone(), p.is_saved)).collect::<Vec<_>>();
+        let profiles = |p: &Picture| p.profiles.iter().map(|p| (p.uuid.clone(), p.is_saved, p.joins_by_itself)).collect::<Vec<_>>();
         of(self) == of(before) && profiles(self) == profiles(before)
     }
 }
@@ -179,6 +191,10 @@ pub struct Profile {
     pub security: Security,
     /// Only WPA3: never joined with less.
     pub is_strong_only: bool,
+    pub joins_by_itself: bool,
+    /// The hardware address that this network sees. One that root gave a word
+    /// instead has that. None: neither yet.
+    pub address: Option<String>,
     /// Kept for the next start, not only tried.
     pub is_saved: bool,
 }
@@ -229,6 +245,7 @@ pub struct New<'a> {
     /// Another profile's settings, for a new password: everything but that
     /// stays as it was.
     pub like: Option<&'a Profile>,
+    pub address: &'a str,
     /// See `TURN`; 0 for the first password.
     pub turn: u32,
 }
@@ -241,6 +258,8 @@ pub enum Lock<'a> {
 
 type Properties = HashMap<String, OwnedValue>;
 type Settings = HashMap<String, Properties>;
+/// To send: some of them ours.
+type Written<'a> = HashMap<String, HashMap<String, Value<'a>>>;
 
 pub struct Manager {
     bus: Connection,
@@ -252,6 +271,9 @@ pub struct Manager {
     read_from: Option<String>,
     /// Asked for once, and again when it changed. None: not a Wi-Fi network.
     known: HashMap<String, Option<Profile>>,
+    /// The number of each profile's state at the last `read`: another one after
+    /// each change.
+    versions: HashMap<String, u64>,
     /// The base stations that are listened to: all, one, or none.
     ears: Option<String>,
     has_missed: Arc<AtomicBool>,
@@ -273,6 +295,14 @@ fn hex(bytes: &[u8]) -> String {
 /// that NetworkManager keeps is called by it.
 pub fn new_network() -> String {
     hex(&random::<8>())
+}
+
+/// A hardware address for one network: made up, for one device, and marked as
+/// none that a maker gave out, so it is never the card's own.
+pub fn new_address() -> String {
+    let mut bytes = random::<6>();
+    bytes[0] = bytes[0] & 0xfc | 2;
+    bytes.map(|b| format!("{b:02x}")).join(":")
 }
 
 /// One of `new_network`, or one that root made, by its uuid, once it has a new
@@ -329,6 +359,41 @@ fn kept(settings: &Settings) -> HashMap<String, String> {
 
 fn turn(settings: &Settings) -> u32 {
     kept(settings).get(TURN).and_then(|t| t.parse().ok()).unwrap_or(0)
+}
+
+/// A profile's settings to send again, but for the address in its older form,
+/// which is in there twice.
+fn written<'a>(settings: Settings) -> Written<'a> {
+    let part = |of: Properties| of.into_iter().map(|(name, value)| (name, value.into())).collect();
+    let mut all: Written = settings.into_iter().map(|(name, of)| (name, part(of))).collect();
+    all.entry(WIFI.into()).or_default().remove("cloned-mac-address");
+    all
+}
+
+/// The addresses in one port's settings of each kind, IPv4's first: as plain
+/// text, without those that work on the link alone or in the computer alone.
+/// NetworkManager lists deprecated ones and ones still being checked too, and
+/// does not say which; the kernel's flags for them are out of this service's
+/// reach (`PrivateNetwork`).
+fn addresses<'a>(configs: impl Iterator<Item = &'a Properties>) -> Vec<String> {
+    let reaches = |address: &IpAddr| match address {
+        IpAddr::V4(a) => !(a.is_link_local() || a.is_loopback() || a.is_unspecified() || a.is_multicast()),
+        IpAddr::V6(a) => !(a.is_unicast_link_local() || a.is_loopback() || a.is_unspecified() || a.is_multicast()),
+    };
+    let mut all: Vec<String> = Vec::new();
+    for config in configs {
+        let entries = config.get("AddressData").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::<Properties>::try_from(v).ok());
+        for entry in entries.unwrap_or_default() {
+            // Written again from the number: nothing else can be in it.
+            let Some(address) = text(&entry, "address").and_then(|a| a.parse::<IpAddr>().ok()).filter(reaches) else { continue };
+            let address = address.to_string();
+            if !all.contains(&address) {
+                all.push(address);
+            }
+        }
+    }
+    all.truncate(ADDRESSES_MAX);
+    all
 }
 
 /// Whether the interface can say this name.
@@ -389,6 +454,8 @@ fn profile(path: &str, settings: &Settings) -> Option<Profile> {
         name: Some(bytes(wifi, "ssid")).filter(|n| is_name(n))?,
         security,
         is_strong_only: key.as_deref() == Some("sae"),
+        joins_by_itself: is(own, BY_ITSELF) != Some(false),
+        address: text(wifi, ADDRESS).map(|a| a.to_ascii_lowercase()),
         is_saved: false,
     })
 }
@@ -491,7 +558,7 @@ impl Manager {
             }
             // The stream ends with the bus; so does `told`, and the service.
         });
-        let me = Manager { bus, owner, read_from: None, known: HashMap::new(), ears: None, has_missed };
+        let me = Manager { bus, owner, read_from: None, known: HashMap::new(), versions: HashMap::new(), ears: None, has_missed };
         let from = format!("type='signal',sender='{NAME}'");
         me.listen(&format!("type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{NAME}'"), true).await?;
         for rule in [
@@ -504,6 +571,10 @@ impl Manager {
             format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{NAME}'"),
             format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{WIRED}'"),
             format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{WIRELESS}'"),
+            // A port's addresses, and which object has them.
+            format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{DEVICE}'"),
+            format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{IP4}'"),
+            format!("interface='{PROPERTIES}',member='PropertiesChanged',arg0='{IP6}'"),
         ] {
             me.listen(&format!("{from},{rule}"), true).await?;
         }
@@ -618,6 +689,7 @@ impl Manager {
         let main = all(NAME).find(|(path, _)| *path == PATH).ok_or_else(|| unread("its state"))?.1;
 
         self.known.retain(|path, _| objects.contains_key(path));
+        self.versions = all(PROFILE).filter_map(|(path, of)| Some((path.into(), of.get("VersionId")?.downcast_ref::<u64>().ok()?))).collect();
         let mut profiles = Vec::new();
         for (path, of) in all(PROFILE) {
             if !self.known.contains_key(path) {
@@ -657,6 +729,9 @@ impl Manager {
                     joined: joins.iter().find(|j| Some(&j.path) == now.as_ref()).cloned(),
                     joins,
                     point: self::path(r, "ActiveAccessPoint"),
+                    addresses: addresses([("Ip4Config", IP4), ("Ip6Config", IP6)].into_iter().filter_map(|(name, interface)| {
+                        objects.get(&self::path(d, name)?)?.get(interface)
+                    })),
                 }
             })
             .collect();
@@ -703,17 +778,12 @@ impl Manager {
 
     /// Tries one, in memory alone. Its profile, and what is under way.
     pub async fn try_new<'n>(&self, radio: &Radio, new: &New<'n>) -> Result<(String, String), Fault> {
-        let mut old: Settings = HashMap::new();
-        if let Some(like) = new.like {
-            let answer = self.call(&like.path, PROFILE, "GetSettings", &()).await?;
-            old = answer.body().deserialize().map_err(|_| Fault::Unknown("a network cannot be read".into()))?;
-        }
+        let old = if let Some(like) = new.like { self.settings(&like.path).await? } else { HashMap::new() };
         let mut kept = kept(&old);
         if new.turn > 0 {
             kept.insert(TURN.into(), new.turn.to_string());
         }
-        let mut all: HashMap<String, HashMap<String, Value>> =
-            old.into_iter().map(|(part, of)| (part, of.into_iter().map(|(name, value)| (name, value.into())).collect())).collect();
+        let mut all: Written<'n> = written(old);
         // What it notes about an old one, not a setting.
         all.entry("connection".into()).or_default().remove("timestamp");
         all.entry(WIFI.into()).or_default().remove("seen-bssids");
@@ -723,6 +793,7 @@ impl Manager {
         set("connection", "type", Value::from(WIFI));
         set(WIFI, "ssid", Value::from(new.name.to_vec()));
         set(WIFI, "mode", Value::from("infrastructure"));
+        set(WIFI, ADDRESS, Value::from(new.address));
         if new.is_hidden {
             set(WIFI, "hidden", Value::from(true));
         }
@@ -750,6 +821,38 @@ impl Manager {
     pub async fn try_saved(&self, radio: &Radio, profile: &str) -> Result<String, Fault> {
         let answer = self.call(PATH, NAME, "ActivateConnection", &(object(profile)?, object(&radio.path)?, object("/")?)).await?;
         answer.body().deserialize::<OwnedObjectPath>().map(|p| p.to_string()).map_err(|_| Fault::Unknown("what it tries cannot be read".into()))
+    }
+
+    async fn settings(&self, profile: &str) -> Result<Settings, Fault> {
+        let answer = self.call(profile, PROFILE, "GetSettings", &()).await?;
+        answer.body().deserialize().map_err(|_| Fault::Unknown("a network cannot be read".into()))
+    }
+
+    /// Writes one setting of a network again. All others stay as they are, and
+    /// so does its password, which is not among those that are read here. Refused
+    /// where somebody else has changed it since the last `read`: theirs would be
+    /// lost.
+    async fn set(&mut self, profile: &Profile, part: &str, name: &str, value: Value<'_>) -> Result<(), Fault> {
+        const TO_DISK: u32 = 1;
+        const IN_MEMORY: u32 = 2;
+        let mut all = written(self.settings(&profile.path).await?);
+        all.entry(part.into()).or_default().insert(name.into(), value);
+        let where_it_is = if profile.is_saved { TO_DISK } else { IN_MEMORY };
+        let mut more: HashMap<&str, Value> = HashMap::new();
+        if let Some(version) = self.versions.get(&profile.path) {
+            more.insert("version-id", Value::from(*version));
+        }
+        self.known.remove(&profile.path);
+        self.call(&profile.path, PROFILE, "Update2", &(all, where_it_is, more)).await.map(drop)
+    }
+
+    pub async fn set_joins_by_itself(&mut self, profile: &Profile, yes: bool) -> Result<(), Fault> {
+        self.set(profile, "connection", BY_ITSELF, yes.into()).await
+    }
+
+    /// Seen by the network from the next join on.
+    pub async fn set_address(&mut self, profile: &Profile, address: &str) -> Result<(), Fault> {
+        self.set(profile, WIFI, ADDRESS, address.into()).await
     }
 
     pub async fn end(&self, joined: &str) -> Result<(), Fault> {

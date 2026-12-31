@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
+use kit_core::document::text_offset;
 use kit_core::props::{ScrollOffset, WindowProps};
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::Env;
@@ -41,6 +42,10 @@ pub struct Program {
     pub dark_override: Cell<Option<bool>>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Cell<Option<bool>>,
+    /// The checks' clock for motion (inspect `motion_scale`): the share of real time at which
+    /// the window's animations run.
+    #[cfg(feature = "test-hooks")]
+    pub(crate) motion_scale: Cell<Option<f32>>,
     /// The elements that move on a spring of their own, as last drawn (motion_reduced.rs).
     pub(crate) moving: RefCell<HashMap<NodeId, crate::motion_reduced::Seen>>,
     /// What each state that draws a root has to do and has not done yet, by its slot.
@@ -70,6 +75,8 @@ pub(crate) struct Share {
     pub root: Option<NodeId>,
     /// In order.
     pub effects: Vec<Effect>,
+    /// The keys of what the batches deleted, wherever it was ([`Tree::take_lost_keys`]).
+    pub lost: Vec<Rc<HashSet<String>>>,
     /// What it draws may have changed.
     pub is_changed: bool,
     /// The change moves as each element's motion asks (`Batch::animate`).
@@ -92,6 +99,7 @@ impl Share {
     pub(crate) fn add(&mut self, later: Share) {
         self.root = later.root.or(self.root);
         self.effects.extend(later.effects);
+        self.lost.extend(later.lost);
         self.is_changed |= later.is_changed;
         self.is_animated |= later.is_animated;
         self.landing.extend(later.landing);
@@ -118,6 +126,7 @@ impl Drop for Landing {
             crate::drags::applied(n);
             // What is dragged is drawn from the app's new placement on, in this frame.
             crate::draggable::answered(n);
+            crate::reorder::answered(n);
         }
     }
 }
@@ -181,6 +190,7 @@ pub(crate) struct Left {
     pub effects: Vec<(Place, Effect)>,
     /// The roots whose content changed.
     pub touched: Vec<NodeId>,
+    pub lost: Rc<HashSet<String>>,
     pub is_animated: bool,
     pub landing: Rc<Landing>,
     pub presenting: Option<Rc<Presenting>>,
@@ -208,7 +218,6 @@ impl Program {
         let mut tree = self.tree.borrow_mut();
         let mut problems = Vec::new();
         let mut created = Vec::new();
-        tree.start_batch();
         for op in ops {
             if let Op::Create { id, .. } = &op {
                 created.push(*id);
@@ -284,13 +293,19 @@ pub struct Host {
     pub initial_selections: HashSet<NodeId>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// What each document's lines were when the app was last told its text (document.rs).
+    pub(crate) told_blocks: RefCell<HashMap<NodeId, Vec<rune::Block>>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
     pub(crate) waiting_inserts: Vec<(NodeId, String)>,
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
     pub(crate) field_edits: FieldEdits,
     pub(crate) built: Cell<u64>,
+    /// The accent its last view was built in ([`kit_core::accent::key`]).
+    pub(crate) accent: Cell<u32>,
     /// What it keeps for Reduce Motion (motion_reduced.rs).
     pub(crate) motion: crate::motion_reduced::State,
+    /// What lands in a frame that moves (at_once.rs).
+    pub(crate) at_once: crate::at_once::State,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -443,12 +458,16 @@ impl Host {
         }
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
-        self.carry_out(share.effects, tx);
+        let comes_to_rest = share.effects.contains(&Effect::Rest);
+        self.carry_out(share.effects, &share.lost, tx);
         match share.closes {
             Some(Drawer::Surface(o)) => {
                 #[cfg(feature = "overlay-surfaces")]
                 crate::popups::surface_closing(self);
                 crate::material::forget(self.slot);
+                crate::capture::forget(self.slot);
+                #[cfg(target_os = "linux")]
+                crate::window_pictures::forget(self.slot);
                 o.close();
                 return false;
             }
@@ -464,8 +483,10 @@ impl Host {
         }
         // Rune animates a commit only when input in the window caused it, or when asked; a batch from
         // the interface is neither, so it says. What then moves is each element's own choice
-        // (motion.rs). Unmarked batches stay instant, as Rune treats them.
-        if share.is_animated {
+        // (motion.rs). Unmarked batches stay instant, as Rune treats them; what they changed in a frame
+        // that another one marks is told so by itself (at_once.rs).
+        // One that comes to rest lands as a whole (`Effect::Rest`), whatever else is in it.
+        if share.is_animated && !comes_to_rest {
             tx.animated();
             self.motion.was_asked.set(true);
         }
@@ -477,7 +498,7 @@ impl Host {
             });
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
-        share.is_changed || is_drawn_again || is_awaited
+        share.is_changed || is_drawn_again || is_awaited || comes_to_rest
     }
 
     /// In the behaviour checks' build only: while the file that KIT_TEST_HOLD_SHARES names is there, no
@@ -527,7 +548,20 @@ impl Host {
         if self.is_password(id) {
             return crate::password::edited(self, id);
         }
-        let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
+        let document = self.tree().inputs.get(&id).filter(|i| i.document).map(|i| i.value.clone());
+        let Some(e) = self.editors.get_mut(&id) else { return };
+        let v = match document {
+            Some(before) => crate::document::read(e, &before),
+            None => e.text.clone(),
+        };
+        if e.has_title_line() {
+            self.told_blocks.get_mut().insert(id, e.blocks().to_vec());
+        }
+        self.tell_input(id, v);
+    }
+
+    /// Tells the app that an input has the text `v` now.
+    pub(crate) fn tell_input(&self, id: NodeId, v: String) {
         let seq = self.tree_mut().input_edited(id, &v);
         if let Some(seq) = seq {
             emit(Event::Input { id, v, seq })
@@ -542,8 +576,13 @@ impl Host {
             return;
         }
         let Some(sel) = self.tree().nodes.get(&id).and_then(|n| n.props.initial_selection) else { return };
-        if let Some(e) = self.editors.get_mut(&id) {
-            let (start, end) = sel.byte_range(&e.text);
+        if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
+            let (start, end) = if i.document {
+                let (start, end) = sel.byte_range(&i.value);
+                (text_offset(&i.value, start), text_offset(&i.value, end))
+            } else {
+                sel.byte_range(&e.text)
+            };
             e.set_selection(start, end);
         }
     }
@@ -559,7 +598,10 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::reorder::forget_deleted(gone);
+        crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
+        crate::terminal::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
         for id in gone {
@@ -591,6 +633,8 @@ impl Host {
         let n = b.ops.len() as u64;
         self.program.hear(&b);
         let had_nodes = !self.tree().nodes.is_empty();
+        let is_animated = b.is_moving();
+        self.program.tree.borrow_mut().animate(b.animate);
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -607,10 +651,15 @@ impl Host {
                 effect => self.effect(effect, tx),
             }
         }
-        let touched = self.program.tree.borrow_mut().take_touched();
-        let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let (touched, lost) = {
+            let mut tree = self.program.tree.borrow_mut();
+            (tree.take_touched(), Rc::new(tree.take_lost_keys()))
+        };
+        let left = Left { effects, touched, lost, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
+            #[cfg(target_os = "linux")]
+            crate::menu_address::after_batch(self);
             self.take_share(tx)
         } else {
             crate::shell::after_batch(&self.program, left);
@@ -633,12 +682,12 @@ impl Host {
         tree.nodes.iter().any(|(id, n)| n.props.follows_size && tree.root_of(*id).is_some_and(|root| self.draws(root)))
     }
 
-    /// Does what a batch asked of the backend, in the root that holds the elements: the focus, the
-    /// scrolling and the editors are each root's own.
-    fn carry_out(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
+    /// Does what the batches asked of the backend, in the root that holds the elements: the focus, the
+    /// scrolling and the editors are each root's own. `lost`: the keys of what they deleted.
+    fn carry_out(&mut self, effects: Vec<Effect>, lost: &[Rc<HashSet<String>>], tx: &mut Tx) {
         // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
-        // does, when nothing in the window has the focus and the app moves none in this batch
-        // (the first such field the batch creates), unless it is inside an element that ignores
+        // does, when nothing in the window has the focus and the app moves none in these batches
+        // (the first such field that is still there), unless it is inside an element that ignores
         // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
         // only when a modal opens; a window's first field would otherwise wait for a click (T353).
         // A focusable element that asks (a list, the panel a window starts in) follows the same
@@ -664,8 +713,8 @@ impl Host {
             }
             self.effect(fx, tx);
         }
-        // The focus on an element this batch removed is on nothing: what takes its place may ask.
-        let is_free = tx.focused().is_none_or(|key| self.tree().has_lost(key));
+        // The focus on an element that these batches removed is on nothing: what takes its place may ask.
+        let is_free = tx.focused().is_none_or(|key| lost.iter().any(|keys| keys.contains(key)) && self.tree().find_key(key).is_none());
         if !moves_focus && is_free && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
             // Once the field is shown: a window that is not drawing yet, or a field that comes
             // in with its motion, takes it when it does.
@@ -734,6 +783,10 @@ impl Host {
             let mut edit = TextEdit::new(&i.value);
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
+            edit.set_revealed(i.revealed);
+            if i.document {
+                crate::document::fill(&mut edit, &i.value);
+            }
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -748,6 +801,7 @@ impl Host {
         self.initial_selections.remove(&id);
         self.waiting_inserts.retain(|(i, _)| *i != id);
         self.carets.get_mut().remove(&id);
+        self.told_blocks.get_mut().remove(&id);
         if let Some(e) = self.editors.remove(&id) {
             crate::autocorrect::set_correcting(e.model_id(), false);
         }
@@ -779,6 +833,7 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
+            Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();
@@ -811,18 +866,19 @@ impl Host {
                 // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
                 // `scroll_to_y` move the nearest area around it that does.
                 kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
-                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
+                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::record_key(self, id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
-                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
+                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::record_key(self, id, &k)),
                 // The row's top at the list's, wherever the list was: from the rows as laid out in
                 // this commit, one not built yet included (the renderer builds it and places it again).
                 kit_core::props::ScrollPlace::Top { key: k, inset } => {
                     let below = inset.unwrap_or_else(|| self.start_fade(id));
-                    tx.scroll_key_to(crate::template::row_key(id, &k), below)
+                    tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
                 }
             },
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Say(_, words) => tx.announce(words, rune::LiveRegion::Polite),
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.
@@ -847,16 +903,29 @@ impl Host {
             Effect::InputCreated(id) => self.make_editor(id),
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
-                    e.replace_text(&i.value);
+                    if i.document {
+                        crate::document::fill(e, &i.value);
+                    } else {
+                        e.replace_text(&i.value);
+                    }
                     // The edit count is unchanged, and the caret may be at the same byte.
                     self.carets.get_mut().remove(&id);
+                    self.told_blocks.get_mut().remove(&id);
                 }
                 self.select_initially(id);
             }
             Effect::InputConfigured(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
+                    e.set_revealed(i.revealed);
                     e.set_single_line(!i.multiline);
+                    if i.document != e.has_title_line() {
+                        e.set_title_line(i.document);
+                        e.set_blocks(Vec::new());
+                        if i.document {
+                            crate::document::fill(e, &i.value);
+                        }
+                    }
                 }
             }
             Effect::InputRemoved(id) => self.forget_input(id),
@@ -870,6 +939,11 @@ impl Host {
             Effect::AutoFocusCreated(_) => {}
             // Asked once each surface has its share (`apply_batch`).
             Effect::Handed(_) => {}
+            // Of the whole frame that draws it. A list stays where it was scrolled to.
+            Effect::Rest => {
+                tx.settle_keep_scroll();
+                self.motion.was_asked.set(false);
+            }
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),

@@ -1,0 +1,19 @@
+# That sound was asked for (task T2650): while this is up, its folder is there, and the units of the sound
+# server and of the voice start for the two screen users too (50-rouge-voice.conf). No program stays.
+[Unit]
+Description=Sound was asked for at a screen before sign-in
+PartOf=rouge-voice.target
+# Sockets start after it: without this it would be ordered after all sockets.
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Slice=session.slice
+RuntimeDirectory=rouge-voice
+ExecStart=/usr/bin/true
+NoNewPrivileges=yes
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

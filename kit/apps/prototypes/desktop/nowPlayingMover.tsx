@@ -1,17 +1,10 @@
 // What moves when the now-playing panel grows out of the item and back (T313): the shape, the
 // panel's content and the item each sit in one, so all three move together on the curve the owner
-// tries (NowPlayingGrow: a spring, or a time and how strongly it eases in and out). Its place,
+// tries (NowPlayingGrow: a spring, or how strongly it eases in and out). Its place,
 // size and scale are its caller's style.
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { NowPlayingGrow } from "./nowPlaying.ts";
-
-//
-// Constants.
-//
-
-/** Each eased time's variant below; another time is played as the middle one. */
-const DURATIONS: Record<number, "short" | "middle" | "long"> = { 200: "short", 300: "middle", 400: "long" };
 
 //
 // Props.
@@ -35,14 +28,13 @@ interface NowPlayingMoverProps {
 // each has a hair of dip at its start (-0.001) only so that the style resolver plays it exactly as
 // a timed curve; a curve that stays inside 0..1 is drawn as a spring, which only eases out. Being
 // timed, it does not carry its speed when it is turned around half-way.
+//
+// Their time is 0.15 s, whatever the grow says, as the owner saw and judged it: until T1908 the time
+// was in a variant of its own, which the curve's variant wrote over.
 const Mover = tiwi.view`
   transition
+  duration-150
   ${{
-    duration: {
-      short: `duration-200`,
-      middle: `duration-300`,
-      long: `duration-[400ms]`,
-    },
     curve: {
       medium: `ease-[cubic-bezier(0.65,-0.001,0.35,1)]`,
       strong: `ease-[cubic-bezier(0.8,-0.001,0.2,1)]`,
@@ -73,7 +65,7 @@ export const NowPlayingMover: FC<NowPlayingMoverProps> = props => {
     );
   }
   return (
-    <Mover role="none" $duration={DURATIONS[grow.duration] ?? "middle"} $curve={grow.curve} style={style}>
+    <Mover role="none" $curve={grow.curve} style={style}>
       {children}
     </Mover>
   );

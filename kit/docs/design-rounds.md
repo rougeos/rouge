@@ -25,7 +25,7 @@ icons).", and "subagents can update the task directly as they make iterations."
 **1. The design, with the owner.** The agent works on its branch in its own worktree and shows the
 work in the focused canvas, a window the owner opens from the task. Each save shows in about a
 second; nothing is pushed, run or landed to show a change. Between saves the agent checks only what
-keeps the window useful: the type check of what it changed (`npx tsc -p .` in `kit/`) and that the
+keeps the window useful: the type check of what it changed (`yarn tsc -p .` in `kit/`) and that the
 entry draws (its own headless canvas, `kit-canvas start` and `shot`, or `snapshot-mac --only`). The
 owner answers in the thread; the agent answers there and posts an iteration each time something new
 is on screen. This phase ends when the owner says the design is right.
@@ -72,9 +72,16 @@ by hand the same way (`--close` closes it).
 A round on a web page (a published page of icons, say) names the page instead:
 `tools/task preview T240 --page "App icons: the first set" --url https://…`. The task file holds the
 name only; the address stays in `build/preview/targets.json` of the main checkout, which is not
-tracked, since the repository is public. The button reads **Open Page** and opens it in the
-browser. For a page, an iteration is "the page is updated: look again"; the coordinator republishes
-the page, agents do not.
+tracked, since the repository is public. The button reads **Open Page**. A page on claude.ai opens in the
+default browser, where the owner is signed in; any other opens in the window a website's preview
+has, with the thread at its right. For a published page, an iteration is "the page
+is updated: look again"; the coordinator republishes the page, agents do not.
+
+A page can also be a project on this machine, outside this repository:
+`tools/task preview T240 --page "The new site" --dev-server <its folder> --route /docs` (`/` when
+`--route` is left out). The folder and the route go into the same untracked file, never into the task
+file. The preview runs the project's Vite and ends it when the window closes; the command refuses a
+folder with no `package.json` or without Vite already installed.
 
 A branch made before T295 landed has no focused canvas: merge `main` into it first.
 

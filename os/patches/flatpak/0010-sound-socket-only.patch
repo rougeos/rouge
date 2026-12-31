@@ -6,13 +6,35 @@ no longer added to the sandbox. A program that speaks ALSA reaches the sound
 server through the plugin that its runtime sets as ALSA's default device.
 The device permissions are unchanged.
 
+Where the sound server has a second socket for sandboxed apps, "apps" beside
+its "native", the app gets that one: the server then knows that whoever comes
+through it is an app. Without it nothing changes. A server that the person
+named in PULSE_SERVER stays the one.
+
 Against Flatpak 1.18.6, after 0009.
 
 diff --git a/common/flatpak-run-pulseaudio.c b/common/flatpak-run-pulseaudio.c
-index e5af1087..c6d27361 100644
+index e5af1087..651f903a 100644
 --- a/common/flatpak-run-pulseaudio.c
 +++ b/common/flatpak-run-pulseaudio.c
-@@ -327,12 +327,4 @@ flatpak_run_add_pulseaudio_args (FlatpakBwrap         *bwrap,
+@@ -276,6 +276,16 @@ flatpak_run_add_pulseaudio_args (FlatpakBwrap         *bwrap,
+     pulseaudio_socket = flatpak_run_parse_pulse_server (pulseaudio_server,
+                                                         &remote);
+ 
++  /* The one that the system has for sandboxed apps, if it has one: the sound
++   * server then knows them by it. */
++  if (pulseaudio_socket == NULL && !remote)
++    {
++      pulseaudio_socket = g_build_filename (pulse_runtime_dir, "apps", NULL);
++
++      if (!g_file_test (pulseaudio_socket, G_FILE_TEST_EXISTS))
++        g_clear_pointer (&pulseaudio_socket, g_free);
++    }
++
+   if (pulseaudio_socket == NULL && !remote)
+     {
+       pulseaudio_socket = g_build_filename (pulse_runtime_dir, "native", NULL);
+@@ -327,12 +337,4 @@ flatpak_run_add_pulseaudio_args (FlatpakBwrap         *bwrap,
      }
    else
      g_info ("Could not find pulseaudio socket");

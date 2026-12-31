@@ -33,7 +33,7 @@ use kit_style_resolve::Resolver;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
-use syn::{Attribute, Ident, LitBool, LitStr, Token, Visibility, braced, bracketed};
+use syn::{Attribute, Ident, LitBool, LitInt, LitStr, Token, Visibility, braced, bracketed};
 
 thread_local! {
     static RESOLVER: OnceCell<(Resolver, bool)> = const { OnceCell::new() };
@@ -84,13 +84,22 @@ struct Input {
     items: Vec<Item>,
 }
 
+/// A variant's or an option's name. A number is refused as the JavaScript side does.
+fn parse_name(input: ParseStream) -> syn::Result<Ident> {
+    if input.peek(LitInt) {
+        let n: LitInt = input.parse()?;
+        return Err(syn::Error::new(n.span(), format!("a variant's key is a name, and {n} is a number: write a word for it")));
+    }
+    input.parse()
+}
+
 fn parse_entries(ts: TokenStream) -> syn::Result<Vec<Entry>> {
     struct Entries(Vec<Entry>);
     impl Parse for Entries {
         fn parse(input: ParseStream) -> syn::Result<Self> {
             let mut out = Vec::new();
             while !input.is_empty() {
-                let name: Ident = input.parse()?;
+                let name = parse_name(input)?;
                 input.parse::<Token![:]>()?;
                 if input.peek(LitStr) {
                     out.push(Entry::Bool { name, classes: input.parse()? });
@@ -112,7 +121,7 @@ fn parse_entries(ts: TokenStream) -> syn::Result<Vec<Entry>> {
                     } else {
                         let mut options = Vec::new();
                         while !inner.is_empty() {
-                            let k: Ident = inner.parse()?;
+                            let k = parse_name(&inner)?;
                             inner.parse::<Token![:]>()?;
                             options.push((k, inner.parse()?));
                             if !inner.is_empty() {
@@ -303,6 +312,7 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
     };
     with_resolver(|r, _| {
         let mut inherited: Vec<String> = Vec::new();
+        let mut refused: Vec<String> = Vec::new(); // class strings with an error of their own
         for l in levels {
             let base = classes(&l.classes);
             let ctx: Vec<String> = inherited.iter().chain(base.iter()).cloned().collect();
@@ -319,6 +329,7 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
                 let refs: Vec<&str> = cls.iter().map(String::as_str).collect();
                 let ctx_refs: Vec<&str> = ctx.iter().map(String::as_str).collect();
                 let (style, issues) = r.resolve_in_context(&ctx_refs, &refs, lists);
+                if !issues.is_empty() { refused.push(lit.value()) }
                 for i in &issues {
                     let at = lit.value().find(&i.cls).map(|p| format!(" (character {} of the string)", p + 1)).unwrap_or_default();
                     fail(syn::Error::new(lit.span(), format!("`{}`: {}{at}", i.cls, i.message)));
@@ -342,6 +353,35 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
                 }
             }
             inherited = ctx;
+        }
+        // Two variants that can both be on, of this level or of one it extends, each with a part of
+        // one value. Two options of one group are never on together.
+        let mut base: Vec<String> = Vec::new();
+        let mut declared: Vec<(&Ident, &LitStr, Vec<String>)> = Vec::new();
+        let mut theirs = 0; // those of the components this one extends, which are merged first
+        for l in levels {
+            theirs = declared.len();
+            base.extend(classes(&l.classes));
+            for e in &l.entries {
+                match e {
+                    Entry::Bool { name, classes: c } => declared.push((name, c, classes(c))),
+                    Entry::Group { name, options } => declared.extend(options.iter().map(|(_, c)| (name, c, classes(c)))),
+                    Entry::Defaults(_) => {}
+                }
+            }
+        }
+        let base: Vec<&str> = base.iter().map(String::as_str).collect();
+        // One with an error of its own is not looked at again beside the others.
+        let theirs = declared[..theirs].iter().filter(|(_, lit, _)| !refused.contains(&lit.value())).count();
+        declared.retain(|(_, lit, _)| !refused.contains(&lit.value()));
+        for (i, (group, lit, b)) in declared.iter().enumerate().skip(theirs) {
+            let b: Vec<&str> = b.iter().map(String::as_str).collect();
+            for (_, _, a) in declared[..i].iter().filter(|(g, ..)| *g != *group) {
+                let a: Vec<&str> = a.iter().map(String::as_str).collect();
+                if let Some(lost) = r.lost_between(&base, &a, &b) {
+                    fail(syn::Error::new(lit.span(), format!("`{}`: {}", lost.cls, lost.message)));
+                }
+            }
         }
     });
     // A class error does not stop the items from being generated: use sites keep type-checking

@@ -25,6 +25,8 @@ until it is confirmed) or paused ("start Windows once" at the end).
 With --unnamed both|second there are two more disks (15 and 16), of one size and
 without a model or a serial. Of both, or of the second alone, it cannot be read
 whether Windows encrypted a drive there: only Disk.id tells which.
+With --small-disk there is one more disk (17), of 64 GB: its plan warns that
+little room is left (little_room).
 With --slow-stick the others wait for the stick too: the reading stops at 40
 percent and goes on after Start.
 
@@ -51,6 +53,7 @@ CODES = {"disk_came": "disk_changed", "room_short": "room_short", "discard_stuck
 
 here = os.path.dirname(os.path.abspath(__file__))
 files = os.path.join(here, "..", "files", "test-install")
+os.environ["ROUGE_LIBRARY"] = os.path.join(here, "..", "files", "update")
 loader = importlib.machinery.SourceFileLoader("rouge_installer", os.path.join(files, "installer", "rouge-installer"))
 s = importlib.util.module_from_spec(importlib.util.spec_from_loader("rouge_installer", loader))
 loader.exec_module(s)
@@ -138,7 +141,8 @@ def pretend(ending, seconds):
         if FAILS_IN.get(ending) == step:
             break
     events.send(result={"failed": ending != "installed", "nothing_written": early,
-                        "stopped": ending == "stopped", "code": CODES.get(ending)})
+                        "stopped": ending == "stopped", "code": CODES.get(ending),
+                        "protection": ri.protection("ours_off", wrote=["db", "KEK", "PK"])})
 
 
 def serve(path, ending, seconds, slow):
@@ -147,9 +151,12 @@ def serve(path, ending, seconds, slow):
     s.disk_names, s.sequence = lambda: sorted(DISKS), lambda name: DISKS[name]["diskseq"]
     s.smallest_disk = lambda: 64 * 10 ** 9
     s.system_for_here = lambda: (None, "ghcr.io/example/stand-in:test")
+    # Its other disks are not counted as systems that stay, or no plan would
+    # offer the start-up keys and the screens' words for them never show.
+    s.what_stays = lambda found, t: None
     ri.windows_on = lambda name: DISKS[name].get("windows", [])
     s.computer = lambda windows: {"uefi": True, "memory_bytes": 16 << 30, "secure_boot": "off", "chip": "works",
-                                  "refusal": None, "start_windows": "paused" in windows}
+                                  "refusal": None, "protection": "can", "start_windows": "paused" in windows}
     for old in (path, path + ".state", started(path)):
         if os.path.exists(old):
             os.unlink(old)
@@ -171,6 +178,7 @@ def main():
     p.add_argument("--slow-stick", action="store_true")
     p.add_argument("--windows", choices=ri.WINDOWS_STATES)
     p.add_argument("--unnamed", choices=("both", "second"))
+    p.add_argument("--small-disk", action="store_true")
     p.add_argument("--run", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
@@ -183,6 +191,8 @@ def main():
     if a.unnamed:
         DISKS["sdd"], DISKS["sde"] = (disk(name, seq, 256, "", "erase_named", ("unknown",), serial="", windows=states) for name, seq, states
                                       in (("sdd", 15, ["unknown"] if a.unnamed == "both" else []), ("sde", 16, ["unknown"])))
+    if a.small_disk:
+        DISKS["sdf"] = disk("sdf", 17, 60, "Small disk")
     try:
         serve(a.socket, a.ending, a.seconds, slow)
     except KeyboardInterrupt:

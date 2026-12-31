@@ -1,0 +1,107 @@
+Subject: Let the system give apps that share the network a network of their own
+
+Where the file network-launcher in Flatpak's data directory names a program,
+an app that shares the network is started as "PROGRAM BWRAP ARGS...", so that
+the system can put the sandbox into a network namespace of its choosing
+before it is built. Without the file nothing changes. A file that cannot be
+read, or does not name a program by its full path, ends the start: the app is
+never put on the network that the system meant to keep it off.
+
+"flatpak enter" does not work on an app started this way: it joins the app's
+user namespace before its network, which another one owns. "flatpak build"
+does not go through the launcher.
+
+---
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 8a1c579..eb1b795 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -3487,6 +3487,50 @@ flatpak_run_compute_allowed_features (FlatpakContext *context)
+                                                    flatpak_run_evaluate_conditions);
+ }
+ 
++/* A system may give the apps that share the network a network of their own,
++ * entered by a program of its choosing before the sandbox is built: the file
++ * network-launcher in Flatpak's data directory holds that program's path.
++ * The launcher is run as "LAUNCHER BWRAP ARGS..." and has to execute what
++ * follows it, with the same numbers for the person. It gets the sandbox's bare
++ * environment, not ours.
++ *
++ * Only there being no such file leaves a start as it was. A file that cannot
++ * be read, or names no program, ends the start: going on would put the app on
++ * the network that the system wants it kept off. */
++static gboolean
++flatpak_run_network_launcher (FlatpakContextShares   shares,
++                              char                 **launcher_out,
++                              GError               **error)
++{
++  g_autofree char *path = NULL;
++  g_autofree char *contents = NULL;
++  g_autoptr(GError) local_error = NULL;
++  struct stat stat_buf;
++
++  if ((shares & FLATPAK_CONTEXT_SHARED_NETWORK) == 0)
++    return TRUE;
++
++  path = g_build_filename (FLATPAK_DATADIR, "network-launcher", NULL);
++  if (!g_file_get_contents (path, &contents, NULL, &local_error))
++    {
++      /* A link that leads nowhere is a file that is there. */
++      if (g_error_matches (local_error, G_FILE_ERROR, G_FILE_ERROR_NOENT) &&
++          lstat (path, &stat_buf) != 0 && errno == ENOENT)
++        return TRUE;
++
++      g_propagate_prefixed_error (error, g_steal_pointer (&local_error),
++                                  "Can't read the network launcher's file: ");
++      return FALSE;
++    }
++
++  g_strstrip (contents);
++  if (!g_path_is_absolute (contents))
++    return flatpak_fail (error, "%s does not name a program by its full path", path);
++
++  *launcher_out = g_steal_pointer (&contents);
++  return TRUE;
++}
++
+ gboolean
+ flatpak_run_app (FlatpakDecomposed   *app_ref,
+                  FlatpakDeploy       *app_deploy,
+@@ -3534,6 +3578,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   g_autofree char *instance_id_host_dir = NULL;
+   g_autofree char *instance_id_host_private_dir = NULL;
+   g_autofree char *instance_id = NULL;
++  g_autofree char *network_launcher = NULL;
+   g_autoptr(FlatpakContext) app_context = NULL;
+   g_autoptr(FlatpakContext) overrides = NULL;
+   g_autoptr(FlatpakCeiling) ceiling = NULL;
+@@ -4296,6 +4341,10 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+       command = default_command;
+     }
+ 
++  if (!flatpak_run_network_launcher (flatpak_run_compute_allowed_shares (app_context),
++                                     &network_launcher, error))
++    return FALSE;
++
+   flatpak_bwrap_sort_envp (bwrap);
+   flatpak_bwrap_envp_to_args (bwrap);
+ 
+@@ -4315,6 +4364,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+ 
+   flatpak_bwrap_finish (bwrap);
+ 
++  if (network_launcher != NULL)
++    g_ptr_array_insert (bwrap->argv, 0, g_steal_pointer (&network_launcher));
++
+   commandline = flatpak_quote_argv ((const char **) bwrap->argv->pdata, -1);
+   g_info ("Running '%s'", commandline);
+ 
+@@ -4397,7 +4449,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+       g_assert (bwrap->envp != NULL);
+       g_assert (bwrap->envp[0] == NULL);
+ 
+-      if (execvpe (flatpak_get_bwrap (), (char **) bwrap->argv->pdata, bwrap->envp) == -1)
++      if (execvpe (g_ptr_array_index (bwrap->argv, 0), (char **) bwrap->argv->pdata, bwrap->envp) == -1)
+         {
+           g_set_error_literal (error, G_IO_ERROR, g_io_error_from_errno (errno),
+                                _("Unable to start app"));

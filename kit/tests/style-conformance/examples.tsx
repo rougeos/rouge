@@ -36,14 +36,13 @@ Object.assign(exampleCases, (() => {
     font-medium
     text-primary
   `;
-  const Problem = tiwi.text`
-    text-xs
-    text-danger
+  const Actions = tiwi(Row)`
+    justify-end
   `;
   return {
     "text_field.Layout.default": <Layout />,
     "text_field.Label.default": <Label />,
-    "text_field.Problem.default": <Problem />,
+    "text_field.Actions.default": <Actions />,
   };
 })());
 

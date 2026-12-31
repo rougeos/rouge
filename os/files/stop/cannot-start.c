@@ -406,6 +406,32 @@ static u8 mix(u8 under, u8 over, int step)
     return (u8)(under + (over - under) * step / 15);
 }
 
+static void blend(struct pixel *p, struct pixel over, int step)
+{
+    p->blue = mix(p->blue, over.blue, step);
+    p->green = mix(p->green, over.green, step);
+    p->red = mix(p->red, over.red, step);
+}
+
+/* How much of pixel (i, j) is inside a w by h box whose corners have radius
+ * r, 0 to 15: sixteen points of the pixel are tried, in eighths of one. */
+static int inside(int i, int j, int w, int h, int r)
+{
+    if (i >= w - r)
+        i = w - 1 - i;
+    if (j >= h - r)
+        j = h - 1 - j;
+    if (i >= r || j >= r)
+        return 15;
+    int in = 0;
+    for (int b = 1; b < 8; b += 2)
+        for (int a = 1; a < 8; a += 2) {
+            int dx = 8 * (r - i) - a, dy = 8 * (r - j) - b;
+            in += dx * dx + dy * dy <= 64 * r * r;
+        }
+    return in * 15 / 16;
+}
+
 /*
  * One line of text in a box of `width` pixels at (x, y), `inset` from its
  * left. A bar has rounded corners, of radius `round`, on black.
@@ -416,9 +442,8 @@ static void draw_line(const struct face *f, const char *s, int x, int y, int wid
     int height = f->line;
     for (int j = 0; j < height; j++)
         for (int i = 0; i < width; i++) {
-            int dx = i < round ? round - i : i >= width - round ? i - (width - 1 - round) : 0;
-            int dy = j < round ? round - j : j >= height - round ? j - (height - 1 - round) : 0;
-            canvas[j * width + i] = dx * dx + dy * dy > round * round ? BLACK : back;
+            canvas[j * width + i] = BLACK;
+            blend(&canvas[j * width + i], back, inside(i, j, width, height, round));
         }
     int at = inset * 64;
     for (; *s; s++) {
@@ -436,20 +461,29 @@ static void draw_line(const struct face *f, const char *s, int x, int y, int wid
                 int cx = left + i, cy = top + j;
                 if (!step || cx < 0 || cx >= width || cy < 0 || cy >= height)
                     continue;
-                struct pixel *p = &canvas[cy * width + cx];
-                p->blue = mix(p->blue, ink.blue, step);
-                p->green = mix(p->green, ink.green, step);
-                p->red = mix(p->red, ink.red, step);
+                blend(&canvas[cy * width + cx], ink, step);
             }
         at += g->advance;
     }
     screen->blt(screen, canvas, 2, 0, 0, (uintn)x, (uintn)y, (uintn)width, (uintn)height, 0);
 }
 
-/* The code on a white panel, `module` pixels a module. */
+/* The code on a white panel with round corners, `module` pixels a module.
+ * The radius is half the margin around the code. */
 static void qr_draw(int x, int y, int module)
 {
-    fill_rect(WHITE, x, y, (QR + 8) * module, (QR + 8) * module);
+    int side = (QR + 8) * module, r = 2 * module;
+    fill_rect(WHITE, x, y, side, side);
+    for (int corner = 0; corner < 4; corner++) {
+        int left = corner & 1 ? side - r : 0, top = corner & 2 ? side - r : 0;
+        for (int j = 0; j < r; j++)
+            for (int i = 0; i < r; i++) {
+                canvas[j * r + i] = BLACK;
+                blend(&canvas[j * r + i], WHITE, inside(left + i, top + j, side, side, r));
+            }
+        screen->blt(screen, canvas, 2, 0, 0, (uintn)(x + left), (uintn)(y + top),
+                    (uintn)r, (uintn)r, 0);
+    }
     for (int j = 0; j < QR; j++)
         for (int i = 0; i < QR; i++)
             if (qr_dark[j][i])
@@ -813,8 +847,12 @@ static int show_graphics(const struct row *words, const char *code, const char *
         }
         break;
     }
+    /* The canvas holds a line of text, or a corner of the code's square. */
+    uintn pixels = (uintn)tw * (uintn)heading->line;
+    if (has_code && pixels < (uintn)(4 * module * module))
+        pixels = (uintn)(4 * module * module);
     void *memory = 0;
-    if (ERROR(st->bs->allocate_pool(2, (uintn)tw * (uintn)heading->line * 4, &memory)))
+    if (ERROR(st->bs->allocate_pool(2, pixels * 4, &memory)))
         return 0;
     canvas = memory;
     screen = g;

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2313-locked-hint
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T08:28Z
+updated: 2026-12-28T09:16Z
 parent: T1939
 ---
 
@@ -34,3 +34,4 @@ The base's part of the change from one person to another rests on it. It needs n
   - Not tried: a real login service, two sessions on a virtual card, a real screen. Those wait for an image test; its lines are in the report to kit-coordinator.
 - 2026-12-28T08:18Z Main with T2208 merged: head 0336617da. Hosted arm64 gh-52253890607: locked_hint, lock_table, lock_line, switcher on both renderers, 260 lines, 0 failed; unit tests 506 passed.
 - 2026-12-28T08:28Z Accepted at 0336617da; in the 54th's joint tree.
+- 2026-12-28T09:16Z On main with 934a62375. Left: the image's own test of it.

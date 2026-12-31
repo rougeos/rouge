@@ -5,7 +5,7 @@ status: in-progress
 owner: t1870-checkbox-depth
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T14:01Z
+updated: 2026-12-28T12:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t1870-checked-only: Checkbox: a slight depth (checked only)
@@ -28,21 +28,16 @@ Radio buttons are drawn in the same language as checkboxes today. They are shown
 
 ## Choice
 
-Now only a checked box has depth; an unchecked one is today's. Which look?
-- (A) Raised: the toolbar buttons' short shadow.
-- (B) Lit: that shadow, and the accent a little lighter at the top than at the bottom.
-- (D) Keycap: a crisp 1 pt lip along the bottom.
-- (E) Inner edge: a light top edge and a darker bottom one, inside the box.
-E is new, and C went, since its point was the unchecked box.
-Radio buttons follow when chosen; switches stay.
+How should a checked box look?
+An unchecked box stays today's in all of them. The numbers are the ones in the preview.
+Radio buttons follow; switches stay.
 
-1. A: Raised
-2. B: Lit
-3. D: Keycap
-4. E: Inner edge
-5. Keep today's
+1. Lit, no shadow
+2. Lit with its shadow
+3. As today
+4. Not yet, see my note
 
-Lean: 2
+Lean: 1
 
 ## Thread
 
@@ -55,6 +50,11 @@ Lean: 2
   - look at the settings page at the top first, in light and in dark, and click a few boxes to watch each one change; the states on each background are below
   - C is gone, since its point was the unchecked box
   - your turn: which one, or keep today's
+- 2026-12-28T11:06Z owner: Can we try lit when checked without a shadow?
+- 2026-12-28T12:13Z agent, iteration 3: lit when checked, without a shadow, as you asked; it stands first, then lit with its shadow, then today's
+  - look at the settings page first, in light and in dark, and click a few boxes
+  - on a selected row the box without a shadow gets a thin edge, or it half vanishes there: see the last row of the page
+  - your turn: is this the one?
 
 ## Done when
 
@@ -91,3 +91,14 @@ Lean: 2
 - 2026-12-27T14:01Z asked: Now only a checked box has depth; an unchecked one is today's. Which look? - (A) Raised: the toolbar buttons' short shadow. - (B) Lit: that shadow, and the accent a little lighter at the top than at the bottom. - (D) Keycap: a crisp 1 pt lip along the bottom. - (E) Inner edge: a light top edge and a darker bottom one, inside the box. E is new, and C went, since its point was the unchecked box. Radio buttons follow when chosen; switches stay. (1: A: Raised; 2: B: Lit; 3: D: Keycap; 4: E: Inner edge; 5: Keep today's)
 - 2026-12-27T14:01Z Iteration 2 posted and the question asked again, after kit-coordinator's yes. Preview set to kit/t1870-checked-only. Waiting on the owner.
   - For the build: on a selected row today's checked box vanishes into the accent, only its mark left. The chosen look has to keep the box's shape there.
+- 2026-12-28T11:06Z answered: Provided feedback.
+- 2026-12-28T11:43Z The owner in the thread, 2026-12-28T11:06Z:
+  - "Can we try lit when checked without a shadow?"
+  - Iteration 3: Today, Lit and Lit without its shadow; an unchecked box stays today's. A, D and E are dropped.
+- 2026-12-28T12:13Z asked: How should a checked box look? An unchecked box stays today's in all of them. The numbers are the ones in the preview. Radio buttons follow; switches stay. (1: Lit, no shadow; 2: Lit with its shadow; 3: As today; 4: Not yet, see my note)
+- 2026-12-28T12:13Z Iteration 3 posted and the question asked, after kit-coordinator's yes; branch kit/t1870-checked-only at fc4b4f6d8, pushed [skip ci].
+  - 1 Lit, no shadow (the lean), 2 Lit with its shadow, 3 As today, 4 Not yet. Radio buttons follow; switches stay.
+  - A thin 1 pt inner edge on a selected row only: without it the box with no shadow half vanishes there in dark.
+  - For the build: the library's checkbox and radio button have to know that they are on a selected row to draw that edge.
+- 2026-12-28T12:46Z Handoff: branch kit/t1870-checked-only at fc4b4f6d8, pushed and clean; only the owner's answer is open.
+  - After it: draw the chosen look in the library (checkbox and radio button), checks, pictures, the change entry; for choice 1 the thin edge on a selected row.

@@ -1,0 +1,5 @@
+rouge-flatpak-grant 1
+# What the Terminal (the file `terminal`) may have beyond every app's ceiling
+# (os/docs/flatpak-ceiling.md): the one socket of the sessions. Not its folder,
+# which holds what the environments write.
+filesystem xdg-run/rouge-environments/sessions.sock:ro

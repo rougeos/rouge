@@ -7,8 +7,9 @@
 //! **No page gets to a limit that ends the line**, or it would take every other page along. So an engine
 //! says all it says through [`Served::say`], which makes it fit and stops each page by itself.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, sleep};
 
@@ -16,16 +17,21 @@ use kit_core::surface::Layer;
 
 use crate::engine::{GRACE, POPUP};
 use crate::folder::Folder;
-use crate::line::message::{ADDRESS, Message, NAME, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
-use crate::line::{End, Handle, LENT, Line, NUMBER, PAGES, Picture, Pixels, WAITING, WAITING_BYTES, Way};
+use crate::line::message::{ADDRESS, CLIPPED, Message, NAME, Profile, TYPED, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
+use crate::line::{End, Handle, LENT, Line, NUMBER, PAGES, PROFILES, Picture, Pixels, WAITING, WAITING_BYTES, Way};
 use crate::program::at_most;
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
 pub const OPEN: usize = 8;
+/// Offers and transfers together, across all profiles.
+pub const DOWNLOADS: usize = 32;
 /// How many events of a page may be on their way before the app has heard them, and how long those of all
 /// pages may be together. It takes twice as many, and as much.
 pub const UNHEARD: usize = 32;
 pub const UNHEARD_BYTES: usize = WAITING_BYTES / 2;
+
+/// What an engine puts in its hello when its pages run with no walls around them.
+pub const OPEN_PAGES: &str = "open-pages";
 
 /// The engine's end of the line.
 pub struct Served {
@@ -33,6 +39,9 @@ pub struct Served {
     pub line: Line<ToApp, ToEngine>,
     heard: Mutex<VecDeque<ToEngine>>,
     pages: Mutex<Pages>,
+    software: AtomicBool,
+    again: AtomicBool,
+    takes_downloads: AtomicBool,
 }
 
 #[derive(Default)]
@@ -42,10 +51,14 @@ struct Pages {
     questions: HashMap<u64, u32>,
     /// Pages on offer, and the page that opened them.
     offers: HashMap<u32, u32>,
+    /// Outstanding downloads outlive their pages, including ones the app has not heard yet.
+    downloads: HashSet<u64>,
 }
 
 #[derive(Default)]
 struct Unheard {
+    /// Its profile, until the app closed it.
+    profile: Option<Profile>,
     /// How long each event on its way is.
     sizes: VecDeque<usize>,
     /// The newest visit and the newest failure since the app fell behind.
@@ -61,11 +74,14 @@ struct Unheard {
 pub fn serve(wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
     let served = Arc::new(Served::new(Line::new(Way::greet()?)));
     // The app says its own hello before anything else, and before this program was started.
-    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, .. }, _)) = served.line.next(&mut Vec::new()) else {
+    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, again, can }, _)) = served.line.next(&mut Vec::new()) else {
         // An app of another number is told which one this is.
         served.hello(vec![]);
         return Err(io::Error::other("no app of this number at the other end"));
     };
+    served.takes_downloads.store(can.iter().any(|c| c == crate::line::message::DOWNLOADS), Ordering::Relaxed);
+    served.software.store(software, Ordering::Relaxed);
+    served.again.store(again, Ordering::Relaxed);
     let folder = Folder { path: folder, is_new };
     let (me, again) = (served.clone(), Folder { path: folder.path.clone(), is_new });
     Builder::new().name("line".into()).spawn(move || {
@@ -91,7 +107,22 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Served {
     pub(crate) fn new(line: Line<ToApp, ToEngine>) -> Served {
-        Served { line, heard: Mutex::default(), pages: Mutex::default() }
+        Served { line, heard: Mutex::default(), pages: Mutex::default(), software: AtomicBool::new(false), again: AtomicBool::new(false), takes_downloads: AtomicBool::new(false) }
+    }
+
+    /// An engine can be newer than the app. Only send it downloads and nested offers it can take.
+    pub fn takes_downloads(&self) -> bool {
+        self.takes_downloads.load(Ordering::Relaxed)
+    }
+
+    /// The computer draws in software, as the app said in its hello.
+    pub fn is_software(&self) -> bool {
+        self.software.load(Ordering::Relaxed)
+    }
+
+    /// The engine before this one ended by itself soon after its start.
+    pub fn is_again(&self) -> bool {
+        self.again.load(Ordering::Relaxed)
     }
 
     /// Says that the engine has started, and what it can. Until then it has the time that a start may take, and
@@ -113,6 +144,24 @@ impl Served {
     pub fn say(&self, message: ToApp, files: Vec<Handle>) -> bool {
         let Some(message) = fit(message) else { return false };
         lock(&self.pages).say(message, files, &self.line)
+    }
+
+    /// The answer to a copy or a cut ([`ToEngine::Edit`]): what the page had selected, in parts. Of more than the
+    /// app takes it is told so, and none of it.
+    pub fn copied(&self, page: u32, ticket: u64, text: &str) {
+        let say = |text: &str, more, too_long| self.say(ToApp::Copied { page, ticket, text: text.into(), more, too_long }, vec![]);
+        if written(text) > CLIPPED {
+            say("", false, true);
+            return;
+        }
+        let mut rest = text;
+        loop {
+            let (part, after) = rest.split_at(fitting(rest, TYPED).len());
+            rest = after;
+            if !say(part, !rest.is_empty(), false) || rest.is_empty() {
+                return;
+            }
+        }
     }
 
     fn read(&self, wake: &impl Fn()) {
@@ -153,6 +202,9 @@ impl Served {
 
 impl Pages {
     fn say(&mut self, message: ToApp, files: Vec<Handle>, line: &Line<ToApp, ToEngine>) -> bool {
+        if let ToApp::Downloaded { download, .. } = message {
+            self.downloads.remove(&download);
+        }
         let Some(page) = message.page() else { return line.send(message, files).is_ok() };
         let open = self.known.len();
         let bytes = message.event_bytes();
@@ -178,6 +230,12 @@ impl Pages {
                 return is_kept;
             }
             match message {
+                ToApp::Download { download, .. } => {
+                    if self.downloads.len() >= DOWNLOADS {
+                        return false;
+                    }
+                    self.downloads.insert(download);
+                }
                 ToApp::Question { question, .. } => {
                     if self.questions.values().filter(|p| **p == page).count() >= OPEN {
                         return false;
@@ -193,8 +251,10 @@ impl Pages {
                 _ => {}
             }
             known.sizes.push_back(bytes);
-            if let ToApp::Offered { page: new, .. } = message {
-                self.known.insert(new, Unheard::default());
+            if let ToApp::Offered { page: new, opener, .. } = message {
+                // The new page has its opener's.
+                let profile = self.known.get(&opener).and_then(|o| o.profile.clone());
+                self.known.insert(new, Unheard { profile, ..Unheard::default() });
             }
         }
         line.send(message, files).is_ok()
@@ -209,9 +269,23 @@ impl Pages {
     /// Whether the engine has something to do for it.
     fn hear(&mut self, message: &ToEngine, line: &Line<ToApp, ToEngine>) -> bool {
         match message {
-            ToEngine::NewPage { page, .. } => _ = self.known.insert(*page, Unheard::default()),
-            ToEngine::Adopt { page, .. } | ToEngine::Close { page } => _ = self.offers.remove(page),
+            ToEngine::NewPage { page, profile, .. } => {
+                self.known.insert(*page, Unheard { profile: Some(profile.clone()), ..Unheard::default() });
+                // Twice what the app opens, as for its pages: one in order never gets here.
+                if self.known.values().filter_map(|k| k.profile.as_ref()).collect::<HashSet<_>>().len() > 2 * PROFILES {
+                    line.end(End::Broken("too many profiles"));
+                    return false;
+                }
+            }
+            ToEngine::Adopt { page, .. } => _ = self.offers.remove(page),
+            ToEngine::Close { page } => {
+                self.offers.remove(page);
+                if let Some(known) = self.known.get_mut(page) {
+                    known.profile = None;
+                }
+            }
             ToEngine::Answer { question, .. } => _ = self.questions.remove(question),
+            ToEngine::Cancel { download } => _ = self.downloads.remove(download),
             ToEngine::Heard { page, count } => {
                 if let Some(known) = self.known.get_mut(page) {
                     known.sizes.drain(..known.sizes.len().min(*count as usize));

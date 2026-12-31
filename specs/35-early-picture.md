@@ -152,6 +152,11 @@ How it was studied: reading of the kernel's, systemd's and Nvidia's open driver'
 5. On Nvidia, start as soon as the card is ready. The time from the driver's takeover (about 4 s) to the compositor's first frame is the black gap.
 
 - Read by the desktop team in Smithay, at the commit the test compositor uses (2026-12-18): the DRM device must be opened without disabling the connectors (the test compositor asks for them to be disabled, which resets every CRTC and blanks the screen); and Smithay's DRM compositor avoids a mode set only when the state it is about to commit equals the state read from the kernel. Whether a new mode blob for the same mode counts as a change has to be checked on hardware.
+- Built in the compositor for the sign-in screen and the setup of a new computer (T1631, 2026-12-28); the detail is in its README, "The hand-over from the start-up picture":
+  - Points 1 to 4 hold on a virtual card with one screen, with both renderers. The first frame is the picture of `splash.bmp`, pixel for pixel, and the first finished frame follows it. There is no fade.
+  - A screen that is lit in the wanted mode gets no mode set. One that is dark or lit in another mode gets one, and that frame already holds the picture.
+  - A new mode blob for the same mode is no change to the virtual card's kernel driver. On hardware this was not looked at yet; the compositor's log says at each start whether its first commit sets a mode.
+  - A person's own session has no picture. It starts in front only after a crash, and shows the plain color of the cover first.
 - Fedora's equivalent is Plymouth keeping its last frame (`--retain-splash`) while GDM puts up its own (Plymouth list, 2019). We found no source on whether mutter or KWin commit without a mode set; this is believed, not confirmed.
 
 **On a PC with an Nvidia card.** The picture holds from the firmware to the compositor (seen on the lab desktop). The black moment that is left is the compositor's own first mode set, the same as on any other card.
@@ -281,7 +286,7 @@ On `main` since 2026-12-26 (T217). How it works in detail and how it is checked:
 3. Put it in the UKI: in `os/tools/seal-image`, step 4, add `--splash /target/usr/share/rouge/splash.bmp` to the ukify arguments after `--`. Only when the file exists, so that older images still seal.
 4. Branch only, not for main: in `os/elements/oci/test/image.bst`, add `"fbcon=map:9", "vt.global_cursor_default=0"` to `console-kargs`.
 5. Start the build by hand with the lab image:
-   `gh workflow run base.yml --ref base/early-picture -f lab-disk=true`
+   `gh workflow run base.yml --ref base/early-picture -f dev-seal=true`
    It pushes `ghcr.io/rougeos/rouge-lab:<commit>`.
 
 **On the lab** (the coordinator; tools in `lab/README.md`):

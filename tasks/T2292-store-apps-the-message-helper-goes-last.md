@@ -1,12 +1,11 @@
 ---
 id: T2292
 title: Store apps: the message helper goes last, so that a browser ends cleanly at a sign-out
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:32Z
-blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
+updated: 2026-12-29T02:46Z
 parent: T2231
 ---
 
@@ -26,7 +25,7 @@ What to build: Flatpak starts the helper so that it ignores the end signal, and 
 
 - [x] On an image, a store app that uses the bus at its end ends cleanly when its scope is stopped, and the test is red without the change
 - [x] Nothing of the app is left behind afterwards, also when the app is ended by force
-- [ ] On the test PC, Chromium does not ask to restore pages after a sign-out
+- [x] On the test PC, Chromium does not ask to restore pages after a sign-out
 
 ## Log
 
@@ -45,3 +44,8 @@ What to build: Flatpak starts the helper so that it ignores the end signal, and 
 - 2026-12-28T04:43Z checked: Nothing of the app is left behind afterwards, also when the app is ended by force
 - 2026-12-28T04:50Z In the seventeenth joint branch (base/joint-17). Read there by the coordinator: a call on the bus is answered while the app ends, nothing is left after the stop or after a kill.
 - 2026-12-28T06:32Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
+- 2026-12-28T13:56Z blocked: On main with the seventeenth joint branch. Left: on the test PC, Chromium does not ask to restore pages after a sign-out.
+- 2026-12-29T02:46Z On the test PC, with the twenty-second image: Chromium with two pages open, signed out from the menu, signed in again. The desktop opened Chromium again by itself, and it did not ask to restore pages. Its own record says that it ended normally (`exit_type: Normal`). Signing out took 0.8 s, with eight windows open.
+- 2026-12-29T02:46Z checked: On the test PC, Chromium does not ask to restore pages after a sign-out
+- 2026-12-29T02:46Z checked: On the test PC, Chromium does not ask to restore pages after a sign-out
+- 2026-12-29T02:46Z done

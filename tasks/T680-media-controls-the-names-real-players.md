@@ -5,8 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T02:46Z
-blocked: The base's part is done: the three players are on the bus under their own names, with title, artist and cover. What is left is to see them in the menu bar itself, which waits for that piece of the desktop (T555, T677).
+updated: 2026-12-28T11:19Z
+blocked: The base's part is done. Left is to see the players in the menu bar itself, with the artwork: that piece of the desktop is T677.
 ---
 
 ## Goal
@@ -69,3 +69,4 @@ I recommend a): these players work at once, and showing the real app takes away 
   - Two of the three do not name their app id as their desktop entry ("firefox", "mpv"), so the app has to come from the process behind the name, as D408 says.
   - Left: the same three in the menu bar itself, when the image has the reader (T882).
 - 2026-12-26T02:46Z blocked: The base's part is done: the three players are on the bus under their own names, with title, artist and cover. What is left is to see them in the menu bar itself, which waits for that piece of the desktop (T555, T677).
+- 2026-12-28T11:19Z blocked: The base's part is done. Left is to see the players in the menu bar itself, with the artwork: that piece of the desktop is T677.

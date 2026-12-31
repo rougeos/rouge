@@ -14,7 +14,7 @@ So a person who opens the loader's menu sees one entry more, "Help with starting
 
 It is not an entry in `loader/entries`, because bootc takes that folder as its own: it replaces it whole at every update and going back, and its rollback asserts that there are exactly two entries.
 
-- `/usr/libexec/rouge/keep-screen` copies it there at every start, where the loader is kept current (`systemd-boot-update.service`), and writes only what differs. It comes with the first start that runs the unit.
+- `/usr/libexec/rouge/keep-screen` copies it there at every start (to the boot partition, where the boot images have one of their own: [install.md](install.md)), where the loader is kept current (`systemd-boot-update.service`), and writes only what differs. It comes with the first start that runs the unit.
 - The installer writes it before anything else, with `installation` in `EFI/rouge/cannot-start.words`. The installed system's first start removes that file. A disk cut before bootc has written the loader still holds nothing the firmware starts. In partitions given beside another system ([install.md](install.md)) it is written once the root names its start-up partition, and the word goes before the system gets its name, so a finished one never says that it did not finish.
 - `rouge-esp-pieces` takes a one-shot that names it as the start that follows it.
 
@@ -29,7 +29,7 @@ A UEFI application of ours in one C file, built with clang and lld-link from fre
 
 ## How it looks
 
-With the firmware's graphics the program draws the screen itself. One block in the middle: the words on the left, the QR code on the right, under the words where the screen is too narrow. The first line of a screen is its heading; a bar marks the chosen line.
+With the firmware's graphics the program draws the screen itself. One block in the middle: the words on the left, the QR code (on a white square with round corners) on the right, under the words where the screen is too narrow. The first line of a screen is its heading; a bar marks the chosen line.
 
 The letters are Inter's, the desktop's font (SIL Open Font License 1.1, its text installed in `/usr/share/licenses/rouge-cannot-start/`). `glyphs.c` rasterises them at build time with FreeType: only the characters the two screens use, smooth edges in 16 steps, run-length packed, at a body and a heading size for screens about 768, 1080, 1600 and 2160 pixels high. The height picks the pair.
 
@@ -49,9 +49,9 @@ The code is the letter and the version's number. `A`: nothing was written down, 
 
 ## A start that fails in the running system
 
-One program counts in both places, `90rouge-boot-failed/rouge-boot-failed.sh`, installed for the running system as `/usr/libexec/rouge/count-failed`. It mounts the EFI partition the loader started from and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. It writes `RougeStartFailed` (the letter, the version, the first failed unit). An entry with a counter is counted where the loader says it did (`LoaderBootCountPath`) or no try is left. What is certainly no entry of bootc's, such as the installer's stick, only restarts. If no entry can be counted, `RougeStartRetries` counts: the third restart asks the loader for this screen once, and after that, or where no variable can be written or read, the computer turns off after 5 minutes and does not restart. The screen, once shown, leaves the count at 2.
+One program counts in both places, `90rouge-boot-failed/rouge-boot-failed.sh`, installed for the running system as `/usr/libexec/rouge/count-failed`. It mounts the EFI partition the loader started from and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. It writes `RougeStartFailed` (the letter, the version, the first failed unit). An entry with a counter is counted where the loader says it did (`LoaderBootCountPath`) and a try was left: it moves the counter of one without tries too (`+0-4`). It mounts the partition only where one alone has its id: with a copy of the disk attached, which has the same ids, nothing is renamed on either. What is certainly no entry of bootc's, such as the installer's stick, only restarts. Where a person chose that Windows starts by itself, it also names this version as the next one to start while it has a try left ([install.md](install.md), "When a new version does not start"). If no entry can be counted, `RougeStartRetries` counts, also for a version without tries that the loader starts all the same because a default names it: the third restart asks the loader for this screen once, and after that, or where no variable can be written or read, the computer turns off after 5 minutes and does not restart. The screen, once shown, leaves the count at 2.
 
-`emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image: it counts (`B`) and restarts, and only where the count says so; else it turns the computer off. Nobody is waited for: emergency mode stops every session. A failure after the start had finished costs a try too, which the next good start gives back.
+`emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image: it counts (`B`) and restarts, and only where the count says so; else it turns the computer off. Nobody is waited for: emergency mode stops every session. A failure after the start had finished costs a try too, which the next good start gives back. What a failed start does never waits for what it says: the lines for the console are written by a shell that nobody waits for; in the initramfs the units that run the hook have no terminal, and PID 1 writes no status line (`ShowStatus=no`), so what failed is read in the journal.
 
 A limit: a version that was good and now stops before any of these, such as a kernel panic at once, restarts without being counted.
 
@@ -68,6 +68,12 @@ Until a screen has been in front, `rouge-update boot check` does not call the st
 The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `keeps-text-login` (`test/session.bst`), so that a start without a screen ends at the text login and nothing is counted. The credential `rouge.test.cannot-start` turns that off for a test.
 
 The journal says when the first screen was in front: `rouge-screen: NAME is in front N s after the start`.
+
+## The word of a slow start
+
+25 s after the kernel's first line (`rouge-screen-word.timer`), a start that still owes a screen says "This computer is still starting. It can take a few minutes." (T2452; the words are in one line of `rouge-screen`). `rouge-screen --word` writes it on terminal 1 with the kernel's console, which ends the start-up picture, and loads the 16 by 32 letters that the image has. It takes no lock, switches no terminal and counts nothing. It is seen while no attempt holds the graphics card: before the first one, between two of them, and during one that has not yet committed a picture to the screen. From an attempt's first commit until it gives the card back, the start-up picture (or black) stands in front of it, and `rouge-screen` draws the word again when the attempt has ended. Once a screen or a person has been seen it is cleared. A setup says it is ready before its first frame, so one that never drew counts as seen.
+
+So that no line of systemd's ends the picture or lands on the word, an image with a sign-in screen and no text login has `ShowStatus=no` (`60-rouge-no-status.conf`); the TEST image keeps its lines.
 
 ## After a failed start
 
@@ -96,6 +102,8 @@ The QR code is made when the screen is shown, since the code differs: about 150 
 | C5 | One version: no earlier one offered; turns off unless a key is pressed |
 | C6 | The installation's words, as text and drawn; "Turn off" |
 | C7 | A version with a try left: the loader takes it, not the screen |
+
+Updates test G9 (`os/tests/updates.py --trial failed`, part GF) starts an installed system whose default names a version that fails at every start: six starts, then the screen.
 
 ## Limits
 

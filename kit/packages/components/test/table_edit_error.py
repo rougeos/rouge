@@ -9,7 +9,7 @@ test/app/tableEdit.tsx, with the session's keyboard and pointer.
   - while the list glides it keeps its place at the field, in every reading; with the row out of view
     it is gone, and it is back with the row;
   - an assistive client hears the reason, and again when the same name is refused again; it hears
-    nothing as the reason goes.
+    nothing as the reason goes; it reads it as the field's description for as long as it is there.
 
 The reason lets presses through, so it is not in the accessibility tree: where it is drawn is read
 from pictures, by its warning sign and the field's border, the two things in the window in red.
@@ -159,16 +159,18 @@ def main():
         time.sleep(1.0)
         start(a, "r2")
         typed("taken")
-        told = []
+        told, read = [], []
         for what in (("Return",), ("Return",), ("x",)):
             with c.events() as ev:
                 typed("x") if what == ("x",) else key(*what)
                 time.sleep(0.5)
             told.append(heard(ev))
+            read.append(sum(TEXT in c.prop(n["path"], "Accessible", "Description") for n in c.walk()))
         refusals = out(a, "refusals")
         check("table-edit-error.is-said", len(told[0]) == 1 and TEXT in told[0][0], told[0])
         check("table-edit-error.is-said-again", len(told[1]) == 1 and TEXT in told[1][0], {"told": told[1], "refusals": refusals})
         check("table-edit-error.its-end-is-silent", told[2] == [], told[2])
+        check("table-edit-error.is-the-description", read == [1, 1, 0], read)
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

@@ -1,9 +1,10 @@
 import { useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
-import { Table, type TableSort } from "@rouge-kit/components";
+import { Table, type TableColumn, type TableSort } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
+import { fileGlyph } from "./fileIcon.ts";
 import { FILE_COLUMNS } from "./filesTable.tsx";
 import type { FolderEntry } from "./folderCache.ts";
 
@@ -47,8 +48,13 @@ export const DialogTable: FC<DialogTableProps> = props => {
     title, contentKey, rows, selected, previewName, direction, emptyText, allowsSeveral, canOpen, testID,
     isDisabled, picture, onRowsInView, onSelect, onSelectAll, onOrder, onStepPreview, onOpen,
   } = props;
-  const columns = useMemo(() => [
-    { ...FILE_COLUMNS[0], picture }, { ...FILE_COLUMNS[3], width: 160 },
+  const columns = useMemo<TableColumn<FolderEntry>[]>(() => [
+    {
+      ...FILE_COLUMNS[0], icon: fileGlyph, isIconFilled: true,
+      iconTone: row => row.kind === "directory" ? "accent" : "secondary",
+      picture,
+    },
+    { ...FILE_COLUMNS[3], width: 160 },
   ], [picture]);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   useCommandHandler(Open, () => onOpen(selected), { isEnabled: canOpen });

@@ -10,7 +10,7 @@ use tokio::net::UnixStream;
 use tokio::time::{sleep, timeout};
 
 use crate::rules::Answer;
-use crate::wire;
+use rouge_portal::wire;
 
 /// Where the service listens.
 pub const SERVICE: &str = "/run/rouge-answers/answers";

@@ -10,8 +10,11 @@ ListenStream=%t/rouge-portal/notices
 # The person's alone. The program checks each caller all the same: a sandboxed app is the person too.
 SocketMode=0600
 DirectoryMode=0700
-# systemd's own limit on starts (TriggerLimit...) stays: without it, a program that dies at every start
-# would be started for as long as a call waits.
+# A program that cannot start costs one try for each call (os/docs/service.md, "A start that fails"): the
+# calls that wait are closed when a start fails, so none starts it again. With that, systemd's own limit on
+# starts would only stop the socket until the next sign-in.
+FlushPending=yes
+TriggerLimitIntervalSec=0
 Accept=no
 
 [Install]
