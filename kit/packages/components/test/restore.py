@@ -432,6 +432,26 @@ def run(work):
         body.__name__ = name.replace("-", "_")
         return body
 
+    # A version of the app that only refuses, between two that can use its windows (as after going back to
+    # the image before and forward again, T2919).
+    record.put_back()
+    desk = Desk(work)
+    s = Run(work, desk, RESTORE_REFUSES="1")
+    asked = s.given(1)
+    wait_for(lambda: "Refuses" in [w["title"] for w in desk.mapped()], 10, 0.02)
+    time.sleep(QUIET_S)
+    desk.end()
+    s.stop()
+    kept = [(e["name"] or {}).get("name") for e in json.load(open(os.path.join(work, "state", "windows.json")))["entries"]]
+    desk = Desk(work)
+    s = Run(work, desk)
+    got = s.given(1)
+    wait_for(lambda: desk.rects() == rects, 5, 0.02)
+    judge("refused", [(l["kind"], l.get("windows")) for l in got] == [("restore", ["a", "b"])] and desk.rects() == rects,
+          {"asked of the refusing one": asked, "kept after it": kept, "launches after": got, "was": rects, "is": desk.rects()}, s)
+    s.stop()
+    desk.end()
+
     on_a_desk(work, record, forgotten, offers=True)
     on_a_desk(work, record, forgotten_no_record, without=("state/windows.json",))
     on_a_desk(work, record, on_unkind("old", "forgotten-old-desk", ["restore"], (0, HELD_S[0])))
