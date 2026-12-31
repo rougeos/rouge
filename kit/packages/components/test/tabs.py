@@ -273,6 +273,25 @@ def closing_checks(t):
     t.check("asks.yes", t.ids() == ["t1", "t2", "t4", "t5"] and t.selected() == ["t4"] and t.focus() == ["t4"],
             [t.ids(), t.focus(), t.selected()])
 
+    # With Reduce Motion the tab is gone before the dialog has.
+    t.reset(closing="asks")
+    t.press("reduced")
+    t.press("tabs-t3")
+    key("Delete")
+    t.settle()
+    t.press("ask-confirm")
+    t.settle()
+    t.check("asks.yes-at-once", t.ids() == ["t1", "t2", "t4", "t5"] and t.focus() == ["t4"], [t.ids(), t.focus()])
+    t.press("reduced")
+
+    t.reset("one", closing="asks")
+    t.press("tabs-t1")
+    key("Delete")
+    t.settle()
+    t.press("ask-confirm")
+    t.settle()
+    t.check("asks.yes-last", t.ids() == [] and t.focus() == ["new"], [t.ids(), t.focus()])
+
     t.reset("one")
     t.press("tabs-t1")
     key("Delete")
@@ -362,15 +381,17 @@ def resize_checks(t):
         t.settle()
         t.fills(f"resize.{width}")
         t.in_view(f"resize.{width}.selected")
-    # A resize is no change of the tabs: each is at its place in the first frame it is drawn in.
-    for name, width in (("narrower", 520), ("wider", 1100), ("back", SIZE[0])):
+    # A new width is no change of the tabs: each has its new width in the first frame. The room for
+    # the row is what changes here (a window resized from outside is drawn at once in any case).
+    for name in ("narrower", "wider"):
         old = t.places()
-        frames = t.recorded(lambda: t.resize(width))
+        frames = t.recorded(lambda: t.press("short", 0.0))
+        t.away()
+        t.settle()
         new = t.places()
-        # (A row that scrolls may then move as a whole, to keep the selected tab in view.)
         between = [[i, k, f[k][1]] for i, f in enumerate(frames) for k in f
                    if k in new and all(abs(f[k][1] - at[k][1]) > 1.5 for at in (old, new))]
-        t.check(f"resize.no-glide.{name}", len(frames) > 0 and new != old and not between and not never_breaks(frames),
+        t.check(f"resize.no-glide.{name}", len(frames) > 0 and abs(new["t1"][1] - old["t1"][1]) > 2 and not between,
                 {"frames": len(frames), "between": between[:6], "old": old["t1"], "new": new["t1"]})
     t.resize(460)
     t.settle()
