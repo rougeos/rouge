@@ -36,6 +36,12 @@ const MANY: readonly LauncherApp[] = [
   ].map(app),
 ];
 
+/** Names that begin alike, as an office suite's do, among short ones and one that needs more than two lines (T2475). */
+const ALIKE: readonly LauncherApp[] = [
+  "Files", "LibreOffice", "LibreOffice Base", "LibreOffice Calc", "LibreOffice Draw", "LibreOffice Impress", "LibreOffice Math", "LibreOffice Writer",
+  "Mail", "Maps", "Music", "Notes", "Office Presentations", "Office Spreadsheets", "Remote Desktop Connection Manager", "Settings", "Tasks", "Terminal", "Weather", "Web",
+].map(app);
+
 const fakesOf = (apps: readonly LauncherApp[] | undefined, failed?: LauncherApp): readonly Fake[] => [
   fake(useLauncherApps, () => ({ apps, failed, start: () => {} })),
   fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: () => {} })),
@@ -43,6 +49,7 @@ const fakesOf = (apps: readonly LauncherApp[] | undefined, failed?: LauncherApp)
 ];
 
 const MANY_APPS = fakesOf(MANY);
+const ALIKE_APPS = fakesOf(ALIKE);
 const FEW_APPS = fakesOf(FEW);
 /** The first moment of a session. */
 const NOT_KNOWN = fakesOf(undefined);
@@ -112,6 +119,7 @@ const Typed: FC<TypedProps> = props => {
 
 export const ManyApps = entry("Launcher: many apps", () => <Panel fakes={MANY_APPS} />, { group: GROUP, size: "content" });
 export const FewApps = entry("Launcher: few apps", () => <Panel fakes={FEW_APPS} />, { group: GROUP, size: "content" });
+export const NamesAlike = entry("Launcher: names that begin alike", () => <Panel fakes={ALIKE_APPS} />, { group: GROUP, size: "content" });
 export const NotKnown = entry("Launcher: before the apps are known", () => <Panel fakes={NOT_KNOWN} />, { group: GROUP, size: "content" });
 export const OneFailed = entry("Launcher: an app that did not open", () => <Panel fakes={ONE_FAILED} />, { group: GROUP, size: "content" });
 export const Sum = entry("Launcher: a sum", () => <Typed text="(3+4)/2" apps={NONE} isCopied={false} />, { group: GROUP, size: "content" });
