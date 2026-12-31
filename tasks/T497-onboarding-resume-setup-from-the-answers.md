@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T14:18Z
-blocked: Continue from desktop 87 when the time zone page and city picker have T2961 and T2962. Recheck the account reply at the next T2959 revision. The shell guard and live language switch need T2956 and T2957. Test the live service on image 38 with T2945.
+updated: 2026-12-31T14:21Z
+blocked: Waiting for the desktop 87 time zone and city picker changes (T2961, T2962), shell confirmation (T2956) and live language switching (T2957). The installed account check needs image 38 with T2945.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -517,3 +517,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Kit confirmed T2959 is handling the new refusal. Recheck at the revised pin. No real account has been created and the live program still stops after Wi-Fi.
 - 2026-12-31T14:17Z blocked: Continue from desktop 87 when the time zone page and city picker have T2961 and T2962. Recheck the account reply at the next T2959 revision. The shell guard and live language switch need T2956 and T2957. Test the live service on image 38 with T2945.
 - 2026-12-31T14:18Z Checked kit/joint-87 at b84308f659. It now includes the Privacy form. Kit reran the 26 setup checks and type check on the combined branch. The computer entry is still a development build through Wi-Fi, with no installed handoff to the account service yet.
+- 2026-12-31T14:20Z unblocked: Kit supplied desktop 87 at 856353551b. Recheck the privacy form and the two different city refusals against the service examples at 5defd3c1c0.
+- 2026-12-31T14:21Z Rechecked desktop 87 at 856353551b with OS 5defd3c1c0. The account examples match byte for byte. All 51 local checks passed, including setup form confirmation and the same city change with both service replies.
+  - A city refused because location is on now returns locationOn. An invalid privacy value still returns value. Both point to the Privacy page. The earlier failure is fixed. These checks used stand-ins.
+- 2026-12-31T14:21Z blocked: Waiting for the desktop 87 time zone and city picker changes (T2961, T2962), shell confirmation (T2956) and live language switching (T2957). The installed account check needs image 38 with T2945.
