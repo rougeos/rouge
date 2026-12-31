@@ -536,7 +536,9 @@ def comes_and_goes(w):
         d.close()
 
 
-def rows_of(hc, ask):
+def rows_of(hc, ask, waits=0.3):
+    """What is on the screen, once a frame has been drawn of what was asked for."""
+    time.sleep(waits)
     return hc.png_rgba(ask("picture")["png"])[2]
 
 
@@ -581,11 +583,9 @@ def pieces_go_along(w):
         was, at_rest = boxes(), rows_of(hc, d.ask)
         back(d)
         rests(hc, d.ask, True)
-        time.sleep(0.2)
         empty = rows_of(hc, d.ask)
         back(d)
         rests(hc, d.ask, False)
-        time.sleep(0.3)
         swipe(d, up=30, lift=False)
         slid = dict(report(d.ask)["slid"])
         now = rows_of(hc, d.ask)
@@ -608,7 +608,7 @@ def over_the_bar(w):
     """A full screen window slides over the bar and the dock, which it uncovers as it goes and covers as it
     comes; they take a press from the moment the desktop is shown."""
     say, hc = w.say, w.hc
-    d = w.desk("over", pieces="feed = yes\n")  # (not `dock =`: that one hides for a full screen window)
+    d = w.desk("over", pieces="apps = yes\n")  # (not `dock =`: that one hides for a full screen window)
     try:
         BAR, DOCK_C, WIN = (0x22, 0x44, 0x66), (0xaa, 0xaa, 0x22), (0x33, 0xaa, 0x55)
         d.piece("layer bar top 800 30 224466 anchor=tlr exclusive=30")
@@ -655,7 +655,7 @@ def over_the_bar(w):
 
         def midway(what):
             """A picture while the spring has them."""
-            got = hc.wait_for(lambda: (lambda rows: rows if seen(rows)[1] is not None else None)(rows_of(hc, d.ask)), 2, 0.002)
+            got = hc.wait_for(lambda: (lambda rows: rows if seen(rows)[1] is not None else None)(rows_of(hc, d.ask, 0)), 2, 0.002)
             says(what, got)
 
         def covers():
