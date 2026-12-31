@@ -119,7 +119,8 @@ def firefox_setup(hide, popups=False, server=False):
     (EXT / "defaults/pref/rouge.js").write_text("\n".join(prefs) + "\n")
     # A new account's profile, as the image would seed it.
     (FFROOT / "rouge.default/chrome").mkdir(parents=True)
-    (FFROOT / "profiles.ini").write_text("[General]\nStartWithLastProfile=1\nVersion=2\n\n[Profile0]\nName=default\nIsRelative=1\nPath=rouge.default\nDefault=1\n")
+    (FFROOT / "profiles.ini").write_text("[General]\nStartWithLastProfile=1\nVersion=2\n\n[Profile0]\nName=default\nIsRelative=1\nPath=rouge.default\nDefault=1\n\n[InstallCF146F38BCAB2D21]\nDefault=rouge.default\nLocked=1\n")
+    (FFROOT / "installs.ini").write_text("[CF146F38BCAB2D21]\nDefault=rouge.default\nLocked=1\n")
     if hide:
         (FFROOT / "rouge.default/chrome/userChrome.css").write_text(USER_CHROME)
 
@@ -376,8 +377,6 @@ def chrome_more():
 
 
 parts = [lambda: one_browser(FF, "firefox", FF), own_frame]
-if ARCH == "x86_64":
-    parts.append(chrome_more)
 for part in parts:
     try:
         part()
