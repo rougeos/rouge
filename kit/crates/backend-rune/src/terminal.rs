@@ -30,8 +30,10 @@ use crate::HANDLE;
 use crate::paint::color;
 use crate::view::Host;
 
-/// The font's size before it is fitted to whole pixels, in points.
+/// The font's size before it is fitted to whole pixels, in points, where the view says none.
 const TEXT: f32 = 13.0;
+/// The sizes that a view takes; one outside is held to the nearer end.
+const TEXT_SIZES: std::ops::RangeInclusive<f32> = 9.0..=24.0;
 /// The room around the grid, in points.
 const INSET: f32 = 6.0;
 
@@ -77,16 +79,28 @@ thread_local! {
     static DRAWN: RefCell<HashMap<NodeId, Drawn>> = RefCell::default();
 }
 
+/// Takes the keyboard from what `drawn` last told it to, and forgets what was drawn and done for
+/// that terminal: the element shows another one now, or none, or is gone.
+fn let_go(drawn: &mut Drawn) {
+    let told = {
+        let mut place = drawn.place.lock().unwrap();
+        (place.composing, place.scrolled, place.held) = (String::new(), 0.0, None);
+        std::mem::take(&mut place.told)
+    };
+    if told && let Some(terminal) = drawn.terminal.upgrade() {
+        terminal.focus(false);
+    }
+    drawn.terminal = Weak::new();
+    drawn.screen = Screen::default();
+}
+
 /// Elements that are gone take what was drawn for them (host.rs).
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
     DRAWN.with_borrow_mut(|all| {
         all.retain(|id, drawn| {
             let is_gone = gone.contains(id);
-            if is_gone
-                && drawn.place.lock().unwrap().told
-                && let Some(terminal) = drawn.terminal.upgrade()
-            {
-                terminal.focus(false);
+            if is_gone {
+                let_go(drawn);
             }
             !is_gone
         })
@@ -146,6 +160,7 @@ fn key_name(k: &rune::KeyEvent) -> Option<KeyName> {
         Key::Tab => KeyName::Tab,
         Key::Backspace => KeyName::Backspace,
         Key::Delete => KeyName::Delete,
+        Key::Insert => KeyName::Insert,
         Key::Home => KeyName::Home,
         Key::End => KeyName::End,
         Key::PageUp => KeyName::PageUp,
@@ -208,22 +223,35 @@ fn on_key(terminal: &Arc<Terminal>, k: &rune::KeyEvent, is_repeat: bool, tx: &mu
     true
 }
 
-/// An action that the app asks for, as its menus do (`TerminalHandle`).
-pub fn act(source: &str, action: &str) {
+/// An action that the app asks for, as its menus do (`TerminalHandle`), of the terminal `of` that
+/// `source` names now.
+pub fn act(source: &str, of: &Arc<Terminal>, action: &str) {
     let Some(h) = HANDLE.get() else { return };
     let (source, action) = (source.to_owned(), action.to_owned());
+    let (of, resets) = (Arc::downgrade(of), of.resets());
     let name = source.clone();
     h.update_where(move |t| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id), move |_h: &mut Host, tx: &mut Tx| {
         let Some(terminal) = kit_core::terminal::get(&source) else { return false };
-        match action.as_str() {
-            "copy" => copy(&terminal, tx),
-            "paste" => paste(&terminal, tx),
-            "selectAll" => terminal.select(Select::All),
-            "clearHistory" => terminal.clear_history(),
-            _ => {}
+        if std::ptr::eq(of.as_ptr(), Arc::as_ptr(&terminal)) {
+            asked(&terminal, resets, &action, tx);
         }
         true
     });
+}
+
+/// An action that was asked for after `resets` resets: of a session that has ended since, nothing
+/// is done.
+fn asked(terminal: &Arc<Terminal>, resets: u64, action: &str, tx: &mut Tx) {
+    if terminal.resets() != resets {
+        return;
+    }
+    match action {
+        "copy" => copy(terminal, tx),
+        "paste" => paste(terminal, tx),
+        "selectAll" => terminal.select(Select::All),
+        "clearHistory" => terminal.clear_history(),
+        _ => {}
+    }
 }
 
 /// The terminal element that has the keyboard.
@@ -279,13 +307,26 @@ struct Metrics {
     text: TextStyle,
 }
 
-fn metrics(scale: f32) -> Metrics {
-    let style = |size: f32| TextStyle::new(size, 400.0).mono();
-    let advance = rune::text::measure("0000000000", &[], style(TEXT), None).0 / 10.0;
+/// The size that a view asks for.
+fn text_size(asked: Option<f32>) -> f32 {
+    asked.filter(|s| s.is_finite()).map_or(TEXT, |s| s.clamp(*TEXT_SIZES.start(), *TEXT_SIZES.end()))
+}
+
+/// The cell's width and height in points and the font's size, for a font whose letter at `asked`
+/// points is `advance` wide: the width is the nearest whole number of device pixels, the font's
+/// size is the one with exactly that advance, and the height follows that size.
+fn fit(asked: f32, advance: f32, scale: f32) -> (f32, f32, f32) {
     let pixels = (advance * scale).round().max(1.0);
-    let size = if advance > 0.0 { TEXT * pixels / (advance * scale) } else { TEXT };
-    let height = (size * 1.35 * scale).round().max(1.0) / scale;
-    Metrics { width: pixels / scale, height, text: style(size) }
+    let size = if advance > 0.0 { asked * pixels / (advance * scale) } else { asked };
+    (pixels / scale, (size * 1.35 * scale).round().max(1.0) / scale, size)
+}
+
+fn metrics(scale: f32, asked: Option<f32>) -> Metrics {
+    let style = |size: f32| TextStyle::new(size, 400.0).mono();
+    let asked = text_size(asked);
+    let advance = rune::text::measure("0000000000", &[], style(asked), None).0 / 10.0;
+    let (width, height, size) = fit(asked, advance, scale);
+    Metrics { width, height, text: style(size) }
 }
 
 /// Whether a cell may be part of its row's one line: a single letter that the monospace font has.
@@ -432,17 +473,45 @@ pub(crate) fn window_changed() {
     REVISION.fetch_add(1, Ordering::Relaxed);
 }
 
+/// The window of `h` was left: its terminals lose the keyboard now, not at its next frame.
+pub(crate) fn window_left(h: &Host) {
+    let tree = h.tree();
+    DRAWN.with_borrow(|all| {
+        for (id, drawn) in all {
+            if !tree.nodes.get(id).is_some_and(|n| tree.find_key_in(h.root, &n.key) == Some(*id)) {
+                continue;
+            }
+            let told = std::mem::take(&mut drawn.place.lock().unwrap().told);
+            if told && let Some(terminal) = drawn.terminal.upgrade() {
+                terminal.focus(false);
+            }
+        }
+    });
+}
+
 /// The element of node `id`, showing the terminal that `source` names, in a window that has the
 /// keyboard or not.
-pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool, in_front: bool) -> El {
+pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, in_front: bool) -> El {
     let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).autofocus().cursor(rune::Cursor::Text);
     let terminal = kit_core::terminal::get(source);
     DRAWN.with_borrow_mut(|all| {
         let drawn = all.entry(id).or_default();
+        let is_another = !terminal.as_ref().is_some_and(|t| std::ptr::eq(drawn.terminal.as_ptr(), Arc::as_ptr(t)));
+        if is_another {
+            let_go(drawn);
+        }
         let place = drawn.place.lock().unwrap().clone();
-        let (kept, name) = (drawn.place.clone(), source.to_owned());
+        let (kept, name, shown) = (drawn.place.clone(), source.to_owned(), terminal.as_ref().map(Arc::downgrade));
         let mut outer = outer.on_focus_change_any(move |on: bool, _tx: &mut Tx| {
-            kept.lock().unwrap().has_keyboard = on;
+            let is_left = {
+                let mut place = kept.lock().unwrap();
+                place.has_keyboard = on;
+                // That it went is told at once; that it came, by the frame that knows the window.
+                !on && std::mem::take(&mut place.told)
+            };
+            if is_left && let Some(terminal) = shown.as_ref().and_then(Weak::upgrade) {
+                terminal.focus(false);
+            }
             rebuild(&name);
         });
         let (kept, name) = (drawn.place.clone(), source.to_owned());
@@ -455,9 +524,8 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool, in_front
             }
         }));
         let Some(terminal) = terminal else { return outer };
-        if !std::ptr::eq(drawn.terminal.as_ptr(), Arc::as_ptr(&terminal)) {
+        if is_another {
             drawn.terminal = Arc::downgrade(&terminal);
-            drawn.screen = Screen::default();
             let name = source.to_owned();
             terminal.set_wake(Arc::new(move || rebuild(&name)));
         }
@@ -466,13 +534,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, is_dark: bool, in_front
             drawn.place.lock().unwrap().told = has_the_keyboard;
             terminal.focus(has_the_keyboard);
         }
-        let m = metrics(place.scale);
+        let m = metrics(place.scale, asked_size);
         if place.size != [0.0; 2] {
             let cells = |room: f32, cell: f32| ((room - 2.0 * INSET) / cell).floor().clamp(0.0, 1000.0) as u16;
             terminal.window_holds(Size { columns: cells(place.size[0], m.width), rows: cells(place.size[1], m.height) });
         }
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (is_dark, m.width.to_bits(), m.height.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
+        (is_dark, m.width.to_bits(), m.height.to_bits(), m.text.size.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
         let shown = drawn.screen.draw(&terminal, hasher.finish(), |r, cursor| row(r, cursor, m, is_dark, place.has_keyboard));
         outer = input(outer, &terminal, &drawn.place, source, m, shown.size);
         let mut cells = grid(shown.size.columns, m.width, m.height, shown.rows).color(color(palette::text(is_dark)));
@@ -598,6 +666,43 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
     })
 }
 
+/// The arithmetic of a cell at the sizes a view may ask for.
+#[cfg(test)]
+mod cells {
+    use super::*;
+
+    #[test]
+    fn a_size_is_13_unless_said_and_is_held_to_its_range() {
+        assert_eq!(text_size(None), 13.0);
+        assert_eq!(text_size(Some(f32::NAN)), 13.0);
+        assert_eq!(text_size(Some(11.5)), 11.5);
+        assert_eq!((text_size(Some(1.0)), text_size(Some(100.0))), (9.0, 24.0));
+    }
+
+    /// For a font whose letter is 0.6 of its size wide.
+    #[test]
+    fn a_cell_is_whole_device_pixels_and_follows_the_size() {
+        let cell = |size: f32, scale: f32| {
+            let (width, height, fitted) = fit(size, size * 0.6, scale);
+            for long in [width, height] {
+                assert!((long * scale - (long * scale).round()).abs() < 1e-3, "{size} at {scale}: {long}");
+            }
+            // The font's letter is exactly as wide as the cell.
+            assert!((fitted * 0.6 - width).abs() < 1e-3);
+            ((width * scale).round() as u32, (height * scale).round() as u32)
+        };
+        assert_eq!(cell(13.0, 2.0), (16, 36));
+        assert_eq!(cell(12.0, 2.0).0, 14);
+        assert_eq!(cell(11.0, 2.0), (13, 29));
+        assert_eq!(cell(12.0, 1.0), (7, 16));
+        // Two sizes may come to one cell, and then to one size of font.
+        assert_eq!(cell(11.0, 1.0), cell(12.0, 1.0));
+        for scale in [1.0, 1.5, 2.0] {
+            (18..=48).for_each(|half| _ = cell(half as f32 / 2.0, scale));
+        }
+    }
+}
+
 /// The view over the built engine, in a window that is never shown: what keys, typed text and the
 /// pointer send, what is copied, and what a key costs up to the frame's drawing list.
 #[cfg(all(test, feature = "terminal-engine"))]
@@ -698,9 +803,179 @@ mod tests {
         }
     }
 
+    /// The sizes that the program is told until it is told nothing more for a while.
+    fn sizes(w: &Window) -> Vec<Size> {
+        let mut sizes = Vec::new();
+        while let Ok(news) = w.heard.recv_timeout(Duration::from_millis(300)) {
+            if let News::Call { ticket, call } = news {
+                w.terminal.answered(ticket, Took::Written);
+                if let Call::Resize(size) = call {
+                    sizes.push(size);
+                }
+            }
+        }
+        sizes
+    }
+
+    #[test]
+    fn another_text_size_tells_one_new_size_and_keeps_the_text_and_the_selection() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("sizes");
+            let grid = |m: Metrics| Size { columns: ((640.0 - 2.0 * INSET) / m.width).floor() as u16, rows: ((400.0 - 2.0 * INSET) / m.height).floor() as u16 };
+            assert_eq!(sizes(&w), [grid(metrics(SCALE, None))]);
+            w.shows("kept text", "kept text");
+            w.terminal.select(Select::All);
+            let selected = w.terminal.selected_text();
+            let large = grid(metrics(SCALE, Some(20.0)));
+            assert_ne!(large, grid(metrics(SCALE, None)));
+            patch(&mut w, r#"["u",2,{"text_size":20}]"#);
+            assert_eq!(sizes(&w), [large]);
+            assert_eq!(w.terminal.size(), large);
+            assert!(w.terminal.screen_text().ends_with("kept text"));
+            assert_eq!(w.terminal.selected_text(), selected);
+            patch(&mut w, r#"["u",2,{"text_size":null}]"#);
+            assert_eq!(sizes(&w), [grid(metrics(SCALE, None))]);
+        });
+    }
+
+    #[test]
+    fn the_pointer_finds_the_cell_of_the_text_size() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("sized-pointer");
+            w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
+            patch(&mut w, r#"["u",2,{"text_size":20}]"#);
+            sizes(&w);
+            let m = metrics(SCALE, Some(20.0));
+            let (x, y) = (inset(SCALE) + 30.5 * m.width, inset(SCALE) + 10.5 * m.height);
+            assert_ne!(cell_at(x, y, SCALE, metrics(SCALE, None), w.terminal.size()), (30, 10));
+            w.rt.pointer_move(x, y);
+            w.draw();
+            w.rt.pointer_down(x, y);
+            w.draw();
+            assert_eq!(w.sent(), b"\x1b[<0;31;11M");
+            w.rt.pointer_up(x, y);
+            w.draw();
+        });
+    }
+
     fn held(ctrl: bool) -> Mods {
         // Off a Mac `cmd` is Control too.
         Mods { ctrl, cmd: ctrl && !cfg!(target_os = "macos"), ..Mods::default() }
+    }
+
+    /// What the program's output copies, heard up to its bell, which comes after. No frame is
+    /// drawn meanwhile.
+    fn copies(terminal: &Terminal, heard: &Receiver<News>) -> Vec<String> {
+        // The bell rings once in a quarter of a second.
+        std::thread::sleep(Duration::from_millis(300));
+        terminal.write(b"\x1b]52;c;aGVsbG8=\x07\x07".to_vec());
+        let mut copies = Vec::new();
+        loop {
+            match heard.recv_timeout(Duration::from_secs(10)).unwrap() {
+                News::Copy(text) => copies.push(text),
+                News::Bell => return copies,
+                News::Call { ticket, .. } => terminal.answered(ticket, Took::Written),
+                _ => {}
+            }
+        }
+    }
+
+    fn other(source: &str) -> (Arc<Terminal>, Receiver<News>) {
+        let (send, heard) = channel();
+        let send = Mutex::new(send);
+        let terminal = kit_core::terminal::open(source, Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+        terminal.go_live();
+        (terminal, heard)
+    }
+
+    fn patch(w: &mut Window, ops: &str) {
+        let batch = format!(r#"{{"ops":[{ops}]}}"#);
+        w.rt.update(move |h, _tx| h.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops));
+        w.draw();
+        w.draw();
+    }
+
+    #[test]
+    fn a_terminal_that_is_replaced_never_keeps_the_keyboard() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("first");
+            let (second, heard) = other("second");
+            assert_eq!(copies(&w.terminal, &w.heard), ["hello"]);
+            patch(&mut w, r#"["u",2,{"source":"second"}]"#);
+            assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
+            assert_eq!(copies(&second, &heard), ["hello"]);
+            patch(&mut w, r#"["u",2,{"source":"none of that name"}]"#);
+            assert_eq!(copies(&second, &heard), Vec::<String>::new());
+        });
+    }
+
+    #[test]
+    fn a_hidden_terminal_does_not_keep_the_keyboard() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("hidden");
+            assert_eq!(copies(&w.terminal, &w.heard), ["hello"]);
+            patch(&mut w, r#"["u",1,{"tw":{"w":640,"h":400,"hidden":true}}]"#);
+            assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
+        });
+    }
+
+    #[test]
+    fn a_window_that_stops_being_the_active_one_takes_the_keyboard_at_once() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("inactive");
+            assert_eq!(copies(&w.terminal, &w.heard), ["hello"]);
+            // The display server's word, and no frame after it.
+            w.rt.update(|h, tx| crate::activation::activated(h, false, tx));
+            assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
+        });
+    }
+
+    #[test]
+    fn a_terminal_that_another_element_takes_the_keyboard_from_hears_it() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("leaves");
+            let (second, heard) = other("takes");
+            patch(&mut w, r#"["c",3,"terminal",{"source":"takes","tw":{"w":640,"h":400}}],["a",1,3,0]"#);
+            assert_eq!(copies(&w.terminal, &w.heard), ["hello"]);
+            w.rt.update(|h, tx| {
+                let key = h.tree().nodes[&3].key.clone();
+                tx.focus(key, false)
+            });
+            w.draw();
+            assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
+            w.draw();
+            assert_eq!(copies(&second, &heard), ["hello"]);
+        });
+    }
+
+    #[test]
+    fn shift_insert_pastes() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("inserts");
+            let clipboard = rune::clipboard::memory();
+            w.rt.use_clipboard(&clipboard);
+            w.shows("hello", "hello");
+            w.terminal.select(Select::All);
+            w.key(Key::Command('c'), held(true));
+            w.quiet();
+            w.key(Key::Insert, Mods { shift: true, ..Mods::default() });
+            w.draw();
+            assert_eq!(w.sent(), b"hello");
+        });
+    }
+
+    #[test]
+    fn what_a_menu_asked_before_a_reset_is_not_done_after_it() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("menu");
+            let before = w.terminal.resets();
+            w.terminal.reset();
+            w.terminal.go_live();
+            w.shows("the new session", "session");
+            let terminal = w.terminal.clone();
+            w.rt.update(move |_h, tx| asked(&terminal, before, "selectAll", tx));
+            assert!(!w.terminal.has_selection());
+        });
     }
 
     #[test]
@@ -730,7 +1005,7 @@ mod tests {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("selects");
             w.shows("hello world", "hello world");
-            let m = metrics(SCALE);
+            let m = metrics(SCALE, None);
             let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
             let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
             w.rt.pointer_move(x0, y0);
@@ -761,7 +1036,7 @@ mod tests {
         rune::credentials::scoped_headless(|| {
             let mut w = Window::open("mouse");
             w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
-            let m = metrics(SCALE);
+            let m = metrics(SCALE, None);
             let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
             // The press that brings the window forward is not the program's.
             w.rt.window_focus(false);

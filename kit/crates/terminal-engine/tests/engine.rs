@@ -167,11 +167,11 @@ fn what_is_no_whole_copy_to_the_clipboard_is_dropped_whole() {
             assert_eq!(next.copy.as_deref(), Some("hello"), "after {bytes:?}");
         }
     }
-    // Clearing the history cuts an open sequence off.
+    // Clearing the history leaves an open sequence as it is.
     let mut e = engine(20, 3);
     assert_eq!(feed(&mut e, &format!("\x1b]52;c;{HELLO}")).copy, None);
     e.clear_history();
-    assert_eq!(feed(&mut e, "\x07").copy, None);
+    assert_eq!(feed(&mut e, "\x07").copy.as_deref(), Some("hello"));
 }
 
 #[test]
@@ -413,4 +413,86 @@ fn through_the_control_a_key_reaches_the_program_and_nothing_does_in_a_replay() 
     assert_eq!(heard.lock().unwrap()[0], sent(ticket));
     let mut screen = Screen::default();
     assert_eq!(screen.draw(&t, 0, |r, _| r.line()).rows[0], "history");
+}
+
+#[test]
+fn the_older_lines_go_in_the_middle_of_a_sequence_and_it_stays_whole() {
+    let mut e = engine(20, 3);
+    for n in 0..20 {
+        feed(&mut e, &format!("line {n}\r\n"));
+    }
+    // A color half said, and a letter of two bytes.
+    feed(&mut e, "a\x1b[3");
+    e.clear_history();
+    feed(&mut e, "1mb");
+    e.feed(b"\xc3", Source::Live);
+    e.clear_history();
+    e.feed(b"\xa9c", Source::Live);
+    assert_eq!(e.history_length(), 0);
+    let all = rows(&mut e);
+    assert_eq!(all[2].line(), "abéc");
+    assert_eq!(all[2].cells().nth(1).unwrap().1.style.fg, Ink::Indexed(1));
+    // A title half said stays unsaid until it ends.
+    assert_eq!(feed(&mut e, "\x1b]0;half a").title, None);
+    e.clear_history();
+    assert_eq!(feed(&mut e, " title\x07").title.as_deref(), Some("half a title"));
+}
+
+#[test]
+fn a_scroll_as_far_as_a_number_goes_is_a_scroll_that_way() {
+    let mut e = engine(20, 3);
+    for n in 0..20 {
+        feed(&mut e, &format!("line {n}\r\n"));
+    }
+    e.scroll(isize::MAX);
+    assert_eq!(e.scrolled(), e.history_length());
+    e.scroll(isize::MIN);
+    assert_eq!(e.scrolled(), 0);
+}
+
+/// The control's part with this engine: a question that no view is there for is answered all the
+/// same, and a read of the clipboard is answered empty.
+#[test]
+fn a_read_of_the_clipboard_is_answered_empty_with_a_view_and_without() {
+    use kit_core::terminal::Took;
+    let (send, heard) = std::sync::mpsc::channel();
+    let send = Mutex::new(send);
+    let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+    t.go_live();
+    for has_view in [true, false] {
+        t.set_view(has_view);
+        t.write(b"\x1b]52;c;?\x07".to_vec());
+        let News::Call { ticket, call } = heard.recv_timeout(Duration::from_secs(20)).expect("an answer") else { panic!("no call") };
+        assert_eq!(call, Call::Input(b"\x1b]52;c;\x07".to_vec()), "with a view: {has_view}");
+        t.answered(ticket, Took::Written);
+    }
+}
+
+/// A real bracketed paste that has begun when its view goes is finished, its end mark with it,
+/// before the answer to a question that was asked meanwhile.
+#[test]
+fn a_bracketed_paste_that_has_begun_gets_its_end_without_a_view() {
+    use kit_core::terminal::Took;
+    let (send, heard) = std::sync::mpsc::channel();
+    let send = Mutex::new(send);
+    let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+    let next = || loop {
+        if let News::Call { ticket, call: Call::Input(bytes) } = heard.recv_timeout(Duration::from_secs(20)).expect("news") {
+            return (ticket, bytes);
+        }
+    };
+    let title = || while !matches!(heard.recv_timeout(Duration::from_secs(20)).expect("news"), News::Title(_)) {};
+    t.go_live();
+    t.write(b"\x1b[?2004h\x1b]0;ready\x07".to_vec());
+    title();
+    t.paste(&"x".repeat(100_000));
+    let (ticket, first) = next();
+    t.set_view(false);
+    t.write(b"\x1b]52;c;?\x07\x1b]0;asked\x07".to_vec());
+    title();
+    t.answered(ticket, Took::Written);
+    let (ticket, rest) = next();
+    assert_eq!([first, rest].concat(), format!("\x1b[200~{}\x1b[201~", "x".repeat(100_000)).into_bytes());
+    t.answered(ticket, Took::Written);
+    assert_eq!(next().1, b"\x1b]52;c;\x07".to_vec());
 }

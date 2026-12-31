@@ -135,6 +135,8 @@ pub enum Op {
     InsertText { id: NodeId, text: String },
     /// Zoom a zoomable scroll area about a place of it, or about its middle.
     ZoomTo { id: NodeId, zoom: crate::zoom_view::Zoom, about: Option<[f32; 2]> },
+    /// Bring a point of a zoomable scroll area's content to the top of the view, at its scale.
+    ZoomMove { id: NodeId, x: Option<f32>, y: f32, animated: bool },
     /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
     Edit { id: NodeId, edit: FieldEdit },
     /// Empty a password field ([`crate::props::Password`]).
@@ -490,6 +492,12 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 zoom: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("zt: {e}"))?,
                 about: a.get(3).and_then(|at| serde_json::from_value(at.clone()).ok()),
             },
+            "zm" => Op::ZoomMove {
+                id: id_at(a, 1)?,
+                x: a.get(2).and_then(Value::as_f64).map(|x| x as f32),
+                y: f32_at(a, 3),
+                animated: a.get(4).and_then(Value::as_bool).unwrap_or(false),
+            },
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "ed" => Op::Edit {
                 id: id_at(a, 1)?,
@@ -546,6 +554,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
             Op::ZoomTo { id, zoom, about } => json!(["zt", id, zoom, about]),
+            Op::ZoomMove { id, x, y, animated } => json!(["zm", id, x, y, animated]),
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::ClearPassword { id } => json!(["cp", id]),
@@ -762,6 +771,10 @@ pub enum Event {
         #[serde(flatten)]
         shown: crate::zoom_view::Shown,
     },
+    /// What a zoomable scroll area that tells its moves has in view now: x, y, width, height, in
+    /// its content's points, as in [`Event::Zoomed`].
+    #[serde(rename = "moved")]
+    Moved { id: NodeId, visible: [f32; 4] },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
     /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
     /// side by side tells its items in view, and `columns`, how many stand in a line.
