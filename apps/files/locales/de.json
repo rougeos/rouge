@@ -5,8 +5,8 @@
       "source": "Open",
       "where": [
         "src/commands.ts:11",
-        "src/fileDialog.tsx:444",
-        "src/fileDialogWindow.tsx:39"
+        "src/fileDialog.tsx:544",
+        "src/fileDialogWindow.tsx:41"
       ],
       "state": "draft",
       "translation": "Öffnen"
@@ -53,6 +53,15 @@
       ],
       "state": "draft",
       "translation": "Datei"
+    },
+    "10kqOpJT": {
+      "source": "Read Only",
+      "where": [
+        "src/dialogTable.tsx:69",
+        "src/dialogTable.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Schreibgeschützt"
     },
     "YHuHJMPT": {
       "source": "“{$name}” couldn’t be opened.",
@@ -126,14 +135,58 @@
       "state": "draft",
       "translation": "Erneut versuchen"
     },
+    "3LfUPLBc": {
+      "source": "Can’t read the selection. Check permissions and try again.",
+      "where": [
+        "src/fileDialog.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Auswahl nicht lesbar. Prüfe die Zugriffsrechte und versuche es erneut."
+    },
+    "5QHFh8dH": {
+      "source": "Can’t read “{$first}”. Check permissions and try again.",
+      "where": [
+        "src/fileDialog.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "„{$first}“ ist nicht lesbar. Prüfe die Zugriffsrechte und versuche es erneut."
+    },
+    "CsIijLKJ": {
+      "source": "Can’t read “{$first}” or “{$second}”. Check permissions and try again.",
+      "where": [
+        "src/fileDialog.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "„{$first}“ und „{$second}“ sind nicht lesbar. Prüfe die Zugriffsrechte und versuche es erneut."
+    },
+    "5yFZe6Yn": {
+      "source": {
+        "match": [
+          "more"
+        ],
+        "one": "Can’t read “{$first}”, “{$second}” or {$more} other item. Check permissions and try again.",
+        "other": "Can’t read “{$first}”, “{$second}” or {$more} other items. Check permissions and try again."
+      },
+      "where": [
+        "src/fileDialog.tsx:64"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "more"
+        ],
+        "one": "„{$first}“, „{$second}“ und {$more} weiteres Objekt sind nicht lesbar. Prüfe die Zugriffsrechte und versuche es erneut.",
+        "other": "„{$first}“, „{$second}“ und {$more} weitere Objekte sind nicht lesbar. Prüfe die Zugriffsrechte und versuche es erneut."
+      }
+    },
     "i0qMbrOo": {
       "source": "Home",
       "where": [
-        "src/fileDialog.tsx:161",
+        "src/fileDialog.tsx:214",
         "src/files.tsx:91",
         "src/filesBrowser.tsx:36",
         "src/filesNeighbor.tsx:36",
-        "src/saveActions.tsx:121",
+        "src/saveFields.tsx:89",
         "src/startFiles.tsx:457"
       ],
       "state": "draft",
@@ -142,7 +195,7 @@
     "E_muDO-t": {
       "source": "Documents",
       "where": [
-        "src/fileDialog.tsx:163"
+        "src/fileDialog.tsx:216"
       ],
       "state": "draft",
       "translation": "Dokumente"
@@ -150,7 +203,7 @@
     "fK7YOwEi": {
       "source": "Downloads",
       "where": [
-        "src/fileDialog.tsx:163"
+        "src/fileDialog.tsx:216"
       ],
       "state": "draft",
       "translation": "Downloads"
@@ -158,7 +211,7 @@
     "-0B-ueUD": {
       "source": "Projects",
       "where": [
-        "src/fileDialog.tsx:163"
+        "src/fileDialog.tsx:216"
       ],
       "state": "draft",
       "translation": "Projekte"
@@ -166,8 +219,8 @@
     "hxFuirtG": {
       "source": "{$home} / {$destination}",
       "where": [
-        "src/fileDialog.tsx:173",
-        "src/fileDialog.tsx:187"
+        "src/fileDialog.tsx:226",
+        "src/fileDialog.tsx:240"
       ],
       "state": "draft",
       "translation": "{$home} / {$destination}"
@@ -175,7 +228,7 @@
     "ndvY0CRX": {
       "source": "{$label} ({$location})",
       "where": [
-        "src/fileDialog.tsx:179"
+        "src/fileDialog.tsx:232"
       ],
       "state": "draft",
       "translation": "{$label} ({$location})"
@@ -183,7 +236,7 @@
     "X9kySAGk": {
       "source": "Favorites",
       "where": [
-        "src/fileDialog.tsx:182",
+        "src/fileDialog.tsx:235",
         "src/files.tsx:90"
       ],
       "state": "draft",
@@ -192,7 +245,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/fileDialog.tsx:199"
+        "src/fileDialog.tsx:255"
       ],
       "state": "draft",
       "translation": "Prüfen …"
@@ -200,15 +253,23 @@
     "rVY1Q_6m": {
       "source": "The selection changed. Check it again.",
       "where": [
-        "src/fileDialog.tsx:200"
+        "src/fileDialog.tsx:256"
       ],
       "state": "draft",
       "translation": "Geänderte Auswahl erneut prüfen."
     },
+    "dUqdbTCN": {
+      "source": "Choose a different folder.",
+      "where": [
+        "src/fileDialog.tsx:257"
+      ],
+      "state": "draft",
+      "translation": "Anderen Ordner wählen."
+    },
     "5yjq-nR1": {
       "source": "Choose a different file.",
       "where": [
-        "src/fileDialog.tsx:201"
+        "src/fileDialog.tsx:257"
       ],
       "state": "draft",
       "translation": "Andere Datei wählen."
@@ -216,8 +277,8 @@
     "LmsvZL-n": {
       "source": "Can’t open this folder",
       "where": [
-        "src/fileDialog.tsx:202",
-        "src/fileDialog.tsx:405",
+        "src/fileDialog.tsx:258",
+        "src/fileDialog.tsx:477",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -226,7 +287,7 @@
     "ee6Z8Kcz": {
       "source": "The disk didn’t respond. Try again.",
       "where": [
-        "src/fileDialog.tsx:203"
+        "src/fileDialog.tsx:260"
       ],
       "state": "draft",
       "translation": "Laufwerk antwortet nicht. Erneut versuchen."
@@ -234,7 +295,7 @@
     "KCLO1KKJ": {
       "source": "Not enough space. Try another disk.",
       "where": [
-        "src/fileDialog.tsx:204"
+        "src/fileDialog.tsx:261"
       ],
       "state": "draft",
       "translation": "Zu wenig Platz. Anderes Laufwerk wählen."
@@ -242,7 +303,7 @@
     "Cxk8eqTI": {
       "source": "Can’t check free space. Try again.",
       "where": [
-        "src/fileDialog.tsx:205"
+        "src/fileDialog.tsx:262"
       ],
       "state": "draft",
       "translation": "Freier Platz unbekannt. Erneut versuchen."
@@ -250,15 +311,24 @@
     "oCVNyYaI": {
       "source": "Check the destination again.",
       "where": [
-        "src/fileDialog.tsx:206"
+        "src/fileDialog.tsx:263",
+        "src/fileDialog.tsx:265"
       ],
       "state": "draft",
       "translation": "Ziel erneut prüfen."
     },
+    "qHudcqzN": {
+      "source": "Choose at most {$limit} folders.",
+      "where": [
+        "src/fileDialog.tsx:264"
+      ],
+      "state": "draft",
+      "translation": "Höchstens {$limit} Ordner wählen."
+    },
     "D8gbKpYf": {
       "source": "Choose at most {$limit} files.",
       "where": [
-        "src/fileDialog.tsx:207"
+        "src/fileDialog.tsx:264"
       ],
       "state": "draft",
       "translation": "Höchstens {$limit} Dateien wählen."
@@ -266,7 +336,7 @@
     "U0JEdGer": {
       "source": "Select the files again.",
       "where": [
-        "src/fileDialog.tsx:208"
+        "src/fileDialog.tsx:265"
       ],
       "state": "draft",
       "translation": "Dateien erneut wählen."
@@ -274,7 +344,7 @@
     "fp3RpvTg": {
       "source": "Choose a name that isn’t already in use.",
       "where": [
-        "src/fileDialog.tsx:273"
+        "src/fileDialog.tsx:327"
       ],
       "state": "draft",
       "translation": "Einen freien Namen wählen."
@@ -282,7 +352,8 @@
     "0gIqZwj-": {
       "source": "File Type",
       "where": [
-        "src/fileDialog.tsx:317"
+        "src/fileDialog.tsx:366",
+        "src/saveFields.tsx:120"
       ],
       "state": "draft",
       "translation": "Dateityp"
@@ -290,7 +361,7 @@
     "kXd_Nha0": {
       "source": "All Files",
       "where": [
-        "src/fileDialog.tsx:321"
+        "src/fileDialog.tsx:370"
       ],
       "state": "draft",
       "translation": "Alle Dateien"
@@ -298,7 +369,7 @@
     "CtlPm3T4": {
       "source": "Choose a name Windows can use on this disk.",
       "where": [
-        "src/fileDialog.tsx:337"
+        "src/fileDialog.tsx:394"
       ],
       "state": "draft",
       "translation": "Wähle einen Namen, den Windows auf diesem Laufwerk verwenden kann."
@@ -306,8 +377,8 @@
     "N4OXxEV3": {
       "source": "Open Folder",
       "where": [
-        "src/fileDialog.tsx:342",
-        "src/fileDialog.tsx:444"
+        "src/fileDialog.tsx:411",
+        "src/fileDialog.tsx:540"
       ],
       "state": "draft",
       "translation": "Ordner öffnen"
@@ -315,7 +386,7 @@
     "5k0NLbvZ": {
       "source": "Review",
       "where": [
-        "src/fileDialog.tsx:342"
+        "src/fileDialog.tsx:411"
       ],
       "state": "draft",
       "translation": "Prüfen"
@@ -323,7 +394,7 @@
     "tfDRzkOf": {
       "source": "Save",
       "where": [
-        "src/fileDialog.tsx:342",
+        "src/fileDialog.tsx:411",
         "src/fileDialogWindow.tsx:39"
       ],
       "state": "draft",
@@ -332,7 +403,7 @@
     "xVhL_N_u": {
       "source": "Places",
       "where": [
-        "src/fileDialog.tsx:386",
+        "src/fileDialog.tsx:452",
         "src/filesBrowser.tsx:315"
       ],
       "state": "draft",
@@ -341,7 +412,7 @@
     "4zLtBzbQ": {
       "source": "Opening folder…",
       "where": [
-        "src/fileDialog.tsx:405",
+        "src/fileDialog.tsx:477",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -350,7 +421,7 @@
     "Aovm5Q_4": {
       "source": "Filtering…",
       "where": [
-        "src/fileDialog.tsx:406"
+        "src/fileDialog.tsx:478"
       ],
       "state": "draft",
       "translation": "Filtern …"
@@ -358,7 +429,7 @@
     "4TVVsSme": {
       "source": "No matches",
       "where": [
-        "src/fileDialog.tsx:406"
+        "src/fileDialog.tsx:479"
       ],
       "state": "draft",
       "translation": "Keine Treffer"
@@ -366,11 +437,55 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/fileDialog.tsx:406",
+        "src/fileDialog.tsx:479",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
       "translation": "Dieser Ordner ist leer"
+    },
+    "WjpvBYFp": {
+      "source": {
+        "0": "Allow changes in this folder",
+        "match": [
+          "selectedCount"
+        ],
+        "one": "Allow changes in this folder",
+        "other": "Allow changes in these folders"
+      },
+      "where": [
+        "src/fileDialog.tsx:522"
+      ],
+      "state": "draft",
+      "translation": {
+        "0": "Änderungen in diesem Ordner erlauben",
+        "match": [
+          "selectedCount"
+        ],
+        "one": "Änderungen in diesem Ordner erlauben",
+        "other": "Änderungen in diesen Ordnern erlauben"
+      }
+    },
+    "wMRe6k3p": {
+      "source": {
+        "0": "Allow changes to the original file",
+        "match": [
+          "selectedCount"
+        ],
+        "one": "Allow changes to the original file",
+        "other": "Allow changes to the original files"
+      },
+      "where": [
+        "src/fileDialog.tsx:526"
+      ],
+      "state": "draft",
+      "translation": {
+        "0": "Änderungen an der Originaldatei erlauben",
+        "match": [
+          "selectedCount"
+        ],
+        "one": "Änderungen an der Originaldatei erlauben",
+        "other": "Änderungen an den Originaldateien erlauben"
+      }
     },
     "HjG62joB": {
       "source": {
@@ -381,7 +496,7 @@
         "other": "{$selectedCount} items selected"
       },
       "where": [
-        "src/fileDialog.tsx:439",
+        "src/fileDialog.tsx:534",
         "src/filesBrowser.tsx:284"
       ],
       "state": "draft",
@@ -396,7 +511,7 @@
     "f3sj6m6V": {
       "source": "Choose a file",
       "where": [
-        "src/fileDialog.tsx:440"
+        "src/fileDialog.tsx:535"
       ],
       "state": "draft",
       "translation": "Datei auswählen"
@@ -404,16 +519,46 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/fileDialog.tsx:441",
-        "src/saveActions.tsx:170"
+        "src/fileDialog.tsx:537",
+        "src/saveActions.tsx:60"
       ],
       "state": "draft",
       "translation": "Abbrechen"
     },
+    "LdQR6d-E": {
+      "source": "Choose This Folder",
+      "where": [
+        "src/fileDialog.tsx:541"
+      ],
+      "state": "draft",
+      "translation": "Diesen Ordner wählen"
+    },
+    "BaK8d6Ka": {
+      "source": {
+        "0": "Choose Folder",
+        "match": [
+          "selectedCount"
+        ],
+        "one": "Choose Folder",
+        "other": "Choose Folders"
+      },
+      "where": [
+        "src/fileDialog.tsx:542"
+      ],
+      "state": "draft",
+      "translation": {
+        "0": "Ordner wählen",
+        "match": [
+          "selectedCount"
+        ],
+        "one": "Ordner wählen",
+        "other": "Ordner wählen"
+      }
+    },
     "fsKpF-Qu": {
       "source": "Replace File?",
       "where": [
-        "src/fileDialog.tsx:456"
+        "src/fileDialog.tsx:556"
       ],
       "state": "draft",
       "translation": "Datei ersetzen?"
@@ -421,7 +566,7 @@
     "yQLMlJRl": {
       "source": "“{$fileName}” already exists in {$fullPath}. Replacing it will erase its current contents.",
       "where": [
-        "src/fileDialog.tsx:457"
+        "src/fileDialog.tsx:557"
       ],
       "state": "draft",
       "translation": "„{$fileName}“ ist in „{$fullPath}“ bereits vorhanden. Beim Ersetzen geht der bisherige Inhalt verloren."
@@ -429,23 +574,63 @@
     "fqSfXY2t": {
       "source": "Replace",
       "where": [
-        "src/fileDialog.tsx:458"
+        "src/fileDialog.tsx:558"
       ],
       "state": "draft",
       "translation": "Ersetzen"
     },
+    "a-Ggsg3m": {
+      "source": {
+        "match": [
+          "folderMode"
+        ],
+        "multiple": "Choose Folders",
+        "other": "Choose Folder"
+      },
+      "where": [
+        "src/fileDialogWindow.tsx:40"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "folderMode"
+        ],
+        "multiple": "Ordner wählen",
+        "other": "Ordner wählen"
+      }
+    },
     "MhEDzZlQ": {
       "source": "Save from {$name}",
       "where": [
-        "src/fileDialogWindow.tsx:41"
+        "src/fileDialogWindow.tsx:43"
       ],
       "state": "draft",
       "translation": "Aus „{$name}“ sichern"
     },
+    "thZOx5R7": {
+      "source": {
+        "match": [
+          "folderMode"
+        ],
+        "multiple": "Choose Folders for {$name}",
+        "other": "Choose Folder for {$name}"
+      },
+      "where": [
+        "src/fileDialogWindow.tsx:44"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "folderMode"
+        ],
+        "multiple": "Ordner für „{$name}“ wählen",
+        "other": "Ordner für „{$name}“ wählen"
+      }
+    },
     "vqiIhfbI": {
       "source": "Open in {$name}",
       "where": [
-        "src/fileDialogWindow.tsx:41"
+        "src/fileDialogWindow.tsx:45"
       ],
       "state": "draft",
       "translation": "In „{$name}“ öffnen"
@@ -1211,11 +1396,19 @@
       "state": "draft",
       "translation": "Der Name darf keinen Schrägstrich (/) enthalten."
     },
+    "_cV6MfWV": {
+      "source": "Browse…",
+      "where": [
+        "src/saveActions.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Suchen …"
+    },
     "9WM4vBdW": {
       "source": "Save As",
       "where": [
-        "src/saveActions.tsx:133",
-        "src/saveActions.tsx:137"
+        "src/saveFields.tsx:100",
+        "src/saveFields.tsx:104"
       ],
       "state": "draft",
       "translation": "Sichern als"
@@ -1223,19 +1416,11 @@
     "YvwwqCOX": {
       "source": "Where",
       "where": [
-        "src/saveActions.tsx:153",
-        "src/saveActions.tsx:156"
+        "src/saveFields.tsx:126",
+        "src/saveFields.tsx:129"
       ],
       "state": "draft",
       "translation": "Ort"
-    },
-    "_cV6MfWV": {
-      "source": "Browse…",
-      "where": [
-        "src/saveActions.tsx:168"
-      ],
-      "state": "draft",
-      "translation": "Suchen …"
     },
     "5uCI9Ucn": {
       "source": {

@@ -297,12 +297,12 @@ window. Its first visible frame signals `presented`. Kit checks the
 input that confirms a choice. Cancel stays available immediately. Only
 the winning pinned choice goes back to Kit.
 
-The injected server supports single and multiple file Open, single Save
-and filters. Folder requests, multiple Save and explicit access choices
-are refused. The Linux entry point leaves registration off until Files
-can display the caller’s access choice and return the person’s answer.
-Without that support Kit can omit the prompt and use the requested
-default.
+Files registers for Open and Save when it starts. The image determines
+whether the desktop forwards these requests. Open accepts one or more
+files or one or more folders under Home and returns the person’s
+“Allow changes” choice when offered. You cannot select Home itself,
+a hidden folder directly under Home or any folder beneath such a hidden
+folder. Save accepts one file at a time. Both dialogs support filters.
 
 From the repository root, run `node --test apps/files/test/fileDialog.test.mjs`
 to exercise the windows and their input handlers with a recording host,
