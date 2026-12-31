@@ -3700,8 +3700,11 @@ def part_c_space(meta_rounds):
     signin("c1", passwords_of("c1"))
     w0 = write_until_full("/home/c1/user/c-snap-base", 256)
     snap = "/home/c1/user/.c-snap"
-    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", "/home/c1/user", snap], capture_output=True, text=True)
+    # Of the whole volume: what the person sees as their folder is `files` in it.
+    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", f"/home/.volume/{S['users']['c1']['uid']}", snap], capture_output=True, text=True)
     res["snapshot"] = r.returncode == 0 or r.stderr.strip()[:200]
+    if res["snapshot"] is not True:
+        event("fail-no-snapshot", ctx="C-snap", error=res["snapshot"])
     os.unlink("/home/c1/user/c-snap-base")
     res["fill"] = fill(fillp)
     w = write_until_full("/home/c1/user/c-snap", 64 << 10)
@@ -3715,7 +3718,7 @@ def part_c_space(meta_rounds):
     unfill(fillp)
     signin("c1", passwords_of("c1"))
     res["kept"] = kept("/home/c1/user/c-snap", w)
-    res["kept_in_snapshot"] = kept(f"{snap}/c-snap-base", w0)
+    res["kept_in_snapshot"] = kept(f"{snap}/files/c-snap-base", w0)
     if res["kept"] is not True or res["kept_in_snapshot"] is not True:
         event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-snap", kept=res["kept"], snap=res["kept_in_snapshot"])
     subprocess.run(["btrfs", "subvolume", "delete", snap], capture_output=True)
