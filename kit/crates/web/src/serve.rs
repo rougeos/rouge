@@ -32,6 +32,9 @@ pub const UNHEARD_BYTES: usize = WAITING_BYTES / 2;
 
 /// What an engine puts in its hello when its pages run with no walls around them.
 pub const OPEN_PAGES: &str = "open-pages";
+/// With this in its hello, an engine takes where the system's momentum begins and ends
+/// ([`kit_core::surface::WheelPhase`]). To one that does not say it, all of it goes as momentum that moves.
+pub const MOMENTUM_ENDS: &str = "momentum-ends";
 
 /// The engine's end of the line.
 pub struct Served {

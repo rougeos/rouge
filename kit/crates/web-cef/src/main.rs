@@ -46,7 +46,7 @@ use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, OPEN, OPEN_PAGES, Served, serve, shorten};
+use kit_web::serve::{Lender, MOMENTUM_ENDS, OPEN, OPEN_PAGES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -132,7 +132,11 @@ fn main() {
         std::process::exit(1);
     }
     if let Some(served) = SERVED.get() {
-        served.hello(if is_open { vec![OPEN_PAGES.into()] } else { vec![] });
+        let mut can = vec![MOMENTUM_ENDS.into()];
+        if is_open {
+            can.push(OPEN_PAGES.into());
+        }
+        served.hello(can);
     }
     // What came before there was a thread to hear it.
     IS_POSTED.store(false, Ordering::Release);

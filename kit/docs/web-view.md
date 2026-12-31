@@ -465,6 +465,10 @@ window hands them to the surface whose stroke lifted (`glided`, crates/backend-r
 stroke's own events, and the page is given the system's momentum with its start and its end, as Safari's is. A
 stroke that the page let go (below) takes its momentum with it. A popup's window does not have this hook.
 
+Where the momentum begins and ends are values that an older engine cannot read. An engine says in its hello
+that it takes them (`MOMENTUM_ENDS`, crates/web/src/serve.rs); one that does not is given all of it as momentum
+that moves.
+
 On Linux the system sends no momentum, and nothing makes one for a page: a flick stops where the fingers leave
 it.
 

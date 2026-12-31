@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
+use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter, WheelPhase};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
@@ -36,7 +36,7 @@ use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, U
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
-use crate::serve::OPEN_PAGES;
+use crate::serve::{MOMENTUM_ENDS, OPEN_PAGES};
 
 /// How long the engine may take to answer before its pages say so.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -218,6 +218,8 @@ struct Run {
     /// Keyed by the app's number. A save survives the loss of the page and its view.
     downloads: HashMap<u64, Download>,
     has_greeted: bool,
+    /// The engine said in its hello that it takes [`MOMENTUM_ENDS`].
+    takes_momentum_ends: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
     /// Something was said since then, so the answer is followed by the next question.
@@ -851,6 +853,7 @@ impl SurfaceClient for Client {
             let (Some(run), Some(page)) = (&s.run, slot.page) else { return };
             // Not kept for later while the engine does not answer, or has not begun.
             if (run.has_greeted && !run.is_silent) || lets_go(&input) {
+                let Some(input) = as_taken(input, run.takes_momentum_ends) else { return };
                 in_parts(input, |input| self.shared.say(s, ToEngine::Input { page, input }));
             }
         });
@@ -901,6 +904,22 @@ impl SurfaceClient for Client {
             self.input(Input::Commit { text: text.into() });
         }
     }
+}
+
+/// The input as the engine can read it. One that did not say it takes the ends of the system's momentum
+/// (none has said anything before its hello) is given all of it as momentum that moves, and nothing for an
+/// end that moves nothing.
+fn as_taken(mut input: Input, takes_momentum_ends: bool) -> Option<Input> {
+    if let Input::Wheel { dx, dy, phase, .. } = &mut input
+        && !takes_momentum_ends
+        && matches!(phase, WheelPhase::MomentumBegan | WheelPhase::MomentumEnded)
+    {
+        if *phase == WheelPhase::MomentumEnded && *dx == 0.0 && *dy == 0.0 {
+            return None;
+        }
+        *phase = WheelPhase::Momentum;
+    }
+    Some(input)
 }
 
 /// What an input method gives has no limit, and the line has one. A text that is written comes in parts, up
@@ -1027,6 +1046,7 @@ impl Run {
             questions: HashMap::new(),
             downloads: HashMap::new(),
             has_greeted: false,
+            takes_momentum_ends: false,
             asked: Some(Instant::now()),
             asks_again: false,
             is_silent: false,
@@ -1509,6 +1529,9 @@ impl State {
         let Some(run) = self.run.as_mut().filter(|r| r.number == number) else { return Ok(None) };
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
+        }
+        if let ToApp::Hello { can, .. } = &message {
+            run.takes_momentum_ends = can.iter().any(|c| c == MOMENTUM_ENDS);
         }
         if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
             eprintln!("kit: web pages are not shut in here: a development run asked for open pages (docs/web-view.md)");
