@@ -701,7 +701,7 @@ export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo 
 
 export const DialogRegular = entry("Dialog: regular controls", () => (
   <Preview><DialogStage>
-    <Dialog title="Add Environment" size="regular" confirmLabel="Add" alternate={{ label: "Import…", onPress: () => {} }} onConfirm={() => {}} onCancel={() => {}} testID="dialog">
+    <Dialog title="Add Environment" size="regular" confirmLabel="Add" alternate={{ label: "Use Defaults", onPress: () => {} }} onConfirm={() => {}} onCancel={() => {}} testID="dialog">
       <TextInput label="Name" defaultValue="Website" />
       <Select label="Base Image" options={[{ value: "a", label: "Ubuntu" }, { value: "b", label: "Debian" }]} defaultValue="a" />
       <Button>Add a Folder…</Button>
