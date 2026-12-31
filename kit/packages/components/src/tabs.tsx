@@ -4,25 +4,27 @@
 //
 // The app owns the list, the selection and what each tab holds. The control draws the tabs and says
 // when one is picked, closed or asked for. It reads what changed from the list itself:
-// - tabs added: each grows from no width while the others make room, and the raised look slides
-//   to the one that is selected;
+// - tabs added: each grows from no width while the others make room;
 // - tabs removed: the reverse;
 // - none of the old tabs left (another session), or tabs added and removed at once, or a new
 //   order: drawn as it is, with no motion.
-// A change that comes while another plays turns it from where it is drawn. With Reduce Motion
-// nothing moves. Only a change of the tabs moves them: at any other time they carry no motion, so a
+// Selecting another tab changes at once: the raised look is drawn in that tab, and goes with it as
+// the tabs move. A change that comes while another plays turns it from where it is drawn. With
+// Reduce Motion nothing moves. Only a change of the tabs moves them: at any other time they carry no motion, so a
 // window made narrower or wider has each tab at its place at once.
 //
 // A tab that is not selected shows under the pointer as a whole, its words in the primary ink (the
 // owner, 2026-12-31: "Non focused tabs should have a full background hover state in addition to
-// the close button."), and the close button is a control of the size below the tab's.
+// the close button."), and the close button is a control of the size below the tab's, as far from
+// the tab's drawn top, bottom and start.
 //
 // While it grows or shrinks, a tab shows no name that it would cut: a new tab's name and icon come
 // in once there is room for them, and a closed tab's are gone as it starts to close.
 //
 // Tabs share the control's width equally, down to a least width; then they scroll, fading toward
 // an end that has more, and the selected one is kept in view, clear of the fade. One tab stop for the list; the arrows pick the neighbor, and
-// Delete closes. The close button shows while the pointer is on the tab.
+// Delete closes. The close button shows while the pointer is on the tab. In a tab with little room
+// it takes the icon's place there.
 //
 // The app may keep a tab it was asked to close, or close it later (it asks the person first): the
 // focus moves only when the tab has gone, to the selected tab, or to the New button.
@@ -95,7 +97,12 @@ const CLOSED_AFTER_MS = 500;
 // How long the move waits for the frame before it, in a window that draws none.
 const DRAWN_WITHIN_MS = 100;
 
-const LEAST_WIDTH = 120;
+const LEAST_WIDTH = 80;
+
+// The room a tab's words have to have between two close buttons' widths. A narrower tab keeps only
+// NARROW_PAD at each side, and its close button takes the icon's place.
+const ROOMY_WORDS = 80;
+const NARROW_PAD = 8;
 
 // What the scroll area keeps at each side of the tabs, inside its clip, for the raised look's
 // shadow: the same as Bleed's px and Scroller's -mx.
@@ -265,8 +272,8 @@ const TabFrame = tiwi(Pressable)`
   absolute
   top-0
   bottom-0
-  start-0
-  end-0
+  start-px
+  end-px
   flex
   flex-row
   items-center
@@ -308,6 +315,17 @@ const Label = tiwi.view`
   }}
 `;
 
+// The tab's icon, unseen where the close button is over it.
+const Mark = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+
+  ${{
+    covered: `opacity-0`,
+  }}
+`;
+
 const Title = tiwi.text`
   min-w-0
   shrink
@@ -322,14 +340,13 @@ const Track = tiwi.view`
   bg-fill-1
 `;
 
+// The button's own box: 1pt in, as the tab's shape is, and 2pt more, as above and below it.
 const CloseSpot = tiwi.view`
   absolute
-  start-0.5
-  top-0
-  bottom-0
+  start-[3px]
+  top-0.5
   flex
   flex-row
-  items-center
 `;
 
 const CloseButton = tiwi(Pressable)`
@@ -340,6 +357,13 @@ const CloseButton = tiwi(Pressable)`
   corner-continuous
   text-secondary
   active:bg-fill-4
+
+  ${{
+    pointed: `
+      bg-fill-2
+      text-primary
+    `,
+  }}
 `;
 
 //
@@ -356,6 +380,8 @@ export const Tabs: FC<TabsProps> = props => {
   const hasTrack = useContext(TabsTrackContext);
   const closeSide = CLOSE_SIZE[controlSize];
   const [hovered, setHovered] = useState<string>();
+  /** The tab whose close button is under the pointer. */
+  const [closeHovered, setCloseHovered] = useState<string>();
   const strip = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, HostNode>());
   const newSpot = useRef<HostNode>(null);
@@ -415,7 +441,7 @@ export const Tabs: FC<TabsProps> = props => {
   // tab still whole.
   const isPending = drawn.entering.length > 0 || drawn.shown.some(item => item.isGone && !item.isShrinking);
   if (isSameList && !isPending && drawn.selected !== selected) {
-    setDrawn({ ...drawn, selected, isMoving: true });
+    setDrawn({ ...drawn, selected });
   }
 
   // What moves next waits for the frame before it. Where the tabs scroll, the row is also given room
@@ -556,6 +582,8 @@ export const Tabs: FC<TabsProps> = props => {
   const items = drawn.shown.map(item => ({ ...item, tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
   const look = isPending ? drawn.selected : selected;
+  // Narrow: too little room for the words between two close buttons' widths.
+  const isNarrow = !!area && Math.max(LEAST_WIDTH, (area.width - 2 * SHADOW_SIDE) / tabs.length) < 2 * (closeSide + 4) + ROOMY_WORDS;
   const motion = isMotionReduced || drawn.isLanding || !drawn.isMoving ? "still" : "moving";
   // Always a number: a width that was never set does not move to one.
   const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} />;
@@ -612,10 +640,10 @@ export const Tabs: FC<TabsProps> = props => {
                 {items.map(item => {
                   const id = item.tab.id;
                   const isNone = isShrunk(item);
+                  // Each tab's own, so that it is at once in another tab, and moves only with its tab.
                   const isLook = id === look && !isNone;
-                  // The raised look is one element, so that it slides from tab to tab.
                   return (
-                    <Place key={isLook ? "raised" : id} $width={isNone ? "none" : "full"} $motion={motion}>
+                    <Place key={id} $width={isNone ? "none" : "full"} $motion={motion}>
                       {isLook ? <Raised $material={isOnMaterial} style={{ radius: metrics.radius }} testID={testID && `${testID}-raised`} /> : undefined}
                     </Place>
                   );
@@ -629,6 +657,9 @@ export const Tabs: FC<TabsProps> = props => {
                 const isSelected = id === selected && !item.isGone;
                 const isClosing = item.isGone && !!item.isShrinking;
                 const isNone = isShrunk(item);
+                const isCovered = isNarrow && !!onClose && id === hovered && !item.isGone;
+                // Under the pointer, words with no icon before them start past the close button.
+                const start = !isNarrow ? closeSide + 4 : isCovered && !icon ? closeSide + 4 : NARROW_PAD;
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
                     onHoverChange={isOver => setHovered(last => isOver ? id : last === id ? undefined : last)}
@@ -656,7 +687,7 @@ export const Tabs: FC<TabsProps> = props => {
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
                       $pointed={id === hovered && id !== look && !item.isGone}
-                      style={{ radius: metrics.radius, pl: closeSide + 4, pr: closeSide + 4 }}
+                      style={{ radius: metrics.radius, pl: start, pr: isNarrow ? NARROW_PAD : closeSide + 4 }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
                       onKeyDown={() => {
@@ -665,14 +696,16 @@ export const Tabs: FC<TabsProps> = props => {
                       }}>
                       {isClosing ? undefined : (
                         <Label role="none" $entering={!!item.isNew}>
-                          {icon ? <Icon icon={icon} size={14} /> : undefined}
+                          {icon ? <Mark $covered={isCovered}><Icon icon={icon} size={14} /></Mark> : undefined}
                           <Title testID={testID && `${testID}-${id}-title`}>{title}</Title>
                         </Label>
                       )}
                     </TabFrame>
                     {onClose && !item.isGone ? (
-                      <CloseSpot role="none" reveal="hover">
+                      <CloseSpot role="none" reveal="hover"
+                        onHoverChange={isOver => setCloseHovered(last => isOver ? id : last === id ? undefined : last)}>
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
+                          $pointed={id === closeHovered}
                           style={{ w: closeSide, h: closeSide, radius: metrics.radius - 2 }}
                           onPress={() => close(id)}>
                           <Icon icon={x} size={closeSide >= SCALE.sizes.regular.height ? SCALE.sizes.regular.icon : SCALE.sizes.small.icon} />

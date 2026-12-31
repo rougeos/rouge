@@ -115,8 +115,9 @@ class Tabs:
         return {i: [round(v, 1) for v in (got[f"tabs-{i}-place"]["bounds"][0], got[f"tabs-{i}-place"]["bounds"][2])]
                 for i in ids if got.get(f"tabs-{i}-place")}
 
-    def recorded(self, act, wait=1.0):
-        """The tab places in every frame presented while `act` and what follows it play."""
+    def recorded(self, act, wait=1.0, with_raised=False):
+        """The tab places in every frame presented while `act` and what follows it play, and with them
+        the selected tab's shape where `with_raised`."""
         self.settle(0.3)
         self.a.inspect.call("lists", record=True)
         time.sleep(0.05)
@@ -125,8 +126,20 @@ class Tabs:
         self.a.inspect.idle(5)
         self.a.inspect.present()
         run = self.a.inspect.call("lists", record=False)
-        return [{k[5:-6]: [round(v["rect"][0], 1), round(v["rect"][2], 1)] for k, v in f["nodes"].items() if k.endswith("-place")}
-                for f in run.get("drawn") or []]
+        frames = []
+        for f in run.get("drawn") or []:
+            row = {k[5:-6]: [round(v["rect"][0], 1), round(v["rect"][2], 1)] for k, v in f["nodes"].items() if k.endswith("-place")}
+            if with_raised and "tabs-raised" in f["nodes"]:
+                v = f["nodes"]["tabs-raised"]["rect"]
+                row["raised"] = [round(v[0], 1), round(v[2], 1)]
+            frames.append(row)
+        return frames
+
+    def padding(self, name, shape, close):
+        """The close button is as far from the top, the bottom and the start of the tab's shape."""
+        a, b = self.box(shape), self.box(close)
+        gaps = {"top": b[1] - a[1], "bottom": a[1] + a[3] - b[1] - b[3], "start": b[0] - a[0]}
+        self.check(name, all(abs(v - 2) <= 0.6 for v in gaps.values()), {k: round(v, 1) for k, v in gaps.items()})
 
     def in_view(self, name):
         """The selected tab is whole inside the scroll area, and clear of its fade unless the row is at
@@ -158,7 +171,7 @@ class Tabs:
         at = self.places()
         widths = [w for _, w in at.values()]
         total = sum(widths)
-        ok = max(widths) - min(widths) <= 1.5 and abs(total - max(view[2] - 4, 120 * len(widths))) <= 2
+        ok = max(widths) - min(widths) <= 1.5 and abs(total - max(view[2] - 4, 80 * len(widths))) <= 2
         self.check(name, ok, {"row": view[2] - 4, "widths": widths})
 
     def stop(self):
@@ -176,6 +189,17 @@ def never_breaks(frames):
     return faults[:8]
 
 
+def astray(frames):
+    """Frames in which the selected tab's shape is not in one tab: 1pt in from it at each side."""
+    faults = []
+    for i, f in enumerate(frames):
+        if "raised" in f:
+            x, w = f["raised"]
+            if not any(abs(x - px - 1) <= 1.5 and abs(w - max(pw - 2, 0)) <= 2.5 for k, (px, pw) in f.items() if k != "raised"):
+                faults.append([i, f["raised"]])
+    return faults[:8]
+
+
 def widths_between(frames, id):
     """The widths `id` is drawn with over the frames."""
     return sorted({round(f[id][1]) for f in frames if id in f})
@@ -183,14 +207,40 @@ def widths_between(frames, id):
 
 def input_checks(t):
     t.reset()
-    frames = t.recorded(lambda: t.press("tabs-new", 0.0))
+    frames = t.recorded(lambda: t.press("tabs-new", 0.0), with_raised=True)
     t.away()
     t.settle()
+    shapes = [f.pop("raised", None) for f in frames]
+    # The new tab is the selected one: its shape is in it while it grows.
+    last = [dict(f, raised=r) for f, r in zip(frames, shapes) if r]
+    t.check("add.selected-in-its-tab", len(last) > 4 and not astray(last), {"frames": len(last), "astray": astray(last)})
     t.check("add.button", t.ids() == ["t1", "t2", "t3", "t4", "t5", "n1"] and t.selected() == ["n1"] and t.log() == ["new"],
             [t.ids(), t.selected(), t.log()])
     t.check("add.moves", len(widths_between(frames, "n1")) > 4 and not never_breaks(frames),
             {"n1_widths": widths_between(frames, "n1"), "breaks": never_breaks(frames)})
     t.shot("six")
+
+    # Another tab selected: its shape is there at once, with no frame between.
+    t.reset()
+    old = t.box("tabs-raised")
+    frames = t.recorded(lambda: t.press("tabs-t4", 0.0), with_raised=True)
+    t.away()
+    t.settle()
+    new = t.box("tabs-raised")
+    at = sorted({f["raised"][0] for f in frames if "raised" in f})
+    t.check("select.jumps", new[0] - old[0] > 100 and len(frames) > 0 and all(min(abs(x - old[0]), abs(x - new[0])) <= 1 for x in at),
+            {"old": old[0], "new": new[0], "seen": at})
+    t.move("tabs-t4")
+    t.settle(0.4)
+    t.padding("close.padding.selected", "tabs-raised", "tabs-t4-close")
+    t.shot("pointer-on-selected")
+    t.move("tabs-t2-close")
+    t.settle(0.4)
+    place, close = t.box("tabs-t2-place"), t.box("tabs-t2-close")
+    gaps = [round(close[1] - place[1], 1), round(place[1] + place[3] - close[1] - close[3], 1), round(close[0] - place[0] - 1, 1)]
+    t.check("close.padding.other", all(abs(v - 2) <= 0.6 for v in gaps), gaps)
+    t.shot("pointer-on-close")
+    t.away()
 
     t.reset()
     t.press("tabs-t3")
@@ -225,8 +275,10 @@ def input_checks(t):
     t.settle()
     t.check("close.button", t.ids() == ["t1", "t3", "t4", "t5"] and t.selected() == ["t1"] and t.log() == ["close t2 t3"],
             [t.ids(), t.selected(), t.log()])
-    t.press("tabs-t1-close")
+    frames = t.recorded(lambda: t.press("tabs-t1-close", 0.0), with_raised=True)
+    t.away()
     t.settle()
+    t.check("close.selected-in-its-tab", len(frames) > 4 and not astray(frames[2:]), {"frames": len(frames), "astray": astray(frames[2:])})
     t.check("close.selected", t.selected() == ["t3"], [t.ids(), t.selected(), t.log()])
     t.press("tabs-t5")
     t.press("tabs-t5-close")
