@@ -692,8 +692,12 @@ impl Comp {
     pub fn bar_prepare(&mut self, w: &Window, data: &RefCell<WinData>, frame: &mut Frame) {
         let Some(tl) = w.toplevel() else { return };
         let deco = decorated(tl) && !is_fullscreen(w);
-        let lights = self.lights(w);
-        let Some(content) = self.content_rect(w).filter(|_| deco || lights.iter().any(Option::is_some)) else {
+        // Drawn where the window is drawn: what takes a press stays at its place, and takes none while it
+        // slides (way_back.rs).
+        let slide = self.space.slide(w);
+        let slid = |r: Rectangle<i32, Logical>| Rectangle::new(r.loc + slide, r.size);
+        let lights = self.lights(w).map(|light| light.map(slid));
+        let Some(content) = self.content_rect(w).map(slid).filter(|_| deco || lights.iter().any(Option::is_some)) else {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };

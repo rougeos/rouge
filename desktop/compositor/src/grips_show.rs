@@ -75,7 +75,8 @@ impl Comp {
         let windows: Vec<Window> = self.windows_shown(screen).cloned().collect();
         let mut seen = Vec::with_capacity(windows.len());
         for w in &windows {
-            let Some(outline) = self.outline(w) else { continue };
+            // (Not while it slides: the tint is made for its place.)
+            let Some(outline) = self.outline(w).filter(|_| self.space.slide(w) == Default::default()) else { continue };
             let id = crate::state::win_id(w);
             seen.push(id);
             let key = Key { outline, buttons: self.buttons(w), grips: self.grips, scale: scale.to_bits(), origin: origin.to_f64() - self.space.rest_points(w) };
