@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:87"
+        "src/appMenus.tsx:76"
       ],
       "state": "draft",
       "translation": "불러오는 중…"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:90"
+        "src/appMenus.tsx:79"
       ],
       "state": "draft",
       "translation": "항목 없음"
@@ -20,7 +20,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:93"
+        "src/appMenus.tsx:82"
       ],
       "state": "draft",
       "translation": "응답 없음"
@@ -28,7 +28,7 @@
     "k4uk1nf5": {
       "source": "Hide {$name}",
       "where": [
-        "src/appMenus.tsx:104"
+        "src/appMenus.tsx:93"
       ],
       "state": "draft",
       "translation": "{$name} 가리기"
@@ -36,7 +36,7 @@
     "vO2v-0tZ": {
       "source": "Hide Others",
       "where": [
-        "src/appMenus.tsx:105"
+        "src/appMenus.tsx:94"
       ],
       "state": "draft",
       "translation": "기타 가리기"
@@ -44,7 +44,7 @@
     "MWB7fVW6": {
       "source": "Show All",
       "where": [
-        "src/appMenus.tsx:106"
+        "src/appMenus.tsx:95"
       ],
       "state": "draft",
       "translation": "모두 보기"
@@ -52,7 +52,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/appMenus.tsx:107"
+        "src/appMenus.tsx:96"
       ],
       "state": "draft",
       "translation": "{$name} 종료"
@@ -60,7 +60,7 @@
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
-        "src/appStatusItem.tsx:58"
+        "src/appStatusItem.tsx:44"
       ],
       "state": "draft",
       "translation": "{$title}, 확인 필요"
@@ -68,16 +68,24 @@
     "iFPxU4ve": {
       "source": "Wants attention",
       "where": [
-        "src/appStatusItem.tsx:58",
-        "src/appStatusRest.tsx:72"
+        "src/appStatusItem.tsx:44",
+        "src/appStatusRest.tsx:59"
       ],
       "state": "draft",
       "translation": "확인 필요"
     },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/appStatusMenu.ts:12"
+      ],
+      "state": "draft",
+      "translation": "강제 종료"
+    },
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/appStatusMenu.ts:11"
+        "src/appStatusMenu.ts:13"
       ],
       "state": "draft",
       "translation": "{$name} 응답 없음"
@@ -85,7 +93,7 @@
     "cX-m1jvh": {
       "source": "{$name} could not quit",
       "where": [
-        "src/appStatusMenu.ts:14"
+        "src/appStatusMenu.ts:16"
       ],
       "state": "draft",
       "translation": "{$name} 종료할 수 없음"
@@ -93,23 +101,15 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/appStatusMenu.ts:15"
+        "src/appStatusMenu.ts:17"
       ],
       "state": "draft",
       "translation": "열기"
     },
-    "h3wZdcxK": {
-      "source": "Force Quit",
-      "where": [
-        "src/appStatusMenu.ts:17"
-      ],
-      "state": "draft",
-      "translation": "강제 종료"
-    },
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/appStatusMenu.ts:17"
+        "src/appStatusMenu.ts:19"
       ],
       "state": "draft",
       "translation": "종료"
@@ -123,7 +123,7 @@
         "other": "{$count} more apps"
       },
       "where": [
-        "src/appStatusRest.tsx:62"
+        "src/appStatusRest.tsx:48"
       ],
       "state": "draft",
       "translation": {
@@ -136,7 +136,7 @@
     "2SobbIWo": {
       "source": "+{$count}",
       "where": [
-        "src/appStatusRest.tsx:73"
+        "src/appStatusRest.tsx:60"
       ],
       "state": "draft",
       "translation": "+{$count}"
@@ -248,7 +248,7 @@
     "7bkZieFi": {
       "source": "Bluetooth",
       "where": [
-        "src/bluetoothStatus.tsx:37"
+        "src/bluetoothStatus.tsx:38"
       ],
       "state": "draft",
       "translation": "Bluetooth"
@@ -256,7 +256,7 @@
     "Q6nuVTSd": {
       "source": "Bluetooth off",
       "where": [
-        "src/bluetoothStatus.tsx:37"
+        "src/bluetoothStatus.tsx:38"
       ],
       "state": "draft",
       "translation": "Bluetooth 꺼짐"
@@ -264,8 +264,8 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:97",
-        "src/clock.tsx:99"
+        "src/clock.tsx:94",
+        "src/clock.tsx:96"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -273,7 +273,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:109"
+        "src/clock.tsx:106"
       ],
       "state": "draft",
       "translation": "방해 금지 모드 켜짐"
@@ -281,7 +281,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:112"
+        "src/clock.tsx:109"
       ],
       "state": "draft",
       "translation": "제어 및 알림"
@@ -289,7 +289,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:112"
+        "src/clock.tsx:109"
       ],
       "state": "draft",
       "translation": "{$words}, 새 알림"
@@ -297,7 +297,7 @@
     "tTyiKHRC": {
       "source": "Desktops",
       "where": [
-        "src/desktopDots.tsx:47"
+        "src/desktopDots.tsx:80"
       ],
       "state": "draft",
       "translation": "데스크탑"
@@ -305,7 +305,7 @@
     "SCW6HAK_": {
       "source": "Desktop {$number}",
       "where": [
-        "src/desktopDots.tsx:53"
+        "src/desktopDots.tsx:88"
       ],
       "state": "draft",
       "translation": "데스크탑 {$number}"
@@ -337,7 +337,7 @@
     "FvwIfE9k": {
       "source": "Now Playing: {$title}",
       "where": [
-        "src/nowPlayingItem.tsx:189"
+        "src/nowPlayingItem.tsx:169"
       ],
       "state": "draft",
       "translation": "지금 재생 중: {$title}"
@@ -345,7 +345,7 @@
     "sByrEMuB": {
       "source": "Paused: {$title}",
       "where": [
-        "src/nowPlayingItem.tsx:190"
+        "src/nowPlayingItem.tsx:170"
       ],
       "state": "draft",
       "translation": "일시 정지됨: {$title}"
@@ -353,7 +353,7 @@
     "Gu5uIcWB": {
       "source": "Now Playing: {$title}, {$artist}",
       "where": [
-        "src/nowPlayingItem.tsx:192"
+        "src/nowPlayingItem.tsx:172"
       ],
       "state": "draft",
       "translation": "지금 재생 중: {$title}, {$artist}"
@@ -361,7 +361,7 @@
     "Tc7bn52J": {
       "source": "Paused: {$title}, {$artist}",
       "where": [
-        "src/nowPlayingItem.tsx:193"
+        "src/nowPlayingItem.tsx:173"
       ],
       "state": "draft",
       "translation": "일시 정지됨: {$title}, {$artist}"
@@ -499,7 +499,7 @@
     "GSVM8t8D": {
       "source": "Microphone in use",
       "where": [
-        "src/recordingStatus.tsx:53"
+        "src/recordingStatus.tsx:42"
       ],
       "state": "draft",
       "translation": "마이크 사용 중"
@@ -507,7 +507,7 @@
     "7sI1Vtxm": {
       "source": "Microphone use not known",
       "where": [
-        "src/recordingStatus.tsx:53"
+        "src/recordingStatus.tsx:42"
       ],
       "state": "draft",
       "translation": "마이크 사용 여부를 알 수 없음"
@@ -515,7 +515,7 @@
     "6ZWlodf1": {
       "source": "Using the microphone",
       "where": [
-        "src/recordingStatus.tsx:56"
+        "src/recordingStatus.tsx:45"
       ],
       "state": "draft",
       "translation": "마이크를 사용 중"
@@ -523,7 +523,7 @@
     "i8SU2st6": {
       "source": "Your computer cannot tell whether the microphone is in use",
       "where": [
-        "src/recordingStatus.tsx:59"
+        "src/recordingStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "마이크가 사용 중인지 컴퓨터에서 확인할 수 없습니다"
@@ -695,7 +695,7 @@
       },
       "where": [
         "src/sessionQuestionDialog.tsx:77",
-        "src/sessionWaitingItem.tsx:56"
+        "src/sessionWaitingItem.tsx:45"
       ],
       "state": "draft",
       "translation": {
@@ -829,7 +829,7 @@
         "other": "Sign Out is waiting for {$appName}"
       },
       "where": [
-        "src/sessionWaitingItem.tsx:59"
+        "src/sessionWaitingItem.tsx:48"
       ],
       "state": "draft",
       "translation": {
@@ -851,7 +851,7 @@
         "other": "Sign Out is waiting for a program"
       },
       "where": [
-        "src/sessionWaitingItem.tsx:60"
+        "src/sessionWaitingItem.tsx:49"
       ],
       "state": "draft",
       "translation": {
@@ -866,8 +866,8 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/sessionWaitingItem.tsx:65",
-        "src/sessionWaitingItem.tsx:67"
+        "src/sessionWaitingItem.tsx:54",
+        "src/sessionWaitingItem.tsx:56"
       ],
       "state": "draft",
       "translation": "취소"
@@ -907,7 +907,7 @@
     "RF3zJcpf": {
       "source": "About This Computer",
       "where": [
-        "src/systemMenu.tsx:57"
+        "src/systemMenu.tsx:38"
       ],
       "state": "draft",
       "translation": "이 컴퓨터에 관하여"
@@ -915,7 +915,7 @@
     "uVbUP83i": {
       "source": "Settings…",
       "where": [
-        "src/systemMenu.tsx:58"
+        "src/systemMenu.tsx:39"
       ],
       "state": "draft",
       "translation": "설정…"
@@ -923,7 +923,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/systemMenu.tsx:61"
+        "src/systemMenu.tsx:42"
       ],
       "state": "draft",
       "translation": "잠자기"
@@ -931,7 +931,7 @@
     "syqaxr0l": {
       "source": "Restart…",
       "where": [
-        "src/systemMenu.tsx:62"
+        "src/systemMenu.tsx:43"
       ],
       "state": "draft",
       "translation": "재시동…"
@@ -939,7 +939,7 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/systemMenu.tsx:62"
+        "src/systemMenu.tsx:43"
       ],
       "state": "draft",
       "translation": "재시동"
@@ -947,7 +947,7 @@
     "GpEeA0tp": {
       "source": "Shut Down…",
       "where": [
-        "src/systemMenu.tsx:63"
+        "src/systemMenu.tsx:44"
       ],
       "state": "draft",
       "translation": "시스템 종료…"
@@ -955,7 +955,7 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/systemMenu.tsx:63"
+        "src/systemMenu.tsx:44"
       ],
       "state": "draft",
       "translation": "시스템 종료"
@@ -963,7 +963,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/systemMenu.tsx:66"
+        "src/systemMenu.tsx:47"
       ],
       "state": "draft",
       "translation": "화면 잠금"
@@ -971,7 +971,7 @@
     "JxM1yV0j": {
       "source": "Sign Out {$personName}…",
       "where": [
-        "src/systemMenu.tsx:67"
+        "src/systemMenu.tsx:48"
       ],
       "state": "draft",
       "translation": "{$personName} 로그아웃…"
@@ -979,7 +979,7 @@
     "WU_o9Utm": {
       "source": "Sign Out {$personName}",
       "where": [
-        "src/systemMenu.tsx:67"
+        "src/systemMenu.tsx:48"
       ],
       "state": "draft",
       "translation": "{$personName} 로그아웃"
@@ -987,8 +987,8 @@
     "oull3baR": {
       "source": "System menu",
       "where": [
-        "src/systemMenu.tsx:77",
-        "src/systemMenu.tsx:83"
+        "src/systemMenu.tsx:58",
+        "src/systemMenu.tsx:65"
       ],
       "state": "draft",
       "translation": "시스템 메뉴"
@@ -996,15 +996,23 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:128"
       ],
       "state": "draft",
       "translation": "메뉴 막대"
     },
+    "aYTF0dIa": {
+      "source": "Leave Full Screen",
+      "where": [
+        "src/topBar.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "전체 화면 종료"
+    },
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:122"
+        "src/topBar.tsx:143"
       ],
       "state": "draft",
       "translation": "상태"
@@ -1084,7 +1092,7 @@
     "v05deFvr": {
       "source": "Network: connected by cable",
       "where": [
-        "src/wifiStatus.tsx:45"
+        "src/wifiStatus.tsx:46"
       ],
       "state": "draft",
       "translation": "네트워크: 케이블로 연결됨"
@@ -1092,7 +1100,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/wifiStatus.tsx:46"
+        "src/wifiStatus.tsx:47"
       ],
       "state": "draft",
       "translation": "Wi-Fi 꺼짐"
@@ -1100,7 +1108,7 @@
     "8iyPGIh2": {
       "source": "Wi-Fi, not connected",
       "where": [
-        "src/wifiStatus.tsx:47"
+        "src/wifiStatus.tsx:48"
       ],
       "state": "draft",
       "translation": "Wi-Fi, 연결 안 됨"
@@ -1108,7 +1116,7 @@
     "bJdN6Lfs": {
       "source": "Wi-Fi, connecting to {$name}",
       "where": [
-        "src/wifiStatus.tsx:48"
+        "src/wifiStatus.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi, {$name}에 연결 중"
@@ -1116,7 +1124,7 @@
     "EpsxGw6j": {
       "source": "Wi-Fi {$name}, no internet connection",
       "where": [
-        "src/wifiStatus.tsx:49"
+        "src/wifiStatus.tsx:50"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, 인터넷 연결 없음"
@@ -1124,7 +1132,7 @@
     "LumNVG5h": {
       "source": "Wi-Fi {$name}, sign in required",
       "where": [
-        "src/wifiStatus.tsx:50"
+        "src/wifiStatus.tsx:51"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}, 로그인 필요"
@@ -1132,7 +1140,7 @@
     "GDOlnowZ": {
       "source": "Wi-Fi {$name}",
       "where": [
-        "src/wifiStatus.tsx:51"
+        "src/wifiStatus.tsx:52"
       ],
       "state": "draft",
       "translation": "Wi-Fi {$name}"
