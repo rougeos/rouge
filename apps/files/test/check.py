@@ -339,8 +339,12 @@ def trash_view(root):
     (home / "Z.txt").write_bytes(b"last")
 
     def start():
-        return App(bundle=bundle, cwd=APP, size=None,
-                   env={**launch_env(root), "KIT_LANG": "en", "FILES_TRIAL": str(volume)})
+        app = App(bundle=bundle, cwd=APP, size=None,
+                  env={**launch_env(root), "KIT_LANG": "en", "FILES_TRIAL": str(volume)})
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        return app
 
     def names():
         return sorted(path.name for path in trash.iterdir())
