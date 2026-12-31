@@ -7,7 +7,7 @@ import os
 import select
 import socket
 
-SECONDS = (9, 0)
+SECONDS = (7, 0)
 
 FILES, SETTINGS = "org.example.Files", "org.example.Settings"
 ENDING = b'{"method":"com.rougeos.Session.Ending","parameters":{}}\0'
