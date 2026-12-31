@@ -35,13 +35,16 @@
         does: a web link's browser. The person's press asked for that app, so
         its window comes forward as if it had shown the token, also when the
         token cannot reach the window: an app that has a window is brought
-        forward at once, and of one with none the next window it shows. The
+        forward at once, and of one with none the next window it shows. From
+        then on the press is that app's alone. The
         token is one the compositor made, and counts by its own press: nothing
         comes forward when the person has pressed something since, when the
-        press has brought a window forward, or when it is too old. The app is
+        press has brought a window forward, or when it is too old (for an app with no window: as long as a start
+        from the desktop). The app is
         that of Flatpak's sandbox with that id, as in ask. Which of its windows
         is brought is the compositor's guess: a token of the same press that
-        the app then uses for another of its windows brings that one, once.
+        the app then uses for another of its windows brings that one, once;
+        any window that it names ends that.
       </description>
       <arg name="token" type="string"/>
       <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>
