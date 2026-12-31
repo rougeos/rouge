@@ -13,6 +13,9 @@
 //! The full-screen (alternate) screen is kept apart, so that an editor that
 //! draws for hours takes nothing of the history. Where the oldest output is cut
 //! off, what it had set is set again.
+//!
+//! The sizes of the terminal are kept in order with the output, as marks, for
+//! a window that reads the output again at the widths it was written for.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -26,6 +29,13 @@ const STRING: usize = 64 << 10;
 const SEQUENCE: usize = 256;
 /// A cut goes on this far to reach the start of a line.
 const LINE: usize = 4 << 10;
+/// Changes of size that are kept for the normal screen, and for the full one.
+/// Each makes a window reflow all it has, and they take nothing of the output's
+/// room.
+pub const MARKS: usize = 256;
+
+/// Rows and columns.
+pub type Size = (u16, u16);
 
 /// Where a terminal is in what it reads.
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -485,11 +495,55 @@ struct Kept {
     most: usize,
     cut: Set,
     is_cut: bool,
+    /// Bytes cut off so far: what a mark's place is counted from.
+    gone: u64,
+    /// The size at the first byte that is kept.
+    first: Size,
+    /// The changes of size after it, each with the place of the first byte
+    /// that was written at it. No two have the same place.
+    marks: VecDeque<(u64, Size)>,
 }
 
 impl Kept {
-    fn new(most: usize) -> Kept {
-        Kept { bytes: VecDeque::new(), most, cut: Set::default(), is_cut: false }
+    fn new(most: usize, first: Size) -> Kept {
+        let bytes = VecDeque::new();
+        Kept { bytes, most, cut: Set::default(), is_cut: false, gone: 0, first, marks: VecDeque::new() }
+    }
+
+    /// The size at the last byte, and at what comes next.
+    fn size(&self) -> Size {
+        self.marks.back().map_or(self.first, |mark| mark.1)
+    }
+
+    /// From here on the output is for this size.
+    fn resize(&mut self, size: Size) {
+        let at = self.gone + self.bytes.len() as u64;
+        // Nothing was written at the size before: it never was.
+        if self.marks.back().is_some_and(|mark| mark.0 == at) {
+            self.marks.pop_back();
+        }
+        if self.bytes.is_empty() {
+            self.first = size;
+        } else if self.size() != size {
+            self.marks.push_back((at, size));
+            if self.marks.len() > MARKS {
+                self.thin();
+            }
+        }
+    }
+
+    /// Drops the mark, the newest apart, at whose size the least was written:
+    /// a window reads that at the size before. Dragging a window's corner makes
+    /// many such.
+    fn thin(&mut self) {
+        let written = |i: &usize| self.marks[i + 1].0 - self.marks[*i].0;
+        let Some(least) = (0..self.marks.len() - 1).min_by_key(written) else { return };
+        self.marks.remove(least);
+        let before = if least == 0 { self.first } else { self.marks[least - 1].1 };
+        // The next one may now change nothing.
+        if self.marks[least].1 == before {
+            self.marks.remove(least);
+        }
     }
 
     fn push(&mut self, token: &[u8]) {
@@ -524,10 +578,27 @@ impl Kept {
         }
         self.bytes.drain(..at);
         self.is_cut = true;
+        self.gone += at as u64;
+        while let Some(&(place, size)) = self.marks.front()
+            && place <= self.gone
+        {
+            self.first = size;
+            self.marks.pop_front();
+        }
     }
 
-    fn replay(&self, out: &mut Vec<u8>) {
+    fn replay(&self, out: &mut Vec<u8>, sizes: &mut Vec<(usize, Size)>) {
+        let mut size = |at: usize, size: Size| {
+            if sizes.last().is_none_or(|last| last.1 != size) {
+                sizes.push((at, size));
+            }
+        };
+        size(out.len(), self.first);
         self.cut.again(out);
+        let start = out.len();
+        for &(place, mark) in &self.marks {
+            size(start + (place - self.gone) as usize, mark);
+        }
         let (a, b) = self.bytes.as_slices();
         out.extend_from_slice(a);
         out.extend_from_slice(b);
@@ -548,11 +619,24 @@ pub struct Screen {
     history: Kept,
     full: usize,
     other: Option<Full>,
+    /// The size in force.
+    size: Size,
 }
 
 impl Screen {
-    pub fn new(history: usize, full: usize) -> Screen {
-        Screen { reader: Reader::default(), history: Kept::new(history), full, other: None }
+    pub fn new(history: usize, full: usize, size: Size) -> Screen {
+        Screen { reader: Reader::default(), history: Kept::new(history, size), full, other: None, size }
+    }
+
+    /// From here on the output is for this size. While the full screen is
+    /// shown that is marked there: the normal screen is resized with it, and a
+    /// window that reads both does the same.
+    pub fn resize(&mut self, size: Size) {
+        self.size = size;
+        match &mut self.other {
+            Some(other) => other.kept.resize(size),
+            None => self.history.resize(size),
+        }
     }
 
     pub fn push(&mut self, output: &[u8]) {
@@ -564,7 +648,7 @@ impl Screen {
     fn keep(&mut self, token: &[u8]) {
         match private_mode(token) {
             Some((mode, true)) if is_screen(mode) && self.other.is_none() => {
-                let kept = Kept::new(self.full);
+                let kept = Kept::new(self.full, self.size);
                 self.other = Some(Full { entered: token.to_vec(), kept, set: Set::default() });
                 return;
             }
@@ -577,14 +661,16 @@ impl Screen {
                         self.history.push(mode.as_bytes());
                     }
                     self.history.push(&other.entered);
+                    // What the sizes came to while it was shown.
+                    self.history.resize(self.size);
                 }
                 self.history.push(token);
                 return;
             }
             _ => {}
         }
-        if token == b"\x1bc" {
-            self.other = None;
+        if token == b"\x1bc" && self.other.take().is_some() {
+            self.history.resize(self.size);
         }
         match &mut self.other {
             Some(other) => {
@@ -599,17 +685,23 @@ impl Screen {
     /// limits together. Of what is not all there, only the start of a letter is
     /// given: the rest of a sequence reads as text.
     pub fn replay(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.history.replay(&mut out);
+        self.sized_replay().0
+    }
+
+    /// The replay, and the sizes it was written at: each with where in it the
+    /// size begins, the first at 0, the last the size in force.
+    pub fn sized_replay(&self) -> (Vec<u8>, Vec<(usize, Size)>) {
+        let (mut out, mut sizes) = (Vec::new(), Vec::new());
+        self.history.replay(&mut out, &mut sizes);
         if let Some(other) = &self.other {
             out.extend_from_slice(&other.entered);
-            other.kept.replay(&mut out);
+            other.kept.replay(&mut out, &mut sizes);
         }
         // C2 may still be the start of a C1 control.
         if self.reader.state == State::Ground && self.reader.letter.first() != Some(&0xc2) {
             out.extend_from_slice(&self.reader.letter);
         }
-        out
+        (out, sizes)
     }
 
     /// The full screen's oldest drawing is gone: its program is to draw anew.

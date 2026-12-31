@@ -96,7 +96,19 @@ method Dismiss(app: string) -> ()
 # the middle of a sequence gets the rest of it as output, after 6. A title, a
 # palette or a mode comes back only as far as the output that set it is kept
 # (not what a full screen that was left had set, but for its private modes).
-method Attach(environment: string, session: string, rows: int, columns: int) -> ()
+#
+# sizes: true asks for the sizes the replay was written at. The replay is then
+# 5 with the size of its first output, 1, 5, 1, and so on, then 6: a 5 stands
+# where the size changed, before the output written at it, and the last 5
+# before 6 is the size in force. With no change there is one 5, as without
+# sizes. Before the next 1, the window's terminal takes the size of each 5
+# (reflowing as it does live), though it is not the window's own size; the
+# window tells its own as 2 after 6, as always. rows and columns are still the
+# window's own. Left out or false: one 5, then the replay. A session whose
+# holder is from before sizes, and a service from before them, give that too.
+# The place of a change is where the windows were told it: what the program
+# wrote at the old size just after is read at the new one.
+method Attach(environment: string, session: string, rows: int, columns: int, sizes: ?bool) -> ()
 
 # reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, busy
 # (32 sessions in one environment, or 8 windows on one session), not_started (the service's log and

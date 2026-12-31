@@ -702,10 +702,10 @@ fn next_call(conn: &mut UnixStream, rest: &mut Vec<u8>) -> Option<Vec<u8>> {
 }
 
 /// Asks the holder to take this connection for a window, and gives its first
-/// frame, the size in force, which says that it has.
-fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
+/// frame, a size, which says that it has. `kind`: `ATTACH` or `ATTACH_SIZED`.
+fn let_in(holder: &mut UnixStream, kind: u8, rows: u16, columns: u16) -> Option<[u8; 9]> {
     let mut attach = Vec::new();
-    frame::put(&mut attach, frame::ATTACH, &frame::size(rows, columns));
+    frame::put(&mut attach, kind, &frame::size(rows, columns));
     let began = Instant::now();
     holder.write_all(&attach).ok()?;
     let mut first = [0; 9];
@@ -723,6 +723,25 @@ fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
         }
     }
     (first[..5] == [frame::IN_FORCE, 4, 0, 0, 0] && frame::read_size(&first[5..]).is_some()).then_some(first)
+}
+
+/// The holder's connection that has let the window in, and its first frame. A
+/// holder from before `ATTACH_SIZED` closes at it: it is asked anew as before,
+/// and the window then hears the size in force alone.
+fn let_in_as_asked(
+    mut holder: UnixStream,
+    again: impl FnOnce() -> Option<UnixStream>,
+    is_sized: bool,
+    (rows, columns): (u16, u16),
+) -> Option<(UnixStream, [u8; 9])> {
+    if is_sized {
+        if let Some(first) = let_in(&mut holder, frame::ATTACH_SIZED, rows, columns) {
+            return Some((holder, first));
+        }
+        holder = again()?;
+    }
+    let first = let_in(&mut holder, frame::ATTACH, rows, columns)?;
+    Some((holder, first))
 }
 
 fn answer(conn: &mut UnixStream, reply: &Value) -> bool {
@@ -750,21 +769,26 @@ fn connection(person: &Person, mut conn: UnixStream) {
             }
             continue;
         }
-        let (Some(true), Some((rows, columns))) =
-            (said.get("upgrade").and_then(Value::as_bool), size(&parameters))
+        let is_sized = match parameters.get("sizes") {
+            None | Some(Value::Null) => Some(false),
+            Some(value) => value.as_bool(),
+        };
+        let (Some(true), Some((rows, columns)), Some(is_sized)) =
+            (said.get("upgrade").and_then(Value::as_bool), size(&parameters), is_sized)
         else {
             answer(&mut conn, &bad());
             return;
         };
-        let (id, mut holder) = match named(person, &parameters) {
+        let (id, holder) = match named(person, &parameters) {
             Ok(found) => found,
             Err(refusal) => {
                 answer(&mut conn, &refusal);
                 return;
             }
         };
-        match let_in(&mut holder, rows, columns) {
-            Some(first) => {
+        let again = || named(person, &parameters).ok().map(|(_, holder)| holder);
+        match let_in_as_asked(holder, again, is_sized, (rows, columns)) {
+            Some((holder, first)) => {
                 if answer(&mut conn, &ok(json!({}))) && conn.write_all(&first).is_ok() {
                     let why = || std::fs::read_to_string(person.why_of(&id)).ok().filter(|w| !w.is_empty());
                     relay(conn, holder, rest, why);
