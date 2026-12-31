@@ -616,6 +616,9 @@ export interface VListProps extends BaseProps {
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn (`start` or `end`). */
   initialScroll?: ScrollPlace;
+  /** Room at the end for what is laid over it there (`ScrollProps.endRoom`). */
+  endRoom?: number;
+  endRoomNext?: number;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;

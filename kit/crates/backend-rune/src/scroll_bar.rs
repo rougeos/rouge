@@ -82,10 +82,12 @@ pub fn attach(viewport: El, key: &str, dark: bool, horizontal: bool, st: &kit_co
 }
 
 /// [`attach`] for an element that scrolls both ways: a bar down its right side and one along
-/// its bottom, each inset as [`insets`] gives, the corner between them left clear.
-pub fn attach_xy(viewport: El, key: &str, dark: bool, st: &kit_core::style::Style) -> El {
+/// its bottom, each inset as [`insets`] gives, the corner between them left clear. The one along
+/// the bottom runs `lift` further in, above what lies over that end (`end_room`).
+pub fn attach_xy(viewport: El, key: &str, dark: bool, st: &kit_core::style::Style, lift: f32) -> El {
     let bar = |horizontal: bool| {
         let (ends, edge) = insets(st, horizontal, crate::corners::around(key, st, horizontal));
+        let edge = if horizontal { edge + lift } else { edge };
         let mut s = style(dark, horizontal);
         if ends != [0.0; 2] {
             s = s.track_ends(ends[0], ends[1]);

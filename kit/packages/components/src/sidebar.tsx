@@ -51,6 +51,7 @@ import { useOnMaterial } from "./material-context.ts";
 import { Spinner } from "./spinner.tsx";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { useBannerRoom } from "./banner-context.ts";
 import { PaneMarginContext } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
@@ -922,6 +923,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
   // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
   const ends = useSidebarEnds();
+  const bannerRoom = useBannerRoom();
   const hasPaneMargin = useContext(PaneMarginContext);
   const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
@@ -979,6 +981,8 @@ export const Sidebar: FC<SidebarProps> = props => {
         listRef={listRef}
         style={insets}
         initialScroll={initialScroll}
+        endRoom={bannerRoom?.room}
+        endRoomNext={bannerRoom?.next}
         testID={`${testID}-list`}
         row={(r) => {
           // The chevron button: toggles the row without selecting it; shown with the row

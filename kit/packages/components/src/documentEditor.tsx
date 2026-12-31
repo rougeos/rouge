@@ -30,6 +30,7 @@ import type { FC, Ref } from "react";
 import { t, type Text } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { useBannerRoom } from "./banner-context.ts";
 import { Column } from "./column.tsx";
 
 //
@@ -102,6 +103,7 @@ const Page = tiwi.input`
 
 export const DocumentEditor: FC<DocumentEditorProps> = props => {
   const { label, value, placeholder, spelling = "correct", shouldAutoFocus, shouldBounce = false, testID, ref, onChange } = props;
+  const bannerRoom = useBannerRoom();
 
   return (
     <Layout role="none">
@@ -120,6 +122,8 @@ export const DocumentEditor: FC<DocumentEditorProps> = props => {
         initialSelection={START}
         autoFocus={shouldAutoFocus}
         testID={testID}
+        endRoom={bannerRoom?.room}
+        endRoomNext={bannerRoom?.next}
         onChangeText={onChange}
       />
     </Layout>

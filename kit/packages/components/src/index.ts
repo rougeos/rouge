@@ -7,6 +7,7 @@ export { SectionRow, type SectionRowProps } from "./sectionRow.tsx";
 export { SectionRows, type SectionRowsProps } from "./sectionRows.tsx";
 export { Column } from "./column.tsx";
 export { Banner, BannerScroll, type BannerProps, type BannerScrollProps } from "./banner.tsx";
+export { useBannerRoom } from "./banner-context.ts";
 export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";

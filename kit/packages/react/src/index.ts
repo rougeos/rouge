@@ -3,6 +3,7 @@ export type { InputTiming } from "./reconciler.ts";
 export type { KeyPress, NavigateTo, WindowSignal } from "./reconciler.ts";
 export type { SystemMenu, SystemMenuEntry } from "./reconciler.ts";
 export { VirtualList } from "./virtualList.tsx";
+export { EndRoomContext, type EndRoom } from "./endRoom.ts";
 export { SceneView } from "./sceneView.tsx";
 export type { SceneViewProps } from "./sceneView.tsx";
 export { ShellSurface } from "./shellSurface.tsx";

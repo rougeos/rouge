@@ -15,7 +15,8 @@
 // The renderer builds the visible rows and 0.75 of a viewport either side (in a fast scroll, one
 // viewport ahead and a quarter behind). The band must always hold those: what it drops of them
 // is asked for again at once, and two answers that each drop the other's rows never end (T1576).
-import { memo, useCallback, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { EndRoomContext } from "./endRoom.ts";
 
 //
 // Types.
@@ -151,6 +152,7 @@ const VirtualRow = memo(VirtualRowBody) as typeof VirtualRowBody;
 function VirtualListBody<T>(props: VirtualListProps<T>) {
   const { items, rowHeight, renderRow, getKey, className, testID, hasScrollBar } = props;
   const [win, setWin] = useState<Win>(INITIAL);
+  const endRoom = useContext(EndRoomContext);
   // No event yet: the first one tells no speed, however soon after the app's start it comes.
   const motion = useRef({ t: -Infinity, first: 0, v: 0 });
   const seen = useRef<Win | null>(null);
@@ -179,8 +181,9 @@ function VirtualListBody<T>(props: VirtualListProps<T>) {
     rows.push(<VirtualRow key={getKey(items[i], i)} item={items[i]} index={i} rowHeight={rowHeight} renderRow={renderRow} />);
   }
   return (
-    <vlist count={count} estimate={rowHeight} onRange={onRange} onRows={onRows} testID={testID} className={className} scrollBar={hasScrollBar}>
-      {rows}
+    <vlist count={count} estimate={rowHeight} onRange={onRange} onRows={onRows} testID={testID} className={className} scrollBar={hasScrollBar} endRoom={endRoom?.room} endRoomNext={endRoom?.next}>
+      {/* What scrolls inside a row does not lie under it. */}
+      <EndRoomContext.Provider value={undefined}>{rows}</EndRoomContext.Provider>
     </vlist>
   );
 }

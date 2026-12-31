@@ -42,6 +42,7 @@ import { GRID_KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./
 import { Row } from "./row.tsx";
 import { useMetrics, wrappingLabelStyle } from "./scale.ts";
 import { GRID_KEYS, useSelectable } from "./selectable.ts";
+import { useBannerRoom } from "./banner-context.ts";
 import { selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useEditedRow } from "./useEditedRow.ts";
@@ -418,6 +419,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const editing = editIndex >= 0 ? edit : undefined;
   const isEditing = useRef(false);
   isEditing.current = !!editing;
+  const bannerRoom = useBannerRoom();
   const s = useSelectable({
     order, disabled, rowHeight: lineHeight, inset: INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     grid: { columns, isRtl: direction === "rtl" },
@@ -690,6 +692,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               itemWidth={WIDTHS[iconSize]}
               keptKey={s.state.cursor ?? undefined}
               listRef={s.listRef}
+              endRoom={bannerRoom?.room}
+              endRoomNext={bannerRoom?.next}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
               testID={`${testID}-list`}

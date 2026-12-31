@@ -39,6 +39,7 @@ import { axis, native, stops, useViewSize, within, type AdjustEvent, type DragEv
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Activity, createRef, useEffect, useId, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { BannerRoom } from "./banner-context.ts";
 import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
@@ -422,7 +423,8 @@ export const SplitView: FC<SplitViewProps> = props => {
                 <Content ref={nodesOf(pane).content} role="none" $sidebar={pane.isSidebar} style={{ min_w: pane.minWidth, w: width }}>
                   <WindowAloneContext.Provider value={panes.slice(0, i).every(isGone)}>
                     <PaneMarginContext.Provider value={!!pane.isSidebar}>
-                      {pane.isSidebar ? pane.content : <WindowContent testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent>}
+                      {/* A sidebar stands beside what a banner floats over, not under it. */}
+                      {pane.isSidebar ? <BannerRoom.Provider value={undefined}>{pane.content}</BannerRoom.Provider> : <WindowContent testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent>}
                     </PaneMarginContext.Provider>
                   </WindowAloneContext.Provider>
                 </Content>

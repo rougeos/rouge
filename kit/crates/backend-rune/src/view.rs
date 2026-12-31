@@ -219,7 +219,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Room at the end for what the app's component lays over it there (`end_room`, T2784): inset
     // for the content, and the scroll bar ends above it.
     let is_scrolled = matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) || n.kind == Kind::Input && p.multiline;
-    let end_room = p.end_room.filter(|_| is_scrolled);
+    // One that only scrolls sideways has no end below: its bar alone moves up (`lift`).
+    let is_sideways = n.kind == Kind::Scroll && p.horizontal && !p.vertical;
+    let lift = p.end_room.filter(|_| n.kind == Kind::Scroll && p.horizontal).unwrap_or(0.0);
+    let end_room = p.end_room.filter(|_| is_scrolled && !is_sideways);
     if let Some(room) = end_room.filter(|&room| room > 0.0) {
         st.pb = Some(st.pb.unwrap_or(0.0) + room);
         st.bar_bottom = Some(st.bar_bottom.unwrap_or(0.0) + room);
@@ -1060,7 +1063,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // takes the element's outer size and place, so it comes last.
     if crate::scroll_bar::wraps(n) {
         e = if n.kind == Kind::Scroll && p.horizontal && p.vertical {
-            crate::scroll_bar::attach_xy(e, &n.key, dark, &st)
+            crate::scroll_bar::attach_xy(e, &n.key, dark, &st, lift)
+        } else if is_sideways && lift > 0.0 {
+            let mut lifted = st.clone();
+            lifted.bar_edge = Some(st.bar_edge.unwrap_or(0.0) + lift);
+            crate::scroll_bar::attach(e, &n.key, dark, true, &lifted)
         } else {
             crate::scroll_bar::attach(e, &n.key, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };

@@ -7,6 +7,7 @@
 // let's use the large controls").
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
+import { BannerRoom } from "./banner-context.ts";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DEFAULT_SIZE } from "./scale.ts";
@@ -83,7 +84,10 @@ export const Popover: FC<PopoverProps> = props => {
     <Surface $look={isPanel ? "panel" : "popover"} overlay={{ anchor, opener, side, align, gap: isPanel ? 4 : 2, modal: !isPreview, fit: isPanel }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
       {/* An opaque one, opened from a control on the material, is not on it (material-context.ts). */}
       <OnMaterial.Provider value={isPanel}>
-        <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>
+        {/* Over the window: no banner lies over what it holds (banner-context.ts). */}
+        <BannerRoom.Provider value={undefined}>
+          <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>
+        </BannerRoom.Provider>
       </OnMaterial.Provider>
     </Surface>
   );

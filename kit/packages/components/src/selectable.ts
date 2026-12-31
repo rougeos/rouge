@@ -15,6 +15,7 @@ import { plural, t } from "@rouge-kit/intl";
 import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
+import { useBannerRoom } from "./banner-context.ts";
 
 const TYPEAHEAD_MS = 1000;
 
@@ -80,6 +81,8 @@ export function useKeepInView(listRef: RefObject<HostNode | null>) {
 }
 
 export function useSelectable(o: SelectableOptions) {
+  // What a banner covers at the list's end is no part of what is seen of it (T2784).
+  const covered = useBannerRoom()?.room ?? 0;
   const rows: Rows = useMemo(() => ({ order: o.order, disabled: o.disabled }), [o.order, o.disabled]);
   const [kept, setKept] = useState(() => hold(o.selected ?? o.defaultSelected ?? []));
   // Controlled: the app's keys, with the anchor and cursor kept here. They follow a change that
@@ -157,12 +160,12 @@ export function useSelectable(o: SelectableOptions) {
     if (o.selected) setKept((h) => tell(h, next, told));
   };
 
-  /** The list's viewport: its height and how far it is scrolled. */
+  /** The list's viewport: the height seen of it and how far it is scrolled. */
   const viewport = async () => {
     const list = listRef.current;
     if (!list || !bodyRef.current) return null;
     const [r, s] = await Promise.all([native.rect(bodyRef.current), native.scroll(list)]);
-    return r && s ? { h: r[3], y: s[1], list } : null;
+    return r && s ? { h: Math.max(o.rowHeight, r[3] - covered), y: s[1], list } : null;
   };
   // Home, End and the Page keys scroll and leave the selection, as AppKit's table view.
   const scroll = async (to: "top" | "end" | "up" | "down") => {

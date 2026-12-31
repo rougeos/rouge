@@ -44,6 +44,7 @@
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Children, useCallback, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { BannerRoom } from "./banner-context.ts";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -353,7 +354,8 @@ export const Dialog: FC<DialogProps> = props => {
                 testID={testID && `${testID}-middle`}
               >
                 {description ? <Description>{description}</Description> : undefined}
-                {children ? <Body>{body}</Body> : undefined}
+                {/* Over the window: no banner lies over what it holds (banner-context.ts). */}
+                {children ? <BannerRoom.Provider value={undefined}><Body>{body}</Body></BannerRoom.Provider> : undefined}
               </Middle>
             ) : undefined}
             <Actions ref={actions} $spaced={!hasMiddle} $second={!!alternate} focusable={isResting} onBlur={() => setIsResting(false)} keys={LINE_KEYS} onKeyDown={scrollLine} testID={testID && `${testID}-actions`}>

@@ -9,7 +9,8 @@
 //   </Banner>
 //
 // What scrolls inside keeps as much room after its end as the banner takes, so that the last line
-// can be scrolled clear of it, and its scroll bar ends above it: a `List` by itself, any other
+// can be scrolled clear of it, and its scroll bar ends above it: a `List`, `Table`, `IconGrid`,
+// `Sidebar`, `VirtualList` or `DocumentEditor` by itself, any other
 // scroll area as a `BannerScroll` (`const Writing = tiwi(BannerScroll)`…``). At its end, an area
 // stays there as the banner comes. The app gives no height.
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
@@ -53,6 +54,9 @@ export interface BannerScrollProps {
   /** Its look, given by `tiwi(BannerScroll)`. */
   readonly className?: string;
   readonly style?: CompiledStyle;
+  /** It scrolls sideways and not down, as around a table wider than its pane: its bar stays
+   *  above the banner, and what scrolls down inside it keeps the room by itself. */
+  readonly isSideways?: boolean;
   readonly testID?: string;
   readonly children?: ReactNode;
 }
@@ -178,12 +182,12 @@ export const Banner: FC<BannerProps> = props => {
 
 /** A scroll area under a `Banner`: it keeps the banner's room after its end. */
 export const BannerScroll: FC<BannerScrollProps> = props => {
-  const { className, style, testID, children } = props;
+  const { className, style, isSideways = false, testID, children } = props;
   const room = useBannerRoom();
 
   return (
-    <Scroller className={className} style={style} testID={testID} endRoom={room?.room} endRoomNext={room?.next}>
-      <BannerRoom.Provider value={undefined}>{children}</BannerRoom.Provider>
+    <Scroller className={className} style={style} testID={testID} horizontal={isSideways} vertical={!isSideways} endRoom={room?.room} endRoomNext={room?.next}>
+      <BannerRoom.Provider value={isSideways ? room : undefined}>{children}</BannerRoom.Provider>
     </Scroller>
   );
 };

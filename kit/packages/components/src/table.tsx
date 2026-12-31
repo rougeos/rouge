@@ -149,6 +149,7 @@ import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
+import { useBannerRoom } from "./banner-context.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useControlled } from "./useControlled.ts";
@@ -999,6 +1000,7 @@ export function Table<T>(props: TableProps<T>) {
   const shut = useMemo(() => new Set(isOpenable ? rows.filter((r) => !isOpenable(r)).map(rowKey) : []), [rows, rowKey, isOpenable]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
+  const bannerRoom = useBannerRoom();
   const s = useSelectable({
     order, disabled, rowHeight, inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
@@ -1552,6 +1554,8 @@ export function Table<T>(props: TableProps<T>) {
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
+              endRoom={bannerRoom?.room}
+              endRoomNext={bannerRoom?.next}
               $bounce={shouldBounce}
               testID={`${testID}-list`}
               reactRow={editedRow}
