@@ -5,7 +5,7 @@ status: in-progress
 owner: t2870-commit-mono
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:50Z
+updated: 2026-12-31T12:28Z
 parent: T2870
 ---
 
@@ -50,3 +50,16 @@ So: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492).
 - 2026-12-31T11:46Z The order is chosen, the work goes on. Also to look at on the image: which font draws the seven signs that none of the three has (⎿ ⏺ ⏵ ⏸ ✨ ⧉ ☰).
 - 2026-12-31T11:47Z Going on: the owner chose Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492). Merging kit/joint-86 first, then planning.
 - 2026-12-31T11:50Z Pushed to kit/t2934-commit-mono: the fill font is dropped; monospace text names Commit Mono, Noto Sans Mono, DejaVu Sans Mono; the two fonts behind are the image's own, with copies for Mac development only and a check that Linux gets none; website and toolkit font names updated; a check of which font files an app holds is added to the image-fonts run. Full kit checks running.
+- 2026-12-31T12:04Z Measured while the checks run:
+  - Off-screen stills of Terminal, code view and inline code in regular to bold and italic, light and dark: all scripts draw and columns stay straight.
+  - Image fonts with the new preference lines: monospace gives Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono.
+  - A full Chromium on those rules: a page that asks only for monospace takes Commit Mono, but draws Cyrillic in a serif font, not in Noto. A page naming all three is right. Told the coordinator.
+  - The kit run fails on an unused import in swipe.rs from the base branch, not from this work.
+- 2026-12-31T12:09Z Web pages, measured: Firefox follows the order Commit Mono, Noto, DejaVu. A Chromium outside a sandbox draws Cyrillic in a serif font where a page asks only for monospace; no such browser is shipped.
+  - Browsers from Flatpak use their own runtime's rules, so nothing changes for them.
+- 2026-12-31T12:26Z First full run (3cc7bf5948): only debug check, one image-fonts check of mine and Files' start check failed.
+  - The image-fonts check now watches which font files the app opens; it could not see them in the process mappings.
+  - The debug check's unused import is fixed on the base branch, merged.
+  - Files' start check fails in code this branch does not touch.
+  - Pushed again, with the Fira Code removal as its own commit.
+- 2026-12-31T12:28Z Handing over at 5c7e05f20f on kit/t2934-commit-mono: built and pushed; run 52964437409 not yet read; Files' start check is red from the base; the image's lines and the merge of the newer base are left.

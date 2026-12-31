@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T12:22Z
+updated: 2026-12-31T12:32Z
+blocked: Waiting for the full desktop 86 checks and T2950 on both image 36 artifacts. OS controls TEST image activation beginning with image 37. Product images stay off.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -669,3 +670,10 @@ A person should be able to attach a picture in another app, try several pictures
   - On this host 830 tests passed and 102 were skipped. Type, structure and catalog checks passed. Two 750 KiB builds matched. Linux checks and image trials on both processors remain.
 - 2026-12-31T12:21Z The hosted x86_64 trial 52963056775 passed all 216 focused tests, including folder names that are not valid UTF-8. Restoring a window was unjudged because the runner lacked a compositor. Repeating files-home with the matching compositor built if needed (52963636287). Waiting for arm64 run 52963049101.
 - 2026-12-31T12:22Z All 216 focused tests also passed on arm64 in 52963049101. Window restore was unjudged for the same missing compositor. Repeating files-home on arm64 in 52963717363.
+- 2026-12-31T12:27Z Verified the final image 36 revision 08d9aadffa. Its apps, Kit, desktop and lock file are identical to 625e50dce7. Only the 19 Files files differ for the trial on bd79f34d31. The merge is clean. OS, Kit and the lead coordinator have confirmation.
+- 2026-12-31T12:28Z The hosted window checks have been running for more than six minutes with the extra compositor build. The first local waits ended without output. I checked both run IDs directly and resumed waiting for those jobs. Neither run was restarted.
+- 2026-12-31T12:29Z I read the results of 52963717363 on arm64 and 52963636287 on x86_64. All 190 checks passed on each with the compositor, including the ten restoration checks. Both windows returned to their own folders. The two Linux bundles and both local builds all match. Sent the result to Kit and OS.
+  - The hosted repeats took 344 and 433 seconds including preparation. The first jobs had reused the native module without a matching compositor. The repeats built one. Neither is a trial with real sandboxed callers on the image.
+- 2026-12-31T12:29Z blocked: Waiting for Kit to integrate bd79f34d31 in desktop 86 and for the OS trial T2950 on the image 36 artifacts. Test a sandboxed and an ordinary app on both processors before enabling the chooser on TEST images.
+- 2026-12-31T12:32Z Kit merged bd79f34d31 into the desktop 86 branch at 6a294f2d2d. I compared the Files trees. They match. OS confirms the image 36 build needs only the base update before it can proceed. T2950 waits for that artifact.
+- 2026-12-31T12:32Z blocked: Waiting for the full desktop 86 checks and T2950 on both image 36 artifacts. OS controls TEST image activation beginning with image 37. Product images stay off.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T12:04Z
+updated: 2026-12-31T12:18Z
 parent: T497
 ---
 
@@ -31,3 +31,11 @@ For desktop 87. The privacy answers' place is T2945, the installed program T2944
 ## Log
 
 - 2026-12-31T12:04Z started
+- 2026-12-31T12:07Z Read the compositor, account service, lock-look and the approved screens. Writing the design page on kit/t2946-personal-setup, with OS's and Apps' answers taken in.
+- 2026-12-31T12:07Z Design page pushed on kit/t2946-personal-setup: desktop/compositor/docs/proposals/personal-setup.md. No product code.
+  - Due is the account field; a piece covers every display while the compositor takes the desktop's keys away; the program draws the gold and the fade.
+  - Open: what Command-Escape does there; the gold's color and the cut for a later person; wallpaper pictures for Apps; the sign-out call for OS.
+- 2026-12-31T12:08Z The page is read and stands (dc200ad710 on its branch). The setup's program draws everything that is seen; the compositor covers the desktop until the account says that setup is finished. Command-Escape puts it away until the next sign-in, as D575 has it.
+  - With OS and Apps for their yes; then the compositor's part begins, for desktop 87.
+- 2026-12-31T12:10Z Compositor part begins: kit/joint-86 merged into kit/t2946-personal-setup; a stand-in program and headless steps first.
+- 2026-12-31T12:18Z Compositor part written and pushed to kit/t2946-personal-setup (bd19d08699); first build and its headless step are running on a hosted runner.

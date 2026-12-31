@@ -5,7 +5,8 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T11:44Z
+updated: 2026-12-31T12:19Z
+waiting: the owner
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
 priority: high
@@ -50,6 +51,14 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - Min tab size could be smaller.
   - Let's try without the select state animation, but let's keep the new tab animation.
 - 2026-12-31T11:21Z agent, state: Working on all three: even padding round the close button, smaller tabs, and no movement when another tab is selected. A and B both stay to compare
+- 2026-12-31T12:19Z agent, iteration 3: Your three remarks are in the preview, still as A and B.
+  - The close button now has the same space above, below and beside it, 2 pt. It gets a fill of its own under the pointer.
+  - The smallest tab is 80 pt wide (was 120). A short name like Shell 1 still shows whole. About seven tabs fit in the wide window.
+  - Selecting a tab changes it at once, with no movement. A new tab still grows in, and closing one still closes up.
+  - One thing to look at: as a new tab starts to grow, it is a thin white line beside the New button for a moment.
+  - Not checked: a real window on the Mac, and long names in the smallest tabs.
+  - Your turn: A or B, and is 80 pt small enough?
+- 2026-12-31T12:19Z agent, state: Waiting for your choice: A or B
 
 ## Done when
 
@@ -94,3 +103,5 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - "Let's try without the select state animation, but let's keep the new tab animation."
   - Not answered yet: A or B, and how light the resting text is.
 - 2026-12-31T11:44Z Round 3 (even padding round the close button, smaller tabs, no movement of the selection) is not ready to show: its checks failed on both processors, in the tabs' widths and in where the selection is while a tab is added or closed. Being looked into; it is posted when the checks and the pictures are right.
+- 2026-12-31T12:18Z Round 3 is on the preview's branch (b51b4ecac1): the close button has its own shape under the pointer, 2 pt from the tab's top, bottom and start; tabs go down to 80 pt, where the close button takes the icon's place; another selection is there at once, and a new or closed tab still moves.
+  - The tabs' part passes on arm64 and x86_64. Stills and frames drawn on a hosted runner. Not posted: the coordinator looks first.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T07:05Z
+updated: 2026-12-31T13:24Z
 blocked: Should the Files menu say “Add to Favorites” or “Add Desktop to Favorites”? Leave Documents selected and right-click Desktop. Which wording makes clear which folder will be added?
 waiting: the owner
 parent: T658
@@ -123,3 +123,8 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-31T02:32Z Kit included Option-Up and Option-Down in the desktop 83 candidate at e038e0c650. Iteration 3 already uses movable Home, no Remove for Home and no Move Up or Move Down items. Once the wording is settled, check both keys and the empty menu on the shared sidebar.
 - 2026-12-31T03:49Z Desktop 83 on main handles Option-Up and Option-Down. Neither main nor the iteration 3 Files source has Move Up or Move Down menu items. Test both keys and persistence on the live sidebar after the wording review.
 - 2026-12-31T07:05Z blocked: Should the Files menu say “Add to Favorites” or “Add Desktop to Favorites”? Leave Documents selected and right-click Desktop. Which wording makes clear which folder will be added?
+- 2026-12-31T13:23Z The owner in T1974, December 31, on a favorite whose folder is away
+  - I think I would try to avoid this altogether. Changing the icon and adding the button should be enough, and a tooltip can explain. At least for Files.
+- 2026-12-31T13:23Z Use the changed icon and a Remove button only for a missing folder. Keep the context menu and omit the Unavailable badge at every width. Kit is adding a row tooltip in T1974. The wording of Add to Favorites is still open.
+- 2026-12-31T13:24Z I checked iteration 3 at 39a3ae4ac3. The missing row already has the crossed folder icon. Its status for a screen reader currently comes from the word badge, and the row action handler only ejects disks.
+  - Asked Kit to confirm how the tooltip will describe a missing folder to a screen reader. Keep the preview intact until the shared row can carry the explanation. Check that Remove acts on that shortcut alone.
