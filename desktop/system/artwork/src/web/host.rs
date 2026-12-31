@@ -52,7 +52,10 @@ pub fn parse(rest: &str) -> Option<Url> {
 /// A name, or a number in its plain form.
 fn named(name: &str) -> Option<Host> {
     let name = name.to_ascii_lowercase();
-    let is_label = |l: &str| !l.is_empty() && l.len() <= 63 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let is_label = |l: &str| {
+        let is_within = l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        !l.is_empty() && l.len() <= 63 && is_within && !l.starts_with('-') && !l.ends_with('-')
+    };
     if name.len() > 253 || !name.split('.').all(is_label) {
         return None;
     }
@@ -95,6 +98,8 @@ mod tests {
             "//a.example/a b", "//a.example/\u{e9}", "//\u{e9}.example/", "//a.example/\r\nX: y", "//a.example./", "//a..example/", "//.a.example/",
             // One label.
             "//router/", "//localhost/", "//a/",
+            // A label that begins or ends with a hyphen.
+            "//-a.example/", "//a-.example/", "//a.-example/", "//a.example-/",
             // Under a local suffix.
             "//printer.local/", "//PRINTER.LOCAL/", "//a.localhost/", "//x.home.arpa/", "//home.arpa/", "//db.internal/",
             // A number in any other form.

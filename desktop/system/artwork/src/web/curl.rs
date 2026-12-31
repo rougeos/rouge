@@ -31,6 +31,12 @@ pub const NOSIGNAL: c_int = 99;
 pub const TIMEOUT_MS: c_int = 155;
 pub const PATH_AS_IS: c_int = 234;
 pub const MAXFILESIZE_LARGE: c_int = 30_117;
+pub const NETRC: c_int = 51;
+pub const HTTP_CONTENT_DECODING: c_int = 158;
+pub const ALTSVC_CTRL: c_int = 286;
+pub const HSTS_CTRL: c_int = 299;
+/// `CURL_SOCKET_BAD`.
+pub const NO_SOCKET: c_int = -1;
 
 #[repr(C)]
 pub struct Blob {
@@ -44,8 +50,14 @@ pub struct Blob {
 pub struct Message {
     pub what: c_int,
     pub easy: *mut c_void,
-    /// The union of a pointer and the result.
-    pub data: *mut c_void,
+    pub data: Data,
+}
+
+/// As the library has it: the result is the one set when a transfer is done.
+#[repr(C)]
+pub union Data {
+    pub whatever: *mut c_void,
+    pub result: c_int,
 }
 
 /// The functions, as the library exports them.

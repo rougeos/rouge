@@ -218,8 +218,9 @@ up, since a lookup alone can carry data out.
   - IPv6: `2000::/3`, less `2001::/23`, `2001:db8::/32`, `2002::/16` and `3fff::/20`. So no form that
     carries an IPv4 address passes.
 - **The kernel's route to it must be the default one, through a gateway.** That refuses this
-  machine's own addresses, a device at home with a public IPv6 address, and a network a VPN adds by
-  a route of its own.
+  machine's own addresses, a device on a network the machine is directly on (which can have a public
+  IPv6 address), and a network a VPN adds by a route of its own. What it does not refuse is under
+  "Known limits". Only the kernel's answer to the question asked is read.
 - The parent connects to an address it judged, and hands the connection over.
 
 **Known limits.**
@@ -232,6 +233,15 @@ up, since a lookup alone can carry data out.
   not a switch, and wait for a later version. The same holds for `http:`.
 - With a VPN that takes all traffic, a private service with a public address behind it cannot be
   told from the web.
+- **Some things at home are reached by the default way out, and are followed:** a device on another
+  subnet of the home's IPv6 range, the router's own public address, a translation the router does
+  under a prefix of the home's range, and whatever a firewall mark or a rule by port or by group
+  sends elsewhere (the question to the kernel carries none of these). What gets there is a TCP
+  connection and a TLS greeting, which carries the name asked for. No request follows unless the
+  device shows a certificate, from a public authority, for that very name or number; then it is one
+  `GET`, with no cookie and no login, and the answer is at most a picture on this screen, which
+  whoever chose the address does not see. A player with the network, the only kind followed, can
+  make the same request itself. Accepted, with no further rule.
 - On a network with IPv6 only, a server with IPv4 only is reached by a translated address, which is
   refused: gradient.
 
@@ -340,6 +350,21 @@ outside readers as code before it lands.
 The second step is `desktop/system/artwork/src/web/`. Where it differs from the text above, or says
 more:
 
+- **No trace of a crash.** The parent and the web client are each not dumpable, so neither leaves a
+  core or a crash entry, whatever the unit says and wherever the kernel sends cores.
+- **The decoder is given its three descriptors and no more.** The service manager passes the
+  caller's connection a second time, as descriptor 3; it is marked closed before anything else.
+- **Each step has what is left of the 5 seconds:** the lookup 2 seconds at most, each address its
+  share of the rest less 1.5 seconds (1.5 at most), the exchange 4 at most and half a second less
+  than what is left. The decoder has its own limit, and the run's end above it.
+- **Who may ask needs no proof:** no app in a sandbox can see the socket, or the folder of
+  Flatpak's facts of an instance. The image's Flatpak gives an app no part of the runtime folder but
+  three named sockets of ours, whatever a manifest, a grant file or the permission ceiling says
+  (patch 0003, `ceiling_run_names`; [flatpak-ceiling.md](../../../os/docs/flatpak-ceiling.md)).
+- **The scope's number is the instance's** (Flatpak 1.18.6, `common/flatpak-run.c`, line 1014:
+  `app-flatpak-%s-%s.scope` of the app's id and `instance_id`), the name of its folder of facts.
+- **Seen by others, and left so:** during a fetch the list of connections shows the server's
+  address, and the system's resolver keeps the name as long as it says.
 - **The web client is the same file, started fresh** (`/proc/self/exe web`), not a second program to
   install. Nothing of the parent's memory, environment or descriptors reaches it.
 - **libcurl is loaded by name** when the client starts, before it closes itself in. Nothing is
@@ -360,10 +385,21 @@ more:
 - **Read before the doors shut,** so that nothing is opened later: the certificates, and the time
   zone (the client's times are UTC). The client names its TLS 1.2 ciphers itself (forward secret,
   AES-GCM or ChaCha20). curl makes one descriptor of its own to wake itself.
+- **One thread, and the filter on all of them.** With a second thread there is no client. The
+  Landlock rights are those of the kernel's header up to its twelfth version (v7.4, the image's):
+  files to `RESOLVE_UNIX`, TCP and UDP, abstract sockets and signals, and the use of namespaces and
+  capabilities.
+- **The socket's options:** the library may set `TCP_NODELAY`, the one it was seen to set on both
+  processors, and read none; any other call of the two is answered "not permitted".
+- **The client ends at once** (`_exit`), so that nothing a library leaves for the end is run under
+  the filter.
 
 **Not shown by the checks,** and for the image's test: the Landlock that the shipped client asks
 for (the tenth version; a hosted runner's kernel is older, so the checks ask for the runner's own),
-the resolver service's answer, the certificates' path, and a picture from a real server.
+with the rights of the ninth to the twelfth version; the resolver service's answer; the
+certificates' path; the image's libcurl under the filter; a picture from a real server; and that the
+journal has no line of a run's start, stop or crash, and no core is kept (the unit's `LimitCORE=0`,
+`StandardError=null`, `LogLevelMax=warning`).
 
 ## Later: a cover beside the song
 

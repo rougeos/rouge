@@ -11,6 +11,13 @@ use kit_artwork::web::{confine, route};
 pub fn run(arguments: &[String]) -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words[..] {
+        // A second thread beside the one that closes itself in.
+        ["threads", needed] => {
+            std::thread::spawn(|| std::thread::sleep(std::time::Duration::from_secs(5)));
+            let is_closed = needed.parse().ok().and_then(confine::confine).is_some();
+            say(if is_closed { "confined" } else { "unconfined" });
+            unsafe { libc::_exit(0) };
+        }
         ["version"] => println!("{}", confine::landlock_version()),
         ["route", address] => println!("{}", address.parse().is_ok_and(route::is_default)),
         [layers, needed, what, ref rest @ ..] => {
@@ -18,8 +25,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
             let done = match layers {
                 "both" => confine::confine(needed),
                 "landlock" => {
-                    unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
-                    confine::landlock(needed)
+                    confine::no_new_privileges().and_then(|()| confine::landlock(needed))
                 }
                 _ => Some(()),
             };
@@ -86,6 +92,18 @@ fn attempt(what: &str, argument: &str) -> i64 {
                 if at == libc::MAP_FAILED { -1 } else { 0 }
             }
             "duplicate" => libc::fcntl(1, libc::F_DUPFD, 10).into(),
+            // On a pipe: allowed, these say it is no socket; refused, that it may not be asked.
+            "socket-option" | "read-socket-option" => {
+                let (level, name) = argument.split_once(',').unwrap_or_default();
+                let (level, name) = (level.parse().unwrap_or(0), name.parse().unwrap_or(0));
+                let mut value: libc::c_int = 0;
+                let mut size = size_of::<libc::c_int>() as libc::socklen_t;
+                if what == "socket-option" {
+                    libc::setsockopt(1, level, name, (&raw const value).cast(), size).into()
+                } else {
+                    libc::getsockopt(1, level, name, (&raw mut value).cast(), &mut size).into()
+                }
+            }
             "mode" => libc::fchmod(1, 0o600).into(),
             "namespace" => libc::unshare(libc::CLONE_NEWUSER).into(),
             "keys" => libc::syscall(libc::SYS_keyctl, 0, -3, 1),

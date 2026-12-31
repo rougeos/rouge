@@ -59,18 +59,24 @@ impl Process {
     /// The sandboxed app this process is, by its id and its running instance, if that is certain: it
     /// is in the scope of that instance, whose own facts, out of the app's reach, say the same.
     pub fn sandbox(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String)> {
+        self.sandbox_and_facts(group_of).map(|(app, instance, _)| (app, instance))
+    }
+
+    /// `sandbox`, with the instance's facts as they were read to know it: they are read once.
+    fn sandbox_and_facts(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String, String)> {
         self.known_by(group_of, |group| {
             let (app, instance) = scope(group)?;
             let facts = folder::instance(&instance)?;
-            let is_same_app = name_in(&small(facts.info)?).is_some_and(|name| name == app);
+            let info = small(facts.info)?;
+            let is_same_app = name_in(&info).is_some_and(|name| name == app);
             let other: i32 = small(facts.pid)?.trim().parse().ok()?;
-            (is_same_app && group_of(other).as_deref() == Some(group)).then_some((app, instance))
+            (is_same_app && group_of(other).as_deref() == Some(group)).then_some((app, instance, info))
         })
     }
 
     /// Whether this is certainly a sandboxed app whose running instance has the network.
     pub fn has_network(&self, group_of: fn(i32) -> Option<String>) -> bool {
-        self.sandbox(group_of).and_then(|(_, instance)| small(folder::instance(&instance)?.info)).is_some_and(|info| has_network(&info))
+        self.sandbox_and_facts(group_of).is_some_and(|(_, _, info)| has_network(&info))
     }
 
     /// The process's number, if it is the account's and still there.

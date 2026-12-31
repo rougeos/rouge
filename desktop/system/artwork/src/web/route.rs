@@ -2,6 +2,8 @@
 //! gateway. That refuses this machine's own addresses, a device on a network it is directly on (which
 //! can have a public IPv6 address), and a network a VPN adds by a route of its own.
 use std::net::IpAddr;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 const RTM_NEWROUTE: u16 = 24;
 const RTM_GETROUTE: u16 = 26;
@@ -16,10 +18,12 @@ const HEADER: usize = 16;
 const ROUTE: usize = 12;
 
 pub fn is_default(ip: IpAddr) -> bool {
-    ask(&request(ip)).is_some_and(|reply| is_through_the_default(&reply))
+    static ASKED: AtomicU32 = AtomicU32::new(1);
+    let sequence = ASKED.fetch_add(1, Ordering::Relaxed);
+    ask(&request(ip, sequence), sequence).is_some_and(|reply| is_through_the_default(&reply))
 }
 
-fn request(ip: IpAddr) -> Vec<u8> {
+fn request(ip: IpAddr, sequence: u32) -> Vec<u8> {
     let (family, address) = match ip {
         IpAddr::V4(ip) => (libc::AF_INET, ip.octets().to_vec()),
         IpAddr::V6(ip) => (libc::AF_INET6, ip.octets().to_vec()),
@@ -29,7 +33,8 @@ fn request(ip: IpAddr) -> Vec<u8> {
     out.extend(((HEADER + ROUTE + attribute) as u32).to_ne_bytes());
     out.extend(RTM_GETROUTE.to_ne_bytes());
     out.extend(NLM_F_REQUEST.to_ne_bytes());
-    out.extend([0; 8]); // Sequence and port.
+    out.extend(sequence.to_ne_bytes());
+    out.extend([0; 4]); // Port: ours is the kernel's to give.
     out.extend([family as u8, (address.len() * 8) as u8, 0, 0, 0, 0, 0, 0]);
     out.extend(RTM_F_FIB_MATCH.to_ne_bytes());
     out.extend((attribute as u16).to_ne_bytes());
@@ -38,9 +43,7 @@ fn request(ip: IpAddr) -> Vec<u8> {
     out
 }
 
-fn ask(request: &[u8]) -> Option<Vec<u8>> {
-    use std::os::fd::{FromRawFd, OwnedFd};
-    use std::os::fd::AsRawFd;
+fn ask(request: &[u8], sequence: u32) -> Option<Vec<u8>> {
     let socket = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, libc::NETLINK_ROUTE) };
     if socket < 0 {
         return None;
@@ -54,10 +57,29 @@ fn ask(request: &[u8]) -> Option<Vec<u8>> {
     if set != 0 || sent != request.len() as isize {
         return None;
     }
-    let mut reply = vec![0; 4096];
-    let got = unsafe { libc::recv(socket.as_raw_fd(), reply.as_mut_ptr().cast(), reply.len(), 0) };
-    reply.truncate(usize::try_from(got).ok()?);
-    Some(reply)
+    receive(socket.as_raw_fd(), sequence)
+}
+
+/// The kernel's answer to the question numbered `sequence`, whole. Anything else is passed over: the
+/// kernel sends from port 0, which no process can have.
+fn receive(socket: RawFd, sequence: u32) -> Option<Vec<u8>> {
+    for _ in 0..8 {
+        let mut reply = vec![0; 4096];
+        let mut from: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+        let size = size_of::<libc::sockaddr_nl>() as libc::socklen_t;
+        let mut from_size = size;
+        // With the length the message had, whether or not it fitted.
+        let got = unsafe {
+            libc::recvfrom(socket, reply.as_mut_ptr().cast(), reply.len(), libc::MSG_TRUNC, (&raw mut from).cast(), &mut from_size)
+        };
+        let got = usize::try_from(got).ok()?;
+        let is_kernel = from_size == size && from.nl_family == libc::AF_NETLINK as libc::sa_family_t && from.nl_pid == 0;
+        if is_kernel && got <= reply.len() && got >= HEADER && reply[8..12] == sequence.to_ne_bytes() {
+            reply.truncate(got);
+            return Some(reply);
+        }
+    }
+    None
 }
 
 /// Whether the reply is a route of no length (the default) to elsewhere, through a gateway. Anything
@@ -117,6 +139,57 @@ mod tests {
         ] {
             assert!(!is_through_the_default(&no), "{no:?}");
         }
+    }
+
+    /// A netlink socket of `protocol` with a port of its own, which waits 200 ms for a message.
+    fn netlink(protocol: libc::c_int) -> (OwnedFd, libc::sockaddr_nl) {
+        unsafe {
+            let socket = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, protocol);
+            assert!(socket >= 0);
+            let socket = OwnedFd::from_raw_fd(socket);
+            let mut address: libc::sockaddr_nl = std::mem::zeroed();
+            address.nl_family = libc::AF_NETLINK as _;
+            let mut size = size_of::<libc::sockaddr_nl>() as libc::socklen_t;
+            assert_eq!(libc::bind(socket.as_raw_fd(), (&raw const address).cast(), size), 0);
+            assert_eq!(libc::getsockname(socket.as_raw_fd(), (&raw mut address).cast(), &mut size), 0);
+            let limit = libc::timeval { tv_sec: 0, tv_usec: 200_000 };
+            let length = size_of::<libc::timeval>() as libc::socklen_t;
+            assert_eq!(libc::setsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_RCVTIMEO, (&raw const limit).cast(), length), 0);
+            (socket, address)
+        }
+    }
+
+    /// Another process sends `message` to the port `to`: 0, or what the kernel refused it with.
+    fn sent_by_another(protocol: libc::c_int, to: &libc::sockaddr_nl, message: &[u8]) -> libc::c_int {
+        unsafe {
+            let child = libc::fork();
+            assert!(child >= 0);
+            if child == 0 {
+                let socket = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW, protocol);
+                let size = size_of::<libc::sockaddr_nl>() as libc::socklen_t;
+                let sent = libc::sendto(socket, message.as_ptr().cast(), message.len(), 0, std::ptr::from_ref(to).cast(), size);
+                libc::_exit(if sent < 0 { *libc::__errno_location() } else { 0 });
+            }
+            let mut status = 0;
+            assert_eq!(libc::waitpid(child, &mut status, 0), child);
+            assert!(libc::WIFEXITED(status));
+            libc::WEXITSTATUS(status)
+        }
+    }
+
+    #[test]
+    fn only_the_kernel_s_answer() {
+        let mut forged = reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[RTA_GATEWAY]);
+        forged[8..12].copy_from_slice(&7u32.to_ne_bytes());
+        // This protocol lets any process send to another's port; a route socket may not.
+        let (ours, at) = netlink(libc::NETLINK_USERSOCK);
+        assert_eq!(sent_by_another(libc::NETLINK_USERSOCK, &at, &forged), 0);
+        assert_eq!(receive(ours.as_raw_fd(), 7), None);
+        let (ours, at) = netlink(libc::NETLINK_ROUTE);
+        let refused = sent_by_another(libc::NETLINK_ROUTE, &at, &forged);
+        eprintln!("route: another process's message to a route socket: {refused}");
+        assert!(refused == 0 || refused == libc::EPERM, "{refused}");
+        assert_eq!(receive(ours.as_raw_fd(), 7), None);
     }
 
     #[test]

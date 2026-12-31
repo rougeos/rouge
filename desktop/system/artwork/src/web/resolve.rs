@@ -10,13 +10,12 @@ use zbus::Connection;
 /// The service's flags (sd-resolved.h): DNS; no search domain; nothing synthesized (/etc/hosts,
 /// this machine's names); nothing from the local network's zone; no local trust anchors.
 const FLAGS: u64 = 1 | 1 << 8 | 1 << 11 | 1 << 13 | 1 << 14;
-const LIMIT: Duration = Duration::from_secs(2);
 const AF_INET: i32 = 2;
 const AF_INET6: i32 = 10;
 
 type Reply = (Vec<(i32, i32, Vec<u8>)>, String, u64);
 
-pub fn of_system(name: &str) -> Vec<IpAddr> {
+pub fn of_system(name: &str, limit: Duration) -> Vec<IpAddr> {
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return Vec::new() };
     let asked = async {
         let conn = Connection::system().await?;
@@ -27,7 +26,7 @@ pub fn of_system(name: &str) -> Vec<IpAddr> {
         let reply = conn.call_method(name_of, path, manager, "ResolveHostname", &(0i32, name, 0i32, FLAGS)).await?;
         reply.body().deserialize::<Reply>()
     };
-    let reply = runtime.block_on(async { tokio::time::timeout(LIMIT, asked).await });
+    let reply = runtime.block_on(async { tokio::time::timeout(limit, asked).await });
     let Ok(Ok((found, _, _))) = reply else { return Vec::new() };
     found.into_iter().filter_map(|(_, family, bytes)| address(family, &bytes)).collect()
 }

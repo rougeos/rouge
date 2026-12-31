@@ -71,12 +71,18 @@ enum Answer {
 
 pub fn run(outside: Outside) -> ExitCode {
     let end = Instant::now() + LIMIT;
+    // First, so that no program started from here, the decoder above all, is given anything this one
+    // was started with: the service manager passes the caller's connection a second time, as
+    // descriptor 3. And no crash of this one, which holds a song's words, is kept.
+    if !close_at_a_start() || web::confine::leave_no_trace().is_none() {
+        return ExitCode::FAILURE;
+    }
     let Ok(connection) = std::io::stdin().as_fd().try_clone_to_owned() else { return ExitCode::FAILURE };
     let mut connection = UnixStream::from(connection);
     let Some((unique, wanted)) = request(&connection) else { return ExitCode::FAILURE };
     end_with_caller(&connection, end);
 
-    let answer = answer(&unique, wanted, &outside);
+    let answer = answer(&unique, wanted, &outside, end);
     // An answer that cannot be written has nobody left to want it, which is no failure.
     let _ = match &answer {
         Answer::Picture(pixels) => connection.write_all(b"picture\n").and_then(|()| connection.write_all(pixels)),
@@ -84,6 +90,12 @@ pub fn run(outside: Outside) -> ExitCode {
         Answer::Changed => connection.write_all(b"changed\n"),
     };
     ExitCode::SUCCESS
+}
+
+/// Every descriptor above the three of a program's own is closed when another is started.
+fn close_at_a_start() -> bool {
+    let done = unsafe { libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC) };
+    done == 0
 }
 
 /// The request, if it comes whole in its time and is one.
@@ -126,7 +138,7 @@ unsafe extern "C" {
 /// held here goes.
 fn end_with_caller(connection: &UnixStream, end: Instant) {
     let Ok(connection) = connection.try_clone() else { _exit(1) };
-    std::thread::spawn(move || {
+    let watch = move || {
         loop {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -141,10 +153,14 @@ fn end_with_caller(connection: &UnixStream, end: Instant) {
                 Err(_) => _exit(1),
             }
         }
-    });
+    };
+    // With no thread there is no limit of its own: no picture, and nothing said.
+    if std::thread::Builder::new().spawn(watch).is_err() {
+        _exit(1);
+    }
 }
 
-fn answer(unique: &str, wanted: Wanted, outside: &Outside) -> Answer {
+fn answer(unique: &str, wanted: Wanted, outside: &Outside, end: Instant) -> Answer {
     let Some(player) = player::read(unique) else { return Answer::None };
     // Before anything is opened or decoded: the address followed is the one compared.
     let Some(address) = address_if(&player, wanted) else { return Answer::Changed };
@@ -153,7 +169,7 @@ fn answer(unique: &str, wanted: Wanted, outside: &Outside) -> Answer {
     let process = player.process;
     drop(player.metadata);
     let is_file = matches!(address, Address::File(_));
-    let Some(pixels) = picture(&process, address, outside) else { return Answer::None };
+    let Some(pixels) = picture(&process, address, outside, end) else { return Answer::None };
     // A player can keep one file, and write the next song's picture into it. So it is read again
     // now: if it still says what was asked for, no other song had been said when the file was read.
     if is_file && !player::read(unique).is_some_and(|now| address_if(&now, wanted).is_some()) {
@@ -167,7 +183,7 @@ fn address_if(player: &player::Player, wanted: Wanted) -> Option<&str> {
     song::address(&player.metadata).filter(|address| Wanted::of(&player.metadata, address) == wanted)
 }
 
-fn picture(process: &Process, address: Address, outside: &Outside) -> Option<Vec<u8>> {
+fn picture(process: &Process, address: Address, outside: &Outside, end: Instant) -> Option<Vec<u8>> {
     let file = match address {
         Address::Inside(bytes) => bytes::sealed(&bytes[..])?,
         Address::File(path) => {
@@ -177,7 +193,7 @@ fn picture(process: &Process, address: Address, outside: &Outside) -> Option<Vec
         Address::Web(url) => {
             // Settled before any name is looked up, since a lookup alone can carry data out.
             process.has_network(outside.group_of).then_some(())?;
-            web::fetch(&outside.web, &url)?
+            web::fetch(&outside.web, &url, end)?
         }
     };
     let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
