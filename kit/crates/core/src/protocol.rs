@@ -318,7 +318,7 @@ pub mod listen {
     pub const DRAG_OVER: u32 = 4194304;
     /// A drag that began on the node, with its offer, and its end ([`super::Event::OfferStart`],
     /// [`super::Event::OfferEnd`]).
-    pub const OFFER_DRAG: u32 = 8388608;
+    pub const OFFER_DRAG: u32 = 33554432;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
