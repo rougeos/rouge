@@ -210,9 +210,6 @@ export const useSessions = controller(function useSessions(
   }
 
   function acknowledge() {
-    if (download?.state === "failed") {
-      setDownload(undefined);
-    }
     if (ready.current === listing && listing.problem && listing.problem !== "uncertainUnavailable") {
       show(listing.environments);
     }

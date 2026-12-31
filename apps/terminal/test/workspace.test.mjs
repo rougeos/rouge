@@ -548,13 +548,35 @@ test("a lost reply after the download is never asked again", async t => {
   assert.equal(ui.waits.length, 1);
 });
 
-test("shells of another environment stay usable during a download, and it keeps them", async t => {
-  const ui = await mount(t, [host("web", ["one"]), host("rust", [], "stopped")]);
+// What the person is looking at and typing into: the saved selection, the terminals on screen
+// and the calls that move the keyboard.
+function inUse(ui, saved) {
+  const { selected, sessions } = saved.layout;
+  const session = sessions.find(item => item.id === selected);
+  const tab = session?.tabs.find(item => item.id === session.activeTab);
+  return {
+    selected, tab: tab?.id, pane: tab?.activePane,
+    shown: [...ui.shown], focused: native.focusFirst.mock.callCount(),
+  };
+}
+
+const layoutStore = () => ({ save(layout) { this.layout = layout; } });
+const entry = (ui, value) => ui.props(Menu).entries.find(item => item.value === value);
+
+// A download for rust, started from a shell of web that the person then goes back to.
+async function away(t) {
+  const saved = layoutStore();
+  const ui = await mount(t, [host("web", ["one"]), host("rust", [], "stopped")], saved);
   ui.service.create.mock.mockImplementationOnce(preparing);
   await ui.choose("new-rust");
   assert.deepEqual(ui.screens(), []);
   assert.equal(ui.has("terminal-download"), true);
   await ui.choose("web:one");
+  return { ui, saved };
+}
+
+test("a shell that arrives after another one was chosen waits in the menu", async t => {
+  const { ui, saved } = await away(t);
   assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
   assert.equal(ui.control(IconButton, "terminal-split-right").isDisabled, true);
   await ui.add();
@@ -563,12 +585,57 @@ test("shells of another environment stay usable during a download, and it keeps 
   await ui.choose("download");
   assert.equal(ui.has("terminal-download"), true);
   await ui.choose("web:one");
+  const before = inUse(ui, saved);
   await ui.waits[0].end(ready);
-  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
-  await ui.choose("web:one");
+  assert.equal(ui.service.create.mock.callCount(), 2);
+  assert.deepEqual(inUse(ui, saved), before);
   assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(entry(ui, "rust:new2").isChecked, false);
+  await ui.choose("rust:new2");
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
   assert.deepEqual(ui.detached, []);
 });
+
+test("a failure behind another shell leaves it in front, and the menu leads to the reason", async t => {
+  const { ui, saved } = await away(t);
+  const before = inUse(ui, saved);
+  await ui.waits[0].end({ kind: "failed", reason: "diskFull" });
+  assert.deepEqual(inUse(ui, saved), before);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.has("terminal-download-row"), false);
+  for (let visit = 0; visit < 2; visit++) {
+    assert.equal(String(entry(ui, "download").label), "Retry");
+    await ui.choose("download");
+    assert.match(String(downloadRow(ui).detail), /disk is full/);
+    assert.equal(ui.service.create.mock.callCount(), 1);
+    await ui.choose("web:one");
+    assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  }
+  await ui.choose("download");
+  await ui.press("terminal-retry");
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
+});
+
+// A new tab or split whose image went missing, with the person back in the session before it ends.
+for (const [name, press] of [["tab", ui => ui.add()], ["split", ui => ui.press("terminal-split-right")]]) {
+  test(`a ${name} that arrives behind another tab changes neither the tab nor the pane in use`, async t => {
+    const saved = layoutStore();
+    const ui = await mount(t, [host("web", ["one"])], saved);
+    await ui.add();
+    ui.service.create.mock.mockImplementationOnce(preparing);
+    await press(ui);
+    assert.equal(ui.has("terminal-download"), true);
+    await ui.choose("web:one");
+    await ui.select("one");
+    const before = inUse(ui, saved);
+    assert.equal(before.tab, "one");
+    await ui.waits[0].end(ready);
+    assert.deepEqual(inUse(ui, saved), before);
+    const { tabs } = saved.layout.sessions[0];
+    const panes = tabs.flatMap(tab => tab.columns.flatMap(column => column.panes.map(pane => pane.session)));
+    assert.deepEqual(panes.sort(), ["new1", "new3", "one"]);
+  });
+}
 
 test("a new tab whose image went missing opens in its session after the download", async t => {
   const ui = await mount(t, [host("web", ["one"])]);

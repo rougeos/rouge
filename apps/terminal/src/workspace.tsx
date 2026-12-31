@@ -131,8 +131,9 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const [layout, setLayout] = useState<Layout>(defaultLayout ?? { sessions: [] });
   const [isClosed, setClosed] = useState(false);
   const [isMissing, setMissing] = useState(false);
-  // Another shell was chosen while a download goes on behind it.
+  // Another shell was chosen since the press. The ref is for the wait's end, long after that render.
   const [isAway, setAway] = useState(false);
+  const latestAway = useRef(false);
   const [shells, setShells] = useState(new Map<string, ShellData>());
   const [attempts, setAttempts] = useState(new Map<string, number>());
   const latest = useRef(saved?.layout ?? layout);
@@ -157,8 +158,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
   });
   const { sessions, selected } = layout;
   const isDownloading = download?.state === "fetching";
-  // A failure comes to the front. A download stays there until another shell is chosen.
-  const isDownloadInFront = !!download && !(isAway && isDownloading) && environments.some(item => item.id === download.environment);
+  // A download or its failure never takes the window back from a shell that was chosen meanwhile.
+  const isDownloadInFront = !!download && !isAway && environments.some(item => item.id === download.environment);
   const session = isDownloadInFront ? undefined : sessions.find(item => item.id === selected);
   const host = environments.find(item => item.id === session?.environment);
   const tab = session?.tabs.find(item => item.id === session.activeTab);
@@ -220,6 +221,23 @@ export const Workspace: FC<WorkspaceProps> = props => {
     }
   }
 
+  function lookAway(value: boolean) {
+    latestAway.current = value;
+    setAway(value);
+  }
+
+  // A shell that arrives after another one was chosen waits in the menu.
+  function addSession(pair: Session) {
+    const created = single(pair);
+    const sessions = [...latest.current.sessions, created];
+    if (latestAway.current) {
+      change({ ...latest.current, sessions });
+    } else {
+      setMissing(false);
+      change({ sessions, selected: created.id });
+    }
+  }
+
   function start(id: string) {
     if (canCreate) {
       // Closing the window before NewSession answers can also leave an unnamed shell.
@@ -228,13 +246,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
         latest.current = pending;
         save(pending);
       }
-      setAway(false);
-      // The wait for a download can be long: add to the sessions as they are by then.
-      create(id, pair => {
-        const created = single(pair);
-        setMissing(false);
-        change({ sessions: [...latest.current.sessions, created], selected: created.id });
-      });
+      lookAway(false);
+      create(id, addSession);
     }
   }
 
@@ -242,21 +255,24 @@ export const Workspace: FC<WorkspaceProps> = props => {
     if (!canCreate || !host || !tab || !session) {
       return;
     }
-    setAway(false);
+    lookAway(false);
+    // The wait for a download can be long: add to the sessions as they are by then.
     create(host.id, pair => {
       const { sessions } = latest.current;
       const target = sessions.find(item => item.id === session.id);
       const into = target?.tabs.find(item => item.id === tab.id);
       if (!target || (kind !== "tab" && !into)) {
-        const created = single(pair);
-        change({ sessions: [...sessions, created], selected: created.id });
+        addSession(pair);
         return;
       }
-      const tabs = kind === "tab"
-        ? [...target.tabs, newTab(pair)]
-        : target.tabs.map(item => item === into ? split(item, pair, kind) : item);
-      const next = { ...target, tabs, activeTab: kind === "tab" ? pair.session : tab.id };
-      change({ selected: next.id, sessions: sessions.map(item => item === target ? next : item) });
+      // Behind another shell, the tab and pane in use stay in use.
+      const isBehind = latestAway.current;
+      const tabs = kind === "tab" ? [...target.tabs, newTab(pair)] : target.tabs.map(item => item !== into ? item
+        : { ...split(item, pair, kind), ...(isBehind && { activePane: item.activePane }) });
+      const activeTab = isBehind ? target.activeTab : kind === "tab" ? pair.session : tab.id;
+      const next = { ...target, tabs, activeTab };
+      const added = sessions.map(item => item === target ? next : item);
+      change(isBehind ? { ...latest.current, sessions: added } : { selected: next.id, sessions: added });
     });
   }
 
@@ -281,7 +297,9 @@ export const Workspace: FC<WorkspaceProps> = props => {
     ...sessions.filter(item => item.environment === environment.id).map(item => ({
       value: item.id, label: sessionTitle(item), isChecked: item === session, isDisabled: isBusy,
     })),
-    isDownloading && environment.id === download.environment ? { value: "download", label: t`Downloading…` } : {
+    environment.id === download?.environment && (isDownloading || isAway) ? {
+      value: "download", label: isDownloading ? t`Downloading…` : t`Retry`,
+    } : {
       value: `new-${environment.id}`, icon: plus, isDisabled: !canCreate,
       label: environment.id === download?.environment ? t`Retry`
         : environment.state === "stopped" ? t`Start and Open Shell` : t`New Session`,
@@ -293,12 +311,12 @@ export const Workspace: FC<WorkspaceProps> = props => {
     }
     const environment = environments.find(item => `new-${item.id}` === id);
     if (id === "download") {
-      setAway(false);
+      lookAway(false);
     } else if (environment) {
       start(environment.id);
     } else if (sessions.some(item => item.id === id)) {
       setMissing(false);
-      setAway(true);
+      lookAway(true);
       acknowledge();
       change({ sessions, selected: id });
     }
