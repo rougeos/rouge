@@ -296,7 +296,7 @@ report(old.account.file().get("later") == [1] and old.account.file("wallpaper").
 half = Desk()
 half.follow()
 half.choose(picture("one", side=sided("#111111")))
-looks = half.account.file()
+looks = half.account.file() or {}
 half.choose(picture("two", side=sided("#222222")))
 half.stop()
 for family in ("appearance", "wallpaper"):
@@ -305,7 +305,7 @@ for family in ("appearance", "wallpaper"):
     report(half.look() == (True, "#222222"), f"a-half-state-is-put-right-by-the-{family}-helper", half.look())
     helper.stop()
 # But a color set by another writer, the picture staying, is left.
-half.account.put("appearance", dict(half.account.file(), accentColor="#333333"))
+half.account.put("appearance", dict(half.account.file() or {}, accentColor="#333333"))
 helper = Helper(half.account, "appearance")
 report(half.look() == (True, "#333333"), "another-writers-color-is-left", half.look())
 helper.stop()

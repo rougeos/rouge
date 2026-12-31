@@ -115,19 +115,29 @@ What the person has set for how the system looks and moves, read and written
 | --- | --- |
 | `colorScheme` | `dark` or `light`; `undefined` is no preference |
 | `accentColor` | `#rrggbb` |
+| `accentFollowsWallpaper` | the accent takes the wallpaper's color; `undefined` is nobody has chosen, as `false` |
 | `contrast` | `high` or `normal` |
 | `isMotionReduced` | |
 | `isColoringOtherApps` | our colors in the apps built on libadwaita, for those opened from then on |
 
 A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
+
+While `accentFollowsWallpaper` is true, the computer gives the accent its color with each picture
+chosen, by any app, and turning it on matches the present picture at once. Turning it off keeps the
+color. **Any write of `accentColor` turns it off**, also of the color there is. A picture with no
+clear color, and the gradient, leave the accent as it is
+([how a picture's color is found](../../../desktop/system/README.md#the-accent-that-follows-the-wallpaper)).
 An app needs none of this to look right: the settings portal tells it. It is `noService` where there
-is no helper: in a sandbox, and on a Mac.
+is no helper: in a sandbox, and on a Mac. A stand-in for this source and the next comes with
+`startFakeComputer` (`@rouge-kit/system/testing`): `appearance`, `wallpaper`, and `pictureAccents`,
+the color of each picture's path.
 
 ### `wallpaper.settings`
 
 The picture behind everything, read and written
 ([the file and its rules](../../../desktop/system/README.md#wallpaper)). `picture` is the path of the desktop's own
-copy, to show it with `Image`; `undefined` is the desktop's gradient.
+copy, to show it with `Image`; `undefined` is the desktop's gradient. `choice` is `picture`,
+`gradient` where the person has chosen it, or `undefined` where nobody has chosen.
 
 `set({ picture: "/home/ann/Lake.jpg" })` takes a picture, by its path or by the path's bytes
 (`Uint8Array`), and `undefined` goes back to the gradient. It is `done` once the desktop has its copy

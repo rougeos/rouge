@@ -733,6 +733,11 @@ export interface AppearanceSettings {
   readonly colorScheme: "dark" | "light" | undefined;
   /** `#rrggbb`. */
   readonly accentColor: string | undefined;
+  /** Whether the accent takes its color from the wallpaper. Undefined is nobody has chosen, which
+   *  is as false. While true, the computer gives the accent its color with each picture chosen;
+   *  turning it on matches the picture there is; a write of `accentColor`, also of the color there
+   *  is, turns it off. A picture with no clear color, and the gradient, leave the accent. */
+  readonly accentFollowsWallpaper: boolean | undefined;
   readonly contrast: "high" | "normal" | undefined;
   readonly isMotionReduced: boolean | undefined;
   /** Our colors in the apps built on libadwaita. Those that run keep what they have. */
@@ -743,6 +748,7 @@ export interface AppearanceSettings {
 export type AppearanceWrite =
   | { readonly colorScheme: AppearanceSettings["colorScheme"] }
   | { readonly accentColor: AppearanceSettings["accentColor"] }
+  | { readonly accentFollowsWallpaper: AppearanceSettings["accentFollowsWallpaper"] }
   | { readonly contrast: AppearanceSettings["contrast"] }
   | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] }
   | { readonly isColoringOtherApps: AppearanceSettings["isColoringOtherApps"] };
@@ -752,6 +758,7 @@ function readAppearance(json: unknown): AppearanceSettings {
   return {
     colorScheme: o.colorScheme === "dark" || o.colorScheme === "light" ? o.colorScheme : undefined,
     accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
+    accentFollowsWallpaper: typeof o.accentFollowsWallpaper === "boolean" ? o.accentFollowsWallpaper : undefined,
     contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
     isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
     isColoringOtherApps: typeof o.isColoringOtherApps === "boolean" ? o.isColoringOtherApps : undefined,
@@ -871,6 +878,9 @@ export const appReopening = { settings: reopenFile } as const;
  *  Undefined is the desktop's gradient. */
 export interface WallpaperSettings {
   readonly picture: string | undefined;
+  /** What the person has chosen. Undefined is nobody has: the gradient is shown, as when it is
+   *  chosen. */
+  readonly choice: "picture" | "gradient" | undefined;
 }
 
 /** The picture to take, by its path from the root: text, or the path's bytes where they are not
@@ -900,7 +910,10 @@ export type WallpaperRefusal =
 
 function readWallpaper(json: unknown): WallpaperSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
-  return { picture: typeof o.picture === "string" ? o.picture : undefined };
+  return {
+    picture: typeof o.picture === "string" ? o.picture : undefined,
+    choice: o.choice === "picture" || o.choice === "gradient" ? o.choice : undefined,
+  };
 }
 
 const wallpaperSettings: WritableSource<WallpaperSettings, WallpaperWrite> = {
