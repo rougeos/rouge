@@ -194,13 +194,14 @@ A light line is a thirteenth of the font's size in device pixels, rounded, one a
 1x screen, 2 on a 2x one. A heavy line is twice that, a double one two light lines a light one apart. A
 line stands on the same pixel in every cell. Arcs, diagonals and wedges are smooth, all else sharp.
 
-Color, reverse, dim, selection, cursor, underline, copying and the screen reader are as for letters. A
-wide cell, or one with a combining mark, is drawn by the font, and so is braille (U+2800 to U+28FF): its
-dots need not join, and drawn as rectangles a full screen took 190 to 270 ms on the software painter.
+Color, reverse, dim, selection, cursor, underline, copying and the screen reader are as for letters.
 
-On the software painter (200 by 50, a new screen) letters take 7 ms, table rules with text 2 ms, and a
-screen of nothing but corners and junctions 26 to 34 ms. The other private-use symbols of prompt
-fonts (U+E0A0 to U+E0A3, U+E0B8 and on) and the other block symbols of U+1FB3C and on are the font's.
+The font draws the rest: a wide cell, one with a combining mark, the other private-use symbols of prompt
+fonts (U+E0A0 to U+E0A3, U+E0B8 and on), the block symbols of U+1FB3C and on, and braille (U+2800 to
+U+28FF), whose dots need not join and as rectangles took 190 to 270 ms for a full screen.
+
+On the software painter (200 by 50, a new screen): letters 7 ms, table rules with text 2 ms, nothing but
+corners and junctions 26 to 34 ms.
 
 ## Without a view
 
