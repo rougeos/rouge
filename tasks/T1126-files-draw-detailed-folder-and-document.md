@@ -1,12 +1,11 @@
 ---
 id: T1126
 title: Files — Draw detailed folder and document icons at several sizes
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T21:06Z
-blocked: Check a document beside a folder in Large Icons during the next installed two-window trial. The Large Icons picture of Home showed three folders.
+updated: 2026-12-31T10:24Z
 parent: T775
 ---
 
@@ -22,7 +21,7 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 
 - [x] Compare distinct small and large drawings of folders and common file types at their actual sizes. Preserve clear silhouettes, legible details and contrast when selected.
 - [x] Show the drawings in Files alongside List, Columns and Large Icons for the owner to review in T775. Keep source artwork editable and independent of thumbnail generation.
-- [ ] After approval check the chosen icons, confirm the right file types use them and land with Kit on both architectures.
+- [x] After approval check the chosen icons, confirm the right file types use them and land with Kit on both architectures.
 
 ## Log
 
@@ -114,3 +113,12 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-28T21:06Z blocked: Check a folder beside a document in List and Large Icons on the installed desktop. The first Home pictures in those views had only folders.
 - 2026-12-28T21:06Z The later six-item Home picture in List shows gold folders and lined documents. Kind reads Folder, Text and Markdown on the matching rows. Columns shows the same six items.
 - 2026-12-28T21:06Z blocked: Check a document beside a folder in Large Icons during the next installed two-window trial. The Large Icons picture of Home showed three folders.
+- 2026-12-31T10:24Z unblocked: The test PC on image 35 has a six-item Home picture in Large Icons with folders and documents together.
+- 2026-12-31T10:24Z I checked the installed Home window after the return to image 35. Large Icons shows three tabbed gold folders beside one text document and two Markdown documents with lined sheets. The earlier List and Columns pictures already showed matching types.
+  - I verified that 74461a6c5d is in c21330eeac and the Files tree at the desktop 64 landing matches the tested 66c56df9c. Main runs 52345559535 and 52345565233 passed both processors. The separate choice of smaller icons is in T2758.
+- 2026-12-31T10:24Z checked: After approval check the chosen icons, confirm the right file types use them and land with Kit on both architectures.
+- 2026-12-31T10:24Z done
+
+## Result
+
+Files uses the shared drawings for real file types in List, Columns and Large Icons. Both Linux architectures passed and the installed pictures show folders and documents together in all three views.

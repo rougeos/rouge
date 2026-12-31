@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T08:34Z
-blocked: Does Files make it clear that you can restore a file from Trash but can’t undo Empty Trash? In the “Put Back” preview, restore the selected file. Then read the warning in the separate “Empty Trash” example. Both use sample files.
+updated: 2026-12-31T10:11Z
+blocked: Is it clear from the warnings that “Delete Immediately” deletes just the chosen folder and its contents, while “Empty Trash” deletes all four items? Open the “Delete Immediately” example. Read the warning for “Trip photos” and click Cancel. Then read the warning in the “Empty Trash” example. Both examples use sample files.
 waiting: the owner
 parent: T1451
-preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Empty Trash
+preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
+priority: high
 ---
 
 ## Goal
@@ -27,6 +28,9 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T07:26Z agent, iteration 1: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
   - In the Move to Trash example, right-click Weekend notes.md and choose Move to Trash. Open Trash under Locations, select the note and click Put Back.
   - In the Keep both files example, Home already has a Garden plan.pdf. Check the proposed new name. The Empty Trash example shows the warning you would see before deleting all four items. Cancel is the default. Only sample files change.
+- 2026-12-31T09:28Z agent, state: Adding an example for deleting one folder from Trash so you can compare it with emptying the whole bin. The examples use sample files.
+- 2026-12-31T09:32Z agent, iteration 2: Is it clear from the warnings that “Delete Immediately” deletes just the chosen folder and its contents, while “Empty Trash” deletes all four items?
+  - Open the “Delete Immediately” example. Read the warning for “Trip photos” and click Cancel. Then read the warning in the “Empty Trash” example. Both examples use sample files.
 
 ## Done when
 
@@ -57,3 +61,20 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - I opened T2903 because Files still needs to identify which drag reached Trash. A path on screen cannot establish that Files started the drag. Check the item identities separately. Keep the drop disabled until both checks are possible. Opening, restoring and requesting Empty Trash can proceed separately.
 - 2026-12-31T08:21Z Kit confirmed the current drag source has no start or end notice. T2903 will check whether reporting the exact offer and its outcome lets Files accept one matching request. I asked Kit to include the case where the drag has already ended by the time the dock request arrives.
 - 2026-12-31T08:34Z blocked: Does Files make it clear that you can restore a file from Trash but can’t undo Empty Trash? In the “Put Back” preview, restore the selected file. Then read the warning in the separate “Empty Trash” example. Both use sample files.
+- 2026-12-31T09:24Z The local OS change in T783 gave a new account its private Trash and moved an existing account in a small VM. OS reports recovery at all five interruption points. Both outside reviews and the two image builds remain.
+  - T1451 is refreshing the installed controller check. The sample design here still awaits review. Keep permanent deletion separate until T2889 is checked.
+- 2026-12-31T09:26Z The current Files controller can restore the original name or report that it is occupied. The preview’s Keep Both needs a separate destination name after confirmation. Kit already accepts that name. Recheck the original record and both items if another file takes the proposed name.
+  - The first preview uses four files. Cover a folder and interrupted deletion separately. T2889 proposes recovery before listing Trash and a marker when only part of a folder survives.
+- 2026-12-31T09:28Z unblocked: Add the one-item warning from the original request alongside Empty Trash. Use a sample folder to show exactly what the confirmation covers.
+- 2026-12-31T09:29Z The Trash menu gets the row that was pressed, even when a different item is selected. The warning will keep that sample item. Empty Trash will keep the full list from when it opened, even during a search.
+- 2026-12-31T09:31Z Added the Delete Immediately example with Trip photos selected. Both warnings say what happens to folder contents when deletion starts. Cancel is the default.
+  - The sample removes only the items the warning covered. Put Back restores the folder with three sample photos. Reviewed the code only. The coordinator will check types and renders.
+- 2026-12-31T09:31Z preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
+- 2026-12-31T09:31Z I read the changes at 802110c958 and checked all five examples off screen. Files passed its type check. Both warnings fit in light and dark mode. Cancel is the default in each. A fresh reader understood the comparison.
+  - Only sample data changes. The real actions, keyboard and pointer checks and installed run still wait. T1451 can check moving and restoring independently.
+- 2026-12-31T09:32Z blocked: Is it clear from the warnings that “Delete Immediately” deletes just the chosen folder and its contents, while “Empty Trash” deletes all four items? Open the “Delete Immediately” example. Read the warning for “Trip photos” and click Cancel. Then read the warning in the “Empty Trash” example. Both examples use sample files.
+- 2026-12-31T09:42Z I checked Kit’s revised drag support at 26da93f6b3 for desktop 86. With 10,000 items on arm64, starting the drag took 12.5 ms. The first draw added 14 ms in the table and 17 ms in the grid.
+  - Kit accepts up to 1 MiB of file addresses. When testing the dock with T2903, check that an oversized drag moves nothing. The dock still gets its count from Files while no window is open. Use the icon chosen in T2884 when that review settles.
+- 2026-12-31T09:45Z Added two checks to the proposed Files and dock behavior. Close the last browser while Files is emptying a large sample folder after confirmation. Check that work continues and the person can see its progress. The presentation still needs review.
+  - Separately, verify that the count follows folder changes without polling. At sign-out, release the watch and close the folders before acknowledging release of the volume. Check that a missing mount never appears as empty.
+- 2026-12-31T10:11Z priority: high

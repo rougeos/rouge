@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-test
 area: os
 created: 2026-12-31
-updated: 2026-12-31T07:28Z
+updated: 2026-12-31T09:27Z
 parent: T178
 ---
 
@@ -30,3 +30,13 @@ This task finds out why, and makes the test catch the moment again. If the cause
 - 2026-12-31T07:02Z The first measuring run stopped before the test (a wrong part name in my script); started again.
 - 2026-12-31T07:28Z Measured: the shrink the test waits for is never started. The account service decides not to ask for it, so the cause is in the service and not only in the test. Reported to the coordinator; nothing changed.
 - 2026-12-31T07:28Z checked: The cause is known, shown by a measurement and not guessed
+- 2026-12-31T07:43Z Measured on btrfs: chunks that deleted files left wholly empty are freed at once on request and by themselves within about 35 s. In the state the test makes, the chunks are partly filled and this frees almost nothing, so the planned repair would not be enough. Stopped and reported.
+- 2026-12-31T07:44Z Coordinator: measured before building. Asking btrfs for its empty chunks first gains at most about half a minute, since they go by themselves; it is not built.
+  - What holds a folder back is chunks that are all partly filled. Only moving data between them would lift that; it costs 1 to 12 seconds of disk work in the trials and is not built now.
+  - The harm is small: the space comes back at the sign-out, no data is lost, and by the code sign-ins, new accounts and updates get their room another way.
+  - To do: a line in the journal when it happens, the test repaired so that it cannot pass without a shrink, and the limit written into the spec.
+- 2026-12-31T08:37Z Built, local only: the journal says once when a folder is held back, and the test now makes the shrink happen and fails when there is none. Unit tests, the space manager's root tests (78) and the source checks pass; the image test itself has not run.
+- 2026-12-31T08:37Z Coordinator: the repaired test and the journal line are read and accepted (base/shrink-gives). The test now fails when no shrink was under way, where it used to say nothing.
+  - It is being tried on the build of image 35: once as it is, once with the shrinks switched off, which has to fail, and then four more times.
+- 2026-12-31T08:39Z Runs started on image 35: the test green (52932986007), with the shrink switched off (52932989240), and the parts that use the same filling (52932992578).
+- 2026-12-31T09:27Z On image 35 the repaired test passes: the shrink was interrupted at the first try and cancelled. The parts that use the same filling pass too. The first red trial failed for another reason (the trial's own switch) and is run again, beside two repeats.

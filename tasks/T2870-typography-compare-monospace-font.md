@@ -5,9 +5,10 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:52Z
+updated: 2026-12-31T10:11Z
 waiting: the owner
 preview: canvas kit/t2870-mono-fonts: Monospace fonts; Monospace fonts side by side
+priority: high
 ---
 
 ## Goal
@@ -58,3 +59,4 @@ Keep candidate font files on the preview branch only until the owner decides; if
 - 2026-12-31T05:52Z assigned: kit-coordinator
 - 2026-12-31T05:52Z checked: Publish a focused Open Preview canvas entry comparing Fira Code, JetBrains Mono, and curated open-source monospace alternatives in Terminal, code, and inline-with-Inter contexts (light and dark, in-place toggle + side-by-side).
 - 2026-12-31T05:52Z checked: Note each candidate's license, x-height / cap-height match against Inter, weight/italic coverage, and box-drawing / symbol coverage in the thread.
+- 2026-12-31T10:11Z priority: high

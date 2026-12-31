@@ -5,9 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-29T19:34Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T09:19Z
 ---
 
 ## Goal
@@ -55,6 +53,10 @@ On a touchpad, a swipe up with three or four fingers does the same.
 1. Tap the Command key, or swipe up (recommended)
 2. Command-Escape, or swipe up
 3. Only the swipe and a key you name
+
+## Answer
+
+- 2026-12-31T09:18Z option 2: Command-Escape, or swipe up
 
 ## Done when
 
@@ -152,3 +154,6 @@ On a touchpad, a swipe up with three or four fingers does the same.
 - 2026-12-28T14:58Z From T1922, for os-coordinator: fcitx5, which the compositor starts for typing Korean and Chinese, needs a limit on its number of threads, from the group that it runs in.
 - 2026-12-29T19:22Z A one-page proposal for Q99 is ready for the coordinator, and the rows Q200 to Q202 say what is answered (base/papers 6aabb7ea92).
 - 2026-12-29T19:34Z asked: Which action always brings you back to the desktop, whatever an app does (D84, Q99)? You decided that there is one, that no app can block it, and that it works over a full-screen or frozen app. What is open is the action itself. What happens is the same in each choice. The app in front leaves full screen and lets go of the pointer and the keyboard. The windows slide away, and you see the wallpaper, the menu bar and the dock. The same action again brings the windows back. Nothing is closed. The recommendation is a short tap of the Command key alone, since everybody finds it by trying. Its price: games that use that key alone lose it, and it can happen by accident; a second tap undoes it. Command-Escape does not happen by accident, but one has to have learned it. On a touchpad, a swipe up with three or four fingers does the same. (1: Tap the Command key, or swipe up (recommended); 2: Command-Escape, or swipe up; 3: Only the swipe and a key you name)
+- 2026-12-31T09:18Z answered: option 2 (Command-Escape, or swipe up)
+- 2026-12-31T09:19Z Coordinator: the answer is recorded as D575: Command-Escape, or a swipe up with three or four fingers, always returns to the desktop. Building it is T107, with Kit.
+  - Open: the action on a touch screen, and how a person learns of Command-Escape.

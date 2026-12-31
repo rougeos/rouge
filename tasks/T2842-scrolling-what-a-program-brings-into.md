@@ -2,10 +2,10 @@
 id: T2842
 title: Scrolling: what a program brings into view comes with movement
 status: in-progress
-owner: t2842-reveal-moves
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T07:36Z
+updated: 2026-12-31T09:16Z
 parent: T102
 ---
 
@@ -35,3 +35,5 @@ The coordinator's reading, to be told to the owner: the arrow keys stay instant 
 - 2026-12-31T07:12Z Head 641174aece on kit/t2842-reveal-moves. reveal-moves checks pass on arm64 and x86_64; long menus pass with the compositor built there; with the proposed renderer patch the sideways check passes too. Item 1 left unchecked: sideways strips only jump until that patch is taken into the pin.
 - 2026-12-31T07:35Z Press takeover: the renderer stops only the nearest area of the key given, so an outer area carried by a reveal kept moving; fixed. New check reveal-moves.nest.pointer passes on arm64 and x86_64 and fails without the fix. Head 42435a112a.
 - 2026-12-31T07:36Z In the 85th build. A press stops the movement in every area around the target, also a strip inside a page that scrolls: that case was open and is repaired, red without it, green on both processors. Sideways strips still jump, which needs a change in the renderer.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

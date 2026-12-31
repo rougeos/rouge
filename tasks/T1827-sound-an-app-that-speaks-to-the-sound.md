@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T07:17Z
+updated: 2026-12-31T08:00Z
+blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1733
 ---
@@ -20,26 +21,40 @@ To find out first: whether the server can be told to show such an app the output
 
 ## Choice
 
-May an app that asks for the sound server's direct way have it, for sound only?
+Should we build your idea, a small sound server inside the app, so that apps like Mumble are no longer silent?
 
-Most apps play through the usual way. 191 of Flathub's 4,224 apps ask for the direct one, 26 of them for nothing else; how many really need it is not known. The voice chat Mumble is one that stays silent until its sound system is changed by hand.
+The problem. Some apps from Flathub make no sound here until somebody changes a setting inside them. Mumble, a voice chat, is one. Nobody would guess why.
 
-The direct way is refused today, because it would also reach cameras and the screen. We tried a narrow form of it: the app sees the speaker and one microphone, and gets the microphone only after the same question as every app. It would get no more than an app that goes the usual way.
+Why they are silent. No app touches the speakers itself. A program of the system, the sound server, takes the sound of all apps, mixes it and plays it. It has two doors.
+- The usual door knows only sound. Nearly every app uses it, and there we control everything: an app hears silence from the microphone until you have said yes.
+- The second door is newer. Behind it are also the pictures of cameras and of a shared screen, so it is shut for every app.
 
-What a person notices: such an app has sound at its first start. There is no new question and no new switch.
+Who is affected. Of 4,224 apps on Flathub, 191 ask for the second door. 26 of them ask for no other, so they have no sound at all today. The rest may use the usual door too; most should switch to it by themselves, but some, like Mumble, do not. How many do not is not known.
 
-What it costs: the app then talks to the main sound server itself, so a fault in that server counts for more. The narrow form has to be tested again at each new version of it.
+Your idea, tried. Such an app gets a small sound server of its own, inside the closed space that it runs in. It has a stand-in speaker and a stand-in microphone, and passes the sound on through the usual door, where our rules hold. The second door stays shut.
 
-I recommend yes, and to keep it refused until the narrow form is built, tested and read by both outside reviewers.
+What the trial showed, on a build machine without real speakers:
+- Mumble plays and records. The question about the microphone comes as for every app, and nothing is recorded before a yes.
+- An app that broke its small server on purpose silenced only itself.
+- The sound comes 10 to 20 thousandths of a second later than by the usual door. In a voice chat nobody should notice; a musician playing along live might.
+- Each such app takes about 20 MB more memory while it runs. Other apps pay nothing.
 
-1. Yes, for sound only, once the narrow form is built and reviewed
-2. No: such an app has to use the usual way, and Mumble needs its setting changed by hand
+What you decide. You rule on what apps get by default. The 26 apps would get what every app with sound has already: playing without a question, and the microphone only after your yes. No app gets anything that others do not have.
+
+Why not another way.
+- Opening the second door for sound only: we tried that too, and it works. But the app then talks to the one sound server that everything depends on, and a mistake in our rule could show it more than sound.
+- Asking the makers of these apps to change them: slow, app by app, and new ones keep coming.
+
+What stays unsolved. Music tools that wire apps together, sound effects for the whole computer, and music keyboards (MIDI) still do not work.
+
+The price is more code of our own to look after, and a test with each new version of the sound server. On macOS and Windows an app does not run into this: whichever way it plays, it is heard, and the microphone asks.
+
+I recommend yes. Before it reaches your computer, two independent reviewers read it for security holes, and it is tried on the test PC and the M1 with real speakers. If it fails there, these apps stay silent as today and nothing else changes.
+
+1. Yes, build it, with the review and the trial on real computers first
+2. No, these apps stay silent until their own setting is changed; the 26 stay without sound
 
 Lean: 1
-
-## Answer
-
-- 2026-12-31T06:12Z wrote: You're not giving me enough context. What is the narrow form? Why would an app need full access? Could we shim the device so that we still control everything before any contact with the real sound device? Give me more please. Explain better.
 
 ## Thread
 
@@ -77,3 +92,5 @@ Lean: 1
 - 2026-12-31T06:14Z Coordinator: the owner's idea, a shim, is tried before the question is put again: a small sound server of the app's own inside its sandbox, which passes the sound on through the usual way. The direct way stays refused.
 - 2026-12-31T06:15Z Second step begun: trying a small sound server of the app's own, inside its sandbox, that passes sound on through the usual door.
 - 2026-12-31T07:17Z Small server in the app's sandbox: play and record with the question work in the trial; delay, memory and ill-treatment measured; finishing with a voice chat round trip and writing the page.
+- 2026-12-31T07:59Z Trial of a small sound server inside the app's sandbox is done: a voice chat plays and records through it with the usual microphone question; about 10 to 20 ms more delay and 17 to 25 MB per such app. Page with a proposal is with the coordinator; nothing in the image changed.
+- 2026-12-31T08:00Z asked: Should we build your idea, a small sound server inside the app, so that apps like Mumble are no longer silent? The problem. Some apps from Flathub make no sound here until somebody changes a setting inside them. Mumble, a voice chat, is one. Nobody would guess why. Why they are silent. No app touches the speakers itself. A program of the system, the sound server, takes the sound of all apps, mixes it and plays it. It has two doors. - The usual door knows only sound. Nearly every app uses it, and there we control everything: an app hears silence from the microphone until you have said yes. - The second door is newer. Behind it are also the pictures of cameras and of a shared screen, so it is shut for every app. Who is affected. Of 4,224 apps on Flathub, 191 ask for the second door. 26 of them ask for no other, so they have no sound at all today. The rest may use the usual door too; most should switch to it by themselves, but some, like Mumble, do not. How many do not is not known. Your idea, tried. Such an app gets a small sound server of its own, inside the closed space that it runs in. It has a stand-in speaker and a stand-in microphone, and passes the sound on through the usual door, where our rules hold. The second door stays shut. What the trial showed, on a build machine without real speakers: - Mumble plays and records. The question about the microphone comes as for every app, and nothing is recorded before a yes. - An app that broke its small server on purpose silenced only itself. - The sound comes 10 to 20 thousandths of a second later than by the usual door. In a voice chat nobody should notice; a musician playing along live might. - Each such app takes about 20 MB more memory while it runs. Other apps pay nothing. What you decide. You rule on what apps get by default. The 26 apps would get what every app with sound has already: playing without a question, and the microphone only after your yes. No app gets anything that others do not have. Why not another way. - Opening the second door for sound only: we tried that too, and it works. But the app then talks to the one sound server that everything depends on, and a mistake in our rule could show it more than sound. - Asking the makers of these apps to change them: slow, app by app, and new ones keep coming. What stays unsolved. Music tools that wire apps together, sound effects for the whole computer, and music keyboards (MIDI) still do not work. The price is more code of our own to look after, and a test with each new version of the sound server. On macOS and Windows an app does not run into this: whichever way it plays, it is heard, and the microphone asks. I recommend yes. Before it reaches your computer, two independent reviewers read it for security holes, and it is tried on the test PC and the M1 with real speakers. If it fails there, these apps stay silent as today and nothing else changes. (1: Yes, build it, with the review and the trial on real computers first; 2: No, these apps stay silent until their own setting is changed; the 26 stay without sound)
