@@ -86,6 +86,11 @@ def step(hc, renderer, target, work):
         x, y = point(i)
         do("test_click", x=x, y=y)
 
+    def to_front(i):
+        """Window `i` in front, with the keyboard, however the windows lie."""
+        do("test_focus", id=i)
+        assert hc.wait_for(lambda: focused() == [i], 3), (i, focused())
+
     def ask(app=APP):
         r = service(f"parent-ask {app}")
         return r.split()[1] if r.startswith("parent ") else r
@@ -143,7 +148,7 @@ def step(hc, renderer, target, work):
         say(r.startswith("refused"), f"an app in a sandbox is offered nothing to ask with: {r[:60]}")
         r = ask()
         say(r == "none", f"an app with no window has none: {r}")
-        f = new_window(film, "toplevel 300 200 55aa33")
+        f = new_window(film, "toplevel 200 120 55aa33")
         foreign = sandbox(APP, "org.example.Sandbox")
         o = new_window(foreign, "toplevel 250 180 33aaaa")
         r = ask()
@@ -159,13 +164,13 @@ def step(hc, renderer, target, work):
             files, d = dialog(ask())
             is_in_front(what, d, a)
             closed(files, d)
-            say(focused() == [a], f"{what}: the keyboard goes back as it closes: {focused()}, not {[a]}")
+            say(focused() == [a], f"{what}: the keyboard goes back as it closes: {focused()}, want {[a]}")
         service("parent-drop")
 
         # Not in front: the dock's icon brings it, and a press on its window does.
         for how in ("the dock's icon", "a press on its window"):
-            click(a)
-            click(f)
+            to_front(a)
+            to_front(f)
             files, d = dialog(ask())
             is_behind(f"the app is not in front ({how} next)", d, a, f)
             say(hc.wait_for(lambda: attention() == ["org.rouge.CompositorProbe"], 3), f"and the feed says that it asks: {attention()}")
@@ -175,13 +180,13 @@ def step(hc, renderer, target, work):
         service("parent-drop")
 
         # Two windows: the one with the keyboard, also while the other is over it; else the one last used.
-        a2 = new_window(app, "extra 1 500 350 3355aa")
-        click(a)
-        click(f)
+        a2 = new_window(app, "extra 1 200 120 3355aa")
+        to_front(a)
+        to_front(f)
         files, d = dialog(ask())
         say(win(d)["dialog"]["parent"] == a, f"of two windows, the app not in front: the one last used, not the newest: {win(d)['dialog']['parent']}, not {a} of {a}, {a2}")
         closed(files, d)
-        click(a2)
+        to_front(a2)
         x, y = point(a)
         do("test_button", x=x, y=y, state="press")
         held = focused(), order()[-1]
@@ -237,17 +242,17 @@ def step(hc, renderer, target, work):
         say((r[:6], had, counts()) == ("parent", 1, 0), f"gone with the service's connection: {r[:6]}, {had}, {counts()}")
 
         # Minimized: there is no window to go over, and going to the app does not bring the dialog.
-        click(a)
+        to_front(a)
         app("minimize")
         ok = hc.wait_for(lambda: win(a)["minimized"], 3)
-        click(f)
+        to_front(f)
         r = ask()
         files, d = dialog(r)
         say(ok and r == "none" and win(d)["dialog"]["parent"] is None and focused() == [f],
             f"an app whose window is minimized has none, and the dialog opens behind as any: {r[:8]}, keyboard {focused()}")
         bring(a)
         ok = hc.wait_for(lambda: focused() == [a], 3)
-        say(ok, f"and going to the app then brings its window alone: keyboard {focused()}, not {[a]}")
+        say(ok, f"and going to the app then brings its window alone: keyboard {focused()}, want {[a]}")
         closed(files, d)
     finally:
         for p in probes:

@@ -6,7 +6,7 @@ use std::iter::once;
 
 use smithay::{
     desktop::Window,
-    reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource, backend::{ClientId, GlobalId}},
+    reexports::wayland_server::{Client, DataInit, DisplayHandle, New, backend::{ClientId, GlobalId}},
     wayland::{Dispatch2, GlobalDispatch2},
 };
 
