@@ -498,20 +498,20 @@ def press_checks(bar, ours, app_id, activations):
     def bounds(id):
         return wait(lambda: node(bar, id), bool)["bounds"]
 
+    # Where they are in the panel, button or not: the picture is 40 wide at (14, 14), the title beside it.
     def on_picture():
-        x, y, w, h = bounds(button)
-        return int(x + 20), int(y + h / 2)
+        x, y, w, h = bounds(panel)
+        return int(x + 34), int(y + 34)
 
     def on_title():
-        x, y, w, h = bounds(button)
-        return int(x + 58), int(y + h / 4)
+        x, y, w, h = bounds(panel)
+        return int(x + 76), int(y + 25)
 
     if app_id is None:
         is_out = panel_out()
         picture("now-playing-unknown-player")
         opens = there(button)
-        x, y, w, h = bounds(panel)
-        press_at(int(x + 34), int(y + 34))
+        press_at(*on_picture())
         said = words(timeout=1)
         check("nowPlaying.open-unknown-app", is_out and not opens and said == [] and there(panel),
               {"a button": opens, "asked": said, "the panel stays": there(panel)})
@@ -523,9 +523,6 @@ def press_checks(bar, ours, app_id, activations):
     check("nowPlaying.open-is-one-button",
           is_out and found is not None and found.get("role") == "button" and found.get("label") == "Open Tunes" and len(named(bar.tree(), button)) == 1,
           {"panel": is_out, "node": found})
-    if found is None:
-        check("nowPlaying.open-picture", False, {"error": "no button"})
-        return
     picture("now-playing-panel")
     pointer("move", *on_picture())
     time.sleep(0.3)
@@ -581,8 +578,9 @@ def press_checks(bar, ours, app_id, activations):
     said = words(timeout=1)
     check("nowPlaying.open-not-by-the-buttons", is_out and said == [] and there(panel) and activations() == before,
           {"asked": said, "the panel stays": there(panel)})
-    x, y, w, h = bounds(button)
-    press_at(int(x + w - 2), int(y + h / 2))
+    # The last points before the buttons' gap: the picture and title reach that far.
+    x, y, w, h = bounds("bar-now-playing-panel-previous")
+    press_at(int(x - 8), int(y + h / 2))
     said = words({"bring": 7})
     check("nowPlaying.open-to-its-edge", said == [{"bring": 7}], {"asked": said})
     pointer("move", *away)

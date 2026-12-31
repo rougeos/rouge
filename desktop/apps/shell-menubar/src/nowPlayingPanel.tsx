@@ -78,6 +78,7 @@ const Song = tiwi(Row)`
   gap-2.5
 `;
 
+// Its pressed fill reaches 4 pt past the picture, around the picture's corners.
 const Open = tiwi(Pressable)`
   flex
   flex-row
@@ -85,8 +86,10 @@ const Open = tiwi(Pressable)`
   min-w-0
   items-center
   gap-2.5
-  rounded-[8px]
-  active:opacity-60
+  -m-1
+  p-1
+  rounded-[12px]
+  active:bg-white/12
 `;
 
 const Words = tiwi(Column)`

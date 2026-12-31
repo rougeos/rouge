@@ -267,8 +267,8 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:94",
-        "src/clock.tsx:96"
+        "src/clock.tsx:95",
+        "src/clock.tsx:97"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -276,7 +276,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:106"
+        "src/clock.tsx:107"
       ],
       "state": "draft",
       "translation": "勿扰模式已开启"
@@ -284,7 +284,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:109"
+        "src/clock.tsx:110"
       ],
       "state": "draft",
       "translation": "控制与通知"
@@ -292,7 +292,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:109"
+        "src/clock.tsx:110"
       ],
       "state": "draft",
       "translation": "{$words}，有新通知"
@@ -372,15 +372,31 @@
     "pipqSeXx": {
       "source": "Now Playing",
       "where": [
-        "src/nowPlayingPanel.tsx:86"
+        "src/nowPlayingPanel.tsx:128"
       ],
       "state": "draft",
       "translation": "正在播放"
     },
+    "slA0F2WJ": {
+      "source": "Open {$appName}",
+      "where": [
+        "src/nowPlayingPanel.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "打开 {$appName}"
+    },
+    "-2OWCn6H": {
+      "source": "{$title}, {$artist}",
+      "where": [
+        "src/nowPlayingPanel.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "{$title}，{$artist}"
+    },
     "DHhJ7smD": {
       "source": "Previous",
       "where": [
-        "src/nowPlayingPanel.tsx:101"
+        "src/nowPlayingPanel.tsx:147"
       ],
       "state": "draft",
       "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
@@ -389,7 +405,7 @@
     "IgrLD_jF": {
       "source": "Pause",
       "where": [
-        "src/nowPlayingPanel.tsx:112"
+        "src/nowPlayingPanel.tsx:158"
       ],
       "state": "draft",
       "translation": "暂停"
@@ -397,7 +413,7 @@
     "T91vKp9a": {
       "source": "Play",
       "where": [
-        "src/nowPlayingPanel.tsx:112"
+        "src/nowPlayingPanel.tsx:158"
       ],
       "state": "draft",
       "translation": "播放"
@@ -405,7 +421,7 @@
     "hXzOVomn": {
       "source": "Next",
       "where": [
-        "src/nowPlayingPanel.tsx:123"
+        "src/nowPlayingPanel.tsx:169"
       ],
       "state": "draft",
       "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
