@@ -2693,7 +2693,7 @@ impl Comp {
             InputEvent::GestureSwipeBegin { event } => self.swipe_begins(event.device().sysname(), event.fingers()),
             InputEvent::GestureSwipeUpdate { event } => {
                 use smithay::reexports::input::event::gesture::GestureEventCoordinates;
-                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::swipe::UNITS);
+                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::touchpad::UNITS_PER_MM);
                 self.swipe_moves(event.device().sysname(), by, event.time());
             }
             InputEvent::GestureSwipeEnd { event } => self.swipe_lifts(event.device().sysname(), event.cancelled(), event.time()),
