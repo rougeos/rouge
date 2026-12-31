@@ -8,7 +8,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { log, openSqliteSync, peekSqlite } from "@rouge-kit/react/platform";
-import { columnsOf, create, createDatabase, insert, readTable, type Database, type FileSpec, type Row, type Store, type Table } from "./store.ts";
+import { columnsOf, create, createDatabase, insert, readTable, type Database, type Sqlite, type FileSpec, type Row, type Store, type Table } from "./store.ts";
 
 export type { Row, Store, Table } from "./store.ts";
 
@@ -92,15 +92,16 @@ export function rowsAtStart<R extends Row>(table: Table): readonly R[] | undefin
     return [];
   }
   // The table as this program has it, to tell its columns and to give them their defaults.
-  const known = openSqliteSync(":memory:");
+  const known: Sqlite = openSqliteSync(":memory:");
   try {
     known.exec(create(table));
-    const columns = columnsOf(known.all.bind(known), name);
+    const columns = columnsOf((sql, params) => known.all(sql, params), name);
     const rows = peekSqlite(
       path,
       all => {
         const [{ user_version: version }] = all("PRAGMA user_version") as [{ user_version: number }];
-        return version === FILES[file]!.version ? readTable(all, name, columns).rows : undefined;
+        // A file without the table is the store's to say, as one of another version is.
+        return version === FILES[file]!.version && columnsOf(all, name).length > 0 ? readTable(all, name, columns).rows : undefined;
       },
       { openWaitMs: 0 },
     );
