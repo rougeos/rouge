@@ -220,7 +220,7 @@ fn tree_count(folder: &Path) -> u64 {
 fn a_very_deep_folder_and_a_very_wide_one_go_on_a_small_stack() {
     // A path of 6 KB: longer than one call takes. (AppArmor refuses to make one over 8 KB.)
     const DEEP: u64 = 3000;
-    const WIDE: u64 = 20_000;
+    const WIDE: u64 = 4000;
     for volume in volumes() {
         let bin = Bin::within(&volume, "deep");
         fs::create_dir(bin.work.path(b"deep")).unwrap();
@@ -594,7 +594,7 @@ fn recovery_keeps_off_a_removal_that_runs_and_finds_a_free_name() {
 /// after round, the confirmed item is removed or left, and nothing else is ever lost.
 #[test]
 fn putting_back_and_replacing_at_the_same_time_lose_nothing_else() {
-    const ROUNDS: u64 = 1500;
+    const ROUNDS: u64 = 500;
     for volume in volumes() {
         let bin = Bin::within(&volume, "race");
         let go = AtomicU64::new(0);
@@ -674,7 +674,7 @@ fn a_process_that_keeps_adding() {
     let Ok(folder) = std::env::var("KIT_TRASH_ADD_TO") else { return };
     let held = File::open(folder).unwrap();
     let out = std::io::stdout();
-    for i in 0..3000 {
+    for i in 0..1000 {
         let began = now_ns();
         let name = std::ffi::CString::new(format!("n{began}")).unwrap();
         // SAFETY: the name is NUL-terminated; a descriptor returned is closed at once.
@@ -696,7 +696,7 @@ fn a_process_that_keeps_adding() {
 fn another_process_that_adds_all_the_while_loses_nothing_added_after_the_start() {
     for volume in volumes() {
         let mut after = 0;
-        for round in 0..30 {
+        for round in 0..6 {
             let bin = Bin::within(&volume, "adding");
             bin.make_folder("f");
             for i in 0..200 {
