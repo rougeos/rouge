@@ -994,6 +994,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.zoomable) w.zoomable = p.zoomable;
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
+  if (p.endStrips != null) w.end_strips = p.endStrips;
+  if (p.inert) w.inert = true;
   if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
   if (p.followEnd) w.follow_end = true;
   // Dev mode: where the element was written, and where the component that rendered it was used
@@ -2307,6 +2309,9 @@ export const native = {
   /** Says words to a screen reader, in the window of this element, whether or not anything there has the
    *  focus. For a surface that never has the keyboard; elsewhere the focus and a live region say it. */
   say: (n: HostNode, words: string) => { ops.push(["sa", n.id, words]); scheduleFlush(); },
+  /** Scrolls a scroll area on by itself at this many points a second (positive: further from its
+   *  start) until it reaches that end or something else moves it; 0 stops it where it is. */
+  fling: (n: HostNode, speed: number) => { ops.push(["fl", n.id, speed]); scheduleFlush(); },
   /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
    *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last

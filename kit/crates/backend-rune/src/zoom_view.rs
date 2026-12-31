@@ -248,6 +248,11 @@ pub(crate) fn at_scale(scale: f32) {
     PIXEL.set(if scale > 0.0 { 1.0 / scale } else { 1.0 });
 }
 
+/// A device pixel of the view being built, in points.
+pub(crate) fn pixel() -> f32 {
+    PIXEL.get()
+}
+
 pub(crate) fn forget_deleted(gone: &[NodeId]) {
     let mut all = elements();
     if !all.is_empty() {
