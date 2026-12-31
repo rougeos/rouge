@@ -2,10 +2,10 @@
 id: T2801
 title: Accessibility — Report where content moved when a scroll area has role none
 status: in-progress
-owner: kit-coordinator
+owner: t1543-join
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T22:51Z
+updated: 2026-12-31T01:25Z
 parent: T2792
 ---
 
@@ -39,3 +39,5 @@ Use the backend sample at b649bc64cb. Compare the offset inherited by the child 
   - Without the change a scroll area with role none tells a screen reader the content's starting place, on both processors; with it the told and the drawn place agree in every frame.
   - Not tried with a real screen reader, nor on macOS.
 - 2026-12-30T22:51Z unblocked
+- 2026-12-31T01:13Z started
+- 2026-12-31T01:25Z Merged into kit/t1543-join with the renderer's commit df36ae95 in the pin; results to follow from the hosted runs.

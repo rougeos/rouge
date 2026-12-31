@@ -2,10 +2,10 @@
 id: T2794
 title: Desktop: an app that ends at its start tells the person so
 status: in-progress
-owner: Kit agent (failed start)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:58Z
+updated: 2026-12-31T01:07Z
 parent: T780
 preview: canvas kit/t2794-start-fails: App that ends at its start: compare
 ---
@@ -65,3 +65,10 @@ A person then does not know whether to wait, to press again, or that something i
   - First item of Done when left open: a start that only has a scope (Flatpak's portal) has no exit status, so nothing is said of it; and no real game was tried.
 - 2026-12-30T23:57Z Read by the coordinator at 66719ae1a3: the rules are right. Before it lands: the dialog goes back to what the owner chose in drawing B ("Close" and "Try Again", no icon; the brief had said otherwise), and it is made sure that a failed start is told only once.
 - 2026-12-30T23:58Z What another app opens through the portal has no exit status and is not told of: its own task, T2824.
+- 2026-12-31T00:05Z The coordinator's two corrections are pushed (1a0b3513c1, kit/joint-83 merged): the dialog is the library's as drawn, "Close" and "Try Again", no icon; the launcher leaves a start that closed before loading to the dialog. Hosted checks building on both processors.
+- 2026-12-31T00:32Z First hosted run of the redrawn dialog: all cases pass but four lines. Found: under a modal dialog nothing else of its surface reaches the screen reader, so the spoken line moved into the layer over it (d9cfd27e86). Building again on both processors.
+- 2026-12-31T01:05Z Ready for the coordinator: kit/t2794-dialog at d9cfd27e86, not landed; it merges cleanly with kit/joint-83 as it is now.
+  - The dialog's check passes on both processors (22 lines, runs gh-52871233974 and gh-52871253683). With the launcher's change taken out, "said once" fails (gh-52873493673).
+  - First Done when item left open (portal starts have no exit status).
+- 2026-12-31T01:07Z Joined in kit/joint-83 (the 83rd build); the pictures beside drawing B were looked at in light and dark, and match. The build's quick checks pass; its whole runs come with the other joins.
+- 2026-12-31T01:07Z assigned: kit-coordinator

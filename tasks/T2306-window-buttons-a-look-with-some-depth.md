@@ -5,9 +5,7 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T01:25Z
 preview: canvas kit/t2306-window-lights: Window buttons: colors (compare)
 ---
 
@@ -43,6 +41,10 @@ Open Preview shows five sets, each in light and dark on yellow, blue, green and 
 
 Lean: 5
 
+## Answer
+
+- 2026-12-31T01:21Z option 5: Rich: the second and third button move to a neighboring color (yellow, amber, orange) instead of toward black, so yellow never turns brown. On blue the third is violet, on green it is teal.
+
 ## Thread
 
 - 2026-12-28T11:05Z owner: I like the lit design, but without hover effect.
@@ -54,6 +56,9 @@ Lean: 5
   - The five: 1 today's steps, 2 closer, 3 wider, 4 quieter, 5 rich. Each in windows on yellow, blue, green and gray.
   - In every set, today's too, the signs are hard to see on the darkest button; a lighter sign there can follow.
   - your turn: which set?
+- 2026-12-31T01:20Z owner: I like the rich approach a lot. Ship it!
+- 2026-12-31T01:21Z owner: Oh wait, for the grey signs, that we use for like the Peek feature, we should make it with transparency and test on different window backgrounds (with wallpaper under).
+- 2026-12-31T01:25Z agent, state: Rich is settled. Drawing the gray buttons see-through now, on different windows with wallpapers under them, before all of it goes into the library.
 
 ## Done when
 
@@ -81,3 +86,5 @@ Lean: 5
 - 2026-12-28T12:47Z Handoff: branch kit/t2306-window-lights, head 9195e3778 (pushed). Nothing open but the owner's answer on the colors.
   - Then: draw the chosen set in the library and the compositor's frames, and record it.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-31T01:21Z answered: option 5 (Rich: the second and third button move to a neighboring color (yellow, amber, orange) instead of toward black, so yellow never turns brown. On blue the third is violet, on green it is teal.)
+- 2026-12-31T01:25Z The owner in the thread, 2026-12-31: "I like the rich approach a lot. Ship it!", then "Oh wait, for the grey signs, that we use for like the Peek feature, we should make it with transparency and test on different window backgrounds (with wallpaper under)." Settled: Rich. Next: the gray ones as a round, then both land together.

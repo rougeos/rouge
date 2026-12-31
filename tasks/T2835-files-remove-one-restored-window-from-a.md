@@ -1,11 +1,11 @@
 ---
 id: T2835
 title: Files — Remove one restored window from a crash offer
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T00:55Z
+updated: 2026-12-31T00:58Z
 parent: T1678
 ---
 
@@ -19,3 +19,10 @@ Files needs to exclude just the restored window from the named crash before disp
 
 - [ ] A partial restore of Plans leaves only Reports eligible. A repeated request is harmless, the last window clears the offer and an old request cannot alter a newer crash.
 - [ ] Show what Files can rely on if recording the change fails. Document the result for Apps and verify the shared operation on both architectures.
+
+## Log
+
+- 2026-12-31T00:58Z started
+- 2026-12-31T00:58Z Built: `forgetCrashedWindow(run, id)`, in the 83rd build (kit/joint-83, bfc8402f14). One window leaves the offer, the others stay, the last takes the record with it, and a later crash is never changed.
+  - It returns whether no crash offers the window now. If the change cannot be written, the whole record goes: an offer is lost, and none is wrong.
+  - Unit tests pass on the Mac; both processors come with the build's whole runs.

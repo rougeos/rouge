@@ -5,8 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T04:01Z
-waiting: the owner
+updated: 2026-12-31T00:26Z
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
 ---
@@ -86,3 +85,4 @@ In an image for people the others' pictures stay switched off until the base's p
 - 2026-12-29T23:35Z The base wants to switch the change between two people on in the TEST image (image 31 or 32), once a sleep and a sign-out in between are built there. Read again here: the compositor and the locked screen take those words since the 76th build. Not yet run with both real halves.
 - 2026-12-30T04:01Z The owner on T2595, 2026-12-30: with only one person on the computer there is no icon for somebody else at all.
   - So the button (somebodyElse.tsx) is drawn only when the computer has a second person, not wherever the account service can bring somebody forward. To build and check here.
+- 2026-12-31T00:26Z Cleared waiting: the owner (lead-coordinator inbox sweep, 2026-12-30): thread noted 'Nothing waits for it' and lock-screen top-right controls are actively reviewed in T2743.

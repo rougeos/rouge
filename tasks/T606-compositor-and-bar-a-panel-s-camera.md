@@ -5,10 +5,10 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:06Z
+updated: 2026-12-31T01:01Z
 blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
 waiting: the owner
-preview: canvas kit/t606-bar: Menu bar: many menus (try); Menu bar: many menus
+preview: canvas kit/t606-steady: Menu bar: many menus (try); Menu bar: many menus
 ---
 
 ## Goal
@@ -51,6 +51,15 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - Question 2: is the double arrow right for the last menu? My pick is yes.
   - What this screen cannot show: how the bar looks beside a real housing. We look at that again on such a machine, as you said.
   - Your turn: the two questions, and anything to change.
+- 2026-12-31T00:05Z owner: General logic is good. Now playing moves eratically when the number of menu items changes. That needs fixing.
+- 2026-12-31T00:06Z agent, state: Read. Finding out why Now Playing jumps around when the number of menus changes, then repairing it.
+- 2026-12-31T01:01Z agent, iteration 4: Now Playing moves once now, straight to its place, when the number of menus changes.
+  - Before, each change drew the whole screen again: the song vanished, came back at the left edge and slid across the menus. You were right to call it erratic.
+  - Try it: switch Menus between A Few and Many, with the song playing and paused, and drag the slider. The preview opens at 64%, so that the whole width fits beside this thread.
+  - Measured picture by picture over 40 changes: no jump, no turning back, no moment without the song.
+  - Going from few to many, the song still passes over the new menu titles for a moment, on its way to the right. It has a black backing now, so that the words do not mix.
+  - your turn: Is the movement right now?
+  - Should the song slide over the titles as it does here, or fade out and come back at its new place? (my pick: slide)
 
 ## Done when
 
@@ -125,3 +134,10 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
   - Pressed without a housing only; with one, the pictures were looked at. The preview's window was not opened.
   - Two questions wait for the owner: whether a playing song's artwork stays longer than the status icons, and the double arrow.
 - 2026-12-27T03:06Z Correction to the entry above: the press check has 32 steps, not 28; all 32 pass.
+- 2026-12-31T00:06Z The owner, in the thread, 2026-12-31T00:05Z: "General logic is good. Now playing moves eratically when the number of menu items changes. That needs fixing."
+  - So the order in which things give way stays as drawn. The place of Now Playing is repaired.
+- 2026-12-31T00:06Z Now Playing repair started: branch kit/t606-steady from main, this round's prototype files brought over (kit/t606-bar is 4,000 commits behind).
+- 2026-12-31T00:21Z Measured on a hosted runner (old code): every change of the menus takes the song away (about 4 frames), then brings it back at the screen's start and slides it across to its place; after many menus the bar also shows a frame of all titles at once. Cause: the entry remounts the whole screen on a menu change, and the layout is found in steps. Repair in progress.
+- 2026-12-31T00:46Z preview: canvas kit/t606-steady: Menu bar: many menus (try); Menu bar: many menus
+- 2026-12-31T00:49Z Repaired on kit/t606-steady (fa73fcf9ed): the song goes to its new place once, in one direction, never vanishing; on a hosted runner 40 menu changes: old code 10 with two moves and a turn, 187 wrong song frames; new code none. The preview now opens this branch. Running the prototypes' behaviour tests and the workspace tests.
+- 2026-12-31T01:00Z Checks on fa73fcf9ed: the prototypes' behaviour tests pass on a hosted runner (362 checks, the new bar_room.py among them); types and structure checks pass. The workspace tests stop at one failure outside this change (packages/system, the copy of the base's interface file). Not tried on macOS. Ready for the coordinator to read; nothing posted to the owner.

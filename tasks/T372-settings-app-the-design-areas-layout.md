@@ -5,10 +5,10 @@ status: in-progress
 owner: Kit design agent (Settings, round 13)
 area: kit
 created: 2026-12-22
-updated: 2026-12-30T23:53Z
+updated: 2026-12-31T00:12Z
 blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest
+preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -229,6 +229,14 @@ Lean: 1
   - Backup disks is too specific. Maybe destinations?
   - Yes, an agents spending/limits tab would be cool. Show me again what it could look like.
 - 2026-12-30T23:53Z agent: Read, all three: the line about admins goes (the channel is grayed out for the others, with a tooltip that says why), "Backup disks" becomes "Destinations", and Agents gets a tab for spending and limits, drawn for you to look at. I post it here.
+- 2026-12-31T00:12Z agent, iteration 14: Your three remarks are in. Close the preview if it is open, then press Open Preview.
+  - Agents has a Spending tab: what you spent this month and on which account, a monthly limit for all agents together, and one for a single account.
+  - At a limit, agents stop and ask you before they spend more. That is my proposal.
+  - A plan with a fixed price shows how much of it is used, not dollars.
+  - The channel: the sentence is gone. For somebody who is not an administrator it is grayed out, and the tooltip says "Only an administrator can change this." The switch above that window shows both.
+  - "Backup Disks" is "Destinations" now.
+  - Your turn: for Spending, A sets an account's limit right on the page, B has one shorter list and you go into an account to set it. I would take A.
+  - Still open from last time: do the three additions on the Power page stay, and may the wallpaper thumbnails be built?
 
 ## Done when
 
@@ -534,3 +542,14 @@ Lean: 1
 - 2026-12-30T23:11Z Removed the switch "Keep Running in the Background" from an app's page, with its footnote (the owner on T498, 2026-12-30T23:02Z: apps do not run in the background without a window or a status icon). The other rows and their ids are unchanged; the list of running apps stays. AREAS.md says so.
 - 2026-12-30T23:12Z Removed the "Background" row from Privacy's list of what apps can use, for the same rule (T498, 2026-12-30T23:02Z), and from AREAS.md. The list of running apps is unchanged. Looked at Privacy off screen, light and dark.
 - 2026-12-30T23:53Z The owner in the thread, 2026-12-30: "Let's remove "only an admin can change the channel". We'll just grey it out for non admins with a tooltip.", "Backup disks is too specific. Maybe destinations?" and "Yes, an agents spending/limits tab would be cool. Show me again what it could look like."
+- 2026-12-31T00:07Z preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
+- 2026-12-31T00:07Z Iteration 14 drawn and pushed (b19720b959).
+  - The line about who may change the update channel is gone; for who is no administrator the control is grayed with a tooltip, switched above the window.
+  - Backup Disks is now Destinations.
+  - Agents has a Spending tab, drawn two ways (A and B, switched above the window).
+  - Checked: type check, 49 prototype tests, pictures light and dark, focused canvas off screen at 1440×900.
+  - Not tried: resting the pointer on the grayed control.
+- 2026-12-31T00:11Z Hosted Linux run, real pointer: resting on the grayed Update Channel shows "Only an administrator can change this."; a click opens no list; a screen reader is told the control is disabled, but not why (the tooltip's words are not its description).
+- 2026-12-31T00:12Z Iteration 14 posted, looked at by the coordinator: Spending (A and B), the grayed channel with its tooltip, Destinations.
+  - The tooltip was seen with a real pointer on hosted Linux. The pages were looked at off screen, not in a real window.
+  - For the library, before this is built: a screen reader hears that the control is off, but not why.

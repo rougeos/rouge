@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:38Z
+updated: 2026-12-31T00:42Z
 parent: T2600
 ---
 
@@ -20,7 +20,7 @@ The hosted machine also skipped launches.private-tmp.real, launches.serving.chro
 ## Done when
 
 - [x] For each check on both architectures, link a current run that exercises it or identify what prevents a verdict and who owns the remaining work.
-- [ ] Show where the next change to Files drag or app launching will exercise each case. Keep missing coverage visible in the workflow report.
+- [x] Show where the next change to Files drag or app launching will exercise each case. Keep missing coverage visible in the workflow report.
 
 ## Log
 
@@ -37,3 +37,7 @@ The hosted machine also skipped launches.private-tmp.real, launches.serving.chro
 - 2026-12-30T22:49Z The coordinator asked for the five to be judged in every kit run: on kit/t2800-judged, from joint-82. Written: a second box for the four launch checks, GTK for drag-out. Now taking the box's flags out one by one on hosted runners.
 - 2026-12-30T23:08Z Flags found: of the box's settings only Docker's seccomp filter has to go for the four launch checks (tried one by one, both processors, run 52858152566). Now a run of behaviour shards 3 and 5 alone, on both processors.
 - 2026-12-30T23:38Z First limited run (52859218762): the four launch checks passed in their own box on both processors, about 10 s added. drag-out was red: a GTK typelib was missing from the small fetch, and the shard check named drag-out.gtk as not decided. Fixed, run again (52863569374).
+- 2026-12-31T00:09Z Run 52863569374 on both processors: drag-out.gtk and the four launch checks all passed. Added: GTK's fetch 14 s (6.8 MB, not cached), the second box about 10 s. Now one launch check red with its rule taken out.
+- 2026-12-31T00:36Z The fault (a caller's /.flatpak-info not seen) turned launches.serving.chroot-sandbox red in the second box on both processors, the other checks there passing (run 52867959285). Temporary edits are out of kit/t2800-judged; ready for review.
+- 2026-12-31T00:36Z checked: Show where the next change to Files drag or app launching will exercise each case. Keep missing coverage visible in the workflow report.
+- 2026-12-31T00:42Z The five checks that no run could decide are decided in every run on GitHub now, joined into the 83rd build: four launch checks in a box of their own (10 to 12 s), and a GTK window for the drag check (9 to 14 s). One left without a result turns the run red.

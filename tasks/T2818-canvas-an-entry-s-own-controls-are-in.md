@@ -2,10 +2,10 @@
 id: T2818
 title: Canvas: an entry's own controls are in the preview window
 status: in-progress
-owner: Kit agent (preview controls)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:23Z
+updated: 2026-12-31T00:46Z
 parent: T2743
 ---
 
@@ -34,3 +34,5 @@ Every entry's own controls appear in that window, and in the full canvas.
 - 2026-12-30T23:22Z Seen in pictures from hosted runs: the focused canvas light, dark and narrow, and the full canvas with about twenty controls (the row stops at four lines and scrolls).
   - Not seen in a window: a value set from the command line moving a control. The command line may not change an open canvas, so this rests on both using one store.
 - 2026-12-30T23:23Z Read by the coordinator, with its pictures: right, for the 83rd build (kit/t2818-preview-controls, f225a0d995). Not tried in a window on macOS.
+- 2026-12-31T00:46Z In the 83rd build (kit/joint-83). Nothing is left for its author; it waits for that build's whole runs.
+- 2026-12-31T00:46Z assigned: kit-coordinator

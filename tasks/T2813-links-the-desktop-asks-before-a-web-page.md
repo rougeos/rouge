@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:41Z
+updated: 2026-12-31T01:26Z
 parent: T2596
 ---
 
@@ -42,3 +42,8 @@ This task joins the question to the guard. Its look is chosen by the owner in T2
 - 2026-12-30T23:30Z Both outside readings are under way.
 - 2026-12-30T23:40Z Both outside readings are in.
 - 2026-12-30T23:41Z Both outside readings are read and judged by the coordinator. Small repairs follow, then the move to the shared Open With dialog, then both processors.
+- 2026-12-31T00:29Z The screen's state is told in order, a no is told until it is taken, a full store promises nothing, and the question is now drawn with the desktop's one Open With dialog (kit/link-card, d59d3233c8).
+  - Checked on hosted runners, arm64 and x86_64: the three behaviour parts, type check, node tests, the portal's link unit tests. The portal's check with the real front end passed on arm64 (desktop run 52866148851); on x86_64 only its steps without a front end ran.
+- 2026-12-31T00:29Z The question for a web link is drawn with the desktop's Open With dialog now, and six repairs are in (kit/link-card, d59d3233c8). Its behavior parts pass on both processors, the whole way with the real portal on arm64. Left: one last reading, and the whole way on x86_64, which the 83rd build's run brings.
+- 2026-12-31T01:15Z Rows with names that look the same show their ids, a choice is kept only where the question said that it would be, and the screen is told as locked without the compositor's word (kit/link-card, e2d8540532). Green: desktop run 52874153852 (arm64) and the hosted checks on arm64 and x86_64.
+- 2026-12-31T01:26Z In kit/joint-83 (2a747beeac, 5001f7a99b). An app that did not open is said only when no question stands. Quick checks green. Left: the 83rd build's whole runs.

@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T04:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T01:25Z
 parent: T109
 preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
 ---
@@ -35,6 +33,10 @@ Menu bar over full screen: build it this way?
 
 1. Yes, build it
 2. Not yet, see my note
+
+## Answer
+
+- 2026-12-31T01:23Z option 2: Not yet, see my note
 
 ## Thread
 
@@ -70,6 +72,9 @@ Menu bar over full screen: build it this way?
 - 2026-12-28T11:48Z agent, iteration 4: The app's name in the bar (Film, Library, Game) is now the app's own menu: Settings, Hide, Quit.
   - Control and the period open it, in a game too. Arrows move between the menus. Escape closes it, and you are back in the game.
   - The toolbar coming down with the menu bar is its own task, not in this preview.
+- 2026-12-31T01:23Z owner: CTRL+, dosn't work in this example. Can you fix?
+  - Also, make sure to create a task for Kit to track moving down the top toolbar when in fullscreen when the menu bar moves down.
+- 2026-12-31T01:25Z agent, state: Working on it: making the key work in the preview, with the comma and the period both. Your other task exists: T2366, our own apps' toolbar comes down with the menu bar in full screen.
 
 ## Done when
 
@@ -132,3 +137,4 @@ Menu bar over full screen: build it this way?
 - 2026-12-29T03:16Z For the owner, beside the question that is open here: rounded corners over a full screen app mean that the desktop draws every picture of it. So a game's pictures can then never go straight to the screen, which game mode asks for (T1961, item 3). The thread said only that it costs a little battery.
   - The coordinator's lean: corners in full screen as asked for, but none while game mode is on.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-31T01:23Z answered: option 2 (Not yet, see my note)

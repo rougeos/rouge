@@ -5,9 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T04:49Z
+updated: 2026-12-31T00:31Z
 waiting: the owner
-preview: canvas kit/t973-swipe-main: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
+preview: canvas kit/t2691-web-swipe: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
 
 ## Goal
@@ -76,6 +76,20 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - your turn: Is the page on top right now?
   - In dark, shall I add the thin light line? (my pick: yes)
   - Still open from last time: for the arrow at the edge, the round button, the edge tab, or both for apps to choose from?
+- 2026-12-31T00:03Z owner: Swiping is completely broken. I can't swipe anywhere.
+- 2026-12-31T00:04Z agent, state: Read. Finding out why it does not swipe in the preview you opened.
+- 2026-12-31T00:04Z agent: You are right, and it is my mistake: the part that reads two-finger swipes is missing from the version this preview opens, so nothing in it can move. I knew that since last night and should have taken the preview down.
+  - I am having it put together again on today's desktop, with that part in.
+  - It will be swiped with real trackpad strokes on a Mac before you get it.
+  - After that comes the same swipe over a real web page.
+- 2026-12-31T00:28Z agent, iteration 6: Swiping works again: close the preview and open it once more.
+  - Swipe sideways with two fingers over the window. Right goes back, left goes forward, and it counts when you lift.
+  - A script made real trackpad strokes in this same preview on a Mac: back, forward, short, quick and taken back all did the right thing, in both looks. Real fingers have not tried it yet.
+  - One fault is left: about 1 swipe in 15 may scroll instead, when its very first movement goes a little up or down. I found that in your recorded strokes, and the repair is being made.
+  - The sliders are at the side of the window now, so that everything fits.
+  - your turn: Is the page on top right now?
+  - In dark, shall I add a thin light line at its edge? (my pick: yes)
+  - For the arrow at the edge: the round button, the edge tab, or both for apps to choose from?
 
 ## Done when
 
@@ -184,3 +198,21 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - The round button, B and the row of cards did the right thing in every case, in a window of their own and in the canvas.
   - Not tried: real fingers, which is the owner's part of the round.
 - 2026-12-27T04:49Z preview: canvas kit/t973-swipe-main: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
+- 2026-12-31T00:04Z The owner, in the thread, 2026-12-31T00:03Z: "Swiping is completely broken. I can't swipe anywhere."
+  - Cause: kit/t973-swipe-main holds only the prototype's app files, without the change to the backend that hands a swipe to an element (onSwipe). It is on kit/t2691-web-swipe.
+  - Next: that branch is brought to today's base and this preview opens from it, after strokes were tried in the macOS test machine.
+- 2026-12-31T00:26Z preview: canvas kit/t2691-web-swipe: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
+- 2026-12-31T00:26Z The preview opens from kit/t2691-web-swipe (d3b7c1db3), which has the backend part that reads a swipe and today's desktop.
+  - Tried on the macOS test machine with posted trackpad strokes, in the focused canvas: back and forward, slow and long, short and quick, taken back, Escape, and the row of cards, in both looks and both arrow shapes.
+  - The canvas around the entry does not take a sideways stroke over the window, at 100%, scrolled, or zoomed.
+  - As designed, a stroke whose first movement is not more sideways than up or down scrolls and does not swipe. Real fingers may hit this.
+  - The entries now fit at 100%: the controls are beside the window and the held windows are a little smaller. The looks are unchanged.
+- 2026-12-31T00:26Z On the macOS test machine the agent closed a whole session that was not its own, by a wrong command. The other coordinators are told and asked whose it was.
+- 2026-12-31T00:28Z Measured on 3,830 recorded strokes: judged at the first movement, 23 of 351 sideways strokes are taken for scrolling and 10 of 3,179 vertical ones for a swipe; judged after 4 pt, 12 and 4, for about 17 ms more. The 4 pt rule is being built.
+- 2026-12-31T00:29Z 4 pt rule: before building, one choice is open with the coordinator.
+  - No rule can both leave the list untouched while a stroke is undecided and move it with no delay on a vertical stroke: the first point does not say which it will be.
+  - In 3,047 vertical recorded strokes, holding until 4 pt would delay the first movement in 83% (about 17 ms).
+  - Passing the delta on while the stroke is more up and down than sideways delays 0.3%, and moves the list by at most 2 pt before 12 of 337 swipes.
+- 2026-12-31T00:31Z 4 pt rule, option M: stopped before building, on one condition of the brief (from reading the renderer, nothing run).
+  - To hand a list its movement, a swipe handler must name the list. The renderer does not tell a handler which one it would choose, so our code would have to repeat its rules for nested lists, lists at their end and contained lists.
+  - A small renderer change on our fork would avoid that. It is the coordinator's choice; the preview stays at d3b7c1db3.
