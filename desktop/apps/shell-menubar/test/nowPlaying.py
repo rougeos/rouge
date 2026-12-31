@@ -95,11 +95,11 @@ def light(box):
     return sum(max(px[i:i + 3]) for i in range(0, len(px), 3) if max(px[i:i + 3]) > 12)
 
 
-def way_out(bar, name, leave):
+def way_out(bar, name, leave, id="bar-now-playing-item"):
     """The item's way out, read frame by frame with the clock of the motions slowed (T2907): after
     `leave()` it is still drawn, fainter each time, and then is not."""
-    x, y, w, h = node(bar, "bar-now-playing-item")["bounds"]
-    box = (int(x) - 8, 0, int(w) + 16, m.HEIGHT)
+    x, y, w, h = node(bar, id)["bounds"]
+    box = (int(x) - 8, int(y), int(w) + 16, int(h) or m.HEIGHT)
     before = light(box)
     bar.inspect.call("motion_scale", scale=0.1, surface="menu-bar")
     leave()
@@ -392,11 +392,38 @@ def player_checks():
         player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
         back()
 
-        def quits():
-            global_player = player
-            global_player.stop()
+        way_out(bar, "quit", lambda: player.stop())
 
-        way_out(bar, "quit", quits)
+        # As on a desktop: the app that quits had the keyboard, and another has it then.
+        m.send(ours, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
+        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
+        back()
+
+        def quits_focused():
+            player.stop()
+            m.send(ours, {"focus": {"app_id": "org.example.Other", "title": "Other"}})
+
+        way_out(bar, "quit-with-the-focus", quits_focused)
+        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
+        back()
+
+        def stops_and_quits():
+            player.tell(status="Stopped")
+            time.sleep(0.02)
+            player.stop()
+
+        way_out(bar, "stops-then-quits", stops_and_quits)
+        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
+        back()
+        appearance({"isMotionReduced": True})
+        time.sleep(1.0)
+        way_out(bar, "quit-with-motion-reduced", lambda: player.stop())
+        appearance({})
+        player = Player(bus, status="Playing", title="Salt", artist=["Nord"])
+        back()
+        panel_out()
+        way_out(bar, "quit-with-the-panel-out", lambda: player.stop(), "bar-now-playing-panel")
+        pointer("move", *away)
         player = None
         check("nowPlaying.records-nothing-once-its-player-is-gone", records(False), {"recording": is_recording()})
         gone = wait(label, lambda l: l is None)
