@@ -271,7 +271,7 @@ the cells and not with rows times rows.
 | Which rows are built again | `crates/core/src/terminal/screen.rs` |
 | Colors, light and dark | `crates/core/src/terminal/palette.rs` |
 | Drawing | `crates/backend-rune/src/terminal.rs` |
-| Lines, blocks, braille, wedges | `crates/backend-rune/src/terminal_glyphs.rs` |
+| Lines, blocks, wedges | `crates/backend-rune/src/terminal_glyphs.rs` |
 | Node calls | `crates/node-host/src/terminal.rs` |
 | The handle | `packages/components/src/terminal-session.ts` |
 
