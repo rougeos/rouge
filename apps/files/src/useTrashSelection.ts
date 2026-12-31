@@ -1,18 +1,31 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import type { FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { byteLabel, nameBytes } from "./byteNames.ts";
+import type { FolderCache, FolderEntry, FolderSnapshot, TrashProof } from "./folderCache.ts";
 import { folderIndex } from "./folderRows.ts";
 import type { TrashItem } from "./homeTrash.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
 import type { WindowState } from "./windowState.ts";
 
 type Result = Awaited<ReturnType<FolderCache["moveToTrash" | "putBack"]>>;
-type Answer = Exclude<Result, { kind: "trashed" }> | { readonly kind: "trashed" | "staleListing" | "unknown" };
-export type TrashWriter = Pick<FolderCache, "get" | "openHomeTrash" | "moveToTrash" | "putBack">;
+type Cause = Exclude<Result, { kind: "trashed" }> | Exclude<TrashProof, { kind: "identified" }>
+  | { readonly kind: "trashed" | "staleListing" | "unknown" | "leftFolder" };
+// How far a move or an Undo of several items got, and where it stopped.
+export interface TrashBatch {
+  readonly isRestore: boolean;
+  readonly done: number;
+  readonly total: number;
+  readonly name: string;
+  readonly isStillInTrash: boolean;
+}
+type Answer = Cause & { readonly batch?: TrashBatch };
+export type TrashWriter = Pick<FolderCache,
+  "get" | "prepareForOpen" | "openHomeTrash" | "identifyForTrash" | "moveToTrash" | "putBack">;
 
 interface Operation {
   readonly owner: symbol;
-  readonly undo: TrashItem | undefined;
+  // The last move, in the order its items went to Trash.
+  readonly undo: readonly TrashItem[];
   readonly isPending: boolean;
   readonly answer: Answer | undefined;
 }
@@ -22,10 +35,30 @@ export interface TrashSelectionController {
   readonly canUndo: boolean;
   readonly isPending: boolean;
   readonly answer: Answer | undefined;
-  readonly canMoveItem: (keys: readonly string[]) => boolean;
+  readonly canMoveItems: (keys: readonly string[]) => boolean;
   readonly move: (keys?: readonly string[]) => Promise<void>;
   readonly undo: () => Promise<void>;
   readonly clearAnswer: () => void;
+}
+
+// A later watch event from our own rename can retire the listing again.
+const ATTEMPTS = 3;
+
+function isStaleError(error: unknown) {
+  return (error as NodeJS.ErrnoException | undefined)?.code === "ESTALE";
+}
+
+// The listing after one of our moves, if nothing else came, went or changed kind.
+async function afterMove(cache: TrashWriter, path: string, rest: readonly FolderEntry[]) {
+  await cache.prepareForOpen(path);
+  const listing = cache.get(path);
+  if (!listing || listing.error || listing.entries.length !== rest.length) {
+    return;
+  }
+  const rows = folderIndex(listing);
+  if (rest.every(row => rows.get(row.name)?.kind === row.kind && rows.get(row.name)?.label === row.label)) {
+    return listing;
+  }
 }
 
 // A move belongs to the selection or to the row under a context menu.
@@ -49,77 +82,171 @@ export const useTrashSelection = controller(function useTrashSelection(
   const operation = last?.owner === owner ? last : undefined;
   const isPending = !!operation?.isPending;
   const canAct = !isDisabled && !isPending && !!cache && !!window?.isOpen;
-  const canUndo = canAct && !!operation?.undo;
-  const canMoveItem = (keys: readonly string[]) => {
-    const row = keys.length === 1 ? byName.get(keys[0]) : undefined;
-    return canAct && !!row && !!snapshot && !snapshot.error && folderIndex(snapshot).get(keys[0]) === row;
-  };
+  const canUndo = canAct && !!operation?.undo.length;
+  const canMoveItems = (keys: readonly string[]) => canAct && !!keys.length && !!snapshot && !snapshot.error
+    && new Set(keys).size === keys.length
+    && keys.every(key => !!byName.get(key) && folderIndex(snapshot).get(key) === byName.get(key));
 
-  const publish = (undo: TrashItem | undefined, isPending: boolean, answer?: Answer) => {
+  const publish = (undo: readonly TrashItem[], isPending: boolean, answer?: Answer) => {
     latest.current = { owner, undo, isPending, answer };
     setLast(latest.current);
   };
   const run = async (keys?: readonly string[]) => {
     // Reserve synchronously. An earlier button cannot act on a later Undo.
     if (active.current !== visit || latest.current !== last || !cache || !window?.isOpen
-      || !(keys ? canMoveItem(keys) : canUndo)) {
+      || !(keys ? canMoveItems(keys) : canUndo)) {
       return;
     }
-    const name = keys?.[0];
+    // Keep what the press chose. Our own moves change the selection and listing.
+    const names = keys && [...keys];
+    const labels = names?.map(name => byName.get(name)!.label ?? name);
     const isOpen = () => active.current?.owner === owner && window.isOpen;
-    const isCurrent = () => isOpen()
-      && (name === undefined || (active.current === visit && window.get() === state && cache.get(path) === snapshot));
-    let undo = operation?.undo;
-    let hasDispatched = false;
-    publish(undo, true);
+    const isUnchanged = () => isOpen()
+      && (!names || (active.current === visit && window.get() === state && cache.get(path) === snapshot));
+    const previous = operation?.undo ?? [];
+    let undo = previous;
+    // Set while a rename may have happened without an answer.
+    let inFlight: number | undefined;
     let answer: Answer = { kind: "staleListing" };
-    try {
-      if (!isCurrent()) {
-        return;
-      }
+    let hasLeft = false;
+    const unsubscribe = window.subscribe(() => {
+      hasLeft ||= window.get().path !== path;
+    });
+    const total = names?.length ?? previous.length;
+    const stop = (cause: Cause, done: number, name: string, isStillInTrash = false) => {
+      answer = total > 1
+        ? { ...cause, batch: { isRestore: !names, done, total, name, isStillInTrash } }
+        : cause;
+    };
+    const move = async () => {
       const trash = await cache.openHomeTrash();
       if (!trash) {
         answer = { kind: "noTrash" };
         return;
       }
       try {
-        if (!isCurrent()) {
+        if (!isUnchanged()) {
           return;
         }
-        hasDispatched = true;
-        const result = name === undefined
-          ? await cache.putBack(trash, undo!, isCurrent)
-          : await cache.moveToTrash(trash, path, snapshot!, name, isCurrent);
-        if (result.kind === "trashed") {
-          undo = result.undo;
-          answer = { kind: "trashed" };
-        } else {
-          if (result.kind === "restored" || result.kind === "restoreChanged" || result.kind === "restoreUnverified"
-            || result.kind === "trashChanged" || result.kind === "trashUnverified") {
-            undo = undefined;
+        const proofs = names!.length > 1 ? await cache.identifyForTrash(trash, path, snapshot!, names!) : [];
+        const moved: TrashItem[] = [];
+        let listing = snapshot!;
+        for (const [index, name] of names!.entries()) {
+          // A closed window stops here. What moved stays moved.
+          if (!(index ? isOpen() : isUnchanged())) {
+            return;
           }
-          answer = result;
+          if (index && hasLeft) {
+            stop({ kind: "leftFolder" }, index, labels![index]);
+            return;
+          }
+          const proof = proofs[index];
+          if (proof && proof.kind !== "identified") {
+            stop(proof, index, labels![index]);
+            return;
+          }
+          let result: Awaited<ReturnType<FolderCache["moveToTrash"]>> | undefined;
+          if (!index) {
+            inFlight = index;
+            result = await cache.moveToTrash(trash, path, listing, name, isUnchanged, proof);
+          } else {
+            const rest = listing.entries.filter(row => row.name !== names![index - 1]);
+            for (let attempt = 1; !result; attempt++) {
+              const fresh = await afterMove(cache, path, rest).catch(() => undefined);
+              if (!fresh || !isOpen() || hasLeft) {
+                stop({ kind: hasLeft ? "leftFolder" : "staleListing" }, index, labels![index]);
+                return;
+              }
+              listing = fresh;
+              try {
+                inFlight = index;
+                result = await cache.moveToTrash(trash, path, listing, name,
+                  () => isOpen() && !hasLeft && cache.get(path) === fresh, proof);
+              } catch (error) {
+                if (!isStaleError(error) || attempt === ATTEMPTS) {
+                  throw error;
+                }
+                inFlight = undefined;
+              }
+            }
+          }
+          inFlight = undefined;
+          if (result.kind !== "trashed") {
+            // The item moved, but not to where Undo could vouch for it.
+            if (result.kind === "trashChanged" || result.kind === "trashUnverified") {
+              undo = [...moved];
+            }
+            stop(result, index, labels![index]);
+            return;
+          }
+          moved.push(result.undo);
+          undo = [...moved];
         }
+        answer = { kind: "trashed" };
       } finally {
         await trash.directory.close().catch(() => {});
       }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException | undefined)?.code !== "ESTALE") {
-        // A lost reply can follow a successful move. Undo must not then
-        // bring back a different, earlier item.
-        if (hasDispatched) {
-          undo = undefined;
+    };
+    const restore = async () => {
+      const trash = await cache.openHomeTrash();
+      if (!trash) {
+        answer = { kind: "noTrash" };
+        return;
+      }
+      try {
+        // Last moved, first back. The first that cannot go back stops the rest.
+        let isRecordLeft = false;
+        for (let index = previous.length - 1; index >= 0; index--) {
+          if (!isOpen()) {
+            return;
+          }
+          inFlight = index;
+          const result = await cache.putBack(trash, previous[index], isOpen);
+          inFlight = undefined;
+          if (result.kind !== "restored") {
+            const hasLeftTrash = result.kind === "restoreChanged" || result.kind === "restoreUnverified";
+            undo = previous.slice(0, hasLeftTrash ? index : index + 1);
+            stop(result, total - 1 - index, shownName(previous[index]), !hasLeftTrash);
+            return;
+          }
+          undo = previous.slice(0, index);
+          isRecordLeft ||= result.isRecordLeft;
         }
-        answer = { kind: "unknown" };
+        answer = { kind: "restored", isRecordLeft };
+      } finally {
+        await trash.directory.close().catch(() => {});
+      }
+    };
+
+    publish(undo, true);
+    try {
+      if (!isUnchanged()) {
+        return;
+      }
+      await (names ? move() : restore());
+    } catch (error) {
+      const done = names ? (undo === previous ? 0 : undo.length) : previous.length - undo.length;
+      const index = inFlight ?? (names ? done : previous.length - 1 - done);
+      const name = names ? labels![index] : shownName(previous[index]);
+      if (isStaleError(error)) {
+        stop({ kind: "staleListing" }, done, name, !names);
+      } else {
+        // A lost reply can follow a successful rename. Undo keeps only what
+        // is known to be in Trash, never an earlier move in its place.
+        if (inFlight !== undefined) {
+          undo = names ? (undo === previous ? [] : undo) : previous.slice(0, inFlight);
+        }
+        stop({ kind: "unknown" }, done, name);
       }
     } finally {
+      unsubscribe();
       if (isOpen()) {
         publish(undo, false, answer);
       }
     }
   };
   return {
-    canMove: canMoveItem(selected), canUndo, isPending, answer: operation?.answer, canMoveItem,
+    canMove: canMoveItems(selected), canUndo, isPending, answer: operation?.answer, canMoveItems,
     move: (keys = selected) => run(keys),
     undo: () => run(),
     clearAnswer: () => {
@@ -129,3 +256,7 @@ export const useTrashSelection = controller(function useTrashSelection(
     },
   };
 });
+
+function shownName({ name }: TrashItem) {
+  return name.startsWith("\0") ? byteLabel(nameBytes(name)) : name;
+}
