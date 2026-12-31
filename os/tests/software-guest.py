@@ -8,8 +8,9 @@ the screen has, and asks for its catalogue as the person.
     software-guest.py fetch      as the person: added to the account, its catalogue fetched
     software-guest.py clean      as the person, then root: both taken away again
     software-guest.py unserve    as root
+    software-guest.py named      as the person: the image's apps and their names
 
-`fetch` prints one line of JSON.
+`fetch` and `named` print one line of JSON.
 """
 import gzip
 import json
@@ -115,6 +116,11 @@ def fetch():
     print(json.dumps({"refresh": refreshed[-1:], "source": [x for x in sources if x.get("name") == NAME]}), flush=True)
 
 
+def named():
+    apps = call("List", {})[-1]["parameters"]["apps"]
+    print(json.dumps({a["id"]: a.get("name") for a in apps if a.get("place") == "image"}), flush=True)
+
+
 def clean():
     run(["flatpak", "remote-delete", "--user", "--force", NAME])
     run(["systemctl", "--user", "stop", "rouge-apps.service"])
@@ -127,4 +133,4 @@ def unserve():
 
 
 if __name__ == "__main__":
-    {"serve": serve, "fetch": fetch, "clean": clean, "unserve": unserve}[sys.argv[1]]()
+    {"serve": serve, "fetch": fetch, "clean": clean, "unserve": unserve, "named": named}[sys.argv[1]]()

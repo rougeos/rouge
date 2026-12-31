@@ -27,7 +27,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 - rouge/nodejs.bst
-# The catalogue's icons (os/tools/app-catalogue).
+# The catalogue's entry and icons (os/tools/app-catalogue).
 - freedesktop-sdk.bst:components/librsvg.bst
 - freedesktop-sdk.bst:components/python3.bst
 # For its source-commit: the bundle and the module must come from one commit.
@@ -73,7 +73,7 @@ config:
     cd apps/web
     node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
       --arch %{arch} --out ../../flatpak
-  - python3 -I os-catalogue/app-catalogue icons flatpak %{appid}
+  - python3 -I os-catalogue/app-catalogue pack flatpak %{appid}
   - cat flatpak/metadata
 
   install-commands:
