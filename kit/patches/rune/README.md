@@ -3990,3 +3990,16 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Check**: `drag-own.row-out-of-view` (packages/components/test/drag_own.py) accepts no end
   today. With the patch carried it hears `dropped`, and the check should ask for that.
   Tried built with it on Linux arm64 (2026-12-31): `dropped` was heard, and the other checks passed.
+
+## popup-hears-what-its-frame-queued.patch
+
+- **What**: when a popup's frame leaves something queued, `PopupHost` runs one more frame at once
+  (`hear_queued`, `popup/host/content.rs`).
+- **Why**: the pass that draws a frame is what tells a row under a still pointer that it is hovered,
+  once a scroll has come to rest (`refresh_hover_for_build`); the telling is queued for the next
+  frame. A popup asks for none: a frame that changed nothing on screen got its frame callback only
+  when something else was drawn, here 1.1 s later, and until then the popup ran nothing. In a long
+  menu the row under the pointer stayed unlit for 1 to 2 s after the pointer had left an arrow, in
+  about one try in seven on x86_64, and in one of 150 for the whole 4 s watched (T2975).
+- **Status**: proposed, not in the pin. Against `eace46eb`.
+- **Check**: `long.surface.left-lit` (packages/components/test/long_menus.py) is red without it.
