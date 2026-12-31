@@ -27,12 +27,20 @@ const ASKING: LinkQuestion = {
   reached: 0,
 };
 
+const RUNNING: LinkQuestion = { ...ASKING, appName: "Zed", stage: "linked" };
+const CLOSED: LinkQuestion = { ...RUNNING, isOpen: false };
+
 //
 // Props.
 //
 
 interface DeskProps {
   readonly first: LinkQuestion;
+  readonly closedDesign: "today" | "proposed" | "alternative";
+}
+
+interface ChoiceProps extends DeskProps {
+  readonly caption: string;
 }
 
 //
@@ -41,6 +49,20 @@ interface DeskProps {
 
 const Desks = tiwi(Row)`
   gap-3
+`;
+
+const Choices = tiwi(Column)`
+  gap-4
+`;
+
+const Captioned = tiwi(Column)`
+  gap-1
+`;
+
+const Caption = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
 `;
 
 const Screen = tiwi(Column)`
@@ -62,7 +84,7 @@ const Screen = tiwi(Column)`
 //
 
 const Desk: FC<DeskProps> = props => {
-  const { first } = props;
+  const { first, closedDesign } = props;
   const [question, setQuestion] = useState<LinkQuestion | undefined>(first);
   const close = () => setQuestion(undefined);
   const choose = (id: string) => setQuestion(now => now && { ...now, chosen: now.environments.find(one => one.id === id)! });
@@ -71,10 +93,21 @@ const Desk: FC<DeskProps> = props => {
     <Screen role="none">
       <Fakes fakes={approvedIconFakes()}>
         {question ? (
-          <LinkCard question={question} onChoose={choose} onLink={() => setQuestion({ ...question, stage: "linked" })} onRefuse={close} onClose={close} onStartAgain={close} onMove={() => {}} />
+          <LinkCard question={question} closedDesign={closedDesign} onOpen={() => {}} onChoose={choose} onLink={() => setQuestion({ ...question, stage: "linked" })} onRefuse={close} onClose={close} onStartAgain={close} onMove={() => {}} />
         ) : <Button onPress={() => setQuestion(first)}>Ask Again</Button>}
       </Fakes>
     </Screen>
+  );
+};
+
+const Choice: FC<ChoiceProps> = props => {
+  const { caption, first, closedDesign } = props;
+
+  return (
+    <Captioned role="none">
+      <Caption>{caption}</Caption>
+      <Desk first={first} closedDesign={closedDesign} />
+    </Captioned>
   );
 };
 
@@ -85,9 +118,25 @@ const Desk: FC<DeskProps> = props => {
 export const LinkToAnEnvironment = entry("Link to an environment", () => (
   <Preview>
     <Desks role="none">
-      <Desk first={ASKING} />
-      <Desk first={{ ...ASKING, environments: ENVIRONMENTS }} />
-      <Desk first={{ ...ASKING, stage: "linked" }} />
+      <Desk first={ASKING} closedDesign="today" />
+      <Desk first={{ ...ASKING, environments: ENVIRONMENTS }} closedDesign="today" />
+      <Desk first={{ ...ASKING, stage: "linked" }} closedDesign="today" />
     </Desks>
+  </Preview>
+), { group: "Desktop/Questions", size: "content" });
+
+// After Link (T2971): the app still runs, or has no window any more.
+export const AfterLinking = entry("After Link: the app is closed", () => (
+  <Preview>
+    <Choices role="none">
+      <Desks role="none">
+        <Choice caption="1. Still running (today)" first={RUNNING} closedDesign="today" />
+        <Choice caption="2. Closed (today)" first={CLOSED} closedDesign="today" />
+      </Desks>
+      <Desks role="none">
+        <Choice caption="3. Closed (the task’s proposal)" first={CLOSED} closedDesign="proposed" />
+        <Choice caption="4. Closed (other words)" first={CLOSED} closedDesign="alternative" />
+      </Desks>
+    </Choices>
   </Preview>
 ), { group: "Desktop/Questions", size: "content" });

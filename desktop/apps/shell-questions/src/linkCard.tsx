@@ -17,6 +17,10 @@ import type { LinkQuestion } from "./useLinkQuestion.ts";
 
 interface LinkCardProps {
   readonly question: LinkQuestion;
+  /** What a made link says where the app has no window. While T2971's words are being chosen: the
+   *  program passes "today", the canvas shows all three, and the two that lose go with this prop. */
+  readonly closedDesign: "today" | "proposed" | "alternative";
+  readonly onOpen: () => void;
   readonly onChoose: (environment: string) => void;
   readonly onLink: () => void;
   readonly onRefuse: () => void;
@@ -129,7 +133,7 @@ const Last = tiwi.view`
 //
 
 export const LinkCard: FC<LinkCardProps> = props => {
-  const { question, onChoose, onLink, onRefuse, onClose, onStartAgain, onMove } = props;
+  const { question, closedDesign, onOpen, onChoose, onLink, onRefuse, onClose, onStartAgain, onMove } = props;
   const { appName, icon, stage, environments, chosen, isOpen, failure, reached } = question;
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
@@ -141,8 +145,12 @@ export const LinkCard: FC<LinkCardProps> = props => {
   const isLinked = stage === "linked";
   const environment = chosen.name;
   const title = isLinked ? t`Linked` : t`Link to an Environment?`;
+  const isOpenOffered = isLinked && !isOpen && closedDesign !== "today";
+  const closedSentence = closedDesign === "proposed"
+    ? t.string`${appName} gets the folders of ${environment} when it opens.`
+    : t.string`${appName} is not open. It gets the folders of ${environment} when you open it.`;
   const sentences = isLinked
-    ? [
+    ? isOpenOffered ? [closedSentence] : [
         t.string`Run the command again.`,
         ...(isOpen ? [t.string`${appName} gets the folders of ${environment} when it starts again.`] : []),
       ]
@@ -183,6 +191,11 @@ export const LinkCard: FC<LinkCardProps> = props => {
                 <>
                   <Button size="large" testID="link-later" onPress={onClose}>{t`Not Now`}</Button>
                   <Button size="large" testID="link-start-again" onPress={onStartAgain}>{t`Start Again`}</Button>
+                </>
+              ) : isOpenOffered ? (
+                <>
+                  <Button size="large" testID="link-done" onPress={onClose}>{closedDesign === "proposed" ? t`Done` : t`Not Now`}</Button>
+                  <Button size="large" testID="link-open" onPress={onOpen}>{t`Open ${appName}`}</Button>
                 </>
               ) : <Button size="large" testID="link-done" onPress={onClose}>{t`Done`}</Button>
             ) : (

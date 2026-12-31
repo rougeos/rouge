@@ -42,7 +42,7 @@ export const LinkQuestion: FC = () => {
     <ShellSurface name="question" level="aboveAll" keyboard="onPress" pointer="regions" testID="question-surface">
       <Said key={`said-${question.number}`} role="status" aria-label={t`A question is waiting. Control-Command-N goes to it.`} />
       <Middle role="none" assistiveRefusal={refusal}>
-        <LinkCard key={question.number} question={question} onChoose={environment => choose(environment, inputBegan())} onLink={() => link(inputBegan())} onRefuse={() => refuse(inputBegan())}
+        <LinkCard key={question.number} question={question} closedDesign="today" onOpen={() => {}} onChoose={environment => choose(environment, inputBegan())} onLink={() => link(inputBegan())} onRefuse={() => refuse(inputBegan())}
           onClose={() => close(inputBegan())} onStartAgain={() => startAgain(inputBegan())} onMove={move} />
       </Middle>
     </ShellSurface>
