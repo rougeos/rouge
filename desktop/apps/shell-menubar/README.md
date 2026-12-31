@@ -127,9 +127,10 @@ Everyone else has no such item. Its check is `test/typing_item.py`; its canvas e
   built.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
   visible: the prototype has no form for it. With no player shown, the media keys do nothing.
-- No picture from the player yet (T555): the bar makes no network request and decodes no file a
-  player names, so every song has a gradient, picked by a hash of its title and artist, which
-  stays the artwork of a song with no picture. Where the system knows no length or no position (T610: a stream, a
+- The song's own picture (T677) is the one the system gives (`player.artwork`): the bar makes no
+  network request and decodes no file a player names. A song with none, and every song until its
+  picture has come, has a gradient picked by a hash of its title and artist. A web address is not
+  followed yet (kit/docs/proposals/now-playing-artwork.md, step 2). Where the system knows no length or no position (T610: a stream, a
   player that does not say), the panel's lower row says the player's name.
 - The panel's line takes no press in the running bar yet (T555): the system's player has no way to
   ask for a place in the track, so `canSeek` is false there and the line only shows where the track

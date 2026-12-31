@@ -113,7 +113,7 @@ export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
   const { onOpened } = useContext(NowPlayingOpeningsContext);
   const song = (
     <>
-      <NowPlayingArtwork cover={nowPlayingCover(nowPlaying)} size={ART} />
+      <NowPlayingArtwork cover={nowPlayingCover(nowPlaying)} song={nowPlaying} size={ART} />
       <Words role="none">
         <NowPlayingTitle
           title={title}
