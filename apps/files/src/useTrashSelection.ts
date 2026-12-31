@@ -110,7 +110,8 @@ export const useTrashSelection = controller(function useTrashSelection(
     let answer: Answer = { kind: "staleListing" };
     let hasLeft = false;
     const unsubscribe = window.subscribe(() => {
-      hasLeft ||= window.get().path !== path;
+      // A closed window has no state left to read.
+      hasLeft ||= window.isOpen && window.get().path !== path;
     });
     const total = names?.length ?? previous.length;
     const stop = (cause: Cause, done: number, name: string, isStillInTrash = false) => {
@@ -236,7 +237,8 @@ export const useTrashSelection = controller(function useTrashSelection(
         if (inFlight !== undefined) {
           undo = names ? (undo === previous ? [] : undo) : previous.slice(0, inFlight);
         }
-        stop({ kind: "unknown" }, done, name);
+        // Among several, say "couldn't confirm" only when a rename was in doubt.
+        stop(inFlight === undefined && total > 1 ? { kind: "failed", code: "EIO" } : { kind: "unknown" }, done, name);
       }
     } finally {
       unsubscribe();

@@ -1106,6 +1106,20 @@ test("a lost reply stops the move and Undo keeps only what is known to be in Tra
   assert.deepEqual(await list(), { home: ["a", "c"], trash: ["b 2"] });
 });
 
+test("a failed check before the first of several moves does not claim a move is in doubt", async t => {
+  const { app, io, list } = await several(t);
+  const identify = io.identifyEntries;
+  io.identifyEntries = async (folder, keys) => {
+    if (keys.length > 1) throw new Error("no answer");
+    return identify(folder, keys);
+  };
+  await act(() => app.current.move());
+  assert.equal(app.current.answer.kind, "failed");
+  assert.equal(app.current.answer.batch.done, 0);
+  assert.equal(app.current.canUndo, false);
+  assert.deepEqual(await list(), { home: ["a", "b", "c"], trash: [] });
+});
+
 test("a lost reply during Undo leaves the items not yet tried to undo", async t => {
   const { home, app, io, list } = await several(t);
   await act(() => app.current.move());
