@@ -38,6 +38,7 @@ use crate::store::Area;
 #[cfg(test)]
 use crate::store::Note;
 use crate::userdb::{self, Snapshot};
+use crate::volume;
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -895,6 +896,12 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             if sized.is_ok() {
                 keep_area_key(&top, name);
+                // A folder from before the Trash is given it here, before
+                // anything of the person's can see it (volume.rs).
+                let at = top.to_string_lossy();
+                slow::timed("giving the folder its Trash", || {
+                    volume::move_old(&at, name, rec.uid, rec.gid, plan.failed.as_deref(), &|step| HOOK.at("move", name, step))
+                });
             }
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
