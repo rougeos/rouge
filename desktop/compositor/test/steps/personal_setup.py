@@ -8,7 +8,7 @@ import signal
 import socket
 import time
 
-SECONDS = (26, 27)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (29, 30)  # pixman and gles on a hosted runner, as the check prints them
 BAR, PANEL, UNDER = (0x00, 0xcc, 0x00), (0x11, 0x22, 0x33), (0xaa, 0x55, 0x22)
 BLACK = (0, 0, 0)
 ESC, TAB, Q, W, H, M, A, B = 1, 15, 16, 17, 35, 50, 30, 48
@@ -40,7 +40,16 @@ def step(hc, renderer, target, work):
             self.said(listed)
             self.accounts = self.note = None
             env = dict(env or {})
+            started = ()
             if locks:
+                # As on a screen: it starts locked, with a permission to open once, so that another person
+                # brought forward locks it.
+                cred = os.path.join(self.rt, "credentials")
+                os.mkdir(cred, exist_ok=True)
+                with open(os.path.join(cred, "permit"), "w") as f:
+                    f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 30) * 1e6)}\n")
+                env["CREDENTIALS_DIRECTORY"] = cred
+                started = ("--start", "locked")
                 # (With nothing that checks a password the screen is not locked at all.)
                 check = os.path.join(self.rt, "check.sock")
                 self.accounts = hc.Accounts(check, "word")
@@ -70,7 +79,7 @@ def step(hc, renderer, target, work):
             env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ACCOUNTS_LIST": self.list, **env}
             self.log_name = name
             began = time.monotonic()
-            self.comp, self.ctl, self.cenv, self.log = hc.start(renderer, target, self.rt, name, env, ("--shell-folders", self.folder))
+            self.comp, self.ctl, self.cenv, self.log = hc.start(renderer, target, self.rt, name, env, ("--shell-folders", self.folder, *started))
             self.began = began
 
         def said(self, what):
