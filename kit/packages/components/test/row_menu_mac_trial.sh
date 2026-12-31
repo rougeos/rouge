@@ -20,6 +20,7 @@ if [ -n "${T2863_TRACE:-}" ]; then
   git checkout -q -- packages/components/src/row-menu.ts
   python3 packages/components/test/row_menu_mac_trace.py && build ""
   python3 packages/components/test/row_menu_mac.py --rounds 2 --paths window --lists table --ways escape,outside
+  cat /tmp/t2863.log
   git checkout -q -- packages/components/src
   exit 0
 fi
