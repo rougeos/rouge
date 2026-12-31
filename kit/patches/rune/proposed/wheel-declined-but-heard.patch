@@ -1,0 +1,361 @@
+diff --git a/changelog/unreleased/wheel-listen.md b/changelog/unreleased/wheel-listen.md
+new file mode 100644
+index 000000000..497606baf
+--- /dev/null
++++ b/changelog/unreleased/wheel-listen.md
+@@ -0,0 +1 @@
++Added `Tx::scroll_wheel_and_listen`: an `on_wheel` handler scrolls a delta as if it had declined it, and still hears the gesture's later ones.
+diff --git a/crates/rune-el/src/el/tx/scroll.rs b/crates/rune-el/src/el/tx/scroll.rs
+index 2c2b70e06..e44541fb6 100644
+--- a/crates/rune-el/src/el/tx/scroll.rs
++++ b/crates/rune-el/src/el/tx/scroll.rs
+@@ -691,6 +691,30 @@ impl Tx {
+         self.forward_wheel_with_inner(key.into(), WheelForward::new().event(event).keep_handler(true));
+     }
+ 
++    /// Scrolls `event` as if this [`El::on_wheel`] handler had declined it, and keeps the
++    /// gesture's later deltas coming to the handler: for one that has not yet made up its mind
++    /// whether the gesture is its own.
++    ///
++    /// `event` stands for the delta at hand: the same one, one holding what earlier deltas kept
++    /// back, or a [`crate::GesturePhase::Ended`] one with `cancelled` to end the scrolling when
++    /// the handler takes the gesture over. Its position is replaced by the pointer's. Handlers
++    /// further up hear it first, as after a decline, until the scrolling has locked to an axis;
++    /// one that takes it has the gesture from then on. What scrolls is picked as for any delta,
++    /// and the axis locks as it would without this handler.
++    ///
++    /// A later delta the handler takes (returns `true` for, without this call) is its own, and
++    /// the axis is picked afresh at the next one passed on: to keep a delta back and keep the
++    /// axis, pass an event with no movement. A delta it declines gives the rest of the gesture
++    /// to the scrolling, on the axis already locked.
++    /// The handler's `bool` return value is read as in [`Self::forward_wheel_to`].
++    #[inline] pub fn scroll_wheel_and_listen(&mut self, event: crate::input::canvas_input::WheelEvent) {
++        let cold = self.cold_mut();
++        cold.wheel_route = Some(crate::input::canvas_input::WheelRoute::Listen);
++        cold.wheel_forward_event = Some(Box::new(event));
++        cold.wheel_forward_curve = None;
++        cold.wheel_forward_keep_handler = false;
++    }
++
+     /// Like [`Self::forward_wheel_to`], configured with `options` ([`WheelForward`]).
+     ///
+     /// With [`WheelForward::default()`], behaves identically to [`Self::forward_wheel_to`]. Chain
+diff --git a/crates/rune-el/src/input/canvas_input.rs b/crates/rune-el/src/input/canvas_input.rs
+index c6c7f8af5..9cee402d4 100644
+--- a/crates/rune-el/src/input/canvas_input.rs
++++ b/crates/rune-el/src/input/canvas_input.rs
+@@ -58,6 +58,9 @@ macro_rules! canvas_handlers {
+     ForwardTo(String),
+     /// Drop `WheelOwner::Handler` and re-dispatch against the live hit chain under the pointer.
+     Release,
++    /// Scrolls the delta as a declined one and keeps the handler on the gesture
++    /// (`Tx::scroll_wheel_and_listen`).
++    Listen,
+ }
+ 
+ /// Where a wheel or trackpad gesture is. A mouse wheel, which reports no phases, is always
+diff --git a/crates/rune-runtime/src/runtime/input/gesture/wheel.rs b/crates/rune-runtime/src/runtime/input/gesture/wheel.rs
+index 15837ba1a..c9f6dc6f2 100644
+--- a/crates/rune-runtime/src/runtime/input/gesture/wheel.rs
++++ b/crates/rune-runtime/src/runtime/input/gesture/wheel.rs
+@@ -48,6 +48,18 @@ impl crate::runtime::scroll_x::WheelLock {
+     }
+ }
+ 
++/// A handler that passed a delta on and stays on the gesture: its path, and the delta it passed.
++type WheelListener = (types::NodePath, Option<Box<WheelEvent>>);
++
++/// The delta scrolls; a listener gets the gesture's later ones.
++fn wheel_scroll_for_listener(listener: Option<WheelListener>) -> WheelOutcome {
++    let (event, policy) = match listener {
++        Some((path, event)) => (event, Some((path.as_str().to_owned(), None))),
++        None => (None, None),
++    };
++    WheelOutcome::Scroll { start: WheelStart::Unknown, event, policy }
++}
++
+ /// Outcome of calling a single element's `on_wheel` handler.
+ enum WheelCall {
+     /// Element unmounted, started exiting, or became inert before dispatch.
+@@ -65,6 +77,8 @@ enum WheelCall {
+         curve: Option<crate::WheelCurve>,
+         keep_handler: bool,
+     },
++    /// Handler called [`Tx::scroll_wheel_and_listen`].
++    Listen { event: Option<Box<WheelEvent>> },
+     /// Handler called [`Tx::release_wheel_owner`].
+     Release,
+ }
+@@ -78,7 +92,7 @@ enum WheelOutcome {
+     Scroll {
+         start: WheelStart,
+         event: Option<Box<WheelEvent>>,
+-        policy: Option<(String, crate::NodeId)>,
++        policy: Option<(String, Option<crate::NodeId>)>,
+     },
+     /// A handler forwarded to a missing, exiting, or modal-blocked key: quiet no-op.
+     Drop,
+@@ -492,25 +506,33 @@ impl RuntimeCore {
+                             tx,
+                             &mut commit,
+                             &mut visited,
++                            None,
+                         )
+                     }
+-                    WheelCall::Declined => {
+-                        visited.push(path.as_str().into());
+-                        self.scroll.set_wheel_owner(gesture, WheelOwner::default());
+-                        self.scroll.wheel_lock.set_forward_curve(gesture, None);
+-                        let parent = self
+-                            .live_index(&path)
+-                            .and_then(|i| self.tree.node(i).parent());
+-                        let rest = self.gesture_chain_from(parent, |g| g.wheel.is_some());
+-                        self.dispatch_wheel_chain(
++                    WheelCall::Declined => self.wheel_passed_on(
++                        app,
++                        gesture,
++                        &path,
++                        ev,
++                        phased,
++                        tx,
++                        &mut commit,
++                        &mut visited,
++                        None,
++                    ),
++                    WheelCall::Listen { event } => {
++                        let passed = event.as_deref().copied().unwrap_or(ev);
++                        let listener = Some((path.as_str().into(), event));
++                        self.wheel_passed_on(
+                             app,
+                             gesture,
+-                            rest,
+-                            ev,
++                            &path,
++                            passed,
+                             phased,
+                             tx,
+                             &mut commit,
+                             &mut visited,
++                            listener,
+                         )
+                     }
+                     WheelCall::Gone => {
+@@ -528,6 +550,7 @@ impl RuntimeCore {
+                             tx,
+                             &mut commit,
+                             &mut visited,
++                            None,
+                         )
+                     }
+                 }
+@@ -544,6 +567,7 @@ impl RuntimeCore {
+                     tx,
+                     &mut commit,
+                     &mut visited,
++                    None,
+                 )
+             }
+             _ => WheelOutcome::Scroll { start: WheelStart::Unknown, event: None, policy: None },
+@@ -599,7 +623,10 @@ impl RuntimeCore {
+         tx: &mut Tx,
+         commit: &mut WheelCommit,
+         visited: &mut Vec<types::NodePath>,
++        // The innermost handler that passes the delta on and stays (`WheelCall::Listen`).
++        mut listener: Option<WheelListener>,
+     ) -> WheelOutcome {
++        let mut ev = ev;
+         loop {
+             let mut restarted = false;
+             for path in chain {
+@@ -626,16 +653,58 @@ impl RuntimeCore {
+                         break;
+                     }
+                     WheelCall::Declined => visited.push(path),
++                    WheelCall::Listen { event } => {
++                        if listener.is_none() {
++                            ev = event.as_deref().copied().unwrap_or(ev);
++                            listener = Some((path.clone(), event));
++                        }
++                        visited.push(path);
++                    }
+                     WheelCall::Gone => {}
+                 }
+             }
+             if !restarted {
+-                return WheelOutcome::Scroll { start: WheelStart::Unknown, event: None, policy: None };
++                return wheel_scroll_for_listener(listener);
+             }
+             chain = self.gesture_chain(ev.x, ev.y, |g| g.wheel.is_some());
+         }
+     }
+ 
++    /// The handler at `path`, which holds the gesture, passes `ev` on. An axis the scrolling
++    /// already locked for it (`WheelCall::Listen`) is taken up again and no other handler is
++    /// asked, as after any lock; else the handlers further up hear it, then it scrolls.
++    #[allow(clippy::too_many_arguments)]
++    fn wheel_passed_on(
++        &mut self,
++        app: &mut dyn AppDriver,
++        gesture: Attempt,
++        path: &str,
++        ev: WheelEvent,
++        phased: bool,
++        tx: &mut Tx,
++        commit: &mut WheelCommit,
++        visited: &mut Vec<types::NodePath>,
++        listener: Option<WheelListener>,
++    ) -> WheelOutcome {
++        visited.push(path.into());
++        let parked = self
++            .scroll
++            .wheel_lock
++            .take_policy_owner(gesture, None)
++            .unwrap_or_default();
++        let is_locked = matches!(parked, WheelOwner::Vertical | WheelOwner::Horizontal(_));
++        self.scroll.set_wheel_owner(gesture, parked);
++        self.scroll.wheel_lock.set_forward_curve(gesture, None);
++        if is_locked {
++            return wheel_scroll_for_listener(listener);
++        }
++        let parent = self
++            .live_index(path)
++            .and_then(|i| self.tree.node(i).parent());
++        let rest = self.gesture_chain_from(parent, |g| g.wheel.is_some());
++        self.dispatch_wheel_chain(app, gesture, rest, ev, phased, tx, commit, visited, listener)
++    }
++
+     fn reset_released_wheel(&mut self, gesture: Attempt) {
+         self.scroll.set_wheel_owner(gesture, WheelOwner::default());
+         self.scroll.clear_wheel_forward(gesture);
+@@ -666,7 +735,7 @@ impl RuntimeCore {
+         let prev_owner = self
+             .scroll
+             .wheel_lock
+-            .take_policy_owner(gesture, target_id)
++            .take_policy_owner(gesture, Some(target_id))
+             .unwrap_or_default();
+         self.scroll.set_wheel_owner(gesture, prev_owner);
+         let custom = custom.map(|mut c| {
+@@ -688,7 +757,7 @@ impl RuntimeCore {
+         let policy = if keep_handler {
+             // Keep handler ownership on the gesture so subsequent deltas also pass through the
+             // caller's policy instead of short-circuiting via wheel_forward.
+-            Some((handler_path.to_owned(), target_id))
++            Some((handler_path.to_owned(), Some(target_id)))
+         } else {
+             self.scroll.set_wheel_forward(gesture, target_id);
+             None
+@@ -747,6 +816,13 @@ impl RuntimeCore {
+                 WheelCall::Forward { from: i, key, event: custom_ev, curve, keep_handler }
+             }
+             Some(WheelRoute::Release) => WheelCall::Release,
++            Some(WheelRoute::Listen) => WheelCall::Listen {
++                event: custom_ev.map(|mut c| {
++                    c.x = ev.x;
++                    c.y = ev.y;
++                    c
++                }),
++            },
+             None if changed => WheelCall::Took,
+             None => WheelCall::Declined,
+         }
+diff --git a/crates/rune-runtime/src/runtime/scroll/x/lock.rs b/crates/rune-runtime/src/runtime/scroll/x/lock.rs
+index dd3b41359..d7eee15bb 100644
+--- a/crates/rune-runtime/src/runtime/scroll/x/lock.rs
++++ b/crates/rune-runtime/src/runtime/scroll/x/lock.rs
+@@ -359,7 +359,7 @@ impl WheelLock {
+     }
+ 
+     /// Takes parked scroll-axis state for `gesture`, returning it only when its target matches.
+-    #[doc(hidden)] pub fn take_policy_owner(&mut self, gesture: Attempt, target: NodeId) -> Option<WheelOwner> {
++    #[doc(hidden)] pub fn take_policy_owner(&mut self, gesture: Attempt, target: Option<NodeId>) -> Option<WheelOwner> {
+         let mut found = None;
+         for slot in &mut self.policy_owners {
+             if slot.as_ref().is_some_and(|(g, _, _)| *g == gesture)
+@@ -373,7 +373,7 @@ impl WheelLock {
+     }
+ 
+     /// Restores `WheelOwner::Handler(handler)` while preserving `gesture`'s axis lock or subpixel delta.
+-    #[doc(hidden)] pub fn park_policy_handler(&mut self, gesture: Attempt, target: NodeId, handler: String) {
++    #[doc(hidden)] pub fn park_policy_handler(&mut self, gesture: Attempt, target: Option<NodeId>, handler: String) {
+         let saved = self.owner_of(gesture).filter(|o| !matches!(o, WheelOwner::Handler(_))).cloned();
+         self.set_owner(gesture, WheelOwner::Handler(handler));
+         let Some(owner) = saved else { return };
+diff --git a/crates/rune/src/runtime/input/gesture/wheel_forward_tests.rs b/crates/rune/src/runtime/input/gesture/wheel_forward_tests.rs
+index b1ae5d87a..a14f7ce41 100644
+--- a/crates/rune/src/runtime/input/gesture/wheel_forward_tests.rs
++++ b/crates/rune/src/runtime/input/gesture/wheel_forward_tests.rs
+@@ -839,3 +839,73 @@ fn forward_wheel_with_cancellation_and_three_queued_gestures() {
+     assert_eq!(active_curve_y(&rt, "p3"), Some(WheelCurve::Chromium));
+     assert_eq!(rt.wheel_curve(), WheelCurve::Chromium);
+ }
++
++#[test]
++fn scroll_wheel_and_listen_scrolls_as_a_declined_delta_does_and_keeps_the_handler() {
++    fn view(_: &State, _: &mut crate::Cx<State>) -> El {
++        col()
++            .size(300.0, 300.0)
++            .on_wheel(|s: &mut State, ev, tx| {
++                s.calls += 1;
++                match s.target {
++                    "listen" => tx.scroll_wheel_and_listen(ev),
++                    "take" => return true,
++                    _ => {}
++                }
++                false
++            })
++            .child(
++                col()
++                    .key("page")
++                    .size(300.0, 300.0)
++                    .scroll(ScrollSpec {
++                        stick_bottom: false,
++                    })
++                    .child(el().w_full().h(1000.0)),
++            )
++    }
++
++    let mut rt = Runtime::new(
++        State {
++            calls: 0,
++            target: "listen",
++            take: false,
++        },
++        view,
++        (300.0, 300.0),
++        Env::new(true, 1.0),
++    );
++    rt.core_mut().set_trackpad_momentum(false);
++    rt.frame(0.0);
++    let page = node_id(&rt, "page");
++    let send = |rt: &mut Runtime<State>, dx: f32, dy: f32, phase| {
++        rt.wheel_event(
++            WheelEvent::new(dx, dy)
++                .at(150.0, 150.0)
++                .precise(true)
++                .phase(phase),
++        );
++        rt.frame(DT);
++    };
++
++    send(&mut rt, 0.0, -2.0, GesturePhase::Began);
++    send(&mut rt, -1.0, -3.0, GesturePhase::Moved);
++    assert_eq!(rt.state.calls, 2, "the handler hears every delta");
++    assert_eq!(rt.scroll.scrolls[&page].offset, 5.0);
++
++    // A delta it takes is its own, and does not end the handler's hold on the gesture.
++    rt.state.target = "take";
++    send(&mut rt, -20.0, -1.0, GesturePhase::Moved);
++    assert_eq!(rt.state.calls, 3);
++    assert_eq!(rt.scroll.scrolls[&page].offset, 5.0);
++
++    // Declining gives the rest of the gesture to the scrolling: no more calls.
++    rt.state.target = "listen";
++    send(&mut rt, 0.0, -2.0, GesturePhase::Moved);
++    rt.state.target = "decline";
++    send(&mut rt, -6.0, -2.0, GesturePhase::Moved);
++    send(&mut rt, -6.0, -2.0, GesturePhase::Moved);
++    send(&mut rt, 0.0, 0.0, GesturePhase::Ended);
++    assert_eq!(rt.state.calls, 5, "the axis was locked: nobody is asked again");
++    assert_eq!(rt.scroll.scrolls[&page].offset, 11.0);
++}

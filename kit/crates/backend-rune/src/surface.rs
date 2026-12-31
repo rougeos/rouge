@@ -45,14 +45,25 @@ use rune::{Align, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, 
 use crate::HANDLE;
 use crate::view::Host;
 
+/// What becomes of an event of a stroke over a surface.
+enum Around {
+    /// The surface's.
+    Keeps,
+    /// For what is around it.
+    Gets,
+    /// For what is around it, with the movement since the stroke began.
+    GetsAll([f32; 2]),
+}
+
 /// Whose the stroke of the fingers over a surface is.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default)]
 enum Stroke {
     /// The producer's: also one that began nowhere.
     #[default]
     Producers,
-    /// Begun, and not moved yet.
-    Unmoved,
+    /// Begun, and not judged yet (swipe.rs, `is_judged`): its movement so far, and whether the
+    /// producer said that it has no use for it, once it was asked.
+    Undecided { sum: [f32; 2], is_free: Option<bool> },
     /// What is around the element has it.
     Free,
 }
@@ -246,42 +257,54 @@ impl RuneSurface {
     }
 
     /// One event of a stroke of the fingers, for a producer that says which strokes it has no use for
-    /// (docs/web-view.md, "A sideways stroke"). Decided once, at its first movement, and never changed: whether
-    /// the surface keeps the event, or lets it go on to what is around it.
-    fn stroke(&self, w: &rune::WheelEvent, input: Input) -> bool {
+    /// (docs/web-view.md, "A sideways stroke"). The producer is given every movement as it comes. Judged
+    /// once, when the stroke has moved far enough, and never changed: whether the surface keeps the stroke,
+    /// or what is around it gets it.
+    fn stroke(&self, w: &rune::WheelEvent, input: Input) -> Around {
         let moves = w.dx != 0.0 || w.dy != 0.0;
         let stroke = {
             let mut st = self.state.lock().unwrap();
             if w.phase == rune::GesturePhase::Began && !w.momentum {
-                st.stroke = Stroke::Unmoved;
+                st.stroke = Stroke::Undecided { sum: [0.0; 2], is_free: None };
             }
             st.stroke
         };
         match stroke {
             // Its glide too.
-            Stroke::Free => false,
-            // Sideways is the framework's rule for a stroke's axis. One that is not waits for nothing.
-            Stroke::Unmoved if moves && !w.momentum => {
-                let is_free = w.dx.abs() > w.dy.abs() && self.ask(input.clone());
-                self.state.lock().unwrap().stroke = if is_free { Stroke::Free } else { Stroke::Producers };
-                if w.dx.abs() <= w.dy.abs() {
+            Stroke::Free => Around::Gets,
+            Stroke::Undecided { sum, mut is_free } if !w.momentum => {
+                // What comes before the first movement is heard by both.
+                if !moves && sum == [0.0; 2] {
                     self.send(input);
-                } else if is_free {
-                    // The producer's stroke ends here.
-                    if let Input::Wheel { x, y, precise, mods, .. } = input {
-                        self.send(Input::Wheel { x, y, dx: 0.0, dy: 0.0, precise, phase: ks::WheelPhase::Ended, mods });
-                    }
+                    return Around::Gets;
                 }
-                !is_free
+                let sum = [sum[0] + w.dx, sum[1] + w.dy];
+                // Sideways is the framework's rule for a stroke's axis. One that is not waits for nothing.
+                let is_sideways = sum[0].abs() > sum[1].abs();
+                if is_free.is_none() && is_sideways {
+                    is_free = Some(self.ask(input.clone()));
+                } else {
+                    self.send(input.clone());
+                }
+                let is_judged = crate::swipe::is_judged(sum);
+                if !is_judged && is_free != Some(false) && w.phase != rune::GesturePhase::Ended {
+                    self.state.lock().unwrap().stroke = Stroke::Undecided { sum, is_free };
+                    return Around::Keeps;
+                }
+                if !(is_judged && is_sideways && is_free == Some(true)) {
+                    self.state.lock().unwrap().stroke = Stroke::Producers;
+                    return Around::Keeps;
+                }
+                self.state.lock().unwrap().stroke = Stroke::Free;
+                // The producer's stroke ends here.
+                if let Input::Wheel { x, y, precise, mods, .. } = input {
+                    self.send(Input::Wheel { x, y, dx: 0.0, dy: 0.0, precise, phase: ks::WheelPhase::Ended, mods });
+                }
+                if sum == [w.dx, w.dy] { Around::Gets } else { Around::GetsAll(sum) }
             }
-            // What comes before the first movement is heard by both.
-            Stroke::Unmoved => {
+            Stroke::Undecided { .. } | Stroke::Producers => {
                 self.send(input);
-                false
-            }
-            Stroke::Producers => {
-                self.send(input);
-                true
+                Around::Keeps
             }
         }
     }
@@ -1318,7 +1341,17 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         let input = Input::Wheel { x: w.x, y: w.y, dx: w.dx, dy: w.dy, precise: w.precise, phase, mods: mods(w.mods) };
         tx.live_only();
         if is_stroke && s5.client().is_some_and(|c| c.takes_free_strokes()) {
-            s5.stroke(&w, input)
+            match s5.stroke(&w, input) {
+                Around::Keeps => true,
+                Around::Gets => false,
+                // What is around hears the whole of it, the movements before this one too.
+                Around::GetsAll([dx, dy]) => {
+                    let mut all = w;
+                    [all.dx, all.dy] = [dx, dy];
+                    tx.scroll_wheel_and_listen(all);
+                    false
+                }
+            }
         } else {
             s5.send(input);
             true
@@ -1652,6 +1685,17 @@ mod tests {
         let (page, around) = strokes("deaf", true, true, SIDEWAYS);
         assert_eq!(page, ["Began 0 0", "Moved 8 1", "Moved 1 30", "Ended 0 0", "Momentum 5 0"]);
         assert_eq!(around, [""; 0], "as before there were strokes");
+    }
+
+    #[test]
+    fn a_stroke_that_is_free_only_after_4_points_leaves_the_page_nothing_late() {
+        let slow = &[(Began, 0.0, 0.0, false), (Moved, 1.0, 1.0, false), (Moved, 2.0, 0.0, false), (Moved, 3.0, 0.0, false), (Ended, 0.0, 0.0, false)];
+        let (page, around) = strokes("slow", true, false, slow);
+        assert_eq!(page, ["Began 0 0", "Moved 1 1", "Moved 2 0", "asked", "Moved 3 0", "Ended 0 0"]);
+        assert_eq!(around, ["Began 0 0", "Moved 6 1", "Ended 0 0"], "with all of its movement");
+        let (page, around) = strokes("short", true, false, &[(Began, 0.0, 0.0, false), (Moved, 3.0, 0.0, false), (Ended, 0.0, 0.0, false)]);
+        assert_eq!(page, ["Began 0 0", "Moved 3 0", "asked", "Ended 0 0"]);
+        assert_eq!(around, ["Began 0 0"]);
     }
 
     #[test]
