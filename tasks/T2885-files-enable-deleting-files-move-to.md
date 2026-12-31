@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T09:45Z
+updated: 2026-12-31T10:11Z
 blocked: Is it clear from the warnings that “Delete Immediately” deletes just the chosen folder and its contents, while “Empty Trash” deletes all four items? Open the “Delete Immediately” example. Read the warning for “Trip photos” and click Cancel. Then read the warning in the “Empty Trash” example. Both examples use sample files.
 waiting: the owner
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
+priority: high
 ---
 
 ## Goal
@@ -76,3 +77,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - Kit accepts up to 1 MiB of file addresses. When testing the dock with T2903, check that an oversized drag moves nothing. The dock still gets its count from Files while no window is open. Use the icon chosen in T2884 when that review settles.
 - 2026-12-31T09:45Z Added two checks to the proposed Files and dock behavior. Close the last browser while Files is emptying a large sample folder after confirmation. Check that work continues and the person can see its progress. The presentation still needs review.
   - Separately, verify that the count follows folder changes without polling. At sign-out, release the watch and close the folders before acknowledging release of the volume. Check that a missing mount never appears as empty.
+- 2026-12-31T10:11Z priority: high

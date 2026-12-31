@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:19Z
+updated: 2026-12-31T10:26Z
+blocked: Waiting for Kit T2919 to preserve the offer and for the choice on using an older copy. Then pair the temporary browsing path with T2370 and verify both directions without changing version 8.
 parent: T2919
 ---
 
@@ -52,3 +53,5 @@ Coordinate the rollback rule with Kit in T2919 and the reserved window storage i
   - After the named entry goes, a warning seen on its own can leave an unnamed app entry. That entry gives Files no window ID on return. A background start stays quiet and a Dock press opens a fresh Home.
   - To distinguish the two, give Kit one saved window. Return false once without drawing anything and once with just the warning. Compare the pending names before sign-out and the next launch with a normal restore.
   - No installed trace or test run here. Checking the saved position or the Files row alone cannot establish that an offer survived.
+- 2026-12-31T10:26Z Kit confirmed that T2919 will preserve a restore refused because the older app cannot read the library. A window the person closed must stay closed. Compare these cases across a clean sign-out, including a restore refused without showing any warning. The current image pair still loses the offer.
+- 2026-12-31T10:26Z blocked: Waiting for Kit T2919 to preserve the offer and for the choice on using an older copy. Then pair the temporary browsing path with T2370 and verify both directions without changing version 8.
