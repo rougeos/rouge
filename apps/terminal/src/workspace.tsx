@@ -6,7 +6,7 @@ import {
   WindowContent, WindowFrame, useMetrics, type MenuEntry, type SplitViewPane,
 } from "@rouge-kit/components";
 import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-kit/icons";
-import { plural, t, Tr } from "@rouge-kit/intl";
+import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import { ClearHistory, NewSession, NewTab, Refresh } from "./commands.ts";
@@ -263,13 +263,9 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const entries = environments.flatMap<MenuEntry>((environment, i) => [
     ...(i ? [{ separator: true } as const] : []),
     { group: isolated(environment.name) },
-    ...sessions.filter(item => item.environment === environment.id).map(item => {
-      const count = item.tabs.length;
-      return {
-        value: item.id, label: sessionTitle(item), isChecked: item === session, isDisabled: isBusy,
-        detail: t`${plural(count, { one: "# tab", other: "# tabs" })}`,
-      };
-    }),
+    ...sessions.filter(item => item.environment === environment.id).map(item => ({
+      value: item.id, label: sessionTitle(item), isChecked: item === session, isDisabled: isBusy,
+    })),
     {
       value: `new-${environment.id}`, icon: plus, isDisabled: !canCreate,
       label: environment.state === "stopped" ? t`Start and Open Shell` : t`New Session`,
