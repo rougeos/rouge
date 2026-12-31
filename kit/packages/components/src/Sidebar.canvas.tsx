@@ -128,9 +128,9 @@ const listedKey = (one: Listed) => one.id;
 // that removes it (T1974).
 const REMOVE: SidebarAction[] = [{ id: "remove", label: "Remove", icon: minusCircle }];
 const BADGE_WORDS = [
-  { language: "English", title: "Favorites", home: "Home", long: "Quarterly Reports and Budgets", photos: "Photos from the Old Drive", downloads: "Downloads", away: "Unavailable" },
-  { language: "German", title: "Favoriten", home: "Persönlicher Ordner", long: "Quartalsberichte und Budgets", photos: "Fotos vom alten Laufwerk", downloads: "Downloads", away: "Nicht verfügbar" },
-  { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음" },
+  { language: "English", title: "Favorites", home: "Home", long: "Quarterly Reports and Budgets", photos: "Photos from the Old Drive", downloads: "Downloads", away: "Unavailable", why: "This disk is not connected" },
+  { language: "German", title: "Favoriten", home: "Persönlicher Ordner", long: "Quartalsberichte und Budgets", photos: "Fotos vom alten Laufwerk", downloads: "Downloads", away: "Nicht verfügbar", why: "Dieses Laufwerk ist nicht verbunden" },
+  { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음", why: "이 디스크가 연결되어 있지 않습니다" },
 ] as const;
 const BADGE_WIDTHS = [160, 200, 240] as const;
 
@@ -141,6 +141,9 @@ function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
     { id: "long", label: words.long, icon: folderX, badge: words.away },
     { id: "photos", label: words.photos, icon: folder, badge: words.away, actions: [] },
     { id: "downloads", label: words.downloads, icon: download, badge: 12 },
+    // A folder that is away, as the owner settled it (T1974): no word, its icon and its button, and a
+    // tooltip that says why.
+    { id: "away", label: "Vault", icon: folderX, tooltip: words.why, isOpenable: false },
     // As Files draws it once removal is in the row's menu: no button, and nothing to open.
     { id: "gone", label: "Vault", icon: folderX, badge: words.away, actions: [], isDisabled: true },
   ] }];
@@ -178,7 +181,7 @@ const Widths = tiwi(Row)`
 const AwayPane = tiwi.view`
   flex
   flex-col
-  h-[220px]
+  h-[248px]
   border-hairline
   border-line-1
 `;
@@ -440,4 +443,4 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
       </Widths>
     </Sheet>
   </Preview>
-), { group: "Components/Sidebar", size: [700, 1036] });
+), { group: "Components/Sidebar", size: [700, 1120] });

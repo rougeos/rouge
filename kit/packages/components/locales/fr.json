@@ -36,7 +36,7 @@
     "0aDkK3Bo": {
       "source": "Press Control-Tab to leave the text.",
       "where": [
-        "src/documentEditor.tsx:116"
+        "src/documentEditor.tsx:180"
       ],
       "state": "draft",
       "translation": "Appuyez sur Contrôle-Tab pour quitter le texte."
@@ -44,9 +44,9 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/iconGrid.tsx:400",
-        "src/list.tsx:739",
-        "src/table.tsx:956"
+        "src/iconGrid.tsx:411",
+        "src/list.tsx:846",
+        "src/table.tsx:971"
       ],
       "state": "draft",
       "translation": "Aucun élément"
@@ -54,8 +54,9 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/iconGrid.tsx:592",
-        "src/table.tsx:1361"
+        "src/iconGrid.tsx:608",
+        "src/listFramedRows.tsx:319",
+        "src/table.tsx:1382"
       ],
       "state": "draft",
       "translation": "Ouvrir"
@@ -71,8 +72,8 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/menuList.tsx:707",
-        "src/slider.tsx:300"
+        "src/menuList.tsx:819",
+        "src/slider.tsx:326"
       ],
       "state": "draft",
       "translation": "{$percent} %"
@@ -130,7 +131,7 @@
     "VWjN5vru": {
       "source": "Page {$current} of {$count}",
       "where": [
-        "src/pageThumbnails.tsx:191"
+        "src/pageThumbnails.tsx:207"
       ],
       "state": "draft",
       "translation": "Page {$current} sur {$count}"
@@ -138,7 +139,7 @@
     "12YlunUr": {
       "source": "Page {$page}",
       "where": [
-        "src/pageThumbnails.tsx:208"
+        "src/pageThumbnails.tsx:224"
       ],
       "state": "draft",
       "translation": "Page {$page}"
@@ -146,7 +147,7 @@
     "qyhTvqRs": {
       "source": "{$page}",
       "where": [
-        "src/pageThumbnails.tsx:212"
+        "src/pageThumbnails.tsx:228"
       ],
       "state": "draft",
       "translation": "{$page}"
@@ -154,7 +155,7 @@
     "Yl0ACEo0": {
       "source": "{$time} of {$total}",
       "where": [
-        "src/playbackBar.tsx:258"
+        "src/playbackBar.tsx:395"
       ],
       "state": "draft",
       "translation": "{$time} sur {$total}"
@@ -162,7 +163,7 @@
     "eWLlenW_": {
       "source": "{$name}, {$time} of {$total}",
       "where": [
-        "src/playbackBar.tsx:265"
+        "src/playbackBar.tsx:418"
       ],
       "state": "draft",
       "translation": "{$name}, {$time} sur {$total}"
@@ -170,7 +171,7 @@
     "4ANpCfLz": {
       "source": "{$name}, {$time}",
       "where": [
-        "src/playbackBar.tsx:265"
+        "src/playbackBar.tsx:418"
       ],
       "state": "draft",
       "translation": "{$name}, {$time}"
@@ -304,7 +305,7 @@
         "other": "{$chosen} chosen"
       },
       "where": [
-        "src/selectable.ts:109"
+        "src/selectable.ts:113"
       ],
       "state": "draft",
       "translation": {
@@ -320,7 +321,7 @@
     "xhlGME_L": {
       "source": "{$name} added, {$count}",
       "where": [
-        "src/selectable.ts:138"
+        "src/selectable.ts:142"
       ],
       "state": "draft",
       "translation": "Ajout de {$name}, {$count}"
@@ -328,15 +329,23 @@
     "16-luW6m": {
       "source": "{$name} removed, {$count}",
       "where": [
-        "src/selectable.ts:138"
+        "src/selectable.ts:142"
       ],
       "state": "draft",
       "translation": "Retrait de {$name}, {$count}"
     },
+    "9dH8Zbyl": {
+      "source": "{$name}: {$tooltip}",
+      "where": [
+        "src/sidebar-tooltip.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "{$name} : {$tooltip}"
+    },
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:721"
+        "src/sidebar.tsx:757"
       ],
       "state": "draft",
       "translation": "{$name}, {$at} sur {$of}"
@@ -344,8 +353,8 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:778",
-        "src/table.tsx:1226"
+        "src/sidebar.tsx:818",
+        "src/table.tsx:1246"
       ],
       "state": "draft",
       "translation": "Réduire {$name}"
@@ -353,8 +362,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:778",
-        "src/table.tsx:1226"
+        "src/sidebar.tsx:818",
+        "src/table.tsx:1246"
       ],
       "state": "draft",
       "translation": "Développer {$name}"
@@ -362,7 +371,7 @@
     "yQE2r9rW": {
       "source": "Loading",
       "where": [
-        "src/spinner.tsx:101"
+        "src/spinner.tsx:106"
       ],
       "state": "draft",
       "translation": "Chargement"
@@ -371,7 +380,7 @@
       "source": "{$title} Width",
       "where": [
         "src/splitView.tsx:361",
-        "src/table.tsx:1498"
+        "src/table.tsx:1519"
       ],
       "state": "draft",
       "translation": "Largeur de {$title}"
@@ -379,7 +388,7 @@
     "t2TMzsW9": {
       "source": "Close Tab",
       "where": [
-        "src/tabs.tsx:574"
+        "src/tabs.tsx:646"
       ],
       "state": "draft",
       "translation": "Fermer l’onglet"
@@ -387,7 +396,7 @@
     "Db-TX4nT": {
       "source": "New Tab",
       "where": [
-        "src/tabs.tsx:587"
+        "src/tabs.tsx:661"
       ],
       "state": "draft",
       "translation": "Nouvel onglet"

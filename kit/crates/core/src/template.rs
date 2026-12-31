@@ -9,7 +9,7 @@
 //!
 //! ```json
 //! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
-//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E, "offer": E,
+//!  "bind": {"id": E, "label": E, "description": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E, "offer": E,
 //!           "actionsDisabled": [E, null]},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
 //!  "on": {"press": 3, "longPress": 4, "context": 6, "actions": [5]},
@@ -271,6 +271,8 @@ pub struct TNode {
     pub bind_id: Option<Expr>,
     pub bind_label: Option<Expr>,
     pub bind_text: Option<Expr>,
+    /// What a screen reader is told after the name; none for a record without the value.
+    pub bind_description: Option<Expr>,
     pub bind_checked: Option<Expr>,
     /// The selected state (a list's selected row: `selected` styles, reported as selected).
     pub bind_selected: Option<Expr>,
@@ -376,6 +378,7 @@ impl TNode {
         let (bind_checked, bind_selected, bind_expanded) = (b("checked"), b("selected"), b("expanded"));
         let (bind_glyph, bind_filled, bind_pixels) = (b("glyph"), b("filled"), b("pixels"));
         let bind_disabled = b("disabled");
+        let bind_description = b("description");
         let bind_offer = b("offer");
         let bind_shown = b("shown").or_else(|| w.bind.contains_key("shown").then_some(Expr::Lit(Record::Bool(false))));
         let bind_actions_disabled = w.bind.get("actionsDisabled").and_then(Value::as_array).into_iter().flatten().enumerate()
@@ -414,6 +417,7 @@ impl TNode {
             bind_id,
             bind_label,
             bind_text,
+            bind_description,
             bind_checked,
             bind_selected,
             bind_expanded,
@@ -452,6 +456,10 @@ impl TNode {
         }
         if let Some(e) = &self.bind_label {
             p.label = Some(text_of(&e.eval(rec, now_ms)).into_owned());
+        }
+        if let Some(e) = &self.bind_description {
+            let v = e.eval(rec, now_ms);
+            p.description = (!matches!(*v, Record::Null)).then(|| text_of(&v).into_owned());
         }
         if let Some(e) = &self.bind_text {
             p.text = Some(text_of(&e.eval(rec, now_ms)).into_owned());
