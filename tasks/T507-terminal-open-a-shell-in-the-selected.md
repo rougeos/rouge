@@ -5,8 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:24Z
-blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
+updated: 2026-12-31T10:38Z
+blocked: Should Terminal warn only for line breaks when it can’t tell whether a paste will run? Claude Code asked for pastes as a block on startup, so with that signal there’s no warning. In “Switch sessions”, check the lighter tab counts too.
+waiting: the owner
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -89,6 +90,15 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - These examples use only a line count. Neither button reads your clipboard or runs a command. The four approved examples are unchanged.
 - 2026-12-31T10:24Z owner: Do we have ways to know when the paste will auto-run or not? I really don't think we should show that every time for no reason. Only when it would actually run. Is that context we can get from the shell? For example if I'm pasting into Claude Code CLI, I really don't want to be interrupted by this dialog.
   - The number of tabs in the dropdown could be lighter. Maybe match the color we use for shortcuts?
+- 2026-12-31T10:33Z agent, state: seen
+- 2026-12-31T10:33Z agent, state: I’m checking what the program tells Terminal before a paste and which cases it can’t predict. I’ll also compare the tab counts with the shortcut labels in the same menu.
+- 2026-12-31T10:33Z agent: Terminal can tell when the program asks to receive a paste as a single block. In that mode even several lines go straight through, with no warning. One line without a final Return also goes straight through.
+  - Without that signal, a line break can act like pressing Return. Terminal can’t tell whether the program would run a command or insert a new line. The program in front can change while the shell stays open.
+  - I’ll check what we can verify for Claude Code and the shell before settling when to interrupt you. The warning is still a preview.
+- 2026-12-31T10:38Z agent, iteration 11: Should Terminal warn only when the paste contains a line break and the program hasn’t asked to handle pasted text as a block?
+  - I checked Claude Code twice. It asked for pastes as a block on startup. With that signal, even a whole paragraph goes straight through. Bash at its prompt also sent the signal. My Claude Code check was offline, so I couldn’t try a signed-in prompt.
+  - Without the signal, Terminal can’t predict every case. A simple shell could run the command. A program that just displays text can look exactly the same. I’d warn in that uncertain case, including a single command ending in Return.
+  - In “Switch sessions”, I made the tab counts slightly lighter. They already matched shortcuts exactly. How does the new shade look?
 
 ## Done when
 
@@ -418,3 +428,19 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T10:12Z Published 3db52b5605 on kit/t507-85 as one signed commit above 70028d1e21. Compared with the tested image trial only the paste callback changed in the app. The install, type check, 45 tests and bundle passed locally. Kit owns the full run on the revision for image 36.
 - 2026-12-31T10:13Z Checking the real linked engine for marked and unmarked pastes on 3db52b5605 in 52945971640 on arm64 and 52945971588 on x86_64. The app check mounts the Terminal view and asks its callback about one line ending in Return and several lines.
 - 2026-12-31T10:15Z I checked both runs for the paste change at 3db52b5605. Each processor passed 46 app tests including the mounted view’s decline, and three linked engine tests. A marked multiline paste went through between its marks. Declining an unmarked paste sent nothing. A final Return was detected. These checks do not use the installed clipboard.
+- 2026-12-31T10:33Z unblocked: The owner asked when a paste will run and requested lighter tab counts. Check the live control and the preview separately.
+- 2026-12-31T10:33Z Owner in the T507 design thread, December 31, 2026
+  - “Do we have ways to know when the paste will auto-run or not? I really don’t think we should show that every time for no reason. Only when it would actually run. Is that context we can get from the shell? For example if I’m pasting into Claude Code CLI, I really don’t want to be interrupted by this dialog.”
+  - “The number of tabs in the dropdown could be lighter. Maybe match the color we use for shortcuts?”
+- 2026-12-31T10:35Z Both the preview and the desktop use the same secondary text color for shortcut keys and menu details. The count is a menu detail. Check the rendered colors and compare a lighter option with Kit.
+  - OS tested terminal behavior on Linux. Bash and the Python prompt enabled bracketed paste. Both cat and less left it off despite treating input differently. I will check the locally installed CLI’s startup signal without accounts, network, clipboard or a prompt.
+- 2026-12-31T10:36Z The installed Claude Code CLI 2.1.358 enabled bracketed paste on startup, on two fresh runs. Both exited after an offline connection error and turned the mode off on exit. No account, prompt, paste or command was supplied. This verifies startup only.
+  - The Terminal control already sends marked multiline text immediately. It asks the app only on an unmarked line break. The lack of a mark alone cannot say whether the receiving program will act on Return.
+- 2026-12-31T10:37Z In the offscreen preview, the original tab counts matched the shortcut keys in the shared File menu at both scales. The darkest gray in light mode was 102 in both. In dark mode the brightest was 181.
+  - I tried 80% opacity on the menu detail alone. The counts now read 131 on 244 in light mode and 149 on 24 in dark mode. The light version has about 3.4 to 1 contrast, so check readability in particular.
+  - Only the three counts changed in Switch sessions. All 28 pictures of the other seven Terminal examples matched the previous renders byte for byte at 1× and 2×, including both download examples. This is a local preview only.
+- 2026-12-31T10:38Z The second preview comparison uses 95% opacity on the existing menu detail color. At both 1× and 2×, the rendered count has 4.70 to 1 contrast in light mode and 7.91 to 1 in dark mode. This keeps the count closer to the shortcut color while making it a little less prominent.
+  - Only the three counts changed. The 28 other Terminal pictures still match the previous version. The 95% comparison is the one left in the preview.
+- 2026-12-31T10:38Z I compared light and dark Switch sessions at d5afc6eeb2 and posted iteration 11. This local preview changes just the shared menu detail drawing. Do not merge the preview. Kit will own any shared control change.
+  - The warning question covers unmarked line breaks only. We cannot infer execution from the absence of a signal, even with the shell name. No change to paste behavior in the image 36 trial.
+- 2026-12-31T10:38Z blocked: Should Terminal warn only for line breaks when it can’t tell whether a paste will run? Claude Code asked for pastes as a block on startup, so with that signal there’s no warning. In “Switch sessions”, check the lighter tab counts too.

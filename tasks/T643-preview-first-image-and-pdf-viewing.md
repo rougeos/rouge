@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T09:06Z
-blocked: Waiting for the combined run with Kit. An installed document from Files still needs the read-only grant in T844.
+updated: 2026-12-31T10:39Z
+blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -386,3 +386,5 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-31T07:07Z Joined into the 85th desktop build (8c8774d9c4 on kit/joint-85). There the types are right, Preview's tests pass on the Mac (39) and no translation is missing. It is not in that build's early runs, which had started before; the last whole runs have it.
 - 2026-12-31T07:07Z Kit joined Preview as 8c8774d9c4 in desktop 85. I verified all Preview files match 3e83a5b1a8. Kit reports the type check, Preview tests and translations passed. The early runs started before Preview joined. Wait for the final run.
 - 2026-12-31T09:06Z I checked the published desktop 85 group at cca17d2e9d. The Preview files still match the reviewed 3e83a5b1a8. The Files tree matches 53c8513d77, including the dock action and temporary window. The older transfer branch in T1689 is independent. The full run and installed read-only check remain open.
+- 2026-12-31T10:39Z I verified that Preview at 68952adf92 on main exactly matches 3e83a5b1a8. The app landed in a74b588579. Both architectures passed desktop 52937036850. Kit reported a separate intermittent x86_64 menu check in 52937040054 and is repeating it.
+- 2026-12-31T10:39Z blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
