@@ -384,8 +384,10 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
     }
   };
 
-  // While it glides, on a whole pixel, so that no render draws less than a step.
-  const share = !isKnown ? 0 : isGliding ? Math.round((elapsed / length) * pixels) / pixels : elapsed / length;
+  // On a whole pixel while it glides, so that no render draws less than a step, and while it is paused, so
+  // that it stands where it stopped and does not step back when it plays on.
+  const isOnPixels = isGliding || (typeof position !== "number" && rate === 0 && asked === undefined && !isMotionReduced && pixels > 0);
+  const share = !isKnown ? 0 : isOnPixels ? Math.round((elapsed / length) * pixels) / pixels : elapsed / length;
   const played = Math.floor(elapsed);
   const name = String(label);
   const time = clock(played, false);
