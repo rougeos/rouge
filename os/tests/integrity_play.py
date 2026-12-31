@@ -1982,6 +1982,18 @@ def t_play():
             and re.search(r"^/dev/dri/card\d+=0$", o_k, re.M) is not None
             and re.search(r"^uinput$", o_k, re.M) is None)
         ev.append(f"--- devices of the signed-in person\n{o_k}")
+        # A controller is the person's to read; a keyboard is not, nor one that is both.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "input-rights-guest.py"), "/run/g7/input-rights.py")
+        _, o_i = v.run(f"python3 -I /run/g7/input-rights.py {uid} 2>&1 | tail -1", timeout=90)
+        try:
+            devices = json.loads(o_i.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            devices = {}
+        checks["the signed-in person may read a game controller, and no keyboard, also one that is both"] = devices == {
+            "rouge-test-controller": {"kinds": ["JOYSTICK"], "given": True},
+            "rouge-test-keyboard": {"kinds": ["KEYBOARD"], "given": False},
+            "rouge-test-both": {"kinds": ["JOYSTICK", "KEYBOARD"], "given": False}}
+        ev.append(f"--- input devices made for the test\n{o_i}")
 
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
