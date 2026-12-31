@@ -11,7 +11,7 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
-use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
+use kit_core::inspect::{Action, Drawn, Input, InspectNode, Inspector};
 use kit_core::protocol::Event;
 use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
 use kit_core::role::Role;
@@ -536,6 +536,35 @@ impl Inspector for RuneInspector {
         });
         h.update_each(|_s: &mut crate::view::Host, _tx: &mut rune::Tx| true);
         Ok(())
+    }
+
+    fn clock(&self, advance_ms: Option<f32>, surface: Option<&str>) -> Result<f64, String> {
+        let of = target(surface)?;
+        // What the app was told before is answered, and its batches applied, before time moves.
+        answers(Instant::now() + Duration::from_secs(2));
+        let call = |params: Value| self.call("clock", of.address(params), Duration::from_secs(20));
+        let t = |r: Value| r.get("t").and_then(Value::as_f64).ok_or_else(|| format!("the renderer's clock answered {r}"));
+        let Some(ms) = advance_ms else { return t(call(json!({"mode": "wall"}))?) };
+        // A frame at the time it is: what waits to be drawn starts its motion now, not after it.
+        call(json!({"mode": "virtual", "advance": 0, "awaitFrame": true}))?;
+        if ms == 0.0 {
+            return t(call(json!({}))?);
+        }
+        call(json!({"advance": f64::from(ms) / 1000.0, "awaitFrame": true}))?;
+        t(call(json!({}))?)
+    }
+
+    fn input(&self, input: &Input, surface: Option<&str>) -> Result<(), String> {
+        let of = target(surface)?;
+        answers(Instant::now() + Duration::from_secs(2));
+        let event = match input {
+            Input::Hover(id) => json!({"type": "move", "key": id}),
+            Input::Down(id) => json!({"type": "down", "key": id}),
+            Input::Up(id) => json!({"type": "up", "key": id}),
+            Input::Click(id) => json!({"type": "click", "key": id}),
+            Input::Key(name) => json!({"type": "key", "name": name}),
+        };
+        self.call("input", of.address(json!({"events": [event]})), Duration::from_secs(20)).map(|_| ())
     }
 
     fn lists(&self, record: Option<bool>) -> Result<Value, String> {
