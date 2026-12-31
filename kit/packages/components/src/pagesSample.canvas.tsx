@@ -153,4 +153,5 @@ export const PagesSample: FC<PagesSampleProps> = props => {
   );
 };
 
-export const ThumbnailsAndScrolling = entry("Pages: thumbnails and scrolling", () => <PagesSample />, { group: "Components/Pages", size: "content" });
+// (The pages' pictures are decoded beside the drawing, so they may come a frame after the rest.)
+export const ThumbnailsAndScrolling = entry("Pages: thumbnails and scrolling", () => <PagesSample />, { group: "Components/Pages", size: "content", moving: ["pages-view"] });
