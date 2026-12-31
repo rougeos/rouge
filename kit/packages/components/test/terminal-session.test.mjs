@@ -337,3 +337,18 @@ test("an answered paste's signal does not abort", async () => {
   assert.equal(paste.signal.aborted, false);
   assert.deepEqual(native.calls.filter(call => call.startsWith("paste ")), ["paste 1 true"]);
 });
+
+test("a paste that was dropped before its question came is never asked about, and the next one is", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  const asked = [];
+  session.attach(listeners({ onConfirmPaste: async paste => (asked.push(paste.lines), true) }));
+  native.tell({ is: "pasteDropped", ticket: 1 });
+  native.tell({ is: "confirmPaste", ticket: 1, lines: 2 });
+  await turn();
+  assert.deepEqual(asked, []);
+  native.tell({ is: "confirmPaste", ticket: 2, lines: 3 });
+  await turn();
+  assert.deepEqual(asked, [3]);
+  assert.deepEqual(native.calls.filter(call => call.startsWith("paste ")), ["paste 2 true"]);
+});

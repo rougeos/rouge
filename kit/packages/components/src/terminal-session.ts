@@ -130,6 +130,10 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
   /** The paste that the app is asked about and has not answered. */
   let asked: { readonly ticket: number; readonly aborter: AbortController } | undefined;
 
+  /** The number of a paste that was said to be dropped before the question about it came: the two
+   *  are told from two threads. No number is used twice, so the last one is enough. */
+  let droppedUnasked: number | undefined;
+
   /** The paste that was asked about is gone: the app is told, and its answer is for nobody. */
   const dropAsked = () => {
     const was = asked;
@@ -205,6 +209,8 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
     if (news.is === "pasteDropped") {
       if (asked?.ticket === news.ticket) {
         dropAsked();
+      } else {
+        droppedUnasked = news.ticket;
       }
       return;
     }
@@ -234,7 +240,9 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
     } else if (is === "link") {
       view?.onOpenLink(text);
     } else if (is === "confirmPaste") {
-      ask(from, ticket, lines, view);
+      if (ticket !== droppedUnasked) {
+        ask(from, ticket, lines, view);
+      }
     } else {
       view?.onInputRefused();
     }
@@ -278,6 +286,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
         reset = host().terminalReset(to);
         settle();
         dropAsked();
+        droppedUnasked = undefined;
       }
     },
     goLive: () => {
@@ -325,6 +334,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
       host().terminalClose(was);
     }
     dropAsked();
+    droppedUnasked = undefined;
   };
 
   const hold = () => {
