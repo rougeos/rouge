@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:50Z
+updated: 2026-12-31T02:53Z
 waiting: the owner
 parent: T973
 preview: canvas kit/t2691-web-page: A web page: swipe back and forward
@@ -28,6 +28,9 @@ Open Preview on this task opens a window on the Mac with a real web page: links 
   - One fault is left, the same as in T973: about 1 swipe in 15 may scroll instead. The repair is being made.
   - your turn: Does it feel right over a web page?
   - Round button or edge tab?
+- 2026-12-31T02:53Z agent: The last fault is repaired here too: a swipe that begins a little up or down goes back and forward over the page. Close the preview and open it again.
+  - It was tried with scripted strokes on a Mac, over the page, a text field, a frame, the carousel, the table and the code.
+  - The questions of iteration 1 stay the same.
 
 ## Done when
 
@@ -62,3 +65,4 @@ Open Preview on this task opens a window on the Mac with a real web page: links 
   - A box that takes the wheel itself and one that contains its overscroll keep their strokes.
   - Still judged at the first movement; the 4 pt rule follows.
 - 2026-12-31T00:50Z preview: canvas kit/t2691-web-page: A web page: swipe back and forward
+- 2026-12-31T02:39Z Piece A on kit/t973-four-points: the web view judges at 4 pt too, and the page gets every movement. Preview branches not moved; waiting for the coordinator to look.

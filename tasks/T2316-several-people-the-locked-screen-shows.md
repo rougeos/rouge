@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-31T02:12Z
+updated: 2026-12-31T02:44Z
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
 ---
@@ -89,3 +89,10 @@ In an image for people the others' pictures stay switched off until the base's p
 - 2026-12-31T02:06Z The rule for the icon (none with one person on the computer; the owner on T2595) is being built, on kit/t2316-one-person
 - 2026-12-31T02:07Z t2316-one-person: started the one-person rule (T2595): no button for somebody else with only one person. Worktree from kit/joint-83.
 - 2026-12-31T02:12Z t2316-one-person: the one-account rule was already built under T2743 (kit/t2743-lock-controls, in build 81's line). What was left: the button showed until the accounts were read. Mended on kit/t2316-one-person (69bd3ffdca); hosted runs: the checks, and two with the rule taken out.
+- 2026-12-31T02:32Z t2316-one-person: head b7412f4287. Hosted, compositor built from the branch (arm64): between all pass, lock app's unit tests 89/89 (gh-52885276592); with the rule taken out they go red (gh-52885285680), and with 'another account' assumed before the list is read (gh-52885294504). Canvas drawn off screen for one and two people, light and dark, and looked at. Now running: the other parts of the locked and sign-in screens.
+- 2026-12-31T02:41Z t2316-one-person: done on kit/t2316-one-person, b7412f4287, for the coordinator to read. The parts lock-screen, lock, sign-in and lock-moves have 0 failures, types and component structure pass (gh-52886690277, arm64).
+- 2026-12-31T02:44Z In the 83rd build: no icon for somebody else where the computer has one person (kit/t2316-one-person, b7412f4287)
+  - it comes as soon as a second account is there, and goes with it
+  - for one who is no administrator it stays, since the administrator is somebody else
+  - changed at the join: it stays too where the list of accounts may be incomplete, so that nobody is shut out
+  - not seen: a real computer with two people, a screen reader
