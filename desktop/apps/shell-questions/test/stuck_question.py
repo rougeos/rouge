@@ -208,11 +208,13 @@ def run(d, manager):
     heard = manager.hears(STARTED)
     check("stuck.force-quit-ends-that-app", came and heard and d.goes(), {"came": came, "the_manager_was_told": manager.called})
 
+    # (Its message was answered: a click brings one again only some seconds on.)
+    time.sleep(5.2)
     d.click_in(notes)
-    came = d.comes(2)
+    came = d.comes()
     os.kill(notes.p.pid, signal.SIGKILL)
     notes.p.wait()
-    check("stuck.it-goes-with-the-app", d.goes(), {"came": came, "shown": d.shown() is not None})
+    check("stuck.it-goes-with-the-app", came and d.goes(), {"came": came, "shown": d.shown() is not None})
 
 
 def main():

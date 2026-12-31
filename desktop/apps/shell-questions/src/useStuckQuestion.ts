@@ -82,7 +82,9 @@ export const useStuckQuestion = controller(function useStuckQuestion(): StuckQue
     if (id !== undefined) {
       return asker(names?.get(id), id).name;
     }
-    return foreignName((claimed?.appId ? names?.get(claimed.appId) : undefined) ?? claimed?.title) ?? t.string`Window`;
+    // (What a program says it is, as in the bar: a claim.)
+    const said = claimed?.appId ? names?.get(claimed.appId) || claimed.appId : claimed?.title;
+    return foreignName(said) ?? t.string`Window`;
   };
   const question = view ? { number: view.number, appName: nameOf(view.app), isAsked: view.isAsked } : undefined;
 
