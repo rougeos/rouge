@@ -48,8 +48,11 @@ struct Glyph {
     polygons: Vec<Vec<[f32; 2]>>,
 }
 
+/// The characters made so far, and the cell that they were made for.
+type Kept = (Option<CellPixels>, HashMap<char, Rc<Glyph>>);
+
 thread_local! {
-    static KEPT: RefCell<(Option<CellPixels>, HashMap<char, Rc<Glyph>>)> = RefCell::default();
+    static KEPT: RefCell<Kept> = RefCell::default();
 }
 
 fn glyph(c: char, cell: CellPixels) -> Rc<Glyph> {
