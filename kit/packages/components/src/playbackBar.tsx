@@ -298,9 +298,12 @@ export const PlaybackBar: FC<PlaybackBarProps> = props => {
         const there = Math.min(length, shownAt(said.current, length, performance.now()));
         const pixel = Math.round((there / length) * pixels);
         if (pixel !== drawn) {
+          // The bind is told once, at the first step: saying it again, though the same, can render.
+          if (drawn < 0) {
+            setBound(position);
+          }
           drawn = pixel;
           native.setValue(step, pixel / scale - width);
-          setBound(position);
         }
         if (there < length) {
           wait();
