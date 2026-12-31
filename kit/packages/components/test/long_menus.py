@@ -683,18 +683,20 @@ def strength(r, end, scale):
 
 
 def ends(r, path, scale=1.0):
-    """A list a fraction of a point short of an end, as a stopped scroll or a touchpad leaves it:
-    the pointer resting on that strip takes it the rest of the way."""
+    """A list moved a little off an end by a touchpad, past the half row from which an arrow's
+    room is a strip (menuList.tsx, `stripAt`): the pointer resting there takes it back to the very
+    end, also where a point is not a whole number of pixels."""
     r.open("long", "long-menu")
     for end, other, notches in (("bottom", "top", 200), ("top", "bottom", -200)):
         x, y = r.strip(end)
-        # A row below the middle one, which at the top has a submenu: its shadow would fall on the
-        # pixel taken for the ground. Well before the mark, which the pointer's picture would cover.
-        rest = (r.rect[0] + r.rect[2] * 0.25, r.middle()[1] + ROW)
+        # Between the strips' rooms, and above the row with a submenu at the top, whose shadow
+        # would fall on the pixel taken for the ground. Well before the mark, which the
+        # pointer's picture would cover.
+        rest = (r.rect[0] + r.rect[2] * 0.25, r.middle()[1])
         r.wheel(*rest, notches)
         # At the end itself, no mark: what the ground alone gives there.
         full, clean = strength(r, other, scale), strength(r, end, scale)
-        r.send({"cmd": "test_axis", "source": "finger", "dy": -0.3 if notches > 0 else 0.3})
+        r.send({"cmd": "test_axis", "source": "finger", "dy": -18.3 if notches > 0 else 18.3})
         r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
         time.sleep(0.5)
         o.settle(r.a)
@@ -705,10 +707,30 @@ def ends(r, path, scale=1.0):
         r.move(*rest)
         time.sleep(0.2)
         after = strength(r, end, scale)
-        # Short: the mark is there, and fainter than one with rows to go.
-        check(f"long.{path}.rest-short-{end}", clean + 0.1 * full < short < 0.9 * full and after <= clean + 0.02 * full and clean <= 0.02 * full,
+        # Short: the mark is there (the list rests on a whole row, so it may be all there).
+        check(f"long.{path}.rest-short-{end}", short > clean + 0.5 * full and after <= clean + 0.02 * full and clean <= 0.02 * full,
               f"the mark's strength {short} of {full} short of the end, {after} after resting there ({clean} at the end)")
+    # Within half a row of an end there is no strip: the row showing in the arrow's room is the
+    # pointer's, and a press there chooses it.
     r.shut("long-menu")
+    for end, notches, value in (("bottom", 200, "v60"), ("top", -200, "v1")):
+        r.open("long", "long-menu")
+        rest = (r.rect[0] + r.rect[2] * 0.25, r.middle()[1])
+        if end == "top":
+            r.wheel(*rest, 200)
+        r.wheel(*rest, notches)
+        r.send({"cmd": "test_axis", "source": "finger", "dy": -0.3 if notches > 0 else 0.3})
+        r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
+        time.sleep(0.5)
+        o.settle(r.a)
+        x, y, w, h = r.rect
+        at = (r.middle()[0], y + h - PAD - ROW / 2 if end == "bottom" else y + PAD + ROW / 2)
+        r.move(*at)
+        r.move(at[0] + 1, at[1])
+        o.click(r.ctl, *at)
+        time.sleep(0.4)
+        check(f"long.{path}.rest-near-{end}", r.picked() == value, f"the {end} row's place, 0.3 pt short of the end: {r.picked()}")
+        r.shut("long-menu")
 
 
 def reach(r, path, kind, open_it, node, floor=200, value="v", count=60, before=()):
