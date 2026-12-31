@@ -7,7 +7,7 @@ TARGET_DIR holds kit-system-fake-helper (cargo's release folder), whose picture 
 written here: a picture is a file that says which colors it is painted in, in bands. Prints one PASS
 or FAIL line a case, and exits non-zero on any FAIL.
 """
-import json, os, resource, select, shutil, signal, subprocess, sys, tempfile, time
+import fcntl, json, os, resource, select, shutil, signal, subprocess, sys, tempfile, time
 
 HELPER = os.path.join(sys.argv[1], "kit-system-fake-helper")
 OURS = {"yellow": "#f0b100", "green": "#00c950", "teal": "#00bba7", "blue": "#2b7fff", "purple": "#8e51ff", "red": "#fb2c36"}
@@ -309,6 +309,18 @@ half.account.put("appearance", dict(half.account.file() or {}, accentColor="#333
 helper = Helper(half.account, "appearance")
 report(half.look() == (True, "#333333"), "another-writers-color-is-left", half.look())
 helper.stop()
+
+# With nothing to put right, a helper's start waits for no writer.
+lock = os.open(half.account.folder, os.O_RDONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+for family in ("appearance", "wallpaper"):
+    began = time.monotonic()
+    helper = Helper(half.account, family)
+    took = time.monotonic() - began
+    report(helper.value is not None and took < 1.5, f"the-{family}-helper-starts-while-another-writes", (took, helper.value))
+    helper.stop()
+fcntl.flock(lock, fcntl.LOCK_UN)
+os.close(lock)
 
 # A write that cannot be made whole changes neither file.
 full = Desk()

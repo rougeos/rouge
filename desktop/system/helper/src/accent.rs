@@ -23,7 +23,7 @@ use kit_artwork::decode::decode;
 use rustix::fs::{Mode, OFlags, open};
 use serde_json::{Map, Value as Json, json};
 
-use crate::settings_file::{self, APPEARANCE, Failure, Found, WALLPAPER, unavailable};
+use crate::settings_file::{self, APPEARANCE, Failure, Found, Staged, WALLPAPER, unavailable};
 use crate::wallpaper;
 
 const FOLLOWS: &str = "accentFollowsWallpaper";
@@ -115,10 +115,21 @@ pub fn take_wallpaper(folder: &Path, picture: Option<(&str, Option<String>)>) ->
         Some((name, Some(color))) if follows => settings_file::stage(&APPEARANCE, folder, &matched(color, name), false).map_err(not_written)?,
         _ => None,
     };
-    for staged in wallpaper.into_iter().chain(accent) {
-        staged.commit().map_err(not_written)?;
-    }
+    commit_choice(wallpaper, accent).map_err(not_written)?;
     settings_file::sync(&WALLPAPER, folder, &held);
+    Ok(())
+}
+
+/// Puts the choice in its file's place, and then the accent in its own. Once the first is there the
+/// choice is made, and names its copy: an accent that does not follow is only said, and the next
+/// helper puts it right (`settle`).
+fn commit_choice(choice: Option<Staged>, accent: Option<Staged>) -> Result<(), Failure> {
+    if let Some(choice) = choice {
+        choice.commit()?;
+    }
+    if let Some(Err((_, e))) = accent.map(Staged::commit) {
+        eprintln!("kit-system: wallpaper: the accent does not follow yet: {e}");
+    }
     Ok(())
 }
 
@@ -159,17 +170,25 @@ fn follow(folder: &Path, decoder: &Path) -> Result<(), Failure> {
 /// what a writer that was ended between the two files left. A color that another program set for
 /// the same picture is left.
 pub fn settle(folder: &Path) {
-    let Ok(held) = settings_file::lock(folder) else { return };
-    let Some(file) = appearance(folder) else { return };
-    let Some(Chosen { name, color: Some(Some(color)) }) = chosen(folder) else { return };
-    if file.get(FOLLOWS) != Some(&Json::Bool(true)) || file.get(MATCHED).and_then(Json::as_str) == Some(&name) {
+    // Looked at first with no lock, which every start would else wait for while another writes.
+    if unmatched(folder).is_none() {
         return;
     }
+    let Ok(held) = settings_file::lock(folder) else { return };
+    let Some((color, name)) = unmatched(folder) else { return };
     let end = settings_file::stage(&APPEARANCE, folder, &matched(&color, &name), false).and_then(|staged| staged.map_or(Ok(()), |s| s.commit()));
     match end {
         Ok(()) => settings_file::sync(&APPEARANCE, folder, &held),
         Err((_, e)) => eprintln!("kit-system: appearance: the accent is not put right: {e}"),
     }
+}
+
+/// The color and the copy's name that the accent is to be given, where it is to be put right.
+fn unmatched(folder: &Path) -> Option<(String, String)> {
+    let file = appearance(folder)?;
+    let Chosen { name, color: Some(Some(color)) } = chosen(folder)? else { return None };
+    let is_so = file.get(FOLLOWS) != Some(&Json::Bool(true)) || file.get(MATCHED).and_then(Json::as_str) == Some(&name);
+    (!is_so).then_some((color, name))
 }
 
 /// The color of the desktop's copy at `path`, drawn small.
@@ -358,6 +377,24 @@ mod tests {
                 assert_eq!(of(bands, step, piece), wanted, "{bands:x?} step {step} piece {piece}");
             }
         }
+    }
+
+    #[test]
+    fn once_the_choice_is_in_place_an_accent_that_is_not_is_no_failure() {
+        let folder = std::env::temp_dir().join(format!("t2949-pair-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let name = "18a5b0c2d3e4f501";
+        let choice = settings_file::stage(&WALLPAPER, &folder, &[(wallpaper::KEY, name.into())], true).unwrap();
+        let accent = settings_file::stage(&APPEARANCE, &folder, &matched("#111111", name), false).unwrap();
+        // Its place is taken meanwhile: the rename fails, as one can on a disk that has gone read-only.
+        std::fs::create_dir(folder.join("appearance.json")).unwrap();
+        let end = commit_choice(choice, accent);
+        let named = chosen(&folder).map(|chosen| chosen.name);
+        let left: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".new")).collect();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(end, Ok(()));
+        assert_eq!(named.as_deref(), Some(name));
+        assert!(left.is_empty());
     }
 
     #[test]

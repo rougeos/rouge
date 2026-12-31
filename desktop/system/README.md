@@ -140,7 +140,8 @@ and tells every app; this family is how it is written (the desktop's program and
 
 - **While it is `true`**, each picture chosen, by any app, gives `accentColor` its color. The wallpaper
   family does it: both files are written under one hold of the folder's lock, and each new file is
-  whole on the disk before either takes its place. On a full disk neither changes. Where
+  whole on the disk before either takes its place. On a full disk neither changes. Once the wallpaper's
+  file is in its place the picture is chosen: an accent that cannot follow then is put right later. Where
   `appearance.json` cannot be read, the picture is chosen and the accent stays.
 - **Turning it on** matches the picture there is, in the same write. **Turning it off** keeps the color.
 - **A write of `accentColor`** sets it to `false` in the same write: also of the color there is, and of

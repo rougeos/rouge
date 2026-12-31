@@ -639,7 +639,7 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
   };
   await look(start, { appearance: {}, wallpaper: {}, pictureAccents: {} });
   const before = [process.env.KIT_SYSTEM_HELPER, process.env.KIT_FAKE_COMPUTER_PLAN] as const;
-  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeComputerHelper.mjs", import.meta.url));
+  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeSetupHelper.mjs", import.meta.url));
   process.env.KIT_FAKE_COMPUTER_PLAN = plan;
   return {
     writes: () => {

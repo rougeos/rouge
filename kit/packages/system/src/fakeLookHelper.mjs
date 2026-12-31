@@ -1,5 +1,5 @@
 // The stand-in for `kit-system appearance` and `kit-system wallpaper` that `startFakeComputer`
-// (testing.ts) puts in the helper's place (fakeComputerHelper.mjs runs it for these two). The two
+// (testing.ts) puts in the helper's place (fakeSetupHelper.mjs runs it for these two). The two
 // are processes of their own, as the helper's are, and share what is chosen in the file
 // `KIT_FAKE_COMPUTER_PLAN.look`. They follow the helper's rules for an accent that follows the
 // wallpaper, but know a picture's color only from the plan, and name no copy: the picture told is
