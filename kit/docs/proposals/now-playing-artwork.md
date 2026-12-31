@@ -354,6 +354,12 @@ more:
   gateway (a point-to-point link, a VPN by WireGuard's way): gradient.
 - **The filter's list** is in `web/confine.rs`. It allows a descriptor's flags to be read and set,
   and no other `fcntl`; memory is never executable.
+- **One thing is answered and ends nothing:** asking whether a file is there (`access`) gets "not
+  there". A TLS library may look for a system's settings at the handshake; on the checks' system it
+  does, and ending the client for it gave no picture at all. Nothing is learned by the answer.
+- **Read before the doors shut,** so that nothing is opened later: the certificates, and the time
+  zone (the client's times are UTC). The client names its TLS 1.2 ciphers itself (forward secret,
+  AES-GCM or ChaCha20). curl makes one descriptor of its own to wake itself.
 
 **Not shown by the checks,** and for the image's test: the Landlock that the shipped client asks
 for (the tenth version; a hosted runner's kernel is older, so the checks ask for the runner's own),
