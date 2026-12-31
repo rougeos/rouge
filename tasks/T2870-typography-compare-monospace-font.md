@@ -1,12 +1,11 @@
 ---
 id: T2870
 title: Typography — Compare monospace font candidates (Fira Code, JetBrains Mono, and open alternatives)
-status: in-progress
+status: done
 owner: t2870-commit-mono
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:46Z
-waiting: the owner
+updated: 2026-12-31T11:53Z
 preview: canvas kit/t2870-mono-fonts: Monospace fallback fonts; Monospace fallback fonts side by side; Monospace fonts; Monospace fonts side by side
 priority: high
 ---
@@ -104,6 +103,8 @@ Keep candidate font files on the preview branch only until the owner decides; if
   - We would have to make it again at every new version of either font.
   - So yes, I would have a few complete monospace fonts on the system regardless. Which ones a person finds there belongs in the research on default fonts.
   - On that research: I have asked the lead coordinator to schedule it, with options for you to choose from.
+- 2026-12-31T11:52Z owner: Nice. Thanks.
+- 2026-12-31T11:53Z agent, state: no answer needed: the fonts are chosen; the switch goes on in T2934, the default fonts in T2941
 
 ## Done when
 
@@ -138,3 +139,10 @@ Keep candidate font files on the preview branch only until the owner decides; if
 - 2026-12-31T11:46Z The owner, 2026-12-31 11:45Z: "Ok. Go for Commit Mono > Noto > DejaVu."
   - Recorded in D492. The switch is T2934.
   - The owner also asked for research on the default fonts that the system ships with, scheduled by the lead coordinator; passed on.
+- 2026-12-31T11:53Z done
+
+## Result
+
+The owner chose Commit Mono for monospace text, with Noto Sans Mono and then DejaVu Sans Mono behind it (D492).
+The switch is made in T2934. Which fonts the system ships with by default is researched in T2941.
+The comparison's branch was for looking only and is not landed.
