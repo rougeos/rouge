@@ -946,7 +946,7 @@ def menu_visit(hc, say, renderer, target, work):
             d.chord(ESC)
             d.piece("popup-destroy")
 
-        def visit(what, between=lambda b: None, twice=False, other=False):
+        def visit(what, between=lambda b: None, twice=False, other=False, is_menu=True):
             a = d.client()
             if other:
                 d.drag(a, 40, 60)
@@ -957,7 +957,10 @@ def menu_visit(hc, say, renderer, target, work):
             d.lock(a, what)
             a("nocursor")
             mark = a.mark()
-            open_menu(twice)
+            if is_menu:
+                open_menu(twice)
+            else:
+                d.chord(CTRL, ESC)
             word = "unlocked" if what.startswith("lock") else "unconfined"
             gone = a.wait(word, mark, 3) is not None
             free = d.move(0)["cursor"]
@@ -989,12 +992,14 @@ def menu_visit(hc, say, renderer, target, work):
         def press_desktop(b):
             d.ask("test_click", x=hc.SIZE[0] - 10, y=hc.SIZE[1] - 10)
 
+        # (With no menu up yet: a menu's grab would keep the keyboard from the other window.)
         def other_window(b):
             d.front(b)
+            assert d.focused()["id"] == b.w["id"], d.windows()
 
         for name, between, other in (("a press on the bar", press_bar, False), ("a press on the desktop", press_desktop, False),
                                      ("another window in front", other_window, True)):
-            a, b, gone, _, again, mark = visit("lock keep", between, other=other)
+            a, b, gone, _, again, mark = visit("lock keep", between, other=other, is_menu=not other)
             d.piece("popup-destroy")
             d.front(a)
             d.ask("test_motion", **d.at(a))
