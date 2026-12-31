@@ -28,11 +28,12 @@ pub(crate) type Theirs = Option<wayland_client::Connection>;
 pub(crate) type Theirs = ();
 
 /// The windows that wait: the `id`s, from the front to the back (none for the window without one),
-/// and where to say that they were brought.
+/// and where to say that they were brought: nowhere for windows that the desktop did not tell of
+/// (window_names.rs, those refused before).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) struct Found {
     pub windows: Vec<String>,
-    pub brought: Sender<Theirs>,
+    pub brought: Option<Sender<Theirs>>,
 }
 
 /// Asks which windows of `session` wait, and calls `heard` once, on another thread, with them or with
@@ -223,7 +224,7 @@ mod wl {
     pub(super) fn exchange(session: String, answer: impl FnOnce(Option<Found>)) {
         let Some(mut asked) = question(session).filter(|asked| asked.heard.is_any) else { return answer(None) };
         let (brought, is_brought) = std::sync::mpsc::channel::<super::Theirs>();
-        answer(Some(Found { windows: std::mem::take(&mut asked.heard.ids), brought }));
+        answer(Some(Found { windows: std::mem::take(&mut asked.heard.ids), brought: Some(brought) }));
         let Ok(theirs) = is_brought.recv() else { return };
         if let Some(theirs) = theirs {
             let _ = theirs.roundtrip();

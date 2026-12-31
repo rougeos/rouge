@@ -15,6 +15,9 @@ the others are moved apart. Each check starts a new compositor over a copy of th
 - `.unknown`: a window that the app does not keep is passed over, and the desktop is told that it does not
   come, at once.
 - `.one-window`: an app whose window has no `id` is given an empty list, and its window is where it was.
+- `.refused`: a version of the app that answers `restore` with a refusal (as after going back to the
+  image before) costs no window: the next one is given `restore` with them, and has them where they were,
+  once.
 - `.nothing`, `.new-session`: with nothing to bring back, the app is given its start's own launch alone.
 - `.running`: a running app is given `restore` with the next launch after the person has taken the offer.
 - `.without-press`: a call that says nobody pressed for it (the desktop's start of the last session's
@@ -447,8 +450,9 @@ def run(work):
     s = Run(work, desk)
     got = s.given(1)
     wait_for(lambda: desk.rects() == rects, 5, 0.02)
+    left = os.path.exists(os.path.join(work, "apps", APP, "data", ".window-refused"))
     judge("refused", [(l["kind"], l.get("windows")) for l in got] == [("restore", ["a", "b"])] and desk.rects() == rects,
-          {"asked of the refusing one": asked, "kept after it": kept, "launches after": got, "was": rects, "is": desk.rects()}, s)
+          {"asked of the refusing one": asked, "kept after it": kept, "launches after": got, "was": rects, "is": desk.rects(), "left": left}, s)
     s.stop()
     desk.end()
 
