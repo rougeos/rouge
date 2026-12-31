@@ -21,7 +21,8 @@ interface OverviewDesktopProps {
   readonly form: "picture" | "row";
   readonly windows: readonly OpenWindow[];
   readonly isCurrent: boolean;
-  readonly onPress: () => void;
+  /** Undefined in a still picture. */
+  readonly onPress: (() => void) | undefined;
 }
 
 //
@@ -33,6 +34,24 @@ const Place = tiwi.view`
 `;
 
 const Picture = tiwi(Pressable)`
+  relative
+  overflow-hidden
+  rounded-md
+  corner-continuous
+
+  ${{
+    current: {
+      no: "",
+      yes: `
+        ring-3
+        ring-accent
+      `,
+    },
+  }}
+`;
+
+// The current desktop's picture where nothing takes a press.
+const StillPicture = tiwi.view`
   relative
   overflow-hidden
   rounded-md
@@ -94,6 +113,12 @@ export const OverviewDesktop: FC<OverviewDesktopProps> = props => {
   const number = index + 1;
   const name = t`Desktop ${number}`;
   const scale = w / SCREEN_W;
+  const contents = (
+    <>
+      <WallpaperField wallpaper={WALLPAPERS.cold} w={w} h={h} />
+      {windows.map(one => <Small key={one.id} role="none" style={{ abs: [one.rect[0] * scale, (one.rect[1] - BAR_H) * scale], w: one.rect[2] * scale, h: one.rect[3] * scale }} />)}
+    </>
+  );
 
   return (
     <Place role="group" aria-label={name} style={{ abs: [x, y], w }}>
@@ -103,10 +128,11 @@ export const OverviewDesktop: FC<OverviewDesktopProps> = props => {
         </Band>
       ) : (
         <>
-          <Picture label={name} $current={isCurrent ? "yes" : "no"} testID={`overview-desktop-${index}`} style={{ w, h }} onPress={onPress}>
-            <WallpaperField wallpaper={WALLPAPERS.cold} w={w} h={h} />
-            {windows.map(one => <Small key={one.id} role="none" style={{ abs: [one.rect[0] * scale, (one.rect[1] - BAR_H) * scale], w: one.rect[2] * scale, h: one.rect[3] * scale }} />)}
-          </Picture>
+          {onPress ? (
+            <Picture label={name} $current={isCurrent ? "yes" : "no"} testID={`overview-desktop-${index}`} style={{ w, h }} onPress={onPress}>{contents}</Picture>
+          ) : (
+            <StillPicture role="none" $current={isCurrent ? "yes" : "no"} style={{ w, h }}>{contents}</StillPicture>
+          )}
           <Name $form="picture" $current={isCurrent} style={{ lh: 22 }}>{name}</Name>
         </>
       )}

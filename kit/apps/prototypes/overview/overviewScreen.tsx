@@ -29,6 +29,8 @@ interface OverviewScreenProps {
   readonly overview: Overview;
   /** The share of its size the screen is drawn at. */
   readonly scale: number;
+  /** A picture to look at: nothing on it takes a press. */
+  readonly isStill?: boolean;
 }
 
 //
@@ -94,7 +96,7 @@ const Outline = tiwi.view`
 //
 
 export const OverviewScreen: FC<OverviewScreenProps> = props => {
-  const { overview, scale } = props;
+  const { overview, scale, isStill } = props;
   const { layout, isOpen, world, at, change } = overview;
   const here = world.windows.filter(w => w.desktop === world.desktop);
   const active = world.order.filter(id => here.some(w => w.id === id)).at(-1);
@@ -116,10 +118,10 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
         {isOpen ? (
           <Sheet role="none" $entering={overview.isOpenedByHand}>
             <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: 16, ...MATERIAL }}>
-              <Backdrop role="none" testID="overview-backdrop" onPress={() => overview.onOpenChange(false)} />
+              <Backdrop role="none" testID="overview-backdrop" onPress={isStill ? undefined : () => overview.onOpenChange(false)} />
             </Area>
             {(layout === "columns" ? at.rows : at.strip).map((rect, i) => (
-              <OverviewDesktop key={desktops[i]} index={i} rect={rect} form={layout === "columns" ? "row" : "picture"} windows={world.windows.filter(w => w.desktop === i)} isCurrent={world.desktop === i} onPress={() => overview.onDesktop(i)} />
+              <OverviewDesktop key={desktops[i]} index={i} rect={rect} form={layout === "columns" ? "row" : "picture"} windows={world.windows.filter(w => w.desktop === i)} isCurrent={world.desktop === i} onPress={isStill ? undefined : () => overview.onDesktop(i)} />
             ))}
             {at.groups.map(group => <OverviewGroup key={group.app} app={group.app} rect={group.rect} form={layout === "columns" ? "foot" : "plate"} />)}
             {(change?.outlines ?? []).map((rect, i) => <Outline key={i} role="none" style={{ abs: [rect[0], rect[1]], w: rect[2], h: rect[3] }} />)}
@@ -132,12 +134,12 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
             picture={isOpen ? at.pictures[w.id] : undefined}
             isActive={w.id === active}
             isNew={overview.openedByHand.includes(w.id)}
-            onPress={() => overview.onGoTo(w.id)}
+            onPress={isStill ? undefined : () => overview.onGoTo(w.id)}
             onClose={() => overview.onClose(w.id)}
           />
         ))}
         {isOpen ? drawn.map(w => <OverviewTitle key={w.id} window={w} rect={at.titles[w.id]!} hasIcon={layout === "anew"} isNew={overview.hasChanged} />) : null}
-        <OverviewDock material={MATERIAL} onOpenWindow={overview.onOpenWindow} />
+        <OverviewDock material={MATERIAL} onOpenWindow={isStill ? () => {} : overview.onOpenWindow} />
       </Screen>
     </Room>
   );

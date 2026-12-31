@@ -40,11 +40,9 @@ const Switches = tiwi(Row)`
   gap-4
 `;
 
-const Lines = tiwi(Row)`
-  flex-wrap
-  items-center
-  justify-between
-  gap-4
+// Two lines whatever they say, so that the screen under them never moves by itself.
+const Lines = tiwi(Column)`
+  gap-1
 `;
 
 const Hint = tiwi.text`

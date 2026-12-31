@@ -18,7 +18,8 @@ interface OverviewWindowProps {
   readonly isActive: boolean;
   /** The person opened it just now: it did not come with the prototype. */
   readonly isNew: boolean;
-  readonly onPress: () => void;
+  /** Undefined in a still picture. */
+  readonly onPress: (() => void) | undefined;
   /** Its red light, pressed on the desktop. */
   readonly onClose: () => void;
 }
@@ -61,7 +62,7 @@ export const OverviewWindow: FC<OverviewWindowProps> = props => {
           <OverviewWindowBody app={app} variant={variant} width={w} />
         </WindowFrame>
       </Opening>
-      {isPicture || !isActive ? <Cover role="button" aria-label={t`Go to ${title}`} testID={`overview-press-${id}`} onPress={onPress} /> : null}
+      {onPress && (isPicture || !isActive) ? <Cover role="button" aria-label={t`Go to ${title}`} testID={`overview-press-${id}`} onPress={onPress} /> : null}
     </Travel>
   );
 };

@@ -44,11 +44,11 @@ export const OverviewCompare: FC = () => {
     <Layout>
       <Side>
         <Name>{t`A, Places`}</Name>
-        <OverviewScreen overview={places} scale={SHARE} />
+        <OverviewScreen overview={places} scale={SHARE} isStill />
       </Side>
       <Side>
         <Name>{t`B, Columns`}</Name>
-        <OverviewScreen overview={columns} scale={SHARE} />
+        <OverviewScreen overview={columns} scale={SHARE} isStill />
       </Side>
     </Layout>
   );
