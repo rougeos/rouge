@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:30Z
-blocked: Waiting for Kit’s shared function and example on kit/t2882-folder-permission for the two previews. The owner’s choice about creating missing folders stays in T2882.
+updated: 2026-12-31T07:42Z
+blocked: Can you tell which folders the sample app Paper Trail can use before and after you change its access in Settings?
+waiting: the owner
 parent: T2882
+preview: canvas kit/t2891-folder-access: Apps/Software/Downloads request; Apps/Settings/Folder access in Settings; Apps/Software/Mixed folder request; Apps/Software/Request for four folders
 ---
 
 ## Goal
@@ -15,6 +17,15 @@ parent: T2882
 Software and Settings must describe what an app may actually read or change. An app asking for Downloads should not sound like it needs every folder. A person who allowed all folders before the change must be able to see that and narrow it.
 
 Use the shared first-launch wording from Kit where it applies. Keep what an app requests separate from the access a person already allowed. Include an app that reads one folder and can change another.
+
+## Thread
+
+- 2026-12-31T07:42Z agent, iteration 1: Can you tell which folders the sample app Paper Trail can use?
+  - Click Open Preview in this task. All changes in the preview are simulated.
+  - The “Downloads request” tab shows what Paper Trail asks for before installation. It wants to see and change files in Downloads.
+  - Click “Folder access in Settings” at the top. In this example you installed Paper Trail earlier and allowed all folders. Compare “Requested” with “Allowed”.
+  - Next to Paper Trail, click “All Folders” and choose “Requested Folders Only”. Look for “Requested and Allowed” above Downloads. Then open the same menu and choose “No Access”.
+  - Your turn: Is it clear what you’ve allowed at each step?
 
 ## Done when
 
@@ -33,3 +44,24 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2026-12-31T07:30Z OS confirmed how to narrow a grant. Save no for files and every previously allowed folder outside the choice, including all read-only grants outside it, in the same call.
   - Only show a folder as missing when Apps.Look supplies missing=true. An absent flag can mean unknown. Do not probe the disk or count a previously answered folder the app no longer requests as current access.
 - 2026-12-31T07:30Z blocked: Waiting for Kit’s shared function and example on kit/t2882-folder-permission for the two previews. The owner’s choice about creating missing folders stays in T2882.
+- 2026-12-31T07:35Z unblocked: Kit sent the shared function in eac0161d8c. Building the Software request and the Settings choices as one local design round with sample data.
+- 2026-12-31T07:36Z The two previews use the same sample apps. Paper Trail requests only Downloads but has an older grant to all folders. Frame Studio can change files in Downloads and only read Documents.
+  - Kit will display Projects and nested names as OS sends them. Pass the folder list to the shared function unchanged. An absent list with a files request means all folders. Handle no request and no access separately.
+- 2026-12-31T07:36Z Settings reads Apps.Access for the installed build. Look can return a different build from the source and needs the network. Asked OS and Kit to confirm that Access also returns which folders are requested and missing.
+- 2026-12-31T07:37Z OS confirmed the installed request comes from Apps.Access. Both Access and Look will return folders beside asks, with missing for a folder the system could not find. Read either response for its own build only.
+- 2026-12-31T07:37Z Settings will use the App Permissions page with a sample controller. The saved choice stays visible during a change. An older grant to all folders can be kept, narrowed or turned off.
+- 2026-12-31T07:37Z Software’s product page reads the package’s first-open questions separately from installed access. Its current report has a files question without the folder list.
+  - The preview will supply the folders on the offered build only. Existing live reports and the separate T508 review stay unchanged.
+- 2026-12-31T07:38Z Kit is adding readers for both reports and the conversion between saved answers, a folder choice and one Save. The previews use the updated formatter at 281e2a4b00. Software needs the request alone. Asked OS to keep details of missing folders with Settings.
+- 2026-12-31T07:40Z Software’s sample product pages draw in light and dark. Paper Trail names Downloads. Frame Studio adds a separate line for viewing Documents. Folio lists the four folders below the count.
+  - All three say that the person decides when opening the app for the first time. The preview uses made-up reports and a sample Library.
+- 2026-12-31T07:40Z Settings drew both sample apps in light and dark. The page shows Requested and Allowed separately for Paper Trail and combines them for Frame Studio, whose saved choice matches its request.
+- 2026-12-31T07:40Z OS accepted the narrower response. Look never reports a missing folder. Only Settings needs that detail from Access. Both still name the requested folders.
+- 2026-12-31T07:40Z Software’s type check passed. Reviewed all three off-screen pictures in both themes and handed them to the Apps coordinator.
+  - The preview leaves the live service and T508 unchanged. Real grants and missing folders remain for the next phase.
+- 2026-12-31T07:41Z Settings preview is ready for the coordinator in Folder access in Settings. The Settings type check passed and both themes rendered offscreen.
+  - Choosing Requested Folders Only or No Access removes the old All Folders option. The change is simulated. Installation and service checks await the design round.
+- 2026-12-31T07:42Z preview: canvas kit/t2891-folder-access: Apps/Software/Downloads request; Apps/Settings/Folder access in Settings; Apps/Software/Mixed folder request; Apps/Software/Request for four folders
+- 2026-12-31T07:42Z I checked the four entries together in light and dark at d2f370ec0c. Paper Trail requests Downloads while Settings shows its older all-folder choice. Frame Studio separates reading from making changes. Folio lists all four folders.
+  - Both apps passed type checks. I checked the initial pictures and read the sample save logic. No live permission was read or changed. Menu interaction and installed behavior still need verification after design review.
+- 2026-12-31T07:42Z blocked: Can you tell which folders the sample app Paper Trail can use before and after you change its access in Settings?

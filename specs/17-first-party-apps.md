@@ -261,9 +261,11 @@ If Flatport is off, Flathub can be the default for LibreOffice. If Flatport is o
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
 
-**Before installation (T508, T2441).** Software’s browse mode has no permission to call [`Look`](../os/docs/apps-service.md#software-in-its-sandbox). Once the service permits that call, use the selected build’s `asks` in order. For example, if the app will ask about files on first launch, show that question beside the matching folder requests in `permissions.refused`. Keep unrelated refusals visible. Installation grants no extra access by itself.
+**Before installation (T508, T2441).** Software can call [`Look`](../os/docs/apps-service.md#software-in-its-sandbox) for the selected offer. Use that build’s `asks` in order. For example, if the app will ask about files on first launch, show that question beside the matching folder requests in `permissions.refused`. Keep unrelated refusals visible. Installation grants no extra access by itself.
 
-An empty list rules out permission questions. The system may still ask about the publisher. If the list is missing or unreadable, retain the permission report and leave the first-launch questions unknown.
+An empty `asks` list rules out permission questions. The system may still ask about the publisher. If the list is missing or unreadable, retain the permission report and leave the first-launch questions unknown.
+
+**Folder requests under review (T2891, T2882).** When `asks` includes `files`, use the same folder names and read or write descriptions as the first-launch dialog. With that request, an omitted `folders` list means all folders. Software sees the request. The service withholds the person’s answers from Software. Show those choices in [Settings](#app-permissions-in-settings).
 
 **Cached catalogs (T851).** Display a saved listing, its details and its icon only while `List` reports an enabled source and the matching catalog. Match both the catalog’s own mark and its supplier’s mark. Replacing the signing keys can leave the source mark unchanged while removing the catalog. When `List` reports `never-fetched`, hide the saved entries until a matching catalog is available again.
 
@@ -395,6 +397,10 @@ If the app crashes, the system tries restarting it. If that fails, the system go
 For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find what the system asks at first launch (T498, T1743). An empty `asks` list means there is no launch question. A missing or unreadable list leaves that unknown. Keep microphone and camera separate. Sound playback alone gives no reason to show a microphone switch.
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
+
+**Folder choices under review (T2891, T2882).** Compare the installed build’s request from `Access` with the saved choice from `Answers`. A newer offer can ask for different folders. For example, an older installation may still have access to all folders even though the app now asks only for Downloads. Let the person keep that access, limit it to Downloads or turn it off. Once narrowed, offer only what the app requests.
+
+Save the change in one call with the revision read, clearing older grants outside the choice. Keep the previous setting on screen until the service confirms the change. It takes effect on the next launch. The handling of a requested folder that does not exist remains open in T2882.
 
 **Devices on the Same Network ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), T498, T2719).** On the app’s page, explain in one sentence that any device on the same network can connect to the app, even on public Wi-Fi. Show the switch on for `reached: yes` and off for `no` or `unanswered`. A person can turn it on here even if the app never triggered a question. An unavailable answer leaves the choice unavailable.
 

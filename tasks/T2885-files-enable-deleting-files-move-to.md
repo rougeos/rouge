@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T07:26Z
+updated: 2026-12-31T07:40Z
 blocked: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
 waiting: the owner
 parent: T1451
@@ -50,3 +50,6 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T07:26Z preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Empty Trash
 - 2026-12-31T07:26Z I read the preview code and checked Home, Trash, the name conflict and the confirmation. The sample moves one Home file at a time. Single-item permanent deletion, unavailable locations and the dock remain separate.
 - 2026-12-31T07:26Z blocked: In Files, is it clear how to get a file back and that emptying Trash deletes everything in it permanently?
+- 2026-12-31T07:40Z Kit is working on selected drags in T2888 and confirmed removal in T2889. Asked for the outcome of each confirmed item, retaining its restoration record until the item is gone. Leave later arrivals and replacements alone. If a folder cannot be removed safely, keep it and say why. The current design covers permanent removal only through Empty Trash.
+- 2026-12-31T07:40Z Kit and Apps agreed on a proposed scope for T2889. Confirm each top-level item by identity. For a folder, the warning must cover everything in it at the start of removal. Do not add another top-level item.
+  - Kit is checking how to keep later additions and leave remaining contents visible in Trash after a stop, a conflict or a crash. Verify the guarantees with generated items before enabling any permanent action. The warning still needs owner review.
