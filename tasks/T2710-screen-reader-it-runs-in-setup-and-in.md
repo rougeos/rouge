@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T19:20Z
+updated: 2026-12-30T23:24Z
 parent: T2603
 ---
 
@@ -51,3 +51,4 @@ These are forms with lists and fields, and nobody's data is on them yet. The bas
 - 2026-12-30T11:04Z A round of changes to the reader after the readings, on kit/reader-82 at 9d8bc63aa9. Hosted checks on arm64 are running; no full run (the coordinator starts it with Build 82).
 - 2026-12-30T13:52Z The round of changes is on kit/reader-82 at ea402944d3: unit tests, clippy and the reader's steps pass on arm64 (gh-52740978486). Not run on x86_64 and no full run since; the coordinator starts it with Build 82.
 - 2026-12-30T19:20Z Joined into the branch of the desktop's 82nd build (41f3ef31ac).
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

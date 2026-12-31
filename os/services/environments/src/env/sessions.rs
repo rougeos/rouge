@@ -8,8 +8,10 @@
 //! reached through no symbolic link, and whatever answers is not believed.
 
 use crate::frame;
+use crate::link::{self, Link};
 use crate::record::{Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use crate::{client, main_container, start, state};
+use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
 use std::io::{Error, ErrorKind, Read, Write};
@@ -22,6 +24,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+/// Where the image names the Terminal's id.
+const TERMINAL: &str = "/usr/share/rouge/flatpak/terminal";
+const TERMINAL_HEADER: &str = "rouge-terminal 1";
 const INTERFACE: &str = "com.rougeos.Environments";
 const DESCRIPTION: &str = include_str!("../../com.rougeos.Environments.varlink");
 /// Connections at once: a window that is attached is one.
@@ -352,6 +357,126 @@ fn end_session(person: &Person, parameters: &Value) -> Value {
     }
 }
 
+/// The app's link, if it is of the install that is there now.
+fn current(person: &Person, app: &str, install: &str) -> Link {
+    link::load(person, app)
+        .filter(|l| l.install == install)
+        .unwrap_or_else(|| Link { install: install.to_owned(), ..Link::default() })
+}
+
+/// `Link`, and `Answer` with an environment or without ("Don't Link").
+fn answer_link(person: &Person, app: &str, environment: Option<&str>) -> Value {
+    if !rouge_peer::valid_app_id(app) {
+        return bad();
+    }
+    // Asked outside the lock, as it starts a program.
+    let Some(install) = link::install_of(app) else {
+        return refused("not_installed");
+    };
+    let lock = match link::lock(person, true) {
+        Ok(lock) => lock,
+        Err(e) => {
+            rouge_peer::log!("rouge-env: {e}");
+            return refused("failed");
+        }
+    };
+    // With the lock: dev mode may have been turned off, and the environment
+    // removed, while it was waited for.
+    if dev_mode_of(person.uid) != Some(true) {
+        return refused("not_in_dev_mode");
+    }
+    if environment.is_some_and(|id| person.load(id).is_err()) {
+        return refused("no_environment");
+    }
+    // What an earlier install of the app has running goes with its link.
+    let before = link::load(person, app)
+        .filter(|l| l.install != install && !l.environments.is_empty())
+        .map(|l| link::running(&l.environments, app));
+    let mut found = current(person, app, &install);
+    match environment {
+        Some(id) => {
+            found.refused = false;
+            if !found.environments.iter().any(|e| e == id) {
+                found.environments.push(id.to_owned());
+            }
+            found.folders = link::folders_of(person, &found.environments);
+        }
+        // A no does not take away what was linked in the meantime.
+        None => found.refused = found.environments.is_empty(),
+    }
+    if let Err(e) = link::save(person, app, &found) {
+        rouge_peer::log!("rouge-env: the link of {app}: {e}");
+        return refused("failed");
+    }
+    link::close_request(person, app, false);
+    drop(lock);
+    if let Some(before) = before {
+        before.end();
+    }
+    ok(json!({}))
+}
+
+fn unlink(person: &Person, app: &str, environment: Option<&str>) -> Value {
+    if !rouge_peer::valid_app_id(app) {
+        return bad();
+    }
+    let lock = match link::lock(person, true) {
+        Ok(lock) => lock,
+        Err(e) => {
+            rouge_peer::log!("rouge-env: {e}");
+            return refused("failed");
+        }
+    };
+    let Some(mut found) = link::load(person, app) else { return ok(json!({})) };
+    let gone: Vec<String> = found
+        .environments
+        .iter()
+        .filter(|e| environment.is_none_or(|id| *e == id))
+        .cloned()
+        .collect();
+    found.environments.retain(|e| !gone.contains(e));
+    found.folders = link::folders_of(person, &found.environments);
+    if environment.is_none() {
+        found.refused = false;
+    }
+    // Written first: nothing begins from here on. Then what runs is ended.
+    if let Err(e) = link::save(person, app, &found) {
+        rouge_peer::log!("rouge-env: the link of {app}: {e}");
+        return refused("failed");
+    }
+    let ended = link::running(&gone, app);
+    drop(lock);
+    ended.end();
+    ok(json!({}))
+}
+
+/// The links and noes of apps that are still installed as they were.
+fn links(person: &Person) -> Vec<(String, Link)> {
+    link::all(person)
+        .into_iter()
+        .filter(|(_, l)| l.refused || !l.environments.is_empty())
+        .filter(|(app, l)| link::install_of(app).is_some_and(|now| now == l.install))
+        .collect()
+}
+
+/// The open requests. One whose app is gone or answered ends here.
+fn requests(person: &Person) -> Vec<Value> {
+    if dev_mode_of(person.uid) != Some(true) {
+        return Vec::new();
+    }
+    link::requests(person)
+        .into_iter()
+        .filter_map(|(app, instance)| {
+            let open = link::install_of(&app).map(|now| current(person, &app, &now));
+            if open.is_none_or(|l| l.refused || !l.environments.is_empty()) {
+                link::close_request(person, &app, false);
+                return None;
+            }
+            Some(json!({"app": app, "instance": instance, "reason": "host_command"}))
+        })
+        .collect()
+}
+
 /// Every call but `Attach`, which takes the connection over.
 fn call(person: &Person, method: &str, parameters: &Value) -> Value {
     if method == "org.varlink.service.GetInfo" {
@@ -362,13 +487,43 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         return ok(json!({ "description": DESCRIPTION }));
     }
     match method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
+        Some("Link") => match (text(parameters, "app"), text(parameters, "environment")) {
+            (Some(app), Some(id)) => answer_link(person, app, Some(id)),
+            _ => bad(),
+        },
+        Some("Answer") => match text(parameters, "app") {
+            Some(app) => answer_link(person, app, text(parameters, "environment")),
+            None => bad(),
+        },
+        Some("Unlink") => match text(parameters, "app") {
+            Some(app) => unlink(person, app, text(parameters, "environment")),
+            None => bad(),
+        },
+        Some("Links") => {
+            let rows: Vec<Value> = links(person)
+                .into_iter()
+                .map(|(app, l)| json!({"app": app, "environments": l.environments, "refused": l.refused}))
+                .collect();
+            ok(json!({ "links": rows }))
+        }
+        Some("Requests") => ok(json!({ "requests": requests(person) })),
+        Some("Dismiss") => match text(parameters, "app") {
+            Some(app) => {
+                link::close_request(person, app, true);
+                ok(json!({}))
+            }
+            None => bad(),
+        },
         Some("List") => {
+            let linked = links(person);
             let rows: Vec<Value> = environments(person)
                 .into_iter()
                 .map(|r| {
                     let running = state(person, &r.id).is_ok_and(|s| s == "running");
+                    let apps: Vec<&String> =
+                        linked.iter().filter(|(_, l)| l.environments.contains(&r.id)).map(|(a, _)| a).collect();
                     json!({"id": r.id, "name": r.name, "folders": r.folders,
-                           "state": if running { "running" } else { "stopped" }, "apps": [],
+                           "state": if running { "running" } else { "stopped" }, "apps": apps,
                            "sessions": sessions_of(person, &r.id), "ended": []})
                 })
                 .collect();
@@ -635,12 +790,27 @@ impl Drop for Place {
     }
 }
 
+/// Whom the sessions are for: the person's programs outside a sandbox, and of
+/// the apps the image's Terminal alone (spec 43, section 4). The Terminal gets
+/// every call that there is here: whoever adds one that is not for it refuses it.
+fn is_answered(kind: &Kind, terminal: &Path, reserved: &Path, core: &Path, mounts: &dyn Fn() -> Option<(String, String)>) -> bool {
+    matches!(kind, Kind::User { sandbox: Sandbox::None }) || rouge_peer::is_image_app(kind, terminal, TERMINAL_HEADER, reserved, core, mounts)
+}
+
 /// Serves the socket that the person's service manager listens on. A thread is
 /// made for each connection and no more are kept waiting: `rouge_peer::serve`
 /// makes all of its own at the start, which here were 60 MB.
 pub fn serve(person: Person) -> Res<()> {
-    let listener = rouge_peer::listen_activated().map_err(|e| e.to_string())?;
+    let mut sockets =
+        rouge_peer::listen_activated_named(&["sessions", "commands"]).map_err(|e| e.to_string())?.into_iter();
+    let (Some(listener), Some(commands)) = (sockets.next(), sockets.next()) else {
+        return Err("two sockets are needed".into());
+    };
     let person = Arc::new(person);
+    let for_commands = Arc::clone(&person);
+    std::thread::Builder::new()
+        .spawn(move || crate::commands::serve(for_commands, commands))
+        .map_err(|e| format!("a thread: {e}"))?;
     let held = Arc::new(AtomicUsize::new(0));
     loop {
         let mut conn = match listener.accept() {
@@ -652,10 +822,13 @@ pub fn serve(person: Person) -> Res<()> {
                 continue;
             }
         };
-        // The person, outside a sandbox: no app is given this socket. Asked
-        // before anything is read.
+        // Asked before anything is read, once, for all that the connection says.
+        let terminal = |kind: &Kind| {
+            let (reserved, core) = (Path::new(rouge_peer::RESERVED_IDS), Path::new(rouge_peer::IMAGE_APPS));
+            is_answered(kind, Path::new(TERMINAL), reserved, core, &|| rouge_peer::mounts_of(&conn))
+        };
         match rouge_peer::caller(conn.as_fd()) {
-            Ok(caller) if caller.uid() == person.uid && caller.is_user_unsandboxed() => {}
+            Ok(c) if c.uid() == person.uid && terminal(c.kind()) => {}
             _ => {
                 let _ = rouge_peer::write_message(&mut conn, refused("not_allowed").to_string().as_bytes(), HOLDER);
                 continue;

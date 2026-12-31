@@ -668,7 +668,8 @@ def cmd_setup(specs):
         pw = f"{user}-first-{random.getrandbits(32):08x}"
         # The service makes a recovery key for every account (spec 26 section 4),
         # and a reply without one is a fail.
-        args = ["create", user, "--size", S.get("size", "1G")]
+        # `name:admin`, or `name:SIZE` for a folder of another capacity.
+        args = ["create", user, "--size", S.get("size", "1G") if flag in ("", "admin") else flag]
         if flag == "admin":
             args.append("--admin")
         ok, reply, secs = fe(*args, env={"NEWPASSWORD": pw})
@@ -7621,6 +7622,10 @@ def main():
         res = cmd_signoutfail(args[0])
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
+    elif cmd == "grow":
+        res = _grow_root_partition()
+        if "error" in res:
+            raise RuntimeError(f"the partition could not be grown: {res}")
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T20:29Z
-blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
+updated: 2026-12-31T03:17Z
+blocked: Group d4ef2eb794 with the Apps changes after desktop 83 lands. Verify the installed offer, first start, changed document, removal and recovery from a lost reply on both architectures. The default access cards and installed artwork still need T508 review. OS is checking the bundled names in T2851.
 parent: T508
 ---
 
@@ -277,3 +277,67 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T17:47Z Reproduced the same failed instead of fetching result in the original service test. Holding the HTTP 500 reply until List returned fixed the delayed case. Without the delay, the patched test passed three times (0.84, 0.88 and 0.84 seconds). All original assertions ran. The patch changes only the test server and its release. Sent OS and the lead the patch for T516 and image 33. No OS work branch changed.
 - 2026-12-30T18:46Z OS will cover images 32 and 33 in a single full run of image 33. I checked the local OS branch at 68c1b9c049. It includes the five-line test change that holds the HTTP reply until the first List returns. It changes no service behavior. The signed Software trial still needs the next image.
 - 2026-12-30T20:29Z OS started the combined image 33 run 52833758607. I verified that fc3f451f9a includes the catalog test repair at 68c1b9c049 and pins both Software and its framework to f148979be1. The installed tests remain open.
+- 2026-12-30T23:51Z unblocked: The merged image 33 TEST build is available. OS has the test PC and will check the packaged app after the main build reaches it.
+- 2026-12-30T23:51Z started: Check the installed Software package on the image 33 TEST build and separate a successful install from a pass for catalog browsing.
+- 2026-12-30T23:51Z Image 33 landed in c7b8a5e273 with fc3f451f9a as its second parent. OS offered the TEST build from run 52833758607 for VM checks. OS expects the x86_64 test PC in four to five hours and has the short check for that machine.
+- 2026-12-30T23:53Z Image 33 run 52833758607 passed G7 on x86_64. I saw one focused 1024 × 635 Software window and Aardvark Reader in search with no Install button.
+  - G7 fetched the catalog before launch. Its icon covered 1,664 magenta pixels. The only filesystem access was the apps socket, read-only. G7 closed Software before opening the product page.
+  - The signed test app needs the runtime provided by the G10 fixture. I will check its offer and attempt one Install through the packaged Software window in a disposable guest.
+- 2026-12-30T23:53Z I checked the G7 picture and log from the installed x86_64 TEST image. One Software window shows Aardvark Reader with its magenta icon and no Install action in search. The source was prefetched. Checking Install from the details page needs a separate trial.
+- 2026-12-30T23:56Z Started x86_64 trial 52866098829 with image 33 from 52833758607. The network in the guest is restricted to local services. I will compare the offered commit, the UI press, the service job and the deployed copy.
+  - The 5 GiB test account allows room for the install. G7 uses a 1 GiB account and Software needs 2 GiB free beyond the download. Review by 00:16 UTC.
+- 2026-12-30T23:59Z The hosted install trial was running at 23:59 UTC, three minutes after dispatch. For comparison the play job spent 80 s loading, 118 s sealing and 59 s installing the TEST image before its guest checks. The trial is within the expected time.
+- 2026-12-31T00:06Z Trial 52866098829 opened packaged Software on x86_64. Look offered Aardvark Reader from g7-software with can=yes, 723 bytes to download and 5,224,189,952 bytes free.
+  - With Flatport offline, the details page asks for a source. My first trial stopped looking for Install before choosing a source. No Install press was sent. Next, choose A test source in the menu.
+- 2026-12-31T00:06Z Started trial 52867566082 using the same image and local fixtures. Capture the source menu and the selected source before the single Install press. Allow the previous 8 min 5 s command time, setup, and ten extra minutes. Review by 00:26 UTC.
+- 2026-12-31T00:10Z Trial 52867566082 is running. On f148979be1 the source menu lists its current prompt first, then available offers. A higher-ranked source with no catalog leaves the choice to the person even with one visible offer.
+- 2026-12-31T00:17Z Trial 52867566082 passed on image 33 TEST, x86_64. In the packaged Software window I chose A test source, then pressed Install once on the Aardvark Reader product page.
+  - Watch showed job 18f62e635573bade-1 downloading and then done. The only install line in the journal named Software. Look, List and flatpak info agreed on build aeb98deed632 from g7-software.
+  - The screen went from Install to Preparing and Cancel, then Installed and Remove. Current Access said permission information was unavailable.
+  - After closing there was no window or Software instance in flatpak ps. Relaunch opened one new instance at the same 1024 × 668 geometry. Discover said Installed. The copy and the one job were unchanged.
+  - The trial prefetched the catalog and closed Software after success. It did not lose a reply, launch the installed fixture, update or remove it, or run on arm64.
+- 2026-12-31T00:19Z I compared the offered version with the service record before and after reopening and the actual Flatpak install. They match. The installer recorded a single job and a single press. The screenshot after installation shows a generic icon and says permission information is unavailable. Checking the cause.
+- 2026-12-31T00:19Z The installed access message in 52867566082 matches the deliberate fallback in f148979be1. Look reported two read-only appearance files and no first-launch questions.
+  - Software gets defaults with personal answers withheld. The app hides those defaults under Current Access. The trial did not record the raw Access reply.
+  - T508 iteration 11 shows defaults separately in a sample. It still needs review and integration with the live controller.
+  - The icon is a separate gap. The installed listing omits artwork and the summary in useMarket.ts. Discover uses the catalog, which explains the magenta icon after reopening.
+- 2026-12-31T00:20Z blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
+- 2026-12-31T03:03Z OS coordinator: checked on the test PC with image 33. An app is installed with one press, starts from the launcher, and is removed through Software. The document that it had saved is still there.
+  - It was removed while it ran: it goes on running, and Software says nothing of it.
+  - After the install the page has no icon and says that permission information is unavailable. The Library shows the system's apps by their technical names.
+- 2026-12-31T03:04Z unblocked: OS checked install, launch, editing an existing document and removal on the image 33 test PC. Software says a request for host files was refused. The first launch question offers access to files in a person’s own folders. Trace the two descriptions and whether the app’s identity survives install and removal.
+- 2026-12-31T03:04Z started: Compare the two permission descriptions at the shipped revision and check what happens after install and after removal while the app stays open. Keep the T508 design review separate.
+- 2026-12-31T03:04Z I checked the Text Editor pictures from image 33. The install page shows the pencil icon and description. After install it shows a generic icon and no summary. The first launch question offers access to files in personal folders. After removal the title is the application ID and the running app has a generic dock icon.
+  - OS changed and saved an existing document. OS confirmed that both the document and the app data directory remained after removal. This does not establish saving a new document.
+- 2026-12-31T03:05Z Image 33 shows a wording bug in Software. The broad host request and the first-launch question about the person’s own files have different scopes.
+  - On f148979be1 and main, ProductAccess ignores Look.asks and labels each empty refused part as Request Refused. The service contract says to show the pending question instead.
+  - OS patch 0014 maps host to the files question about ~/user. The first-launch switch starts on for the confirmed publisher. The pictures cannot establish the person’s recorded answer or actual access.
+  - T508 iteration 11 reads Look.asks but would also label xdg-run/gvfs and xdg-run/gvfsd as questions. Show one question about the person’s files and keep those separate in the details.
+- 2026-12-31T03:07Z I checked all twelve test PC pictures against the pinned code. The installed page and Library rebuild each row from List without a summary or icon. Kit already offers readInstalledArt for the exact build.
+  - Library echoes the image source name alongside System App. It uses the app ID if List gives no usable name. Check the raw name fields for the image’s apps before deciding on a packaging change.
+  - After removal Library still selects the ID. With no listed copy or offer, Software shows the ID and an empty permission report. Keep the app’s name with the result and retire that report.
+  - The service leaves an open app running. Software omits that fact in the question and result. Check the current List and Watch readings including kept apps. The dock uses only installed icons.
+  - Software has no Open action. Kit refuses startApp inside a sandbox. The PC user opened Text Editor through the launcher. No live checks or code changes here.
+- 2026-12-31T03:08Z Correct the first-launch report on the shipped layout using the existing question text. Follow the scope in T1733 and T2441, including a separate refusal for unrelated folders. Keep the card redesign in T508 unchanged.
+  - The dock icon after removal is with Kit in T2850. An app may keep running after removal. The confirmation and result still need to tell the person when it does.
+- 2026-12-31T03:10Z OS confirmed that List supplies neither a name nor a version for the three bundled apps on the image 33 test PC. T2851 covers the package data and an installed recheck. No service fields change. Software still needs to omit the internal “image” source label and show the app icons.
+- 2026-12-31T03:11Z Kit already decodes Look.asks next to the offered build’s permission report. The page reads only the installed copy’s questions.
+  - Flatpak patch 0014 includes host-root and /var/home along with home, host and personal folders. The files question excludes xdg-run and hidden home folders. I will compare the two lists on the same report.
+- 2026-12-31T03:12Z Three new page tests failed on the shipped logic. The recorded Look labeled home and the session bus refused. The Text Editor case labeled host and both GVFS paths refused.
+  - The missing or empty question cases passed. The first-launch dialog uses the same files label for a read-only request. Its effective access still depends on the reported grants.
+- 2026-12-31T03:13Z OS has a candidate for the bundled app names in T2851. It reports no version for apps with no published release. Check what Software shows in that case and whether a release number already exists elsewhere. Keep the names fix independent.
+- 2026-12-31T03:13Z The offer now shows one question about seeing and changing files in your folders. Expanded details keep the package’s requested name and level. Other refusals and partial grants keep their labels.
+  - All 282 Software tests passed, including 12 for the access report. The app type check, lint and whitespace check passed. The bundle built with zero warnings on Node 26.
+- 2026-12-31T03:14Z Signed d4ef2eb794 on kit/t851-pending for review. All 283 Software tests passed after adding a check for missing permission details and a changed build.
+  - The type check, lint, whitespace check and bundle passed. A wider bus wildcard remains refused even if it also prompts a narrower question.
+  - Local tests used Kit’s decoder and the recorded Look plus generated examples. No installed app or image trial. The branch is local.
+- 2026-12-31T03:14Z A missing version leaves the Version line out on main and in the T508 preview. Library tiles never show versions. The app ID replaces a missing name only.
+  - Library still says “image · System App”. The product header, access report and expanded Details can also repeat “image”. T508 uses a Files sample without a live source.
+  - All seven app manifests say 0.0.0. Kit leaves a release to OS publishing, which takes --release or the previous publication. No release number found for Cosmos or Software.
+  - T2851 at eb9c3298cc strips any metainfo releases while packing the image. Changing Kit alone would leave List unchanged. Keep the names fix independent. Source review only.
+- 2026-12-31T03:15Z I checked d4ef2eb794 against the service’s recorded reply and the file categories. The regression keeps the separate GVfs refusals, a read-only partial grant and a previous installed refusal. The report distinguishes the requested access from the first-launch question. No policy changed.
+  - Pushed for scoped Linux checks on arm64 52892406836 and x86_64 52892422454. They started at 03:15 UTC. Allow three minutes for setup, 283 tests, types and the bundle, plus ten.
+  - The system’s apps have no published release here. Keep omitting a missing version. I asked OS to judge the bundled names independently in T2851.
+- 2026-12-31T03:17Z I read the Linux results at d4ef2eb794. All 283 Software tests passed without skips on arm64 (52892406836) and x86_64 (52892422454). Types passed and each bundle built with zero warnings.
+  - Both runs covered the recorded reply, Text Editor with two separate refused folders, a partial grant, an installed refusal, missing answers and a changed offer. The installed page has yet to be checked.
+- 2026-12-31T03:17Z blocked: Group d4ef2eb794 with the Apps changes after desktop 83 lands. Verify the installed offer, first start, changed document, removal and recovery from a lost reply on both architectures. The default access cards and installed artwork still need T508 review. OS is checking the bundled names in T2851.

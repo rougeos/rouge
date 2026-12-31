@@ -40,6 +40,8 @@ export interface PageLayout {
   readonly pageAt: (y: number) => number;
   /** What is in view from `y`, `height` high. */
   readonly inView: (y: number, height: number) => PagesInView;
+  /** The page that Page Up (`by` -1) or Page Down (1) goes to from `y` (`turnedPage`). */
+  readonly turned: (y: number, by: -1 | 1) => number;
   /** Where a view that was at `y` of this column laid out as `was` is now: at the same place in the
    *  same page. For a scroll area; a zoom view does this itself (`parts`). */
   readonly kept: (was: PageLayout, y: number) => number;
@@ -64,7 +66,7 @@ export interface PageLayoutOptions {
 // Constants.
 //
 
-/** Between two pages of a PDF, and between two thumbnails. */
+/** Between two pages of a PDF in Quick Look, and between two thumbnails. */
 export const PAGE_GAP = 8;
 
 /** The width of a strip of thumbnails (`PageThumbnails`), and the largest one is drawn: also what to
@@ -79,6 +81,12 @@ export const LARGEST_THUMBNAIL: PageShape = { width: 72, height: 96 };
 /** The page at `y` points from the start of a column whose pages start at `tops`. */
 export function pageAt(tops: readonly number[], y: number): number {
   return Math.max(1, Math.min(tops.length - 1, tops.findLastIndex(top => top <= y) + 1));
+}
+
+/** The page that Page Up (`by` -1) or Page Down (1) goes to from `y`: to the start of a page, and
+ *  going back from the middle of one, of that one first. */
+export function turnedPage(tops: readonly number[], y: number, by: -1 | 1): number {
+  return by < 0 ? pageAt(tops, y - 1) : Math.min(tops.length - 1, pageAt(tops, y + 1) + 1);
 }
 
 /** Where a view at `y` of a column laid out as `was` is once the column is laid out as `tops`: at the
@@ -133,6 +141,7 @@ export function pageLayout(options: PageLayoutOptions): PageLayout {
     size: { width, height: Math.max(0, tops[count]! - gap) },
     pageAt: y => pageAt(tops, y),
     inView: (y, height) => pagesInView(y, height, tops, gap),
+    turned: (y, by) => turnedPage(tops, y, by),
     kept: (was, y) => keptPlace(was.tops, tops, y),
   };
 }

@@ -199,13 +199,15 @@ def t_network_service():
             network_link(qsock, up)
             cable[f"the cable is {'put back' if up else 'pulled'}: {word}"] = cable_says(word)
         checks["cable"] = cable
-        more, rest = network_parts(v, "ends", "who", "secrets")
+        more, rest = network_parts(v, "ends", "who", "secrets", "addresses")
         checks.update(more)
         v.poweroff()
     network_record("NW4", "The file says how the networks are, and is right by the time a call is answered",
                    "The file is there from the start, first with a cable and no radio. It then says on, off, joining and joined, each right "
                    "after the reply of the call that did it; a cable that is pulled and put back shows. systemd reads the interface's file, "
-                   "and the service has its 42 threads", checks, f"{said}\n[the cable, {card.strip()}] {cable}", "prepare", "file", "cable")
+                   "and the service has its 42 threads. The joined Wi-Fi network has the port's own addresses, never the cable's, as a renewal "
+                   "changes them and an IPv6 one comes and goes, and none after leaving (T2764)",
+                   checks, f"{said}\n{rest}\n[the cable, {card.strip()}] {cable}", "prepare", "file", "cable", "addresses")
     network_record("NW5", "Each way that a join ends is said by its name, and a join that failed leaves nothing",
                    "With one network saved and joined: a wrong password at another (WPA2, WPA3, both), one that lets nobody in, one that gives no "
                    "address, one that is not there (the computer never leaves its own for it), another join, Wi-Fi turned off. After each the saved "

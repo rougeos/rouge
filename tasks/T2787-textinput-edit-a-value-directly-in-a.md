@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:41Z
+updated: 2026-12-30T23:24Z
 parent: T497
 ---
 
@@ -38,3 +38,4 @@ The smallest example is a SectionRow labeled Full name with a regular TextInput,
   - Not for passwords yet: a long right-aligned secret would hide its caret.
 - 2026-12-30T15:41Z assigned: kit-coordinator
 - 2026-12-30T15:41Z Finished and accepted; joined into the branch of the desktop's 82nd build (771f99a111). Nobody works on it now: it waits for that build's full run.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

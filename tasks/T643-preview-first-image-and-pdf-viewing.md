@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:17Z
+updated: 2026-12-31T02:42Z
+blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -311,3 +312,68 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T23:12Z The Kit reader can place mixed-size pages in a single zoom view and keep a small set of pages and thumbnails decoded. Preview still needs its first read to identify the format and size the window.
   - Kit is adding an option to pin all later reads to the same file version. I will check page selection, zoom and cancellation against the shared controls in a private copy.
 - 2026-12-30T23:17Z Preview is connected to Kit’s shared reader at 3669634981 in a private copy. It keeps the opening picture until the reader answers, passes the original file facts and moves one fit-width view with the page keys and thumbnail strip. The first type check passed. Checking the handoff and page movement next.
+- 2026-12-30T23:19Z 35 local tests passed, two native file-opening checks skipped. The tests run the real shared reader with a substitute picture helper. Mixed pages, a 500-page jump, page keys, sidebar selection, a change of display and replacements during reads all passed. Checking that the approved canvas uses these same controls.
+- 2026-12-30T23:22Z The generated portrait, landscape and thumbnail examples now use Preview’s real PDF controls. Every opening has its own reader identity. I verified two different PDFs and reopening a changed file in one Preview instance, including a late answer from the first document.
+  - Type checking and component structure passed against Kit 3669634981. Of 40 local checks, 38 passed and two need native file access. The opening read still identifies the PDF before the shared reader reads page one. Time it with a real scan, then check window sizing, gestures and installed file grants on both processors.
+- 2026-12-30T23:23Z Reviewed 4933c45f23 on kit/t643-pages and repeated the type, structure and controller checks against Kit 3669634981 in a separate copy. All 38 runnable checks passed. The two native file checks still need Linux and Kit’s file opener.
+  - The original picture stays visible until the reader answers. Reopening a changed path gives it a new identity. A late page cannot cover a different document. The tested Kit copy includes unapproved Quick Look work and stays out of the Apps branch.
+  - The first page is decoded twice. Measure the handoff on a scanned PDF before deciding whether to change how the two readers share it.
+- 2026-12-30T23:23Z blocked: Waiting for the shared reader in T2816 without the pending Quick Look design. Follow with both Linux checks, a scanned PDF timing and installed document access on both processors.
+- 2026-12-30T23:25Z Kit is preparing the shared reader on main without Quick Look changes. Its interface matches the tested copy. The pending change can stay isolated until both Kit checks pass.
+- 2026-12-30T23:59Z unblocked: Kit has the shared reader on a separate base at 6f6f73fdf2. Repeat the Preview checks with that code.
+- 2026-12-30T23:59Z started: Verify the approved PDF reader against the new base without any open Quick Look design changes.
+- 2026-12-30T23:59Z Kit confirmed 6f6f73fdf2 on kit/t2816-base. Its own Linux checks are running. Apps can test the reader in isolation while those finish.
+- 2026-12-31T00:00Z I compared the new base to 3669634981. ZoomView and PageThumbnails are identical and the reader differs only in a comment. The only change to the existing Quick Look picture controller exports three helpers for the reader. Its panel design stays separate.
+- 2026-12-31T00:00Z On a fresh copy, Preview 4933c45f23 passed the type and structure checks against Kit 6f6f73fdf2. The same 38 tests passed, with two skipped for native file access.
+  - All 17 Preview files and 1,699 files from Kit and the workspace matched their commits. The shared reader and page layout differ from the last trial only in comments.
+- 2026-12-31T00:01Z The OS picture test already generates a scan with a 2400 × 1800 JPEG on each page. The next timing can reuse that PDF without personal files.
+  - On Linux with the real helper, time Preview’s first page and the shared reader’s first page separately. Record the pixel dimensions and the early size reply too. No native timing yet.
+- 2026-12-31T00:02Z I checked the new test report against the previous one. The same 38 cases passed and the two real-file checks were skipped. The package and test files matched their commits. The scan timing needs a Linux image with the picture helper.
+- 2026-12-31T00:02Z blocked: Waiting for Kit’s T2816 results on both processors before joining the new base. Then verify real file access and the cost of reading a scanned first page twice on Linux.
+- 2026-12-31T00:18Z unblocked: Kit accepted 6f6f73fdf2 on both processors. Its remaining thumbnail fix concerns reusing a strip. Preview already gives each opened document a new reader and strip.
+- 2026-12-31T00:18Z started: Test Preview with the separate Kit reader on Linux, including native document opening and byte names. Keep changes from the Files transfer design out of this check.
+- 2026-12-31T00:18Z Kit reported behavior runs 52865688724 and 52865720969 and core runs 52865277773 and 52865306837. On changing documents Preview remounts PdfReader by the source identifier. This also replaces PageThumbnails. Kit will repair reuse in the shared component before desktop 83.
+- 2026-12-31T00:19Z Kit published the shorter document repair at 7fff7b9aff as the trial checkout was prepared. Take that change as well. Keep Preview’s dependency versions on desktop 82.
+- 2026-12-31T00:19Z started: Check the approved Preview reader on both Linux processors with Kit 7fff7b9aff. Compare native file access against the two local skips.
+- 2026-12-31T00:20Z The staged Preview source and tests match 4933c45f23 exactly. The 13 changes on Kit 7fff7b9aff stay in those two directories. The desktop 82 package still pins TypeScript 7.1.2.
+- 2026-12-31T00:20Z Pushed signed 625d1102d7 to kit/t643-reader83 for the two targeted Linux trials. The previous report skipped the selected-document check and the one with non-text file and folder names.
+- 2026-12-31T00:21Z The hosted trials on 625d1102d7 are gh-52869572773 (arm64) and gh-52869572621 (x86_64), due by 00:33 UTC. Neither start found a matching prebuilt module. Checking whether the real native module must be built on each runner.
+- 2026-12-31T00:21Z I verified the signature on 625d1102d7. All source and tests in Preview match the reviewed branch at 4933c45f23 byte for byte. The package file stays on Kit’s version. The change carries no Files changes.
+- 2026-12-31T00:22Z Neither hosted environment had a matching module. Both stopped before the tests, with TypeScript 7.1.2 installed. The next trials build the module on the same commit.
+  - Both report no executable picture helper, so the scanned PDF timing needs a different Linux environment.
+- 2026-12-31T00:23Z Started gh-52869849419 on arm64 and gh-52869849050 on x86_64 at the same commit, 625d1102d7. Both build the native module with the usual test features, then run only Preview’s tests and type check. Deadline 00:38 UTC.
+- 2026-12-31T00:26Z The two hosted builds have been pending for over three minutes. The shared waiter has no result yet. I’ll compare each of the 40 cases by name with the earlier report when the jobs finish.
+- 2026-12-31T00:26Z Preview on 625d1102d7 passed type checking with TypeScript 7.1.2 and 39 of 40 tests on arm64 (gh-52869849419) and x86_64 (gh-52869849050). The same 40 names appear in the earlier report.
+  - Both native tests passed on each processor. Kit opened the selected file, refused a replacement and a directory, and distinguished non-text names from similar text in both the file and its parent.
+  - Only the unsupported-without-decoder test skipped, as it does on Linux. Neither runner had the picture helper. Real scan timing, window behavior and installed access to files remain to be checked.
+- 2026-12-31T00:28Z I checked both native run logs. Each ran 625d1102d7 with TypeScript 7.1.2. The tests that could not run locally both passed. Linux alone skips the case for platforms with no decoder. The packaged PDF check is in T2646.
+- 2026-12-31T00:28Z blocked: Awaiting the packaged readPicture trial in T2646 and desktop 83’s shared controls before the combined Apps checks. Opening the installed app with a read-only file grant still needs T844.
+- 2026-12-31T00:32Z In x86_64 trial 52870625691 the opening read and the shared reader created separate native pictures for the same page. Both returned 600 × 450 at 1× or 1200 × 900 at 2×. The second read took a median 220 ms or 237 ms respectively over three tries per scale.
+  - This measures the read, not window launch. Preview keeps the first picture visible during the second read. Sent Kit the measurement.
+- 2026-12-31T00:32Z I checked that Kit’s desktop 83 candidate at 5431187403 contains 7fff7b9aff unchanged in the four reader and layout files. Preview keys PdfReader by source identifier, so even a document with the same page count gets a fresh strip.
+- 2026-12-31T00:32Z blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
+- 2026-12-31T02:27Z unblocked: Kit supplied the shared page column and page keys at c6a1505eb4. The reader can adopt them independently of the transfer notices and installed access.
+- 2026-12-31T02:27Z started: Use the same page column and commands as Peek on the approved reader branch. Keep this separate from the required Files change in T2849.
+- 2026-12-31T02:29Z Compared the two bases. Preview was unchanged between 7fff7b9aff and c6a1505eb4. The staged reader on kit/t643-reader84 matches 625d1102d7 exactly before switching to the shared page column and keys.
+- 2026-12-31T02:31Z The old canvas supplied SVG bytes. PageColumn needs decoded pixels, and the synchronous SVG helper is square only.
+  - The PDF samples will provide generated pixels at the existing portrait and landscape sizes. The image samples and the owner’s preview stay as they are.
+- 2026-12-31T02:32Z Preview now uses Kit’s page column and command declarations. The type check found one incompatibility in the generated canvas proofs. The reader itself type checks.
+- 2026-12-31T02:32Z No local Mac module matched c6a1505eb4 for kit/t643-reader84. The modules with the right Rust inputs were built for other branches.
+  - I recorded the approved page and thumbnail positions at 1× and 2× and am checking an offscreen Linux capture for the native trial.
+- 2026-12-31T02:33Z Prepared the Linux capture for the native trial. Canvas starts its own headless session in the test image.
+  - The selector found all three PDF examples. The output checks passed on iteration 12’s 12 images and six layout trees. The new reader still needs its own captures and visual review.
+- 2026-12-31T02:34Z The Preview type check and 39 of 41 local tests pass. Two native file-opening checks need Linux and Kit’s opener.
+  - The previous sheet test waited for an alert. It now checks the shared column’s loading text and damage message. A new test covers Page Up from a partial page and repeated page keys while moving.
+- 2026-12-31T02:34Z Kit’s style and motion checks passed all 18 tests. The 12 Preview source files passed the structure check, and the localization check and Vite+ lint passed.
+  - The formatter flagged the same 12 files as in 625d1102d7. This branch has no root format configuration. I kept the existing style so the reader change stays focused.
+- 2026-12-31T02:36Z Two Page Down commands before the next render both moved to page two. The new test caught that. The command now records its pending destination immediately.
+- 2026-12-31T02:36Z Handed off 3e83a5b1a8 on kit/t643-reader84, signed on c6a1505eb4. Only Preview changed. The worktree is clean.
+  - The two-command regression now passes. Preview again passed 39 tests with the same two native skips. Type, structure, style, motion, localization, lint and diff checks passed. The formatter finding is unchanged.
+  - The canvas proofs keep the portrait and landscape sizes and use simpler generated art. Linux, visual checks and installed file access are still outstanding.
+- 2026-12-31T02:36Z I checked the signed reader change at 3e83a5b1a8 against the previous Preview work and Kit’s c6a1505eb4. Hosted runs 52887576221 on arm64 and 52887591660 on x86_64 check the native opener, types and three PDF examples at two scales. Expect 2 to 5 minutes, with a deadline of 02:52 UTC.
+- 2026-12-31T02:39Z Run 52887576221 on arm64 passed 40 tests and types. Both Linux file-opening checks ran. The unsupported-decoder case skips on Linux.
+  - I checked the three PDF examples. At 1× and 2× the portrait window is 536 × 780 pt with a 520 × 728 page. Landscape is 744 × 572 with a 728 × 520 page. With thumbnails, the 104 pt strip leaves 632 pt for the page. The window and page sizes match iteration 12.
+  - These are canvas examples with generated images. The runner had no system picture decoder.
+- 2026-12-31T02:42Z The x86_64 run 52887591660 passed the same 40 tests with one platform skip and the type check. I compared both runs at 3e83a5b1a8. All 12 images and six layout trees were byte identical across processors.
+  - Both ran the regression for successive page keys, the damaged page message and the native opener. The x86_64 runner spent 170 of its 180 command seconds building the module. Arm64 reused a module and ran in 8 seconds.
+- 2026-12-31T02:42Z blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.

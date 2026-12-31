@@ -1,11 +1,11 @@
 ---
 id: T2781
 title: LiveDb — Can a small edit still save when the disk fills?
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T15:41Z
+updated: 2026-12-30T23:24Z
 parent: T496
 ---
 
@@ -48,3 +48,8 @@ T1632 and T2063 measured small writes to a separate database outside history (D5
 - 2026-12-30T14:01Z checked: Use a small Notes edit and a database with history on a full volume to check the result, or point to a trial that already answers it. Report the limits and the simplest shared approach to Apps before changing any storage policy.
 - 2026-12-30T15:41Z assigned: kit-coordinator
 - 2026-12-30T15:41Z Finished and accepted; joined into the branch of the desktop's 82nd build (771f99a111). Nobody works on it now: it waits for that build's full run.
+- 2026-12-30T23:24Z done
+
+## Result
+
+On main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T18:55Z
-blocked: Waiting for image 33 on the x86_64 test PC. Compare Quit before T2798 and repeat on both processors after that change. Check that a failed request message clears on changing selection after the app exits.
+updated: 2026-12-31T03:10Z
+blocked: OS will check Quit with the X11 fix from T2798 on image 34 on the x86_64 PC. Repeat on arm64. Check that only the selected copy quits and that changing selection clears a failed request after the app exits.
 ---
 
 ## Goal
@@ -169,3 +169,7 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T18:46Z OS confirmed that image 32 never reached the x86_64 test PC. Use image 33 with desktop 81 for the comparison before T2798. Record the selected VLC copy, its X11 window, the reply to Quit and what happens to the message after the row disappears.
 - 2026-12-30T18:46Z blocked: Waiting for image 33 on the x86_64 test PC. Compare Quit before T2798 and repeat on both processors after that change. Check that a failed request message clears on changing selection after the app exits.
 - 2026-12-30T18:55Z Kit joined the X11 fix (02fe637d0d, T2798) in desktop 82. I checked that the early branch at 7748660cf8 includes that revision. Compare image 33 with desktop 81 against an installed image with this fix, retaining both the selected process and its window.
+- 2026-12-30T23:51Z OS will check the selected VLC copy on the x86_64 test PC after image 33 arrives. I asked for the window, process, Quit result and any stale message on changing selection before the X11 fix in T2798.
+- 2026-12-31T00:00Z Image 34 at e38ed988ab pins Task Manager to c7b8a5e273. It is the candidate for repeating the image 33 Quit trial with T2798.
+- 2026-12-31T02:57Z OS is taking the image 33 test PC checks after run 52864449733. The image pins Task Manager and the compositor to f148979be1, before desktop 82. Confirmed with OS that this check is the baseline for the repeat with T2798 on image 34.
+- 2026-12-31T03:10Z blocked: OS will check Quit with the X11 fix from T2798 on image 34 on the x86_64 PC. Repeat on arm64. Check that only the selected copy quits and that changing selection clears a failed request after the app exits.

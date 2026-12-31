@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:14Z
-blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).
+updated: 2026-12-31T03:15Z
+blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -94,6 +94,13 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T23:14Z agent, iteration 10: In Featured app, Star Atlas now shows its size with the category, version and license. The screenshots lead into About and What’s New, with access and the Flatport report alongside.
   - Compare Default access for the installed version and Narrow featured app for the smaller window. Open App information to see languages and supported processors. These are sample listings.
   - your turn: Is the information you’d want before installing easy to find?
+- 2026-12-30T23:27Z owner: That's better, but I still thing the cards looks and do a bad job at explaining what's going on.
+  - Let's have a Permissions card and a App info card.
+  - They should also be a smaller column than About/Release notes.
+- 2026-12-30T23:27Z agent, state: I’ll put Permissions and App info in two separate cards in a narrower column. About and release notes will get more room. I’ll check the wording and the layout in both window sizes.
+- 2026-12-30T23:35Z agent, iteration 11: In Featured app, Permissions and App info now sit in a narrower column beside About and What’s New. The cards stack below the release notes in Narrow featured app.
+  - Star Atlas can use the network and graphics hardware right away. It asks about your Home folder when you first open it. App info shows who made the app and where it comes from. These are sample listings.
+  - Does the Permissions card make it clear which access you can decide on?
 
 ## Done when
 
@@ -566,3 +573,33 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T23:14Z I reviewed the full page at 7bc7025da8, the Installed version in dark mode with both detail rows open and the narrow view down through the hardware report. The information bar shows 48 MB without opening another section. The report stays separate from permissions.
 - 2026-12-30T23:14Z preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 - 2026-12-30T23:14Z blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).
+- 2026-12-30T23:21Z Compared iteration 10 with the current catalog reader and the system’s offer. The offer can give a developer, version and maximum download for the app alone. Extra packages and installed size have different figures. The catalog can give the category, description and a separate Flatport test report.
+  - The live page currently uses the source as its publisher label. Keep the source and developer distinct. Match the exact bundle before filling in details. The test report lists processors that were tested, which cannot establish every processor the app supports.
+  - The current listing type lacks the license, screenshots, release notes, languages and list of supported processors in the sample. Carry through the available fields after review and omit missing ones. T893 covers screenshot delivery.
+- 2026-12-30T23:27Z unblocked: The owner asked for two clearer cards beside a wider description.
+- 2026-12-30T23:28Z started: Rework the Software preview for iteration 11.
+- 2026-12-30T23:28Z The owner, 2026-12-30, on iteration 10
+  - “That’s better, but I still thing the cards looks and do a bad job at explaining what’s going on.
+  - Let's have a Permissions card and a App info card.
+  - They should also be a smaller column than About/Release notes.”
+- 2026-12-30T23:29Z I measured the two original columns at 381 pt each in the 1024 pt window. The sidebar appears at 800 pt, leaving 269 pt per column there. I’ll compare the updated page just below and at that width, including the version that’s already installed.
+- 2026-12-30T23:30Z The featured example lists requests, while the installed example has the system’s sample permission report. I’ll use the same example grants in both views. The first launch can ask about files. The installed view only knows the defaults and cannot show the person’s answer.
+  - The hardware report will move inside App info. Package requests stay under Permissions.
+- 2026-12-30T23:32Z The first drawing gives About 497 pt and the cards 265 pt at the usual width. With the sidebar at 800 pt the split is 294 and 244 pt. Just below that, both cards stack below the release notes.
+  - During review I found that an app asking about both files and notifications could lose the name of the folder in the summary. Keep the folder visible when there is more than one question.
+- 2026-12-30T23:33Z At 1024 pt, About and What’s New have 497 pt and the two cards have 265 pt. The first pass put the technical names in half-width rows. They now wrap under their own labels. The system’s list of questions determines whether first launch will ask about files.
+  - The narrow layout stacks both cards under the release notes. Checking the expanded rows and the lower part of the Flatport report in both appearances.
+- 2026-12-30T23:35Z Both Star Atlas examples use the same network and graphics grants. Featured app explains the Home folder question on first launch. Default access points to Settings for personal choices.
+  - Software types passed and all 20 examples drew in light and dark at 1× and 2×. Checked the two cards, both expanded lists and the hardware report at 1024 and 640 pt with sample data. No live installation, permission change or CI run.
+- 2026-12-30T23:35Z Reviewed d9834a6a0d on kit/t508-catalog-states. I checked the featured and installed examples at 799, 800, 880 and 1024 pt and read the expanded cards at 640 and 1024 pt. The cards stack in the narrow view. Technical names wrap beneath their labels.
+  - The Permissions card names the Home folder question separately from network and graphics access. When there are several questions the folder stays visible. App info lists developer and source above More Details. These examples use sample data. Check the installed permissions destination before shipping.
+- 2026-12-30T23:35Z blocked: Waiting for review of the two cards in iteration 11. The installed catalog and management checks still need image 33 (T851).
+- 2026-12-31T00:20Z Image 33 installed Aardvark Reader through Software in 52867566082. Its icon fell back to a generic window on the product page and returned in Discover. The installed listing has no artwork or summary. Keep the verified source and build attached to any artwork read for the installed copy.
+  - I checked the installed permissions path. The system withholds the person’s answers, and this version of Software hides the defaults to avoid describing them as the person’s choices. Integrate the defaults reader as well as the reviewed card after approval. An absent result still needs its own state.
+- 2026-12-31T00:20Z blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
+- 2026-12-31T02:09Z The owner in T2392, December 30, 2026
+  - “Not juste a rounded square, we also add a standard border.”
+  - Kit will draw the border in AppIcon. Use that shared component for the catalog and installed copy so they get the same border once.
+- 2026-12-31T03:08Z I checked the installed Text Editor example against the first-launch question. T851 will correct the data shown in the existing permission report without changing this design preview.
+  - When integrating iteration 11, distinguish the first-launch question about the person’s files from the separate denied requests for GVfs folders. The presence of a files question alone cannot turn every folder into a question.
+- 2026-12-31T03:15Z Use System App for an app supplied with the system. Keep the raw image source for matching, and avoid printing “image” again in Library, the product header, Details and access reports. The sample Files tile has no live source. T2851 supplies names. Keep an absent version out of the page.

@@ -657,9 +657,14 @@ def containers():
         check(f"{label}: a container starts", rc == 0, o[-300:])
         # Podman gives the thread that makes a container's network mounts of its
         # own; versions before 6.2 use it again for other work, which then fails.
+        # Since then that thread is ended, but Go cannot end a process's first
+        # thread: where it was the one, it stays, asleep, and runs nothing again
+        # (runtime/proc.go, mexit). So every other thread is judged.
         pid = sh(f"{person(A)} systemctl --user show -P MainPID podman.service")[1]
-        views = sh(f"for t in /proc/{pid}/task/*; do readlink $t/ns/mnt; done | sort | uniq -c")[1].splitlines()
-        check(f"{label}: no thread of Podman's service is left with other mounts", len(views) == 1, views)
+        views = sh(f"for t in /proc/{pid}/task/*; do echo \"${{t##*/}} $(readlink $t/ns/mnt)\"; done")[1].splitlines()
+        others = {line.split()[1] for line in views if len(line.split()) == 2 and line.split()[0] != pid}
+        check(f"{label}: no thread of Podman's service that runs again is left with other mounts", len(others) == 1,
+              [f"first thread {pid}", *views])
         check(f"{label}: an app of the person reaches what it publishes",
               wait(lambda: reaches(A, "127.0.0.1", BOX_PORT)[0] == "ok", 30))
         check(f"{label}: the computer and the other person do not",

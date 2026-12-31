@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T20:21Z
+updated: 2026-12-30T23:24Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ The computer itself had delivered the clicks and keys, and the compositor had re
 - 2026-12-30T20:21Z Read and accepted; joined into the 82nd build's branch.
   - The first two items rested on the finding that was withdrawn: there is no cause to show, and a mouse or a trackpad was never affected.
   - A pointer that starts where a remote control says it is was left out: the input library cannot be asked for it.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

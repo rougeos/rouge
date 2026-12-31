@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261229.9471`) | `[##################--]` 87.9% | 51 / 58 | 2 | 3 | 2 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261230.10080`) | `[##################--]` 89.7% | 52 / 58 | 2 | 3 | 1 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -21,7 +21,7 @@ Do not edit manually.
 | Storage & I/O | 4/4 (100%) | 0/4 (0%) |
 | Input | 4/4 (100%) | 0/4 (0%) |
 | Power & Thermal | 7/8 (88%) | 0/9 (0%) |
-| Security & SEP | 5/6 (83%) | 0/6 (0%) |
+| Security & SEP | 6/6 (100%) | 0/6 (0%) |
 | Audio | 5/5 (100%) | 0/5 (0%) |
 | Camera & Media | 7/8 (88%) | 0/11 (0%) |
 | SoC & Compute | 6/8 (75%) | 0/10 (0%) |
@@ -106,7 +106,7 @@ Do not edit manually.
 | --- | --- | --- | --- | --- |
 | Secure Enclave Processor (Keystore & HWRNG) | `sep` | `sep` | PASS | UNTESTED (T605) |
 | Touch ID Sensor & Biometrics Service | `touchid-internal` | `touchid_internal` | PASS | UNTESTED (T463) |
-| Touch ID Disabled While Lid Closed | `touchid-lid-disable` | manual | UNTESTED (T463) | UNTESTED (T463) |
+| Touch ID Disabled While Lid Closed | `touchid-lid-disable` | manual | PASS | UNTESTED (T463) |
 | NFC / Secure Element (Stockholm SPMI) | `nfc` | `nfc` | PASS | UNTESTED (T597) |
 | Verified Boot Chain & Integrity | `secure-boot` | `secure_boot` | PASS | UNTESTED (T605) |
 | Kernel Lockdown, Module Signing & Zero Taint | `device-security` | `device_security` | PASS | UNTESTED (T605) |
@@ -154,7 +154,7 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (7 remaining)
+### `j313` — MacBook Air 13" (M1) (6 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
@@ -162,7 +162,6 @@ Do not edit manually.
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T605 | disk hibernation not advertised in /sys/power/state (freeze mem) |
-| `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |
 | `video` | PARTIAL | T603 | video16 (avd) present, VA-API v4l2_request driver missing |
 | `x86-compat` | FAIL | T604 | deferred by D301 (ARM containers only for now; small 4 KiB KVM + FEX VM deferred until needed) |
 

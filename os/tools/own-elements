@@ -184,10 +184,11 @@ if [ "${1:-}" = check ]; then
   # delivery/repo.bst are in it (framework.bst's own, poppler.bst, too).
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
+    -e '^delivery/app-store\.bst$' -e '^delivery/cosmos\.bst$'
     -e '^delivery/files-trial\.bst$' -e '^delivery/poppler\.bst$'
-    # The web engine for tests (T1662): built by web-engine.yml alone, from
-    # sources it downloads, and too large to keep. Not our build of Chromium,
-    # so it is not compared either.
+    # The web engine (T1662): built from sources it downloads, and too large
+    # to keep. Not our build of Chromium, so it is not compared either; what
+    # the image holds of it is compared with the image's files (T2731).
     -e '^delivery/cef-ready-made\.bst$' -e '^delivery/web-engine\.bst$' -e '^delivery/web-test-app\.bst$'
     -e '^delivery/web-test-repo\.bst$')
   # Not cached: what composes an image.
@@ -312,6 +313,10 @@ END
     rouge/system-programs.bst
     rouge/flatpak.bst
     rouge/xdg-dbus-proxy.bst
+    # The Terminal's engine and the compiler it takes (T2734): for the build
+    # only, neither is in an image by itself.
+    rouge/zig.bst
+    rouge/libghostty-vt.bst
     rouge/flatpak-config.bst
     rouge/xdg-desktop-portal.bst
     rouge/xdg-desktop-portal-files.bst
@@ -490,8 +495,8 @@ END
     # are copies of files kept elsewhere, needed again only to make it again.
     delivery/repo.bst
 
-    # Software's catalog reader (T2068), in no image: a small Rust build for
-    # its app's package.
+    # Software's catalog reader (T2068): a small Rust build for its app's
+    # package (delivery/app-store.bst).
     delivery/app-store-catalog-reader.bst
 END
   if nvidia; then

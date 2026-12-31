@@ -9,12 +9,20 @@
 //!     rouge-env rename ID NAME
 //!     rouge-env folders ID --folder DIR [--folder DIR...]
 //!
-//! `engine` and `wipe` are its own, run through `rouge-person-net podman`.
+//! `engine` and `wipe` are its own, run through `rouge-person-net podman`;
+//! `ready` is the service's, before a linked app's command.
 
 #[path = "../frame.rs"]
 #[allow(dead_code)]
 mod frame;
+#[path = "../command.rs"]
+#[allow(dead_code)]
+mod command;
+mod commands;
 mod life;
+#[path = "../link.rs"]
+#[allow(dead_code)]
+mod link;
 mod record;
 mod sessions;
 mod view;
@@ -22,7 +30,7 @@ mod view;
 use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
 use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
@@ -369,14 +377,31 @@ fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBu
         return Err("an environment needs a --folder".into());
     }
     // Where the way to the person's folder has a link in it, theirs is resolved.
+    // One way to write each: a link's reader takes no other.
+    for folder in &mut folders {
+        if folder.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_))) {
+            *folder = folder.components().collect();
+        }
+    }
     if let Some(home) = std::env::var_os("HOME") {
         for folder in &mut folders {
-            if let Ok(rest) = folder.strip_prefix(&home) {
+            // One under their folder by its own name is as it should be, whatever
+            // HOME says.
+            if !folder.starts_with(&person.home)
+                && let Ok(rest) = folder.strip_prefix(&home)
+            {
                 *folder = person.home.join(rest);
             }
         }
     }
     for folder in &folders {
+        // What a link's file and its reader can hold (patch 0021).
+        if folder.to_str().is_none_or(|f| f.chars().any(char::is_control)) {
+            return Err(format!(
+                "{:?}: a folder's name must be text with no control character",
+                folder.display()
+            ));
+        }
         person.open_folder(folder)?;
     }
     // Named twice, it would be mounted twice, which Podman refuses.
@@ -393,7 +418,9 @@ fn rename(person: &Person, id: &str, mut words: impl Iterator<Item = String>) ->
     let mut record = person.load(id)?;
     record.name = checked_name(name)?;
     dev_mode_is_on(person)?;
-    person.replace(&record)
+    person.replace(&record)?;
+    link::changed(person);
+    Ok(())
 }
 
 fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
@@ -410,6 +437,7 @@ fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String
     dev_mode_is_on(person)?;
     record.folders = checked_folders(person, folders)?;
     person.replace(&record)?;
+    link::follow(person, id)?;
     if state(person, id)? == "running" {
         rouge_peer::log!(
             "rouge-env: the engine runs with the folders it had; the new ones take effect when it next starts (rouge-env stop {id})"
@@ -519,6 +547,23 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     }
     let folder = person.folder_of(id);
     std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    // Its links and what they gave go.
+    link::follow(person, id)
+}
+
+/// `rouge-env ready ID`: the environment and its main container running, and
+/// its folders said as JSON. `serve` asks it before it runs a linked app's
+/// command, with no descriptor of the app's.
+fn ready(person: &Person, id: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
+    let record = person.load(id)?;
+    start(person, &record)?;
+    let folders = main_container(person, &record)?;
+    // A command starts through the holder, which an older container has not.
+    if !holds_sessions(person, id)? {
+        return Err("the environment has to be stopped once before it can run an app's commands".into());
+    }
+    say(&serde_json::to_string(&folders).map_err(|e| e.to_string())?);
     Ok(())
 }
 
@@ -565,6 +610,7 @@ fn command() -> Res<i32> {
         }
         "remove" => remove(&Person::of(uid())?, &id)?,
         "rename" => rename(&Person::of(uid())?, &id, words)?,
+        "ready" => ready(&Person::of(uid())?, &id)?,
         "folders" => set_folders(&Person::of(uid())?, &id, words)?,
         "socket" => {
             let person = Person::of(uid())?;
@@ -619,5 +665,28 @@ fn main() -> ExitCode {
             rouge_peer::log!("rouge-env: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_whose_name_a_link_cannot_hold_is_refused() {
+        let top = std::env::temp_dir().join(format!("rouge-env-names-{}", std::process::id()));
+        let (fine, broken) = (top.join("user/work"), top.join("user/wo\nrk"));
+        std::fs::create_dir_all(&fine).unwrap();
+        std::fs::create_dir_all(&broken).unwrap();
+        let home = top.canonicalize().unwrap();
+        let person = Person { uid: 0, home: home.clone(), runtime: home.clone() };
+        assert!(checked_folders(&person, vec![home.join("user/work")]).is_ok());
+        // A slash at its end, which the link's reader would take for another.
+        let ended = PathBuf::from(format!("{}/user/work/", home.display()));
+        let taken = checked_folders(&person, vec![ended]).unwrap();
+        assert_eq!(taken[0].as_os_str(), home.join("user/work").as_os_str());
+        let said = checked_folders(&person, vec![home.join("user/wo\nrk")]).unwrap_err();
+        assert!(said.contains("control character"), "{said}");
+        std::fs::remove_dir_all(top).unwrap();
     }
 }

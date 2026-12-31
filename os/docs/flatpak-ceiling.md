@@ -41,7 +41,9 @@ environment variable or option moves them.
 
 The grant file is for the whole computer, and no dialog writes it. The image
 brings one, put into the folder anew at each start of the computer, so that the image's file wins over what was there: Software's, for
-the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). Like any
+the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516), and the
+Terminal's (`com.rougeos.Terminal`, `os/files/flatpak/terminal-grant`, T2722),
+for the [sessions' socket](../services/environments/README.md#sessions). Like any
 grant file it counts only where the image has a ceiling: without one nothing is
 granted, this included, and a product image has none yet. A grant only raises
 the limit: the override for every app resets the folders an app asks for, so
@@ -105,6 +107,31 @@ line (`not "KIND VALUE"`, `unknown kind "..."`, `a character other than
 printable ASCII`, `OPEN-ANY is not allowed here`, or why the value is
 refused). `flatpak info --show-permissions` prints the same line.
 
+## Dev mode and linked apps (patch 0021)
+
+On an account with dev mode on, two things are given past the files above,
+and only there (T2356, [spec 43](../../specs/43-dev-environments.md)):
+
+- an app whose package asks for `org.freedesktop.Flatpak=talk` may talk to
+  it. The person's `rouge-environments` answers that name and runs nothing for
+  an app that is not linked;
+- an app that the person linked is given the folders of its environments,
+  read and write: folders at or under `~/user`, listed in `rouge-link` in the
+  app's data directory, for the install of the app that the file names. Each
+  is opened through no link, beneath `~/user`, and mounted by that
+  descriptor; one inside another listed one is left out. A folder is also left
+  out, and the log says so, where the person's overrides or the command line say
+  something of it, say no to a folder above it, or say no or read only for one
+  below it, by whatever name (read as said, before the ceiling). A read-only said of a folder above a
+  linked one does not narrow it: as everywhere in Flatpak, what is said of the
+  narrower folder wins.
+
+Dev mode is read from the account service's list
+(`/run/rouge/accounts-list/<uid>.json`, root's). The link file is the
+person's own: any program of theirs outside a sandbox can write it, and the
+same program can answer "yes" to the question about `~/user`, which holds
+every folder that the file can give. No app is shown the file.
+
 ## Kinds
 
 | Kind | Value | Caps |
@@ -143,12 +170,13 @@ How each is applied:
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
 - `filesystem`, under `xdg-run`: only the names of a short list, each with
   what is under it (T2403). The list is compiled into Flatpak, and today
-  has two names:
+  has three names:
 
   | Name | What is there |
   | --- | --- |
   | `rouge-apps` | the sockets of the [apps service](apps-service.md), which looks at who calls and refuses an app that is not to use it |
   | `rouge-media` | the socket of the [video and AAC decoder](../services/media/README.md), which looks at who calls and gives each app a share of its own |
+  | `rouge-environments` | the socket of the [terminal sessions](../services/environments/README.md#sessions), which answers one app, the Terminal; beside it lie the folders that the environments write |
 
   Everything else there is given to no app: the sockets of other programs,
   the sound system's among them; `xdg-run/app`, where each app has a folder

@@ -79,6 +79,10 @@ struct World {
     /// A cable that NetworkManager leaves alone.
     is_cable_ignored: bool,
     stations: Vec<Station>,
+    /// The addresses of the radio's port, IPv4 and IPv6, and of the cable's.
+    ip4: Vec<&'static str>,
+    ip6: Vec<&'static str>,
+    cable_ip: Vec<&'static str>,
     /// What only another radio hears.
     strays: Vec<Station>,
     /// The names that were called, so that a hidden one answers.
@@ -118,6 +122,9 @@ struct World {
     /// The attempt whose end comes a little later.
     due: Option<String>,
 }
+
+/// Puts one object's interface into what the stand-in says it manages.
+type Add<'a> = dyn FnMut(&str, &str, &[(&'static str, Value<'static>)]) + 'a;
 
 fn station(name: &str, flags: u32) -> Station {
     let password = (flags & (PASSWORD | STRONG) != 0).then_some(RIGHT);
@@ -255,14 +262,24 @@ impl World {
             let of = of.iter().map(|(k, v)| (*k, v.try_clone().unwrap())).collect();
             all.entry(object(path).into()).or_default().insert(interface.into(), of);
         };
+        // A port's settings of each kind, and which object the port names.
+        let config = |add: &mut Add, kind: u8, port: u8, all: &[&'static str]| {
+            let data: Vec<HashMap<String, Value>> = all.iter().map(|a| HashMap::from([("address".into(), Value::from(*a)), ("prefix".into(), Value::from(24u32))])).collect();
+            let path = format!("{TOP}/IP{kind}Config/{port}");
+            add(&path, &format!("{NM}.IP{kind}Config"), &[("AddressData", data.into())]);
+            path
+        };
+        let (wifi4, wifi6) = (config(&mut add, 4, 3, &self.ip4), config(&mut add, 6, 3, &self.ip6));
         add(TOP, NM, &[("WirelessEnabled", (!self.is_off).into()), ("WirelessHardwareEnabled", (!self.is_held).into()), ("Metered", 4u32.into())]);
         if self.cable != 0 {
             add(CABLE, &format!("{NM}.Device"), &[("DeviceType", 1u32.into()), ("Managed", (!self.is_cable_ignored).into()), ("State", self.cable.into()), ("ActiveConnection", object(&format!("{TOP}/ActiveConnection/cable{}", self.cable_turn)).into())]);
             add(CABLE, &format!("{NM}.Device.Wired"), &[("Carrier", (self.cable > 20).into())]);
+            let its = config(&mut add, 4, 2, &self.cable_ip);
+            add(CABLE, &format!("{NM}.Device"), &[("DeviceType", 1u32.into()), ("Managed", (!self.is_cable_ignored).into()), ("State", self.cable.into()), ("ActiveConnection", object(&format!("{TOP}/ActiveConnection/cable{}", self.cable_turn)).into()), ("Ip4Config", object(&its).into())]);
         }
         if !self.has_no_radio {
             let on = self.active.as_ref().map_or("/", |(path, ..)| path);
-            add(RADIO, &format!("{NM}.Device"), &[("DeviceType", 2u32.into()), ("Managed", true.into()), ("ActiveConnection", object(on).into())]);
+            add(RADIO, &format!("{NM}.Device"), &[("DeviceType", 2u32.into()), ("Managed", true.into()), ("ActiveConnection", object(on).into()), ("Ip4Config", object(&wifi4).into()), ("Ip6Config", object(&wifi6).into())]);
             let name = self.active.as_ref().filter(|(.., s)| *s == 2).map(|(_, p, _)| ssid(&self.profiles[p].settings));
             let point = self.near().find(|(_, s)| Some(&s.name) == name.as_ref()).map_or("/".into(), |(n, _)| format!("{TOP}/AccessPoint/{n}"));
             let points: Vec<_> = self.near().map(|(n, _)| object(&format!("{TOP}/AccessPoint/{n}"))).collect();
@@ -416,6 +433,17 @@ impl World {
             self.stop(true);
         }
         Some(())
+    }
+
+    /// The radio's port has these from now on, and says so as NetworkManager
+    /// does.
+    fn readdress(&mut self, ip4: &[&'static str], ip6: &[&'static str]) {
+        (self.ip4, self.ip6) = (ip4.to_vec(), ip6.to_vec());
+        for kind in [4, 6] {
+            let what: HashMap<&str, Value> = HashMap::from([("AddressData", Value::from(0u32))]);
+            let interface = format!("{NM}.IP{kind}Config");
+            self.signal(OURS, &format!("{TOP}/IP{kind}Config/3"), "org.freedesktop.DBus.Properties", "PropertiesChanged", &(interface, what, Vec::<&str>::new()));
+        }
     }
 
     /// Who says that the computer goes to sleep, or has woken.
@@ -630,7 +658,7 @@ fn a_new_network_is_joined_and_then_saved() {
     let Reply::Joined { network: Some(network), password_saved: true } = bed.ask(join("Work", RIGHT)) else { panic!() };
     // The file says it already.
     let state = bed.state();
-    assert_eq!(state["wifi"], serde_json::json!({"on": true, "joined": {"name": {"text": "Work", "bytes": "V29yaw=="}, "security": "password", "bars": 3, "network": network}}));
+    assert_eq!(state["wifi"], serde_json::json!({"on": true, "joined": {"name": {"text": "Work", "bytes": "V29yaw=="}, "security": "password", "bars": 3, "network": network, "addresses": []}}));
     assert!(state["saved"].as_u64() > before["saved"].as_u64());
     // Under a name of ours: the file it is kept in is called by it.
     assert!(network.len() == 16 && !network.contains("Work"));
@@ -2438,4 +2466,72 @@ fn a_networkd_that_says_nothing_does_not_take_the_file_away() {
     // It answers after all.
     said.send(cable_joined()).unwrap();
     bed.until("joined by cable", |s| s["cable"] == "joined");
+}
+
+fn addresses(state: &Json) -> Json {
+    state["wifi"]["joined"]["addresses"].clone()
+}
+
+#[test]
+fn the_addresses_are_the_wifi_ports_own_and_follow_it() {
+    let bed = bed("addresses", |w| {
+        at_home(w);
+        w.cable = 100;
+        w.cable_ip = vec!["198.51.100.7"];
+        w.ip4 = vec!["169.254.7.7", "192.0.2.23"];
+        w.ip6 = vec!["fe80::23", "::1", "2001:DB8:0::23", "not one", "192.0.2.23"];
+    });
+    // IPv4 first, each written plainly once, nothing that stops at the link,
+    // and not the cable's.
+    let first = bed.until_on("Home");
+    assert_eq!(addresses(&first), serde_json::json!(["192.0.2.23", "2001:db8::23"]));
+
+    // A renewal with the same ones: nothing is written.
+    let written = || std::fs::metadata(bed.folder.join("state.json")).unwrap().ino();
+    std::thread::sleep(Duration::from_millis(1100));
+    let before = written();
+    bed.world(|w| w.readdress(&["169.254.7.7", "192.0.2.23"], &["fe80::23", "2001:db8::23"]));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(written(), before);
+
+    // Another one is said at once; the next one only a second after it.
+    let start = std::time::Instant::now();
+    bed.world(|w| w.readdress(&["192.0.2.99"], &[]));
+    bed.until("renewed", |s| addresses(s) == serde_json::json!(["192.0.2.99"]));
+    let said = std::time::Instant::now();
+    assert!(said - start < Duration::from_millis(900), "{:?}", said - start);
+    // Late in that second, so that nothing else that wakes the service once a
+    // second comes in time: it wakes for this by itself.
+    std::thread::sleep(Duration::from_millis(500));
+    bed.world(|w| w.readdress(&["192.0.2.99"], &["2001:db8::99"]));
+    bed.until("IPv6 later", |s| addresses(s) == serde_json::json!(["192.0.2.99", "2001:db8::99"]));
+    let waited = said.elapsed();
+    assert!(waited > Duration::from_millis(800) && waited < Duration::from_millis(1300), "{waited:?}");
+
+    // One that goes, and all of them.
+    bed.world(|w| w.readdress(&[], &[]));
+    bed.until("none", |s| addresses(s) == serde_json::json!([]));
+
+    // Eight at the most.
+    bed.world(|w| w.readdress(&["192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.4", "192.0.2.5"], &["2001:db8::1", "2001:db8::2", "2001:db8::3", "2001:db8::4"]));
+    let many = bed.until("many", |s| addresses(s) != serde_json::json!([]));
+    assert_eq!(addresses(&many).as_array().unwrap().len(), 8);
+
+    // The radio on another network in one look, as when it goes over by itself:
+    // never the list of the one before, however new that is.
+    bed.world(|w| {
+        let next = w.keep("cccccccccccccccc", "Cafe", None, true);
+        (w.ip4, w.ip6) = (vec!["192.0.2.60"], Vec::new());
+        w.count += 1;
+        w.active = Some((format!("{TOP}/ActiveConnection/{}", w.count), next, 2));
+        w.changed();
+    });
+    assert_eq!(addresses(&bed.until_on("Cafe")), serde_json::json!(["192.0.2.60"]));
+
+    // Another network has its own at once, and after leaving there is none.
+    bed.world(|w| (w.ip4, w.ip6) = (vec!["192.0.2.50"], Vec::new()));
+    assert_eq!(bed.ask(join("Work", RIGHT)), Reply::Joined { network: Some(bed.state()["wifi"]["joined"]["network"].as_str().unwrap().into()), password_saved: true });
+    assert_eq!(addresses(&bed.state()), serde_json::json!(["192.0.2.50"]));
+    assert_eq!(bed.ask(wish("Leave", serde_json::json!({}))), Reply::Done);
+    assert!(!bed.state().to_string().contains("192.0.2.50"), "{}", bed.state());
 }

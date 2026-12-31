@@ -94,7 +94,7 @@ USER_DIRS = ["xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-p
 # them, and the other paths that lead to xdg-run, given to no app
 # (ceiling_run_names and ceiling_never_dirs in our Flatpak patch 0003; the
 # self-test compares them).
-RUN_NAMES = ["xdg-run/rouge-apps", "xdg-run/rouge-media"]
+RUN_NAMES = ["xdg-run/rouge-apps", "xdg-run/rouge-media", "xdg-run/rouge-environments"]
 NEVER_DIRS = ["/run/user", "/var/run"]
 IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
@@ -647,6 +647,8 @@ def self_test():
             ("a grant: something else", ours + b"device all\n", 0),
             ("a grant: another version", ours.replace(b" 1\n", b" 2\n", 1), 1),
             ("a grant: the decoder's socket, to read", ours.replace(b"rouge-apps/apps", b"rouge-media/decode"), 0),
+            ("a grant: the sessions' socket, to read", ours.replace(b"rouge-apps/apps", b"rouge-environments/sessions.sock"), 0),
+            ("a grant: the sessions' folder", ours.replace(b"rouge-apps/apps", b"rouge-environments"), 1),
             ("a grant: the decoder's folder", ours.replace(b"rouge-apps/apps", b"rouge-media"), 1),
             ("a grant: the decoder's socket, not only to read", ours.replace(b"rouge-apps/apps:ro", b"rouge-media/decode"), 1)):
         with tempfile.TemporaryDirectory() as folder:

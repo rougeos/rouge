@@ -1,13 +1,11 @@
 ---
 id: T545
 title: Windows: a standard header navigation pattern, Settings first
-status: in-progress
-owner: header navigation agent
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T14:40Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T01:35Z
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: beside Files (compare)
 ---
 
@@ -35,6 +33,10 @@ The rest is as in iteration 8: 6 pt between the toolbar's buttons, and 24 pt (Se
 2. Not yet, I say in the thread what to change
 
 Lean: 1
+
+## Answer
+
+- 2026-12-31T01:19Z option 2: Not yet, I say in the thread what to change
 
 ## Thread
 
@@ -157,13 +159,16 @@ Lean: 1
   - One case is left: in a narrow window, a title too long to stand in the center still shifts a little as it leaves. In the first page of the preview no title is that long.
   - Nothing else changed. Close the preview if it is open, and open it again.
   - your turn: is the design right as it is?
+- 2026-12-31T01:18Z owner: Ok. That looks good. Ship it! Let the settings agent so that they can update their preview.
+- 2026-12-31T01:20Z agent: It is on main already, since the 62nd build, and nothing changed since the iteration you looked at. The settings agent is told, and brings the Settings preview onto it.
+  - In your inbox the answer was "Not yet, I say in the thread what to change". I go by what you wrote here: ship it. If something is to change after all, write it here.
 
 ## Done when
 
 - [x] A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
-- [ ] Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
-- [ ] The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
-- [ ] The Settings design (T372) uses it
+- [x] Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
+- [x] The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
+- [x] The Settings design (T372) uses it
 
 ## Log
 
@@ -320,3 +325,16 @@ Lean: 1
 - 2026-12-28T14:23Z gh-52313184231: the two checks no fault had turned red are now seen red: the drawn controls not taking presses (drawn.controls), and the search field with no smallest width in a narrow window (drawn.narrow). Clean 15 of 15 before them. Nothing runs; the agent's listeners end with its report.
 - 2026-12-28T14:25Z Kit coordinator: CrossFade's centered text is on main in the 61st build (26caf9275). WindowHeader and NavigationButtons are in the 62nd, whose whole run is on. The owner's answer on the ninth iteration stays open and holds nothing back.
 - 2026-12-28T14:40Z Kit coordinator: on main in the 62nd build (cce888bf8), with the choice the task leans to. The owner can still say another; the design stays open.
+- 2026-12-31T01:19Z answered: option 2 (Not yet, I say in the thread what to change)
+- 2026-12-31T01:20Z The owner, 2026-12-31 01:18Z: "Ok. That looks good. Ship it! Let the settings agent so that they can update their preview." On main since the 62nd build (WindowHeader, NavigationButtons, CrossFade). The settings agent has the word (T372). Closes once the Settings preview uses it.
+- 2026-12-31T01:20Z assigned: kit-coordinator
+- 2026-12-31T01:35Z checked: Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
+- 2026-12-31T01:35Z checked: The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
+- 2026-12-31T01:35Z checked: The Settings design (T372) uses it
+- 2026-12-31T01:35Z done
+
+## Result
+
+On main since the 62nd build: WindowHeader and NavigationButtons, a title that keeps its center as it changes, and how a window with pages keeps its place (app-structure.md).
+
+The owner, 2026-12-31: "Ok. That looks good. Ship it! Let the settings agent so that they can update their preview." The Settings preview uses it (T372, 2f8ce5c652).

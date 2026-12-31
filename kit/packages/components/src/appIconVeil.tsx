@@ -2,9 +2,8 @@
 // seconds and then stays as a still sign, so that an app that never comes back does not keep a
 // display drawing for as long as it hangs (T780).
 import { useEffect, useState, type FC } from "react";
-import { loaderCircle } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { Icon } from "./icon.tsx";
+import { Spinner, type SpinnerSize } from "./spinner.tsx";
 
 //
 // Constants.
@@ -12,6 +11,9 @@ import { Icon } from "./icon.tsx";
 
 /** Whole turns, of a second each: it stops where it began, with no jump. */
 const TURNS_MS = 10_000;
+
+/** The spinner's sizes, the largest first: the largest that is no wider than half the tile is drawn. */
+const SIZES: readonly SpinnerSize[] = [32, 20, 16, 12];
 
 //
 // Props.
@@ -41,15 +43,6 @@ const Middle = tiwi.view`
   text-white
 `;
 
-const Spinner = tiwi.view`
-  ${{
-    turning: {
-      no: "",
-      yes: "animate-spin",
-    },
-  }}
-`;
-
 //
 // Component.
 //
@@ -68,7 +61,7 @@ export const AppIconVeil: FC<AppIconVeilProps> = props => {
     <>
       <Tile role="none" style={{ abs: [margin, margin], w: tile, h: tile, radius: tile / 4 }} />
       <Middle role="none">
-        <Spinner role="none" $turning={isTurning ? "yes" : "no"}><Icon icon={loaderCircle} size={Math.round(tile * 0.5)} stroke={2.25} /></Spinner>
+        <Spinner size={SIZES.find(side => side <= tile / 2) ?? 12} isImmediate isStill={!isTurning} isDecorative />
       </Middle>
     </>
   );

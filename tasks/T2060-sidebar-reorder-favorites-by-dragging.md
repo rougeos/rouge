@@ -5,9 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T16:13Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T02:30Z
 parent: T1690
 preview: canvas kit/t2060-reorder: Sidebar: rows in another order
 ---
@@ -40,10 +38,19 @@ I also had the other usual way built: the rows stand still, and a line shows whe
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T00:57Z wrote: Gave feedback.
+
 ## Thread
 
 - 2026-12-27T23:16Z agent, iteration 1: Iteration 1: a row of the sidebar in another order, by dragging or from its menu. Built on kit/t2060-reorder, light and dark. Dragging by touch has not been tried yet.
 - 2026-12-28T00:33Z agent: A drag that starts sideways now picks the row up too.
+- 2026-12-31T00:56Z owner: Yes that works for the dnd. Not sure we need up/down in menu.
+- 2026-12-31T00:57Z owner: We should also let you move Home. Just won't let you remove it.
+- 2026-12-31T00:58Z agent, state: Read: dragging stays, Move Up and Move Down go from the menu, and Home can be moved but not removed. On it.
+- 2026-12-31T00:59Z agent: Done as you say: dragging stays as it is, the menu only has Remove from Favorites, and Home can be moved but not removed.
+  - For someone who cannot drag, Option-Up and Option-Down will move the row that has the keyboard. Nothing of that shows.
 
 ## Done when
 
@@ -103,3 +110,16 @@ Lean: 1
 - 2026-12-28T15:44Z For the 64th: 7de3de5e3 (base 8f2aa4d65): a menu closed with nothing chosen no longer leaves a row to be announced; hosted run gh-52328931695.
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
 - 2026-12-28T16:13Z gh-52332533840 (857765c15) green: clean 43/0; with the dismissal not told, the pushed row is said ('Projects, 4 of 6') and that check alone goes red.
+- 2026-12-31T00:57Z answered: Gave feedback.
+- 2026-12-31T00:59Z The owner, in the thread, 2026-12-31T00:56Z: "Yes that works for the dnd. Not sure we need up/down in menu." And: "We should also let you move Home. Just won't let you remove it."
+  - Dragging is approved as it is on main. Move Up and Move Down leave the menu.
+  - They were the only way without a mouse, so Option-Up and Option-Down on a row take their place.
+- 2026-12-31T01:02Z t2060-keys: Option-Up/Down, menu without Move Up/Down and movable Home written on kit/t2060-keys; checks running on hosted Linux.
+- 2026-12-31T01:21Z t2060-keys: Option-Up/Down was not taken by the sidebar, window or compositor. wtype's keymap has no Alt, so vinput got a 'mods' command for the check. Runs with faults on arm64 and x86_64 started (gh-52877848115, gh-52877882535).
+- 2026-12-31T01:52Z t2060-keys: arm64 clean green and faults red (gh-52877848115); the late 'brought into view' check was not red without its rule, rewritten (23ccec84ff). Rerun: gh-52881865608 arm64, gh-52881886373 x86_64.
+- 2026-12-31T02:28Z t2060-keys: kit/t2060-keys at e81ffc7bff ready for review. Clean green on arm64 (gh-52884356137) and x86_64 (gh-52884382974); faults red. No kit workflow run; not merged.
+- 2026-12-31T02:30Z Option-Up and Option-Down move a sidebar's row, read by the coordinator and joined into the 83rd build
+  - green on both processors; each rule was seen to fail with it taken out
+  - Home can be moved too, and a row that cannot be removed opens no menu
+  - Files' part, taking Move Up and Move Down out of its menu, is with Apps
+  - left: a real keyboard, and a screen reader, which is not told of the keys

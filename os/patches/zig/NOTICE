@@ -1,0 +1,7 @@
+The patch in this folder is not under the licence of Rouge's own code.
+
+It changes Zig (https://ziglang.org, version 0.17.1), which is under the MIT licence. Our change is
+under the same licence. Its text is in COPYING, as Zig ships it.
+
+What the patch changes, and why, is written at its head. It is applied when the compiler is built
+(os/elements/rouge/zig.bst). The compiler is a tool of the build: no file of it is in an image.

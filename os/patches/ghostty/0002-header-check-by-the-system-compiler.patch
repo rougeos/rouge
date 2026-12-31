@@ -1,0 +1,56 @@
+Subject: The check of the public headers is left to the system compiler
+
+The tests compile <ghostty/vt.h> as C11, C23 and C++17 with Zig's own C
+compiler, which a Zig without the LLVM libraries does not have. The element
+does the same three compilations, with the same warnings, with clang.
+
+---
+--- a/build.zig	2026-12-29 23:24:30
++++ b/build.zig	2026-12-29 23:24:30
+@@ -481,46 +481,6 @@
+             });
+         };
+         test_lib_vt_step.dependOn(&b.addRunArtifact(version_test).step);
+-
+-        // The public headers must compile without warnings in every
+-        // language standard we support, so compile a file that includes
+-        // vt.h once per standard with strict warnings as errors.
+-        {
+-            const wf = b.addWriteFiles();
+-            const c_src = wf.add("vt_h_test.c", "#include <ghostty/vt.h>\n");
+-            const cpp_src = wf.add("vt_h_test.cpp", "#include <ghostty/vt.h>\n");
+-            const warnings: []const []const u8 = &.{
+-                "-Wall",
+-                "-Wextra",
+-                "-Wpedantic",
+-                "-Werror",
+-            };
+-            const Case = struct { std: []const u8, src: std.Build.LazyPath };
+-            const cases: []const Case = &.{
+-                .{ .std = "c11", .src = c_src },
+-                .{ .std = "c23", .src = c_src },
+-                .{ .std = "c++17", .src = cpp_src },
+-            };
+-            for (cases) |case| {
+-                const flags = std.mem.concat(b.allocator, []const u8, &.{
+-                    &.{b.fmt("-std={s}", .{case.std})},
+-                    warnings,
+-                }) catch @panic("OOM");
+-                const obj_mod = b.createModule(.{
+-                    .target = b.graph.host,
+-                    .optimize = .debug,
+-                    .link_libc = true,
+-                    .link_libcpp = std.mem.startsWith(u8, case.std, "c++"),
+-                });
+-                obj_mod.addIncludePath(b.path("include"));
+-                obj_mod.addCSourceFile(.{ .file = case.src, .flags = flags });
+-                const obj = b.addObject(.{
+-                    .name = b.fmt("vt-h-{s}", .{case.std}),
+-                    .root_module = obj_mod,
+-                });
+-                test_lib_vt_step.dependOn(&obj.step);
+-            }
+-        }
+ 
+         if (config.emit_test_exe) {
+             // With -Demit-test-exe, test-lib-vt-build builds only the C API

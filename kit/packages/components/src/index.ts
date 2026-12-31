@@ -10,8 +10,7 @@ export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { AppIcon, type AppIconProps } from "./appIcon.tsx";
-export { decodeAppIcon, iconShape, readAppIconsAhead } from "./app-icons.ts";
-export { AppIconPicture } from "./appIconPicture.tsx";
+export { decodeAppIcon, readAppIconsAhead } from "./app-icons.ts";
 export { initialsOf } from "./personInitials.ts";
 export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { useAppIcons, type AppIconsController } from "./useAppIcons.ts";
@@ -88,11 +87,12 @@ export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type 
 export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
 export { IconGrid, type IconGridProps, type IconGridSize } from "./iconGrid.tsx";
 export type { ItemEdit } from "./cellField.tsx";
-export { List, type ListProps, type ListItem } from "./list.tsx";
+export { List, type ListProps, type PlainListProps, type FramedListProps, type ListSection, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
-export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
+export { OnAccent, ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { contrast, luminance, over } from "./contrast.ts";
+export { PageColumn, type PageColumnProps } from "./pageColumn.tsx";
 export { PageThumbnails, type PageThumbnailsProps } from "./pageThumbnails.tsx";
 export { useDocumentPages, PAGES_LIMIT, type DocumentPage, type DocumentPageFailure, type DocumentPagesController, type DocumentPagesOptions, type PageSource } from "./useDocumentPages.ts";
 export { pageLayout, LARGEST_THUMBNAIL, THUMBNAILS_WIDTH, type PageLayout, type PageLayoutOptions, type PageRange, type PageShape, type PagesInView } from "./pageLayout.ts";

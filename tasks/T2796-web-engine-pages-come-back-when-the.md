@@ -1,12 +1,11 @@
 ---
 id: T2796
 title: Web engine: pages come back when the engine stops answering
-status: in-progress
+status: done
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T21:37Z
-blocked: The startup refusal and live recovery checks passed with T2732 on e145773f87. Waiting for Kit’s full desktop 82 checks and landing.
+updated: 2026-12-30T23:24Z
 ---
 
 ## Goal
@@ -66,3 +65,9 @@ Seen in a trial, not in daily use.
 - 2026-12-30T21:37Z On e145773f87 both live runs passed 102 unit tests, 25 process tests, the startup refusal with the address and reason and the separate slow and stalled cases. Five screens per processor confirm that a single Reload restored the article with one new engine.
   - Arm64 52842158139 warned at 5.13 s and stopped at 29.84 s. On x86_64 52842166639 the same steps took 4.89 s and 29.82 s.
 - 2026-12-30T21:37Z blocked: The startup refusal and live recovery checks passed with T2732 on e145773f87. Waiting for Kit’s full desktop 82 checks and landing.
+- 2026-12-30T23:23Z unblocked
+- 2026-12-30T23:24Z done
+
+## Result
+
+On main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build.

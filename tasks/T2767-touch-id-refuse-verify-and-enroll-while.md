@@ -1,11 +1,11 @@
 ---
 id: T2767
 title: Touch ID: refuse verify and enroll while the lid is closed
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-30
-updated: 2026-12-30T19:19Z
+updated: 2026-12-30T23:30Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Enforce Touch ID refusal while the laptop lid is closed in hardware/apple/biomet
 
 - [x] rouge-apple-biometrics reads logind LidClosed fail-closed, refuses Verify/Enroll while closed or unknown, re-checks right before reporting a match, and aborts active captures immediately on lid close while keeping Status/ListEnrolled/Delete working
 - [x] Unit tests with a mock logind cover closed, unknown, reconnect/owner change, mid-capture close, and simultaneous match+close; wire error aligned with kit-coordinator if new
-- [ ] Passes os-coordinator review, both outside security readings, CI, and live bare-metal M1 lid-close verification (touchid-lid-disable PASS)
+- [x] Passes os-coordinator review, both outside security readings, CI, and live bare-metal M1 lid-close verification (touchid-lid-disable PASS)
 
 ## Log
 
@@ -56,3 +56,10 @@ Enforce Touch ID refusal while the laptop lid is closed in hardware/apple/biomet
   - Startup transitioned lid state unknown -> open cleanly.
   - Live systemctl restart systemd-logind transitioned open -> unknown (immediately aborting an in-flight Enroll with status=lid_unknown), then automatically recovered unknown -> open within 1 s and subsequent open-lid Enroll scans worked normally.
   - Remaining: physical 5-second lid-close mid-scan check with owner to mark touchid-lid-disable PASS and close T2767.
+- 2026-12-30T23:30Z checked: Passes os-coordinator review, both outside security readings, CI, and live bare-metal M1 lid-close verification (touchid-lid-disable PASS)
+- 2026-12-30T23:30Z Verified live on the M1 laptop running 1.20261230.10080:
+  - Started an active Enroll scan while open, then closed the lid (SW_LID=1): rouge-apple-biometrics transitioned open -> closed and immediately aborted the in-flight scan with com.rougeos.Biometrics.Unavailable (status=lid_closed).
+  - While closed, new Verify and Enroll requests were both immediately refused with com.rougeos.Biometrics.Unavailable while Status and ListEnrolled continued working normally.
+  - Reopening the lid cleanly resumed normal open-lid scans (lid state unknown -> open, Enroll scan started and cancelled cleanly with 0 prints left behind).
+  - Paired with the earlier live systemctl restart systemd-logind recovery check, all T2767 verification criteria are complete; marked touchid-lid-disable PASS in j313.json (52/58, 89.7%).
+- 2026-12-30T23:30Z done

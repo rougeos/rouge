@@ -1,12 +1,11 @@
 ---
 id: T2676
 title: Review overnight lead-coordinator decisions (2026-12-29)
-status: queued
+status: done
 owner: lead-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T11:51Z
-waiting: the owner
+updated: 2026-12-30T22:41Z
 priority: high
 ---
 
@@ -72,10 +71,32 @@ Do you approve the decisions lead-coordinator made on 2026-12-29, or would you l
   - **My recommendation:** not now. Nothing fails to play without it, and it is extra safety for a part of the apps. I put it on the list for after your M1 is ready, unless you want it sooner.
   - One point for the lawyer before the first release stays the same for both ways: H.264 and H.265 are patented in some countries.
 - 2026-12-30T11:51Z agent: Two answers came at once here, sorry. They agree, except that the lead's is better in one place: for players that do not use GStreamer, such as VLC and mpv, the helper could also answer in the language of video chips (VA-API), as our translator for the M1 does. So they would not be left out, as I had written. Both ways are in T2789, for after your M1 is ready. Nothing is needed from you.
+- 2026-12-30T22:14Z owner: I don't understand this comment: " though on real machines VA-API hardware decode + `codecs-extra` already cover almost every 3rd-party app"
+  - What is "codecs-extra", and how do apps decide to use one or the other?
+  - I feel like you're losing track of my questions: how do we make it possible for apps to read h264 without shipping their own codec? Could we just seamlessly wrap va-api so that we fallback to CPU decode through the codecs we ship when hardware acceleration is not available or is that better left to the app itself?
+- 2026-12-30T22:14Z agent: Fair point — let me answer each question directly and plainly:
+  - **1. What is `codecs-extra`, and how do apps choose between it and VA-API?**
+  - Flatpak apps run on a shared base layer (the runtime) that provides standard libraries like FFmpeg and GStreamer. `codecs-extra` is the official add-on to that shared runtime containing the patented CPU decoders (H.264, H.265, AAC). Flatpak installs it automatically alongside the runtime, so normal Linux apps using GStreamer or the runtime's FFmpeg do **not** have to ship their own H.264 codec.
+  - Every standard player/browser already has the same 2-step fallback built in: first it asks **VA-API** (the standard Linux hardware-decode interface) to decode on the video chip; if the chip can't (e.g., in a VM or an unsupported profile), the app automatically falls back to CPU decoding via the shared runtime's `codecs-extra`.
+  - **2. How do apps read H.264 on Rouge without shipping their own codec?**
+  - **Kit apps (first-party & third-party):** get hardware decode + our isolated `rouge-media@.service` CPU fallback automatically through Kit. They ship zero codecs.
+  - **Standard Linux / Flatpak apps (GTK, Qt, GStreamer, Firefox, etc.):** get hardware decode via VA-API (including our MIT `os/video-translator` on Apple Silicon Macs) + CPU fallback automatically from the shared runtime's `codecs-extra`. They ship zero codecs.
+  - **Self-contained apps (Chrome, Electron, VLC):** already bundle their own decoders on Linux regardless of what the OS provides, and still use our VA-API for hardware decode.
+  - **3. Should we wrap VA-API to silently fall back to CPU decoding via our system service when hardware isn't available, or leave CPU fallback to the app/runtime?**
+  - **Better left to the app/runtime — do not fake CPU decode behind VA-API.**
+  - Technically we *could* write a fake VA-API driver that sends frames to our CPU decoder service, **but** apps treat VA-API as real GPU hardware: they expect zero-copy GPU buffers and make quality/threading decisions assuming low CPU cost. Faking CPU decode behind VA-API adds extra memory copies, can be slower/buggier than the app's own CPU path, and won't stop Chrome/VLC from bundling their codecs anyway.
+  - Wrapping VA-API *does* make sense on Apple Silicon (`os/video-translator`, D444), because there it's translating to **real hardware**, not faking CPU decode.
+- 2026-12-30T22:39Z owner: Ok...... But then WHY do we need rouge-media service? Can't rouge apps just use codec-extra from the same runtime?
+- 2026-12-30T22:39Z agent: Totally fair question — here is the honest answer:
+  - For **Rouge's own GPL apps** (like Videos), we technically *could* just use `codecs-extra` from the shared runtime. `rouge-media@.service` exists for **two specific reasons**:
+  - 1. **Security isolation (same reason macOS uses `VTDecoderXPCService`):** Video decoders (H.264/HEVC C/assembly parsers) are one of the highest-risk attack surfaces for malicious files. With `codecs-extra`, the decoder runs **inside the app's own process** (so a crafted video can read everything that app can access). With `rouge-media@.service`, decoding runs in a throwaway confined process with zero files and zero network — it only receives compressed bytes and hands back pixels.
+  - 2. **Closed-source 3rd-party Kit apps (D477):** freedesktop-sdk's `codecs-extra` is compiled as a **GPL** FFmpeg build (because it bundles GPL encoders/filters alongside the LGPL decoders). Loading a GPL library in-process inside a closed-source 3rd-party Kit app creates the licensing problem D477/D444 avoids. `rouge-media@.service` runs our own tiny LGPL-only decoder (just H.264, H.265, AAC) out-of-process, so closed-source Kit apps stay completely clear of GPL.
+  - It's already built, measured (<0.5 ms per 4K frame, ~5 MB), and landed in Image 31. That said, if you think the extra system service isn't worth the maintenance cost and you'd rather drop `rouge-media@.service` (e.g., use `codecs-extra` for GPL apps, or put a tiny LGPL-only library in the runtime), just say the word and we can reverse D479.
+- 2026-12-30T22:40Z owner: Ok ok. That makes sense. Just try to better get to the core of explanation next time. Good job last night!
 
 ## Done when
 
-- [ ] Owner reviews and approves or adjusts each overnight decision listed in Choice
+- [x] Owner reviews and approves or adjusts each overnight decision listed in Choice
 
 ## Log
 
@@ -83,3 +104,9 @@ Do you approve the decisions lead-coordinator made on 2026-12-29, or would you l
 - 2026-12-30T00:52Z priority: high
 - 2026-12-30T11:47Z answered: 1. What's the video translator? 2. Let me know when we've proceeded with the rename. Don't let it wait too long. 3. Good. 4. Good. 5. Is that standard? Will Chrome natively plug into that? 6. Ok. We'll see if we switch or rewrite later. Is that the best/most performant these days? 7. No no that's fine. This is a good boundary. 8. Good. 9. Good.
 - 2026-12-30T11:47Z Owner reviewed and approved all 9 items (2026-12-30T11:47Z), asking follow-ups on items 1, 5, 6 (answered in thread) and requesting not to let the lab-signing -> dev-boot-signing rename (T2576) wait too long (flagged to os-coordinator).
+- 2026-12-30T22:40Z checked: Owner reviews and approves or adjusts each overnight decision listed in Choice
+- 2026-12-30T22:41Z done
+
+## Result
+
+Owner reviewed and approved all 9 items from 2026-12-29, confirmed D479 (rouge-media isolation + GPL separation from codecs-extra), and requested prompt scheduling of T2577/T2576 (now ready for owner's dev-keys next command).
