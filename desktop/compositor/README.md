@@ -2343,6 +2343,7 @@ same again brings the windows back. The compositor takes both before any program
   afterwards) brings all back with that one in front. A window that opens by itself stays away with the others
   and asks for attention.
 - Nothing over the locked screen. A question of the system stays in front, with the input.
+- While personal setup covers the desktop, the key puts it away and a swipe up does nothing.
 - The key is seen as it arrives: it waits for no typing method and for no app.
 
 ## Security notes

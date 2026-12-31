@@ -155,7 +155,7 @@ impl Comp {
         self.opening_ends();
         let w = &mut self.way_back;
         (w.is_shown, w.keyboard, w.press) = (true, had, self.activation.presses.number());
-        w.moving = windows.clone();
+        self.way_back_moving(windows.clone());
         self.hide(&windows, SHOWN);
         // A layer's keyboard, a question's say, stays with it.
         self.focus_return = None;
@@ -174,7 +174,7 @@ impl Comp {
         let windows: Vec<Window> = self.space.of(Some(SHOWN)).cloned().collect();
         let had = self.way_back.keyboard.take().and_then(|s| self.window_for_surface(&s));
         self.way_back.is_shown = false;
-        self.way_back.moving = windows.clone();
+        self.way_back_moving(windows.clone());
         self.send_back(&windows, None);
         match had.filter(|w| self.space.is_in_sight(w)) {
             Some(w) => self.focus_in_place(&w),
@@ -213,32 +213,38 @@ impl Comp {
         press > self.way_back.press
     }
 
-    /// A window has just been shown while the desktop is. One that a press made since then asked for brings all
-    /// back; any other joins those away and asks for attention.
+    /// A window has just been shown while the desktop is, or on its way there. One that a press made since then
+    /// asked for brings all back; any other joins those away and asks for attention. While they slide, or
+    /// fingers have them, it goes with them from the first frame.
     pub fn way_back_window_came(&mut self, w: &Window, press: Option<u64>) {
-        if !self.way_back.is_shown {
-            return;
-        }
-        if press.is_some_and(|p| self.way_back_is_after(p)) {
+        if self.way_back.is_shown && press.is_some_and(|p| self.way_back_is_after(p)) {
             return self.way_back_ends();
         }
-        if !self.space.is_in_sight(w) {
+        if !self.way_back.is_shown && !self.way_back.is_held {
             return;
         }
         let its = self.with_dialogs(w);
-        self.hide(&its, SHOWN);
-        self.ask_attention(w, crate::activation::Refusal::OutOfSight);
-        self.configure_all(its.iter());
-        tracing::debug!("window {}: opens with the others, away from the desktop", win_id(w));
+        if self.way_back.is_shown && self.space.is_in_sight(w) {
+            self.hide(&its, SHOWN);
+            self.ask_attention(w, crate::activation::Refusal::OutOfSight);
+            self.configure_all(its.iter());
+            tracing::debug!("window {}: opens with the others, away from the desktop", win_id(w));
+        }
+        if self.way_back.is_sliding() {
+            let new: Vec<Window> = its.into_iter().filter(|o| !self.way_back.moving.contains(o)).collect();
+            self.way_back.moving.extend(new);
+            self.way_back_places();
+        }
     }
 
     /// The fingers have the windows, `up` of the way (0 to 1) from where they were as they came down.
     pub fn way_back_follows(&mut self, up: f64) {
         if !self.way_back.is_held {
-            self.way_back.moving = match self.way_back.is_shown {
+            let windows = match self.way_back.is_shown {
                 true => self.space.of(Some(SHOWN)).cloned().collect(),
                 false => self.windows_in_sight().cloned().collect(),
             };
+            self.way_back_moving(windows);
             self.way_back.spring = None;
             self.way_back.is_held = true;
         }
@@ -279,10 +285,18 @@ impl Comp {
     fn way_back_rests(&mut self) {
         let w = &mut self.way_back;
         (w.at, w.spring, w.is_held) = (w.target(), None, false);
-        for o in w.moving.drain(..) {
-            self.space.set_slide(&o, Point::default());
-        }
+        self.way_back_moving(Vec::new());
         self.way_back_places();
+    }
+
+    /// The windows that slide from here on. One that no longer does stands at its place: minimized or gone to
+    /// another desktop on the way, it would be drawn off it for good.
+    fn way_back_moving(&mut self, windows: Vec<Window>) {
+        for o in std::mem::replace(&mut self.way_back.moving, windows) {
+            if !self.way_back.moving.contains(&o) {
+                self.space.set_slide(&o, Point::default());
+            }
+        }
     }
 
     /// Each window that slides where it is drawn now: out past the nearer side of its screen.
