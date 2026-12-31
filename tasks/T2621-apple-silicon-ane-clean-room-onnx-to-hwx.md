@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-31T00:16Z
+updated: 2026-12-31T03:47Z
 parent: T605
 ---
 
@@ -54,3 +54,11 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
   - All 18/18 models passed FP16 numerical parity against CPU reference (cosine similarity 0.999994 to 1.000000), including multi-TD Conv1x1/3x3/Depthwise, MatMul, GEMM, broadcast Add/Mul, ReLU, LUT SiLU/GELU, LayerNorm, Softmax, Transpose/Reshape, MLP, Residual Conv, 51-TD Multi-Head Self-Attention, and 96-TD Conformer encoder block.
   - Zero IOMMU/DART faults, zero timeouts, zero extra kernel taint; module unloaded cleanly afterwards.
   - Next: Level 2 Cohere Transcribe 2.0 end-to-end execution + macOS parity benchmark, followed by confined os/services/dictation/ and 72-accel-rouge-apple.rules.
+- 2026-12-31T03:02Z Verified full 24-layer Cohere Transcribe 2.0 Nano encoder (100% ANE coverage, zero host fallback) and pure-Rust speech transcription end-to-end live on the M1 laptop (/dev/accel/accel0):
+  - All 15/15 Level 2 primitive checks and the full 54-subgraph 5s Nano encoder bundle passed FP32 reference parity with zero IOMMU/DART faults, zero timeouts, and zero extra kernel taint (module unloaded cleanly afterwards).
+  - End-to-end audio-to-text transcription through the ANE-accelerated encoder and 4-layer pure-Rust decoder produced an exact 0% WER transcript on the test speech clip.
+  - Starting two parallel follow-ups: (1) confined os/services/dictation/ service + 72-accel-rouge-apple.rules + DT1-DT9 confinement suite on branch mac/t2621-dictation-service for os-coordinator and outside security review (ane.ko remains blacklisted until both reviews and unprivileged/Flatpak refusal tests pass), and (2) 15s/35s audio window support + head-to-head macOS CoreML Nano benchmark tooling under untracked build/t2621/.
+- 2026-12-31T03:47Z Completed two milestones on T2621:
+  - Verified 15s (56 ANE subgraphs) and 35.2s (98 ANE subgraphs) Cohere Transcribe 2.0 Nano encoder bundles live on the M1 laptop (/dev/accel/accel0) at 100% ANE coverage, zero host fallback, 0% WER exact transcript on Cohere's official 10s English sample, and zero IOMMU/DART faults or extra kernel taint.
+  - Implemented confined os/services/dictation/ service (rouge-dictation UID/GID 863, rouge-accel GID 846, 72-accel-rouge-apple.rules stripping uaccess, DevicePolicy=closed, rouge-peer Flatpak/unit refusal, openat2 RESOLVE_NO_SYMLINKS|RESOLVE_BENEATH, pure-Rust RFC 8032 Ed25519 + zero-TOCTOU SHA-256 verification, 1-shot worker subprocess, standard Linux DRM accel UAPI only with zero hardware register definitions, GPL-3.0-only / MIT-OR-Apache-2.0 varlink) on local branch mac/t2621-dictation-service (ed22bea27b; ane.ko stays blacklisted).
+  - Completed Round 1 (45 findings fixed red-before-fix) and Round 2 (0 Critical/High findings; 7 remaining polish items fixed red-before-fix) of both outside security readings (codex Astra 6.3 xhigh and agy Gemini Neon 4 high; scratch folders emptied). Verified 38/38 release tests on both macOS and Linux aarch64 (RUSTFLAGS=-D warnings), ELF64 PIE + Full RELRO + NX + unstripped symtab guards, and all 6 os/repo checks (service-check, interface-words, log-lines, own-elements, include-check, notices). Ready for os-coordinator read before CI and unprivileged/Flatpak refusal guest testing.

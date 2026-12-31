@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T03:17Z
-blocked: Group d4ef2eb794 with the Apps changes after desktop 83 lands. Verify the installed offer, first start, changed document, removal and recovery from a lost reply on both architectures. The default access cards and installed artwork still need T508 review. OS is checking the bundled names in T2851.
+updated: 2026-12-31T03:48Z
 parent: T508
 ---
 
@@ -341,3 +340,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T03:17Z I read the Linux results at d4ef2eb794. All 283 Software tests passed without skips on arm64 (52892406836) and x86_64 (52892422454). Types passed and each bundle built with zero warnings.
   - Both runs covered the recorded reply, Text Editor with two separate refused folders, a partial grant, an installed refusal, missing answers and a changed offer. The installed page has yet to be checked.
 - 2026-12-31T03:17Z blocked: Group d4ef2eb794 with the Apps changes after desktop 83 lands. Verify the installed offer, first start, changed document, removal and recovery from a lost reply on both architectures. The default access cards and installed artwork still need T508 review. OS is checking the bundled names in T2851.
+- 2026-12-31T03:47Z unblocked: Desktop 83 is on main at 6d5310e686. Grouping d4ef2eb794 with Files for the Apps checks on both processors.
+- 2026-12-31T03:48Z Prepared kit/apps-short83 at e139cdc0b7 with Files T1678. Software matches the tested d4ef2eb794. The only changes are under apps/files and apps/app-store. The short checks need both sets of builds from main.

@@ -5,7 +5,7 @@ status: in-progress
 owner: dialog-in-front
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T02:15Z
+updated: 2026-12-31T03:42Z
 parent: T659
 ---
 
@@ -19,11 +19,11 @@ A dialog that an app in the background asks for still opens behind and asks for 
 
 ## Done when
 
-- [ ] A dialog for a request with no parent window opens in front, with the keyboard, when the asking app has the keyboard
-- [ ] Asked for by an app that is not in front, or by a program with no window, it opens behind and asks for attention, as today
-- [ ] No program can use this to bring a window of its own forward
-- [ ] Going to the asking app (its window, or its icon in the dock) brings its waiting dialog
-- [ ] Checks for each of these in the compositor's and the portal's parts
+- [x] A dialog for a request with no parent window opens in front, with the keyboard, when the asking app has the keyboard
+- [x] Asked for by an app that is not in front, or by a program with no window, it opens behind and asks for attention, as today
+- [x] No program can use this to bring a window of its own forward
+- [x] Going to the asking app (its window, or its icon in the dock) brings its waiting dialog
+- [x] Checks for each of these in the compositor's and the portal's parts
 - [ ] Landed on main; Apps and OS told
 
 ## Log
@@ -37,3 +37,13 @@ A dialog that an app in the background asks for still opens behind and asks for 
   - the design is agreed: the desktop finds the asking app's own window and gives it as the dialog's; every rule for dialogs that name their window then holds
   - an app that is not in front: its dialog opens over its own window, behind, and comes when the person goes to that app
   - the dock shows no mark for a window that asks for attention; that is a task of its own
+- 2026-12-31T03:18Z Built on kit/t2844-dialog-front: the portal asks the compositor for the window (rouge_parent_v1), and the handle is the request's.
+  - The dialog step passes with both painters and the portal's step passes (hosted, arm64); each of ten faults put in one at a time makes its step fail (run gh-52890551286).
+  - The full desktop run with x86_64 is started.
+- 2026-12-31T03:42Z Checks green on both processors at 0fef98f9ac: desktop run 52892768796 (all jobs; x86_64 included), and the portal's tests and parent step on a hosted x86_64 runner (gh-52895151978).
+  - Ready for the two outside readings; not merged.
+- 2026-12-31T03:42Z checked: A dialog for a request with no parent window opens in front, with the keyboard, when the asking app has the keyboard
+- 2026-12-31T03:42Z checked: Asked for by an app that is not in front, or by a program with no window, it opens behind and asks for attention, as today
+- 2026-12-31T03:42Z checked: No program can use this to bring a window of its own forward
+- 2026-12-31T03:42Z checked: Going to the asking app (its window, or its icon in the dock) brings its waiting dialog
+- 2026-12-31T03:42Z checked: Checks for each of these in the compositor's and the portal's parts

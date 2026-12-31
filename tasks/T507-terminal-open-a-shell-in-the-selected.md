@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:57Z
+updated: 2026-12-31T03:49Z
 blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
 waiting: the owner
 parent: T118
@@ -318,3 +318,6 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T00:53Z Reviewed ac1a91c0d9 on kit/t507-focus. I checked the split panes in both appearances, the light outline at both scales, the session menu, the first shell and the comparison.
   - The light ring is solid yellow at 1 pt. The menu and tabs still measure 28 pt, with 8 pt between the panels. The three session examples use the requested 11 pt. This is still a scripted preview.
 - 2026-12-31T00:53Z blocked: Waiting for review of the light outline in iteration 8 and Kit’s shared tabs in T2814. Live session, input and restore checks still need the installed app.
+- 2026-12-31T03:49Z Reviewed T2819 on desktop 83 at 6d5310e686. A pane can keep its screen, selection and incoming output when its view disappears. Hidden panes lose keyboard and clipboard access.
+  - For the live app, keep each pane’s terminal hook mounted above the selected tab’s split view. The scripted preview at ac1a91c0d9 replaces that view on a switch. Closing the window should detach and leave the environment’s shell running.
+  - This was a source and test review. The live switch, focus, clipboard and reattachment checks remain open.

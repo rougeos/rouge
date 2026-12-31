@@ -26,13 +26,13 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 All 30 open Apps previews could find a matching native module on December 30 (T2843). A hosted Mac supplied the one missing build for external disks. Hold Peek’s gray button treatment (T650) for the shared window button review in T2306.
 
-**Desktop 83 candidate.** Kit started its final runs at `8ae83a9a08` (52888498593 and 52888502060). That revision includes keyboard reordering in Favorites (T2060), updated checked controls (T1870) and the restore fixes for Files (T2827, T2835). Long menus that scroll (T1543) moved to desktop 84.
+**Desktop 83.** Kit landed `6d5310e686` on main. It includes keyboard reordering in Favorites (T2060), the restore fixes for Files (T2827, T2835) and the shared Open With dialog (T2658). Files still needs the call that opens the dialog (T625). On image 35, follow a link from a web page to another app and check what happens when the person declines (T2813).
 
 **Image 33 on the x86_64 test PC.** Cosmos opened both pages, went Back and recovered after correcting a bad address. Its menu quit the app. With the standard shortcut bound on the Apps branch (`ff31cc42bf`), Quit works in the address field. A focused page receives the shortcut instead (T2852). Repeat with Kit’s fix before landing the binding (T503).
 
 Software installed Text Editor in 20 seconds with one press. The edited document and app data survived removal while the app kept running. The fix at `d4ef2eb794` separates the first-launch question about personal files from the other refused requests (T851). All 283 Software tests passed on each processor. Check the installed wording after the next Apps landing. Keep the app’s name, icon and summary after installation and explain when it stays open after removal (T508). Kit tracks the dock icon (T2850) and OS the missing names of bundled apps (T2851).
 
-**Desktop 84 (T2849, T102).** Kit has the Files change at `19c43cbb3f` for the same build as the new Peek panel. Each Linux processor passed 891 Files tests, including page keys, a separate thumbnail choice for each dialog, dismissal and late reads. The dialog test uses a substitute decoder. Check the combined build, including two quick presses of Page Down, before closing T2849. Preview’s reader (T643) uses the same page column and shortcuts on a separate branch.
+**Desktop 84 (T2849, T102).** Kit has the Files change at `55cf9de90b` on top of its fix for rapid page changes. In the chooser with a substitute PDF decoder, two quick presses of Page Down reached page 3. Two presses of Page Up returned to page 1. The file stayed selected. Check the combined Linux build before closing T2849. Preview (T643) still needs the shared page column in this build.
 
 ## Order of work
 
@@ -46,7 +46,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    In the 11 pt sample, the same command was 88 pt wide in interface text, 122 pt in ordinary monospace and 126 pt in Terminal. All three were 13 pixels tall at 1× (T2833). Keep the 11 pt Terminal sample for review. Changing the shared type scale would affect every code label without removing the difference in spacing.
 
-   When switching tabs, keep each hidden pane’s screen, scroll position and incoming output (T2819). Check that it loses focus and clipboard access. Closing a window should release the local terminal and leave the shell running in its environment.
+   Keep one `useTerminal` hook mounted per pane when switching tabs. Only the active tab needs views (T2819). Check that each hidden pane keeps its screen, scroll position and incoming output while losing focus and clipboard access. Closing a window should release the local terminal and leave the shell running in its environment.
 
    The preview uses sample data with Ghostty’s text engine (D483). All four arm64 input checks passed (T2721). Desktop 82 has the control. Image 33 has the library recipe (T2734), but its framework still omits the engine. OS accepted the linked module for image 34 (T2811). Typed input reached a test shell and drew its answer. Check the installed terminal on arm64 with 16 KiB pages.
 

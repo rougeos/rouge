@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T02:35Z
+updated: 2026-12-31T03:47Z
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
 
@@ -283,3 +283,9 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-31T00:52Z Committed on kit/t662-in-the-bar; a kit run started to build the modules and check it on both processors.
 - 2026-12-31T01:27Z Kit run 52873980799: unit-rust red on kit/joint-83 itself (the interface list lacks a text_size field, not from this piece); one red of this piece (an unused path to apps/) is fixed. Running the desktop check with its faults on arm64.
 - 2026-12-31T02:35Z Desktop check green on arm64 with red proof for all seven faults; dock, app-menus and menubar parts green. Merged kit/joint-83 (its interface-list fix) and started a full run with x86_64.
+- 2026-12-31T03:46Z Run 52887398660 (9bc723382c) passed on arm64 and x86_64, the not-answering part among them (unit-first passed on its second try: a PDF thumbnails memory test from T2816 failed once, unrelated).
+  - Ready for the coordinator. Still missing from the approved design: the Wait / Force Quit message on a press of a stuck window (needs compositor work).
+- 2026-12-31T03:47Z Accepted by the coordinator for the 84th build (kit/t662-in-the-bar, 9bc723382c), looked at in light and dark
+  - the front app's name and menus go gray while it does not answer; one button has the icons of all such apps, with a section and Force Quit for each; the dock has the standard spinner
+  - its whole run passes on both processors, and seven faults put in turn its checks red
+  - still missing of what the owner approved: the message with Wait and Force Quit at a press on a stuck window; it has a task of its own

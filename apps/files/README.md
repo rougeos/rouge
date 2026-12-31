@@ -172,6 +172,14 @@ matching windows together. Each folder loads independently. A late offer
 can add windows without replacing a folder someone just opened
 (T426, T1684, T1709).
 
+Before the first frame of a desktop restore, Files checks the window key,
+placement and saved run. It records the current run when Kit knows it.
+If that write fails, Files can still show a window that Kit confirms it
+has taken out of the matching crash record. Otherwise the saved row stays
+untouched. A failed Close deletion blocks that key for this process and
+Files tries to record Close separately for the next one. If every write
+fails, the database alone cannot prove that the person closed the window.
+
 During a visit, a refresh or a trip Back or Forward keeps a highlight
 when the exact name and kind still match. A save that replaces a regular
 file with another can keep the highlight. Actions must check the item
@@ -186,7 +194,7 @@ or the app quits before capture finishes, the folder and sort order can
 still return without a highlight.
 
 The [window store](src/windowState.ts) upgrades older databases to
-version 7 in one transaction.
+version 8 in one transaction.
 
 | Version | What happens to an existing window |
 | --- | --- |
@@ -196,6 +204,7 @@ version 7 in one transaction.
 | 5 | The transfer queue gains a separate table for requests, claims, progress and results. Existing windows keep their state. |
 | 6 | Existing rows continue to use their window key as the placement ID. A new row may inherit the last closed placement. |
 | 7 | Existing rows keep their sidebar widths and start in List. Focus identifies the browser whose choices a new window inherits. Closing it retains just those choices. |
+| 8 | Existing rows have no known run. A desktop restore can give a window a new owner. A recorded Close excludes the row from restore if deletion failed. |
 
 An already open v1 connection can still update a row. A trigger clears
 an old selection proof or pending capture if the folder or ordered keys

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-31T02:44Z
+updated: 2026-12-31T03:47Z
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
 ---
@@ -96,3 +96,4 @@ In an image for people the others' pictures stay switched off until the base's p
   - for one who is no administrator it stays, since the administrator is somebody else
   - changed at the join: it stays too where the list of accounts may be incomplete, so that nobody is shut out
   - not seen: a real computer with two people, a screen reader
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686): one person sees no icon for others
