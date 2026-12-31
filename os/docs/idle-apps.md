@@ -31,6 +31,25 @@ Nothing writes zswap's entries out by age or on a timer. Three things do: the po
 
 In F, `memory.reclaim` alone would not ask a page's age. The run reads the multi-generational LRU's generations of the browser's group (`/sys/kernel/debug/lru_gen_full`): a page still in an older one was not seen in use since the next was made. It reclaims, in 16 MiB steps and held back under pressure, only as much as lies in generations left alone for 90 s; the kernel takes the oldest first and checks each page's accessed bit again. A generation cannot be made from outside here: the file that could (`lru_gen`) does not open under the image's kernel lockdown. Instead, where the group is down to the two generations that are never evicted, any reclaim request makes the kernel age it, so the run asks for 1 MiB once the youngest is 45 s old. The kernel's own reclaim ages it too, sooner, once memory is short. `setup` records `lru_gen/enabled` and `min_ttl_ms` (on, and 0, on this image); `open` has the group's generations (`[age in s, MiB]`), `pages_sent_mib` and `agings_asked`; `stop` has `pages_why` if the generations could not be read, and then F sent no pages.
 
+## One program at once (G to J)
+
+For the memory guard (task T2841): swap as in E, the five apps and 30 pages open, then one program in `app.slice` that fills the memory. It is only traced; the guard watches and pauses nothing.
+
+| Set-up | Fills at | Its pages |
+| --- | --- | --- |
+| G | 150 MiB/s | compress about four to one |
+| H | 500 MiB/s | compress about four to one |
+| I | 150 MiB/s | random |
+| J | 500 MiB/s | random |
+
+```sh
+python3 -I idle-apps run --setups E,G,H,I,J --limit-s 600   # E beside them, for a normal day's figures
+```
+
+The program ends by the first of: the kernel or systemd-oomd; its unit's limits (7 GiB in memory and 8 GiB swapped, and 130 s); 14 GiB filled and 120 s past; the probe in the session silent for 10 s. The probe is a service in `session.slice` that every 100 ms reads 100 MiB it holds and takes and writes 8 MiB, and says how late it woke and how long that took. Every 0.5 s a `trace` record has the `full` totals of the system, `session.slice`, the compositor's group, `app.slice` and the person's slice, available memory, swap, the pool, disk writes and the probe. The table's second part has the worst share of 5 s and of 20 s for each, and when the two proposed rules would have fired. The run holds its own memory locked, so that it can end the program while memory is short.
+
+**If SSH does not answer** during such a run: wait. The program's own limits, the kernel and the run's time limit end it, and the run then puts everything back. If nothing answers for five minutes, cut the computer's power: nothing this run changes is read at the next start (the swap file and the test profiles stay until `undo`), and the results, held in memory, are lost.
+
 ## What it changes, and the undo
 
 Huge pages are reserved until about 7.8 GiB is left; zswap, three sysctls (swappiness, page-cluster, delay accounting), the swap areas and a swap file (`idle-apps-swap/` on the `@machine` subvolume, without copy-on-write) are set for each set-up; the memory guard is restarted so that it only watches; each app gets a test profile of its own (`idle-apps-test` in its data folder), made anew for each set-up; the person's `screen.json` says `lockAfter: never` for the run, since a locked screen is dark and draws no frames; the scopes of the five apps may have 32768 tasks instead of the image's 4096, which a browser with a process a page reaches at about 150 pages (a drop-in in the person's runtime folder, for the run alone). The swap file is 16 GiB, or 12, 8, 6 or 4 where the disk has less. The account service gives a signed-in person's folder all free room but a reserve, so the run asks it for the room as an update does (`room`): the folder shrinks by that much (its files are moved, not touched) and grows back as soon as the run's process ends, however it ends.
