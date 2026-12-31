@@ -2,6 +2,17 @@
 # T2975, a trial: t2975.sh PATH TRIALS LOADPROCESSES. In a hosted job, from kit/.
 set -eu
 kit=$PWD
+if [ -n "${4:-}" ]; then
+  # The framework built against the fork at its pin with a proposed patch (patches/rune/README.md).
+  R=$kit/../build/rune-proposed; C=$kit/../build/rune-proposed.toml
+  git clone -q --depth 1 --branch pin-2026-12-31a https://github.com/rougeos/rune "$R"
+  git -C "$R" apply "$kit/patches/rune/proposed/$4.patch"
+  { echo '[patch."https://github.com/rougeos/rune"]'
+    for c in $(grep -oE '^rune[a-z-]* = \{ git' Cargo.toml | cut -d' ' -f1); do echo "$c = { path = \"$R/crates/$c\" }"; done; } > "$C"
+  cargo build -q --release -p kit-node-host --features test-hooks --config "$C"
+  mkdir -p target/addon && cp target/release/libkit_node_host.so target/addon/kit_node_host.node
+  git status --short Cargo.lock
+fi
 (cd packages/components/test/app && node "$kit/packages/cli/node/cli.mjs" build --entry longMenus.tsx --css app.css --out dist/long_menus.mjs)
 if [ -z "${KIT_BUILT:-}" ] || [ "${KIT_BUILT}" != yes ]; then
 set -e; T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
