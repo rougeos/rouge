@@ -27,7 +27,7 @@ import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
-import type { ComputerKeyboard, OwnSource, Remembered, SoundDevices } from "./sources.ts";
+import type { ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices } from "./sources.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
@@ -591,13 +591,14 @@ export interface FakeComputerStart {
   readonly keyboard?: Remembered<ComputerKeyboard>;
   readonly language?: Remembered<string>;
   readonly timeZone?: Remembered<string>;
-  /** How every write ends. */
+  readonly name?: ComputerName;
+  /** How every write ends; a name that cannot be one ends `invalid` whatever is said here. */
   readonly result?: "done" | "refused" | "unavailable" | "notKept" | "unknown";
 }
 
 export interface FakeComputer {
   /** The writes that came, in order. */
-  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone"; readonly value: unknown }[];
+  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone" | "name"; readonly value: unknown }[];
   /** From now on: what is given is told as it stands, like a change that comes late or from
    *  elsewhere, and `result` is how the writes after it end. What is left out stays. */
   readonly set: (changes: FakeComputerStart) => Promise<void>;

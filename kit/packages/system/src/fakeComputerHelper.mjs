@@ -3,6 +3,7 @@
 // place: it speaks the helper's lines and knows nothing of a bus. KIT_FAKE_COMPUTER_PLAN names a
 // JSON file with what it starts with and how each write ends; a test writes it anew to change either.
 import { appendFileSync, readFileSync } from "node:fs";
+import { checkComputerName } from "./computerName.ts";
 
 const read = () => JSON.parse(readFileSync(process.env.KIT_FAKE_COMPUTER_PLAN, "utf8"));
 /** Takes what a test has written since: before each write, and every few milliseconds for what comes
@@ -23,7 +24,7 @@ const tell = (question, value) => {
   say({ source: `computer.${question}`, state: "value", value });
 };
 say({ protocol: 1, family: process.argv[2] });
-for (const question of ["keyboard", "language", "timeZone"]) {
+for (const question of ["keyboard", "language", "timeZone", "name"]) {
   tell(question, plan[question] ?? { kept: { kind: "unanswered" } });
 }
 let rest = "";
@@ -36,10 +37,15 @@ process.stdin.on("data", (chunk) => {
     rest = rest.slice(at + 1);
     const question = write.slice("computer.".length);
     take();
+    // As the helper does: what cannot be a name is not sent.
+    if (question === "name" && !checkComputerName(value).isUsable) {
+      say({ source: write, write: id, result: "invalid" });
+      continue;
+    }
     const result = plan.result ?? "done";
     appendFileSync(`${process.env.KIT_FAKE_COMPUTER_PLAN}.writes`, `${JSON.stringify({ question, value })}\n`);
     // As the computer does: the service takes what the disk may not.
-    if (result === "done") tell(question, { inForce: value, kept: { kind: "answered", value } });
+    if (result === "done") tell(question, { ...held[question], inForce: value, kept: { kind: "answered", value } });
     else if (result === "notKept" || result === "unknown") tell(question, { ...held[question], inForce: value });
     say({ source: write, write: id, result, ...(result === "refused" ? { detail: "not allowed here" } : {}) });
   }
