@@ -516,14 +516,13 @@ export const Tabs: FC<TabsProps> = props => {
     const last = before.current;
     before.current = { ids: drawn.ids, list: drawn.list };
     const id = focused.current;
-    const gone = asked.current !== undefined && !drawn.ids.includes(asked.current);
-    if (gone) {
-      asked.current = undefined;
+    if (asked.current !== undefined && last.ids.includes(asked.current) && !drawn.ids.includes(asked.current)) {
       // The app asked first, in a dialog, and the dialog has the focus to give back to a tab that
       // is no longer there.
-      // A frame later, once the dialog has gone.
+      // A moment later, once the dialog has gone. (A tab still closing takes the focus back itself:
+      // below, onFocusWithin.)
       if (id === undefined) {
-        void notifyOnNextCommit().then(() => setTimeout(() => setFocusSought(true), DRAWN_WITHIN_MS));
+        setTimeout(() => setFocusSought(true), DRAWN_WITHIN_MS);
       }
     }
     const isKept = id !== undefined && drawn.ids.includes(id);
@@ -632,7 +631,11 @@ export const Tabs: FC<TabsProps> = props => {
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
                     onFocusWithin={isWithin => {
-                      if (isWithin) {
+                      if (isWithin && item.isGone) {
+                        // A dialog's focus, given back to the tab it asked about, which is closing.
+                        focused.current = undefined;
+                        focusOn(selected);
+                      } else if (isWithin) {
                         focused.current = id;
                       } else if (focused.current === id) {
                         focused.current = undefined;
@@ -647,7 +650,7 @@ export const Tabs: FC<TabsProps> = props => {
                           nodes.current.delete(id);
                         }
                       }}
-                      label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
+                      label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone || id === asked.current} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
                       style={{ radius: metrics.radius }}

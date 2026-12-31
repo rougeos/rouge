@@ -64,6 +64,7 @@ const App: FC = () => {
   const [asked, setAsked] = useState<{ readonly id: string; readonly next: string | undefined }>();
   const [isReduced, setReduced] = useState(false);
   const [isHidden, setHidden] = useState(false);
+  const [isShort, setShort] = useState(false);
   const [log, setLog] = useState<readonly string[]>([]);
   const serial = useRef(0);
   const say = (line: string) => setLog(list => [...list, line]);
@@ -81,7 +82,7 @@ const App: FC = () => {
       return isReduced || isSet;
     })]}>
       <Page role="none">
-        <Row role="none" testID="bar">
+        <Row role="none" testID="bar" style={{ w: isShort ? 420 : undefined }}>
           <Tabs label="Sessions" tabs={tabs} selected={selected} isHiddenWhenAlone={isHidden} testID="tabs"
             onSelect={id => {
               say(`select ${id}`);
@@ -112,6 +113,7 @@ const App: FC = () => {
             <Button key={name} testID={`closing-${name}`} onPress={() => setClosing(name)}>{name}</Button>
           ))}
           <Button testID="reduced" onPress={() => setReduced(value => !value)}>Motion</Button>
+          <Button testID="short" onPress={() => setShort(value => !value)}>Short</Button>
           <Button testID="hidden" onPress={() => setHidden(value => !value)}>Lone</Button>
           <Button testID="select-last" onPress={() => setSelected(tabs[tabs.length - 1].id)}>Last</Button>
           <Button testID="select-first" onPress={() => setSelected(tabs[0].id)}>First</Button>
