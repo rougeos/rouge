@@ -33,8 +33,8 @@ method Transcribe(
   duration_ms: int
 )
 
-# Caller is not root or an unsandboxed process of a signed-in person
-# (Flatpak sandboxes and non-root system units are refused).
+# Caller is not root or an unsandboxed process of the active person on seat0
+# (Flatpak sandboxes, non-root system units, and background sessions are refused).
 error NotAllowed ()
 
 # Malformed, non-object, oversized, or truncated Varlink frame or control data.

@@ -21,8 +21,8 @@ const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 const MAX_SIG_BYTES: usize = 256;
 const MAX_KEY_FILE_BYTES: usize = 256;
 const MAX_MODEL_FILE_BYTES: usize = 512 * 1024 * 1024;
-const MAX_MANIFEST_FILES: usize = 64;
-const MAX_ENCODER_SUBGRAPHS: usize = 48;
+const MAX_MANIFEST_FILES: usize = 256;
+const MAX_ENCODER_SUBGRAPHS: usize = 128;
 const MAX_SUPPORTED_LANGUAGES: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -597,9 +597,10 @@ pub fn verify_manifest_in_dir(
 }
 
 /// Open, stat-check, read, and SHA-256-verify ONE manifest-listed file from
-/// `model_dir_fd` with zero TOCTOU so callers can stream large files one by one
-/// and drop each buffer immediately after parsing or hardware submission.
-pub fn load_verified_file(
+/// `model_dir_fd` via `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)` with
+/// zero TOCTOU so callers can stream large files one by one and drop each
+/// buffer immediately after parsing or hardware submission.
+pub fn open_and_verify_model_file(
     model_dir_fd: BorrowedFd<'_>,
     manifest: &ModelManifest,
     rel_path: &str,
@@ -622,6 +623,15 @@ pub fn load_verified_file(
         return Err(ModelError::Invalid("hash_mismatch"));
     }
     Ok(data)
+}
+
+/// Alias for [`open_and_verify_model_file`].
+pub fn load_verified_file(
+    model_dir_fd: BorrowedFd<'_>,
+    manifest: &ModelManifest,
+    rel_path: &str,
+) -> Result<Vec<u8>, ModelError> {
+    open_and_verify_model_file(model_dir_fd, manifest, rel_path)
 }
 
 /// Verify that every file referenced by `manifest` exists as a non-symlink
@@ -711,4 +721,90 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
     }
     found.sort();
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crypto::sha256_hex;
+    use crate::crypto::test_signing::{ed25519_public_key, ed25519_sign};
+    use std::fs;
+
+    #[test]
+    fn nano_35s_98_subgraphs_101_files_manifest_and_streaming_verify() {
+        let base = std::env::temp_dir().join(format!(
+            "rouge-dictation-models-98-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let models_root = base.join("models");
+        let model_dir = models_root.join("cohere-nano-35s");
+        let keys_dir = base.join("keys");
+        fs::create_dir_all(&model_dir).unwrap();
+        fs::create_dir_all(&keys_dir).unwrap();
+
+        let seed = [0x77u8; 32];
+        let pk = ed25519_public_key(&seed);
+        fs::write(keys_dir.join("test.pub"), pk).unwrap();
+
+        let mut sg_names = Vec::new();
+        let mut file_entries = Vec::new();
+        for i in 0..98usize {
+            let name = format!("sg_{i:03}.anec");
+            let data = format!("subgraph-payload-{i:03}").into_bytes();
+            fs::write(model_dir.join(&name), &data).unwrap();
+            file_entries.push(format!(
+                r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
+                sha256_hex(&data),
+                data.len()
+            ));
+            sg_names.push(format!("\"{name}\""));
+        }
+        for (name, content) in [
+            ("plan.json", b"{}" as &[u8]),
+            ("decoder_fp16.bin", b"CAD2-stub"),
+            ("tokenizer.json", b"{}"),
+        ] {
+            fs::write(model_dir.join(name), content).unwrap();
+            file_entries.push(format!(
+                r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
+                sha256_hex(content),
+                content.len()
+            ));
+        }
+
+        let manifest_json = format!(
+            r#"{{
+  "format_version": 1,
+  "model_id": "cohere-nano-35s",
+  "accelerator": "apple-h13",
+  "mel_frames": 3520,
+  "encoder_subgraphs": [{}],
+  "plan_json": "plan.json",
+  "decoder_cad2": "decoder_fp16.bin",
+  "tokenizer_json": "tokenizer.json",
+  "files": [{}]
+}}"#,
+            sg_names.join(", "),
+            file_entries.join(", ")
+        );
+        let sig = ed25519_sign(&seed, manifest_json.as_bytes());
+        fs::write(model_dir.join("manifest.json"), manifest_json.as_bytes()).unwrap();
+        fs::write(model_dir.join("manifest.sig"), sig).unwrap();
+
+        let keys = load_pinned_keys(&keys_dir);
+        let dir_fd = open_model_dir(&models_root, "cohere-nano-35s").unwrap();
+        let manifest = verify_manifest_in_dir(dir_fd.as_fd(), "cohere-nano-35s", &keys).unwrap();
+        assert_eq!(manifest.encoder_subgraphs.len(), 98);
+        assert_eq!(manifest.files.len(), 101);
+        check_manifest_files_present(dir_fd.as_fd(), &manifest).unwrap();
+
+        // Stream-verify every subgraph one by one via open_and_verify_model_file.
+        for (i, sg) in manifest.encoder_subgraphs.iter().enumerate() {
+            let bytes = open_and_verify_model_file(dir_fd.as_fd(), &manifest, sg).unwrap();
+            assert_eq!(bytes, format!("subgraph-payload-{i:03}").into_bytes());
+        }
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

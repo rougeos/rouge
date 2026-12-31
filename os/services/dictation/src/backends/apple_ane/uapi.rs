@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Linux `DRM_IOCTL_ANE_*` ABI v1 userspace client (`drm/ane_accel.h`).
 //!
-//! Portable ABI definitions compile on every target; actual accel device ioctl
-//! and mmap execution is guarded with `#[cfg(target_os = "linux")]`.
+//! Portable ABI definitions compile and unit-test on every target; actual
+//! accel device ioctl and mmap execution is gated strictly to
+//! `#[cfg(all(target_os = "linux", target_arch = "aarch64"))]`.
 
 pub const DRM_IOCTL_BASE: u32 = b'd' as u32;
 pub const DRM_COMMAND_BASE: u32 = 0x40;
@@ -61,11 +62,6 @@ pub const DRM_IOCTL_VERSION: u64 =
 /// Strict aggregate buffer-object allocation budget per `.anec` submission
 /// (256 MiB, keeping worker peak memory comfortably below `MemoryMax=2G`).
 pub const MAX_TOTAL_BO_BYTES: usize = 256 << 20;
-
-/// Stable udev symlink created by `72-accel-rouge-apple.rules`, scoped strictly
-/// to `/dev/accel/` with fallback to `/dev/accel/accel0`.
-pub const DEFAULT_ACCEL_DEVICE: &str = "/dev/accel/apple-ane";
-pub const FALLBACK_ACCEL_DEVICE: &str = "/dev/accel/accel0";
 
 pub const fn drm_iowr(nr: u32, size: usize) -> u64 {
     const IOC_WRITE: u32 = 1;
@@ -181,18 +177,10 @@ pub fn patch_btsp_nid(btsp_bytes: &mut [u8], nid: u32) {
     btsp_bytes[0..4].copy_from_slice(&patched.to_le_bytes());
 }
 
-/// Probe accelerator availability without panicking.
-pub fn probe_accelerator(device_path: &str) -> (bool, &'static str) {
-    match linux_client::AneDevice::open(device_path) {
-        Ok(dev) => (true, dev.accelerator_name()),
-        Err(_) => (false, "none"),
-    }
-}
-
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
 pub mod linux_client {
     use super::*;
-    use crate::anec::{
+    use crate::backends::apple_ane::anec::{
         pack_fp16_surface, parse_anec_header, unpack_fp16_surface, ANEC_HEADER_SIZE,
         BAR_ROLE_INPUT, BAR_ROLE_OUTPUT,
     };
@@ -244,30 +232,36 @@ pub mod linux_client {
         Ok(File::from(owned))
     }
 
-    /// Resolve the udev-managed `/dev/accel/apple-ane` symlink strictly within
-    /// `/dev/accel/` to `accel[0-9]+`, then open that character node with
-    /// `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`. Any other path is opened directly
-    /// with `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC` and verified `S_IFCHR`.
-    fn open_accel_file(path: &str) -> Result<File, AneError> {
-        if path == DEFAULT_ACCEL_DEVICE {
+    /// Resolve a udev-managed symlink under `/dev/accel/` strictly to
+    /// `/dev/accel/accel[0-9]+`, or open a direct character node with
+    /// `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`. Falls back to `fallback` if
+    /// configured and the primary path is absent.
+    fn open_accel_file(path: &str, fallback: Option<&str>) -> Result<File, AneError> {
+        if path.starts_with("/dev/accel/") {
             if let Ok(target) = std::fs::read_link(path) {
                 if let Some(raw) = target.to_str() {
                     let name = raw.strip_prefix("/dev/accel/").unwrap_or(raw);
                     if is_valid_accel_node_name(name) {
                         let resolved = format!("/dev/accel/{name}");
-                        return open_chr_nofollow(&resolved);
+                        if let Ok(f) = open_chr_nofollow(&resolved) {
+                            return Ok(f);
+                        }
                     }
                 }
+            } else if let Ok(f) = open_chr_nofollow(path) {
+                return Ok(f);
             }
-            if let Ok(file) = open_chr_nofollow(FALLBACK_ACCEL_DEVICE) {
-                return Ok(file);
+            if let Some(fb) = fallback {
+                if let Ok(f) = open_chr_nofollow(fb) {
+                    return Ok(f);
+                }
             }
             return Err(AneError::Unavailable("no_accelerator"));
         }
         open_chr_nofollow(path)
     }
 
-    fn verify_ane_drm_driver(file: &File) -> Result<(), AneError> {
+    fn verify_drm_driver(file: &File, expected_driver: &str) -> Result<(), AneError> {
         let mut name_buf = [0u8; 32];
         let mut ver = DrmVersion {
             name_len: name_buf.len(),
@@ -286,8 +280,9 @@ pub mod linux_client {
         if rc != 0 {
             return Err(AneError::Unavailable("driver_version_failed"));
         }
+        let expected = expected_driver.as_bytes();
         let nlen = ver.name_len.min(name_buf.len());
-        if ver.name_len != 3 || &name_buf[..nlen] != b"ane" {
+        if ver.name_len != expected.len() || &name_buf[..nlen] != expected {
             return Err(AneError::Unavailable("driver_mismatch"));
         }
         Ok(())
@@ -296,6 +291,7 @@ pub mod linux_client {
     pub struct AneDevice {
         file: File,
         pub caps: DrmAneGetCaps,
+        max_total_bo_bytes: usize,
     }
 
     /// RAII accelerator buffer object mapped via `mmap`. Unmaps memory and
@@ -340,9 +336,14 @@ pub mod linux_client {
     }
 
     impl AneDevice {
-        pub fn open(path: &str) -> Result<Self, AneError> {
-            let file = open_accel_file(path)?;
-            verify_ane_drm_driver(&file)?;
+        pub fn open_with_config(
+            path: &str,
+            fallback: Option<&str>,
+            expected_driver: &str,
+            max_total_bo_bytes: usize,
+        ) -> Result<Self, AneError> {
+            let file = open_accel_file(path, fallback)?;
+            verify_drm_driver(&file, expected_driver)?;
             let mut caps = DrmAneGetCaps {
                 size: std::mem::size_of::<DrmAneGetCaps>() as u32,
                 ..DrmAneGetCaps::default()
@@ -361,7 +362,11 @@ pub mod linux_client {
             if caps.size < 16 || caps.abi_version != DRM_ANE_ABI_V1 {
                 return Err(AneError::Unavailable("abi_mismatch"));
             }
-            Ok(Self { file, caps })
+            Ok(Self {
+                file,
+                caps,
+                max_total_bo_bytes: max_total_bo_bytes.min(MAX_TOTAL_BO_BYTES),
+            })
         }
 
         pub fn accelerator_name(&self) -> &'static str {
@@ -369,7 +374,7 @@ pub mod linux_client {
         }
 
         pub fn alloc_bo(&self, size: usize) -> Result<AneBo<'_>, AneError> {
-            if size == 0 || size > MAX_TOTAL_BO_BYTES {
+            if size == 0 || size > self.max_total_bo_bytes {
                 return Err(AneError::Failed("invalid_bo_size".into()));
             }
             let map_len = align_up(size, kernel_page_size())?;
@@ -471,7 +476,7 @@ pub mod linux_client {
                         .ok_or_else(|| AneError::Failed("bo_budget_overflow".into()))?;
                 }
             }
-            if total_bo_bytes > MAX_TOTAL_BO_BYTES {
+            if total_bo_bytes > self.max_total_bo_bytes {
                 return Err(AneError::Failed("bo_budget_exceeded".into()));
             }
 
@@ -544,7 +549,7 @@ pub mod linux_client {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
 pub mod linux_client {
     use super::{chip_family_name, AneError, DrmAneGetCaps};
 
@@ -553,7 +558,12 @@ pub mod linux_client {
     }
 
     impl AneDevice {
-        pub fn open(_path: &str) -> Result<Self, AneError> {
+        pub fn open_with_config(
+            _path: &str,
+            _fallback: Option<&str>,
+            _expected_driver: &str,
+            _max_total_bo_bytes: usize,
+        ) -> Result<Self, AneError> {
             Err(AneError::Unavailable("no_accelerator"))
         }
 

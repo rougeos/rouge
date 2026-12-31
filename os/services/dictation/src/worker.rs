@@ -13,21 +13,17 @@
 //! cancellation with `SIGKILL` + `wait`, and the worker exits immediately upon
 //! completion so all accelerator BOs and model weights are released by the OS.
 
-use crate::anec::parse_anec_header;
-use crate::ane_uapi::{
-    accelerator_matches_chip_family, linux_client::AneDevice, AneError, DEFAULT_ACCEL_DEVICE,
-};
+use crate::accel::{resolve_backend, AccelError, DEFAULT_PROFILES_ROOT};
 use crate::decoder::DecoderModel;
 use crate::ipc::{
     is_valid_language, is_valid_model_id, peer_has_left, read_exact_audio_fd, MAX_SAMPLE_COUNT,
     MIN_SAMPLE_COUNT, REQUIRED_SAMPLE_RATE,
 };
 use crate::json;
-use crate::math::{f16_to_f32, f32_to_f16};
-use crate::mel::{extract_mel_features, pcm16le_to_f32, DEFAULT_DITHER, HOP_LENGTH, N_MELS};
+use crate::mel::{extract_mel_features, pcm16le_to_f32, DEFAULT_DITHER, HOP_LENGTH};
 use crate::models::{
-    load_pinned_keys, load_verified_file, verify_manifest_in_dir, ModelError, ModelManifest,
-    DEFAULT_KEYS_DIR,
+    load_pinned_keys, open_and_verify_model_file, verify_manifest_in_dir, ModelError,
+    ModelManifest, DEFAULT_KEYS_DIR,
 };
 use crate::tokenizer::Tokenizer;
 
@@ -58,7 +54,8 @@ pub struct WorkerArgs {
     pub sample_rate: u32,
     pub sample_count: u32,
     pub keys_dir: PathBuf,
-    pub accel_device: String,
+    pub profiles_root: PathBuf,
+    pub accel_device: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -222,9 +219,12 @@ pub fn spawn_worker_job(
         .arg(args.sample_count.to_string())
         .arg("--keys-dir")
         .arg(&args.keys_dir)
-        .arg("--accel-device")
-        .arg(&args.accel_device)
-        .arg("--audio-fd")
+        .arg("--profiles-root")
+        .arg(&args.profiles_root);
+    if let Some(ref dev) = args.accel_device {
+        cmd.arg("--accel-device").arg(dev);
+    }
+    cmd.arg("--audio-fd")
         .arg(a_raw.to_string())
         .arg("--model-dir-fd")
         .arg(m_raw.to_string())
@@ -449,9 +449,11 @@ fn write_worker_result(mut result_file: File, outcome: &WorkerOutcome) {
 
 /// Core verified worker execution pipeline.
 ///
-/// Streams model files one-by-one from `model_dir_fd` after verifying the
-/// Ed25519 manifest signature, dropping raw byte buffers immediately after
-/// parsing or hardware execution to keep peak RSS well below `MemoryMax=2G`.
+/// Streams encoder subgraphs one-by-one from `model_dir_fd` FIRST (dropping
+/// each subgraph buffer immediately after execution), drops mel and encoder
+/// buffers, and ONLY THEN loads and verifies `tokenizer_json` and
+/// `decoder_cad2` so encoder and decoder weights never coexist in RAM
+/// (keeping worker peak RSS well below `MemoryMax=2G`).
 pub(crate) fn execute_worker_pipeline<E>(
     args: &WorkerArgs,
     audio_fd: OwnedFd,
@@ -464,8 +466,7 @@ where
         &ModelManifest,
         &[f32],
         usize,
-        usize,
-    ) -> Result<(Vec<f32>, usize), (&'static str, &'static str)>,
+    ) -> Result<Vec<f32>, (&'static str, &'static str)>,
 {
     let started = Instant::now();
     if !is_valid_model_id(&args.model_id) {
@@ -534,6 +535,15 @@ where
         }
     };
 
+    if let Some(ref langs) = manifest.supported_languages {
+        if !langs.iter().any(|l| l == &args.language) {
+            return WorkerOutcome::Error {
+                error: "InvalidParameter".into(),
+                code: "language".into(),
+            };
+        }
+    }
+
     // Reject recordings whose valid mel frame count exceeds the compiled model's
     // fixed encoder frame capacity (never silently truncate audio).
     if samples.len() / HOP_LENGTH > manifest.mel_frames {
@@ -553,9 +563,23 @@ where
     };
     drop(samples);
 
-    // Load & parse tokenizer, then drop raw JSON bytes immediately.
+    // Phase 1: Stream encoder subgraphs one-by-one BEFORE loading decoder weights
+    // or tokenizer so the ~700 MB encoder bundle and 160 MB decoder never overlap
+    // in memory.
+    let enc_hidden = match run_encoder(model_dir_fd.as_fd(), &manifest, &mel.data, mel.frames) {
+        Ok(out) => out,
+        Err((error, code)) => {
+            return WorkerOutcome::Error {
+                error: error.into(),
+                code: code.into(),
+            }
+        }
+    };
+    drop(mel);
+
+    // Phase 2: Load & parse tokenizer, then drop raw JSON bytes immediately.
     let tokenizer = {
-        let tok_bytes = match load_verified_file(
+        let tok_bytes = match open_and_verify_model_file(
             model_dir_fd.as_fd(),
             &manifest,
             &manifest.tokenizer_json,
@@ -600,9 +624,10 @@ where
         }
     };
 
-    // Load & parse decoder weights, then drop raw CAD2 bytes immediately.
+    // Phase 3: Load & parse decoder weights after encoder buffers are freed,
+    // then drop raw CAD2 bytes and model_dir_fd immediately.
     let decoder = {
-        let dec_bytes = match load_verified_file(
+        let dec_bytes = match open_and_verify_model_file(
             model_dir_fd.as_fd(),
             &manifest,
             &manifest.decoder_cad2,
@@ -631,8 +656,9 @@ where
             }
         }
     };
+    drop(model_dir_fd);
 
-    // Cross-check tokenizer vocabulary, EOS ID, and declared encoder dim against decoder.
+    // Cross-check tokenizer vocabulary, EOS ID, and declared encoder dimensions.
     if tokenizer.id_to_token.len() > decoder.cfg.vocab_size
         || (tokenizer.eos_token_id as usize) >= decoder.cfg.vocab_size
     {
@@ -649,26 +675,14 @@ where
             };
         }
     }
-
-    // Stream encoder subgraphs one-by-one from `model_dir_fd`.
-    let (enc_hidden, t_enc) = match run_encoder(
-        model_dir_fd.as_fd(),
-        &manifest,
-        &mel.data,
-        mel.frames,
-        decoder.cfg.enc_proj_size,
-    ) {
-        Ok(out) => out,
-        Err((error, code)) => {
-            return WorkerOutcome::Error {
-                error: error.into(),
-                code: code.into(),
-            }
-        }
-    };
-    drop(mel);
-    drop(model_dir_fd);
-
+    let enc_proj_size = decoder.cfg.enc_proj_size;
+    if enc_proj_size == 0 || enc_hidden.is_empty() || enc_hidden.len() % enc_proj_size != 0 {
+        return WorkerOutcome::Error {
+            error: "Failed".into(),
+            code: "accel_output_shape".into(),
+        };
+    }
+    let t_enc = enc_hidden.len() / enc_proj_size;
     if let Some(expected_frames) = manifest.enc_frames {
         if t_enc != expected_frames {
             return WorkerOutcome::Error {
@@ -718,104 +732,14 @@ where
     }
 }
 
-fn run_hardware_encoder_streaming(
-    accel_device: &str,
-    model_dir_fd: BorrowedFd<'_>,
-    manifest: &ModelManifest,
-    mel_data: &[f32],
-    mel_frames: usize,
-    enc_proj_size: usize,
-) -> Result<(Vec<f32>, usize), (&'static str, &'static str)> {
-    if manifest.encoder_subgraphs.is_empty() {
-        return Err(("ModelInvalid", "no_encoder_subgraphs"));
-    }
-    let expected_mel_elems = mel_frames
-        .checked_mul(N_MELS)
-        .ok_or(("ModelInvalid", "mel_shape_overflow"))?;
-    if mel_data.len() != expected_mel_elems {
-        return Err(("Failed", "mel_shape_mismatch"));
-    }
-
-    let dev = AneDevice::open(accel_device).map_err(|e| match e {
-        AneError::Unavailable(c) => ("Unavailable", c),
-        AneError::Failed(_) => ("Failed", "accel_open"),
-    })?;
-    if !accelerator_matches_chip_family(&manifest.accelerator, dev.caps.chip_family) {
-        return Err(("Unavailable", "accelerator_mismatch"));
-    }
-
-    let mut current_tensor = Vec::with_capacity(mel_data.len() * 2);
-    for &v in mel_data {
-        current_tensor.extend_from_slice(&f32_to_f16(v).to_le_bytes());
-    }
-
-    for (idx, sg_path) in manifest.encoder_subgraphs.iter().enumerate() {
-        let anec_bytes =
-            load_verified_file(model_dir_fd, manifest, sg_path).map_err(|e| match e {
-                ModelError::NotFound => ("ModelNotFound", "not_found"),
-                ModelError::Invalid(c) => ("ModelInvalid", c),
-            })?;
-        let hdr = parse_anec_header(&anec_bytes).map_err(|_| ("ModelInvalid", "anec_invalid"))?;
-        let in_slots = hdr.input_slots();
-        let out_slots = hdr.output_slots();
-        if in_slots.len() != 1 || out_slots.len() != 1 {
-            return Err(("ModelInvalid", "anec_io_count"));
-        }
-        let in_slot = in_slots[0];
-        let in_layout = hdr
-            .surface_layout(in_slot)
-            .map_err(|_| ("ModelInvalid", "anec_invalid"))?;
-        if idx == 0 && in_layout.logical_elems != expected_mel_elems {
-            return Err(("ModelInvalid", "anec_input_shape"));
-        }
-        if current_tensor.len() != in_layout.logical_bytes {
-            return Err(("ModelInvalid", "anec_input_shape"));
-        }
-
-        let outputs = dev
-            .run_anec(&anec_bytes, &[(in_slot, &current_tensor)])
-            .map_err(|e| match e {
-                AneError::Unavailable(c) => ("Unavailable", c),
-                AneError::Failed(_) => ("Failed", "accel_submit"),
-            })?;
-        // Immediately drop raw subgraph bytes before advancing to the next stage.
-        drop(anec_bytes);
-
-        let (_, raw_out) = outputs
-            .into_iter()
-            .next()
-            .ok_or(("Failed", "accel_no_output"))?;
-        let out_layout = hdr
-            .surface_layout(out_slots[0])
-            .map_err(|_| ("ModelInvalid", "anec_invalid"))?;
-        if raw_out.len() != out_layout.logical_bytes {
-            return Err(("Failed", "accel_output_shape"));
-        }
-        current_tensor = raw_out;
-    }
-
-    if enc_proj_size == 0 || current_tensor.len() % 2 != 0 {
-        return Err(("Failed", "accel_output_shape"));
-    }
-    let total_elems = current_tensor.len() / 2;
-    if total_elems == 0 || total_elems % enc_proj_size != 0 {
-        return Err(("Failed", "accel_output_shape"));
-    }
-    let t_enc = total_elems / enc_proj_size;
-    let mut hidden = Vec::with_capacity(total_elems);
-    for pair in current_tensor.chunks_exact(2) {
-        hidden.push(f16_to_f32(u16::from_le_bytes([pair[0], pair[1]])));
-    }
-    Ok((hidden, t_enc))
-}
-
 fn parse_worker_cli(argv: &[String]) -> Result<WorkerCliArgs, &'static str> {
     let mut model_id = None;
     let mut language = None;
     let mut sample_rate = None;
     let mut sample_count = None;
     let mut keys_dir = PathBuf::from(DEFAULT_KEYS_DIR);
-    let mut accel_device = DEFAULT_ACCEL_DEVICE.to_string();
+    let mut profiles_root = PathBuf::from(DEFAULT_PROFILES_ROOT);
+    let mut accel_device: Option<String> = None;
     let mut audio_fd = WORKER_AUDIO_FD;
     let mut model_dir_fd = WORKER_MODEL_DIR_FD;
     let mut result_fd = WORKER_RESULT_FD;
@@ -849,9 +773,14 @@ fn parse_worker_cli(argv: &[String]) -> Result<WorkerCliArgs, &'static str> {
                 keys_dir = PathBuf::from(v);
                 i += 2;
             }
+            "--profiles-root" => {
+                let v = argv.get(i + 1).ok_or("missing_arg_value")?;
+                profiles_root = PathBuf::from(v);
+                i += 2;
+            }
             "--accel-device" => {
                 let v = argv.get(i + 1).ok_or("missing_arg_value")?;
-                accel_device = v.clone();
+                accel_device = Some(v.clone());
                 i += 2;
             }
             "--audio-fd" => {
@@ -890,6 +819,7 @@ fn parse_worker_cli(argv: &[String]) -> Result<WorkerCliArgs, &'static str> {
             sample_rate: sample_rate.ok_or("missing_sample_rate")?,
             sample_count: sample_count.ok_or("missing_sample_count")?,
             keys_dir,
+            profiles_root,
             accel_device,
         },
         audio_fd,
@@ -939,13 +869,19 @@ pub fn run_worker_cli(argv: &[String]) -> i32 {
     let audio_fd = unsafe { OwnedFd::from_raw_fd(parsed.audio_fd) };
     let model_dir_fd = unsafe { OwnedFd::from_raw_fd(parsed.model_dir_fd) };
 
-    let accel_dev = parsed.args.accel_device.clone();
+    let backend = resolve_backend(&parsed.args.profiles_root, parsed.args.accel_device.as_deref());
     let outcome = execute_worker_pipeline(
         &parsed.args,
         audio_fd,
         model_dir_fd,
-        |mdir, manifest, mel, frames, dim| {
-            run_hardware_encoder_streaming(&accel_dev, mdir, manifest, mel, frames, dim)
+        |mdir, manifest, mel, frames| {
+            backend
+                .run_encoder(mdir, manifest, mel, frames)
+                .map_err(|e| match e {
+                    AccelError::Unavailable(c) => ("Unavailable", c),
+                    AccelError::ModelInvalid(c) => ("ModelInvalid", c),
+                    AccelError::Failed(c) => ("Failed", c),
+                })
         },
     );
     let code = if matches!(outcome, WorkerOutcome::Ok { .. }) {
@@ -960,7 +896,10 @@ pub fn run_worker_cli(argv: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::anec::{ANEC_HEADER_SIZE, ANEC_MAGIC, ANEC_VERSION, BAR_ROLE_INPUT, BAR_ROLE_OUTPUT};
+    use crate::backends::apple_ane::anec::{
+        parse_anec_header, ANEC_HEADER_SIZE, ANEC_MAGIC, ANEC_VERSION, BAR_ROLE_INPUT,
+        BAR_ROLE_OUTPUT,
+    };
     use crate::crypto::sha256_hex;
     use crate::crypto::test_signing::{ed25519_public_key, ed25519_sign};
     use crate::decoder::{CAD2_MAGIC, CAD2_VERSION};
@@ -1132,21 +1071,23 @@ mod tests {
             sample_rate: 16_000,
             sample_count: 1600,
             keys_dir,
-            accel_device: "/nonexistent/accel0".into(),
+            profiles_root: base.join("profiles"),
+            accel_device: None,
         };
 
         let mut mel_seen = false;
         let outcome =
-            execute_worker_pipeline(&args, audio_fd, mdir_fd, |mdir, manifest, mel, frames, dim| {
+            execute_worker_pipeline(&args, audio_fd, mdir_fd, |mdir, manifest, mel, frames| {
                 assert_eq!(frames, 16);
                 assert_eq!(mel.len(), 16 * 128);
                 assert!(mel.iter().all(|v| v.is_finite()));
                 // Verify streaming load of encoder.anec works inside callback.
-                let anec_bytes = load_verified_file(mdir, manifest, &manifest.encoder_subgraphs[0])
-                    .map_err(|_| ("ModelInvalid", "hash_mismatch"))?;
+                let anec_bytes =
+                    open_and_verify_model_file(mdir, manifest, &manifest.encoder_subgraphs[0])
+                        .map_err(|_| ("ModelInvalid", "hash_mismatch"))?;
                 parse_anec_header(&anec_bytes).map_err(|_| ("ModelInvalid", "anec_invalid"))?;
                 mel_seen = true;
-                Ok((vec![0.5f32; 2 * dim], 2))
+                Ok(vec![0.5f32; 2 * 4])
             });
         assert!(mel_seen);
         match outcome {

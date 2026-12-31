@@ -2,11 +2,11 @@
 //! Red-before-fix regression tests for all Round 1 outside-review findings
 //! (rev1-codex #1-#10, rev1-agy-p1 #1-#22, rev1-agy-p2 #1-#13).
 
-use rouge_dictation::anec::{
+use rouge_dictation::backends::apple_ane::anec::{
     pack_fp16_surface, parse_anec_header, unpack_fp16_surface, ANEC_HEADER_SIZE, ANEC_MAGIC,
     ANEC_VERSION, BAR_ROLE_INPUT, BAR_ROLE_OUTPUT,
 };
-use rouge_dictation::ane_uapi::{
+use rouge_dictation::backends::apple_ane::uapi::{
     accelerator_matches_chip_family, DRM_ANE_CHIP_H13, DRM_ANE_CHIP_H14, DRM_ANE_CHIP_H16,
 };
 use rouge_dictation::crypto::sha256_hex;
@@ -22,9 +22,10 @@ use rouge_dictation::models::{
     list_verified_models, load_pinned_keys, open_model_dir, verify_and_load_model_from_dir_fd,
 };
 use rouge_dictation::policy::{CallerKind, VerifiedCaller};
+use rouge_dictation::screen::AtScreen;
 use rouge_dictation::tokenizer::Tokenizer;
 use rouge_dictation::worker::{parse_worker_result, spawn_worker_job, WorkerArgs, WorkerOutcome};
-use rouge_dictation::{worker_error_reply, DictationService, ServiceConfig};
+use rouge_dictation::{worker_error_reply, DictationService, ScreenLookup, ServiceConfig};
 
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
@@ -402,7 +403,8 @@ fn r1_agy_p1_3_spawn_error_reports_worker_spawn_not_bad_output() {
         sample_rate: 16_000,
         sample_count: 1600,
         keys_dir: base.clone(),
-        accel_device: "/nonexistent/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
     };
 
     let outcome = spawn_worker_job(
@@ -560,7 +562,12 @@ fn r1_agy_p1_10_parameterless_varlink_errors_have_empty_parameters() {
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root,
         keys_dir,
-        accel_device: "/nonexistent/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(AtScreen {
+            uid: 1000,
+            class: "user".into(),
+        })),
         job_timeout: Duration::from_secs(2),
         worker_exe: Some(worker),
     }));
@@ -701,7 +708,7 @@ fn r1_static_hardening_checks() {
         .unwrap();
 
     // agy P1 #6 & #13: AneBo must not expose pub ptr, must implement Drop, and caps.size initialized.
-    let ane_src = fs::read_to_string(manifest_dir.join("src/ane_uapi.rs")).unwrap();
+    let ane_src = fs::read_to_string(manifest_dir.join("src/backends/apple_ane/uapi.rs")).unwrap();
     assert!(!ane_src.contains("pub ptr: *mut u8"), "AneBo must not expose pub ptr");
     assert!(ane_src.contains("impl Drop for AneBo"), "AneBo must implement RAII Drop");
     assert!(
@@ -716,10 +723,11 @@ fn r1_static_hardening_checks() {
         "math.rs must use runtime assert_eq! before unsafe NEON loads"
     );
 
-    // agy P1 #17: ct_eq black_box and wrapping_mul(8)
+    // OpenSSL libcrypto FFI and constant-time equality check
     let crypto_src = fs::read_to_string(manifest_dir.join("src/crypto.rs")).unwrap();
     assert!(crypto_src.contains("black_box(diff)"), "ct_eq must use black_box");
-    assert!(crypto_src.contains("wrapping_mul(8)"), "Sha256::update must use wrapping_mul(8)");
+    assert!(crypto_src.contains(r#"#[link(name = "crypto")]"#), "crypto.rs must link OpenSSL libcrypto");
+    assert!(crypto_src.contains("EVP_DigestVerify"), "crypto.rs must verify Ed25519 via OpenSSL EVP");
 
     // agy P1 #14 & #15: systemd unit & udev symlink
     let service = fs::read_to_string(manifest_dir.join("units/rouge-dictation.service")).unwrap();

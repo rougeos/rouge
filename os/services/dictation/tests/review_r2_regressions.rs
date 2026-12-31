@@ -7,7 +7,8 @@ use rouge_dictation::ipc::{
 };
 use rouge_dictation::math::f32_to_f16;
 use rouge_dictation::policy::{CallerKind, VerifiedCaller};
-use rouge_dictation::{DictationService, ServiceConfig};
+use rouge_dictation::screen::AtScreen;
+use rouge_dictation::{DictationService, ScreenLookup, ServiceConfig};
 
 use std::fs;
 use std::io::Write;
@@ -74,7 +75,12 @@ fn r2_varlink_interop_method_not_found_flags_and_truncated_eof() {
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root: PathBuf::from("/nonexistent/models"),
         keys_dir: PathBuf::from("/nonexistent/keys"),
-        accel_device: "/nonexistent/accel0".into(),
+        profiles_root: PathBuf::from("/nonexistent/profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(AtScreen {
+            uid: 1000,
+            class: "user".into(),
+        })),
         job_timeout: Duration::from_secs(2),
         worker_exe: None,
     }));
@@ -145,15 +151,16 @@ fn r2_static_hardening_and_doc_checks() {
         worker_src.contains("libc::pipe2("),
         "create_cloexec_pipe must use pipe2(O_CLOEXEC) on Linux"
     );
+    let apple_ane_mod = fs::read_to_string(manifest_dir.join("src/backends/apple_ane/mod.rs")).unwrap();
     assert!(
-        worker_src.contains("no_encoder_subgraphs"),
-        "run_hardware_encoder_streaming must guard empty encoder_subgraphs"
+        apple_ane_mod.contains("no_encoder_subgraphs"),
+        "AppleAneBackend::run_encoder must guard empty encoder_subgraphs"
     );
 
-    let ane_src = fs::read_to_string(manifest_dir.join("src/ane_uapi.rs")).unwrap();
+    let ane_src = fs::read_to_string(manifest_dir.join("src/backends/apple_ane/uapi.rs")).unwrap();
     assert!(
         ane_src.contains("DRM_IOCTL_VERSION"),
-        "AneDevice::open must verify DRM driver name == \"ane\" via DRM_IOCTL_VERSION first"
+        "AneDevice::open_with_config must verify DRM driver name via DRM_IOCTL_VERSION first"
     );
 
     let ipc_src = fs::read_to_string(manifest_dir.join("src/ipc.rs")).unwrap();

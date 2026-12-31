@@ -2,10 +2,12 @@
 //! `rouge-dictation` — confined on-device speech-to-text service (`T2621`).
 //!
 //! Serves `com.rougeos.Dictation` over a socket-activated Unix socket,
-//! authenticating callers with `rouge-peer` (refusing Flatpak sandboxes and
-//! non-root system units), verifying Ed25519-signed AOT model bundles via
-//! `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)`, and executing each job in
-//! a 1-shot worker subprocess bounded by a strict wall-clock deadline.
+//! authenticating callers with `rouge-peer` and systemd-logind active-seat
+//! verification (`seat0`), verifying Ed25519-signed AOT model bundles via
+//! `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)` + OpenSSL `libcrypto`,
+//! dispatching inference through a maker-agnostic `AccelBackend` configured by
+//! `/usr/share/rouge/variants/*/dictation/*.json`, and executing each job in a
+//! 1-shot worker subprocess bounded by a strict wall-clock deadline.
 
 /// Non-panicking logger (drops lines if stderr is closed; required by `os/tools/log-lines`).
 #[macro_export]
@@ -18,8 +20,8 @@ macro_rules! log {
     }};
 }
 
-pub mod anec;
-pub mod ane_uapi;
+pub mod accel;
+pub mod backends;
 pub mod crypto;
 pub mod decoder;
 pub mod ipc;
@@ -28,10 +30,11 @@ pub mod math;
 pub mod mel;
 pub mod models;
 pub mod policy;
+pub mod screen;
 pub mod tokenizer;
 pub mod worker;
 
-use crate::ane_uapi::{probe_accelerator, DEFAULT_ACCEL_DEVICE};
+use crate::accel::{resolve_backend, DEFAULT_PROFILES_ROOT};
 use crate::ipc::{
     error_reply, read_varlink_with_fds, status_reply, transcribe_reply, validate_audio_fd,
     write_varlink, FrameError, Request, RequestError, MESSAGE_MAX,
@@ -39,7 +42,8 @@ use crate::ipc::{
 use crate::models::{
     list_verified_models, open_model_dir, ModelError, DEFAULT_KEYS_DIR, DEFAULT_MODELS_ROOT,
 };
-use crate::policy::VerifiedCaller;
+use crate::policy::{CallerKind, VerifiedCaller};
+use crate::screen::{at_screen, AtScreen};
 use crate::worker::{spawn_worker_job, WorkerArgs, WorkerOutcome};
 
 use std::os::fd::AsFd;
@@ -52,11 +56,31 @@ pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const DEFAULT_JOB_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Strategy for determining the active session on `seat0`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScreenLookup {
+    /// Live `libsystemd.so.0` active-seat query (`seat0`).
+    Live,
+    /// Fixed deterministic seat state for unit and integration tests.
+    Fixed(Option<AtScreen>),
+}
+
+impl ScreenLookup {
+    pub fn query(&self) -> Option<AtScreen> {
+        match self {
+            ScreenLookup::Live => at_screen(),
+            ScreenLookup::Fixed(s) => s.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
     pub models_root: PathBuf,
     pub keys_dir: PathBuf,
-    pub accel_device: String,
+    pub profiles_root: PathBuf,
+    pub accel_device: Option<String>,
+    pub screen_lookup: ScreenLookup,
     pub job_timeout: Duration,
     pub worker_exe: Option<PathBuf>,
 }
@@ -66,7 +90,9 @@ impl Default for ServiceConfig {
         Self {
             models_root: PathBuf::from(DEFAULT_MODELS_ROOT),
             keys_dir: PathBuf::from(DEFAULT_KEYS_DIR),
-            accel_device: DEFAULT_ACCEL_DEVICE.to_string(),
+            profiles_root: PathBuf::from(DEFAULT_PROFILES_ROOT),
+            accel_device: None,
+            screen_lookup: ScreenLookup::Live,
             job_timeout: DEFAULT_JOB_TIMEOUT,
             worker_exe: None,
         }
@@ -125,7 +151,11 @@ impl DictationService {
     /// Handle one already-authenticated Varlink connection.
     /// Never logs audio samples, sample stats, or transcript content.
     pub fn handle_connection(&self, stream: UnixStream, caller: VerifiedCaller) {
-        if !caller.is_allowed() {
+        let screen = match caller.kind {
+            CallerKind::UserUnsandboxed => self.cfg.screen_lookup.query(),
+            _ => None,
+        };
+        if !caller.is_authorized(screen.as_ref()) {
             static REFUSED: AtomicU64 = AtomicU64::new(0);
             let n = REFUSED.fetch_add(1, Ordering::Relaxed);
             if n % 100 == 0 {
@@ -192,9 +222,13 @@ impl DictationService {
                 if !fds.is_empty() {
                     error_reply("InvalidParameter", Some("unexpected_fd"))
                 } else {
-                    let (available, accelerator) = probe_accelerator(&self.cfg.accel_device);
+                    let backend = resolve_backend(
+                        &self.cfg.profiles_root,
+                        self.cfg.accel_device.as_deref(),
+                    );
+                    let (available, accelerator) = backend.probe();
                     let models = list_verified_models(&self.cfg.models_root, &self.cfg.keys_dir);
-                    status_reply(available, accelerator, &models)
+                    status_reply(available, accelerator.as_deref().unwrap_or("none"), &models)
                 }
             }
             Request::Transcribe {
@@ -228,6 +262,7 @@ impl DictationService {
                                     sample_rate,
                                     sample_count,
                                     keys_dir: self.cfg.keys_dir.clone(),
+                                    profiles_root: self.cfg.profiles_root.clone(),
                                     accel_device: self.cfg.accel_device.clone(),
                                 };
                                 match spawn_worker_job(

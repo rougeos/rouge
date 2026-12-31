@@ -27,6 +27,9 @@ fn run_daemon() -> ! {
     let slots = rouge_peer::Slots::new(PER_UID, TOTAL);
     let refusal = refusal_frame();
 
+    if !rouge_dictation::screen::is_loaded() {
+        log!("rouge-dictation: libsystemd active-seat lookup unavailable; non-root callers will be refused");
+    }
     log!("rouge-dictation: ready");
     let err = rouge_peer::serve(&listener, &slots, refusal, move |stream, caller| {
         svc.handle_connection(stream, VerifiedCaller::from(&caller));

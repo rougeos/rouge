@@ -1,10 +1,11 @@
 # rouge-dictation: confined on-device speech-to-text service (T2621;
 # os/services/dictation/README.md).
 #
-# Uses rouge-peer (os/peer/) for caller verification and pure-Rust std for
-# Ed25519/SHA-256 verification, log-mel extraction, Linux DRM accel ioctl
-# submission, and FP16 NEON decoding. Only `libc` (via rouge-peer) is vendored,
-# enforced by the install-time crate allowlist below.
+# Uses rouge-peer (os/peer/) for caller verification, OpenSSL libcrypto FFI for
+# Ed25519/SHA-256 verification, and pure-Rust std for log-mel extraction,
+# maker-agnostic accelerator backend dispatch, and FP16 NEON decoding. Only
+# `libc` (via rouge-peer) is vendored, enforced by the install-time crate
+# allowlist below.
 #
 # BuildStream's debug-split step is disabled (strip-binaries: ''). Instead, we
 # first compile unstripped (CARGO_PROFILE_RELEASE_STRIP=none) so the build guard
@@ -36,6 +37,7 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+- freedesktop-sdk.bst:components/openssl.bst
 - rouge/dictation-rights.bst
 
 environment:
@@ -75,7 +77,14 @@ config:
         shs.append((sh_name, sh_type, sh_off, sh_sz, sh_link, sh_entsize))
     symtabs = [s for s in shs if s[1] == 2]
     assert symtabs, "expected SHT_SYMTAB in unstripped binary before symbol audit"
-    forbidden = ("ed25519_sign", "sign_manifest", "sign-manifest", "ROUGE_DICTATION_TEST_MOCK")
+    forbidden = (
+        "ed25519_sign",
+        "sign_manifest",
+        "sign-manifest",
+        "ROUGE_DICTATION_TEST_MOCK",
+        "EVP_DigestSign",
+        "EVP_PKEY_new_raw_private_key",
+    )
     for _, _, sh_off, sh_sz, sh_link, sh_entsize in symtabs:
         assert sh_entsize >= 24 and sh_link < len(shs)
         str_off, str_sz = shs[sh_link][2], shs[sh_link][3]
@@ -182,7 +191,9 @@ config:
     for forbidden in \
       'sign-manifest' \
       'ed25519_sign' \
-      'ROUGE_DICTATION_TEST_MOCK'
+      'ROUGE_DICTATION_TEST_MOCK' \
+      'EVP_DigestSign' \
+      'EVP_PKEY_new_raw_private_key'
     do
       rc=0
       grep -aFq -- "$forbidden" "$bin" || rc=$?

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Comprehensive DT1-DT9 unit and integration test suite for `rouge-dictation`.
 
-use rouge_dictation::anec::{ANEC_HEADER_SIZE, ANEC_MAGIC, ANEC_VERSION, BAR_ROLE_INPUT, BAR_ROLE_OUTPUT};
+use rouge_dictation::backends::apple_ane::anec::{
+    ANEC_HEADER_SIZE, ANEC_MAGIC, ANEC_VERSION, BAR_ROLE_INPUT, BAR_ROLE_OUTPUT,
+};
 use rouge_dictation::crypto::{ed25519_verify, sha256_hex};
 use rouge_dictation::decoder::{CAD2_MAGIC, CAD2_VERSION};
 use rouge_dictation::ipc::{
@@ -13,7 +15,8 @@ use rouge_dictation::models::{
     ModelError,
 };
 use rouge_dictation::policy::{CallerKind, VerifiedCaller};
-use rouge_dictation::{DictationService, ServiceConfig};
+use rouge_dictation::screen::AtScreen;
+use rouge_dictation::{DictationService, ScreenLookup, ServiceConfig};
 
 use std::fs::{self, File};
 use std::io::Write;
@@ -498,7 +501,12 @@ fn dt1_get_status_without_accelerator_and_with_verified_models() {
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root: models_root.clone(),
         keys_dir: keys_dir.clone(),
-        accel_device: "/nonexistent/dev/accel/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(AtScreen {
+            uid: 1000,
+            class: "user".into(),
+        })),
         job_timeout: Duration::from_secs(5),
         worker_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_rouge-dictation"))),
     }));
@@ -551,7 +559,12 @@ fn dt2_invalid_model_id_and_symlink_escape_refused() {
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root: models_root.clone(),
         keys_dir: keys_dir.clone(),
-        accel_device: "/nonexistent/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(AtScreen {
+            uid: 1000,
+            class: "user".into(),
+        })),
         job_timeout: Duration::from_secs(5),
         worker_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_rouge-dictation"))),
     }));
@@ -692,7 +705,12 @@ fn dt4_audio_limits_and_fd_validation_refusals() {
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root,
         keys_dir,
-        accel_device: "/nonexistent/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(AtScreen {
+            uid: 1000,
+            class: "user".into(),
+        })),
         job_timeout: Duration::from_secs(5),
         worker_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_rouge-dictation"))),
     }));
@@ -805,10 +823,16 @@ fn dt4_audio_limits_and_fd_validation_refusals() {
 #[test]
 fn dt5_caller_policy_refuses_flatpak_and_system_units() {
     let base = temp_dir("dt5");
+    let active_ann = AtScreen {
+        uid: 1000,
+        class: "user".into(),
+    };
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root: base.join("models"),
         keys_dir: base.join("keys"),
-        accel_device: "/nonexistent/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(active_ann.clone())),
         job_timeout: Duration::from_secs(5),
         worker_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_rouge-dictation"))),
     }));
@@ -832,10 +856,15 @@ fn dt5_caller_policy_refuses_flatpak_and_system_units() {
                 unit: "rouge-audio-dsp.service".into(),
             },
         },
+        // Second signed-in person (bob, uid 1001) while ann (uid 1000) is active on seat0.
+        VerifiedCaller {
+            uid: 1001,
+            kind: CallerKind::UserUnsandboxed,
+        },
     ];
 
     for caller in refused_callers {
-        assert!(!caller.is_allowed());
+        assert!(!caller.is_authorized(Some(&active_ann)));
         let resp = call_service(
             &svc,
             caller,
@@ -846,7 +875,7 @@ fn dt5_caller_policy_refuses_flatpak_and_system_units() {
         assert_eq!(v.get_str("error").unwrap(), "com.rougeos.Dictation.NotAllowed");
     }
 
-    // Positive control: Root and UserUnsandboxed succeed on the same service.
+    // Positive control: Root and active person on seat0 succeed on the same service.
     for allowed in [
         VerifiedCaller {
             uid: 0,
@@ -854,7 +883,7 @@ fn dt5_caller_policy_refuses_flatpak_and_system_units() {
         },
         user_caller(),
     ] {
-        assert!(allowed.is_allowed());
+        assert!(allowed.is_authorized(Some(&active_ann)));
         let resp = call_service(
             &svc,
             allowed,
@@ -865,6 +894,47 @@ fn dt5_caller_policy_refuses_flatpak_and_system_units() {
         assert!(v.get("parameters").is_ok(), "{resp}");
     }
 
+    // Fail closed when no active seat0 session can be determined:
+    // user caller is refused, root still succeeds.
+    let svc_no_seat = Arc::new(DictationService::new(ServiceConfig {
+        models_root: base.join("models"),
+        keys_dir: base.join("keys"),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(None),
+        job_timeout: Duration::from_secs(5),
+        worker_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_rouge-dictation"))),
+    }));
+    let resp_user_noseat = call_service(
+        &svc_no_seat,
+        user_caller(),
+        r#"{"method":"com.rougeos.Dictation.GetStatus","parameters":{}}"#,
+        &[],
+    );
+    assert_eq!(
+        parse_json_object(resp_user_noseat.as_bytes())
+            .unwrap()
+            .get_str("error")
+            .unwrap(),
+        "com.rougeos.Dictation.NotAllowed"
+    );
+    let resp_root_noseat = call_service(
+        &svc_no_seat,
+        VerifiedCaller {
+            uid: 0,
+            kind: CallerKind::Root,
+        },
+        r#"{"method":"com.rougeos.Dictation.GetStatus","parameters":{}}"#,
+        &[],
+    );
+    assert!(
+        parse_json_object(resp_root_noseat.as_bytes())
+            .unwrap()
+            .get("parameters")
+            .is_ok(),
+        "{resp_root_noseat}"
+    );
+
     #[cfg(target_os = "linux")]
     {
         let fp = rouge_peer::caller_for_tests(
@@ -872,20 +942,29 @@ fn dt5_caller_policy_refuses_flatpak_and_system_units() {
             1000,
         )
         .unwrap();
-        assert!(!VerifiedCaller::from(&fp).is_allowed());
+        assert!(!VerifiedCaller::from(&fp).is_authorized(Some(&active_ann)));
 
         let sys = rouge_peer::caller_for_tests("/system.slice/rouge-audio-dsp.service", 853).unwrap();
-        assert!(!VerifiedCaller::from(&sys).is_allowed());
+        assert!(!VerifiedCaller::from(&sys).is_authorized(Some(&active_ann)));
 
         let usr = rouge_peer::caller_for_tests(
             "/user.slice/user-1000.slice/user@1000.service/session.slice/rouge-compositor.service",
             1000,
         )
         .unwrap();
-        assert!(VerifiedCaller::from(&usr).is_allowed());
+        assert!(VerifiedCaller::from(&usr).is_authorized(Some(&active_ann)));
+        assert!(!VerifiedCaller::from(&usr).is_authorized(None));
+
+        let other_usr = rouge_peer::caller_for_tests(
+            "/user.slice/user-1001.slice/user@1001.service/session.slice/rouge-compositor.service",
+            1001,
+        )
+        .unwrap();
+        assert!(!VerifiedCaller::from(&other_usr).is_authorized(Some(&active_ann)));
 
         let root = rouge_peer::caller_for_tests("/system.slice/sshd.service", 0).unwrap();
-        assert!(VerifiedCaller::from(&root).is_allowed());
+        assert!(VerifiedCaller::from(&root).is_authorized(None));
+        assert!(VerifiedCaller::from(&root).is_authorized(Some(&active_ann)));
     }
 
     let _ = fs::remove_dir_all(&base);
@@ -913,7 +992,12 @@ fn dt6_worker_timeout_sigkill_and_concurrency_busy() {
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root,
         keys_dir,
-        accel_device: "/nonexistent/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(AtScreen {
+            uid: 1000,
+            class: "user".into(),
+        })),
         job_timeout: Duration::from_millis(250),
         worker_exe: Some(sleeper),
     }));
@@ -1159,7 +1243,12 @@ fn dt9_real_worker_subprocess_reg_and_fifo_roundtrip() {
     let svc = Arc::new(DictationService::new(ServiceConfig {
         models_root,
         keys_dir,
-        accel_device: "/nonexistent/dev/accel/accel0".into(),
+        profiles_root: base.join("profiles"),
+        accel_device: None,
+        screen_lookup: ScreenLookup::Fixed(Some(AtScreen {
+            uid: 1000,
+            class: "user".into(),
+        })),
         job_timeout: Duration::from_secs(10),
         worker_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_rouge-dictation"))),
     }));
