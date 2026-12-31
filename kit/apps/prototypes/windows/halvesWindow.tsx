@@ -1,14 +1,15 @@
 // One window of the docking round (T2905), moved by its title bar. At rest the box is placed by its
-// offset, on Resize. While held, the library's Draggable places the point of the top edge that the
-// pointer holds, on the drawing thread, so the window follows with no lag; the box hangs from that
-// point by a share of its width, so it stays under the pointer at the same share while its size
-// changes. The window stops at the screen's sides and under the menu bar by the Draggable's own
+// offset, on Resize. While held, the library's Draggable moves a point under the box by the
+// pointer's travel, on the drawing thread, so the window follows with no lag; the box's offset from
+// that point takes a share of its width, so it stays under the pointer at the same share while its
+// size changes. The window stops at the screen's sides and under the menu bar by the Draggable's own
 // limits: a limit applied by the app would be drawn a frame late, which is a jitter. The point stays
-// where the drag left it, and the box's offset is taken from it: a release then changes the offset
-// alone, in one commit, and the spring starts from where the window is drawn. A move renders
-// this wrapper only: the picture inside is drawn again when its size changes (halvesPicture.tsx).
+// where the drag left it: a release then changes the offset alone, in one commit, and the spring
+// starts from where the window is drawn. Escape puts the point back where it was at the press, which
+// is where the Draggable draws it. A move renders this wrapper only: the picture inside is drawn
+// again when its size changes (halvesPicture.tsx).
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
-import { instantly, within, type DragEvent, type HostNode, type TrackEvent } from "@rouge-kit/react";
+import { within, type DragEvent, type HostNode, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { t, type Text } from "@rouge-kit/intl";
 import { Draggable, WINDOW_LIGHT_STEP } from "@rouge-kit/components";
@@ -43,8 +44,9 @@ interface Place {
 interface Held {
   readonly share: number;
   readonly pointerX: number;
-  readonly placed: readonly [number, number];
-  readonly anchor: readonly [number, number];
+  /** The point's place at the press, and the pointer's place from it. */
+  readonly origin: readonly [number, number];
+  readonly from: readonly [number, number];
   readonly start: Place;
 }
 
@@ -147,13 +149,12 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
   const { window, gap, screen, delay, hasWait, isActive, spring, fade, onFocus, onTarget } = props;
   const [place, setPlace] = useState<Place>({ x: window.at[0], y: window.at[1], side: window.side });
   const [held, setHeld] = useState<Held | undefined>(undefined);
-  // The Draggable's place: the point the pointer last held.
+  // The Draggable's place: a point that has travelled as far as the window was dragged.
   const [anchor, setAnchor] = useState<readonly [number, number]>([0, 0]);
   // Where the last move put the box, for the release, which may come before the move is drawn.
   const moved = useRef<readonly [number, number] | undefined>(undefined);
   const handle = useRef<HostNode | null>(null);
   const press = useRef<Held | undefined>(undefined);
-  const placedAtDown = useRef<readonly [number, number]>([0, 0]);
   const aimed = useRef<Side | undefined>(undefined);
   const near = useRef<Side | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -197,14 +198,10 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
     if (e.phase === "down") {
       onFocus(window.id);
       const along = HANDLE_START + e.x;
-      const grab: Held = { share: along / w, pointerX: x + along, placed: placedAtDown.current, anchor: [x + along, y], start: place };
+      const grab: Held = { share: along / w, pointerX: x + along, origin: anchor, from: [x + along - anchor[0], y - anchor[1]], start: place };
       press.current = grab;
       moved.current = undefined;
-      // The same picture, hung from the pointer: nothing moves.
-      instantly(() => {
-        setHeld(grab);
-        setAnchor(grab.anchor);
-      });
+      setHeld(grab);
       return;
     }
     const grab = press.current;
@@ -223,8 +220,8 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
     press.current = undefined;
     const to = moved.current;
     if (e.canceled) {
-      // The Draggable is back where it was pressed: the box goes home from there, on the spring.
-      setAnchor(grab.anchor);
+      // The Draggable draws its place at the press again: the box goes home from there, on the spring.
+      setAnchor(grab.origin);
       setPlace(grab.start);
     } else if (side) {
       setPlace({ x: grab.start.x, y: grab.start.y, side });
@@ -235,33 +232,29 @@ export const HalvesWindow: FC<HalvesWindowProps> = props => {
   };
 
   const onDrag = (e: DragEvent) => {
-    if (e.phase === "down") {
-      placedAtDown.current = e.placed;
-      return;
-    }
     const grab = press.current;
     if (!grab || e.phase !== "move") {
       return;
     }
-    const travel: [number, number] = [e.placed[0] - grab.placed[0], e.placed[1] - grab.placed[1]];
+    const travel: [number, number] = [e.placed[0] - grab.origin[0], e.placed[1] - grab.origin[1]];
     if (!travel[0] && !travel[1] && !moved.current) {
       return;
     }
-    const left = grab.anchor[0] + travel[0] - grab.share * window.size[0];
-    const top = grab.anchor[1] + travel[1];
+    const left = grab.pointerX + travel[0] - grab.share * window.size[0];
+    const top = grab.origin[1] + grab.from[1] + travel[1];
     moved.current = [left, top];
     setPlace({ x: left, y: top, side: undefined });
-    setAnchor([left + grab.share * window.size[0], top]);
+    setAnchor(e.placed);
   };
 
-  // Where the held point may go, as travel from the press: the window stays between the screen's
-  // sides and under the menu bar, at the width it has once it moves.
-  const lowest = held ? held.share * window.size[0] - held.anchor[0] : 0;
-  const limits = held ? [within({ x: [lowest, lowest + screen.w - window.size[0]], y: [-held.anchor[1], undefined] })] : undefined;
+  // Where the point may go: the window stays between the screen's sides and under the menu bar, at
+  // the width it has once it moves.
+  const lowest = held ? held.share * window.size[0] - held.from[0] : 0;
+  const limits = held ? [within({ x: [lowest, lowest + screen.w - window.size[0]], y: [-held.from[1], undefined] })] : undefined;
 
   return (
     <Anchor place={anchor} handle={handle} constraints={limits} onDrag={onDrag}>
-      <Box role="none" testID={`${testID}-box`} $focus={isActive ? "active" : "inactive"} spring={spring} style={{ w, h, off: held ? [-share * w, 0] : [x - anchor[0], y - anchor[1]] }}>
+      <Box role="none" testID={`${testID}-box`} $focus={isActive ? "active" : "inactive"} spring={spring} style={{ w, h, off: held ? [held.from[0] - share * w, held.from[1]] : [x - anchor[0], y - anchor[1]] }}>
         <Clip role="none">
           <BarBeside role="none" />
           {picture}
