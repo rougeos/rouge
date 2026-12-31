@@ -123,22 +123,23 @@ const Held = tiwi(Draggable)`
   absolute
 `;
 
+// While it is dragged it is drawn as a drag's picture: small, seen through and without its name, so that
+// the lid that lifts is seen.
 const Sheaf = tiwi(Column)`
   size-full
   items-center
   justify-center
   gap-1
+
+  ${{
+    held: "opacity-60",
+  }}
 `;
 
-// Not drawn while the file is dragged: it would lie across the lid that lifts.
 const Name = tiwi.text`
   text-xs
   text-primary
   truncate
-
-  ${{
-    held: "opacity-0",
-  }}
 `;
 
 const Note = tiwi(Column)`
@@ -274,9 +275,9 @@ const TryIt: FC<TryItProps> = props => {
         </Bottom>
         {FILES.filter(({ name }) => !gone.includes(name)).map(file => (
           <Held key={file.name} label={file.name} place={held?.name === file.name ? held.place : PLACES[FILES.indexOf(file)]!} constraints={[within("parent")]} testID={`file-${file.kind}`} style={{ w: FILE[0], h: FILE[1] }} onDrag={drag(file.name)}>
-            <Sheaf role="none">
-              <FileIcon kind={file.kind} size={64} />
-              <Name role="none" $held={held?.name === file.name}>{file.name}</Name>
+            <Sheaf role="none" $held={held?.name === file.name}>
+              <FileIcon kind={file.kind} size={held?.name === file.name ? 40 : 64} />
+              {held?.name === file.name ? undefined : <Name role="none">{file.name}</Name>}
             </Sheaf>
           </Held>
         ))}
