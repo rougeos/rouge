@@ -559,6 +559,9 @@ def the_end_order(w):
         time.sleep(0.2)
         desk("feed-write " + (json.dumps({"end": "begins"}) + "\n").encode().hex())
         hc.wait_for(lambda: closes() == 1, 5)
+        # An app may ask inside its window, so the windows are back before any question is.
+        at_once = windows()[0]["in_sight"]
+        say(at_once, f"the desktop's program ends the session: the windows are back as the apps are asked: {report(ask)}")
         app("d open ask 200 100 aa5533 over=main modal")
         hc.wait_for(lambda: len(windows()) == 2 and all(x["mapped"] for x in windows()), 5)
         rests(hc, ask, False)

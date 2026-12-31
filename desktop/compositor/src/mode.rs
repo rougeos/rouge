@@ -6,7 +6,7 @@
 //! the `mode_*` functions.
 //!
 //! - **Only the compositor changes the mode**, at once, at a request it
-//!   grants or at a person's act (the zoom button, the modifier drag). The
+//!   grants or at a person's act (the zoom button, the checks' press). The
 //!   configure that follows carries the mode's states and size. Every
 //!   request is answered with one configure, as xdg-shell has it, also one
 //!   that changes nothing (then nothing moves and nothing is redrawn).

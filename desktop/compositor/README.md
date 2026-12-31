@@ -775,7 +775,7 @@ shares no build with the renderer.
     `latin_letter` in `src/layout.rs`), or from the menu of
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
     be checked. Else nothing could open the screen again: it stays open, and the log says why. The key then leads to the
-    desktop, out of any full screen, as the modifier press does (`Comp::take_out`): an app can draw a locked screen over
+    desktop, out of any full screen, as the bar's button does (`Comp::take_out`): an app can draw a locked screen over
     the whole screen, and after the key none stands. Under the lock it does nothing: it ends no check. A sleep and another session in front ask nobody.
   - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
     compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
@@ -1285,7 +1285,7 @@ shares no build with the renderer.
   one first shown after the release are not. What cannot be told from a menu: a slider's value
   bubble, or a tooltip the app first asks for after the press. The window then comes forward with
   the button still down, not at the release, and stays in front if the person goes on to drag. Our bar,
-  the app's drag region and the Control-Command chord raise at the press. A press on the desktop,
+  the app's drag region raise at the press. A press on the desktop,
   where no window, frame or shell piece is, or on the background piece, takes the keyboard from
   the windows and shows them inactive, raising nothing, as a click on the desktop does on the Mac
   (T560; `desktop_press`): their apps close their open menus. Nothing then has the keyboard until
@@ -1830,7 +1830,7 @@ shares no build with the renderer.
   is cropped (to the output, the usable area, or the saved size after leaving). A fullscreen window
   in front is above the top layer and below the overlay one; its popups are above it. The person
   can always take a window out of fullscreen without the app (the way out, `mode::take_out`; for
-  now reached only by the interim gesture in "Developer notes"): it ends every grab, brings every
+  reached by the bar's button, a failed lock and, in the checks, their own press): it ends every grab, brings every
   fullscreen window out, and flags them with the windows under the pointer and with the keyboard:
   each is then refused fullscreen until the person presses in it, and for ten seconds no other
   window may cover the screen unless the person has pressed in it since. A reserved key for it
@@ -3446,14 +3446,12 @@ What a client can and cannot do today:
   each caller says why it is. The allocation is fallible: a picture that cannot be had makes the way
   exact.
 
-## Developer notes: the interim way out of fullscreen
+## Developer notes: the checks' take-out
 
-Not a feature, and not to be told to users (D202), and it goes now that the way back exists (T107). Until it
-has, `mode::take_out` is also reached by a press with **Control and Command** held (Ctrl and Logo,
-`window_modifiers` in `src/state.rs`). Such a press goes to no client: it runs the way out, then
-moves the window under the pointer, or resizes it from an edge within 8 points (`EDGE_BAND`) if it
-was `Normal`. The checks use
-it (`mod_drag`), and docs/window-frames.md describes it as interim.
+No press with keys held moves or resizes a window (D202: no chord). The checks still have to take
+windows out of full screen and move them: with `test_take_out` on (the control socket, a build with
+`test-hooks` alone), a press runs `mode::take_out` and moves the window under the pointer, and goes to
+no client.
 
 ## Not in it yet
 

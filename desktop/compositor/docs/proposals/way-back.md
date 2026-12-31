@@ -29,7 +29,7 @@ The action again, or **a person's act that leads to a window**: a press in the d
 - **desktops.rs:** `SHOWN`; `desktop_of` reads it as the desktop in sight; `go_to_window`, `show_desktop` bring back first; `go_along` already keeps a dialog with its window. switcher.rs `switcher_bring` likewise; state.rs, where a window maps, applies the rule above.
 - **swipe.rs:** `Toward::Elsewhere` becomes up and down; up (3 or 4 fingers) drives the spring and follows the fingers; past half at the lift, speed counted, it stays. Also with a button held (`row_is_free` then applies to sideways only). Down does nothing.
 - **Drawing:** a window that slides has its place plus a slide (`drawn_location`, placed.rs); only the drawing reads it. Each goes past the nearer side of its screen. Standard Move (0.4 s out, 0.3 s back); turns round midway; at once with reduced motion. No pointer on a moving window.
-- **mode.rs:** no new logic: `take_out` cannot bring full screen back, so the action does not call it. It stays for the bar's button and a failed lock. The Control-Command press goes (`button_does`, `window_drag`, `window_modifiers`, decorations.rs), its move and resize with it; README, window-frames.md, check.md.
+- **mode.rs:** no new logic: `take_out` cannot bring full screen back, so the action does not call it. It stays for the bar's button and a failed lock. The Control-Command press is gone, its move and resize with it; the checks take out by a command of their own (`test_take_out`, never in the program for people).
 
 ## Personal setup
 The key puts it away; a swipe up does nothing while it covers the desktop.
@@ -38,5 +38,4 @@ The key puts it away; a swipe up does nothing while it covers the desktop.
 Full screen with a locked pointer; a menu's grab; an app that is stopped and in full screen, up to ending it from the dock; a typing method that is stopped; a question of the system; the lock; Escape's press and release, Command first; twice quickly and turned round; two screens; windows opened while shown; swipes; the session's end. An X11 app in full screen that grabbed the keyboard: test/x11/way.py, in run.sh. 44 s on each renderer.
 
 ## Left
-- Step two: the Control-Command press goes.
 - Not built: a swipe down, touch screens.

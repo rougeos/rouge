@@ -6,7 +6,7 @@
 //! `set_alignment` and `set_desktop_corners` (development tools: the
 //! display's scale, the finger's scrolling, the touchpads, where a window
 //! resizes, how a dragged window resists where it lines up and the
-//! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
+//! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`, `test_take_out`,
 //! `test_scroll`, `test_axis`, `test_hold`, `test_pinch` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.

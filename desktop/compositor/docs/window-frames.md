@@ -95,7 +95,7 @@ learns every window's title, which it needs and which a shell process may know.
 | **A key for close that goes to the compositor first** | A key the compositor keeps | Yes | **No** as a separate close key: on the Mac, Command-W is the app's (it may ask to save). The compositor keeps one key instead, beside D84's reserved action: Command-Option-Escape, *Force Quit*, as on the Mac, which needs no answer from the app |
 
 **Since D202 (2026-12-21)** the first two rows are replaced: there is no key chord for moving a
-window (the Control-Command drag stays only as the developers' interim way out of fullscreen, in the
+window (the Control-Command drag went with T107; the checks' own press stands for it, in the
 README's developer notes), and a window whose app is not answering is darkened with a spinner and
 moves from anywhere in it ("A window whose app is not answering", below) rather than getting a
 strip. The window shade below was not built: minimize goes to the dock since T2390, and is drawn disabled and
@@ -185,7 +185,7 @@ instead of doing nothing.
    Force Quit; (b) the same after 5 s, as GNOME; (c) after 3 s, and closing quits at once with no
    question. **Recommended: (a).**
 
-**Answered by the owner on 2026-12-21 (D202).** Choice 2: no chord. A window is moved from its frame, from the drag region its app declared, later from the dock and the window overview, and, when its app has stopped answering, by a drag anywhere in it (not in fullscreen). The Control-Command drag of stage 1 is no longer a feature; it stays only until there is another way to take a window out of fullscreen, then it is removed. Choice 3: minimize waits for the dock; until then its button is drawn disabled. Choice 4: a window that is not answering is darkened and shows a spinner, after 3 seconds; how it is closed when it draws its own frame is put to the owner with the Force Quit stage.
+**Answered by the owner on 2026-12-21 (D202).** Choice 2: no chord. A window is moved from its frame, from the drag region its app declared, later from the dock and the window overview, and, when its app has stopped answering, by a drag anywhere in it (not in fullscreen). The Control-Command drag of stage 1 is no longer a feature; it stays only until there is another way to take a window out of fullscreen, then it is removed. Choice 3: minimize waits for the dock; until then its button is drawn disabled. Choice 4: a window that is not answering is darkened and shows a spinner, after 3 seconds; how it is closed when it draws its own frame is put to the owner with the Force Quit stage. (Removed with the way back to the desktop, T107. Where this page says "modifier press" or "modifier drag" below, it is now the checks' own press alone, `test_take_out`; it moves and does not resize.)
 
 ## Stage 2 in detail
 

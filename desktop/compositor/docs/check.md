@@ -139,12 +139,10 @@ nothing. And with that socket full as the compositor starts (T1739), it answers 
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
 presses in half a second send one ping; a client that stops reading is marked not answering
-within the delay, in the log too, and unmarked by its pong; the interim Control-Command drag moves a window
-whose client reads nothing; that press and its release do not reach the app, while a plain press
-and a Command press without Control do; a modifier drag at the right edge and at the bottom-left
-corner resizes from them; `close ID` sends the polite close. The control socket's `test_drag`,
-`test_key` with `state` and `close` are test input only. A modifier move of a maximized window
-un-maximizes and moves it (`windows` reports `maximized`).
+within the delay, in the log too, and unmarked by its pong; `close ID` sends the polite close. The control socket's `test_drag`, `test_key` with `state`,
+`test_take_out` and `close` are test input only. No press with keys held moves or resizes a window
+(D202); with `test_take_out` on, the checks' press takes a window out of maximized or full screen
+and moves it. Where this page says "modifier press" below, it is that press.
 
 And apps that are paused as memory runs out (T1485, `test/steps/paused.py`). An app is really stopped, and a
 stand-in for the base's guard tells the compositor of it. The messages that the app was sent are counted once it
