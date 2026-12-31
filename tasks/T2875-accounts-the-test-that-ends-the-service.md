@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-test
 area: os
 created: 2026-12-31
-updated: 2026-12-31T08:39Z
+updated: 2026-12-31T09:27Z
 parent: T178
 ---
 
@@ -39,3 +39,4 @@ This task finds out why, and makes the test catch the moment again. If the cause
 - 2026-12-31T08:37Z Coordinator: the repaired test and the journal line are read and accepted (base/shrink-gives). The test now fails when no shrink was under way, where it used to say nothing.
   - It is being tried on the build of image 35: once as it is, once with the shrinks switched off, which has to fail, and then four more times.
 - 2026-12-31T08:39Z Runs started on image 35: the test green (52932986007), with the shrink switched off (52932989240), and the parts that use the same filling (52932992578).
+- 2026-12-31T09:27Z On image 35 the repaired test passes: the shrink was interrupted at the first try and cancelled. The parts that use the same filling pass too. The first red trial failed for another reason (the trial's own switch) and is run again, beside two repeats.

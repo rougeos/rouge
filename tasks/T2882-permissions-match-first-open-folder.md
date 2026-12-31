@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2026-12-31T09:11Z
+updated: 2026-12-31T09:38Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
@@ -104,3 +104,4 @@ Lean: 1
 - 2026-12-31T09:01Z A yes to files now counts only where a first start asks about folders. Text for the second outside reading remade from the new tip.
 - 2026-12-31T09:11Z Coordinator: the second outside reading is in and judged. Its points are being repaired, and there is no third round: the coordinator reads the repairs.
   - An earlier yes to all files already gives nothing to an app that names only disks (repaired before the reading).
+- 2026-12-31T09:38Z Review points being repaired on the branch; folder, service and apps checks run, the linked-app check in a VM next.
