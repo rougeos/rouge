@@ -725,7 +725,7 @@
     "scroll": 32,
     "selection": 262144,
     "submit": 4,
-    "swipe": 4194304,
+    "swipe": 8388608,
     "track": 8192,
     "zoom": 256
   },

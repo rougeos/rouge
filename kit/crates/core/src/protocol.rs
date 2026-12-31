@@ -315,7 +315,7 @@ pub mod listen {
     /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
     pub const ALT_KEY: u32 = 2097152;
     /// Two fingers on a trackpad swiped sideways along the node ([`super::Event::Swipe`]).
-    pub const SWIPE: u32 = 4194304;
+    pub const SWIPE: u32 = 8388608;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
