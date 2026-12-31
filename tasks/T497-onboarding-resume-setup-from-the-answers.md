@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T13:57Z
-blocked: Waiting for the desktop 87 versions of shell confirmation, live language switching and offline time zone and city search (T2956, T2957, T2961 and T2962). Pick up from the combined branch for the next screen.
+updated: 2026-12-31T14:17Z
+blocked: Continue from desktop 87 when the time zone page and city picker have T2961 and T2962. Recheck the account reply at the next T2959 revision. The shell guard and live language switch need T2956 and T2957. Test the live service on image 38 with T2945.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -503,3 +503,16 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T13:10Z blocked: Waiting for the desktop 87 versions of shell confirmation, live language switching and offline time zone and city search (T2956, T2957, T2961 and T2962). Pick up from the combined branch for the next screen.
 - 2026-12-31T13:51Z OS confirmed the version 1 city file for TEST image 37 with 64,820 places and 16 columns. Check the shared picker with T2962 on that image. The open question on disputed place names does not change the file format.
 - 2026-12-31T13:57Z I missed the D576 entry in the decisions index. OS added the row in 60951ea118. I ran tools/decisions and all 453 records matched.
+- 2026-12-31T14:12Z unblocked: Kit T2959 is in desktop 87 at 520db00b53. Use the account service’s field names for the confirmed Privacy answers and keep the selected city’s number, name and coordinates. The Time Zone screen still needs T2961 and the city picker T2962.
+- 2026-12-31T14:13Z Desktop 87 now accepts the three privacy answers and a four-field city. The current setup form keeps only a city number and label. Use the shared account types so confirmation can preserve the same name, number and coordinates. Resume remains a read only.
+- 2026-12-31T14:14Z The account API and system examples can be checked together before the image exists. I ran Kit’s unchanged account privacy tests from 520db00b53 against the interface and examples at f47e78e1fa. All 14 passed, including the older service and unanswered switches.
+  - This local check used only repository fixtures and stand-ins. It did not run the service.
+- 2026-12-31T14:14Z The form now reads Kit’s account fields and returns a FirstAccountPrivacy value on confirmation. Missing answers display off on an existing account. A selected place carries only its city number, name and coordinates. Editing the city clears the selection.
+  - The six revised privacy tests failed against the old field names. The type check and all 26 onboarding tests passed after the change, including two cities with the same name. No account creation, live city search or installed check ran.
+- 2026-12-31T14:15Z Pushed b84308f659 on kit/t497-program from 520db00b53. The first-account stand-in accepted both a confirmed new form and an account with a manually selected city. The older stand-in refused the answers. All 15 local checks including that integration passed.
+  - The setup suite passed 26 tests and six structure checks. Type checking, release language checks and the bundle passed. Hosted arm64 52979914951 and x86_64 52979939551 are running on the app code only. Check by 14:28 UTC. No live account creation or changes.
+- 2026-12-31T14:17Z OS confirmed T2945 with desktop 87 for image 38. I reran all 15 local checks against 5defd3c1c0. They passed. A separate Settings check exposed a mismatch. Kit 520db00b53 returned a generic value refusal for a city while location was on. I sent the failing example to Kit for T2959.
+  - The first account call is unchanged. Never send a city when location is on.
+- 2026-12-31T14:17Z I read arm64 run 52979914951 and x86_64 run 52979939551 at b84308f659. Each passed all 26 setup tests, the type check and seven language checks. The two app bundles matched. Sent the form change to Kit for 87.
+  - Kit confirmed T2959 is handling the new refusal. Recheck at the revised pin. No real account has been created and the live program still stops after Wi-Fi.
+- 2026-12-31T14:17Z blocked: Continue from desktop 87 when the time zone page and city picker have T2961 and T2962. Recheck the account reply at the next T2959 revision. The shell guard and live language switch need T2956 and T2957. Test the live service on image 38 with T2945.
