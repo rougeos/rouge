@@ -2,6 +2,7 @@
 for: release.py COMPOSITOR PROGRAM OUT."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,6 @@ compositor, program, out = sys.argv[1:4]
 work = tempfile.mkdtemp(prefix="release-")
 comp, rt, ctl = toolkits.start_compositor(os.path.abspath(compositor), work, 1)
 env = toolkits.client_env(os.path.join(work, "no-root"), rt, [])
-env.pop("LD_LIBRARY_PATH", None)
 log = open(os.path.join(out, "release.log"), "w")
 proc = subprocess.Popen([os.path.abspath(program)], env=env, stdout=log, stderr=log, start_new_session=True, cwd=rt)
 try:
@@ -30,6 +30,9 @@ try:
     names = {" ".join(row.split()[5:]) for row in open(f"/proc/{proc.pid}/maps")}
     print("mapped:", " ".join(sorted(os.path.basename(n) for n in names if n.startswith("/"))))
     data = open(program, "rb").read()
+    print("library names in the program:", " ".join(sorted({m.decode() for m in re.findall(rb"lib[a-zA-Z0-9_+-]{2,30}\.so(?:\.[0-9]+)?", data)})))
+    where = sorted({m.decode() for m in re.findall(rb"checkouts/gpui-[0-9a-f]+/[0-9a-f]+", data)})
+    print("GPUI's checkout named in the program:", where)
     for mark in (b"gpui_platform_linux", b"gpui_linux", b"crates/gpui/src", b"/gpui-"):
         print(f"the program holds {mark.decode()!r}: {data.count(mark)} times")
     print("the program's size:", len(data))

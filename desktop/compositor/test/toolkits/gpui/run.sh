@@ -1,14 +1,15 @@
 #!/bin/bash
 # Measures GPUI under our compositor, and reads what a GPUI app's release has
 # mapped (T2908). On a hosted runner only: it runs a downloaded program.
-#   sh desktop/compositor/test/toolkits/gpui/run.sh   (from anywhere in the checkout)
+#   bash desktop/compositor/test/toolkits/gpui/run.sh [release]   (from anywhere in the checkout;
+#   "release": the released program alone, without the small windows)
 set -u
 T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs; G=$T/build/gpui
 OUT=${KIT_JOB_FILES:-$G/files}; mkdir -p "$D/rpms" "$D/root" "$G" "$OUT"
 # The compositor's libraries, unpacked without root.
 if [ ! -e "$D/root/done" ]; then
   dnf download -q --setopt=cachedir="$D/cache" --destdir "$D/rpms" libseat-devel libseat systemd-devel libinput-devel libinput \
-    mesa-libgbm-devel mesa-libgbm libdrm-devel libevdev mtdev libwacom libgudev >/dev/null
+    mesa-libgbm-devel mesa-libgbm libdrm-devel libevdev mtdev libwacom libgudev libxkbcommon-x11 >/dev/null
   cd "$D/root"
   for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
   for l in usr/lib64/*.so*; do
@@ -32,6 +33,7 @@ probe() { # name repository revision
   (cd "$w" && CARGO_TARGET_DIR="$G/target-$1" cargo build --release >"$OUT/$1-build.log" 2>&1) || { tail -30 "$OUT/$1-build.log"; return 1; }
   cp "$G/target-$1/release/gpui-list" "$G/$1-list"
 }
+if [ "${1:-}" != release ]; then
 # Sonora 0.55.2's GPUI, and Zed's (Zed's main, 2026-12-29).
 probe gpui https://github.com/sonorahq/gpui 6dbe4a7929853fe8487134943ef44ec88d9045dd || exit 1
 probe gpui-zed https://github.com/zed-industries/gpui ae352876787d0f3ec39592b7ba8fc6186eb4700e || exit 1
@@ -43,6 +45,12 @@ for n in gpui gpui-zed; do
   echo "=== $n, fingers"
   run --only "$n" --fingers --repeat 3 --cases distance,own,own-gentle,clicks | tee "$OUT/$n.jsonl" | python3 -I desktop/compositor/test/toolkits/gpui/short.py
 done
+
+# What it would be with Sonora's distance divided and our own glide sent: the flick, our
+# glide as finger frames, its stop held back 300 ms.
+echo "=== gpui, divided by 4.5, our glide sent"
+run --only gpui --correct gpui=4.5 --cases distance,held-gap-300 | tee "$OUT/gpui-divided.jsonl" | python3 -I desktop/compositor/test/toolkits/gpui/short.py
+fi
 
 # The released program itself, in a folder of its own.
 case $(uname -m) in aarch64) sum_of=aarch64 ;; *) sum_of=x86_64 ;; esac
