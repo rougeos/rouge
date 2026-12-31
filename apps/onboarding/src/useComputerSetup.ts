@@ -14,14 +14,13 @@ import {
 //
 
 export interface ComputerSetupController {
-  readonly isNew: boolean;
+  readonly account: ReturnType<typeof useFirstAccount>;
   readonly reading: ComputerReading;
   readonly layouts: readonly KeyboardLayout[];
   readonly battery: Battery | undefined;
   readonly connection: NetworkConnection | undefined;
   readonly isSaving: boolean;
   readonly failure: SaveFailure | undefined;
-  readonly askAgain: (() => void) | undefined;
   readonly save: (answers: ComputerAnswers) => Promise<boolean> | undefined;
 }
 
@@ -39,6 +38,7 @@ export const useComputerSetup = controller(function useComputerSetup(
   const account = useFirstAccount();
   const language = useSystemValue(computer.language);
   const keyboard = useSystemValue(computer.keyboard);
+  const timeZone = useSystemValue(computer.timeZone);
   const layouts = useSystemValue(keyboardLayouts);
   const battery = useSystemValue(power.battery);
   const connection = useSystemValue(network.connection);
@@ -73,14 +73,13 @@ export const useComputerSetup = controller(function useComputerSetup(
   };
 
   return {
-    isNew: account.kind === "ready",
-    reading: { language: valueOf(language), keyboard: valueOf(keyboard) },
+    account,
+    reading: { language: valueOf(language), keyboard: valueOf(keyboard), timeZone: valueOf(timeZone) },
     layouts: valueOf(layouts) ?? [],
     battery: valueOf(battery),
     connection: valueOf(connection),
     isSaving,
     failure: isUnavailable ? "unavailable" : failure,
-    askAgain: account.kind === "notKnown" ? account.askAgain : undefined,
     save,
   };
 });

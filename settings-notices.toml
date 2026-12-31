@@ -118,13 +118,31 @@ files = ["kit/fonts/files/InterVariable.ttf", "kit/fonts/files/InterVariable-Ita
 decision = "D97"
 
 [[notice]]
-name = "Fira Code"
+name = "Commit Mono"
 license = "OFL-1.1"
 used = "the code font, on the image and in every app"
 keeper = "kit"
-text = ["kit/fonts/files/FiraCode-LICENSE.txt"]
-files = ["kit/fonts/files/FiraCode-VF.ttf"]
-decision = "D97"
+text = ["kit/fonts/files/CommitMono-LICENSE.txt"]
+files = ["kit/fonts/files/CommitMono-VF.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "Noto Sans Mono"
+license = "OFL-1.1"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/NotoSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/NotoSansMono-Regular.ttf", "kit/fonts/files/mac/NotoSansMono-Bold.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "DejaVu Sans Mono"
+license = "Bitstream-Vera"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/DejaVuSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/DejaVuSansMono.ttf", "kit/fonts/files/mac/DejaVuSansMono-Bold.ttf"]
+decision = "D492"
 
 [[notice]]
 name = "Inter Thai, cut and named Rouge System"

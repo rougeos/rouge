@@ -1,6 +1,7 @@
 import { log, render } from "@rouge-kit/react";
 import { accounts, accountsService, answersService, appReopening, keyboard, network, sound } from "@rouge-kit/system";
 import { bluetooth } from "@rouge-kit/system/bluetooth";
+import { developmentEnvironmentsService, environmentLinksService } from "@rouge-kit/system/environments";
 import { Settings } from "./settings.tsx";
 import { canStartSettings, waitForAccount } from "./useAccount.ts";
 import { openWindowState } from "./useSettingsWindow.ts";
@@ -18,4 +19,5 @@ if (!releaseStartupWatch || !canStartSettings(accounts, desktop)) {
 
 render(<Settings saved={saved} output={sound.output} sleep={sleep}
   accounts={accounts} accountsService={accountsService} answersService={answersService} network={network} bluetooth={bluetooth}
+  environmentsService={developmentEnvironmentsService} linksService={environmentLinksService}
   keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} releaseStartupWatch={releaseStartupWatch} />);

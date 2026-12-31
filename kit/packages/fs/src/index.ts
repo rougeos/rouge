@@ -25,5 +25,7 @@ export type { PutBackResult } from "./putBack.ts";
 export { readTrashRecord } from "./readTrashRecord.ts";
 export type { TrashRecord, TrashRecordResult } from "./readTrashRecord.ts";
 export { releaseHeld } from "./releaseHeld.ts";
+export { removeFromTrash } from "./removeFromTrash.ts";
+export type { Left, RemoveOptions, RemoveProgress, RemoveResult } from "./removeFromTrash.ts";
 export { renameWithoutReplacing } from "./renameWithoutReplacing.ts";
 export type { RenameResult } from "./renameWithoutReplacing.ts";

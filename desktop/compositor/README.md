@@ -828,6 +828,27 @@ shares no build with the renderer.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order;
     [between-people-line.md](docs/proposals/between-people-line.md) what the compositor and the account service say.
+- **Personal setup before the desktop** (T2946; `src/personal_setup.rs`; `docs/proposals/personal-setup.md`). A new
+  person's theme, wallpaper and accent are asked by the piece whose file says `personal_setup = yes`, one alone.
+  - **Due** is the field `personal_setup: "due"` of the person's own row in `/run/rouge/accounts-list/<uid>.json`, read once
+    at the start of a person's session, before anything is shown. Where it is not there, or the file cannot be read, the
+    piece is not started. While setup shows the file is followed, and only the field's removal ends it.
+  - **While it shows** each screen has the piece's surfaces over black, and no window, piece or wallpaper (but the shell's dot
+    for a microphone in use, below). The desktop's
+    keys, dock, launcher and gestures do nothing: what is typed is the program's. Volume, brightness and media keys, the
+    screen reader's keys, the typing methods' word list, the question for an administrator, the lock and sleep are as ever.
+  - **It ends** as the field goes: the desktop is drawn under the piece's surfaces and has the input at once, and the piece
+    is ended after 2 s. A key or a button that was held then is nobody else's as it goes up.
+  - **The program fails**: it ends three times within 60 s, asks not to be started again, or has drawn nothing 5 s after
+    a start. The person then gets the desktop, and it stays due. After two compositors that died while it showed, the
+    next does not show it (`$XDG_RUNTIME_DIR/rouge-compositor-personal-setup`).
+  - **Command-Escape** (`src/way_back.rs`; D575) puts it away until the next sign-in. The compositor takes it itself.
+    T107 takes the key over.
+  - **Its line** (`ROUGE_SHELL_SETUP`; T2964), which it only reads: the screens, the main one first, and how a
+    level stands after a key for it, by the lock's gate (`src/own_line.rs`). While it covers the desktop, the
+    desktop's program is asked for the levels, as while locked.
+  - Step file `personal_setup`. The control socket's `personal_setup` says where it stands.
+
 - **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
   What is typed under the lock opens it, once the account service has said that it is right.
   - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
@@ -3662,6 +3683,9 @@ compositor draws that surface only on a screen whose front window is full screen
 goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
 program that draws the dot learns no app's name by it. Another surface of that name is drawn no
 differently. It takes no press.
+
+While Personal setup covers the desktop (and fades out over it) the bar is not seen, so the dot is drawn over it on its
+screen.
 
 ## Check
 

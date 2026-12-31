@@ -12,10 +12,11 @@ interface SetupPanelProps {
   readonly page: string;
   readonly icon: IconData;
   readonly title: Text;
-  readonly description: Text;
+  readonly description?: Text;
   readonly isLarge: boolean;
   readonly isStrong: boolean;
   readonly isBusy?: boolean;
+  readonly hidesActions?: boolean;
   readonly action?: Text;
   readonly children?: ReactNode;
   readonly onBack?: () => void;
@@ -112,7 +113,7 @@ const Actions = tiwi(Row)`
 //
 
 export const SetupPanel: FC<SetupPanelProps> = props => {
-  const { page, icon, title, description, isLarge, isStrong, isBusy, action, children, onBack, onContinue } = props;
+  const { page, icon, title, description, isLarge, isStrong, isBusy, hidesActions, action, children, onBack, onContinue } = props;
   const isWelcome = page === "welcome";
 
   return (
@@ -124,12 +125,12 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
               <Icon icon={icon} size={isWelcome ? 56 : 32} />
             </Banner>
             <Title role="heading" $welcome={isWelcome}>{title}</Title>
-            <Detail $large={isLarge} $strong={isStrong}>{description}</Detail>
+            {description && <Detail $large={isLarge} $strong={isStrong}>{description}</Detail>}
           </Heading>
           {children}
         </Body>
       </Scroll>
-      <Actions>
+      {!hidesActions && <Actions>
         {onBack ? (
           <Button size="large" isCancel isDisabled={isBusy} testID="setup-back" onPress={onBack}>
             <Tr>Back</Tr>
@@ -139,7 +140,7 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
           testID={isWelcome ? "setup-start" : "setup-next"} onPress={onContinue}>
           {action ?? <Tr>Continue</Tr>}
         </Button>
-      </Actions>
+      </Actions>}
     </Panel>
   );
 };

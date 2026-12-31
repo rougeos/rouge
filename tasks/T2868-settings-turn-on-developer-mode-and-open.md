@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T12:21Z
+updated: 2026-12-31T13:10Z
+blocked: Kit included Account and Developer Mode in the desktop 87 branch at 9f10333ff8. Waiting for the combined checks and an installed image. Check the first environment, sign-in, stopping and startup retry with T2867 and T2866 on both processors.
 parent: T498
 preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
 priority: high
@@ -43,7 +44,7 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 ## Done when
 
 - [x] Review the switch, password step and stop warning with the owner. Show it only for the current administrator when the service offers the change. Keep unknown state distinct from Off.
-- [ ] Use the protected password field when enabling. Check cancellation, refusal, unavailable service, an uncertain reply and permission changes. Reread the account before displaying a new state.
+- [x] Use the protected password field when enabling. Check cancellation, refusal, unavailable service, an uncertain reply and permission changes. Reread the account before displaying a new state.
 - [ ] On the installed arm64 and x86_64 images, turn on Developer Mode, open the first environment in Terminal and verify the choice after sign-in. Confirm what stops and what remains when it is turned off.
 
 ## Log
@@ -101,3 +102,8 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T12:21Z checked: Review the switch, password step and stop warning with the owner. Show it only for the current administrator when the service offers the change. Keep unknown state distinct from Off.
 - 2026-12-31T12:21Z I reviewed the approved design against the Account page, protected field and service calls at efae23131c. All 132 local Settings tests passed, including the last pending request and Hide case. Type, structure and catalog checks passed. The bundle built without warnings.
   - Published with the first setup panel on kit/t2868-account at 181236e0cf for desktop 87. It combines cleanly with the current desktop 86 branch. Linux trials 52963437339 and 52963444134 include the protected field and both dialogs against a disposable account.
+- 2026-12-31T12:23Z checked: Use the protected password field when enabling. Check cancellation, refusal, unavailable service, an uncertain reply and permission changes. Reread the account before displaying a new state.
+- 2026-12-31T12:23Z I read the two successful Linux trials at 181236e0cf. On arm64 and x86_64 the same bundle passed 132 Settings tests and 134 behavior checks. The running app used the native protected field and a disposable account. Cancel cleared the field. Hide kept one request pending. The switch changed after the new reading. The stop warning could be canceled. Standard accounts had no switch.
+  - Sent the branch to Kit for desktop 87. The real installed account service, launch failure and retry, first environment in Terminal and effects of turning off still need verification.
+- 2026-12-31T12:23Z blocked: Waiting for Kit to integrate the Account page in desktop 87. Check the real first environment, sign-in, stopping and startup retry with T2867 and T2866 on both processors.
+- 2026-12-31T13:10Z blocked: Kit included Account and Developer Mode in the desktop 87 branch at 9f10333ff8. Waiting for the combined checks and an installed image. Check the first environment, sign-in, stopping and startup retry with T2867 and T2866 on both processors.

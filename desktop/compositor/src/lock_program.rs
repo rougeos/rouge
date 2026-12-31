@@ -76,7 +76,7 @@
 
 use std::{
     collections::VecDeque,
-    io::{ErrorKind, Read, Write},
+    io::{ErrorKind, Read},
     os::unix::net::UnixStream,
     time::{Duration, Instant},
 };
@@ -107,6 +107,7 @@ use smithay::{
 use crate::{
     check::PasswordSet,
     feed::{self, Level, LevelIs, SystemKey},
+    own_line::{self, KeyLevel},
     greet::Who,
     launcher::{is_configured, tell_size},
     leave::{Saved, Start},
@@ -141,10 +142,6 @@ pub const RETURN: &str = "return";
 pub const ESCAPE: &str = "escape";
 /// The last part of the namespace of the surface with the question for an administrator: its app's id is before it.
 const QUESTION: &str = "question";
-/// How long after a key for a level it is told how that level stands, and how often: as it was, no longer
-/// muted, as it is, and once more.
-const LEVEL_LIFE: Duration = Duration::from_secs(1);
-const LEVELS: u8 = 4;
 /// Within which Escape three times shows the cover instead of the program.
 const ESCAPES: Duration = Duration::from_secs(2);
 
@@ -407,8 +404,8 @@ pub struct LockProgram {
     press: Option<Press>,
     /// How many keys it was sent.
     keys: u64,
-    /// The last key for a level: which, when, and how many lines it still gives.
-    level: Option<(Level, Instant, u8)>,
+    /// The last key for a level (own_line.rs).
+    level: KeyLevel,
     /// The last two Escapes, with no other key since.
     escapes: [Option<Instant>; 2],
     clock: Option<RegistrationToken>,
@@ -570,8 +567,7 @@ impl LockProgram {
     /// for some hundreds of them.
     fn send(&mut self, line: &serde_json::Value) {
         let Some(l) = &self.line else { return };
-        let text = format!("{line}\n");
-        if !matches!(feed::Sender(&l.stream).write(text.as_bytes()), Ok(n) if n == text.len()) {
+        if !own_line::write(&l.stream, line) {
             self.fault = Some("does not take what it is told");
         }
     }
@@ -637,20 +633,12 @@ impl LockProgram {
 
     /// A system key went to the desktop's program behind the lock, pressed or repeated.
     pub fn level_key(&mut self, key: SystemKey) {
-        if let Some(level) = key.level() {
-            self.level = Some((level, Instant::now(), LEVELS));
-        }
+        own_line::key_pressed(&mut self.level, key);
     }
 
     /// Whether a line on that level comes from a key, which gives so many.
     fn takes_level(&mut self, of: Level) -> bool {
-        match &mut self.level {
-            Some((level, at, left)) if *level == of && *left > 0 && at.elapsed() < LEVEL_LIFE => {
-                *left -= 1;
-                true
-            }
-            _ => false,
-        }
+        own_line::takes(&mut self.level, of)
     }
 
     /// A key pressed at the lock, whosever it is then: what was pressed before it is over, and Escape three
@@ -1036,14 +1024,13 @@ impl Comp {
     }
 
     /// The screen with the time and the field: the main one, but not one that is away (held_screens.rs).
-    fn lock_program_main(&self) -> ScreenId {
+    pub(crate) fn lock_program_main(&self) -> ScreenId {
         self.screens.ids().find(|s| !self.is_held(*s)).unwrap_or(self.main_screen())
     }
 
     fn lock_program_state(&self) -> Told {
         let (stage, main) = (self.lock.stage(), self.lock_program_main());
-        let others = self.screens.ids().filter(|s| *s != main);
-        let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
+        let screens = self.screens_told(main);
         let moves = !self.reduced_motion && !self.backend.is_pixman();
         let keys = self.lock_program.keys;
         let reader = self.spoken_reader_turn();
@@ -1376,6 +1363,7 @@ impl Comp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::own_line::{LEVEL_LIFE, LEVELS};
 
     fn heard(line: &str) -> Option<Vec<Say>> {
         feed::hear_most(&mut Vec::new(), format!("{line}\n").as_bytes(), HEARD_MAX).ok()

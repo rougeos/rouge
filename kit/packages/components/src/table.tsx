@@ -1006,7 +1006,8 @@ export function Table<T>(props: TableProps<T>) {
   }, [topRows, rowKey, childRows, open]);
   const rows = tree?.rows ?? topRows;
   const canAnyOpen = !!tree && tree.parents.size > 0;
-  const { direction } = useLocale();
+  // The records hold finished text: in another language they are made again.
+  const { direction, language } = useLocale();
   const chevronShut = direction === "rtl" ? chevronLeft : chevronRight;
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
@@ -1213,7 +1214,7 @@ export function Table<T>(props: TableProps<T>) {
       const cannotOpen = shut.has(key) || undefined;
       const depth = tree?.depths[i] ?? 0, isParent = !!tree?.parents.has(key), isExpanded = isParent ? open.has(key) : null;
       const cellInk: CellInk = sel === "off" || !absent.has(key) ? "row" : isOn && family === "a" ? "absent-accent" : "absent";
-      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}${cellInk}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
+      const sig = `${language}${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}${cellInk}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
       const app = appIconsShown?.[i];
       const offered = offers?.[i] ?? null;
       const picture = app === undefined ? pictures?.[i] ?? null : null;
@@ -1253,7 +1254,7 @@ export function Table<T>(props: TableProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, disabled, absent, shut, family, look, isAlternating, cols, pictures, appIconsShown, offers, drawnOf, tree, open, chevronShut]);
+  }, [rows, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, disabled, absent, shut, family, look, isAlternating, cols, pictures, appIconsShown, offers, drawnOf, tree, open, chevronShut, language]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.

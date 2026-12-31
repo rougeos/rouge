@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T09:49Z
+updated: 2026-12-31T11:09Z
 parent: T507
 ---
 
@@ -50,3 +50,8 @@ It is built like Notes (T2853) and Software: from the image's own pinned desktop
   - Closed and opened again, it is the same shell with its variable still there.
   - Seen in the picture and not checked by the test: after the resize some prompts stand far to the right, with a gap between the lines. Told to the apps coordinator.
   - Next: the same on arm64, then image 36.
+- 2026-12-31T10:25Z Coordinator: the system half of image 36 is put together and passes the source checks. In it: Terminal, Notes, the first dev environment, dictation and the repairs of the last days.
+  - It waits for the base move to land and for the desktop's commit with Terminal.
+- 2026-12-31T11:09Z The trial image with Terminal and Notes checked on arm64 in a virtual machine: the play set and all 20 groups with it pass, 92 of 92 checks of the desktop part.
+  - Seen in the pictures: both apps in the dock, Terminal with and without an environment, its session back after it is closed and opened, and a note kept after Notes is closed.
+  - Still to come with image 37: lines of an older session come back in the wrong places after the window was resized (T2917, T2918).

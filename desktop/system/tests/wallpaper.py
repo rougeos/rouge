@@ -170,13 +170,13 @@ account = Account()
 helper = Helper(account)
 report(helper.first == {"protocol": 1, "family": "wallpaper"} and helper.value == {}, "no-file-is-the-gradient", (helper.first, helper.value))
 answer = helper.choose(None)
-report(answer == ("done", None) and account.file() is None, "none-where-none-is-makes-no-file", answer)
+report(answer == ("done", None) and account.file() == {} and helper.told({"choice": "gradient"}), "the-gradient-by-hand-is-a-choice", (answer, account.file(), helper.value))
 
 beach = picture("beach")
 answer = helper.choose(beach)
 name = (account.file() or {}).get("picture") or "none"
 report(answer == ("done", None) and account.copy() == "beach", "a-choice-is-a-copy-that-the-file-names", (answer, account.file(), account.there()))
-report(helper.told({"picture": os.path.join(account.copies, name)}), "an-app-is-told-where-the-copy-is", helper.value)
+report(helper.told({"choice": "picture", "picture": os.path.join(account.copies, name)}), "an-app-is-told-where-the-copy-is", helper.value)
 mode = stat.S_IMODE(os.stat(os.path.join(account.copies, name)).st_mode) if account.there() else None
 report(mode == 0o600, "the-copy-is-the-persons-alone", mode)
 report(tries() == [["beach", ["--fill", "3840x2160", "--kinds", "jpeg,png,webp,avif,jxl,tiff,bmp,gif"], []]],
@@ -190,7 +190,7 @@ odd = os.path.join(os.fsencode(root), b"odd-\xff.jpg")
 os.rename(picture("odd"), odd)
 answer = helper.choose(list(odd))
 report(answer == ("done", None) and account.copy() == "odd", "a-path-that-is-no-text", (answer, account.there()))
-helper.told({"picture": os.path.join(account.copies, account.file()["picture"])})
+helper.told({"choice": "picture", "picture": os.path.join(account.copies, account.file()["picture"])})
 
 # Whatever is refused leaves the wallpaper as it is, and no copy behind.
 before, value = account.file(), helper.value
@@ -279,7 +279,7 @@ helper.proc.stdin.flush()
 answer = helper.answer(id)
 report(wrong == ("invalid", None) and answer == ("done", None) and account.copy() == "whole", "what-is-no-write-ends-none", (wrong, answer, account.there()))
 
-helper.told({"picture": os.path.join(account.copies, (account.file() or {}).get("picture") or "none")})
+helper.told({"choice": "picture", "picture": os.path.join(account.copies, (account.file() or {}).get("picture") or "none")})
 time.sleep(0.5)
 start = sum(switches(helper.proc.pid).values())
 time.sleep(3)
@@ -287,7 +287,7 @@ woke = sum(switches(helper.proc.pid).values()) - start
 report(woke == 0, "rest", f"{woke} wakeups")
 
 answer = helper.choose(None)
-report(answer == ("done", None) and account.file() == {} and account.there() == [] and helper.told({}), "the-gradient-again-keeps-no-copy", (answer, account.file(), account.there()))
+report(answer == ("done", None) and account.file() == {} and account.there() == [] and helper.told({"choice": "gradient"}), "the-gradient-again-keeps-no-copy", (answer, account.file(), account.there()))
 
 # The app goes as soon as it has asked.
 helper.send({"picture": picture("last", wait=0.5)})

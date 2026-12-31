@@ -4,6 +4,7 @@ import { current, useSystemValue, watch, type Accounts } from "@rouge-kit/system
 
 export interface AccountController {
   readonly isAdministrator: boolean | undefined;
+  readonly hasDevMode: boolean;
   readonly isChecking: boolean;
   readonly onRetry: () => void;
 }
@@ -56,5 +57,9 @@ export const useAccount = controller(function useAccount(
     await accounts.read().catch(() => undefined);
     setChecking(false);
   };
-  return { isAdministrator: own?.isSignedIn === true ? own.isAdministrator : undefined, isChecking, onRetry };
+  return {
+    isAdministrator: own?.isSignedIn === true ? own.isAdministrator : undefined,
+    hasDevMode: own?.isSignedIn === true && own.isAdministrator && own.hasDevMode === true,
+    isChecking, onRetry,
+  };
 });

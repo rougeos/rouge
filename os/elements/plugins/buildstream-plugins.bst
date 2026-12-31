@@ -1,4 +1,4 @@
-# Same pin as freedesktop-sdk 26.08.6 (elements/plugins/).
+# Same pin as the junctioned freedesktop-sdk (its elements/plugins/).
 kind: junction
 
 sources:
