@@ -13,6 +13,10 @@
 // nothing moves. Only a change of the tabs moves them: at any other time they carry no motion, so a
 // window made narrower or wider has each tab at its place at once.
 //
+// A tab that is not selected shows under the pointer as a whole, its words in the primary ink (the
+// owner, 2026-12-31: "Non focused tabs should have a full background hover state in addition to
+// the close button."), and the close button is a control of the size below the tab's.
+//
 // While it grows or shrinks, a tab shows no name that it would cut: a new tab's name and icon come
 // in once there is room for them, and a closed tab's are gone as it starts to close.
 //
@@ -22,7 +26,7 @@
 //
 // The app may keep a tab it was asked to close, or close it later (it asks the person first): the
 // focus moves only when the tab has gone, to the selected tab, or to the New button.
-import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { native, notifyOnNextCommit, useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -31,7 +35,7 @@ import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { useOnMaterial } from "./material-context.ts";
 import { Pressable } from "./pressable.tsx";
-import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
+import { SCALE, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 
 //
 // Types.
@@ -98,6 +102,16 @@ const LEAST_WIDTH = 120;
 const SHADOW_SIDE = 2;
 // And above and below them, for Bleed's py and Scroller's -my.
 const SHADOW_TOP = 4;
+
+// The smaller control whose side the close button takes, for tabs of each size.
+const CLOSE_SIZE: Record<ControlSize, number> = {
+  small: 16,
+  regular: SCALE.sizes.small.height,
+  large: SCALE.sizes.regular.height,
+};
+
+/** Previews only, while the owner chooses (T2814): a light track behind the row. */
+export const TabsTrackContext = createContext(false);
 
 //
 // Props.
@@ -269,7 +283,6 @@ const TabFrame = tiwi(Pressable)`
   items-center
   justify-center
   gap-1.5
-  px-5
   corner-continuous
   text-secondary
   inactive:text-secondary
@@ -281,6 +294,10 @@ const TabFrame = tiwi(Pressable)`
     selected: `text-primary`,
     material: `text-secondary-material`,
     press: `active:bg-fill-3`,
+    under: `
+      group-hover:bg-fill-2
+      group-hover:text-primary
+    `,
   }}
 `;
 
@@ -309,9 +326,16 @@ const Title = tiwi.text`
   truncate
 `;
 
+const Track = tiwi.view`
+  absolute
+  inset-0
+  corner-continuous
+  bg-fill-1
+`;
+
 const CloseSpot = tiwi.view`
   absolute
-  start-1
+  start-0.5
   top-0
   bottom-0
   flex
@@ -322,10 +346,8 @@ const CloseSpot = tiwi.view`
 const CloseButton = tiwi(Pressable)`
   flex
   flex-row
-  size-4
   items-center
   justify-center
-  rounded-sm
   corner-continuous
   text-secondary
   active:bg-fill-4
@@ -342,6 +364,9 @@ export const Tabs: FC<TabsProps> = props => {
   const isOnMaterial = useOnMaterial();
   const controlSize = useControlSize(size);
   const metrics = useMetrics(controlSize);
+  const hasTrack = useContext(TabsTrackContext);
+  const closeSide = CLOSE_SIZE[controlSize];
+  const [hovered, setHovered] = useState<string>();
   const strip = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, HostNode>());
   const newSpot = useRef<HostNode>(null);
@@ -572,7 +597,8 @@ export const Tabs: FC<TabsProps> = props => {
     const item = items[i];
     const before = items.slice(0, i).findLast(other => !other.isGone);
     const after = item.isGone ? items.slice(i + 1).find(other => !other.isGone) : item;
-    if (!before || !after || before.tab.id === look || after.tab.id === look) {
+    // Nor beside the tab under the pointer, whose background they would touch.
+    if (!before || !after || [before.tab.id, after.tab.id].some(id => id === look || id === hovered)) {
       return false;
     }
     return item.isGone || !drawn.entering.includes(item.tab.id) && !isShrunk(items[i - 1]);
@@ -590,6 +616,7 @@ export const Tabs: FC<TabsProps> = props => {
         testID={testID && `${testID}-scroller`} onScroll={() => {}}>
         <Bleed role="none">
           <Content key={drawn.list} role="none" style={{ h: metrics.height, min_w: drawn.room?.width }}>
+            {hasTrack && !isAlone ? <Track aria-hidden style={{ radius: metrics.radius }} /> : undefined}
             {/* The dividers have a row of their own, under the raised look, where each is its tab's for
                 as long as the tab is: it moves with the tab's edge. */}
             {isAlone ? undefined : (
@@ -631,6 +658,7 @@ export const Tabs: FC<TabsProps> = props => {
                 const isNone = isShrunk(item);
                 return (
                   <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
+                    onHoverChange={isOver => setHovered(last => isOver ? id : last === id ? undefined : last)}
                     onFocusWithin={isWithin => {
                       if (isWithin) {
                         focused.current = id;
@@ -650,7 +678,8 @@ export const Tabs: FC<TabsProps> = props => {
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
-                      style={{ radius: metrics.radius }}
+                      $under={id !== look && !item.isGone}
+                      style={{ radius: metrics.radius, pl: closeSide + 4, pr: closeSide + 4 }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
                       onKeyDown={() => {
@@ -667,8 +696,9 @@ export const Tabs: FC<TabsProps> = props => {
                     {onClose && !item.isGone ? (
                       <CloseSpot role="none" reveal="hover">
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
+                          style={{ w: closeSide, h: closeSide, radius: metrics.radius - 2 }}
                           onPress={() => close(id)}>
-                          <Icon icon={x} size={12} />
+                          <Icon icon={x} size={closeSide >= SCALE.sizes.regular.height ? SCALE.sizes.regular.icon : SCALE.sizes.small.icon} />
                         </CloseButton>
                       </CloseSpot>
                     ) : undefined}
