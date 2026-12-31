@@ -47,6 +47,8 @@ async function menu(t) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   t.mock.method(m.native, "hasSystemMenus", () => false);
   t.mock.method(m.native, "rect", () => null);
+  // What a list asks as its rows come into view: there is no host to scroll.
+  t.mock.method(m.native, "reveal", () => {});
   let r;
   act(() => {
     r = create(h(m.MenuList, {
@@ -119,6 +121,8 @@ test("a pointer that comes back to a row as its submenu closes lights the row, a
 async function alternates(t) {
   t.mock.method(m.native, "hasSystemMenus", () => false);
   t.mock.method(m.native, "rect", () => null);
+  // What a list asks as its rows come into view: there is no host to scroll.
+  t.mock.method(m.native, "reveal", () => {});
   const picked = [], drawn = [];
   t.mock.method(m.native, "afterDrawn", (_node, then) => void drawn.push(then));
   const entries = [{ value: "quit", label: "Quit", alternate: { value: "force", label: "Force Quit", isDestructive: true } }, { value: "keep", label: "Keep" }];
