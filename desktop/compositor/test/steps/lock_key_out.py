@@ -20,8 +20,8 @@ def step(hc, renderer, target, work):
         with hc.lock_with(renderer, target, rt, "wayland-lock-key-out-" + layout, "right", {"XKB_DEFAULT_LAYOUT": layout}) as c:
             chord = lambda: hc.press(c.ctl, key, held=(hc.CONTROL, hc.SUPER))
             mode = lambda: hc.ask(c.ctl, {"cmd": "windows"})["windows"][0]["mode"]["mode"]
-            # Whether the window has the whole screen: its color is in the corner, over the bar.
-            is_full = lambda: hc.close(hc.pixel(c.look(), 2, 2), red)
+            # Whether the window has the whole screen: its color is at the top, over the bar, clear of the round corner.
+            is_full = lambda: hc.close(hc.pixel(c.look(), 60, 2), red)
             fills = lambda want: bool(hc.wait_for(lambda: is_full() == want, 3, 0.03))
             refused = lambda: c.logged().count("the screen is not locked (the key)")
 

@@ -11936,7 +11936,7 @@ def modes(renderer, target, work):
         pr("noack off")
         follow(pr)
         rows = pic()
-        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 0, 0), C),
+        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 400, 0), C),
               f"{name}: and once it follows: the whole output, nothing of a frame: {place(i)} (R1)")
         close_all()
 
@@ -15531,6 +15531,8 @@ def scale_review(renderer, target, work):
             layer = [pixel(rows, 1919, 500), pixel(rows, 900, 1079)] if rows else None
             print(f"    NOTE {name}: at 361/120 the {way} way, a background layer at the right and bottom edges: {layer}, its size {sh('layer-size')}", flush=True)
             if way == "shrink":
+                # (Its edges are judged to the last pixel, where the round corners would lie.)
+                no_corners(ctl)
                 pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa fullscreen")
                 q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
                 time.sleep(0.5)
