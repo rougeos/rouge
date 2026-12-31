@@ -653,7 +653,9 @@ def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, targ
             time.sleep(0.5)
             after = d.rows()[2]
             worst = max(abs(p - q) for x, y in zip(last, after) for p, q in zip(x, y))
-            say(worst <= 1, f"and in the fade's last step the screen, blur and all, is as after it: off by {worst}")
+            where = next(((x // 4, y, last[y][x // 4 * 4:x // 4 * 4 + 3].hex(), after[y][x // 4 * 4:x // 4 * 4 + 3].hex()) for y, (a, b) in enumerate(zip(last, after)) for x, (p, q) in enumerate(zip(a, b)) if abs(p - q) == worst), None)
+            differ = sum(a != b for a, b in zip(last, after))
+            say(worst <= 1, f"and in the fade's last step the screen, blur and all, is as after it: off by {worst}, first at {where}, window {win}, {differ} rows differ, {d.do('material')['stats']}")
         finally:
             pr.close()
         hc.wait_for(lambda: not hc.ask(d.ctl, {"cmd": "leaving"})["leaving"]["windows"], 3)
