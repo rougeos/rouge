@@ -469,7 +469,12 @@ class Web:
         self.context.load_cert_chain(os.path.join(state, "covers.pem"), os.path.join(state, "covers.key"))
         other = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         other.load_cert_chain(os.path.join(state, "stranger.pem"), os.path.join(state, "stranger.key"))
-        self.context.sni_callback = lambda connection, name, _: name == "stranger.example.com" and setattr(connection, "context", other)
+
+        def by_name(connection, name, _):
+            if name == "stranger.example.com":
+                connection.context = other
+
+        self.context.sni_callback = by_name
         self.listening = socket.socket()
         self.listening.bind(("127.0.0.1", 0))
         self.listening.listen(64)
