@@ -23,7 +23,7 @@ from reading import out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "webGlide.mjs")
 ENGINE = os.environ.get("KIT_WEB_ENGINE") or os.path.join(KIT, "target", "release", "kit-web-stand-in")
-# Upward flicks: points each movement, how many, ms apart. Stamped with those times (vinput `flick`).
+# Flicks down the content: points each movement, how many, ms apart. Stamped with those times (vinput `flick`).
 STROKES = [(6, 8, 8), (20, 6, 8), (45, 5, 8)]
 TOLERANCE = 0.05
 
@@ -61,14 +61,14 @@ def main():
         over(a, "list")
         settled(a)
         before = top(a)
-        pointer("flick", -dy, n, ms)
+        pointer("flick", dy, n, ms)
         settled(a)
         # The list goes with the fingers, then on by itself.
         glided = before - top(a) - dy * n
         over(a, "page")
         settled(a)
         was = said(a)
-        pointer("flick", -dy, n, ms)
+        pointer("flick", dy, n, ms)
         settled(a)
         now = said(a)
         fingers, momentum, ends = (now[i] - was[i] for i in range(3))
@@ -84,7 +84,7 @@ def main():
         over(a, "page")
         settled(a)
         was = said(a)
-        pointer("flick", -dy, n, ms)
+        pointer("flick", dy, n, ms)
         time.sleep(0.15)
         if how == "touch":
             pointer("swipe", 1, 1, 8)
