@@ -14,8 +14,8 @@ if [ "${1:-}" = in ]; then
 fi
 (cd /src/desktop/compositor && cargo build -q --locked --profile checked --features test-hooks --bins) >"$O/build.log" 2>&1 || { grep -E "^error" -A 12 "$O/build.log" | head -40; echo "BROKEN: the compositor does not compile"; exit 9; }
 (cd /src/desktop/portal && cargo build -q --locked --profile checked) >"$O/build.log" 2>&1 || { grep -E "^error" -A 12 "$O/build.log" | head -40; echo "BROKEN: the portal does not compile"; exit 9; }
-(cd /src/kit && tools/yarn workspace @rouge-kit/shell-painter build) >"$O/build.log" 2>&1 || { tail -30 "$O/build.log"; echo "the painter does not build: gray discs stand in"; }
-printf '#!/bin/sh\ncd /src/desktop/apps/shell-painter\nexec /src/kit/tools/yarn start >>%s 2>&1\n' "$O/painter.log" >"$O/painter"; chmod 755 "$O/painter"
+(cd /src && tools/yarn workspace @rouge-kit/shell-painter build) >"$O/build.log" 2>&1 || { tail -30 "$O/build.log"; echo "the painter does not build: gray discs stand in"; }
+printf '#!/bin/sh\ncd /src/desktop/apps/shell-painter\nexec /src/tools/yarn start >>%s 2>&1\n' "$O/painter.log" >"$O/painter"; chmod 755 "$O/painter"
 cd /src/kit; mkdir -p "$O/pull" ~/.local/share/fonts/rouge ~/.local/share/dbus-1/services "$XDG_CONFIG_HOME/desktop"
 python3 tests/ci/image_fonts.py pull "$O/pull" 2>&1 | tail -1; python3 tests/ci/image_fonts.py unpack "$O/pull" 2>&1 | tail -1
 cp -r target/image-fonts/root/usr/share/fonts/. ~/.local/share/fonts/; cp fonts/files/*.ttf ~/.local/share/fonts/rouge/; fc-cache -f

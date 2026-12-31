@@ -8,7 +8,7 @@ CONFIG, ARCH = Path(os.environ["XDG_CONFIG_HOME"]), os.uname().machine
 PORTALS = Path("/usr/share/xdg-desktop-portal")
 FF, CHROME, CHROMIUM = "org.mozilla.firefox", "com.google.Chrome", "org.chromium.Chromium"
 URL = "data:text/html,<title>Page</title><body style='background:%23369;color:white;font:20px sans-serif'>The page"
-POPUP = "data:text/html,<title>Opener</title><script>window.open('about:blank','p','popup,width=520,height=360')</script>"
+POPUP = "data:text/html,<title>Opener</title><body style='height:90vh' onclick=\"window.open('about:blank','p','popup,width=520,height=360')\">Press here"
 seen = 0
 
 
@@ -101,15 +101,11 @@ def tell(comp, name):
 
 # --- What is seeded, never in a person's profile but a new one ---
 
-FF_CFG = r'''// Rouge trial: Firefox's own window buttons keep their room and are not seen.
-try {
-  const sheets = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
-  const css = '@-moz-document url-prefix("chrome://browser/content/browser.x") { .titlebar-button { visibility: hidden !important; } }';
-  sheets.loadAndRegisterSheet(Services.io.newURI("data:text/css," + encodeURIComponent(css)), sheets.AUTHOR_SHEET);
-  defaultPref("rouge.trial.sheet", "loaded");
-} catch (e) { Cu.reportError(e); }
-'''
+USER_CHROME = """/* Rouge: Firefox's own window buttons keep their room and are not seen; the desktop draws its own there. */
+.titlebar-button { visibility: hidden !important; }
+"""
 EXT = HOME / f".local/share/flatpak/extension/{FF}.systemconfig/{ARCH}/stable"
+FFROOT = HOME / ".var/app" / FF / ".mozilla/firefox"
 
 
 def firefox_setup(hide, popups=False, server=False):
@@ -117,16 +113,21 @@ def firefox_setup(hide, popups=False, server=False):
     shutil.rmtree(EXT, ignore_errors=True)
     (EXT / "defaults/pref").mkdir(parents=True)
     prefs = ['pref("browser.aboutwelcome.enabled", false);', 'pref("browser.startup.homepage_override.mstone", "ignore");', 'pref("datareporting.policy.dataSubmissionEnabled", false);',
-             'pref("termsofuse.bypassNotification", true);', 'pref("browser.preonboarding.enabled", false);']
-    if popups:
-        prefs.append('pref("dom.disable_open_during_load", false);')
+             'pref("termsofuse.bypassNotification", true);', 'pref("browser.preonboarding.enabled", false);', 'pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);']
     if server:
         prefs.append('pref("browser.tabs.inTitlebar", 0);')
-    if hide:
-        prefs += ['pref("general.config.filename", "rouge.cfg");', 'pref("general.config.obscure_value", 0);', 'pref("general.config.sandbox_enabled", false);']
-        for at in ("rouge.cfg", "defaults/rouge.cfg", "defaults/pref/rouge.cfg"):
-            (EXT / at).write_text(FF_CFG.replace('"loaded"', f'"{at}"'))
     (EXT / "defaults/pref/rouge.js").write_text("\n".join(prefs) + "\n")
+    # A new account's profile, as the image would seed it.
+    (FFROOT / "rouge.default/chrome").mkdir(parents=True)
+    (FFROOT / "profiles.ini").write_text("[General]\nStartWithLastProfile=1\nVersion=2\n\n[Profile0]\nName=default\nIsRelative=1\nPath=rouge.default\nDefault=1\n")
+    if hide:
+        (FFROOT / "rouge.default/chrome/userChrome.css").write_text(USER_CHROME)
+
+
+def profiles():
+    found = [str(p.relative_to(HOME / ".var/app" / FF)) for p in (HOME / ".var/app" / FF).glob("**/prefs.js")]
+    ini = FFROOT / "profiles.ini"
+    said("PROFILES", used=found, ini=ini.read_text().split() if ini.exists() else None)
 
 
 GTK_CSS = """/* Rouge trial: the browser's own window buttons keep their room and are not seen. */
@@ -162,6 +163,8 @@ def start(comp, app, words):
 
 
 def end(comp, app):
+    if app == FF:
+        profiles()
     subprocess.run(["flatpak", "kill", app], capture_output=True)
     until(lambda: not comp.windows(), 15)
     time.sleep(1)
@@ -289,19 +292,24 @@ def one_browser(app, key, app_id):
     presses(app, key, (), lights, at)
     private = ("-private-window",) if ff else ("--incognito",)
     others = [("private", private, URL), ("kiosk", ("-kiosk",) if ff else ("--kiosk",), URL), ("fullscreen", () if ff else ("--start-fullscreen",), URL),
-              ("popup", () if ff else ("--disable-popup-blocking",), POPUP)]
-    if not ff:
-        others.append(("appwindow", (f"--app={URL}",), None))
+              ("popup", (), POPUP)]
     for name, words, url in others:
         try:
-            setup(True, **({"popups": True} if ff and name == "popup" else {}))
+            setup(True)
             with Scene(app, f"{key}-{name}", words=words, lights=lights, url=url) as c:
                 if ff and name == "fullscreen":
-                    said("KEY", answer=c.ask({"cmd": "test_key", "keys": ["F11"]}).get("error", "ok"))
+                    for state in ("press", "release"):
+                        said("KEY", answer=c.ask({"cmd": "test_key", "code": 87, "state": state}).get("error", "ok"))
                     time.sleep(3)
+                if name == "popup":
+                    m = c.main()
+                    c.click(m["x"] + m["width"] / 2, m["y"] + m["height"] / 2)
+                    time.sleep(6)
                 tell(c, f"{key} {name}")
                 w = min(c.windows(), key=lambda w: w["width"] * w["height"])
                 picture(c, f"{key}-{name}", w)
+                shot = c.shot()
+                shot.save(OUT / f"{key}-{name}-screen.png")
         except Exception:
             traceback.print_exc()
     return found
@@ -341,10 +349,35 @@ def theme():
         picture(c, "chromium-theme-patch")
 
 
-parts = [lambda: one_browser(FF, "firefox", FF), own_frame, strings_of]
+def chrome_more():
+    """Chrome's popup, and which of the two style sheets does it."""
+    app, lights = CHROME, "google-chrome:14,14,20"
+    for scheme in ("light", "dark"):
+        chrome_setup(app, True, True)
+        with Scene(app, f"chrome-ours-{scheme}", scheme, lights=lights) as c:
+            picture(c, f"chrome-ours-{scheme}")
+            start(c, app, ["--new-window", URL])
+            time.sleep(6)
+            tell(c, "chrome two")
+            picture(c, f"chrome-ours-two-{scheme}", max(c.windows(), key=lambda w: not w.get("focused")))
+            c.shot().save(OUT / f"chrome-ours-two-{scheme}-screen.png")
+    for keep in ("gtk-3.0", "gtk-4.0"):
+        chrome_setup(app, True, True)
+        shutil.rmtree(HOME / ".var/app" / app / "config" / ("gtk-4.0" if keep == "gtk-3.0" else "gtk-3.0"))
+        with Scene(app, f"chrome-only-{keep}") as c:
+            picture(c, f"chrome-only-{keep}")
+    chrome_setup(app, True, True)
+    with Scene(app, "chrome-popup", lights=lights, url=POPUP) as c:
+        m = c.main()
+        c.click(m["x"] + m["width"] / 2, m["y"] + m["height"] / 2)
+        time.sleep(6)
+        tell(c, "chrome popup")
+        c.shot().save(OUT / "chrome-popup-screen.png")
+
+
+parts = [lambda: one_browser(FF, "firefox", FF), own_frame]
 if ARCH == "x86_64":
-    parts.append(lambda: one_browser(CHROME, "chrome", "com.google.Chrome"))
-parts += [lambda: one_browser(CHROMIUM, "chromium", "org.chromium.Chromium"), theme]
+    parts.append(chrome_more)
 for part in parts:
     try:
         part()
