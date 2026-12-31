@@ -8,7 +8,7 @@ import signal
 import socket
 import time
 
-SECONDS = (45, 45)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (26, 27)  # pixman and gles on a hosted runner, as the check prints them
 BAR, PANEL, UNDER = (0x00, 0xcc, 0x00), (0x11, 0x22, 0x33), (0xaa, 0x55, 0x22)
 BLACK = (0, 0, 0)
 ESC, TAB, Q, W, H, M, A, B = 1, 15, 16, 17, 35, 50, 30, 48
@@ -282,6 +282,13 @@ def step(hc, renderer, target, work):
             d.key(A)
             say(hc.wait_for(lambda: int(d.panel("keys").split()[1]) == was + 1, 2), f"and the keyboard is the program's again: {d.panel('keys')}")
 
+            # Another person brought forward, and this one back.
+            d.do("test_lock", event="away")
+            say(hc.stage_is(d.ctl, "locked"), f"another person brought forward locks it: {hc.lock_state(d.ctl)}")
+            d.do("test_lock", event="front")
+            d.do("unlock")
+            say(*d.shows((BLACK, BLACK, PANEL)), "and coming back finds setup")
+
             # Row 5: only the field's removal ends it.
             for what in ("damaged", None):
                 d.said(what)
@@ -291,7 +298,7 @@ def step(hc, renderer, target, work):
             # The end, with a key and a button held on the panel (the press that confirmed the last choice).
             d.do("test_key", code=B, state="press")
             d.do("test_button", x=400, y=300, state="press")
-            released = int(d.panel("keys").split()[5])
+            released, buttoned = int(d.panel("keys").split()[5]), d.presses()
             d.said("done")
             say(hc.wait_for(lambda: d.at()["at"] != "up", 3), f"the field gone ends it: {d.at()}")
             ended = time.monotonic()
@@ -303,7 +310,8 @@ def step(hc, renderer, target, work):
             held, keys = app("enter-keys"), app("keys").split()
             say(not buttons and held.split() == ["held"] and (keys[1], keys[5]) == (keys_before.split()[1], keys_before.split()[5]),
                 f"what was held down as setup ended reaches no window as it goes up: {buttons}, {held}, {keys}")
-            say(int(d.panel("keys").split()[5]) == released + 1, f"and the program was told that it went up: {d.panel('keys')} after {released} releases")
+            say(int(d.panel("keys").split()[5]) == released + 1, f"and the program was told that the key went up: {d.panel('keys')} after {released} releases")
+            say(d.presses() == buttoned + 1, f"and that the button did: {d.panel('pointer')} after {buttoned}")
             now = d.at()
             say(now["at"] == "leaving" and now["runs"], f"the program still fades out: {now}")
             # (Where the fading panel is, over the window.)
@@ -367,8 +375,11 @@ def step(hc, renderer, target, work):
             for n in (1, 2, 3):
                 d.stop()
                 d = Desk(f"wayland-ps-clean-{n}", again=d)
+                time.sleep(0.3)
+                got = d.at()
+                if not say(got["at"] == "up", f"a compositor that ends in order is no death: shown again, time {n}: {got}"):
+                    break
                 d.is_up()
-                say(d.at()["at"] == "up", f"a compositor that ends in order is no death: shown again, time {n}: {d.at()}")
         finally:
             d.stop()
 
