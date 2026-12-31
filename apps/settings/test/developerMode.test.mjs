@@ -37,6 +37,7 @@ await build({
 });
 
 const ops = [];
+const labels = new Map();
 let send;
 let nextDrawing = 0;
 globalThis.__kitHost = {
@@ -44,6 +45,10 @@ globalThis.__kitHost = {
   apply(batch) {
     for (const op of JSON.parse(batch).ops) {
       ops.push(op);
+      if (op[0] === "c" && op[3].text !== undefined) labels.set(op[1], op[3].text);
+      if (op[0] === "u" && "text" in op[2]) labels.set(op[1], op[2].text);
+      if (op[0] === "t") labels.set(op[1], op[2]);
+      if (op[0] === "d") labels.delete(op[2]);
       if (op[0] === "fp") {
         queueMicrotask(() => send({ t: "focusplace", ask: op[2] }));
       }
@@ -134,6 +139,7 @@ async function until(condition) {
 
 async function open(t, fixture, extra = []) {
   ops.length = 0;
+  labels.clear();
   const page = { calls: [] };
   const accounts = fixture?.accounts ?? source();
   const request = method => (change, options) => {
@@ -316,9 +322,14 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
     environments: service.developmentEnvironments,
     images: service.developmentEnvironmentsService.images,
   };
+  // The environments may already be on screen while eligibility is still being read.
+  const eligibility = Promise.withResolvers();
   const inventory = {
     links: service.links,
-    linkableApps: service.linksService.linkableApps,
+    linkableApps: async options => {
+      await eligibility.promise;
+      return service.linksService.linkableApps(options);
+    },
     names: {
       family: "test", name: "apps.names",
       observe(publish) {
@@ -354,12 +365,16 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   const ready = () => until(() => page?.status === "ready" && page.imagesStatus === "ready" &&
     !page.isSaving && links?.status === "ready" && !links.saving);
   const has = name => ops.some(op => op[0] === "c" && op[3].id === "settings-environments-" + name);
-  const text = word => ops.some(op => op[0] === "c" && op[3].text?.includes(word) || op[0] === "t" && op[2].includes(word));
+  const text = word => Array.from(labels.values()).some(label => label?.includes(word));
   assert.ok(!ops.some(op => op[0] === "c" && op[3].id === "settings-area-environments"));
   await act(async () => accounts.report({ revision: 8, hasDevMode: true }));
   await act(async () => press("area-environments"));
-  await ready();
+  await until(() => page?.status === "ready");
   assert.ok(text("old.example/system:1"));
+  assert.ok(text("1 folder"));
+  assert.ok(!text("0 apps"));
+  await act(async () => eligibility.resolve());
+  await ready();
   assert.ok(text("1 folder, 1 app"));
   await hit("new");
   assert.ok(text("Full"));
