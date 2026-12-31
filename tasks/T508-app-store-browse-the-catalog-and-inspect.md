@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T00:20Z
+updated: 2026-12-31T02:09Z
 blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
 waiting: the owner
 parent: T118
@@ -597,3 +597,6 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-31T00:20Z Image 33 installed Aardvark Reader through Software in 52867566082. Its icon fell back to a generic window on the product page and returned in Discover. The installed listing has no artwork or summary. Keep the verified source and build attached to any artwork read for the installed copy.
   - I checked the installed permissions path. The system withholds the person’s answers, and this version of Software hides the defaults to avoid describing them as the person’s choices. Integrate the defaults reader as well as the reviewed card after approval. An absent result still needs its own state.
 - 2026-12-31T00:20Z blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
+- 2026-12-31T02:09Z The owner in T2392, December 30, 2026
+  - “Not juste a rounded square, we also add a standard border.”
+  - Kit will draw the border in AppIcon. Use that shared component for the catalog and installed copy so they get the same border once.

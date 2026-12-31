@@ -66,7 +66,9 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    A desktop restore can overlap a crash offer. Check ownership before showing a restored folder, including its first loading frame. If the database refuses a write, check that Kit can remove the restored window from the offer (T2835) and report any uncertainty. Keep uncertain records (T2105).
 
-   **Files on the Air.** Check both changes from the image 28 feedback with desktop 81. Keep the current window intact when opening a folder from the dock (T2760). Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
+   **Files on the Air.** On x86_64 TEST image 33, opening Downloads from the dock kept Home’s selection intact (T2760, 52884300267). Ctrl-Q closed both windows and removed the dock dot. Clicking Files reopened Home (T2754). After the dock refused an unreadable folder, Home still lacked keyboard focus at 4.62 seconds. It had focus again by 6.55 seconds (T2848).
+
+   Repeat on the Air with desktop 81 or later. On both processors compare two differently sized windows. Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
    **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of automatic shutdown. On main, Files now reports Home edits and pending transfer results through completion (T2682, `de354d3bd0`). With Kit’s request to exit when idle (T2681), check refusal during writes, safe exit and a simultaneous launch on both architectures.
 
@@ -87,7 +89,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **First catalog download (T508, T516, T851, T2729).** The service starts fetching when Software asks for the list. Keep a matching saved catalog visible offline or after a failed attempt. If the source changed, hide the old catalog. When the service gives no download state, check the list again on a change notice, on return to the window and once after five minutes. Only a person can request a refresh that allows a metered download.
 
-   The installed product page lost the icon shown in Discover. Check the exact installed copy’s artwork and summary. In the same preview, show the permissions an installed app gets by default. Software cannot see the person’s answers. Direct people to Settings for their choices. Check that a missing answer never appears as a refusal.
+   The installed product page lost the icon shown in Discover. Check the exact installed copy’s artwork and summary. Let Kit’s AppIcon supply the shared shape and border (T2392). In the same preview, show the permissions an installed app gets by default. Software cannot see the person’s answers. Direct people to Settings for their choices. Check that a missing answer never appears as a refusal.
 
    **After removal (OS T770, Kit T1331).** Desktop 76 supplies [app change notices and a fresh reading](../kit/docs/changes/2026-12-29-T1331.md). An unknown running state cannot establish that an app closed. OS accepted app records for image 31. During installation or after scanning 2,000 entries, the service may be unable to tell whether an app has data. Keep the warning whenever data may exist. On removal, keep the data and check that Files moves the app from Installed to Uninstalled. Verify the document separately from the saved app record.
 
