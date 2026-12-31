@@ -1,4 +1,4 @@
-// The reading of a PDF's pages (src/useDocumentPages.ts): which page is read when, what is kept
+// The reading of a PDF's pages (src/useDocumentPages.ts), at Quick Look's size: which page is read when, what is kept
 // in memory, and that every page and the file are let go. A reader of the test's own stands in for
 // the system's picture helper and answers when the test says so. The files are real ones, since the
 // code looks whether they change.
@@ -22,7 +22,9 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
-      export { readDocumentPages, useDocumentPagesReadBy, PAGES_LIMIT } from "./src/useDocumentPages.ts";`,
+      export { readDocumentPages, useDocumentPagesReadBy, PAGES_LIMIT } from "./src/useDocumentPages.ts";
+      export { usePagesReadBy } from "./src/useQuickLookPages.ts";
+      export { LARGEST_PAGE } from "./src/quickLookSize.ts";`,
     resolveDir: pkg,
     loader: "ts",
   },
@@ -38,10 +40,8 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { readDocumentPages, useDocumentPagesReadBy, PAGES_LIMIT } = await import(pathToFileURL(join(dir, "pages.mjs")).href);
+const { readDocumentPages, useDocumentPagesReadBy, usePagesReadBy, PAGES_LIMIT, LARGEST_PAGE } = await import(pathToFileURL(join(dir, "pages.mjs")).href);
 
-/** The largest a page is drawn at 100%, in points: what a reader gives as `largestPage`. */
-const LARGEST_PAGE = { width: 520, height: 1040 };
 const LETTER = { width: 612, height: 792, unit: "points" };
 /** Long enough for the file to be looked at and the next page to be asked for: the code waits for
  *  file calls alone, and each turn here waits for some of its own, so a busy machine slows both. */
@@ -54,7 +54,7 @@ const settle = async () => {
 
 let written = 0;
 
-/** A document of `count` pages, read as a reader of pages reads one. `asked` has each request, in order. */
+/** A document of `count` pages, read as the panel reads one. `asked` has each request, in order. */
 function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}) {
   const path = join(dir, `file-${++written}.pdf`);
   writeFileSync(path, "content");
@@ -338,7 +338,7 @@ test("a page that arrives as the showing ends is let go", async () => {
 test("the hook: a render opens nothing again, a moved view is told, and removing it closes the file", async () => {
   const d = document();
   let state;
-  const Pages = ({ first, last }) => { state = useDocumentPagesReadBy(d.item, { first, last }, undefined, d.read, { largestPage: LARGEST_PAGE }); return null; };
+  const Pages = ({ first, last }) => { state = usePagesReadBy(d.item, { first, last }, undefined, d.read); return null; };
   let r;
   // The effects run as an `act` ends, so what they start is waited for in one of its own.
   const render = async change => { await act(async () => change()); await act(settle); };

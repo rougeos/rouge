@@ -55,7 +55,6 @@
       "source": "Open",
       "where": [
         "src/iconGrid.tsx:592",
-        "src/quickLookContent.tsx:150",
         "src/table.tsx:1361"
       ],
       "state": "draft",
@@ -86,10 +85,52 @@
       "state": "draft",
       "translation": "Navigation"
     },
+    "CrqWBpdR": {
+      "source": "{$name}, page {$page} of {$count}",
+      "where": [
+        "src/pageColumn.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "{$name}, Seite {$page} von {$count}"
+    },
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/pageColumn.tsx:107",
+        "src/quickLook.tsx:336",
+        "src/quickLookContent.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "Wird geladen …"
+    },
+    "KGbms4m7": {
+      "source": "This page is damaged.",
+      "where": [
+        "src/pageColumn.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Diese Seite ist beschädigt."
+    },
+    "OCWbjFQK": {
+      "source": "This page is too large to preview.",
+      "where": [
+        "src/pageColumn.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Diese Seite ist zu groß für die Vorschau."
+    },
+    "hfBoxxJg": {
+      "source": "This page can’t be shown.",
+      "where": [
+        "src/pageColumn.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Diese Seite kann nicht angezeigt werden."
+    },
     "VWjN5vru": {
       "source": "Page {$current} of {$count}",
       "where": [
-        "src/pageThumbnails.tsx:175"
+        "src/pageThumbnails.tsx:191"
       ],
       "state": "draft",
       "translation": "Seite {$current} von {$count}"
@@ -97,7 +138,7 @@
     "12YlunUr": {
       "source": "Page {$page}",
       "where": [
-        "src/pageThumbnails.tsx:192"
+        "src/pageThumbnails.tsx:208"
       ],
       "state": "draft",
       "translation": "Seite {$page}"
@@ -105,7 +146,7 @@
     "qyhTvqRs": {
       "source": "{$page}",
       "where": [
-        "src/pageThumbnails.tsx:196"
+        "src/pageThumbnails.tsx:212"
       ],
       "state": "draft",
       "translation": "{$page}"
@@ -113,7 +154,8 @@
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
-        "src/quickLook.tsx:147"
+        "src/quickLook.tsx:312",
+        "src/quickLook.tsx:334"
       ],
       "state": "draft",
       "translation": "Übersicht"
@@ -121,7 +163,8 @@
     "GDVE5ZWp": {
       "source": "Close Quick Look",
       "where": [
-        "src/quickLookContent.tsx:143"
+        "src/quickLook.tsx:335",
+        "src/quickLookContent.tsx:210"
       ],
       "state": "draft",
       "translation": "Übersicht schließen"
@@ -129,34 +172,53 @@
     "AD7DrIOh": {
       "source": "{$width} × {$height}",
       "where": [
-        "src/quickLookContent.tsx:145"
+        "src/quickLookContent.tsx:193"
       ],
       "state": "draft",
       "translation": "{$width} × {$height}"
     },
-    "Pwqkdw1v": {
-      "source": "Loading…",
+    "nEMSjjyr": {
+      "source": "Page {$page} of {$count}",
       "where": [
-        "src/quickLookContent.tsx:146"
+        "src/quickLookContent.tsx:194"
       ],
       "state": "draft",
-      "translation": "Wird geladen …"
+      "translation": "Seite {$page} von {$count}"
     },
-    "DHhJ7smD": {
-      "source": "Previous",
+    "W2nQ8iYj": {
+      "source": "Thumbnails",
       "where": [
-        "src/quickLookContent.tsx:148"
+        "src/quickLookContent.tsx:213",
+        "src/quickLookContent.tsx:237"
       ],
       "state": "draft",
-      "translation": "Vorheriges"
+      "translation": "Miniaturen"
     },
-    "hXzOVomn": {
-      "source": "Next",
+    "-HwLQ_Ax": {
+      "source": {
+        "match": [
+          "failure"
+        ],
+        "unsupported": "There is no preview for this file.",
+        "corrupt": "This PDF is damaged.",
+        "tooLarge": "This PDF is too large to preview.",
+        "locked": "This PDF needs a password.",
+        "other": "This file can’t be read."
+      },
       "where": [
-        "src/quickLookContent.tsx:149"
+        "src/quickLookContent.tsx:249"
       ],
       "state": "draft",
-      "translation": "Nächstes"
+      "translation": {
+        "match": [
+          "failure"
+        ],
+        "unsupported": "Für diese Datei gibt es keine Vorschau.",
+        "corrupt": "Dieses PDF ist beschädigt.",
+        "tooLarge": "Dieses PDF ist zu groß für die Vorschau.",
+        "locked": "Dieses PDF benötigt ein Passwort.",
+        "other": "Diese Datei kann nicht gelesen werden."
+      }
     },
     "2zUkLuvG": {
       "source": {
@@ -169,7 +231,7 @@
         "other": "This file can’t be read."
       },
       "where": [
-        "src/quickLookContent.tsx:156"
+        "src/quickLookContent.tsx:255"
       ],
       "state": "draft",
       "translation": {
@@ -181,6 +243,14 @@
         "tooLarge": "Dieses Bild ist zu groß für die Vorschau.",
         "other": "Diese Datei kann nicht gelesen werden."
       }
+    },
+    "wRR604zR": {
+      "source": "Pages",
+      "where": [
+        "src/quickLookPages.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "Seiten"
     },
     "A1taO8QU": {
       "source": "Search",
