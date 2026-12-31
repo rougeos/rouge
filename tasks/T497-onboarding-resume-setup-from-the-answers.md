@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T18:08Z
-blocked: Waiting for Kit T2973 to check a short password confirmation when focus moves, and for OS T2944 on a clean TEST installation with both setup programs. Check sign-in, the gold transition, the saved choices and a restart on both processors.
+updated: 2026-12-31T18:18Z
+blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
 priority: high
@@ -680,3 +680,21 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-31T18:08Z Read the compositor logs and pictures from 53013837965 and 53013846149. On both processors, Go to Desktop returned input and the compositor ended setup after its two-second fade. Command-Escape ended it without saving choices or clearing the account flag.
   - Both panels and the Sunset background matched byte for byte at eight seconds. With software rendering, the panel was sharp but the background was still dark at 5.59 s on arm64 and 5.02 s on x86_64. Check the gold transition and first usable frame on the installed system, plus the screen reader and both display scales.
 - 2026-12-31T18:08Z blocked: Waiting for Kit T2973 to check a short password confirmation when focus moves, and for OS T2944 on a clean TEST installation with both setup programs. Check sign-in, the gold transition, the saved choices and a restart on both processors.
+- 2026-12-31T18:10Z Personal setup's own program (b497ce5778) is read by the coordinator, accepted and joined into build 87 on the Mac. No image starts it by itself yet (T2944).
+  - The components' color check needed one line for the white check mark on a wallpaper's tile. The new test is being repeated under load on both processors.
+- 2026-12-31T18:10Z unblocked
+- 2026-12-31T18:10Z started
+- 2026-12-31T18:10Z Kit accepted Personal setup and onLeave in desktop 87 at 83ec9fe86e. Checking the short password confirmation and its announcement on that build.
+- 2026-12-31T18:11Z Personal setup's new test, twelve at a time: 0 red of 72 on arm64 and 0 of 72 on x86_64 (hosted 53014212073, 53014219408).
+- 2026-12-31T18:11Z On the joint build with the wallpaper color check, the short-confirmation test failed before the change and passed after. Leaving a partial confirmation now uses the existing alert. Empty, matching and still-typing confirmations stay quiet.
+  - Local types, lint, 86 app tests, six structure tests and four color tests passed. Next check the Linux accessibility announcement with actual keyboard and pointer input.
+- 2026-12-31T18:13Z Pushed 00dbc91619 on kit/t497-program over Kit’s accepted 83ec9fe86e. Hosted package and color checks are 53014692101 and 53014704517. The accessibility trials are 53014787923 and 53014801808. Check delays by 18:24 UTC.
+  - Kit confirms that software GL paints the gold once. I will mark the layer behind it on one hosted trial to see whether the dark frame is an empty layer.
+- 2026-12-31T18:13Z Kit joined the short-confirmation change at 294b87b55f on the desktop 87 branch. I read both hosted package runs. Each passed 86 app tests, six structure checks and four color checks. The two bundles match the local builds byte for byte.
+  - In run 53014896579 only, a bright green background marks an empty layer during the gold transition.
+- 2026-12-31T18:15Z The first arm64 reader trial found the field and heard nothing while typing, then my harness checked the wrong property for disabled. The inspect tree puts it in states. Corrected trials 53014963749 and 53014977148 also build the virtual pointer if the runner lacks it. The x86_64 job needs a native build. Check by 18:26 UTC.
+- 2026-12-31T18:16Z The arm64 accessibility client found the actual secure confirmation on the setup surface (53014963749). I checked the announcement text and count. Tab and clicking Computer name each gave one mismatch announcement, with none while typing.
+  - In the software renderer trial 53014896579, none of 12 frames showed the test green. The compositor was black except for the pointer at 2.1 s despite the first-frame log at 327 ms. The sharp panel was over dark brown at 3.2–5.3 s and Sunset appeared by 6.2 s. Sent the pictures to Kit for review.
+- 2026-12-31T18:18Z The first x86_64 reader run stopped on the same mistaken disabled check. The corrected run 53014977148 passed. In both architectures the AT-SPI client saw one mismatch announcement per Tab or click and none while typing. The x86_64 command took 164 seconds with the native build, against 17 seconds on arm64 with matching modules.
+  - Kit corrected the earlier explanation of the gold. I verified that the software renderer fills the scene with a flat ground color under the veil. That explains the brown. On hardware measure from sign-in to the first visible gold, the panel and the tile pictures before deciding whether smaller previews would help.
+- 2026-12-31T18:18Z blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
