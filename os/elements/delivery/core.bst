@@ -9,7 +9,8 @@
 # Platform, its translations and its graphics drivers at our pin (its own
 # flatpak-images elements, so their files are the image's, and the image step
 # stores them once: include/oci-image.yml), our framework's extension and
-# apps (delivery/repo.bst: Software and the TEST app), and Cosmos
+# apps (delivery/repo.bst: Software and the TEST app), Notes
+# (delivery/notes.bst), Terminal (delivery/terminal.bst), and Cosmos
 # (delivery/cosmos.bst) with the web engine's extension (delivery/web-engine.bst).
 # Those two are not in delivery/repo.bst: the engine is not our build of
 # Chromium yet. It is on the TEST/dev image only (D570), never on a product
@@ -54,6 +55,12 @@ build-depends:
 - filename: delivery/repo.bst
   config:
     location: /delivery/repo
+- filename: delivery/notes.bst
+  config:
+    location: /delivery/notes
+- filename: delivery/terminal.bst
+  config:
+    location: /delivery/terminal
 - filename: delivery/cosmos.bst
   config:
     location: /delivery/cosmos
@@ -94,13 +101,13 @@ config:
       flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
         --timestamp=2011-11-11T11:11:11Z --subject="as built" source /delivery/$d %{platform-branch}
     done
-    # Cosmos and the web engine, each under the branch its element says. As in
+    # Notes, Terminal, Cosmos and the web engine, each under the branch its element says. As in
     # delivery/repo.bst, which says why: a stand-in for bwrap, for the export's
     # check of the icon alone.
     mkdir bin
     printf '#!/bin/sh\necho "bwrap: No permissions to create a new namespace" >&2\nexit 1\n' > bin/bwrap
     chmod 755 bin/bwrap
-    for d in cosmos web-engine; do
+    for d in notes terminal cosmos web-engine; do
       PATH="$PWD/bin:$PATH" flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
         --timestamp=%{app-date} --subject="as built" source /delivery/$d "$(cat /delivery/$d/branch)"
     done
