@@ -218,7 +218,8 @@ fn tree_count(folder: &Path) -> u64 {
 
 #[test]
 fn a_very_deep_folder_and_a_very_wide_one_go_on_a_small_stack() {
-    const DEEP: u64 = 6000;
+    // A path of 6 KB: longer than one call takes. (AppArmor refuses to make one over 8 KB.)
+    const DEEP: u64 = 3000;
     const WIDE: u64 = 20_000;
     for volume in volumes() {
         let bin = Bin::within(&volume, "deep");
@@ -248,7 +249,7 @@ fn a_very_deep_folder_and_a_very_wide_one_go_on_a_small_stack() {
                 assert_eq!(control.progress(), (DEEP + 1, DEEP + 1));
                 expect_removed(bin.remove(&wide), WIDE + 1);
             };
-            std::thread::Builder::new().stack_size(128 * 1024).spawn_scoped(scope, run).unwrap().join().unwrap();
+            std::thread::Builder::new().stack_size(64 * 1024).spawn_scoped(scope, run).unwrap().join().unwrap();
         });
         assert!(bin.is_empty());
     }

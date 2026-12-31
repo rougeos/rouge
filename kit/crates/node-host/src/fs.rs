@@ -959,7 +959,7 @@ impl RemoveAnswer {
     }
 
     fn from(removal: Removal) -> RemoveAnswer {
-        let name = |now: Option<OsString>| now.map(|n| Uint8Array::from(n.into_vec()));
+        let name = |now: Option<OsString>| now.map(|n| Uint8Array::from(OsStringExt::into_vec(n)));
         match removal {
             Removal::Removed { entries, is_record_left } => {
                 RemoveAnswer { entries: Some(entries as f64), is_record_left: Some(is_record_left), ..RemoveAnswer::of("removed") }
@@ -1058,7 +1058,8 @@ impl Task for RecoverRemovals {
         Ok(match output {
             Ok(Recovery::Busy) => of("busy"),
             Ok(Recovery::Done(found)) => {
-                let item = |r: kit_core::fs::Recovered| RecoveredItem { name: r.name.into_vec().into(), now: r.now.map(|n| n.into_vec().into()) };
+                let bytes = |name: OsString| Uint8Array::from(OsStringExt::into_vec(name));
+                let item = |r: kit_core::fs::Recovered| RecoveredItem { name: bytes(r.name), now: r.now.map(bytes) };
                 RecoverAnswer { items: Some(found.into_iter().map(item).collect()), ..of("done") }
             }
             Err(e) => {
