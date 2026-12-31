@@ -635,6 +635,12 @@ const Action = tiwi.view`
   }}
 `;
 
+// Around an action at work. Its button takes no press, so the press comes here and not to the row's
+// pill, where it would be one on the row.
+const Busy = tiwi.view`
+  shrink-0
+`;
+
 const Header = tiwi.view`
   flex
   flex-row
@@ -817,7 +823,7 @@ export const Sidebar: FC<SidebarProps> = props => {
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
-    press: (_k: string, _count: number) => {}, toggle: (_k: string) => {}, action: (_k: string, _a: string) => {},
+    press: (_k: string, _isAgainOk: boolean) => {}, toggle: (_k: string) => {}, action: (_k: string, _a: string) => {},
     menu: (_k: string, _at: { x: number; y: number }) => {},
   });
 
@@ -844,13 +850,13 @@ export const Sidebar: FC<SidebarProps> = props => {
     return sections.some((s) => find(s.items, false));
   };
   live.current = {
-    // `count`: the press's place in a run of quick ones, so that a double press is one.
-    press: (k, count) => {
+    // `isAgainOk`: a press on the row itself, the first of a run of quick ones.
+    press: (k, isAgainOk) => {
       if (!disabled.has(k) && !shut.has(k)) {
         setAway(null);
         if (k !== sel) {
           select(k);
-        } else if (count <= 1) {
+        } else if (isAgainOk) {
           onPressSelected?.(k);
         }
       }
@@ -1027,7 +1033,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                   aria-selected={r.isSelected}
                   aria-expanded={r.isExpanded}
                   focusable={false}
-                  onPress={(e?: { count?: number }) => live.current.press(String(r.key), e?.count ?? 1)}
+                  onPress={(e?: { count?: number }) => live.current.press(String(r.key), (e?.count ?? 1) <= 1)}
                   // On the row a screen reader is on, too: its command for a menu (T2195).
                   onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}
                 >
@@ -1082,9 +1088,11 @@ export const Sidebar: FC<SidebarProps> = props => {
                     </Action>
                   )))}
                   {acts.map((a, i) => when((r as any)[`hasBusy${i}`], (
-                    <Action key={`${a.id}-busy`} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} disabled focusable={false} testID={`${testID}-${r.key}-${a.id}-busy`}>
-                      <Spinner size={16} isImmediate />
-                    </Action>
+                    <Busy key={`${a.id}-busy`} role="none" focusable={false} onPress={() => live.current.press(String(r.key), false)}>
+                      <Action $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} disabled focusable={false} testID={`${testID}-${r.key}-${a.id}-busy`}>
+                        <Spinner size={16} isImmediate />
+                      </Action>
+                    </Busy>
                   )))}
                 </Pill>
               </Outer>

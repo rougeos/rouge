@@ -197,7 +197,8 @@ def by_focus(a):
     logged(a, "focus.arriving-nothing", "")
     # The sidebar with the handler has the keyboard by now.
     key("Up")
-    logged(a, "focus.had-arrived", "select:invoices")
+    # Documents, which the chevron's part closed, is the row above.
+    logged(a, "focus.had-arrived", "select:documents")
 
 
 def without(a):
