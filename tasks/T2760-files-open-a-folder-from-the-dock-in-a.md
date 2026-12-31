@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T16:36Z
-blocked: Waiting for image 33 with desktop 81 installed. Open a folder from the dock with zero windows and with one. Verify the first selection, unavailable folder, ordinary launch and dock indicator on both architectures, including the Air.
+updated: 2026-12-31T02:20Z
+blocked: The x86_64 checks passed. Waiting for the same dock and selection check on the Air with desktop 81 or newer. Kit tracks the delay after a refusal in T2848.
 parent: T1709
 ---
 
@@ -51,3 +51,33 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
 - 2026-12-30T16:36Z I compared startFiles.tsx, windowState.ts and the launch tests from 94093cef32 with the image 33 pin f148979be1. They match. On both processors, behavior shard 7 passed all 108 Files Home checks. The real dock and an unavailable folder still need an installed session.
 - 2026-12-30T16:36Z blocked: Waiting for image 33 with desktop 81 installed. Open a folder from the dock with zero windows and with one. Verify the first selection, unavailable folder, ordinary launch and dock indicator on both architectures, including the Air.
+- 2026-12-31T01:48Z unblocked: Image 33 is available as a TEST guest. OS confirmed the artifact remains available after the work branch was removed.
+- 2026-12-31T01:48Z started: Check whether the installed x86_64 guest exposes enough of the real dock to verify Open Folder and the original selection. Keep the separate Air check.
+- 2026-12-31T01:50Z The installed guest can expose the real dock. G38 reads its button positions and presses the guest’s USB tablet. G7 and G8 read mapped windows and a copy of the saved selection.
+  - The helper code needed for these steps matches the earlier image 33 trial on the proposed joint 34 test branch.
+- 2026-12-31T01:50Z The TEST guest exposes the dock’s actual controls and window bounds. The installed check can press Open Folder with the guest’s pointer and compare the original Files window and saved selection.
+  - OS confirmed that the image 34 branch can run the guest tools with TEST image 33 from run 52833758607. No change to the installed image is needed.
+- 2026-12-31T01:53Z Prepared an installed guest trial that reads the dock and Files, uses the guest’s pointer and keyboard, and compares the original selection both on screen and in saved state.
+  - A missing folder has no tile. The trial also presses Open Folder on an unreadable replacement and checks what the dock reports.
+  - Shell, both Python scripts, the read-only database query script and the hosted command’s local public-input checks passed. No guest results yet.
+- 2026-12-31T01:54Z Hosted trial 52882159896 started with the x86_64 TEST image 33 from 52833758607. The installed dock and Files run in a disposable account. The guest tools come from e38ed988ab.
+  - The previous guest took 9 minutes and 38 seconds. The wait ends after 20 minutes. Check the pictures as well as the saved rows and window sizes.
+- 2026-12-31T01:58Z The guest job is four minutes into a typical ten-minute run. The installed result and dock pictures are still pending.
+- 2026-12-31T02:05Z Run 52882159896 installed Files f148979be1. I checked the guest pictures, window list and saved selection. Open Folder brought up Downloads from zero windows. With Downloads selected in Home it opened a second focused Downloads window, leaving the selection and saved row intact.
+  - Both windows measured 980 by 600. The second was offset by 32 points on each axis. The dot appeared with the first window, remained with one and disappeared after the last Close. A press on Files then opened Home with no selection.
+  - The missing folder lost its tile. With an unreadable replacement, the dock said “This folder cannot be read”. A press opened no second window. The Home row kept its key and placement. Focus needs another look after the refusal.
+  - The run failed at the final comparison. It compared the selection marker for a missing row with an unselected visible row. That stopped the check before it recorded the dock’s refusal result.
+- 2026-12-31T02:07Z In frames 10–13 the Home window kept its saved row. Only frame 10 lacks the Downloads row. Frame 12 shows dimmed controls and no keyboard focus on Files. The repeat will record focus before folder recovery.
+- 2026-12-31T02:09Z The repeat now checks for Held before accepting an absent Downloads row. It saves the dock’s reply before comparing Home and samples focus and notices while Downloads remains unreadable.
+  - Kit opens the directory for reading before delivery, so this test expects fileUnreadable and the dock’s exact warning. Shell, both Python scripts, the read-only Node reader and local public-input checks passed.
+- 2026-12-31T02:09Z The compositor can hold the keyboard for five seconds while an app opens. I’m adding one observation after that interval with Downloads still unreadable, to distinguish a natural focus return from folder recovery.
+- 2026-12-31T02:11Z The repeat passed a local replay of the first run with a simulated refusal, focus return, Quit and reopen. Fifteen failure cases stopped as expected, including a wrong refusal and a changed placement.
+  - The added Ctrl-Q check follows folder recovery. It measures mapped windows and the dock dot and keeps any remaining saved rows for review. No repeat guest has run yet.
+- 2026-12-31T02:11Z Started the corrected comparison on the same x86_64 image in 52884300267. The first guest took 8 minutes and 34 seconds. The wait ends at 19 minutes.
+  - Check focus before restoring access and again after the five seconds the desktop can reserve while opening an app. Afterward, try Ctrl-Q with two Files windows and open Files again from its icon (T2754).
+- 2026-12-31T02:15Z The repeat has been running for about five minutes. The guest pictures and refusal are available only when it ends. The earlier run took just under nine minutes.
+- 2026-12-31T02:20Z Run 52884300267 passed on x86_64 TEST image 33 in 7 minutes and 41 seconds. I checked the pictures, window list and saved rows. Open Folder opened Downloads alone and again beside Home. The original Downloads selection stayed in Home. Removing the folder removed the tile.
+  - The unreadable folder showed “This folder cannot be read”. Open Folder returned fileUnreadable with no new window or change to Home. Home still lacked focus at 4.62 seconds. It had focus at 6.55 seconds while access was still denied. T2848 is with Kit.
+  - After access returned, Ctrl-Q closed both windows and cleared their rows and the dock dot. Clicking Files restored the dot and opened one focused Home window. I sent Kit the pictures for T2754 and requested the Air check.
+- 2026-12-31T02:20Z blocked: The x86_64 checks passed. Waiting for the same dock and selection check on the Air with desktop 81 or newer. Kit tracks the delay after a refusal in T2848.
+- 2026-12-31T02:20Z Mac confirmed the check is on the next regular M1 laptop visit after the image 34 build is published for the Air.

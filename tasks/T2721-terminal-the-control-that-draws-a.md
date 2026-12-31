@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T20:35Z
+updated: 2026-12-30T23:24Z
 priority: high
 ---
 
@@ -130,3 +130,12 @@ Lean: 1
 - 2026-12-30T20:25Z The engine is read by the framework's coordinator, accepted, and joined into the 82nd build's branch (fb0efc685d). Its full run 52818897628 is green. Until an image brings the engine's library the control still runs on its stand-in.
 - 2026-12-30T20:35Z The framework's Rust tests on the joined branch (68e616cf9f) pass on arm64, none failing (gh-52833243571). Two tests that need the engine's library stay for the image's pull.
 - 2026-12-30T20:35Z Correction to the entry before: this run does not build the engine itself (it needs the library), so it says nothing of the engine's own tests. Those passed on both processors on the engine's own branch, and run again in the framework's workflow once the image's library can be fetched.
+- 2026-12-30T21:56Z Both outside readings of the control are in, and a second round of changes has begun from them. The control ships in no app yet and its engine is off, so the 82nd build does not wait for it. It is finished before Terminal ships.
+- 2026-12-30T22:24Z Second round of the control: changes and checks under way.
+- 2026-12-30T22:57Z Second round of the control: committed on kit/t2721-second-round; the engine, core and view checks are running on hosted arm64 and x86_64.
+- 2026-12-30T23:04Z Second round of the control: the engine, core and view checks and the session tests passed on hosted arm64 and x86_64. Branch kit/t2721-second-round is ready for the coordinator's reading; the whole workflow has not been run.
+- 2026-12-30T23:05Z Second round read whole by the coordinator at 43418a13e7: right, and goes into the 83rd build. No prop or method changes for an app; its author's note is in kit/docs/changes.
+  - Drawing a very large screen takes 11 to 15 ms where it took up to 4 s; an ordinary one a tenth of what it took.
+  - Checked on both processors; the framework's whole workflow follows with the build. Not tried in a real window.
+  - One point is a task of its own (a handle that is never shown keeps its terminal).
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:12Z
-blocked: Waiting for desktop 82 to land the group and verify the transfer queue on a clean install.
+updated: 2026-12-30T23:25Z
+blocked: Waiting for review of the interrupted transfer notice in T1689. Apply the approved layout to real transfers and repeat both Linux checks before landing.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
@@ -475,3 +475,5 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
 - 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the group and verify the transfer queue on a clean install.
 - 2026-12-30T23:12Z Reviewing the combined branch after the T1689 feedback, I confirmed that conflict rows have only Skip and Keep Both. The third line can still extend under the buttons. On reopening Files the same branch can show “Result unknown” for a saved transfer. Keep the T1689 review attached to the integration check.
+- 2026-12-30T23:25Z Desktop 82 is on main at 3fe5ae3bbe. Kit confirmed the Apps group is clear to land once the T1689 issue is resolved. The green run at 219fab65c9 still has the old notice.
+- 2026-12-30T23:25Z blocked: Waiting for review of the interrupted transfer notice in T1689. Apply the approved layout to real transfers and repeat both Linux checks before landing.

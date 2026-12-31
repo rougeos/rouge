@@ -1,12 +1,11 @@
 ---
 id: T970
 title: Notes — Recover the latest draft once after a selection conflict
-status: in-progress
+status: done
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:40Z
-blocked: Waiting for Kit’s editor in T791 and the T978 package run on both Linux architectures. Verify the recovery cases in that run and on main.
+updated: 2026-12-30T23:24Z
 parent: T496
 ---
 
@@ -20,7 +19,7 @@ Limit this to the Notes data controller and its tests. The T496 design branch st
 
 - [x] Reproduce the lost edit with two readers and verify the latest title and body survive Save a Copy after a failed save or a revision conflict. Reopening preserves both versions and keeps libraries separate.
 - [x] A stale or repeated recovery action cannot insert a duplicate or clear a newer draft. If the recovery transaction fails, retain the text and allow another try. Keep rapid input within a render working.
-- [ ] Review the correction separately from the design. Check on both Linux targets with T496 and verify the landing.
+- [x] Review the correction separately from the design. Check on both Linux targets with T496 and verify the landing.
 
 ## Log
 
@@ -39,3 +38,11 @@ Limit this to the Notes data controller and its tests. The T496 design branch st
 - 2026-12-30T14:40Z The T496 design is approved. I checked the Notes package at 7d28a2974a. It includes the tests for a changed selection, a newer revision and a closed editor.
   - The selection case edits the rejected draft, invokes Save a Copy twice and checks that exactly one copy survives reopening. The earlier 34 local checks in T978 passed.
 - 2026-12-30T14:40Z blocked: Waiting for Kit’s editor in T791 and the T978 package run on both Linux architectures. Verify the recovery cases in that run and on main.
+- 2026-12-30T23:24Z unblocked: The real editor and recovery controller are on main in desktop 82.
+- 2026-12-30T23:24Z I checked the Notes test output from arm64 run 52782384825 and x86_64 run 52782407762. The tests for selection changes, stale actions, two readers, saving a copy and keeping a newer revision passed on both. The controller and tests match main at 3fe5ae3bbe.
+- 2026-12-30T23:24Z checked: Review the correction separately from the design. Check on both Linux targets with T496 and verify the landing.
+- 2026-12-30T23:24Z done
+
+## Result
+
+Save a Copy preserves the latest edit exactly once and leaves the newer saved version intact. Verified both Linux targets and the landing with Notes.

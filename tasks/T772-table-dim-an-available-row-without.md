@@ -5,11 +5,11 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T15:59Z
+updated: 2026-12-31T02:00Z
 blocked: the owner's word on iteration 2 (two looks, with the share of an installation)
 waiting: the owner
 parent: T771
-preview: canvas kit/t772-absent-main: Table: rows whose item is not there now
+preview: canvas kit/t772-today: Table: rows whose item is not there now
 ---
 
 ## Goal
@@ -52,6 +52,9 @@ Lean: 1
   - An app that is there keeps its full contrast, so the two can be told apart in a selection too.
   - What to look at: whether "Installing, 42%" is still easy to read on the yellow in dark. It is the faintest of them, 3.6 to 1; at 80% it would be 4.4 to 1, and less paler.
   - Is this right to go in?
+- 2026-12-31T02:00Z agent: The preview is on today's version and opens quickly again.
+  - A correction: I asked whether this is right to go in. It went in with the 63rd build, before you answered, so it is in the system today. I change it if you want it otherwise.
+  - The app icons also have the tile and the shadow they have everywhere else now, which came after the round.
 
 ## Done when
 
@@ -121,3 +124,5 @@ Lean: 1
 - 2026-12-28T15:26Z gh-52323554828: table-drawn-back checks pass at both scales, the dim fault (no fade on a drawn icon) turns all four red.
 - 2026-12-28T15:35Z The entry of rows that stand back looked at again with its ordinary icon (gh-52325815935 pictures).
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-31T01:59Z The round needs no porting: today's main has the look and the entry 'Table: rows whose item is not there now' (kit/t772-today is main at d305c368b4). App icons are now drawn by the one icon control (T2330), not as posted. Types and the structure test pass; looked at off screen, light and dark; the switch works. Not posted.
+- 2026-12-31T02:00Z preview: canvas kit/t772-today: Table: rows whose item is not there now

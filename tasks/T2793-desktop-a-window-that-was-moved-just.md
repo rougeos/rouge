@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T18:58Z
+updated: 2026-12-30T23:24Z
 parent: T780
 ---
 
@@ -35,3 +35,5 @@ Two Files windows and Settings came back with the session. The Files windows wer
 - 2026-12-30T18:57Z checked: A check covers it, red without the repair, on both processors
 - 2026-12-30T18:58Z assigned: kit-coordinator
 - 2026-12-30T18:58Z Read and accepted; joined into the branch of the desktop's 82nd build. After that build: a real restart on the test computer, with a resized window too.
+- 2026-12-30T21:51Z The check window places stopped once on x86_64: it asked for the guard while it was being written, when the compositor answers that it does not know. Repaired in the check alone (24bdc24fb2); the full desktop run is repeated.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

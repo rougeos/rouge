@@ -2,14 +2,13 @@
 id: T2072
 title: Notifications: one that was cleared can be found for a little longer
 status: in-progress
-owner: t2072-cleared-notices
+owner: t2072-simple
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
-blocked: waiting for the owner's answer
+updated: 2026-12-31T01:20Z
 waiting: the owner
 parent: T1599
-preview: canvas kit/t2072-cleared-notices: Notifications: cleared ones
+preview: canvas kit/t2072-simple: Notifications: show recently cleared
 ---
 
 ## Goal
@@ -40,6 +39,10 @@ Is the end of the notification list right now?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T01:07Z option 3: Not yet, see my note
+
 ## Thread
 
 - 2026-12-27T15:55Z agent, iteration 1: where cleared notifications are found, in the column as it is today
@@ -59,6 +62,16 @@ Lean: 1
   - a cleared one stays a day, as you said; the clock in the heading is gone
   - your turn: the inbox question
 - 2026-12-28T11:06Z agent: One note: Settings has no notifications page yet, so the built column shows the Notification Settings button only once that page exists.
+- 2026-12-31T01:07Z owner: Let's try more simple UI. The button just says "show recently cleared" and it adds then to the list and the button becomes "hide recently cleared". This resets on next open.
+- 2026-12-31T01:08Z agent, state: Drawing your simpler version: Show Recently Cleared puts them in the list itself, the button turns into Hide Recently Cleared, and it is off again the next time the column opens.
+- 2026-12-31T01:20Z agent, iteration 3: Your simpler version: one button at the end of the list.
+  - Press Show Recently Cleared: the cleared ones come in under the current ones, dimmed and with no dot, and the button becomes Hide Recently Cleared.
+  - Press the clock to close the column, and again to open it: they are hidden again.
+  - With more than a few notifications the button moves down as they come in: scroll the column to its end to find it.
+  - With nothing cleared there is no button.
+  - The close button on a cleared one removes it for good.
+  - Notification Settings stands beside it here. On the real desktop it comes once Settings has that page.
+  - your turn: Is this it? (my pick: yes. I would keep them dimmed, so that you see at once which ones you had cleared)
 
 ## Done when
 
@@ -95,3 +108,8 @@ Lean: 1
   - the Notification Settings button calls the shell's one way to Settings with the page's name (as D234's links do), and is left out until that page exists
 - 2026-12-28T12:47Z Handoff: nothing open but the owner's answer. Branch kit/t2072-cleared-notices at a973c0ab7, pushed.
   - left after a yes: merge main, keep cleared ones for a day in the database, the settings button once its page exists, checks and a run
+- 2026-12-31T01:07Z answered: option 3 (Not yet, see my note)
+- 2026-12-31T01:08Z started
+- 2026-12-31T01:11Z Iteration 3 (the simpler one) built on kit/t2072-simple (456087fc17): Show Recently Cleared puts cleared ones, dimmed, under the others in the same list; taken by hand from iteration 2, not merged. Type check, component structure and the shell's tests pass. Asked the hosted Mac for the branch's native module, to look at it.
+- 2026-12-31T01:19Z Iteration 3 looked at in the focused canvas, drawn off screen on the Mac (no window): shown and hidden both ways, closed and reopened, cleared one and all while shown, a long list, none cleared, light, dark, reduced motion. Branch kit/t2072-simple at 8917616de4; entry 'Notifications: show recently cleared'. With the coordinator for a look; nothing posted to the owner.
+- 2026-12-31T01:20Z preview: canvas kit/t2072-simple: Notifications: show recently cleared

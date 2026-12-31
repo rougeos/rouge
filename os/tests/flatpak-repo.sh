@@ -205,6 +205,8 @@ ask() {
 ask None ''
 ask SessionBus '[Context]\nsockets=session-bus;\n'
 ask FlatpakTalk '[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
+# A second one that asks, for the app that nobody linked (F38, T2356).
+ask FlatpakOther '[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
 ask SystemBus '[Context]\nsockets=system-bus;\n'
 ask Devices '[Context]\ndevices=all;\n'
 ask X11 '[Context]\nsockets=x11;\n'

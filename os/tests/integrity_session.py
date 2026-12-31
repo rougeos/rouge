@@ -882,9 +882,11 @@ def t_session():
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
-            "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
-            "on the dev/TEST image the development strip covers the screen's bottom edge; the gradient is #856755 "
+            "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up; the gradient is #856755 "
             "there). "
+            "The dev/TEST image starts no development strip (T2744): its app and its piece file "
+            "(/usr/share/rouge/dev/dev-strip.shell) are in the image, and with no file of that name in "
+            "/etc/rouge/shell.d no process of the app runs and ours' journal names no piece `dev-strip`. "
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
@@ -1502,9 +1504,8 @@ except (ValueError, KeyError, TypeError):
 
         def near(c, want, tol=14):
             return all(abs(a - b) <= tol for a, b in zip(c, want))
-        # The bottom right is read 80 rows up: on the dev/TEST image the
-        # development strip (kit/play.bst, T299) covers the screen's bottom
-        # edge. The gradient there is #856755, within 14 of its corner's.
+        # The bottom right is read 80 rows up, clear of what lies along the
+        # bottom edge. The gradient there is #856755, within 14 of its corner's.
         # The top left is read 48 rows down: the menu bar (kit/launcher.bst,
         # T430) covers the screen's top edge.
         tl, br = at(4, 48), at(bw - 5, bh - 80)
@@ -1513,6 +1514,18 @@ except (ValueError, KeyError, TypeError):
         checks["the wallpaper, drawn by ours with no program"] = (
             piece.get("background") == "0" and piece.get("background_runs") == "0"
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
+        # No development strip (T2744). Read once the menu bar is in and the
+        # screen drawn: ours starts every piece of shell.d together.
+        _, strip = v.run(
+            "test -f /usr/lib/rouge/apps/dev-strip/dist/app.mjs && test -f /usr/share/rouge/dev/dev-strip.shell && echo held=yes; "
+            "test -e /etc/rouge/shell.d/dev-strip.shell || echo brought_back=no; "
+            f"echo runs=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/dev-strip ' | wc -l); "
+            f"echo named=$(journalctl -b _UID={uid} --no-pager -o cat | grep -a -c -F 'shell process `dev-strip`'); "
+            f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -F 'dev-strip' | cut -c1-200 | head -5", timeout=60)
+        said = strip.split()
+        checks["no development strip: the image holds it, and no process or piece of it runs"] = (
+            bool(piece.get("bar_pid")) and all(w in said for w in ("held=yes", "brought_back=no", "runs=0", "named=0")))
+        ev.append(f"--- the development strip (T2744)\n{strip}")
         ev.append(f"--- the wallpaper: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
                   f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{piece}")
         # The threads that make a frame ask for short turns, so that they run
@@ -3272,9 +3285,9 @@ def t_reauth():
             "administrator's question ends the app's, which the desktop hears first, but waits for a yes that is on its "
             "way; a person's program registers no agent; polkit starting again takes a standing question back and the "
             "next one works; a call taken back at once leaves none; many calls at once, and a second person's behind, "
-            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop, which does not know the question, the app hears a plain no at once and nothing is drawn, and an administrator's question is shown there, lets the caller through on the right password, and not on a cancel or a lock; the agent ends with the session; the "
-            "password is in no line of the journal. PLAYED BY THE TEST: the desktop, so nothing here shows what the "
-            "prompt looks like, and the dialog that asks for the permission")
+            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop as the image ships, the app hears a plain no at once and no desktop is asked; with the switch on, that desktop shows the app's question, says that the name is only what the app calls itself and answers nothing by itself; after a press on it the right password gives the app yes and Escape a plain no; an administrator's question is shown there, lets the caller through on the right password, and not on a cancel or a lock; the agent ends with the session; the "
+            "password is in no line of the journal. PLAYED BY THE TEST: the desktop, up to the part with the image's own, "
+            "and the dialog that asks for the permission")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
@@ -3418,7 +3431,7 @@ def t_system_menu():
             "is told of each in turn; Settings opens with the keyboard; Lock Screen locks and the password opens it; with work "
             "under way Sign Out asks, and Cancel leaves the session, its windows and the work; with none it signs out with no "
             "question and the person's folder is closed. Escape gives the keyboard back. The mark says that it opens something and "
-            "whether it is open, and the question tells that Cancel has the focus. Then by the keys: Restart, and the computer "
+            "whether it is open, and the question tells which control has the focus, where Tab reaches Cancel. Then by the keys: Restart, and the computer "
             "starts again; Sleep, and after it the screen is locked and the password opens it; Shut Down, and the computer is off. "
             "For the desktop's 65th build and later")
     here = os.path.dirname(os.path.abspath(__file__))

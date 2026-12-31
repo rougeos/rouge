@@ -18,7 +18,9 @@ Two sessions, one for the keys and one for the pointer, each with:
 - Settings: opens, and has the keyboard;
 - Lock Screen: locked and shown; the password opens it;
 - with work under way (a stand-in: a program of the person's, named as an app's, that holds the
-  line an app of ours holds, setUnfinishedWork), Sign Out asks, and Cancel leaves everything there;
+  line an app of ours holds, setUnfinishedWork), Sign Out asks, a screen reader is told of the control
+  that has the focus, and Cancel (by the keys: Tab to it, then the space bar) leaves everything there;
+  by the keys the space bar on the box only unticks and ticks it, and Escape cancels too;
 - with none, Sign Out signs the person out with no question.
 
 Sleep, Restart and Shut Down are read and not chosen, unless asked for, each by the keys in a session
@@ -32,7 +34,8 @@ With --alone the two sessions above are left out.
 
 The rows are those of the desktop's 63rd build and later. Two things came with the 65th: the mark
 says that it opens something and whether it is open (T2427), and a question tells which of its
-buttons has the keyboard (T2430). With `--build 64` these are printed as facts and not judged. No
+buttons has the keyboard (T2430). With `--build 64` these are printed as facts and not judged. The
+79th gave the question a box, which has the focus as it opens (T1806). No
 arrow to the side is pressed, which the 65th changed too (T1790).
 
 Prints `check NAME: True|False ...` and `fact NAME: ...`, then what it left behind, then `end`. The
@@ -54,6 +57,7 @@ import time
 ROWS = ["Settings…", "Sleep", "Restart", "Shut Down", "Lock Screen", "Sign Out"]
 ASKS = {"Restart", "Shut Down", "Sign Out"}  # with an ellipsis while work is under way
 SETTINGS = "com.rougeos.Settings"
+AGAIN = "Open Them Again When You Sign In"  # the question's box, since the 79th build
 SHELL = "/usr/lib/rouge/apps/shell"
 WORK = "app-org.rouge.Test.Letter@7e22.service"
 # What a sign-in is given for the trial, and has no more after it: no window of the TEST image's own
@@ -64,10 +68,10 @@ READS = "/run/systemd/user/at-spi-dbus-bus.service.d/90-trial.conf"
 ACCESSIBLE = "org.a11y.atspi.Accessible"
 # AT-SPI's numbers of roles and states.
 DIALOG, MENU_ITEM = 16, 35
-EXPANDABLE, EXPANDED = 9, 10
+CHECKED, EXPANDABLE, EXPANDED = 4, 9, 10
 
 failed = []
-build = 65
+build = 79
 
 
 def check(name, ok, seen=""):
@@ -99,7 +103,7 @@ def until(ask, seconds, every=0.1):
 # --- the keyboard and the pointer -----------------------------------------------------------------
 
 EV_SYN, EV_KEY, EV_ABS, LEFT, MOST = 0, 1, 3, 0x110, 9999
-CTRL, META, ESC, ENTER, SPACE, HOME, DOWN, W = 29, 125, 1, 28, 57, 102, 108, 17
+CTRL, META, ESC, TAB, ENTER, SPACE, HOME, DOWN, W = 29, 125, 1, 15, 28, 57, 102, 108, 17
 LETTERS = {c: 2 + i for i, c in enumerate("1234567890-")}
 for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")):
     LETTERS.update({c: first + i for i, c in enumerate(row)})
@@ -492,10 +496,35 @@ class Trial:
         self.check("the question is a dialog with its name", any(role == DIALOG and name.startswith("Sign Out ") for _, role, name in parts))
         places = {name: p for p, _, name in parts}
         self.check("it has Wait, Sign Out Anyway and Cancel", {"Wait", "Sign Out Anyway", "Cancel"} <= set(places))
-        heard = until(lambda: self.reader.next_told(count) == "Cancel", 5)
-        self.check65("a screen reader is told that Cancel has the focus", heard, [n for n in map(self.reader.name, self.reader.told[count:]) if n])
+        if build >= 79:
+            self.check("it has the box that opens the apps again", AGAIN in places)
+        # The dialog gives the focus to its first control (kit/packages/components/src/dialog.tsx): the box,
+        # where there is one. That is meant; Return presses Wait, which is not tried here.
+        first = AGAIN if build >= 79 else "Cancel"
+        heard = until(lambda: self.reader.next_told(count) == first, 5)
+        self.check65("a screen reader is told of the control that has the focus, by its name", heard,
+                     {"wanted": first, "told": [n for n in map(self.reader.name, self.reader.told[count:]) if n]})
         if self.how == "keys":
-            self.hands.press(SPACE if heard else ESC)  # the space bar presses what has the focus
+            if build >= 79 and heard and AGAIN in places:
+                # The space bar on the box takes the tick out and puts it back; the question stays.
+                is_ticked = [self.reader.is_state(places[AGAIN], CHECKED)]
+                for _ in range(2):
+                    self.hands.press(SPACE)
+                    until(lambda: self.reader.is_state(places[AGAIN], CHECKED) != is_ticked[-1], 3)
+                    is_ticked.append(self.reader.is_state(places[AGAIN], CHECKED))
+                self.check("the space bar on the box unticks and ticks it, and the question stays",
+                           is_ticked == [True, False, True] and surface in self.reader.children(self.reader.root), is_ticked)
+            at = self.reader.next_told(count, 0)
+            told = []
+            for _ in range(3):  # the box, the second choice, Cancel
+                if at == "Cancel":
+                    break
+                before_tab = len(self.reader.told)
+                self.hands.press(TAB)
+                at = self.reader.next_told(before_tab)
+                told.append(at)
+            self.check65("Tab reaches Cancel", at == "Cancel", told)
+            self.hands.press(SPACE if at == "Cancel" else ESC)  # the space bar presses what has the focus
         else:
             x, y, _, _ = self.reader.place(places["Cancel"])
             _, _, w, h = self.reader.place(surface)  # the question's surface is the whole screen
@@ -506,6 +535,19 @@ class Trial:
         self.check("Cancel: the question goes, and the session, its windows and the work are still there",
                    gone and self.person.is_in() and self.desk.windows() == windows and lines(),
                    {"before": windows, "after": self.desk.windows()})
+        if self.how == "keys":
+            count = len(self.reader.told)
+            self.choose("Sign Out")
+            again = until(question, 10)
+            if self.check("Sign Out asks again", again):
+                surface = again[0]
+                until(lambda: self.reader.next_told(count) == first, 5)  # it has the keyboard
+                self.hands.press(ESC)
+                gone = self.is_away(surface)
+                time.sleep(3)
+                self.check("Escape at the question cancels it: the session, its windows and the work are still there",
+                           gone and self.person.is_in() and self.desk.windows() == windows and lines(),
+                           {"before": windows, "after": self.desk.windows()})
         self.person.run("systemctl", "--user", "stop", WORK)
         until(lambda: not lines(), 5)
         time.sleep(2.5)  # the desktop reads the list once a second

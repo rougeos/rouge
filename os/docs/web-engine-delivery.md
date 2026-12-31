@@ -25,13 +25,14 @@ The branch holds the platform's branch because the program and its libraries are
 
 ## A product may not take it
 
-Chromium's own sandbox is off in this program (`no_sandbox` [read]), and the files are not our build. The element says so, and three things hold it:
+Chromium's own sandbox is off in this program (`no_sandbox` [read]), and the files are not our build. Decided in D570: the ready-made engine may be on the TEST and development images, pinned by hash and with its licences, until our own build is there; never on a product image; nobody signs in to an account until pages are shut in (T2732).
 
-- both elements are in `os/files/product-absent`;
-- the engine and its test app are in a repository of their own (`delivery/web-test-repo.bst`), never in that of `repo.bst`, which checks that;
+- the image takes the extension straight into its own installation, for Cosmos (`delivery/core.bst`, T2731), and puts the engine's licence and Chromium's credits in `/usr/share/licenses/rouge-web-engine`;
+- the elements are in `os/files/product-absent`;
+- the engine is never in the repository of `repo.bst`, which checks that: its test app has one of its own (`delivery/web-test-repo.bst`);
 - `app-publish` refuses a commit marked `ready-made=true` unless given `--allow-ready-made`, which only the test passes.
 
-No workflow publishes, and no key is made. A base run's `app-repo` artifact would hold CEF's files, as any public run's artifacts.
+A base run's image and `app-repo` artifacts hold CEF's files, as any public run's artifacts.
 
 ## How an app names it
 
@@ -85,7 +86,7 @@ The old checkout goes at the next install, update or removal after the app close
 
 ## Tests on an image
 
-A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 to DL8 and DL10 are built. DL9 is no test of its own: DL8's machine writes down its sizes. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
+A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 to DL8 and DL10 are built. The same file builds the repository for arm64 (artifact `web-repo-aarch64`) after the arm64 image, without tests: GitHub's arm64 runners have no `/dev/kvm`. DL6 to DL8 run there on an Apple Silicon Mac, with `os/tools/mac-vm test-delivery RUN_ID --web WEB_RUN_ID` ([mac-vm.md](mac-vm.md)). DL9 is no test of its own: DL8's machine writes down its sizes. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
 
 | Test | Exists | Shows | Red when |
 | --- | --- | --- | --- |

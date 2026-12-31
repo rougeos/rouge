@@ -733,17 +733,7 @@ test("what changes something: the call as the service takes it, its job, and its
 //
 
 const SERVICE = new URL("../../../../os/", import.meta.url);
-const OWN = readFileSync(new URL(`services/apps/${appsService.list.service.interface}.varlink`, SERVICE), "utf8");
-// The base's file says `catalogue_fetch` from image 32 on (branch base/store-installs, T516). Until
-// that is on this branch, these tests hold our readers to the copy of it beside them. Once it is, they
-// read the base's own: then delete apps-next.varlink, NEXT, isBehind and the test of the copy.
-const NEXT = readFileSync(new URL("apps-next.varlink", import.meta.url), "utf8");
-const isBehind = !OWN.includes("catalogue_fetch");
-const INTERFACE = isBehind ? NEXT : OWN;
-
-test("the copy of the interface file is the base's", { skip: isBehind && "the base's file of image 32 is not on this branch yet" }, () => {
-  assert.equal(NEXT, OWN);
-});
+const INTERFACE = readFileSync(new URL(`services/apps/${appsService.list.service.interface}.varlink`, SERVICE), "utf8");
 
 test("the readers and the interface file name the same fields, words and errors", () => {
   const { name, types, methods, errors } = readInterface(INTERFACE);

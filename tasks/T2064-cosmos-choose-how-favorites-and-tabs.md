@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:50Z
+updated: 2026-12-31T00:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T503
+preview: canvas kit/t2189-favorites: Apps/Cosmos/Shortcut to a live tab; Apps/Cosmos/One persistent item; Apps/Cosmos/Ordinary bookmark
 ---
 
 ## Goal
@@ -32,6 +33,13 @@ The Arc and Chrome study is in specs/cosmos-comparison.md. You can add any other
 3. Always open the saved front page like a bookmark. Keep the article independent.
 
 Lean: 1
+
+## Thread
+
+- 2026-12-31T00:26Z agent: Consolidated the 3-way preview from T2189 onto this card (Open Preview above):
+  - Choose Journal under Favorites in the sidebar of each example (A winter crossing is open in the background).
+  - Compare: Shortcut brings its tab forward; One persistent item shows the article inside Journal; Ordinary bookmark opens The outer islands in a fresh tab.
+  - Try closing the article with × and choosing Journal again, and switching to Top tabs.
 
 ## Done when
 
@@ -62,3 +70,4 @@ Lean: 1
 - 2026-12-27T22:43Z The offline copy now has Save draft and Open draft. Save a partial shortlist, then open the JSON file from the review to continue. Browsing the examples leaves your choices alone. Copy reply prepares the text for this task. Nothing is submitted automatically.
 - 2026-12-27T23:50Z T2248 reopened the saved shortlist in a fresh Chromium profile. All 51 fields matched, including unanswered ones. Declining replacement protected an edit. Each example can be tried without selecting a preference.
   - The check used generated answers. The choice of layout, Favorites and features remains open.
+- 2026-12-31T00:26Z preview: canvas kit/t2189-favorites: Apps/Cosmos/Shortcut to a live tab; Apps/Cosmos/One persistent item; Apps/Cosmos/Ordinary bookmark

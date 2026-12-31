@@ -69,7 +69,9 @@ config:
         # The loader stays the image's. Everything else is here, libc's own
         # parts too (libdl.so.2): the stand-in Platform holds only what the
         # programs it was made for load, and what it has stays.
-        case "$n" in *ld-linux*|linux-vdso*) continue ;; esac
+        # A line that is an address alone is the kernel's vdso too, listed
+        # without a name (seen on the arm64 runner).
+        case "$n" in *ld-linux*|linux-vdso*|"("0x*) continue ;; esac
         case "$at" in "$e"/*) continue ;; /*) take "$at" ;; *) echo "$b needs $n: $at"; exit 1 ;; esac
       done < linked
     done

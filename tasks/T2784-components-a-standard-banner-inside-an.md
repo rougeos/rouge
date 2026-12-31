@@ -2,13 +2,13 @@
 id: T2784
 title: Components — A standard banner inside an app window
 status: in-progress
-owner: Kit design agent (banner)
+owner: Kit design agent (banner, round 2)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T11:43Z
+updated: 2026-12-30T23:55Z
 waiting: the owner
 parent: T496
-preview: canvas kit/t2784-banner: Banner: compare
+preview: canvas kit/t2784-banner: Banner: floating
 ---
 
 ## Goal
@@ -30,6 +30,17 @@ Please assign a fresh agent. The temporary Notes row sits below the editor and o
   - I would take A: you see it before the text, it covers nothing, and one line is enough. The text moves down by the height of the strip.
   - None can be closed while the problem stands.
   - Your turn: A, B or C, and what is wrong with it?
+- 2026-12-30T23:10Z owner: Floating banner at the bottom is good. Let's make sure that the scroll of content behind it is updated so that all content can still be seen. It should use the window transclucent material.
+  - Color in light mode could be more bright. Icon could maybe be a littl ebigger.
+- 2026-12-30T23:11Z agent: Floating at the bottom it is. Next version, in the real component:
+  - The content behind it gets room at its end, so that its last lines can always be scrolled clear of the banner.
+  - It uses the window's translucent material.
+  - A brighter color in light mode, and a slightly bigger icon.
+- 2026-12-30T23:55Z agent, iteration 2: The floating banner, with your three remarks in. Close the preview if it is open, then press Open Preview; the small Notes window at the top is live.
+  - Scrolling: scroll to the end, and the last line stops above the banner; the scroll bar ends above it too. Switch the banner off and on there: the text glides, and at the start of the page nothing moves. "List" and "Editor" do the same.
+  - It uses the translucent material of the window, and the icon is a little bigger.
+  - Brighter in light mode: I was not sure whether you meant the icon or the whole banner, so there are two. A has a brighter orange icon. B gives the banner a warm color as well.
+  - Your turn: A or B? I would take A: it is calmer over text, and the words already say what is wrong.
 
 ## Done when
 
@@ -45,3 +56,14 @@ Please assign a fresh agent. The temporary Notes row sits below the editor and o
   - Off-screen pictures checked in light and dark at 1x and 2x. The controls were not pressed and the motion was not watched. Not yet shown to the owner.
 - 2026-12-30T11:43Z preview: canvas kit/t2784-banner: Banner: compare
 - 2026-12-30T11:43Z First round posted: three designs over the same two cases, kit/t2784-banner. Pictures looked at off screen in light and dark. Pressing the controls and the motion were not tried by us.
+- 2026-12-30T23:11Z The owner chose, in the thread, 2026-12-30T23:10Z: "Floating banner at the bottom is good. Let's make sure that the scroll of content behind it is updated so that all content can still be seen. It should use the window transclucent material." and "Color in light mode could be more bright. Icon could maybe be a littl ebigger."
+  - Settled: B, floating at the bottom. A and C are dropped.
+  - The next round is made on kit/t2784-banner as the component itself.
+- 2026-12-30T23:16Z assigned: Kit design agent (banner, round 2)
+- 2026-12-30T23:16Z Round 2 started: Banner component pushed on the branch; room at the end of what scrolls needs a small change in kit's core and backend (not the renderer). Building and driving it on a hosted Linux runner.
+- 2026-12-30T23:54Z preview: canvas kit/t2784-banner: Banner: floating
+- 2026-12-30T23:54Z Round 2 ready for the coordinator to look at: entry Components/Banner/Banner: floating on kit/t2784-banner.
+  - Driven with a virtual pointer and keyboard on hosted Linux: page, list and a multi-line editor keep the last line clear; the banner coming and going glides at the end, nothing moves at the start; typing at the end stays above it.
+  - Two readings of 'brighter' are side by side (icon only, or a warm ground too). Full checks not written. Notes' DocumentEditor is not on main, so it still has to pass the room to its field.
+- 2026-12-30T23:55Z Iteration 2 posted at b45173b6d3, looked at by the coordinator in light and dark and at the end of a page. Scrolling tried with a virtual pointer and keyboard on Linux; not yet in a window on the Mac.
+  - For after the choice: the brighter orange has less contrast on a light ground (2.9 to 1 over white, 4.4 before); the words carry the meaning. Open too: Table, IconGrid, Sidebar and VirtualList do not leave the room yet, useBannerRoom for the document editor, reduced transparency, x86_64.

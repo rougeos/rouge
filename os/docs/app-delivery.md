@@ -14,11 +14,11 @@ In short:
 Apps that come with the system, sandboxed (D191, task T515). In the TEST/dev image only, as long as the framework is.
 
 - **Where:** `/usr/share/rouge/flatpak/core`, which `/etc/flatpak/installations.d/rouge.conf` names "rouge" (`flatpak list` shows it in its column "installation"). Read-only with the rest of `/usr`, verified with it, and replaced by an update of the OS. A person cannot remove an app from it.
-- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
+- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)), Cosmos (`com.rougeos.Cosmos`, [below](#cosmos)) with the web engine's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
 - **How:** `os/elements/delivery/core.bst` installs them with the image's Flatpak, offline, from a repository it makes (`os/files/delivery/core/make-installation`). It is a script element, so that the installation can be made at its own path in the sandbox: our Flatpak puts an app under one of our ids there and nowhere else, and refuses everything without the list of those ids (`rouge/flatpak-config.bst`). The repository's second copy of the file contents is left out; apps start from the deployed files.
 - **Once on disk and once in the download:** the image step makes each of its files that is identical to one elsewhere in `/usr` a hard link to it (`os/files/oci/link-identical.py --only`), and gives its folders the time 0, as Flatpak does, so that the caches in the Platform hold.
 - **Rights:** an app is in it only when each line of its metadata is in its list under `os/files/delivery/core/rights`, under the same group. A new line, or a new app, stops the build; the element tries that itself with one line added. A new right is a change to that list, to be read as one. Our own sections are listed word by word too, also where one gives no right (`[X-Rouge] follows-shortcut-key`): an unknown word there stops the build.
-- **Tests:** G34 (the installation is there and the app starts from it), U1 (still there after an update). DL1 to DL5 install from their own source with a stand-in Platform, and hide this installation from Flatpak meanwhile.
+- **Tests:** G34 (the installation is there and the app starts from it), G7 (Software opens from the launcher and shows a catalogue), U1 (still there after an update). DL1 to DL5 install from their own source with a stand-in Platform, and hide this installation from Flatpak meanwhile.
 
 ## What a build makes
 
@@ -29,8 +29,9 @@ Five elements in `os/elements/delivery/`. No image depends on them, and `os/file
 | `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, the picture helper with its decoders, their licences, and a small start script |
 | `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template, with the catalog reader as its helper (T2068) |
 | `files-trial.bst` | Files of the same commit under a trial's id, `org.example.FilesTrial`, as `kit-react package --id` makes it for anyone. For test DL5 only |
+| `app-store.bst` | Software, `com.rougeos.Store`, built as the TEST app is (T2397): [below](#software) |
 | `app-store-catalog-reader.bst` | Software's catalog reader, the one compiled program its app's package carries (T2068): [below](#an-apps-own-compiled-program) |
-| `repo.bst` | the framework and the TEST app in one repository, `/repo`, and the trial in another, `/tests`, so that it is never in what is published. **Not signed**: signing is never part of a build |
+| `repo.bst` | the framework, Software and the TEST app in one repository, `/repo`, and the trial in another, `/tests`, so that it is never in what is published. **Not signed**: signing is never part of a build |
 
 The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node, the module and the picture helper link must be in the list `os/files/delivery/platform-libraries`, or be linked by one that is: a new one stops the build, since an app would not start.
 
@@ -243,13 +244,29 @@ The build refuses a program the stock Platform could not start (`os/files/delive
 
 The image job of a base run builds the element by name, since no image depends on it.
 
+## Software
+
+Software (`com.rougeos.Store`, `apps/app-store`) is the first real app packaged this way (T2397): `delivery/app-store.bst`, in the TEST/dev image's own installation only. The element's steps are `os/files/delivery/package-app APPFOLDER APPID ARCH`, so that the next app's element (Terminal's, T2723) is a copy of it with its folder, id and options. The new app's metadata is listed, line for line, in `os/files/delivery/core/rights/<id>`; `delivery/repo.bst` takes it; `own-elements`, `product-absent` and `app-date-check` name the element.
+
+Its rights are a window, the graphics card and the apps service's socket, read only, which the image grants to its id alone (`rouge/flatpak-config.bst`). Its helper is the catalog reader, built natively for each processor.
+
+It only reads (`List`, `Watch`, `Text`, `Art`). **Nothing on a computer asks a source for its catalogue yet**, so a person's Software shows none until something calls `Refresh`; G7 stands in a source of its own and calls it (`os/tests/software-guest.py`).
+
+## Cosmos
+
+Cosmos (`com.rougeos.Cosmos`, `apps/cosmos`), our browser, is packaged as Software is (T2731): `delivery/cosmos.bst`, in the TEST/dev image's own installation only. It is not in `delivery/repo.bst`, since an app is not published without the extensions it names, and the web engine may not be published yet ([web-engine-delivery.md](web-engine-delivery.md)). `delivery/core.bst` exports it and the engine itself and installs both.
+
+Its rights are a window, the graphics card, sound and the network, with the framework's extension and the web engine's. The sound server's socket carries recording too; the microphone stays shut until the person says yes (T2299). It is in `no-folders.list`, so its sandbox has no folder of the person's and none of the two style files that the override for all apps gives. **Its pages are not shut in**: see [the engine's page](web-engine-delivery.md#a-product-may-not-take-it). Until the protection of pages is in (T2732), Cosmos is for test images and local pages only.
+
+What it adds on x86_64, measured from the engine's repository: the extension is 388 MB on disk and 165 MB compressed, once (the installation keeps no second copy in its repository). Of that, `libcef.so` is 285 MB with no debug symbols, the 220 locale files are 52 MB, of which the person uses few, and the resources are 26 MB. arm64 is not measured.
+
 ## What a real app's element changes
 
-`test-app.bst` with these differences:
+`app-store.bst` is the example. Against `test-app.bst`:
 
 - its sources are the app's folder in our repository, at the framework's commit, instead of `create`;
 - its id is `com.rougeos.<Name>`, exactly three parts: Flatpak lets an app own the bus names under its id, and refuses an id of fewer than three parts, so no other app's id can be the beginning of ours (T661);
-- its line in `no-folders.list`, if it needs none of the person's folders;
+- its line in `no-folders.list`, if it needs none of the person's folders (Software has an override of its own from its grant);
 - any permission beyond a window and the graphics card is declared by the app and has to pass the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md)).
 
 ## Known

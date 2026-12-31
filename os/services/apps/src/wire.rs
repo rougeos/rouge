@@ -51,7 +51,9 @@ struct Frame<'a> {
 pub enum Call {
     List,
     Look { id: String, source: String },
-    Access { id: String },
+    /// `is_bare`: without what the person allowed the app. Never read from a
+    /// caller: the service says it for Software.
+    Access { id: String, is_bare: bool },
     About { id: String },
     Read { id: String },
     Links { scheme: String },
@@ -283,7 +285,7 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "List" => object::<Nothing>(parameters).map(|_| Call::List),
         "Read" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Read { id: id(p.id)? })),
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
-        "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
+        "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)?, is_bare: false })),
         "About" => object::<OneApp>(parameters).and_then(|p| Ok(Call::About { id: id(p.id)? })),
         "Links" => object::<OneScheme>(parameters).and_then(|p| if crate::links::is_scheme(&p.scheme) { Ok(Call::Links { scheme: p.scheme }) } else { Err(BadCall::Malformed) }),
         "Refresh" => object::<OneSource>(parameters).and_then(|p| Ok(Call::Refresh { source: source(p.source)?, more: frame.more == Some(true) })),
@@ -471,6 +473,9 @@ pub struct SourceState {
     /// Its default one.
     pub branch: Or<String>,
     pub catalogue: Or<Catalogue>,
+    /// Why the catalogue is missing or old: `fetching`, `offline`, `failed` or
+    /// `metered`.
+    pub fetch: Option<String>,
     pub mark: Or<String>,
 }
 
@@ -483,6 +488,9 @@ impl Serialize for SourceState {
         m.serialize_entry("ours", &self.ours)?;
         m.serialize_entry("state", if self.is_on { "on" } else { "off" })?;
         or_missing!(m, "branch" => self.branch, "catalogue" => self.catalogue, "mark" => self.mark);
+        if let Some(fetch) = &self.fetch {
+            m.serialize_entry("catalogue_fetch", fetch)?;
+        }
         m.end()
     }
 }
@@ -1047,7 +1055,7 @@ mod tests {
             p(r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"flathub"}}"#),
             Ok(Call::Look { id: "org.example.Editor".into(), source: "flathub".into() })
         );
-        assert_eq!(p(r#"{"method":"com.rougeos.Apps.Access","parameters":{"id":"org.example.Editor"}}"#), Ok(Call::Access { id: "org.example.Editor".into() }));
+        assert_eq!(p(r#"{"method":"com.rougeos.Apps.Access","parameters":{"id":"org.example.Editor"}}"#), Ok(Call::Access { id: "org.example.Editor".into(), is_bare: false }));
         for (more, is) in [("", false), (r#","more":true"#, true), (r#","more":false"#, false)] {
             let call = format!(r#"{{"method":"com.rougeos.Apps.Refresh","parameters":{{"source":"flathub"}}{more}}}"#);
             assert_eq!(p(&call), Ok(Call::Refresh { source: "flathub".into(), more: is }));
@@ -1300,7 +1308,7 @@ mod tests {
             restart: Ok(true),
             has_data: "yes",
         };
-        let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched"), mark: Ok("0c".into()) };
+        let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched"), fetch: None, mark: Ok("0c".into()) };
         let kept = KeptApp { id: "org.example.Old".into(), name: Ok("Old".into()), icon: Err("not-given"), removed: 9, branches: vec![KeptBranch { branch: "stable".into(), source: "flathub".into(), installation: "ab".into() }], running: true, has_data: "not-known" };
         assert_eq!(
             text(answer(&ListAnswer { apps: vec![app], kept: vec![kept], kept_left_out: 2, kept_apps: "known", image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()), sources_mark: Ok("0b".into()) }, false).unwrap()),
@@ -1504,6 +1512,7 @@ mod tests {
             is_on: true,
             branch: if is_given { Ok("stable".into()) } else { Err("not-given") },
             catalogue: if is_given { Ok(catalogue(true)) } else { Err("never-fetched") },
+            fetch: is_given.then(|| "fetching".into()),
             mark: mark(is_given),
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };

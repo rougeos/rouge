@@ -8,8 +8,8 @@ use crate::wire::Or;
 use std::io::ErrorKind;
 use std::path::Path;
 
-pub const LIST: &str = "/usr/share/rouge/flatpak/reserved-ids";
-const HEADER: &str = "rouge-reserved-ids 1";
+pub const LIST: &str = rouge_peer::RESERVED_IDS;
+pub use rouge_peer::{is_under, reserved_ids as names};
 /// The rule of an image without the list.
 const BEFORE: &str = "com.rougeos.";
 
@@ -25,29 +25,6 @@ pub fn is_kept(list: &Path, id: &str, is_ours: bool) -> Or<bool> {
         "not-known"
     })?;
     Ok(is_under(id, &names))
-}
-
-/// A name stands for itself and for every name under it.
-pub fn is_under(id: &str, names: &[String]) -> bool {
-    names.iter().any(|n| id.strip_prefix(n.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')))
-}
-
-/// The names of the list. None: it cannot be read.
-pub fn names(list: &Path) -> Option<Vec<String>> {
-    read(list, HEADER)
-}
-
-/// The names of a list of the image's, one a line after its header. None for one
-/// that is not there or has a fault.
-pub fn read(list: &Path, header: &str) -> Option<Vec<String>> {
-    let text = std::fs::read_to_string(list).ok()?;
-    let mut lines = text.lines();
-    if lines.next() != Some(header) {
-        return None;
-    }
-    let names: Vec<String> = lines.filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect();
-    let is_name = |n: &String| n.contains('.') && n.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')));
-    (!names.is_empty() && names.iter().all(is_name)).then_some(names)
 }
 
 #[cfg(test)]

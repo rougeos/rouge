@@ -735,3 +735,21 @@ fn what_asked_for_the_end_is_not_read_on_and_on() {
     // What a socket holds by itself, and a read or two.
     assert!(taken < 2 << 20, "{taken}");
 }
+
+#[test]
+fn a_linked_apps_command_is_not_ended_by_what_the_program_sends_its_group() {
+    // A group of its own, so that the signals reach no test.
+    let status = Command::new(env!("CARGO_BIN_EXE_rouge-session"))
+        .args(["--run", "sh", "-c", "trap '' ABRT ALRM; kill -ABRT 0; kill -ALRM 0; exit 7"])
+        .process_group(0)
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(7));
+    // And the program has them as any program does.
+    let status = Command::new(env!("CARGO_BIN_EXE_rouge-session"))
+        .args(["--run", "sh", "-c", "kill -TERM $$; exit 3"])
+        .process_group(0)
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(128 + 15));
+}

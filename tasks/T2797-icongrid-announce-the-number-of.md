@@ -2,10 +2,11 @@
 id: T2797
 title: IconGrid — Announce the number of available items when focus returns
 status: in-progress
-owner: Kit reader agent
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T19:44Z
+updated: 2026-12-30T21:24Z
+blocked: The change to the screen reader waits for image 34, by the base system's coordinator. Then it is heard once in Files.
 parent: T1105
 ---
 
@@ -39,3 +40,5 @@ Files uses the shared IconGrid in apps/files/src/filesIcons.tsx. AT-SPI gives th
   - Not done: an image build with the patch. No check is committed: nothing in the repository runs Orca over a list, and the tree checks tried before stay red with this patch.
   - Next: the OS coordinator takes the patch from the branch.
 - 2026-12-30T19:44Z Read and accepted by the framework's coordinator; handed to the base system's coordinator for an image (ab2e7a3092). Then it is heard once more in Files on the image.
+- 2026-12-30T21:24Z assigned: kit-coordinator
+- 2026-12-30T21:24Z blocked: The change to the screen reader waits for image 34, by the base system's coordinator. Then it is heard once in Files.

@@ -2,12 +2,10 @@
 id: T2732
 title: Web engine: pages are shut in on Linux, by the engine's own protection
 status: in-progress
-owner: Kit agent (page protection, round 2)
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T20:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-30T23:24Z
 parent: T1662
 ---
 
@@ -25,10 +23,26 @@ The stricter form, with no network in that place and file rules for each page, c
 
 ## Choice
 
-We carry two small changes to zypak, the free helper that shuts web pages in inside a package. They are in our public repository. Shall we also offer them to its author?
+May we send two small repairs to the author of zypak, a free program that our browser uses?
 
-1. Yes, offer both
-2. Not now
+**Why we need it.** Every web page in Cosmos should run locked in, so that a bad page cannot reach your files or other pages. The browser's engine is Chromium, and it can lock its pages in by itself. Inside a packaged app the system does not let it do that directly.
+
+**What zypak is.** A small helper that sits between the two. When Chromium asks for a locked-in place for a page, zypak asks the system for one in the way that packaged apps are allowed to. Other Chromium browsers and apps packaged this way for Linux use it too. Without it, Cosmos shows no page at all.
+
+**What we changed in it:**
+- It holds a private line to the part that starts and stops pages. Now only the one program that needs this line gets it.
+- It keeps better track of the pages it started: it notices when one has ended, and stopping one reaches the right one.
+
+**What the question is.** The changes work for us either way and come with the browser. Offered to the author, everybody gets them, and we need not carry them through every new version. It costs us a short message and perhaps some questions back. Nothing is sent without your yes.
+
+1. Yes, offer both to its author
+2. Not now, only keep them ourselves
+
+Lean: 1
+
+## Answer
+
+- 2026-12-30T23:04Z option 2: Not now, only keep them ourselves; Keep track in the centralized place where we keep track of where we should upstream changes.
 
 ## Done when
 
@@ -79,3 +93,13 @@ We carry two small changes to zypak, the free helper that shuts web pages in ins
 - 2026-12-30T18:54Z Joined with the current main; the check of a page's process was extended and passes on both processors. The full framework run and two packaged trials are running. Meant for Build 82.
 - 2026-12-30T19:22Z The full framework run found one missing line in the list of notices; added, and the run started again with both processors. The packaged trials passed. Meant for Build 82.
 - 2026-12-30T20:23Z The full framework run had two failures in parts this work does not touch; those jobs are running again, and x86_64 follows them. Meant for Build 82.
+- 2026-12-30T21:14Z The full framework run passed on both processors, with the macOS build, after two unrelated jobs were run again. Ready for review and for the base system. Meant for Build 82.
+- 2026-12-30T21:17Z assigned: kit-coordinator
+- 2026-12-30T21:17Z Read whole and accepted; joined into the 82nd build's branch (e145773f87), whose final full runs are going: 52841789706, 52841793320. It goes into an image only together with the helper in the web engine's extension (T2783).
+- 2026-12-30T23:01Z answered: I don't understand the question. Explain better what zypak is, why we need it, and what the changes are.
+- 2026-12-30T23:01Z asked: May we send two small repairs to the author of zypak, a free program that our browser uses? **Why we need it.** Every web page in Cosmos should run locked in, so that a bad page cannot reach your files or other pages. The browser's engine is Chromium, and it can lock its pages in by itself. Inside a packaged app the system does not let it do that directly. **What zypak is.** A small helper that sits between the two. When Chromium asks for a locked-in place for a page, zypak asks the system for one in the way that packaged apps are allowed to. Other Chromium browsers and apps packaged this way for Linux use it too. Without it, Cosmos shows no page at all. **What we changed in it:** - It holds a private line to the part that starts and stops pages. Now only the one program that needs this line gets it. - It keeps better track of the pages it started: it notices when one has ended, and stopping one reaches the right one. **What the question is.** The changes work for us either way and come with the browser. Offered to the author, everybody gets them, and we need not carry them through every new version. It costs us a short message and perhaps some questions back. Nothing is sent without your yes. (1: Yes, offer both to its author; 2: Not now, only keep them ourselves)
+- 2026-12-30T23:01Z The question to the owner is written anew, with what zypak is, why it is needed and what the two changes do. The kit side is not held up by it.
+- 2026-12-30T23:04Z answered: option 2 (Not now, only keep them ourselves); Keep track in the centralized place where we keep track of where we should upstream changes.
+- 2026-12-30T23:04Z The owner answered, 2026-12-30: not now, only keep the two changes ourselves, and "Keep track in the centralized place where we keep track of where we should upstream changes."
+  - Both are in that list already, os/docs/upstream.md, which reaches main with the 82nd build. Their state there becomes: not now, the owner, 2026-12-30. Nothing is sent.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

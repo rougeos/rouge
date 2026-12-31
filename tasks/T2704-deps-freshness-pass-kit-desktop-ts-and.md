@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T18:54Z
+updated: 2026-12-30T23:24Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ Owner request (2026-12-29): do a dependency freshness pass across Kit/Desktop TS
 - 2026-12-30T10:38Z TypeScript half read by the coordinator at f2e3cab8bf: right. Both full runs are green on both processors (52724303549, 52724308654), read job by job. It goes in Build 82, together with the base's pins of oxc-parser and magic-string, so that the image builds with what the checks tested.
   - Left as it is: the evaluation folder with Electron, which is outside the workspace and in no image.
 - 2026-12-30T18:54Z Read and accepted by the framework's coordinator; joined into the branch of the desktop's 82nd build (7748660cf8). Its early full runs on both processors go now: 52817658088, 52817662387.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".

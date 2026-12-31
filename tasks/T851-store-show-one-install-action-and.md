@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T20:29Z
-blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
+updated: 2026-12-31T00:20Z
+blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
 parent: T508
 ---
 
@@ -277,3 +277,28 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T17:47Z Reproduced the same failed instead of fetching result in the original service test. Holding the HTTP 500 reply until List returned fixed the delayed case. Without the delay, the patched test passed three times (0.84, 0.88 and 0.84 seconds). All original assertions ran. The patch changes only the test server and its release. Sent OS and the lead the patch for T516 and image 33. No OS work branch changed.
 - 2026-12-30T18:46Z OS will cover images 32 and 33 in a single full run of image 33. I checked the local OS branch at 68c1b9c049. It includes the five-line test change that holds the HTTP reply until the first List returns. It changes no service behavior. The signed Software trial still needs the next image.
 - 2026-12-30T20:29Z OS started the combined image 33 run 52833758607. I verified that fc3f451f9a includes the catalog test repair at 68c1b9c049 and pins both Software and its framework to f148979be1. The installed tests remain open.
+- 2026-12-30T23:51Z unblocked: The merged image 33 TEST build is available. OS has the test PC and will check the packaged app after the main build reaches it.
+- 2026-12-30T23:51Z started: Check the installed Software package on the image 33 TEST build and separate a successful install from a pass for catalog browsing.
+- 2026-12-30T23:51Z Image 33 landed in c7b8a5e273 with fc3f451f9a as its second parent. OS offered the TEST build from run 52833758607 for VM checks. OS expects the x86_64 test PC in four to five hours and has the short check for that machine.
+- 2026-12-30T23:53Z Image 33 run 52833758607 passed G7 on x86_64. I saw one focused 1024 × 635 Software window and Aardvark Reader in search with no Install button.
+  - G7 fetched the catalog before launch. Its icon covered 1,664 magenta pixels. The only filesystem access was the apps socket, read-only. G7 closed Software before opening the product page.
+  - The signed test app needs the runtime provided by the G10 fixture. I will check its offer and attempt one Install through the packaged Software window in a disposable guest.
+- 2026-12-30T23:53Z I checked the G7 picture and log from the installed x86_64 TEST image. One Software window shows Aardvark Reader with its magenta icon and no Install action in search. The source was prefetched. Checking Install from the details page needs a separate trial.
+- 2026-12-30T23:56Z Started x86_64 trial 52866098829 with image 33 from 52833758607. The network in the guest is restricted to local services. I will compare the offered commit, the UI press, the service job and the deployed copy.
+  - The 5 GiB test account allows room for the install. G7 uses a 1 GiB account and Software needs 2 GiB free beyond the download. Review by 00:16 UTC.
+- 2026-12-30T23:59Z The hosted install trial was running at 23:59 UTC, three minutes after dispatch. For comparison the play job spent 80 s loading, 118 s sealing and 59 s installing the TEST image before its guest checks. The trial is within the expected time.
+- 2026-12-31T00:06Z Trial 52866098829 opened packaged Software on x86_64. Look offered Aardvark Reader from g7-software with can=yes, 723 bytes to download and 5,224,189,952 bytes free.
+  - With Flatport offline, the details page asks for a source. My first trial stopped looking for Install before choosing a source. No Install press was sent. Next, choose A test source in the menu.
+- 2026-12-31T00:06Z Started trial 52867566082 using the same image and local fixtures. Capture the source menu and the selected source before the single Install press. Allow the previous 8 min 5 s command time, setup, and ten extra minutes. Review by 00:26 UTC.
+- 2026-12-31T00:10Z Trial 52867566082 is running. On f148979be1 the source menu lists its current prompt first, then available offers. A higher-ranked source with no catalog leaves the choice to the person even with one visible offer.
+- 2026-12-31T00:17Z Trial 52867566082 passed on image 33 TEST, x86_64. In the packaged Software window I chose A test source, then pressed Install once on the Aardvark Reader product page.
+  - Watch showed job 18f62e635573bade-1 downloading and then done. The only install line in the journal named Software. Look, List and flatpak info agreed on build aeb98deed632 from g7-software.
+  - The screen went from Install to Preparing and Cancel, then Installed and Remove. Current Access said permission information was unavailable.
+  - After closing there was no window or Software instance in flatpak ps. Relaunch opened one new instance at the same 1024 × 668 geometry. Discover said Installed. The copy and the one job were unchanged.
+  - The trial prefetched the catalog and closed Software after success. It did not lose a reply, launch the installed fixture, update or remove it, or run on arm64.
+- 2026-12-31T00:19Z I compared the offered version with the service record before and after reopening and the actual Flatpak install. They match. The installer recorded a single job and a single press. The screenshot after installation shows a generic icon and says permission information is unavailable. Checking the cause.
+- 2026-12-31T00:19Z The installed access message in 52867566082 matches the deliberate fallback in f148979be1. Look reported two read-only appearance files and no first-launch questions.
+  - Software gets defaults with personal answers withheld. The app hides those defaults under Current Access. The trial did not record the raw Access reply.
+  - T508 iteration 11 shows defaults separately in a sample. It still needs review and integration with the live controller.
+  - The icon is a separate gap. The installed listing omits artwork and the summary in useMarket.ts. Discover uses the catalog, which explains the magenta icon after reopening.
+- 2026-12-31T00:20Z blocked: The x86_64 TEST install and reopening passed. OS has the launch, removal and retained-document check for the test PC. A running update needs a launchable app in two versions. Also check a lost reply, first catalog load and arm64.
