@@ -1,10 +1,13 @@
 """integrity_session.py: a person's session: graphics, the setup, two people, external disks. Part of
 integrity.py, which lists its files."""
+import base64
 import contextlib
+import importlib.util
 import json
 import lzma
 import os
 import re
+import secrets
 import shlex
 import shutil
 import socket
@@ -394,6 +397,228 @@ def t_first_account():
         v.stop()
     ev.insert(0, f"--- G30 took {time.time() - t0:.0f} s")
     record("G30", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_setup_walk():
+    """G52 (task T2944): Apps' real setup program, started in the stand-in's
+    place by a drop-in and walked with the machine's keyboard, once with no
+    network and once with a cable. The guest finds the panels through the
+    accessibility tree and judges what came of it from outside them
+    (os/tests/setup-walk-guest.py). Nothing that was typed, no recovery key and
+    no tree or picture of the account and recovery panels is kept or printed."""
+    title = "The setup program, walked by its keyboard, makes the computer's first account (TEST image)"
+    crit = ("On a computer with no account the setup's unit starts Apps' program, once with the cable out and once with it in. "
+            "Its panels come in order and are walked with the machine's keys, found by what a screen reader is told. The "
+            "account is made, an administrator's, and signed in; the language, the keyboard, the zone (UTC chosen: Etc/UTC), "
+            "the privacy answers (true, false, true) and the computer's name (offered in one run, typed in the other) are "
+            "what was chosen; a password that does not match is told once and no more once it is repaired; no recovery key is "
+            "in the journal; after a restart the sign-in screen comes and no setup")
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("setup_walk_guest", os.path.join(here, "setup-walk-guest.py"))
+    words = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(words)
+    unit, app = "rouge-setup-first.service", "/usr/lib/rouge/apps/onboarding"
+    # Typed by the keys alone: in no command, so in no log.
+    password = "g52-" + "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(12))
+    # For the program to be read at all: the session's accessibility bus says
+    # from its start that a screen reader reads.
+    reads = ("[Service]\nExecStartPost=busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status "
+             "IsEnabled b true\n")
+    early = "/run/systemd/user/default.target.wants"
+    bus = "at-spi-dbus-bus.service"
+    tmpfiles = (f"d /run/systemd/user 0755 root root -\nd /run/systemd/user/{bus}.d 0755 root root -\n"
+                f"f~ /run/systemd/user/{bus}.d/90-g52.conf 0644 root root - {base64.b64encode(reads.encode()).decode()}\n"
+                f"d {early} 0755 root root -\nL {early}/{bus} - - - - /usr/lib/systemd/user/{bus}\n")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "virtio-tablet-pci"]
+    args += smbios_cred("rouge.test.greeter", "1") + smbios_cred("tmpfiles.extra", tmpfiles)
+    args += setup_starts(f'"/usr/bin/kit-react start --app {app} --bundle {app}/dist/app.mjs"', "g52")
+    ev, checks, absent = [], {}, False
+    t0 = time.time()
+
+    def start(v, case, again=False):
+        mark = v.mark()
+        v.start()
+        if case == "offline":
+            v.qmp("set_link", name="n0", up=False)
+        if again:
+            if not relogin(v, mark):
+                raise RuntimeError("no login after the restart")
+        else:
+            v.login(300)
+        v.run("mkdir -p /run/g52/out && chmod 755 /run/g52 && chmod 1777 /run/g52/out", check=True)
+        push_file(v, os.path.join(here, "setup-walk-guest.py"), "/run/g52/walk.py")
+        v.run("chmod 644 /run/g52/walk.py", check=True)
+
+    def walk(v, case):
+        def says(command, limit=0):
+            rc, out = v.run(f"python3 -I /run/g52/walk.py {command} 2>/dev/null", timeout=limit + 150)
+            lines = [line.strip() for line in out.replace("\r", "").splitlines() if line.strip()]
+            return lines[-1] if rc == 0 and lines else "no"
+
+        def judged(step, ok):
+            checks[f"{case}: {step}"] = bool(ok)
+            ev.append(f"--- {case}  [{time.time() - t0:.0f} s] {step}: {'yes' if ok else 'NO'}")
+            print(ev[-1], flush=True)
+            return ok
+
+        def need(step, ok):
+            if not judged(step, ok):
+                raise RuntimeError(f"the walk stopped at: {step}")
+
+        def comes(key, what, limit=30):
+            return says(f"wait {key} {what} {limit}", limit) == "yes"
+
+        def sends(events):
+            v.qmp("input-send-event", events=events)
+
+        def press_keys(*codes):
+            for down, order in ((True, codes), (False, codes[::-1])):
+                sends([{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": c}}} for c in order])
+                time.sleep(0.03)
+
+        def type_text(text):
+            for c in text:
+                press_keys({" ": "spc", "-": "minus"}.get(c, c))
+
+        def reaches(key):
+            for _ in range(30):
+                if says(f"focused {key}") == "yes":
+                    return True
+                press_keys("tab")
+            return False
+
+        def activates(key):
+            need(f"the keyboard reaches {key}", reaches(key))
+            time.sleep(0.6)  # The program takes no press sooner after the focus.
+            press_keys("spc")
+
+        def panel(key):
+            got = says(f"heading {key} 90", 90)
+            need(f"the panel {key} comes", got == "yes")
+            time.sleep(0.6)  # nor after a panel is shown
+
+        def next_panel():
+            need("Continue is there to press", comes("continue", "enabled"))
+            activates("continue")
+
+        carrier = v.run("cat /sys/class/net/e*/carrier 2>/dev/null")[1].split()
+        need("the cable is in" if case == "cable" else "there is no network",
+             ("1" in carrier) == (case == "cable"))
+        if says("ready 90", 90) != "yes":
+            # Started before the accessibility bus said that a reader reads.
+            ev.append(f"--- {case}: the program was not on the accessibility bus; the setup is started once more")
+            v.run(f"systemctl restart {unit}", check=True)
+        need("the program is on the accessibility bus", says("ready 90", 90) == "yes")
+        panel("welcome")
+        activates("start")
+        panel("language-page")
+        next_panel()
+        panel("wifi-page")
+        if case == "offline":
+            judged("Continue Offline is already selected", comes("offline", "selected", 10))
+        next_panel()
+        panel("zone-page")
+        need("the list of time zones is there", comes("zone-list", "there"))
+        need("the keyboard reaches the list", reaches("zone-list"))
+        time.sleep(0.6)
+        press_keys("home")
+        for _ in range(5):
+            if comes("utc", "there", 3):
+                break
+            press_keys("down")
+        need("UTC is chosen", comes("utc", "there", 3))
+        next_panel()
+        panel("privacy-page")
+        judged("all three privacy switches start on", all(comes(k, "checked", 5) for k in ("location", "usage", "errors")))
+        activates("usage")
+        judged("Share usage data is off", comes("usage", "unchecked", 5))
+        next_panel()
+
+        panel("account-page")
+        judged("Full name has the keyboard", says("focused full") == "yes")
+        need("the keyboard reaches Full name", reaches("full"))
+        need("announcements are counted", says("watch", 20) == "yes")
+        type_text(words.FULL)
+        for key, text in (("account", ""), ("password", password), ("confirm", password[:3])):
+            press_keys("tab")
+            need(f"Tab goes to {key}", says(f"focused {key}") == "yes")
+            type_text(text)
+        judged("no mismatch is told while it is being typed",
+               says("once mismatch") == "0" and says("announced") == "0")
+        if case == "offline":
+            press_keys("tab")
+        else:
+            at = says("place account-page").split()
+            need("there is a place to click beside the fields", len(at) == 2)
+            sends([{"type": "abs", "data": {"axis": a, "value": round(float(p) * 32767)}} for a, p in zip("xy", at)])
+            for down in (True, False):
+                sends([{"type": "btn", "data": {"down": down, "button": "left"}}])
+        need("the mismatch is told after the field is left", comes("mismatch", "there", 10))
+        time.sleep(2)  # an announcement, or a second one, would have come
+        judged("and told once", says("once mismatch") == "1" and says("announced") == "1")
+        judged("Continue is off while they differ", comes("continue", "disabled", 5))
+        need("the keyboard reaches Confirm password again", reaches("confirm"))
+        press_keys("end")
+        for _ in range(8):
+            press_keys("backspace")
+        type_text(password)
+        judged("the mismatch is gone once it is repaired", comes("mismatch", "gone", 10))
+        judged("and was not told again", says("announced") == "1")
+        need("the keyboard reaches the computer's name", reaches("computer"))
+        if case == "cable":
+            press_keys("end")
+            for _ in range(64):
+                press_keys("backspace")
+            type_text(words.HOSTNAME)
+        next_panel()
+
+        panel("recovery-page")
+        judged("Continue is off before the key is said to be saved", comes("continue", "disabled", 5))
+        activates("kept")
+        need("the key is said to be saved", comes("kept", "checked", 5))
+        next_panel()
+
+        def checked(command):
+            _, out = v.run(f"python3 -I /run/g52/walk.py {command} 2>&1", timeout=600)
+            out = out.replace("\r", "")
+            got = re.findall(r"^check (.+?): (True|False)", out, re.M)
+            checks.update({f"{case}: {name}": ok == "True" for name, ok in got})
+            checks[f"{case}: {command} ran to its end"] = bool(got)
+            ev.append(f"--- {case}  [{time.time() - t0:.0f} s] {command}\n{out[-3000:]}")
+            print(ev[-1], flush=True)
+
+        checked(f"judge {case}")
+        v.poweroff()
+        start(v, case, again=True)
+        checked("after")
+
+    for case in ("offline", "cable"):
+        v = vm(overlay(f"G52-{case}"), f"G52-{case}", extra_args=args)
+        try:
+            start(v, case)
+            if v.run(f"test -e /usr/lib/systemd/system/{unit}")[0] != 0:
+                absent = True
+                v.poweroff()
+                break
+            walk(v, case)
+            v.poweroff()
+        except (vmtest.Timeout, RuntimeError, OSError) as e:
+            checks[f"{case}: ran to its end"] = False
+            ev.append(f"--- {case}: the test ended early: {type(e).__name__}: {e}")
+            try:
+                # Counts of known words and the unit's state only: never what the
+                # tree says, nor a journal, which may hold what was typed.
+                ev.append(v.run("python3 -I /run/g52/walk.py survey 2>/dev/null; "
+                                f"systemctl show -p ActiveState -p NRestarts -p Result {unit}", timeout=120)[1])
+            except (vmtest.Timeout, RuntimeError, OSError):
+                ev.append(tail(v))
+        finally:
+            v.stop()
+    if absent:
+        record("G52", title, crit, "recorded", "this image has no first start's setup")
+        return
+    ev.insert(0, f"--- G52 took {time.time() - t0:.0f} s")
+    record("G52", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_graphics():
