@@ -196,6 +196,45 @@ pub(crate) struct Left {
     pub presenting: Option<Rc<Presenting>>,
 }
 
+<<<<<<< HEAD
+=======
+/// A scroll the app asks of a scroll area: of the window's, or of one in a popup of its own, whose
+/// runtime is asked itself (popups.rs).
+pub(crate) enum ScrollAsk {
+    Reveal(String),
+    /// So many points from the start, up and down.
+    To(String, f32),
+    /// On by itself at this speed (points a second) to the end that way; 0 stops it.
+    Fling(String, f32),
+    /// A menu's list that was scrolling by itself at `speed` stops on the next row, `row` high.
+    Land(String, f32, f32),
+}
+
+impl ScrollAsk {
+    pub(crate) fn run(&self, tx: &mut Tx) {
+        match self {
+            Self::Reveal(key) => tx.scroll_into_view(key.clone()),
+            Self::To(key, y) => tx.scroll_to_y(key.clone(), *y),
+            Self::Fling(key, speed) if *speed == 0.0 => tx.stop_scroll(key.clone()),
+            // A deceleration that would rest half a row on: the list snaps to the row that way,
+            // and keeps its speed into it (`snap_on_glide`).
+            Self::Land(key, speed, row) => {
+                // With two fingers on the pad that scroll never ran: nothing is left to stop.
+                let stop = rune::ScrollFling::deceleration(speed * speed / row).keep_under_reduced_motion(true).unless_held();
+                tx.fling_with(key.clone(), [0.0, -speed], stop)
+            }
+            // So small a deceleration that the speed stays as asked for as long as any menu is
+            // long. The fling's velocity is the content's, so it is the offset's turned round.
+            Self::Fling(key, speed) => {
+                // Nothing moves by itself under the fingers: it starts when they lift.
+                let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap().after_lift();
+                tx.fling_with(key.clone(), [0.0, -speed], steady)
+            }
+        }
+    }
+}
+
+>>>>>>> origin/kit/t1543-held-scroll
 /// Answers what a batch asked of roots that nothing draws.
 pub(crate) fn unanswered(effects: Vec<Effect>) {
     for effect in effects {
@@ -838,7 +877,8 @@ impl Host {
         if speed != 0.0 {
             self.flinging.insert(key.clone(), speed);
             // So small a deceleration that the speed stays as asked for as long as any menu is long.
-            let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap();
+            // Nothing moves by itself under the fingers: it starts when they lift.
+            let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap().after_lift();
             return tx.fling_with(key, [0.0, -speed], steady);
         }
         let was = self.flinging.remove(&key);
@@ -847,7 +887,8 @@ impl Host {
             // A deceleration that would rest half a row on: the list snaps to the row that way, and
             // keeps its speed into it (`snap_on_glide`).
             (Some(was), Some(row)) => {
-                let stop = rune::ScrollFling::deceleration(was * was / row).keep_under_reduced_motion(true);
+                // With two fingers on the pad that scroll never ran: nothing is left to stop.
+                let stop = rune::ScrollFling::deceleration(was * was / row).keep_under_reduced_motion(true).unless_held();
                 tx.fling_with(key, [0.0, -was], stop)
             }
             _ => tx.stop_scroll(key),

@@ -230,6 +230,11 @@ not fit scrolls (T1543). One that fits takes no scroll, and nothing about it cha
   pointer rests on the strip, at 400 pt a second (`SCROLL_SPEED`: about seventeen rows, quick
   enough to cross a long list and slow enough to stop on a name). A press or a release there
   chooses nothing.
+- While two fingers are on the trackpad, nothing scrolls by itself, however long they rest. A
+  pointer on a strip starts the list once they lift, unless the lift threw it: then it glides as
+  any list does. A mouse wheel has no fingers, and the strip under the pointer takes over at once.
+  (AppKit's menu was not measured on this: it is our choice.) Needs the renderer's proposed
+  `fling-after-lift.patch`.
 - The arrows, Home, End and typing a name bring the highlighted row into view, clear of the
   strips.
 - A submenu closes when its item leaves the view.
