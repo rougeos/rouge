@@ -71,6 +71,7 @@ export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
   const isLink = asked.kind === "link";
   const [chosen, setChosen] = useState(() => asked.kind === "file" ? asked.defaultId
     : asked.apps.length === 1 && asked.apps[0]!.canOpen ? asked.apps[0]!.id : undefined);
+  const [chosenAtOpen] = useState(chosen);
   const isKeptByOpen = isLink && !hasOpenOnce;
   const isSuggested = asked.kind === "link" || asked.suggested.some(app => app.id === chosen);
   const isTheirs = asked.kind === "file" && chosen === asked.defaultId && asked.defaultFrom === "person";
@@ -168,8 +169,8 @@ export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
           label={t`Apps`}
           sections={sections}
           selected={chosen === undefined ? [] : [chosen]}
-          // The person's default, which may be far down, is in view as the dialog comes.
-          reveal={asked.kind === "file" ? asked.defaultId : undefined}
+          // What comes chosen, a default that may be far down, is in view as the dialog comes.
+          reveal={chosenAtOpen}
           shouldAutoFocus={!isLink}
           testID="open-with-apps"
           rowTestID="open-with"
