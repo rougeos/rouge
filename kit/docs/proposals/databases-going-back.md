@@ -1,6 +1,6 @@
 # Going back to the version before, with newer databases
 
-Agreed by the OS and apps coordinators, 2026-12-31 (T2919). The desktop's store is the first piece built; the rest is not.
+Agreed by the OS and apps coordinators, 2026-12-31 (T2919). The desktop's store and the kit's helper (`LiveDb.open`'s `steps`) are built; the rest is not.
 
 A person can go back to the system they had, and its apps then meet files that newer ones wrote. So does a removed app update or a restored backup. The computer's own return after a failed start happens before anyone signs in ([D416](../../../decisions/D416-a-version-that-does-not-start-is-left.md)), so it meets none.
 
