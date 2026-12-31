@@ -314,6 +314,8 @@ pub mod listen {
     pub const DROP: u32 = 1048576;
     /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
     pub const ALT_KEY: u32 = 2097152;
+    /// Two fingers on a trackpad swiped sideways along the node ([`super::Event::Swipe`]).
+    pub const SWIPE: u32 = 4194304;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -1094,6 +1096,12 @@ pub enum Event {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         activating: bool,
     },
+    /// Two fingers swipe along a node listening for [`listen::SWIPE`]: a stroke of theirs that
+    /// began over it and went sideways, which is its until they lift (`phase` `down`, `move`,
+    /// `up`). `dx` is their travel since the stroke began, in window points, rightward; `w` the
+    /// node's width. A mouse's wheel and the system's momentum are never told.
+    #[serde(rename = "swipe")]
+    Swipe { id: NodeId, phase: &'static str, dx: f32, w: f32 },
     /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
     /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
     /// in its parent, which the client usually takes; `room` how far it can go in its parent (the

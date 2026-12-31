@@ -13,6 +13,10 @@
 //   - Pointer: a press on the knob grabs it where it was taken (no jump); a press on the track
 //     moves the knob there at once and goes on dragging. Escape or a lost window gives the value
 //     back. `onChange` follows the drag; `onChangeEnd` comes on release and after each key.
+//   - Two fingers on a trackpad (`isSwipeable`, as the volume in macOS's menu bar; not every
+//     slider, so that a long form's sliders never take a scroll): a sideways swipe over the slider
+//     moves the value by the fingers' travel, as a drag of the knob would, from where it was
+//     (docs/scrolling.md, "A swipe along a control"). The knob is not shown pressed.
 //   - Keyboard (focus on the knob, ring on the knob): the arrows move one step (Left and Down
 //     toward the minimum; mirrored right to left by the renderer), Page Up and Page Down ten,
 //     Home and End to the ends. A step is `step`, or the distance between ticks with
@@ -37,7 +41,7 @@
 // each input, and the fill with it, through the value the knob drives (docs/drags.md).
 import { useEffect, useId, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { axis, step as stepOf, within, type AdjustEvent, type DragEvent, type HostNode } from "@rouge-kit/react";
+import { axis, step as stepOf, within, type AdjustEvent, type DragEvent, type HostNode, type SwipeEvent } from "@rouge-kit/react";
 import { Draggable } from "./draggable.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
@@ -83,6 +87,9 @@ export interface SliderProps {
   /** The slider of a row that is itself the slider, with its name, its value and its keys (a
    *  menu's): the pointer works it, and the knob is no control of its own. */
   readonly isDrawnInRow?: boolean;
+  /** Two fingers swiping sideways over it move the value (a volume, a brightness); up and down
+   *  still scroll what is around it. */
+  readonly isSwipeable?: boolean;
   /** Previews only: paint the knob pressed or keyboard-focused. */
   readonly forceState?: ForcedState[];
   readonly testID?: string;
@@ -189,13 +196,13 @@ const Knob = tiwi(Draggable)`
 export const Slider: FC<SliderProps> = props => {
   const {
     label, valueText, value, defaultValue, min = 0, max = 1, step, ticks, shouldSnapToTicks, size: sizeGiven,
-    isDisabled, isDrawnInRow, forceState, testID, onChange, onChangeEnd,
+    isDisabled, isDrawnInRow, isSwipeable, forceState, testID, onChange, onChangeEnd,
   } = props;
   const m = useMetrics(useControlSize(sizeGiven));
   const forced = useForced(forceState);
   const [v, set] = useControlled(value, defaultValue ?? min, onChange);
-  // "released" is the commit of a release: nothing of it glides.
-  const [grip, setGrip] = useState<"free" | "held" | "released">("free");
+  // "released" is the commit of a release: nothing of it glides. "swiped": the fingers have it.
+  const [grip, setGrip] = useState<"free" | "held" | "swiped" | "released">("free");
   const isHeld = grip === "held";
   const isGliding = grip === "free";
   useEffect(() => {
@@ -206,6 +213,8 @@ export const Slider: FC<SliderProps> = props => {
   const catcher = useRef<HostNode>(null);
   // The value at the press, which a drag taken away gives back.
   const from = useRef(v);
+  // The value as a swipe began, which the fingers' travel is counted from.
+  const swipedFrom = useRef(v);
   const ahead = `slider${useId()}-ahead`;
 
   const span = max - min || 1;
@@ -243,6 +252,18 @@ export const Slider: FC<SliderProps> = props => {
         return;
       }
       change(n);
+      onChangeEnd?.(n);
+    }
+  };
+  // The knob's travel is the control's width less the knob.
+  const onSwipe = (e: SwipeEvent) => {
+    if (e.phase === "down") {
+      swipedFrom.current = v;
+    }
+    const n = snap(swipedFrom.current + (e.dx / Math.max(1, e.w - knob)) * span);
+    setGrip(e.phase === "up" ? "released" : "swiped");
+    change(n);
+    if (e.phase === "up") {
       onChangeEnd?.(n);
     }
   };
@@ -306,7 +327,7 @@ export const Slider: FC<SliderProps> = props => {
           onAdjust={isDrawnInRow ? undefined : onAdjust}
         />
       </Travel>
-      {isDisabled ? undefined : <Catcher ref={catcher} role="none" />}
+      {isDisabled ? undefined : <Catcher ref={catcher} role="none" onSwipe={isSwipeable ? onSwipe : undefined} />}
     </Layout>
   );
 };

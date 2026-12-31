@@ -225,6 +225,10 @@ export interface BaseProps {
   onAdjust?: (e: AdjustEvent) => void;
   /** The pointer pressed on the element, followed until it is released. */
   onTrack?: (e: TrackEvent) => void;
+  /** Two fingers on a trackpad swiped sideways along the element: the stroke began over it, and is
+   *  its until they lift (it then scrolls nothing). A mouse's wheel is none, and what coasts after
+   *  the lift is told to no one. */
+  onSwipe?: (e: SwipeEvent) => void;
   /** The pointer moved over the element, to a point in the window (window points). */
   onPointerMove?: (at: { x: number; y: number }) => void;
   /** In a window opened without its title bar (`titleBar: "hidden"`, docs/protocol.md, "The
@@ -291,6 +295,15 @@ export interface AdjustEvent {
   limit?: "min" | "max";
   /** A value assistive technology set. */
   value?: number;
+}
+
+/** A sideways stroke of two fingers along an element (protocol event `swipe`). */
+export interface SwipeEvent {
+  phase: "down" | "move" | "up";
+  /** The fingers' travel since the stroke began, in window points, rightward. */
+  dx: number;
+  /** The element's width. */
+  w: number;
 }
 
 /** A pointer press followed until release (protocol event `track`), in the element's own points. */
