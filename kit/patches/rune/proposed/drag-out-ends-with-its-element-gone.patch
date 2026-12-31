@@ -1,5 +1,22 @@
+diff --git a/crates/rune-runtime/src/runtime/input/app_drag/handoff.rs b/crates/rune-runtime/src/runtime/input/app_drag/handoff.rs
+index 198f5ab..bfa7fa3 100644
+--- a/crates/rune-runtime/src/runtime/input/app_drag/handoff.rs
++++ b/crates/rune-runtime/src/runtime/input/app_drag/handoff.rs
+@@ -75,6 +75,12 @@ impl AppDragState {
+         }
+     }
+ 
++    /// Keeps the start and end handlers of the drag from `path`, for when its element is gone.
++    #[inline]
++    #[doc(hidden)] pub fn retain_drag_handlers(&mut self, path: &str, on_start: Option<crate::el::PressFn>, on_end: Option<crate::el::DragEndFn>) {
++        self.fallbacks.push(path, on_start, on_end);
++    }
++
+     #[inline]
+     #[doc(hidden)] pub fn take_handoff_drag_start(&mut self, path: &str) -> Option<crate::el::PressFn> {
+         self.fallbacks.take_start(path)
 diff --git a/crates/rune-runtime/src/runtime/input/pointer/drag.rs b/crates/rune-runtime/src/runtime/input/pointer/drag.rs
-index e2a5016..7d79cb6 100644
+index e2a5016..2392707 100644
 --- a/crates/rune-runtime/src/runtime/input/pointer/drag.rs
 +++ b/crates/rune-runtime/src/runtime/input/pointer/drag.rs
 @@ -298,6 +298,10 @@ impl RuntimeCore {
@@ -9,7 +26,7 @@ index e2a5016..7d79cb6 100644
 +        // The element can go while it is dragged (a row that leaves a virtual list's view): its
 +        // handlers are kept, so that the start and the end are still told.
 +        let (on_start, on_end) = (n.handlers.on_drag_start.clone(), n.handlers.on_drag_end.clone());
-+        self.pointer.app_drag.fallbacks.push(&path, on_start, on_end);
++        self.pointer.app_drag.retain_drag_handlers(&path, on_start, on_end);
          let r = self.offset_xywh_for_presented(i, self.paint.drawn.get(i).copied().unwrap_or_else(|| self.target_rect_in_window(i)));
          let clip = self.presented_clip_for(i, self.screen_clip_of_parent(n.parent()).map(|v| v / self.env.scale), false);
          let (x0, y0) = (r[0].max(clip[0]), r[1].max(clip[1]));
