@@ -1,11 +1,13 @@
 ---
 id: T2870
 title: Typography — Compare monospace font candidates (Fira Code, JetBrains Mono, and open alternatives)
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:21Z
+updated: 2026-12-31T05:52Z
+waiting: the owner
+preview: canvas kit/t2870-mono-fonts: Monospace fonts; Monospace fonts side by side
 ---
 
 ## Goal
@@ -25,8 +27,34 @@ Show realistic contexts in both light and dark mode, with both an in-place font 
 
 Keep candidate font files on the preview branch only until the owner decides; if the owner picks a new font, track updating kit/fonts/files/, D62/D97/D98, fontconfig, and web/ separately or as the follow-up step.
 
+## Thread
+
+- 2026-12-31T05:52Z agent, iteration 1: Six monospace fonts to compare, ligatures off in all. "Monospace fonts" switches between them in place; "Monospace fonts side by side" shows all six at once, light above and dark below.
+  - All six are free to ship (SIL OFL 1.1). The two percentages are the height of small letters and of capitals against Inter.
+  - Fira Code (today): 99%, 97%. A little wide. Clear steps between weights. No italic. Lacks ✔ ✗ ❯ ➜.
+  - JetBrains Mono: 101%, 100%. Has an italic. Its weights are close together: medium looks almost like regular, and bold is lighter than Fira's. Lacks ✔ ✘.
+  - Geist Mono: 97%, 98%. Has an italic. Lacks ✓ ✔ ✗ ❯ ➜ ⌘, which are then borrowed from another font.
+  - IBM Plex Mono: 95%, 96%. Has an italic. Clear steps between weights. Lacks the most symbols, ● ▲ ✔ ❯ ➜ ⌘ among them.
+  - Commit Mono: 99%, 96%. Has an italic. The most complete symbols; lacks ❯ ✘ and one box character.
+  - Monaspace Neon: 92%, 100%. The widest, with the smallest small letters. Can slant. Lacks ➜ ⌘.
+  - In the terminal, upright table lines break slightly between rows with most of these, Fira included. That is ours to repair whichever you choose.
+  - Italics are not loaded in this preview.
+  - My pick is JetBrains Mono: beside Inter its letters are almost exactly the same height, it has an italic, and its table lines join best. What it costs is the faint medium and semibold.
+  - Your turn: which font, or which two or three to look at closer?
+
 ## Done when
 
-- [ ] Publish a focused Open Preview canvas entry comparing Fira Code, JetBrains Mono, and curated open-source monospace alternatives in Terminal, code, and inline-with-Inter contexts (light and dark, in-place toggle + side-by-side).
-- [ ] Note each candidate's license, x-height / cap-height match against Inter, weight/italic coverage, and box-drawing / symbol coverage in the thread.
+- [x] Publish a focused Open Preview canvas entry comparing Fira Code, JetBrains Mono, and curated open-source monospace alternatives in Terminal, code, and inline-with-Inter contexts (light and dark, in-place toggle + side-by-side).
+- [x] Note each candidate's license, x-height / cap-height match against Inter, weight/italic coverage, and box-drawing / symbol coverage in the thread.
 - [ ] Record the owner's font choice and update D62 (and follow-up rollout tasks if switching from Fira Code).
+
+## Log
+
+- 2026-12-31T05:29Z started: Started. The renderer draws one monospace family for a whole app today; the preview branch gets a small change so that several stand side by side. The candidates' files stay on that branch.
+- 2026-12-31T05:32Z Fonts fetched from each project (all SIL OFL 1.1); preview-only change lets a style name its monospace family, pushed. Mac module being built.
+- 2026-12-31T05:41Z Both canvas entries draw off screen with all six fonts. Found the terminal grid drew ligatures for a named family; fixed on the preview branch, module rebuilding.
+- 2026-12-31T05:50Z preview: canvas kit/t2870-mono-fonts: Monospace fonts; Monospace fonts side by side
+- 2026-12-31T05:50Z Canvas pushed; preview set and opens with no compile. Both entries looked at off screen, light and dark, all six fonts. Thread text handed to the coordinator.
+- 2026-12-31T05:52Z assigned: kit-coordinator
+- 2026-12-31T05:52Z checked: Publish a focused Open Preview canvas entry comparing Fira Code, JetBrains Mono, and curated open-source monospace alternatives in Terminal, code, and inline-with-Inter contexts (light and dark, in-place toggle + side-by-side).
+- 2026-12-31T05:52Z checked: Note each candidate's license, x-height / cap-height match against Inter, weight/italic coverage, and box-drawing / symbol coverage in the thread.

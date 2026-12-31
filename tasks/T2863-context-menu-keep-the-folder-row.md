@@ -2,10 +2,10 @@
 id: T2863
 title: Context menu — Keep the folder row highlighted when picking an action
 status: in-progress
-owner: t2863-row-focus
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:23Z
+updated: 2026-12-31T05:58Z
 parent: T2417
 ---
 
@@ -40,3 +40,8 @@ The entry is Apps/Files/Keep a folder in the dock on kit/t2417-keep-dock at 892f
   - The default fill Sidebar look does not change with focus; there only the outline on the pressed row goes, and it goes for good.
   - No change note: nothing for an app author to do.
   - Next: read both runs with remote wait, then report for landing.
+- 2026-12-31T05:58Z assigned: kit-coordinator
+- 2026-12-31T05:58Z The repair holds: ten rounds green on arm64 (gh-52906251102), and eight on x86_64 (gh-52906297296) before the job reached its 45 minutes; no frame shows the row unfocused.
+  - A Files test broke with it: when the menu closes, the list asks where the keyboard is, and a component's test has no renderer to answer. The framework now answers "nowhere" there, so no app has to change its tests.
+  - All packages' tests: gh-52912265638. Two more rounds on the new commit: gh-52912272416 (arm64), gh-52912289325 (x86_64).
+- 2026-12-31T05:58Z x86_64's rounds started again as gh-52912323432: the first one had no built module and was stopped.

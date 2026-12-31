@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-31T05:11Z
+updated: 2026-12-31T06:02Z
 parent: T1668
 ---
 
@@ -85,3 +85,12 @@ Lean: 1
 - 2026-12-31T04:40Z Head 58f662f427 (kit/joint-84 merged in): after the menu bar's key and straight back, the window's press counts again. Runs on both processors and one with the guards removed are going.
 - 2026-12-31T05:11Z Head b9c855f483: runs passed on arm64 (gh-52905284853) and x86_64 (gh-52905313281): lint clean, 811 tests, the pointer, menu and swipe steps 0 failed. The checks of the menu visit fail with each guard removed (gh-52904917723).
 - 2026-12-31T05:11Z Joined in kit/joint-84 (the 84th build): the hold comes back after the menu's key and straight back. Green on both processors (gh-52905284853 arm64, gh-52905313281 x86_64), each guard seen red without it (gh-52904917723)
+- 2026-12-31T05:32Z The 84th build's whole desktop run (52907615849) was red on both processors, for two faults of its checks, both of this task's.
+  - The check's own table of what each program is offered lacked the two new names, and the program that plays the game was not handed to the machines that run the checks. So the steps for the hold and for the bar over full screen ended early and judged nothing.
+  - Both repaired at 946113236c. A new whole run is going: 52909210477.
+- 2026-12-31T05:47Z The whole desktop run 52909210477 is green but for one check with the graphics renderer, on both processors: a menu forgets the press, with nothing held.
+  - What it looks like: the check opens its menu before the press has reached the program, so the menu is refused and nothing is forgotten. The check now waits for the press and says when a menu is refused (97ae18e16f).
+  - Being proven with and without the repair, twenty times each: gh-52910898145 (arm64), gh-52910917447 (x86_64).
+- 2026-12-31T05:52Z The first two proof jobs proved nothing: the compositor did not compile there, a system library was missing. Started again with it: gh-52911535171 (arm64), gh-52911547533 (x86_64). The whole desktop run at the same commit: 52911558414.
+- 2026-12-31T06:02Z Proven: with the repaired check all 20 rounds pass on arm64 and on x86_64; without it 9 and 11 of 20 fail, each time because the menu was refused (gh-52911535171, gh-52911547533).
+  - Both jobs say "failed": the script counted the old rounds among the new ones. The result files show the split. The compositor needs no change.

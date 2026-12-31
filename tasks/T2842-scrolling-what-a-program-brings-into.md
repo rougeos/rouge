@@ -1,11 +1,11 @@
 ---
 id: T2842
 title: Scrolling: what a program brings into view comes with movement
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2842-reveal-moves
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T01:40Z
+updated: 2026-12-31T05:41Z
 parent: T102
 ---
 
@@ -23,3 +23,8 @@ The coordinator's reading, to be told to the owner: the arrow keys stay instant 
 - [ ] After a press on an item, the view goes there at once, as today
 - [ ] With reduced motion it is at once, and a person who scrolls or presses meanwhile takes over
 - [ ] Checks on both processors, red without the change; scrolling.md and a change note say when it moves and when not
+
+## Log
+
+- 2026-12-31T05:33Z started: Started on the 84th build.
+- 2026-12-31T05:41Z First build pushed to kit/t2842-reveal-moves: reveals glide on the pin for up-and-down areas; sideways areas need a renderer patch, written under kit/patches/rune/proposed/. Building and checking on hosted jobs next.

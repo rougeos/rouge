@@ -2,10 +2,10 @@
 id: T2844
 title: File dialogs: one that names no window comes in front when its app is in front
 status: in-progress
-owner: dialog-in-front
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T04:26Z
+updated: 2026-12-31T05:32Z
 parent: T659
 ---
 
@@ -55,3 +55,4 @@ A dialog that an app in the background asks for still opens behind and asks for 
   - Points 7 to 9 are reported to the coordinator. Not merged.
 - 2026-12-31T04:24Z Read by the coordinator, 0fef98f9ac to 1fe94dab67: right, accepted. A handle that stays while its window is unmapped is left as it is, since an app's own exported handle does the same. It joins the 84th build next
 - 2026-12-31T04:26Z Joined in kit/joint-84 (the 84th build)
+- 2026-12-31T05:32Z assigned: kit-coordinator
