@@ -408,7 +408,8 @@ test("confirming that it is you is on by default, sent as the person left it, an
 });
 
 test("one thing asked alone is drawn only for one word that the card has a title for", () => {
-  for (const permissions of [[], [{ word: "camera", isOn: false }], [{ word: "microphone", isOn: false }, { word: "camera", isOn: false }]]) {
+  for (const permissions of [[], [{ word: "camera", isOn: false }], [{ word: "word-to-come", isOn: false }],
+    [{ word: "microphone", isOn: false }, { word: "camera", isOn: false }], [{ word: "reached", isOn: false }, { word: "microphone", isOn: false }]]) {
     const d = desktop();
     d.asks(question({ kind: "alone", token: undefined, permissions }));
     assert.equal(d.flow.view(), undefined);
@@ -451,6 +452,28 @@ test("one thing asked alone takes no keyboard by itself, and both buttons keep t
     await d.end();
     assert.deepEqual(d.said.slice(1), ["answered 1", "down 1"]);
   }
+});
+
+test("other devices at home: drawn alone, a no until the person allows it, and sent as pressed", async () => {
+  const reached = { kind: "alone", token: undefined, permissions: [{ word: "reached", isOn: false }] };
+  for (const [press, sent] of [["answer", "reached=true"], ["refuse", "reached=false"]]) {
+    const d = desktop();
+    d.asks(question(reached));
+    assert.deepEqual([[...d.flow.view().allowed], d.flow.view().isAsked, d.flow.view().isDefault], [[], false, false]);
+    d.draw();
+    await d.end();
+    // Before half a second in sight a press is dropped.
+    d.flow[press]();
+    assert.deepEqual(of(d, "answer"), []);
+    d.later();
+    d.flow[press]();
+    assert.deepEqual(of(d, "answer"), [["answer", "1", sent]]);
+  }
+  // Escape closes it: the service keeps that as a no.
+  const d = desktop();
+  await d.ready(reached);
+  d.flow.close();
+  assert.deepEqual([of(d, "close"), of(d, "answer")], [[["close", "1"]], []]);
 });
 
 test("the other button of a first start keeps nothing", async () => {

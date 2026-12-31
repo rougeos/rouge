@@ -2,14 +2,28 @@
 // switch. It never takes the keyboard by itself.
 import { useEffect, useRef, type FC } from "react";
 import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
-import { Tr, t } from "@rouge-kit/intl";
+import { Tr, t, type Text } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { apps, useSystemValue } from "@rouge-kit/system";
 import { asker, plain, quoted } from "./plainText.ts";
-import type { QuestionView } from "./questionFlow.ts";
+import { ALONE_WORDS, type QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
+import { useQuestionIcon } from "./useQuestionIcon.ts";
+
+//
+// Types.
+//
+
+interface AskedWords {
+  /** The dialog's name. */
+  readonly dialog: Text;
+  readonly title: string;
+  /** The title as it is heard, without the app's name: that comes last. */
+  readonly spoken: string;
+  /** A line of the system's under the title, where the title does not say all that a yes gives. */
+  readonly line: Text | undefined;
+}
 
 //
 // Props.
@@ -17,6 +31,8 @@ import { RiskWarning } from "./riskWarning.tsx";
 
 interface QuestionNoticeProps {
   readonly view: QuestionView;
+  /** Another title in place of the system's: the canvas's, while the words are chosen. */
+  readonly otherTitle?: string;
   readonly onAnswer: () => void;
   readonly onRefuse: () => void;
   readonly onClose: () => void;
@@ -63,6 +79,14 @@ const Reason = tiwi.text`
   line-clamp-3
 `;
 
+// The system's own words, which are never cut.
+const Line = tiwi.text`
+  text-[12px]
+  leading-[16px]
+  text-secondary
+  whitespace-normal
+`;
+
 const Failed = tiwi.text`
   text-xs
   text-danger
@@ -80,10 +104,10 @@ const Actions = tiwi(Row)`
 //
 
 export const QuestionNotice: FC<QuestionNoticeProps> = props => {
-  const { view, onAnswer, onRefuse, onClose } = props;
+  const { view, otherTitle, onAnswer, onRefuse, onClose } = props;
   const { question, reached, isFailed } = view;
   const { id, name: givenName, risks, permissions } = question;
-  const installed = useSystemValue(apps.names);
+  const { icon } = useQuestionIcon(id);
   const buttons = useRef<HostNode>(null);
   useEffect(() => {
     if (reached > 0 && buttons.current) {
@@ -94,23 +118,40 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
   const appId = name;
   const given = permissions[0]?.reason;
   const reason = given === undefined ? undefined : quoted(given);
-  // (The flow asks alone about the microphone only.)
-  const title = t.string`${name} wants to record sound with the microphone`;
+  const words: Readonly<Record<(typeof ALONE_WORDS)[number], AskedWords>> = {
+    microphone: {
+      dialog: t`Allow the Microphone?`,
+      title: t.string`${name} wants to record sound with the microphone`,
+      spoken: t.string`An app wants to record sound with the microphone.`,
+      line: undefined,
+    },
+    // (The system does not know whether a network is at home: the same holds in a café.)
+    reached: {
+      dialog: t`Allow Devices on Your Network?`,
+      title: t.string`${name} wants to be found by other devices on your network`,
+      spoken: t.string`An app wants to be found by other devices on your network.`,
+      line: t`Any device on the same Wi-Fi or cable network can then connect to it. You can change this in Settings.`,
+    },
+  };
+  // (The flow asks alone about no other word.)
+  const { dialog, title, spoken, line } = words[permissions[0]!.word as (typeof ALONE_WORDS)[number]];
   const failure = t`Not saved. Try again.`;
   // What is heard has the card's order (questionCard.tsx): the app's own words last.
   const why = given === undefined ? undefined : plain(given);
   const heard = [
     ...(isFailed ? [String(failure)] : []),
     ...riskLines(risks, true).map(({ text }) => String(text)),
-    t.string`An app wants to record sound with the microphone.`,
+    spoken,
+    ...(line === undefined ? [] : [String(line)]),
     why === undefined ? (isId ? t.string`Its ID is ${appId}.` : t.string`The app calls itself ${name}.`) : t.string`The app’s own words, its name and its reason: ${name}. ${why}`,
   ].join(" ").replace(/[\u2068\u2069]/g, "");
 
   return (
-    <Card isWindowMaterial role="dialog" aria-label={t`Allow the Microphone?`} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
-      <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={32} />
+    <Card isWindowMaterial role="dialog" aria-label={dialog} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+      <AppIcon icon={icon} size={32} />
       <Words role="none">
-        <Title>{title}</Title>
+        <Title>{otherTitle ?? title}</Title>
+        {line !== undefined ? <Line>{line}</Line> : undefined}
         {reason !== undefined ? <Reason><Tr>“{reason}”</Tr></Reason> : undefined}
         <RiskWarning risks={risks} isAlone isInset={false} />
         {isFailed ? <Failed role="alert" testID="question-failed">{failure}</Failed> : undefined}

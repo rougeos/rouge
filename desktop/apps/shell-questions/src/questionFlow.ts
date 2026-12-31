@@ -87,8 +87,10 @@ export const REPLY_WAIT = 2000;
 /** How long the compositor has to say whether a press counts, in ms. No word is no. */
 export const JUDGE_WAIT = 1000;
 
-/** What can be asked alone: the card's title is about it. */
-const ALONE_WORDS: readonly string[] = ["microphone"];
+/** What can be asked alone: the notice has words for it (questionNotice.tsx). `reached`: other devices
+ *  at home may find the app and connect to it (D454). Another is not drawn, so it is never `Shown` and
+ *  nothing is answered or kept. */
+export const ALONE_WORDS = ["microphone", "reached"] as const;
 
 /** The words that have a row here; any other is left out of the answer, which is a no. */
 export const DRAWN_WORDS: readonly string[] = ["files", "camera", "microphone", "reauthentication", "location", "notifications", "background"];
@@ -235,7 +237,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
 
   const take = (next: PermissionQuestion | undefined) => {
     const isDrawable = next !== undefined && next.kind !== "not-known"
-      && (next.kind !== "alone" || (next.permissions.length === 1 && ALONE_WORDS.includes(next.permissions[0]!.word)));
+      && (next.kind !== "alone" || (next.permissions.length === 1 && (ALONE_WORDS as readonly string[]).includes(next.permissions[0]!.word)));
     const kept = isDrawable && !over.has(next.number) ? next : undefined;
     if (question && kept?.number !== question.number) {
       leave();
@@ -321,7 +323,9 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     }
     mine.isSent = true;
     const { kind, permissions } = question!;
-    const words = permissions.filter((p) => DRAWN_WORDS.includes(p.word));
+    // What was drawn: the notice's one word, or the words that have a row.
+    const drawn: readonly string[] = kind === "alone" ? ALONE_WORDS : DRAWN_WORDS;
+    const words = permissions.filter((p) => drawn.includes(p.word));
     const sent = !mine.isKept
       ? service.close(mine.number)
       : service.answer(mine.number, words.map((p) => ({ word: p.word, isYes: mine.isYes && (kind === "alone" || allowed.has(p.word)) })));
