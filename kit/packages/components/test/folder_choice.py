@@ -167,7 +167,9 @@ def checks(world):
     other = Asker(world)
     try:
         other.window("another app's", (200, 150))
-        time.sleep(0.3)
+        world.click("another app's")
+        focused = [w["title"] for w in world.windows() if w["focused"]]
+        check("choice.other-app.keyboard", focused == ["another app's"], focused)
         call = world.asked()
         over = call and world.over(call["parent"])
         check("choice.other-app", over == "Window a", (over, world.finish()))
