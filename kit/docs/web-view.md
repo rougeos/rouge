@@ -469,8 +469,21 @@ Where the momentum begins and ends are values that an older engine cannot read. 
 that it takes them (`MOMENTUM_ENDS`, crates/web/src/serve.rs); one that does not is given all of it as momentum
 that moves.
 
-On Linux the system sends no momentum, and nothing makes one for a page: a flick stops where the fingers leave
-it.
+On Linux the system sends no momentum, so the kit makes it (`crates/backend-rune/src/surface_glide.rs`) and
+gives it to the page as above: its start, one movement a frame, its end. The speed at the lift, the rule for
+whether a lift glides at all and the path are a list's (docs/scrolling.md, "When a lift glides"): the renderer's
+own tracker of the fingers and its glide, under the physics in effect, so there is one set of numbers. Each axis
+is let go from its own speed, as in a list that pans freely, since the page was given both. Under Reduce Motion it
+glides as a list does.
+
+The engine's own fling is not used: what drives the engine takes wheel events only, and its curve is not our
+lists'.
+
+It stops at once, with its end, when the fingers touch the pad again (on our desktop two that rest are enough), at
+a press, at a key, at a mouse wheel's click, when the view is hidden, when the page is asked to go elsewhere or
+shows another document (a page that only rewrites its address goes on gliding), and when the surface is gone. A
+mouse wheel gets none, nor does a stroke that the page let go. A page that can scroll no further is given the rest
+of the glide all the same, for as long as it lasts. A popup's window does not step it.
 
 What a page is given is measured with `packages/web/test/web_gestures.html` (served by `web_gestures.py`), the
 app `test/app/webGestures.tsx` and the strokes of `tests/conformance/mac/page_gestures.py`, posted with

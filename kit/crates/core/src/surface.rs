@@ -383,6 +383,9 @@ pub trait SurfaceHold: Send + Sync {
     /// Puts plain text on the clipboard, for the producer's answer to [`SurfaceClient::edit`]. `then` is told
     /// whether the clipboard took it, or is dropped without being called.
     fn copy(&self, _text: String, _then: Box<dyn FnOnce(bool) + Send>) {}
+    /// What the producer shows is another document now, or is shown to nobody: input that was on its way to the
+    /// one before, such as the momentum after a flick, stops.
+    fn moved_on(&self) {}
     /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told
     /// of each size and input, until it leaves ([`SurfaceHost::leave`]) or the surface is given to another.
     fn stop(&self);

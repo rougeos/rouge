@@ -319,6 +319,8 @@ struct After {
     ended: Vec<Arc<dyn SurfaceHold>>,
     /// Of pages that stopped in an engine that goes on. What such a page had open would stay until its reload.
     emptied: Vec<Arc<dyn SurfaceHold>>,
+    /// Of pages that now show another document.
+    moved_on: Vec<Arc<dyn SurfaceHold>>,
     wakes: Vec<Wake>,
     downloads: Vec<(Finished, bool)>,
     gone: Vec<Slot>,
@@ -328,6 +330,7 @@ struct After {
 impl After {
     fn tell(self) {
         self.ended.iter().for_each(|hold| hold.stop());
+        self.moved_on.iter().chain(&self.emptied).for_each(|hold| hold.moved_on());
         for hold in &self.emptied {
             hold.popup(None);
             hold.cursor(Cursor::Default);
@@ -645,8 +648,17 @@ impl View {
         self.load(None, |page| ToEngine::Do { page, what: Do::Reload });
     }
 
+    /// The page is about to show something else: what was on its way to what it shows stops.
+    fn moves_on(&self) {
+        let hold = self.shared.with(|s, _| s.views.get(&self.id).and_then(|slot| slot.hold.clone()));
+        if let Some(hold) = hold {
+            hold.moved_on();
+        }
+    }
+
     /// Asks the page of this view for it. A view without one gets a new page, at `address` or where it was.
     fn load(&self, address: Option<&str>, ask: impl FnOnce(u32) -> ToEngine) {
+        self.moves_on();
         // Told when nothing at all is locked: the app may ask for the next page at once.
         let mut after = After::default();
         {
@@ -741,11 +753,15 @@ impl View {
         });
         // With nothing held, as the surface gives pictures back.
         if let Some(hold) = hold {
+            hold.moved_on();
             clear(&*hold);
         }
     }
 
     fn command(&self, what: Do) {
+        if what != Do::Stop {
+            self.moves_on();
+        }
         self.to_page(|page| ToEngine::Do { page, what });
     }
 
@@ -1568,6 +1584,10 @@ impl State {
                 if let Some(slot) = slot {
                     let (was_loading, was_at) = (slot.state.is_loading, slot.state.address.clone());
                     stops = slot.state.take(life, address, title, loading, can_back, can_forward, shows_error);
+                    // Another document, not a page that only rewrote its address (which loads nothing).
+                    if slot.state.address != was_at && (loading || was_loading) {
+                        after.moved_on.extend(slot.hold.clone());
+                    }
                     // A new document has not been late yet.
                     if (loading && !was_loading) || slot.state.address != was_at {
                         slot.is_late = false;
