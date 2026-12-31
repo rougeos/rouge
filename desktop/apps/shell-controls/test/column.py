@@ -388,28 +388,28 @@ def with_services():
 
 def two_fingers_over_the_bars(c):
     """Each bar takes a sideways swipe by the fingers' travel along its line, and nothing up, down
-    or from a mouse's wheel (T2900)."""
+    or from a mouse's wheel (T2900). What was set is read at the service: the stand-in power service,
+    unlike the sound one, does not say a level back to the bar."""
     r = ask(c.d.ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
     if not r.get("ok"):
         check("column.swipe.set-scrolling", False, r)
         return
-    for name, id in (("brightness", "control-center-brightness"), ("volume", "control-center-volume")):
+    bars = (("brightness", "control-center-brightness", lambda: c.power.level["display"] / 100),
+            ("volume", "control-center-volume", lambda: c.percent("control-center-volume")))
+    for name, id, level in bars:
         time.sleep(0.5)
         # The line is the bar less the icon's side and the end (levelBar.tsx).
         line = c.d.node(id)["bounds"][2] - 60
-        start = c.percent(id)
+        start = level()
         way = 1 if start < 50 else -1
         c.swipe(id, dx=-way * 12)
-        swiped = c.percent(id)
+        swiped = level()
         want = start + way * 100 * 60 / line
         check(f"column.two-fingers-move-the-{name}", abs(swiped - want) <= 2, {"from": start, "to": swiped, "want": round(want, 1), "line": line})
         c.swipe(id, dy=12)
         ask_ok(c.d.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
         time.sleep(0.5)
-        check(f"column.up-and-down-leave-the-{name}", c.percent(id) == swiped, {"was": swiped, "is": c.percent(id)})
-    level = c.power.level["display"] / 100
-    check("column.the-swipe-reaches-the-service", abs(level - c.percent("control-center-brightness")) <= 1,
-          {"service": level, "bar": c.percent("control-center-brightness")})
+        check(f"column.up-and-down-leave-the-{name}", level() == swiped, {"was": swiped, "is": level()})
 
 
 def without_services():

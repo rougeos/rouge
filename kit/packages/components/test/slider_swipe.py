@@ -54,6 +54,9 @@ class Page:
 
     def travel(self, id="swiped"):
         """The knob's travel: the slider's width less the knob."""
+        self.a.inspect.idle(5)
+        if not wait_for(lambda: self.node(id) and self.node(f"{id}-knob"), 10):
+            raise RuntimeError(f"no {id} or its knob in {self.a.tree()}"[:3000])
         return self.node(id)["bounds"][2] - self.node(f"{id}-knob")["bounds"][2]
 
     def point(self, id="swiped", above=0):
