@@ -18,6 +18,15 @@ import { appearance, sound, useSystemValue } from "@rouge-kit/system";
 // Constants.
 //
 
+/** How a bar goes to a new reading: the time, in milliseconds, in which it covers 63% of the way,
+ *  up and down. */
+export interface LevelsGlide {
+  readonly rise: number;
+  readonly fall: number;
+}
+
+export const GLIDE: LevelsGlide = { rise: 40, fall: 120 };
+
 /** The design's still bars, and silence. */
 const STILL: readonly number[] = [0.35, 0.8, 0.55, 0.25];
 const SILENT: readonly number[] = [0, 0, 0, 0];
@@ -45,4 +54,9 @@ export const useNowPlayingLevels = controller(function useNowPlayingLevels(isPla
     return SILENT;
   }
   return heard.kind === "value" && heard.value.length === STILL.length ? heard.value : STILL;
+});
+
+/** The glide of the bars; none, and they step. (A controller so that the canvas can compare.) */
+export const useLevelsGlide = controller(function useLevelsGlide(): LevelsGlide | undefined {
+  return GLIDE;
 });
