@@ -61,7 +61,8 @@ export const useSettingsWindow = controller(function useSettingsWindow(
   function save() {
     try {
       saved?.db.run(
-        "INSERT OR REPLACE INTO windows (id, area, width, height) VALUES (1, ?, ?, ?)",
+        `INSERT INTO windows (id, area, width, height) VALUES (1, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET area = excluded.area, width = excluded.width, height = excluded.height`,
         [page.current, size.current?.width ?? null, size.current?.height ?? null],
         ["windows"],
       );
