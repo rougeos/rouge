@@ -121,14 +121,14 @@ const Grid = tiwi.view`
   flex-row
   flex-wrap
   items-start
-  w-[1360px]
+  w-[1440px]
 `;
 
 const Cell = tiwi.view`
   flex
   flex-col
   items-start
-  w-[340px]
+  w-[360px]
   h-[320px]
 `;
 
@@ -148,7 +148,7 @@ const Black = tiwi.view`
   flex
   flex-col
   items-end
-  w-[320px]
+  w-[344px]
   h-[300px]
   p-4
   bg-black
@@ -232,6 +232,6 @@ const States: FC = () => (
 
 const OPTIONS = { group: "Desktop/Menu marks", padding: 24, background: "sunken" as const };
 
-export const Try = entry("Discs: try it", () => <TryIt />, { ...OPTIONS, size: [1060, 380] as [number, number] });
+export const Try = entry("Discs: try it", () => <TryIt />, { ...OPTIONS, size: [1090, 380] as [number, number] });
 
-export const AllStates = entry("Discs: the states", () => <States />, { ...OPTIONS, size: [1410, 690] as [number, number] });
+export const AllStates = entry("Discs: the states", () => <States />, { ...OPTIONS, size: [1490, 690] as [number, number] });

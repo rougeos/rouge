@@ -109,7 +109,7 @@ const LEVEL_STEP = 0.05;
 /** A row that can be on beside others (T2360, in a design round): as tall as a row of two lines
  *  (spacing.md), with a disc as large as a large control round its sign, the sign a large
  *  control's. */
-const MANY_ROW = { height: 40, disc: 28, icon: 16 };
+const MANY_ROW = { height: 40, icon: 16, app: 22 };
 
 const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 
@@ -324,6 +324,7 @@ const Disc = tiwi.view`
   me-2
   shrink-0
   rounded-full
+  corner-continuous
 
   ${{
     look: {
@@ -753,7 +754,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} style={{ radius: m.radius }} /> : undefined}
                 {e.isAmongMany ? (
                   <Disc role="none" $look={isOn ? "on" : "off"} testID={`${lk}-${e.value}-disc`}>
-                    {e.app ? <AppIcon icon={e.app.file} size={MANY_ROW.icon + 8} /> : e.icon && !isDrawnIcon(e.icon) ? <Icon icon={e.icon} size={MANY_ROW.icon} /> : undefined}
+                    {e.app ? <AppIcon icon={e.app.file} size={MANY_ROW.app} /> : e.icon && !isDrawnIcon(e.icon) ? <Icon icon={e.icon} size={MANY_ROW.icon} /> : undefined}
                   </Disc>
                 ) : hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : !e.icon ? undefined : isDrawnIcon(e.icon) ? <DrawnIconPicture picture={drawnOf(e.icon, false)} size={drawnSize} windows="all" testID={`${lk}-${e.value}-drawing`} /> : <Icon icon={e.icon} />}</Slot> : undefined}
                 {isSlider(e) ? (
