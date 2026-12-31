@@ -6,7 +6,9 @@
 
 With T2732 included at `e145773f87`, both arm64 and x86_64 passed the refusal check. The browser kept the address and reason when the engine could not start. The separate development trials with local pages passed all seven download cases and restored a stalled page with one Reload (T503).
 
-**Image 34 candidate.** OS started run 52866406580 at `e38ed988ab`. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64, open and reopen Notes from the launcher and repeat Task Manager’s X11 Quit check after T2798.
+**Image 34 candidate.** OS started run 52866406580 at `e38ed988ab`. It pins Cosmos, Software, Task Manager and the framework to `c7b8a5e273` with desktop 82. Verify the installed pair of browser and page isolation helper (T2732, T2783) before using personal accounts. Check the terminal engine on arm64 and repeat Task Manager’s X11 Quit check after T2798.
+
+**Notes (T496, T2853).** Image 34 includes the shared editor but omits Notes from its installed apps. OS plans to package Notes for test image 36. On both processors, open it from the launcher, edit a note, quit and reopen it. Verify the text and selection.
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
@@ -76,7 +78,9 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Files on the Air.** On x86_64 TEST image 33, opening Downloads from the dock kept Home’s selection intact (T2760, 52884300267). Ctrl-Q closed both windows and removed the dock dot. Clicking Files reopened Home (T2754). After the dock refused an unreadable folder, Home still lacked keyboard focus at 4.62 seconds. It had focus again by 6.55 seconds (T2848).
 
-   Repeat on the Air with desktop 81 or later. On both processors compare two differently sized windows. Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
+   Repeat the dock and selection checks on the Air with image 34. On the first image with desktop 84’s fix (`41a5315ed3`, T2848), try typing in Home immediately after the dock refuses a folder. If the person switched windows, the newly chosen window should keep the keyboard.
+
+   On both processors compare two differently sized windows. Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
    **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of automatic shutdown. On main, Files now reports Home edits and pending transfer results through completion (T2682, `de354d3bd0`). With Kit’s request to exit when idle (T2681), check refusal during writes, safe exit and a simultaneous launch on both architectures.
 
