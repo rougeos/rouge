@@ -1617,8 +1617,8 @@ def t_play():
               "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, no file is kept, and the base's handler, which hears a control, has no entry of the run. "
               "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has the unit's system-call filter, the manager's own namespaces, and no way to new privileges. A third connection at "
               "once is closed, and one that asks nothing after a second. 300 connections at once leave the socket listening and a picture is given "
-              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for a run "
-              "that went well")
+              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for any run, "
+              "one that failed, ran out of time or was killed included")
     checks14, ev14 = {}, []
     # G15, recorded from the same machine, at the end of G8's second session
     # (tasks T899, T1620, os/docs/power-modes.md): os/tests/power-modes-guest.py holds

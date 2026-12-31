@@ -1257,7 +1257,7 @@ def journal(them):
     SEEN["the journal, lines with a web address"] = named[:5]
     SEEN["the journal"] = {"lines": len(lines), "of the runs": sorted(set(runs_))[:20], "how many": len(runs_), "of a song": told[:5]}
     CHECKS["the journal has the person's other units, and names no song, address or path"] = bool(lines) and not told
-    CHECKS["a run that went well leaves no line in it"] = not [l for l in runs_ if re.search(r"Start|Deactivated|Consumed|Finish", l)]
+    CHECKS["no run leaves a line in it, one that failed, ran out of time or was killed included"] = not runs_
 
 
 def main():

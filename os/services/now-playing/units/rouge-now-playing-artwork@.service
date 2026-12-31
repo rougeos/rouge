@@ -32,8 +32,9 @@ ExecStart=/usr/lib/rouge/kit/kit-artwork
 StandardInput=socket
 StandardOutput=null
 StandardError=null
-# No line in the journal for each song: its hour alone would say when a person listened.
-LogLevelMax=warning
+# No line in the journal for each song: its hour alone would say when a person listened. The manager
+# tells of a run that failed, ran out of time or was killed as a warning, so warnings are left out too.
+LogLevelMax=err
 # The program ends itself after 5 seconds, a web address's lookup, connection and exchange within
 # them. This ends what is left, a decoder that hangs included, and at once: nothing here has
 # anything to finish.
