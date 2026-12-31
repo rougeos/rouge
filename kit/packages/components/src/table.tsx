@@ -457,6 +457,11 @@ export interface TableProps<T> {
   readonly className?: string;
   readonly testID?: string;
   readonly onSelectionChange?: (keys: string[]) => void;
+  /** A drag of what its rows `offer` began: what it carries, exactly, and its number. Before any
+   *  receiver can have it (docs/drags.md, "Which drag it was"). */
+  readonly onOfferStart?: (offer: Offer, drag: number) => void;
+  /** That drag ended: dropped on a receiver that took it (`true`), or canceled. */
+  readonly onOfferEnd?: (isDropped: boolean, drag: number) => void;
   /** A chevron or an arrow key opened or closed rows. Where that hides a selected row, the row
    *  that closed takes its place in the selection (`onSelectionChange`, first). */
   readonly onExpandedChange?: (keys: string[]) => void;
@@ -964,7 +969,7 @@ export function Table<T>(props: TableProps<T>) {
     label, rows: topRows, rowKey, columns, childRows, expanded, defaultExpanded, onExpandedChange, isDisabled, isAbsent, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, offer, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
-    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
+    onSelectionChange, onOfferStart, onOfferEnd, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
   const forced = useForced(forceState);
   const m = useMetrics(size);
@@ -1566,6 +1571,8 @@ export function Table<T>(props: TableProps<T>) {
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
+              onOfferStart={onOfferStart}
+              onOfferEnd={onOfferEnd}
               $bounce={shouldBounce}
               testID={`${testID}-list`}
               reactRow={editedRow}

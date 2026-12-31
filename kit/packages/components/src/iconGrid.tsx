@@ -173,6 +173,11 @@ export interface IconGridProps<T> {
   readonly className?: string;
   readonly testID?: string;
   readonly onSelectionChange?: (keys: string[]) => void;
+  /** A drag of what its items `offer` began: what it carries, exactly, and its number. Before any
+   *  receiver can have it (docs/drags.md, "Which drag it was"). */
+  readonly onOfferStart?: (offer: Offer, drag: number) => void;
+  /** That drag ended: dropped on a receiver that took it (`true`), or canceled. */
+  readonly onOfferEnd?: (isDropped: boolean, drag: number) => void;
   /** An item was pressed twice, or asked to open by assistive technology, which is offered that
    *  when this is given as the grid appears. Return is the window's, as in the table. */
   readonly onOpen?: (keys: string[]) => void;
@@ -404,7 +409,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
     selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, offer, reveal, contentKey,
-    edit, forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
+    edit, forceState, className, testID = "grid", onSelectionChange, onOfferStart, onOfferEnd, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
   const { direction } = useLocale();
@@ -702,6 +707,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
+              onOfferStart={onOfferStart}
+              onOfferEnd={onOfferEnd}
               testID={`${testID}-list`}
               reactRow={editedItem}
               row={(r) => drawItem(r as unknown as Cell, { ink: r.ink.is(...INKS), sel: r.sel.is(...SELS), hasNoPicture: r.picture.not() })}

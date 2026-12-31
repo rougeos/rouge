@@ -65,6 +65,7 @@ mod min_size;
 mod motion;
 mod motion_reduced;
 mod moves;
+mod own_drag;
 mod multiline;
 #[cfg(target_os = "linux")]
 mod opaque;

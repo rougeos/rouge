@@ -316,6 +316,9 @@ pub mod listen {
     pub const ALT_KEY: u32 = 2097152;
     /// A drag that the node takes came over it, or left it ([`super::Event::DragOver`]).
     pub const DRAG_OVER: u32 = 4194304;
+    /// A drag that began on the node, with its offer, and its end ([`super::Event::OfferStart`],
+    /// [`super::Event::OfferEnd`]).
+    pub const OFFER_DRAG: u32 = 8388608;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -1121,6 +1124,26 @@ pub enum Event {
         id: NodeId,
         /// Something of a kind the node takes is over it now. Nothing else is told before the drop.
         is_over: bool,
+    },
+    /// A drag began on the node, or on a row of the list: `drag` numbers it, `files` and `text`
+    /// are exactly what it carries. Said before any receiver can have them.
+    #[serde(rename = "offer_start")]
+    OfferStart {
+        id: NodeId,
+        drag: u32,
+        #[serde(serialize_with = "crate::launch::given_paths", skip_serializing_if = "Vec::is_empty")]
+        files: Vec<std::ffi::OsString>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+    /// The drag numbered `drag` ended.
+    #[serde(rename = "offer_end")]
+    OfferEnd {
+        id: NodeId,
+        drag: u32,
+        /// A receiver took what it carried. Else it was canceled: by Escape, let go where nothing
+        /// takes it, refused, or its row or window went away.
+        is_dropped: bool,
     },
     /// Something dragged from outside the window was let go over a node that takes it (its `takes`
     /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.

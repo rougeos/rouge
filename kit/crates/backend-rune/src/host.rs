@@ -235,7 +235,11 @@ impl Program {
         }
         drop(overlays);
         let warnings = tree.take_warnings();
+        let lost = crate::own_drag::lost(&tree);
         drop(tree);
+        for event in lost {
+            emit(event);
+        }
         for message in problems {
             emit(Event::Error { message });
         }

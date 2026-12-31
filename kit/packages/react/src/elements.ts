@@ -215,6 +215,12 @@ export interface BaseProps {
    *  over it (`true`), or left it (`false`): it moved away, was dropped, was ended by Escape or ended
    *  elsewhere. To show that it would take it. Nothing is said of what is dragged before the drop. */
   onDragOver?: (isOver: boolean) => void;
+  /** A drag that carries an `offer` began, here or on a row of the list. `offer` is exactly what
+   *  it carries, `drag` numbers it. Called before any receiver can have it; only this app hears it. */
+  onOfferStart?: (offer: Offer, drag: number) => void;
+  /** The drag numbered `drag` ended: a receiver took what it carried (`true`), or it was canceled
+   *  (`false`: Escape, let go where nothing takes it, refused, or its row or window went away). */
+  onOfferEnd?: (isDropped: boolean, drag: number) => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
    *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
    *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
