@@ -4,7 +4,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/computerSetup.tsx:73"
+        "src/computerSetup.tsx:110"
       ],
       "state": "draft",
       "translation": "电池 {$level}%"
@@ -12,7 +12,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/computerSetup.tsx:74"
+        "src/computerSetup.tsx:111"
       ],
       "state": "draft",
       "translation": "{$level}%"
@@ -20,7 +20,7 @@
     "vPGmGIrd": {
       "source": "Ethernet connected",
       "where": [
-        "src/computerSetup.tsx:77"
+        "src/computerSetup.tsx:114"
       ],
       "state": "draft",
       "translation": "以太网已连接"
@@ -28,7 +28,7 @@
     "-ehLO_BK": {
       "source": "Wi-Fi connected",
       "where": [
-        "src/computerSetup.tsx:78"
+        "src/computerSetup.tsx:115"
       ],
       "state": "draft",
       "translation": "无线局域网已连接"
@@ -36,7 +36,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/computerSetup.tsx:79"
+        "src/computerSetup.tsx:116"
       ],
       "state": "draft",
       "translation": "无线局域网已关闭"
@@ -44,7 +44,7 @@
     "1chZaLfW": {
       "source": "Wi-Fi disconnected",
       "where": [
-        "src/computerSetup.tsx:80"
+        "src/computerSetup.tsx:117"
       ],
       "state": "draft",
       "translation": "无线局域网未连接"
@@ -52,7 +52,7 @@
     "AnNF5epA": {
       "source": "Accessibility",
       "where": [
-        "src/computerSetup.tsx:84"
+        "src/computerSetup.tsx:121"
       ],
       "state": "draft",
       "translation": "无障碍"
@@ -60,7 +60,7 @@
     "RfMJ8M-K": {
       "source": "Larger Text",
       "where": [
-        "src/computerSetup.tsx:86"
+        "src/computerSetup.tsx:123"
       ],
       "state": "draft",
       "translation": "更大字体"
@@ -68,7 +68,7 @@
     "zQK0aomO": {
       "source": "High Contrast",
       "where": [
-        "src/computerSetup.tsx:87"
+        "src/computerSetup.tsx:124"
       ],
       "state": "draft",
       "translation": "高对比度"
@@ -76,7 +76,7 @@
     "BBfzQsaY": {
       "source": "Reduce Motion",
       "where": [
-        "src/computerSetup.tsx:88"
+        "src/computerSetup.tsx:125"
       ],
       "state": "draft",
       "translation": "减弱动态效果"
@@ -84,7 +84,7 @@
     "5ZFvCjyG": {
       "source": "Keyboard Layout · {$layout}",
       "where": [
-        "src/computerSetup.tsx:103"
+        "src/computerSetup.tsx:140"
       ],
       "state": "draft",
       "translation": "键盘布局 · {$layout}"
@@ -92,7 +92,7 @@
     "dMM--Ow9": {
       "source": "Can’t check this computer",
       "where": [
-        "src/computerSetup.tsx:115"
+        "src/computerSetup.tsx:152"
       ],
       "state": "draft",
       "translation": "无法检查这台电脑"
@@ -100,7 +100,7 @@
     "rEJP2e_W": {
       "source": "Setup needs to check whether this computer already has an account.",
       "where": [
-        "src/computerSetup.tsx:116"
+        "src/computerSetup.tsx:153"
       ],
       "state": "draft",
       "translation": "设置前需要检查这台电脑上是否已有账户。"
@@ -108,7 +108,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/computerSetup.tsx:117"
+        "src/computerSetup.tsx:154",
+        "src/setupZone.tsx:68"
       ],
       "state": "draft",
       "translation": "重试"
@@ -116,7 +117,7 @@
     "m5fHE8XC": {
       "source": "Welcome to Rouge",
       "where": [
-        "src/computerSetup.tsx:126"
+        "src/computerSetup.tsx:172"
       ],
       "state": "draft",
       "translation": "欢迎使用 Rouge"
@@ -124,7 +125,7 @@
     "KyLZtTN3": {
       "source": "Set up this computer, online or offline.",
       "where": [
-        "src/computerSetup.tsx:127"
+        "src/computerSetup.tsx:173"
       ],
       "state": "draft",
       "translation": "无论是否联网，都可以设置这台电脑。"
@@ -132,7 +133,7 @@
     "c3b0B0iN": {
       "source": "Get Started",
       "where": [
-        "src/computerSetup.tsx:128"
+        "src/computerSetup.tsx:174"
       ],
       "state": "draft",
       "translation": "开始使用"
@@ -140,7 +141,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/computerSetup.tsx:131"
+        "src/computerSetup.tsx:177"
       ],
       "state": "draft",
       "translation": "系统"
@@ -148,7 +149,7 @@
     "L9vIlQa5": {
       "source": "Language and keyboard",
       "where": [
-        "src/setupLanguage.tsx:80"
+        "src/setupLanguage.tsx:83"
       ],
       "state": "draft",
       "translation": "语言和键盘"
@@ -156,7 +157,7 @@
     "0IghA0cJ": {
       "source": "Check the suggested keyboard for your language. You can change both later in Settings.",
       "where": [
-        "src/setupLanguage.tsx:81"
+        "src/setupLanguage.tsx:84"
       ],
       "state": "draft",
       "translation": "请检查为你的语言推荐的键盘。你可以稍后在“设置”中更改这两项。"
@@ -164,7 +165,7 @@
     "K_F6pa7O": {
       "source": "Saving…",
       "where": [
-        "src/setupLanguage.tsx:85"
+        "src/setupLanguage.tsx:88"
       ],
       "state": "draft",
       "translation": "正在存储…"
@@ -172,8 +173,8 @@
     "vXIe7J7j": {
       "source": "Language",
       "where": [
-        "src/setupLanguage.tsx:91",
-        "src/setupLanguage.tsx:92"
+        "src/setupLanguage.tsx:94",
+        "src/setupLanguage.tsx:95"
       ],
       "state": "draft",
       "translation": "语言"
@@ -181,8 +182,8 @@
     "lqgDL5Vy": {
       "source": "Keyboard",
       "where": [
-        "src/setupLanguage.tsx:95",
-        "src/setupLanguage.tsx:96"
+        "src/setupLanguage.tsx:98",
+        "src/setupLanguage.tsx:99"
       ],
       "state": "draft",
       "translation": "键盘"
@@ -190,15 +191,24 @@
     "9S0rlS7P": {
       "source": "Waiting for the computer’s language and keyboard settings…",
       "where": [
-        "src/setupLanguage.tsx:106"
+        "src/setupLanguage.tsx:109"
       ],
       "state": "draft",
       "translation": "正在等待电脑的语言和键盘设置…"
     },
+    "B18Knx7q": {
+      "source": "These settings are unavailable. Try again in a moment.",
+      "where": [
+        "src/setupLanguage.tsx:113",
+        "src/setupZone.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "这些设置不可用。请稍后重试。"
+    },
     "0rYRg1Ht": {
       "source": "The computer couldn’t save both choices. Try again.",
       "where": [
-        "src/setupLanguage.tsx:110"
+        "src/setupLanguage.tsx:114"
       ],
       "state": "draft",
       "translation": "电脑未能保存这两项选择。请重试。"
@@ -206,23 +216,15 @@
     "g3__1Att": {
       "source": "The computer refused a change. Check your choices and try again.",
       "where": [
-        "src/setupLanguage.tsx:111"
+        "src/setupLanguage.tsx:115"
       ],
       "state": "draft",
       "translation": "电脑拒绝了一项更改。请检查你的选择并重试。"
     },
-    "B18Knx7q": {
-      "source": "These settings are unavailable. Try again in a moment.",
-      "where": [
-        "src/setupLanguage.tsx:112"
-      ],
-      "state": "draft",
-      "translation": "这些设置不可用。请稍后重试。"
-    },
     "-Y6UnnGg": {
       "source": "Check your choices and continue again to confirm they were saved.",
       "where": [
-        "src/setupLanguage.tsx:113"
+        "src/setupLanguage.tsx:116"
       ],
       "state": "draft",
       "translation": "请检查你的选择，然后再次点按“继续”以确认是否已保存。"
@@ -525,10 +527,19 @@
       "state": "draft",
       "translation": "继续"
     },
+    "VLf30Iqz": {
+      "source": "{$region}, {$countryName}",
+      "where": [
+        "src/setupPrivacy.tsx:56",
+        "src/zonePicker.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$countryName}，{$region}"
+    },
     "rjGI_QgD": {
       "source": "Privacy",
       "where": [
-        "src/setupPrivacy.tsx:38"
+        "src/setupPrivacy.tsx:65"
       ],
       "state": "draft",
       "translation": "隐私"
@@ -536,7 +547,7 @@
     "qxkn8emV": {
       "source": "Choose what to share. You can turn everything off.",
       "where": [
-        "src/setupPrivacy.tsx:39"
+        "src/setupPrivacy.tsx:66"
       ],
       "state": "draft",
       "translation": "选择要共享的内容。你可以关闭所有选项。"
@@ -544,8 +555,8 @@
     "E1WQ79pm": {
       "source": "Location services",
       "where": [
-        "src/setupPrivacy.tsx:47",
-        "src/setupPrivacy.tsx:52"
+        "src/setupPrivacy.tsx:74",
+        "src/setupPrivacy.tsx:79"
       ],
       "state": "draft",
       "translation": "定位服务"
@@ -553,7 +564,7 @@
     "Bz4LU87o": {
       "source": "Rouge sends data to its servers to estimate your location.",
       "where": [
-        "src/setupPrivacy.tsx:48"
+        "src/setupPrivacy.tsx:75"
       ],
       "state": "draft",
       "translation": "Rouge 会将数据发送到其服务器，以估算你的位置。"
@@ -561,8 +572,9 @@
     "Q0mhdFLj": {
       "source": "City or town",
       "where": [
-        "src/setupPrivacy.tsx:59",
-        "src/setupPrivacy.tsx:61"
+        "src/setupPrivacy.tsx:86",
+        "src/setupPrivacy.tsx:88",
+        "src/setupPrivacy.tsx:102"
       ],
       "state": "draft",
       "translation": "城市或城镇"
@@ -570,16 +582,52 @@
     "LLAa_9-m": {
       "source": "Optional",
       "where": [
-        "src/setupPrivacy.tsx:63"
+        "src/setupPrivacy.tsx:90"
       ],
       "state": "draft",
       "translation": "可选"
     },
+    "2_LO2OSf": {
+      "source": "City list unavailable",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "城市列表不可用"
+    },
+    "SBTElJTb": {
+      "source": "Searching…",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "正在搜索…"
+    },
+    "i2TbSMZW": {
+      "source": "No cities found",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "未找到城市"
+    },
+    "FoEEArZa": {
+      "source": "Type more to narrow the search",
+      "where": [
+        "src/setupPrivacy.tsx:119",
+        "src/zonePicker.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "输入更多内容以缩小搜索范围"
+    },
     "G4Pd27KB": {
       "source": "Share usage data",
       "where": [
-        "src/setupPrivacy.tsx:72",
-        "src/setupPrivacy.tsx:77"
+        "src/setupPrivacy.tsx:124",
+        "src/setupPrivacy.tsx:129"
       ],
       "state": "draft",
       "translation": "共享使用数据"
@@ -587,7 +635,7 @@
     "nyLpHuHf": {
       "source": "Help the Rouge team understand which features people use.",
       "where": [
-        "src/setupPrivacy.tsx:73"
+        "src/setupPrivacy.tsx:125"
       ],
       "state": "draft",
       "translation": "帮助 Rouge 团队了解大家使用哪些功能。"
@@ -595,8 +643,8 @@
     "nigH1RLr": {
       "source": "Send error reports",
       "where": [
-        "src/setupPrivacy.tsx:84",
-        "src/setupPrivacy.tsx:89"
+        "src/setupPrivacy.tsx:136",
+        "src/setupPrivacy.tsx:141"
       ],
       "state": "draft",
       "translation": "发送错误报告"
@@ -604,10 +652,67 @@
     "naGzMxEJ": {
       "source": "Help the Rouge team find and fix errors.",
       "where": [
-        "src/setupPrivacy.tsx:85"
+        "src/setupPrivacy.tsx:137"
       ],
       "state": "draft",
       "translation": "帮助 Rouge 团队发现并修复错误。"
+    },
+    "-R64jIu6": {
+      "source": "Checking time zones…",
+      "where": [
+        "src/setupZone.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "正在检查时区…"
+    },
+    "nsuX_yf3": {
+      "source": "The computer couldn’t confirm the time zone. Check your choice and try again.",
+      "where": [
+        "src/setupZone.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "电脑无法确认时区。请检查所选时区并重试。"
+    },
+    "ZLmzD4r7": {
+      "source": "Choose a time zone",
+      "where": [
+        "src/setupZone.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "选择时区"
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/zonePicker.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "推荐"
+    },
+    "Bb1WaSv8": {
+      "source": "Search cities",
+      "where": [
+        "src/zonePicker.tsx:139",
+        "src/zonePicker.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "搜索城市"
+    },
+    "Mz2JN264": {
+      "source": "Time zone",
+      "where": [
+        "src/zonePicker.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "时区"
+    },
+    "v0MvLeAe": {
+      "source": "Selected time zone · {$name}",
+      "where": [
+        "src/zonePicker.tsx:180"
+      ],
+      "state": "draft",
+      "translation": "所选时区 · {$name}"
     }
   }
 }

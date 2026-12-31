@@ -7,12 +7,15 @@ import { useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react
 import { tiwi } from "@rouge-kit/style";
 import { layoutName, type computer, type Network } from "@rouge-kit/system";
 import {
-  computerLanguage, computerPage, languageDraft, listedKeyboard,
+  computerLanguage, computerPage, languageDraft, listedKeyboard, zoneChoice,
   type computerDraft, type ComputerAnswers, type ComputerPage, type InstallerSuggestions,
 } from "./computerAnswers.ts";
 import { SetupLanguage } from "./setupLanguage.tsx";
 import { SetupNetwork } from "./setupNetwork.tsx";
 import { SetupPanel } from "./setupPanel.tsx";
+import { SetupPrivacy } from "./setupPrivacy.tsx";
+import { SetupZone } from "./setupZone.tsx";
+import { privacyDraft } from "./privacyAnswers.ts";
 import { useComputerSetup } from "./useComputerSetup.ts";
 
 //
@@ -57,7 +60,8 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
   const [isLarge, setLarge] = useState(suggestions.isLarge ?? false);
   const [isStrong, setStrong] = useState(suggestions.isStrong ?? false);
   const [isStill, setStill] = useState(suggestions.isStill ?? false);
-  const { page, edits } = useSyncExternalStore(draft.subscribe, draft.read);
+  const [privacy, setPrivacy] = useState(() => privacyDraft());
+  const { page, edits, zone } = useSyncExternalStore(draft.subscribe, draft.read);
   // Kit matches the full locale to a catalog. Only this program changes language.
   // The canvas shares a process with other screens and supplies no settings.
   const language = computerLanguage(reading, suggestions, edits);
@@ -71,31 +75,32 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
   useLayoutEffect(() => showLanguage(language), [language, showLanguage]);
   const change = (edit: Partial<ComputerAnswers>) => {
     showLanguage(edit.language);
-    draft.keep({ page: "language", edits: { ...draft.read().edits, ...edit } });
+    draft.keep({ page: "language", zone, edits: { ...draft.read().edits, ...edit } });
   };
 
   const value = languageDraft(reading, layouts, suggestions, edits);
   const canUse = value !== undefined && listedKeyboard(layouts, value.keyboard);
-  const current = computerPage(reading, canUse ? value : undefined, page);
-  const hasChanged = page === "network" && current !== "network";
-  // Take the restored pair once. Later changes must be compared with it, even
+  const current = computerPage(reading, canUse ? value : undefined, page, zone?.zone);
+  const hasChanged = !!page && page !== "language" && current === "language";
+  // Keep the restored choices once. Later changes must be compared with it, even
   // when both newly reported settings look like complete answers.
   useEffect(() => {
-    if (isNew && !page && current === "network" && value) {
-      draft.keep({ edits: value, page: "network" });
+    if (isNew && !page && (current === "privacy" || current === "network") && value && reading.timeZone) {
+      const saved = current === "privacy" && reading.timeZone.inForce;
+      draft.keep({ edits: value, page: current, zone: saved ? zoneChoice(saved) : undefined });
     }
-  }, [current, draft, isNew, page, value]);
-  const setPage = (next: ComputerPage) => draft.keep({ page: next, edits });
+  }, [current, draft, isNew, page, reading.timeZone, value]);
+  const setPage = (next: ComputerPage) => draft.keep({ page: next, edits, zone });
   const confirm = async (answers: ComputerAnswers) => {
     const saving = save(answers);
     if (!saving) {
       return;
     }
     // While the two writes run, even a fully matching reading cannot navigate.
-    const pending = { edits: answers, page: "language" } as const;
+    const pending = { edits: answers, zone, page: "language" } as const;
     draft.keep(pending);
     if (await saving && draft.read() === pending) {
-      draft.keep({ edits: answers, page: "network" });
+      draft.keep({ edits: answers, zone, page: "network" });
     }
   };
 
@@ -148,7 +153,16 @@ export const ComputerSetup: FC<ComputerSetupProps> = props => {
             description={t`Setup needs to check whether this computer already has an account.`}
             isLarge={isLarge} isStrong={isStrong} action={t`Try Again`} onContinue={askAgain} />
         ) : !isNew ? undefined : current === "network" ? (
-          <SetupNetwork isLarge={isLarge} isStrong={isStrong} network={network} onBack={() => setPage("language")} />
+          <SetupNetwork isLarge={isLarge} isStrong={isStrong} network={network} onBack={() => setPage("language")}
+            onContinue={() => setPage("zone")} />
+        ) : current === "zone" ? (
+          <SetupZone settings={settings} suggestion={suggestions.timeZone} choice={zone}
+            isLarge={isLarge} isStrong={isStrong} onBack={() => setPage("network")}
+            onChange={choice => draft.keep({ edits, zone: choice, page: "zone" })}
+            onSaved={choice => draft.keep({ edits, zone: choice, page: "privacy" })} />
+        ) : current === "privacy" ? (
+          <SetupPrivacy value={privacy} isLarge={isLarge} isStrong={isStrong} onChange={setPrivacy}
+            onBack={() => setPage("zone")} />
         ) : current === "language" ? (
           <SetupLanguage value={value} layouts={layouts} isLarge={isLarge} isStrong={isStrong} isSaving={isSaving}
             failure={hasChanged && !failure ? "unknown" : failure}

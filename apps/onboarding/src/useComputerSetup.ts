@@ -39,6 +39,7 @@ export const useComputerSetup = controller(function useComputerSetup(
   const account = useFirstAccount();
   const language = useSystemValue(computer.language);
   const keyboard = useSystemValue(computer.keyboard);
+  const timeZone = useSystemValue(computer.timeZone);
   const layouts = useSystemValue(keyboardLayouts);
   const battery = useSystemValue(power.battery);
   const connection = useSystemValue(network.connection);
@@ -74,7 +75,7 @@ export const useComputerSetup = controller(function useComputerSetup(
 
   return {
     isNew: account.kind === "ready",
-    reading: { language: valueOf(language), keyboard: valueOf(keyboard) },
+    reading: { language: valueOf(language), keyboard: valueOf(keyboard), timeZone: valueOf(timeZone) },
     layouts: valueOf(layouts) ?? [],
     battery: valueOf(battery),
     connection: valueOf(connection),

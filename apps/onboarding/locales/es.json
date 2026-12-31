@@ -4,7 +4,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/computerSetup.tsx:73"
+        "src/computerSetup.tsx:110"
       ],
       "state": "draft",
       "translation": "Batería {$level} %"
@@ -12,7 +12,7 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/computerSetup.tsx:74"
+        "src/computerSetup.tsx:111"
       ],
       "state": "draft",
       "translation": "{$level} %"
@@ -20,7 +20,7 @@
     "vPGmGIrd": {
       "source": "Ethernet connected",
       "where": [
-        "src/computerSetup.tsx:77"
+        "src/computerSetup.tsx:114"
       ],
       "state": "draft",
       "translation": "Ethernet conectado"
@@ -28,7 +28,7 @@
     "-ehLO_BK": {
       "source": "Wi-Fi connected",
       "where": [
-        "src/computerSetup.tsx:78"
+        "src/computerSetup.tsx:115"
       ],
       "state": "draft",
       "translation": "Wi-Fi conectado"
@@ -36,7 +36,7 @@
     "sOfJHcSj": {
       "source": "Wi-Fi off",
       "where": [
-        "src/computerSetup.tsx:79"
+        "src/computerSetup.tsx:116"
       ],
       "state": "draft",
       "translation": "Wi-Fi desactivado"
@@ -44,7 +44,7 @@
     "1chZaLfW": {
       "source": "Wi-Fi disconnected",
       "where": [
-        "src/computerSetup.tsx:80"
+        "src/computerSetup.tsx:117"
       ],
       "state": "draft",
       "translation": "Wi-Fi desconectado"
@@ -52,7 +52,7 @@
     "AnNF5epA": {
       "source": "Accessibility",
       "where": [
-        "src/computerSetup.tsx:84"
+        "src/computerSetup.tsx:121"
       ],
       "state": "draft",
       "translation": "Accesibilidad"
@@ -60,7 +60,7 @@
     "RfMJ8M-K": {
       "source": "Larger Text",
       "where": [
-        "src/computerSetup.tsx:86"
+        "src/computerSetup.tsx:123"
       ],
       "state": "draft",
       "translation": "Texto más grande"
@@ -68,7 +68,7 @@
     "zQK0aomO": {
       "source": "High Contrast",
       "where": [
-        "src/computerSetup.tsx:87"
+        "src/computerSetup.tsx:124"
       ],
       "state": "draft",
       "translation": "Alto contraste"
@@ -76,7 +76,7 @@
     "BBfzQsaY": {
       "source": "Reduce Motion",
       "where": [
-        "src/computerSetup.tsx:88"
+        "src/computerSetup.tsx:125"
       ],
       "state": "draft",
       "translation": "Reducir movimiento"
@@ -84,7 +84,7 @@
     "5ZFvCjyG": {
       "source": "Keyboard Layout · {$layout}",
       "where": [
-        "src/computerSetup.tsx:103"
+        "src/computerSetup.tsx:140"
       ],
       "state": "draft",
       "translation": "Distribución del teclado · {$layout}"
@@ -92,7 +92,7 @@
     "dMM--Ow9": {
       "source": "Can’t check this computer",
       "where": [
-        "src/computerSetup.tsx:115"
+        "src/computerSetup.tsx:152"
       ],
       "state": "draft",
       "translation": "No se pudo comprobar el equipo"
@@ -100,7 +100,7 @@
     "rEJP2e_W": {
       "source": "Setup needs to check whether this computer already has an account.",
       "where": [
-        "src/computerSetup.tsx:116"
+        "src/computerSetup.tsx:153"
       ],
       "state": "draft",
       "translation": "Para continuar, hay que comprobar si ya existe una cuenta en este equipo."
@@ -108,7 +108,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/computerSetup.tsx:117"
+        "src/computerSetup.tsx:154",
+        "src/setupZone.tsx:68"
       ],
       "state": "draft",
       "translation": "Volver a intentar"
@@ -116,7 +117,7 @@
     "m5fHE8XC": {
       "source": "Welcome to Rouge",
       "where": [
-        "src/computerSetup.tsx:126"
+        "src/computerSetup.tsx:172"
       ],
       "state": "draft",
       "translation": "Te damos la bienvenida a Rouge"
@@ -124,7 +125,7 @@
     "KyLZtTN3": {
       "source": "Set up this computer, online or offline.",
       "where": [
-        "src/computerSetup.tsx:127"
+        "src/computerSetup.tsx:173"
       ],
       "state": "draft",
       "translation": "Configura este equipo con o sin conexión a internet."
@@ -132,7 +133,7 @@
     "c3b0B0iN": {
       "source": "Get Started",
       "where": [
-        "src/computerSetup.tsx:128"
+        "src/computerSetup.tsx:174"
       ],
       "state": "draft",
       "translation": "Empezar"
@@ -140,7 +141,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/computerSetup.tsx:131"
+        "src/computerSetup.tsx:177"
       ],
       "state": "draft",
       "translation": "Sistema"
@@ -148,7 +149,7 @@
     "L9vIlQa5": {
       "source": "Language and keyboard",
       "where": [
-        "src/setupLanguage.tsx:80"
+        "src/setupLanguage.tsx:83"
       ],
       "state": "draft",
       "translation": "Idioma y teclado"
@@ -156,7 +157,7 @@
     "0IghA0cJ": {
       "source": "Check the suggested keyboard for your language. You can change both later in Settings.",
       "where": [
-        "src/setupLanguage.tsx:81"
+        "src/setupLanguage.tsx:84"
       ],
       "state": "draft",
       "translation": "Revisa el teclado sugerido para tu idioma. Puedes cambiar ambos más tarde en Ajustes."
@@ -164,7 +165,7 @@
     "K_F6pa7O": {
       "source": "Saving…",
       "where": [
-        "src/setupLanguage.tsx:85"
+        "src/setupLanguage.tsx:88"
       ],
       "state": "draft",
       "translation": "Guardando…"
@@ -172,8 +173,8 @@
     "vXIe7J7j": {
       "source": "Language",
       "where": [
-        "src/setupLanguage.tsx:91",
-        "src/setupLanguage.tsx:92"
+        "src/setupLanguage.tsx:94",
+        "src/setupLanguage.tsx:95"
       ],
       "state": "draft",
       "translation": "Idioma"
@@ -181,8 +182,8 @@
     "lqgDL5Vy": {
       "source": "Keyboard",
       "where": [
-        "src/setupLanguage.tsx:95",
-        "src/setupLanguage.tsx:96"
+        "src/setupLanguage.tsx:98",
+        "src/setupLanguage.tsx:99"
       ],
       "state": "draft",
       "translation": "Teclado"
@@ -190,15 +191,24 @@
     "9S0rlS7P": {
       "source": "Waiting for the computer’s language and keyboard settings…",
       "where": [
-        "src/setupLanguage.tsx:106"
+        "src/setupLanguage.tsx:109"
       ],
       "state": "draft",
       "translation": "Esperando los ajustes de idioma y teclado del equipo…"
     },
+    "B18Knx7q": {
+      "source": "These settings are unavailable. Try again in a moment.",
+      "where": [
+        "src/setupLanguage.tsx:113",
+        "src/setupZone.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Estos ajustes no están disponibles. Inténtalo de nuevo en unos instantes."
+    },
     "0rYRg1Ht": {
       "source": "The computer couldn’t save both choices. Try again.",
       "where": [
-        "src/setupLanguage.tsx:110"
+        "src/setupLanguage.tsx:114"
       ],
       "state": "draft",
       "translation": "El equipo no pudo guardar ambas opciones. Inténtalo de nuevo."
@@ -206,23 +216,15 @@
     "g3__1Att": {
       "source": "The computer refused a change. Check your choices and try again.",
       "where": [
-        "src/setupLanguage.tsx:111"
+        "src/setupLanguage.tsx:115"
       ],
       "state": "draft",
       "translation": "El equipo rechazó un cambio. Revisa las opciones e inténtalo de nuevo."
     },
-    "B18Knx7q": {
-      "source": "These settings are unavailable. Try again in a moment.",
-      "where": [
-        "src/setupLanguage.tsx:112"
-      ],
-      "state": "draft",
-      "translation": "Estos ajustes no están disponibles. Inténtalo de nuevo en unos instantes."
-    },
     "-Y6UnnGg": {
       "source": "Check your choices and continue again to confirm they were saved.",
       "where": [
-        "src/setupLanguage.tsx:113"
+        "src/setupLanguage.tsx:116"
       ],
       "state": "draft",
       "translation": "Revisa tus opciones y vuelve a pulsar Continuar para confirmar que se hayan guardado."
@@ -525,10 +527,19 @@
       "state": "draft",
       "translation": "Continuar"
     },
+    "VLf30Iqz": {
+      "source": "{$region}, {$countryName}",
+      "where": [
+        "src/setupPrivacy.tsx:56",
+        "src/zonePicker.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "{$region}, {$countryName}"
+    },
     "rjGI_QgD": {
       "source": "Privacy",
       "where": [
-        "src/setupPrivacy.tsx:38"
+        "src/setupPrivacy.tsx:65"
       ],
       "state": "draft",
       "translation": "Privacidad"
@@ -536,7 +547,7 @@
     "qxkn8emV": {
       "source": "Choose what to share. You can turn everything off.",
       "where": [
-        "src/setupPrivacy.tsx:39"
+        "src/setupPrivacy.tsx:66"
       ],
       "state": "draft",
       "translation": "Elige qué quieres compartir. Puedes desactivarlo todo."
@@ -544,8 +555,8 @@
     "E1WQ79pm": {
       "source": "Location services",
       "where": [
-        "src/setupPrivacy.tsx:47",
-        "src/setupPrivacy.tsx:52"
+        "src/setupPrivacy.tsx:74",
+        "src/setupPrivacy.tsx:79"
       ],
       "state": "draft",
       "translation": "Servicios de localización"
@@ -553,7 +564,7 @@
     "Bz4LU87o": {
       "source": "Rouge sends data to its servers to estimate your location.",
       "where": [
-        "src/setupPrivacy.tsx:48"
+        "src/setupPrivacy.tsx:75"
       ],
       "state": "draft",
       "translation": "Rouge envía datos a sus servidores para calcular tu ubicación aproximada."
@@ -561,8 +572,9 @@
     "Q0mhdFLj": {
       "source": "City or town",
       "where": [
-        "src/setupPrivacy.tsx:59",
-        "src/setupPrivacy.tsx:61"
+        "src/setupPrivacy.tsx:86",
+        "src/setupPrivacy.tsx:88",
+        "src/setupPrivacy.tsx:102"
       ],
       "state": "draft",
       "translation": "Ciudad o localidad"
@@ -570,16 +582,52 @@
     "LLAa_9-m": {
       "source": "Optional",
       "where": [
-        "src/setupPrivacy.tsx:63"
+        "src/setupPrivacy.tsx:90"
       ],
       "state": "draft",
       "translation": "Opcional"
     },
+    "2_LO2OSf": {
+      "source": "City list unavailable",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "Lista de ciudades no disponible"
+    },
+    "SBTElJTb": {
+      "source": "Searching…",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Buscando…"
+    },
+    "i2TbSMZW": {
+      "source": "No cities found",
+      "where": [
+        "src/setupPrivacy.tsx:108",
+        "src/zonePicker.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "No se encontraron ciudades"
+    },
+    "FoEEArZa": {
+      "source": "Type more to narrow the search",
+      "where": [
+        "src/setupPrivacy.tsx:119",
+        "src/zonePicker.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "Escribe más para acotar la búsqueda"
+    },
     "G4Pd27KB": {
       "source": "Share usage data",
       "where": [
-        "src/setupPrivacy.tsx:72",
-        "src/setupPrivacy.tsx:77"
+        "src/setupPrivacy.tsx:124",
+        "src/setupPrivacy.tsx:129"
       ],
       "state": "draft",
       "translation": "Compartir datos de uso"
@@ -587,7 +635,7 @@
     "nyLpHuHf": {
       "source": "Help the Rouge team understand which features people use.",
       "where": [
-        "src/setupPrivacy.tsx:73"
+        "src/setupPrivacy.tsx:125"
       ],
       "state": "draft",
       "translation": "Ayuda al equipo de Rouge a saber qué funciones se usan."
@@ -595,8 +643,8 @@
     "nigH1RLr": {
       "source": "Send error reports",
       "where": [
-        "src/setupPrivacy.tsx:84",
-        "src/setupPrivacy.tsx:89"
+        "src/setupPrivacy.tsx:136",
+        "src/setupPrivacy.tsx:141"
       ],
       "state": "draft",
       "translation": "Enviar informes de errores"
@@ -604,10 +652,67 @@
     "naGzMxEJ": {
       "source": "Help the Rouge team find and fix errors.",
       "where": [
-        "src/setupPrivacy.tsx:85"
+        "src/setupPrivacy.tsx:137"
       ],
       "state": "draft",
       "translation": "Ayuda al equipo de Rouge a detectar y corregir errores."
+    },
+    "-R64jIu6": {
+      "source": "Checking time zones…",
+      "where": [
+        "src/setupZone.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Comprobando las zonas horarias…"
+    },
+    "nsuX_yf3": {
+      "source": "The computer couldn’t confirm the time zone. Check your choice and try again.",
+      "where": [
+        "src/setupZone.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "El equipo no ha podido confirmar la zona horaria. Comprueba tu selección e inténtalo de nuevo."
+    },
+    "ZLmzD4r7": {
+      "source": "Choose a time zone",
+      "where": [
+        "src/setupZone.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Elige una zona horaria"
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/zonePicker.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "Sugeridas"
+    },
+    "Bb1WaSv8": {
+      "source": "Search cities",
+      "where": [
+        "src/zonePicker.tsx:139",
+        "src/zonePicker.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "Buscar ciudades"
+    },
+    "Mz2JN264": {
+      "source": "Time zone",
+      "where": [
+        "src/zonePicker.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "Zona horaria"
+    },
+    "v0MvLeAe": {
+      "source": "Selected time zone · {$name}",
+      "where": [
+        "src/zonePicker.tsx:180"
+      ],
+      "state": "draft",
+      "translation": "Zona horaria seleccionada · {$name}"
     }
   }
 }

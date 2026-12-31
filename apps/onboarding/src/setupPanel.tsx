@@ -12,7 +12,7 @@ interface SetupPanelProps {
   readonly page: string;
   readonly icon: IconData;
   readonly title: Text;
-  readonly description: Text;
+  readonly description?: Text;
   readonly isLarge: boolean;
   readonly isStrong: boolean;
   readonly isBusy?: boolean;
@@ -124,7 +124,7 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
               <Icon icon={icon} size={isWelcome ? 56 : 32} />
             </Banner>
             <Title role="heading" $welcome={isWelcome}>{title}</Title>
-            <Detail $large={isLarge} $strong={isStrong}>{description}</Detail>
+            {description && <Detail $large={isLarge} $strong={isStrong}>{description}</Detail>}
           </Heading>
           {children}
         </Body>
