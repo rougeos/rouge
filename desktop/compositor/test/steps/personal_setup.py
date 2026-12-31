@@ -418,7 +418,96 @@ def step(hc, renderer, target, work):
         finally:
             d.stop()
 
+    def line():
+        """T2964: the program's own line has the screens, the main one first, and a level after a key for it."""
+        d = Desk("wayland-ps-line", locks=True)
+
+        def said(cmd="feed", of=None):
+            r = (of or d.panel)(cmd)
+            return [json.loads(l) for l in json.loads(r)["lines"]] if r.startswith("{") else []
+
+        def screens():
+            found = [l["screens"] for l in said() if "screens" in l]
+            return found[-1] if found else None
+
+        def levels():
+            return [l for l in said() if "level" in l]
+
+        def tell(kind, at=10000, muted=False):
+            """The desktop's program says how a level stands."""
+            text = json.dumps({"level": kind, "at": at, "muted": muted}, separators=(",", ":")) + "\n"
+            d.bar("feed-write " + text.encode().hex())
+
+        def is_asked():
+            states = [l for l in said(of=d.bar) if "focus" in l]
+            return bool(states) and states[-1].get("levels") is True
+
+        def told(kind, key=None, **how):
+            """What the program has more after a key, if any, and the desktop's program's word."""
+            was = len(levels())
+            if key:
+                d.key(key)
+            tell(kind, **how)
+            hc.wait_for(lambda: len(levels()) > was, 0.6)
+            return levels()[was:]
+
+        try:
+            d.is_up()
+            d.draws()
+            say(*d.shows((BLACK, BLACK, PANEL)), "setup covers, with its line")
+            say(hc.wait_for(lambda: screens() is not None, 3) and said()[0] == {"setup": 1} and len(screens()) == 1,
+                f"its program is told the line's version and then the screens: {said()}")
+            main = screens()[0]
+            second = d.do("test_screen_add", width=1280, height=720)["output"]
+            say(hc.wait_for(lambda: screens() == [main, second], 3), f"a screen plugged in is said, after the main one: {screens()}")
+            third = d.do("test_screen_add", width=640, height=480)["output"]
+            say(hc.wait_for(lambda: screens() == [main, second, third], 3), f"and another: {screens()}")
+            d.do("test_screen_remove", output=second)
+            say(hc.wait_for(lambda: screens() == [main, third], 3), f"one taken away is said: {screens()}")
+            d.do("test_screen_remove", output=main)
+            say(hc.wait_for(lambda: screens() == [third], 3), f"and the main one taken away leaves another first: {screens()}")
+
+            say(hc.wait_for(is_asked, 3), "the desktop's program is asked how a level stands")
+            was = told("volume")
+            say(was == [], f"a level with no key, as at the first reading or from an app, is not passed on: {was}")
+            for name, code, kind, how in (("Volume Up at full", 115, "volume", {}), ("Mute", 113, "volume", {"at": 10000, "muted": True}),
+                                          ("Brightness Up", 225, "brightness", {"at": 5000}), ("the keyboard's light", 230, "keyboard", {"at": 0})):
+                got = told(kind, code, **how)
+                say(got == [{"level": kind, "at": how.get("at", 10000), "muted": how.get("muted", False)}], f"{name} gives the program the level: {got}")
+            got = told("brightness", 115)
+            say(got == [], f"nor one of another level than the key's, as a screen that dims by itself: {got}")
+            d.key(115)
+            was = len(levels())
+            for _ in range(8):
+                tell("volume")
+            time.sleep(0.6)
+            say(len(levels()) - was == 4, f"a key gives four lines at most: {len(levels()) - was}")
+            d.key(115)
+            time.sleep(1.2)
+            got = told("volume")
+            say(got == [], f"and none a second after it: {got}")
+
+            d.key(CTRL, LOGO, Q)
+            say(hc.stage_is(d.ctl, "locked"), f"locked over setup: {hc.lock_state(d.ctl)}")
+            got = told("volume", 115)
+            say(got == [], f"the locked screen's program alone is told there, not setup's: {got}")
+            d.do("unlock")
+            say(hc.stage_is(d.ctl, "open"), f"opened: {hc.lock_state(d.ctl)}")
+            got = told("volume", 115)
+            say(len(got) == 1, f"and setup's again after: {got}")
+
+            d.said("done")
+            say(hc.wait_for(lambda: d.at()["at"] == "leaving", 3), f"setup leaves: {d.at()}")
+            got = told("volume", 115)
+            say(got == [], f"nothing is said on the line as setup leaves: {got}")
+            say(hc.wait_for(lambda: not is_asked(), 3), "and the desktop's program is asked no longer")
+            extra = [l for l in said() if not set(l) <= {"setup", "screens", "level", "at", "muted"}]
+            say(extra == [], f"nothing else of the desktop was ever on the line: {extra}")
+        finally:
+            d.stop()
+
     ordinary()
+    line()
     covers()
     fails()
     dies()
