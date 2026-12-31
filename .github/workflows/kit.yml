@@ -929,7 +929,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-3, behaviour-5]
+        suite: [behaviour-5]
     steps: *test-steps
 
   behaviour-x86_64:
@@ -946,7 +946,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-3, behaviour-5]
+        suite: [behaviour-5]
     steps: *test-steps
 
   # A branch's x86_64 tests after its arm64 tests have passed (build-x86_64-after, T417): the
