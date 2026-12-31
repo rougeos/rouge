@@ -185,6 +185,10 @@ mod linux {
     /// Puts what is held on the disk. `_what` names it for a check.
     fn sync(held: &File, _what: &'static str) -> io::Result<()> {
         #[cfg(test)]
+        if _what == "files" && std::env::var_os("KIT_TRASH_NO_SYNC").is_some() {
+            return Ok(());
+        }
+        #[cfg(test)]
         if SYNC.with_borrow_mut(|sync| sync.as_mut().is_some_and(|sync| !sync(_what))) {
             return Err(io::Error::from_raw_os_error(libc::EIO));
         }
