@@ -1636,7 +1636,7 @@ def after_rules(check):
 
 
 # A trial, not a test: (restart NetworkManager before, busy programs, minutes).
-TRIAL = (True, 8, 30)
+TRIAL = (False, 8, 30)
 
 
 def sleeploop(check):
