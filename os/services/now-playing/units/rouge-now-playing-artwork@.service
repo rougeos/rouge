@@ -44,11 +44,14 @@ KillSignal=SIGKILL
 # body from the web of 10 MB at most, as much as a file. The most that a picture of 4,096 by 4,096
 # took is 553 MB and 35 tasks: an AVIF of 12 bits a channel with alpha, in four tiles. A usual one
 # takes 150.
+# Past the first line the kernel slows a run down instead of ending it, until its time is over: an end
+# by the kernel is a line in its log, with the hour, that no setting of a unit's can leave out.
+MemoryHigh=640M
 MemoryMax=768M
 MemorySwapMax=0
 TasksMax=128
-# When the kernel ends the decoder for its memory, the program lives on and answers that there is no
-# picture.
+# If the kernel ends the decoder for its memory all the same, the program lives on and answers that
+# there is no picture.
 OOMPolicy=continue
 # A crash leaves no file of its memory, which holds the song, its picture and its address. The run
 # and its web client also see to that themselves (not dumpable); this is what holds for the decoder.

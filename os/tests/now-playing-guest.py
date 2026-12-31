@@ -1077,11 +1077,11 @@ JPEG_HEAD = "data:image/jpeg;base64," + text64(b"\xff\xd8\xff\xe0" + b"\0" * 400
 def limits(player):
     """The unit's: the largest picture fits, and what goes past ends with an answer and leaves nothing."""
     unit = dict(l.split("=", 1) for l in user(
-        "systemctl", "--user", "show", "-p", "MemoryMax,MemorySwapMax,TasksMax,RuntimeMaxUSec,LimitCORE,NoNewPrivileges,OOMPolicy,CollectMode,DropInPaths",
+        "systemctl", "--user", "show", "-p", "MemoryHigh,MemoryMax,MemorySwapMax,TasksMax,RuntimeMaxUSec,LimitCORE,NoNewPrivileges,OOMPolicy,CollectMode,DropInPaths",
         f"{NAME}@1.service").stdout.splitlines())
     SEEN["the unit"] = unit
     CHECKS["the unit's limits are the ones shipped"] = (
-        all(unit[k].isdigit() for k in ("MemoryMax", "TasksMax")) and unit["MemorySwapMax"] == "0" and unit["RuntimeMaxUSec"] == "6s"
+        all(unit[k].isdigit() for k in ("MemoryHigh", "MemoryMax", "TasksMax")) and unit["MemorySwapMax"] == "0" and unit["RuntimeMaxUSec"] == "6s"
         and unit["LimitCORE"] == "0" and unit["NoNewPrivileges"] == "yes" and unit["OOMPolicy"] == "continue" and unit["DropInPaths"] == "")
     most = int(unit["MemoryMax"])
     for name, picture in LARGE.items():
@@ -1092,12 +1092,17 @@ def limits(player):
         CHECKS[f"{name}: a fifth of the memory limit is left, and half of the tasks"] = (
             0 < taken.get("not files", 0) <= most * 0.8 and 0 < taken.get("pids.peak", 0) <= int(unit["TasksMax"]) / 2)
         SEEN[name] = [got[:8].decode("latin-1"), s, taken]
+    since = int(time.time())
     with Instead(LOADER, GREEDY):
         watch = Watch()
         got, s = ask(player.says("greedy", INSIDE))
         taken = watch.end()
         SEEN["a decoder that takes all the memory"] = [got[:40].decode("latin-1"), s, taken]
-        CHECKS["a decoder over the memory limit is ended, and the answer is none"] = got == b"none\n" and taken.get("ended for memory", 0) >= 1
+        CHECKS["a decoder that takes all the memory: slowed down until its time is over, and the answer is none"] = (
+            got == b"none\n" and s < 5 and taken.get("ended for memory", 1) == 0 and int(unit["MemoryHigh"]) * 0.9 < taken.get("not files", 0) < most)
+        subprocess.run(["journalctl", "--sync"], timeout=60)
+        kernel = subprocess.run(["journalctl", "-k", "--no-pager", "-o", "cat", f"--since=@{since}"], capture_output=True, text=True, timeout=60).stdout
+        CHECKS["and the kernel says nothing of it"] = not re.search(rf"{NAME}|Killed process", kernel)
         CHECKS["nothing of it is left"] = quiet() is not None
     with Instead(JPEG, ENDLESS):
         got, s = ask(player.says("endless", JPEG_HEAD))
@@ -1150,9 +1155,9 @@ def large_answer(player):
     taken = watch.end()
     killed = taken["ended for memory"]
     was = ("refused" if got == b"none\n" and killed == 0 else
-           "the run ended" if got in (b"", b"<ConnectionResetError>") and killed >= 1 else "neither")
+           "the run ended" if got in (b"", b"<ConnectionResetError>") else "neither")
     SEEN["a player's very large answer"] = [was, got[:40].decode("latin-1"), s, taken, before, others()]
-    CHECKS["a player's very large answer: refused, or the run ended, and no picture"] = was != "neither" and s < 5
+    CHECKS["a player's very large answer: refused, or the run ended, and no picture"] = was != "neither" and s < 6.5
     CHECKS["and nothing else: the bus is the same process, the player is there, no run is left"] = (
         len(before) == 2 and int(before[0]) > 0 and others() == before and player.proc.poll() is None and quiet() is not None)
     player.says("a small answer", INSIDE)
@@ -1249,7 +1254,7 @@ def journal(them):
     text = subprocess.run(["journalctl", "--no-pager", "-o", "json", f"--since={since}", f"_UID={UID}"], capture_output=True, text=True, timeout=60).stdout
     lines = [json.loads(l) for l in text.splitlines()]
     says = lambda l: l["MESSAGE"] if isinstance(l.get("MESSAGE"), str) else repr(l.get("MESSAGE"))
-    runs_ = [says(l) for l in lines if f"{NAME}@" in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
+    runs_ = [says(l) for l in lines if NAME in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
     told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", "a song and a crash", *(f"{p.unique} {p.request().split()[1].decode()[:16]}" for p in them)))]
     everyone = subprocess.run(["journalctl", "--no-pager", "-o", "cat", f"--since={since}"], capture_output=True, text=True, errors="replace", timeout=60).stdout
     named = [l[:200] for l in everyone.splitlines() if ZONE in l]
@@ -1257,7 +1262,7 @@ def journal(them):
     SEEN["the journal, lines with a web address"] = named[:5]
     SEEN["the journal"] = {"lines": len(lines), "of the runs": sorted(set(runs_))[:20], "how many": len(runs_), "of a song": told[:5]}
     CHECKS["the journal has the person's other units, and names no song, address or path"] = bool(lines) and not told
-    CHECKS["no run leaves a line in it, one that failed, ran out of time or was killed included"] = not runs_
+    CHECKS["no run leaves a line in it, one that failed, ran out of time or was killed included, and no refused connection"] = not runs_
 
 
 def main():

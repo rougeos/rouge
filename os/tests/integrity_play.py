@@ -1611,14 +1611,14 @@ def t_play():
               "which wrote an entry for a program of the test's aborted then, has none of them. No line of the journal names a "
               "web address a player said. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
-              "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
+              "unit's memory and half of its tasks to spare; a loader that takes all the memory is slowed down until its time is over, the answer is `none` and the kernel has no line of it; a player's very "
               "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; an answer over the bus's 16 MiB gives `none`, closes only its player's connection and leaves the first player its picture; a JPEG decoder "
               "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
               "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, no file is kept, and the base's handler, which hears a control, has no entry of the run. "
               "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has the unit's system-call filter, the manager's own namespaces, and no way to new privileges. A third connection at "
               "once is closed, and one that asks nothing after a second. 300 connections at once leave the socket listening and a picture is given "
               "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for any run, "
-              "one that failed, ran out of time or was killed included")
+              "one that failed, ran out of time or was killed included, nor for a refused connection")
     checks14, ev14 = {}, []
     # G15, recorded from the same machine, at the end of G8's second session
     # (tasks T899, T1620, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
