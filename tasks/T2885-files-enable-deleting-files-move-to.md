@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T16:40Z
+updated: 2026-12-31T17:16Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -170,3 +170,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T15:04Z A check of the bar's menus still expected Files to have the File menu alone; Move to Trash brought Edit, for Undo. The check is corrected in builds 86 and 87 and passes on arm64 (hosted run 52986564795). Files itself was right.
 - 2026-12-31T16:22Z OS confirmed that image 36 will have the Trash folder but no Files menu commands. Use its own controller for the storage checks. The first trial of the installed commands needs image 37 and desktop 86.
 - 2026-12-31T16:40Z The Files tree on main at 77bfc5ef59 matches 545c66ee21. The final desktop 86 runs 52989867073 and 52989870705 passed on both processors. Check Move to Trash and Undo on image 37. Put Back still needs the review of Original folders, and permanent removal waits for T2889.
+- 2026-12-31T17:16Z The image 36 build at 9418578111 includes the T783 layout and desktop 85. T1451 will check Trash storage and Put Back with the controller on both TEST artifacts. The Files menu and shortcut still need image 37.
