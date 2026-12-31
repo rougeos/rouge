@@ -5,22 +5,27 @@ here=$(pwd)
 app=org.example.Viewer
 export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/usr/share"
 work=$HOME/documents-check
-rm -rf "$work" && mkdir -p "$work/repo"
+rm -rf "$work" && mkdir -p "$work"
+builds=0
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//24.08 >"$work/runtime.log" 2>&1 || { tail -20 "$work/runtime.log"; exit 1; }
 
 # build WORD CODE: the app, with that line in its entry or without, exported and installed or updated.
 build() {
-  local d=$work/build-$RANDOM
+  builds=$((builds + 1))
+  # A repository and a remote of its own each time: what a remote had is cached.
+  local d=$work/build-$builds repo=$work/repo-$builds
   flatpak build-init "$d" $app org.freedesktop.Platform org.freedesktop.Platform 24.08
   install -Dm755 "$here/app.sh" "$d/files/bin/viewer"
   mkdir -p "$d/files/share/applications"
   printf '[Desktop Entry]\nType=Application\nName=Viewer\nExec=viewer %s\nMimeType=image/png;inode/directory;\n%s\n' "$2" "$1" >"$d/files/share/applications/$app.desktop"
   flatpak build-finish "$d" --command=viewer >/dev/null
-  flatpak build-export "$work/repo" "$d" >/dev/null
-  flatpak remote-add --user --no-gpg-verify --if-not-exists local "$work/repo"
+  flatpak build-export "$repo" "$d" >/dev/null
+  echo "== the exported entry"
+  grep -E '^(Exec|X-)' "$d/export/share/applications/$app.desktop"
+  flatpak remote-add --user --no-gpg-verify "local$builds" "$repo"
   # Over the installed one, whose data and documents stay: an update of an app.
-  flatpak install --user -y --noninteractive --reinstall local $app >/dev/null
+  flatpak install --user -y --noninteractive --reinstall "local$builds" $app >/dev/null
   local entry=$HOME/.local/share/flatpak/exports/share/applications/$app.desktop
   echo "== the installed entry"
   grep -E '^(Exec|X-)' "$entry"
