@@ -45,7 +45,7 @@ def step(hc, renderer, target, work):
                 # As on a screen: it starts locked, with a permission to open once, so that another person
                 # brought forward locks it.
                 cred = os.path.join(self.rt, "credentials")
-                os.mkdir(cred, exist_ok=True)
+                os.makedirs(cred, exist_ok=True)
                 with open(os.path.join(cred, "permit"), "w") as f:
                     f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 30) * 1e6)}\n")
                 env["CREDENTIALS_DIRECTORY"] = cred
