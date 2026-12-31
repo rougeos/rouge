@@ -203,6 +203,28 @@ in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name
 screen has forgotten it. The token stands for that press, so it brings the browser's window forward, on whichever
 desktop that window is.
 
+### The app a link goes to (T2879)
+
+The token the portal gets is meant for the app that shows the link, and often never reaches its window:
+
+- **An X11 app's.** Its bridge (xwayland-satellite 0.8.3) takes a token only from the environment of the process, in `/proc`,
+  which the unit's own PID numbers hide from it. It does not read the window's start-up id (`_NET_STARTUP_ID`). And a
+  running app that asks to be the active window makes the bridge ask with an old press of its own. So the window opened
+  behind, or stayed there.
+- **A running app that gets the address from a second process** may drop the token (Chromium's `--app` does).
+
+So the portal says which app it hands the link to (`goes_to`), with the token, before it answers. **The person's press
+then leads to that app:**
+
+- One with a window is brought forward at once: the one with the keyboard or topmost, else a minimized one.
+- Of one with none, the next window it shows takes the keyboard. The press counts for it as long as for a start from
+  the desktop (60 s), since a browser's first start is slow.
+
+The rules of a token hold: the last press, not used, not old, the screen not locked. A press on anything else ends it,
+and one press brings one window. The app is the one whose sandbox says that id, never what a window claims. Only the
+portal service can say it, and it names the app that was chosen for the link, not one that the asking app picks. A browser
+that runs comes forward also if it then does nothing with the address.
+
 ## A dialog that names no window (T2844)
 
 A file dialog is a window of Files', and goes by the window it belongs to. An app that asks through the portal may
@@ -336,12 +358,10 @@ pose as another app once:
 
 **An app started from a terminal** has no token: a shell makes none. The next section is for it.
 
-**X11 apps.** There is no Xwayland in the compositor yet. When there is:
-
-- All X11 apps reach us as one client. So an X11 app can take the keyboard from another X11 app, and we cannot
-  prevent it well: the time of the last input, by which X11 judges this, is the app's own claim **(R)**.
-- Between X11 and the rest, the rules hold. A startup id that is one of our tokens is taken as one. A request
-  to come forward without it gives the mark.
+**X11 apps** each have an X server and a bridge of their own (os/docs/x11-apps.md), and each bridge is a client of
+ours in its app's sandbox. So the rules hold between them as between any apps. The bridge passes on no start-up id
+(above, "The app a link goes to"): a start of an X11 app from the shell goes by the app's name ("An app that shows no
+token"), and a request of a running one to be the active window gives the mark.
 
 ## Started by another app
 
