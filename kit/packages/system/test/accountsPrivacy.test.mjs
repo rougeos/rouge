@@ -30,7 +30,7 @@ const NONE = { city: 0, name: "", latitude: 0, longitude: 0 };
 const listOf = (row) => ({ version: 1, complete: true, accounts: [row] });
 const read = (row) => readAccountList(JSON.stringify(listOf(row))).own;
 const { privacy: _, personal_setup: __, events: ___, event_counts: ____, ...OLDER } = ANN;
-const ANSWERED = { hasLocation: undefined, hasUsageData: undefined, hasErrorReports: undefined, place: undefined };
+const ANSWERED = { isLocationOn: undefined, isUsageDataOn: undefined, areErrorReportsOn: undefined, place: undefined };
 
 async function until(isSo, what) {
   const end = performance.now() + 5000;
@@ -56,10 +56,10 @@ async function start(t, row = OLDER, onCall, options) {
 }
 
 test("each answer is on, off or never answered", () => {
-  assert.deepEqual(read(ANN).privacy, { hasLocation: false, hasUsageData: true, hasErrorReports: undefined, place: PLACE });
+  assert.deepEqual(read(ANN).privacy, { isLocationOn: false, isUsageDataOn: true, areErrorReportsOn: undefined, place: PLACE });
   assert.deepEqual(read(OLDER).privacy, ANSWERED);
   assert.deepEqual(read({ ...OLDER, privacy: {} }).privacy, ANSWERED);
-  assert.deepEqual(read({ ...OLDER, privacy: { errors: false, later: 1 } }).privacy, { ...ANSWERED, hasErrorReports: false });
+  assert.deepEqual(read({ ...OLDER, privacy: { errors: false, later: 1 } }).privacy, { ...ANSWERED, areErrorReportsOn: false });
 });
 
 test("the personal setup is due, or there is nothing to finish", () => {
@@ -88,8 +88,8 @@ test("each change sends the service's form, with no null and no field more", asy
   const page = await start(t, ANN, (call) => call.answer({ revision: 8 }));
   const city = { ...PLACE, country: "XX" };
   for (const [name, edit] of [
-    ["privacy-change", { privacy: { hasLocation: false, hasUsageData: true, hasErrorReports: false, place: city } }],
-    ["privacy-change-location-on", { privacy: { hasLocation: true, hasUsageData: undefined } }],
+    ["privacy-change", { privacy: { isLocationOn: false, isUsageDataOn: true, areErrorReportsOn: false, place: city } }],
+    ["privacy-change-location-on", { privacy: { isLocationOn: true, isUsageDataOn: undefined } }],
     ["privacy-change-take-the-place-away", { privacy: { place: "none" } }],
     ["privacy-personal-setup-done", { isPersonalSetupDue: false }],
   ]) {
@@ -100,7 +100,7 @@ test("each change sends the service's form, with no null and no field more", asy
 
 test("a change that cannot be is not sent", async (t) => {
   const page = await start(t);
-  for (const privacy of [{}, { hasUsageData: undefined }, { hasLocation: true, place: PLACE }, { hasLocation: true, place: "none" }, { hasUsageData: null }]) {
+  for (const privacy of [{}, { isUsageDataOn: undefined }, { isLocationOn: true, place: PLACE }, { isLocationOn: true, place: "none" }, { isUsageDataOn: null }]) {
     await assert.rejects(page.change({ revision: 7, privacy }), JSON.stringify(privacy));
   }
   await assert.rejects(page.change({ revision: 7, isPersonalSetupDue: true }));
@@ -120,7 +120,7 @@ test("a city while location is on has a name of its own", async (t) => {
   const page = await start(t, OLDER, (call) => call.fail("Refused", NEXT["privacy-refused"].answer.parameters));
   assert.deepEqual(await page.change({ revision: 7, privacy: { place: PLACE } }), { kind: "refused", reason: "locationOn", field: "privacy" });
   // With no city, or with location turned off by the same call, it is some other value.
-  for (const privacy of [{ hasUsageData: true }, { place: "none" }, { hasLocation: false, place: PLACE }]) {
+  for (const privacy of [{ isUsageDataOn: true }, { place: "none" }, { isLocationOn: false, place: PLACE }]) {
     assert.deepEqual(await page.change({ revision: 7, privacy }), { kind: "refused", reason: "value", field: "privacy" });
   }
   const other = await start(t, OLDER, (call) => call.fail("Refused", { reason: "value", field: "personal_setup" }));
@@ -130,7 +130,7 @@ test("a city while location is on has a name of its own", async (t) => {
 test("an older system: the list reads, and a write it cannot take is no refusal of the value", async (t) => {
   const page = await start(t, OLDER, undefined, { isWithoutPrivacy: true });
   assert.deepEqual([page.own().privacy, page.own().isPersonalSetupDue], [ANSWERED, false]);
-  for (const edit of [{ privacy: { hasUsageData: true } }, { isPersonalSetupDue: false }, { displayName: "A", privacy: { place: "none" } }]) {
+  for (const edit of [{ privacy: { isUsageDataOn: true } }, { isPersonalSetupDue: false }, { displayName: "A", privacy: { place: "none" } }]) {
     assert.deepEqual(await page.change({ revision: 7, ...edit }), { kind: "refused", reason: "notYet" }, JSON.stringify(edit));
   }
   assert.equal(page.own().revision, 7);
@@ -142,8 +142,8 @@ test("an older system: the list reads, and a write it cannot take is no refusal 
 
 test("a lost reply is not known, and the list has been read again", async (t) => {
   const page = await start(t, OLDER, (_, serve) => void serve({ isLost: true }));
-  assert.deepEqual(await page.change({ revision: 7, privacy: { hasErrorReports: true } }), { kind: "notKnown" });
-  assert.deepEqual([page.own().revision, page.own().privacy.hasErrorReports], [8, true]);
+  assert.deepEqual(await page.change({ revision: 7, privacy: { areErrorReportsOn: true } }), { kind: "notKnown" });
+  assert.deepEqual([page.own().revision, page.own().privacy.areErrorReportsOn], [8, true]);
 });
 
 test("the stand-in keeps the answers as the service does", async (t) => {
@@ -153,14 +153,14 @@ test("the stand-in keeps the answers as the service does", async (t) => {
     return end.kind === "done" ? [end.revision, page.own().privacy] : end.reason;
   };
   const told = () => page.own().eventCounts.find((one) => one.what === "privacyChanged")?.count ?? 0;
-  const off = { ...ANSWERED, hasUsageData: false };
-  assert.deepEqual(await change({ hasUsageData: false }), [8, off]);
-  assert.deepEqual(await change({ hasUsageData: false }), [8, off]);
+  const off = { ...ANSWERED, isUsageDataOn: false };
+  assert.deepEqual(await change({ isUsageDataOn: false }), [8, off]);
+  assert.deepEqual(await change({ isUsageDataOn: false }), [8, off]);
   assert.equal(told(), 1);
-  assert.deepEqual(await change({ hasLocation: false, place: PLACE }), [9, { ...off, hasLocation: false, place: PLACE }]);
-  assert.deepEqual(await change({ place: "none" }), [10, { ...off, hasLocation: false }]);
-  assert.deepEqual(await change({ place: PLACE }), [11, { ...off, hasLocation: false, place: PLACE }]);
-  assert.deepEqual(await change({ hasLocation: true }), [12, { ...off, hasLocation: true }]);
+  assert.deepEqual(await change({ isLocationOn: false, place: PLACE }), [9, { ...off, isLocationOn: false, place: PLACE }]);
+  assert.deepEqual(await change({ place: "none" }), [10, { ...off, isLocationOn: false }]);
+  assert.deepEqual(await change({ place: PLACE }), [11, { ...off, isLocationOn: false, place: PLACE }]);
+  assert.deepEqual(await change({ isLocationOn: true }), [12, { ...off, isLocationOn: true }]);
   assert.equal(await change({ place: PLACE }), "locationOn");
   assert.equal(told(), 5);
   assert.deepEqual(await page.change({ revision: 7, isPersonalSetupDue: false }), { kind: "refused", reason: "changed" });
@@ -203,21 +203,21 @@ async function createdWith(t, privacy) {
 }
 
 test("the first account is asked for with its answers, never null, and none where none was given", async (t) => {
-  const all = { hasLocation: false, hasUsageData: true, hasErrorReports: false, place: { ...PLACE, country: "XX" } };
+  const all = { isLocationOn: false, isUsageDataOn: true, areErrorReportsOn: false, place: { ...PLACE, country: "XX" } };
   const wire = async (privacy) => {
     const { sent, state } = await createdWith(t, privacy);
     assert.equal(state.kind, "key");
     return "privacy" in sent[0] ? sent[0].privacy : "none";
   };
   assert.deepEqual(await wire(all), { location: false, usage: true, errors: false, place: PLACE });
-  assert.deepEqual(await wire({ hasLocation: true, hasUsageData: undefined }), { location: true });
-  assert.deepEqual(await wire({ hasErrorReports: false }), { errors: false });
+  assert.deepEqual(await wire({ isLocationOn: true, isUsageDataOn: undefined }), { location: true });
+  assert.deepEqual(await wire({ areErrorReportsOn: false }), { errors: false });
   assert.equal(await wire(undefined), "none");
   assert.equal(await wire({}), "none");
 });
 
 test("a first account with answers that cannot be is not asked for", async (t) => {
-  for (const privacy of [{ hasLocation: true, place: PLACE }, { hasUsageData: null }, { place: "none" }, { place: { ...PLACE, city: 0 } }]) {
+  for (const privacy of [{ isLocationOn: true, place: PLACE }, { isUsageDataOn: null }, { place: "none" }, { place: { ...PLACE, city: 0 } }]) {
     const { sent, state } = await createdWith(t, privacy);
     assert.deepEqual([sent, state.kind, state.before], [[], "ready", { kind: "refused", reason: "request" }], JSON.stringify(privacy));
   }
@@ -246,7 +246,7 @@ async function fakeAfter(t, script, privacy) {
 }
 
 test("the first account's stand-in takes the answers, and an older one refuses them", async (t) => {
-  const privacy = { hasLocation: false, hasUsageData: false, place: PLACE };
+  const privacy = { isLocationOn: false, isUsageDataOn: false, place: PLACE };
   assert.equal((await fakeAfter(t, {}, privacy)).kind, "key");
   assert.deepEqual((await fakeAfter(t, { isWithoutPrivacy: true }, privacy)).before, { kind: "refused", reason: "request" });
   assert.equal((await fakeAfter(t, { isWithoutPrivacy: true }, undefined)).kind, "key");
