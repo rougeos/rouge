@@ -270,14 +270,14 @@ def step(hc, renderer, target, work):
         for code, state in ((29, "press"), (1, None), (29, "release")):
             do("test_key", code=code, **({"state": state} if state else {}))
         bar(f"popup-of {PANEL} 40 100 100 2222cc grab last")
-        told = lambda: do("full_screen_bar")["full_screen_bar"]
-        hc.wait_for(lambda: told()["down"] == 28, 3, 0.02)
+        bar_told = lambda: do("full_screen_bar")["full_screen_bar"]
+        hc.wait_for(lambda: bar_told()["down"] == 28, 3, 0.02)
         rows = hc.png_rgba(do("picture")["png"])[2]
         got = tuple(hc.pixel(rows, 400, 5))[:3], tuple(hc.pixel(rows, 0, 28))[:3]
-        say(told()["down"] == 28 and hc.close(got[0], (0xcc, 0x22, 0x22)) and hc.close(got[1], (0x33, 0x55, 0xaa)),
-            f"in a game the menu's key brings the bar, with no corners under it: {told()}, {got}")
+        say(bar_told()["down"] == 28 and hc.close(got[0], (0xcc, 0x22, 0x22)) and hc.close(got[1], (0x33, 0x55, 0xaa)),
+            f"in a game the menu's key brings the bar, with no corners under it: {bar_told()}, {got}")
         bar("popup-destroy")
-        say(hc.wait_for(lambda: told()["down"] == 0, 3, 0.02), f"and it goes as its menu closes: {told()}")
+        say(hc.wait_for(lambda: bar_told()["down"] == 0, 3, 0.02), f"and it goes as its menu closes: {bar_told()}")
         bar(f"layer-destroy {PANEL}")
 
         # A glance at something else.

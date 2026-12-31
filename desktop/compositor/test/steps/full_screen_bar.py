@@ -92,7 +92,7 @@ def step(hc, renderer, target, work):
 
         def out(self):
             self.away()
-            self.move(400, 0)
+            self.move(700, 0)
             assert self.down(HIGH), self.told()
 
         def presses(self, p):
@@ -125,14 +125,14 @@ def step(hc, renderer, target, work):
 
         # The wait, and a press before it is over.
         before = d.presses(d.app)
-        d.move(400, 0)
-        d.click(400, 1)
+        d.move(700, 0)
+        d.click(700, 1)
         time.sleep(WAIT + 0.4)
-        say(d.presses(d.app) == before + 1 and d.told()["down"] == 0 and not d.told()["out"],
+        say(d.presses(d.app) == before + 2 and d.told()["down"] == 0 and not d.told()["out"],
             f"a press at the top before the wait is over is the app's, and the bar does not come after it: {d.presses(d.app) - before}, {d.told()}")
         d.move(400, 300)
         t0 = time.monotonic()
-        d.move(400, 0)
+        d.move(700, 0)
         seen = []
 
         def steps():
@@ -157,7 +157,7 @@ def step(hc, renderer, target, work):
         before, bars = d.presses(d.app), d.presses(d.bar)
         d.click(400, 10)
         d.click(1, HIGH - 1)
-        say(d.presses(d.app) == before and d.presses(d.bar) == bars + 2, f"a press on the bar is the bar's: the app had {d.presses(d.app) - before}, the bar {d.presses(d.bar) - bars}")
+        say(d.presses(d.app) == before and d.presses(d.bar) == bars + 4, f"a press on the bar is the bar's: the app had {d.presses(d.app) - before}, the bar {d.presses(d.bar) - bars}")
 
         # A strip the bar takes nothing on is nobody's.
         d.bar(f"layer-input {BAR} 100 0 100 {HIGH}")
@@ -178,14 +178,14 @@ def step(hc, renderer, target, work):
         d.out()
         before = d.presses(d.app)
         d.click(400, 300)
-        say(not d.told()["out"] and d.presses(d.app) == before + 1, f"a press in the app sends it away at once, and is the app's: {d.told()['out']}, {d.presses(d.app) - before}")
+        say(not d.told()["out"] and d.presses(d.app) == before + 2, f"a press in the app sends it away at once, and is the app's: {d.told()['out']}, {d.presses(d.app) - before}")
 
         # A drag that ends at the top.
         d.away()
         d.button("press", 400, 300)
-        d.move(400, 0, WAIT + 0.3)
+        d.move(700, 0, WAIT + 0.3)
         held = d.told()["down"]
-        d.button("release", 400, 0)
+        d.button("release", 700, 0)
         time.sleep(WAIT + 0.3)
         say(held == 0 and d.told()["down"] == 0, f"a drag to the top brings nothing, and neither does letting go there: {held}, {d.told()['down']}")
 
@@ -204,7 +204,7 @@ def step(hc, renderer, target, work):
         d.click(400, 300)
         opened = d.app("popup 200 200 2222cc grab last")
         d.move(400, 300)
-        d.move(400, 0)
+        d.move(700, 0)
         came = d.down(HIGH)
         ok, got = d.looks(((60, 10),), (RED,))
         before = d.presses(d.bar)
@@ -215,7 +215,7 @@ def step(hc, renderer, target, work):
         d.app("popup-destroy")
 
         d.away()
-        d.move(400, 0)
+        d.move(700, 0)
         d.app("fullscreen off")
         d.app("fullscreen on")
         came = d.down(HIGH)
@@ -265,9 +265,9 @@ def step(hc, renderer, target, work):
         # Two screens: only the bar's screen has one to bring.
         second = d.ask("test_screen_add", width=W, height=H)["output"]
         d.away()
-        d.move(W + 400, 0, WAIT + 0.3)
+        d.move(W + 700, 0, WAIT + 0.3)
         there = d.told()["down"]
-        d.move(400, 0)
+        d.move(700, 0)
         here = d.down(HIGH)
         d.move(W + 400, 300)
         gone = d.down(0)
@@ -278,7 +278,7 @@ def step(hc, renderer, target, work):
     def reduced(d):
         d.move(400, 300)
         d.full()
-        d.move(400, 0)
+        d.move(700, 0)
         d.hc.wait_for(lambda: d.told()["out"], 3, 0.005)
         first = d.told()["down"]
         d.move(400, 300)

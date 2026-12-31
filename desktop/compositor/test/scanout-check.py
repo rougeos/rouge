@@ -363,7 +363,8 @@ def main():
         try:
             run = Run(card, a.target, name, env, probe, corners=name == "corners")
             phases(run)
-            if name != "fault":
+            # (The bar lies under the app while it is away, and counts as over it by this record.)
+            if name not in ("fault", "the bar"):
                 wrong = [f for f in run.frames((0, 0)) if f["direct"] and f["over"]]
                 check(not wrong, f"{name}: in the whole run, no frame with something over was the app's picture ({len(wrong)})")
         except Exception as e:
