@@ -157,14 +157,15 @@ class Desk:
     def front(self, c):
         self.ask("test_focus", id=c.w["id"])
 
-    def drag(self, c, x, y):
-        """Its window moved by a press to (x, y): beside the others."""
+    def drag(self, c, x, y, grab=20):
+        """Its window moved by a press to (x, y): beside the others. `grab`: where in it the press is,
+        which no window over it may cover."""
         self.front(c)
-        at = self.at(c, 20, 20)
+        at = self.at(c, grab, grab)
         self.ask("test_take_out", on=True)
         self.button("press", **at)
-        self.ask("test_motion", x=x + 20, y=y + 20)
-        self.button("release", x=x + 20, y=y + 20)
+        self.ask("test_motion", x=x + grab, y=y + grab)
+        self.button("release", x=x + grab, y=y + grab)
         self.ask("test_take_out", on=False)
 
     def lock(self, c, what="lock keep"):
@@ -303,7 +304,7 @@ def presses(hc, say, renderer, target, work):
         # A press behind, dragged away: its window comes forward by itself later.
         b = d.client()
         d.drag(a, 40, 60)
-        d.drag(b, 440, 320)
+        d.drag(b, 440, 320, grab=180)
         d.front(b)
         at = d.at(a, 30, 30)
         mark = a.mark()
