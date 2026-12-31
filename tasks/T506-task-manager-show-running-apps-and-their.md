@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T07:04Z
-blocked: Check launcher, sorting and Quit with two Files windows and after both close. Include the arm64 repeat of the X11 check in T2544.
+updated: 2026-12-31T08:44Z
+blocked: Waiting for the installed x86_64 run 52933647243. Read the pictures, row order, keyboard focus and Files service before and after each Quit.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -396,3 +396,9 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-31T06:03Z The first image with desktop 82 and the new Task Manager is published for both processors. OS is waiting for the image update repeat before the PC visit. The Air build starts from the published image.
 - 2026-12-31T07:04Z OS checked Task Manager on the x86_64 PC on image 34. Two VLC processes appeared as one group with a row for each start time. Quit removed only the chosen copy. The remaining window stayed open. Quit and Force Quit were available after changing rows.
 - 2026-12-31T07:04Z blocked: Check launcher, sorting and Quit with two Files windows and after both close. Include the arm64 repeat of the X11 check in T2544.
+- 2026-12-31T08:39Z unblocked: Use the same arm64 image 34 visit as T2544 to check launcher, sorting and Quit with two Files windows and after both close.
+- 2026-12-31T08:40Z The Task Manager source pinned in image 35 at c21330eeac matches 75a85dac38. Preparing an x86_64 check of the two Files windows and background row on the installed desktop. The arm64 visit uses image 34 with the same Task Manager.
+- 2026-12-31T08:42Z On a fresh arm64 installation of image 34 I read the Task Manager tree, process records and pictures. Files stayed selected through both memory orders and sorting by CPU and name. Quit closed both Files windows. Task Manager kept the keyboard and the same Files process stayed visible.
+  - A second Quit said Files had no windows to close. Selecting Demo cleared that message. Image 34 still shows the success line and mixed memory precision under review in T2895 and T2887.
+- 2026-12-31T08:44Z I verified the source of the launcher, Task Manager, Files and compositor for the x86_64 image 35 trial. The system tests match main at 72b3552de5. Hosted run 52933647243 started at 08:44 UTC on the artifact of 52922597388. A similar check took nine minutes. Ask once if it is still running at 09:03 UTC.
+- 2026-12-31T08:44Z blocked: Waiting for the installed x86_64 run 52933647243. Read the pictures, row order, keyboard focus and Files service before and after each Quit.

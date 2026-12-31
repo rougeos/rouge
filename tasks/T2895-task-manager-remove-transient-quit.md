@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T08:34Z
+updated: 2026-12-31T08:45Z
 blocked: Is Task Manager’s warning clear without covering the last CPU reading? Open the “Quit failure” preview. The banner below Journal says Waveform is not responding. Click Dismiss, select Waveform and click Quit. Check Journal’s CPU reading when the banner returns. Only sample apps are shown.
 waiting: the owner
 parent: T506
@@ -68,3 +68,5 @@ Keep Quit / Force Quit quiet on success (no brief bottom status strip while the 
   - I reviewed Running apps and Quit failure in light and dark. At 1× and 2× the bottom of Journal now sits 20 points above the banner. The table scrolls up 32 points to keep its last row visible. Running apps shows no banner. These are offscreen renders. Real input and installed checks still follow approval.
 - 2026-12-31T08:28Z blocked: In Task Manager, does the Quit failure message make sense, and does the last row stay easy to read as the message appears and goes away?
 - 2026-12-31T08:34Z blocked: Is Task Manager’s warning clear without covering the last CPU reading? Open the “Quit failure” preview. The banner below Journal says Waveform is not responding. Click Dismiss, select Waveform and click Quit. Check Journal’s CPU reading when the banner returns. Only sample apps are shown.
+- 2026-12-31T08:45Z I verified a failure on installed arm64 image 34. A third VLC copy had no window and Quit could not reach it. Its message remained after that copy exited while another copy with the same name kept running. Selecting Demo cleared the message.
+  - After design approval, check dismissal and changing rows. Drop a warning when its last targeted launch exits. Never apply a warning to another copy just because its name matches.

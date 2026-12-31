@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T08:23Z
+updated: 2026-12-31T08:41Z
 blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -315,3 +315,5 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-31T08:15Z The first combined trial stopped before either app ran because two tab labels lacked translations. I checked the replacement at 619ddc093a. Notes and Terminal both use 23b9fabd6d with all 14 missing translations supplied.
   - Run 52920740012 is still in progress after about 69 minutes. The installed launch and reopen checks remain open.
 - 2026-12-31T08:23Z The replacement trial built both images and passed lint on both processors. Its x86_64 integration check was still running after 22 minutes. App launch, editing and reopening remain unverified.
+- 2026-12-31T08:41Z I checked both Notes pictures and the editor tree in the installed x86_64 trial 52920740012. The launcher opened an empty library. I saw “seven green apples” before closing and after relaunching in a new window. The checks passed in 22 seconds.
+  - The trial did not compare text selection. The integration job failed in Terminal. Repeat on an image from main on both processors.
