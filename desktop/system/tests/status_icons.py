@@ -338,9 +338,7 @@ try:
     chat = App("Chat")
     chat.icon(Title="Chat\n\u202e3 new", Status="Active", Id="org.example.Bank", IconPixmap=pixmap((16, 16, [255, 9, 9, 9]), (32, 32, [255, 1, 2, 3])))
     said = chat.do(register="/a")
-    # An app that takes over 2 s to answer is shown without its words, and asked again 2 s later: a busy
-    # machine can stop this first one for as long.
-    took = helper.until(shows(chat, "Chat 3 new"), 10)
+    took = helper.until(shows(chat, "Chat 3 new"))
     icon = (of(helper.icons, chat) or [{}])[0]
     report(said == ["done"] and took is not None and icon.get("state") == "active" and icon.get("picture") == rgba(32, 1, 2, 3, 255)
            and sorted(icon) == ["app", "id", "picture", "state", "title"], "an-icon-is-shown-as-its-sandboxs", (said, took, {**icon, "picture": None}))
