@@ -44,8 +44,8 @@ def step(hc, renderer, target, work):
 
         focused = lambda: [w["id"] for w in windows() if w["focused"]]
 
-        def opened(rgb):
-            p = hc.Probe(target, cenv)
+        def opened(env, rgb):
+            p = hc.Probe(target, env)
             probes.append(p)
             before = {w["id"] for w in windows()}
             p(f"toplevel 300 200 {rgb}")
@@ -66,11 +66,13 @@ def step(hc, renderer, target, work):
             return hc.wait_for(lambda: focused() == [i], within)
 
         def click_on(i):
+            """At the corner of each that the other does not cover."""
             w = next(w for w in windows() if w["id"] == i)
-            hc.told_to(ctl, {"cmd": "test_click", "x": w["x"] + 8, "y": w["y"] + 8})
+            x, y = (w["x"] + 8, w["y"] + 8) if i == ia else (w["x"] + w["width"] - 8, w["y"] + w["height"] - 8)
+            hc.told_to(ctl, {"cmd": "test_click", "x": x, "y": y})
 
-        a, ia = opened("3355aa")
-        b, ib = opened("aa5533")
+        a, ia = opened(cenv, "3355aa")
+        b, ib = opened(asked, "aa5533")
 
         def starts(n):
             """A press on the dock that starts something: nobody has the keyboard."""
