@@ -85,15 +85,15 @@ It needs no image, only Node. The trial's database work took 39 ms; with fetchin
 
 ## Cost, and what comes before what
 
-What an older version does is fixed when its image is built, so each piece is one image ahead of the change that needs it. The times are guesses.
+What an older version does is fixed when its image is built, so each piece is one image ahead of the change that needs it.
 
-| Piece | Who, how long | Needed |
+| Piece | Who | Needed |
 | --- | --- | --- |
-| Desktop reads named columns, keeps unknown ones | Kit, hours | An image before the first new desktop column |
-| Settings and Task Manager keep unknown columns | Apps, hours | Before their first new column |
-| `kit_steps` and the helper | Kit, two days | Before the next change of any database |
-| The check | Kit, a day; OS records the commit | Before the image after that change |
-| The words, the read-only copy, Files' window | Kit and Apps, three days | An image before the first locking change, and before daily use with real data |
+| Desktop reads named columns, keeps unknown ones | Kit | An image before the first new desktop column |
+| Settings and Task Manager keep unknown columns | Apps | Before their first new column |
+| `kit_steps` and the helper | Kit | Before the next change of any database |
+| The check | Kit; OS records the commit | Before the image after that change |
+| The words, the read-only copy, Files' window | Kit and Apps | An image before the first locking change, and before daily use with real data |
 
 ## For the owner
 
