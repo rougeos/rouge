@@ -9,7 +9,7 @@
   "counts": {
     "events": 60,
     "examples": 115,
-    "fields": 348,
+    "fields": 349,
     "kinds": 14,
     "listen": 22,
     "operations": 28,
@@ -644,6 +644,7 @@
       "size": "number or null",
       "sm": "style::Style or null",
       "tabular": "bool or null",
+      "text_size": "number or null",
       "tracking": "number or null",
       "transformOrigin": "as style::values::TransformOrigin or null",
       "translucent": "style::Style or null",
