@@ -191,8 +191,10 @@
 //!   for an app in a sandbox
 //!   `"client":{"sandbox":{"engine":"org.flatpak","app":"…","instance":"…"}}`.
 //!   The address is the app's claim: whoever reads it asks the bus whether that
-//!   connection is this client's. `"isFullScreen":true` while the window is over
-//!   the whole of its screen. `"window":12` is the window's number, and
+//!   connection is this client's. `"isFullScreen":true` while the window is in
+//!   front over the whole of the screen that has the bar. At a press the piece can
+//!   say `{"full_screen":"leave","window":12}`, and that window leaves it
+//!   (full_screen_bar.rs). `"window":12` is the window's number, and
 //!   `"isOnly"` whether it is its program's only one but for those above it
 //!   (dialogs, palettes): a menu that a program gives for itself, and for no window,
 //!   is this window's only then.
@@ -572,7 +574,7 @@ impl Conn {
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
-                    Said::Hide(_) => self.app_menus,
+                    Said::Hide(_) | Said::FullScreen(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
@@ -811,6 +813,8 @@ enum Said {
     Apps(apps::Say),
     /// Of the piece that shows the apps' menus: an app to hide, or all to show (minimize.rs).
     Hide(crate::minimize::Say),
+    /// Of the same: the window under the bar to leave full screen (full_screen_bar.rs).
+    FullScreen(crate::full_screen_bar::Say),
     /// Of a piece with `restores = yes` (restore.rs).
     Restore(restore::Say),
     /// Of the piece that shows the apps' menus (app_menus.rs).
@@ -1166,6 +1170,7 @@ impl Comp {
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
                         Said::Hide(s) => self.hide_said(i, s),
+                        Said::FullScreen(s) => self.full_screen_said(i, s),
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o),
                         Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
@@ -1857,7 +1862,7 @@ impl Comp {
                 v["focus"]["noKeys"] = serde_json::json!(self.layouts.has().lacks);
             }
             // The bar's key opens the app's menu over a full screen window (full_screen_bar.rs).
-            if window.as_ref().is_some_and(|w| self.front_fullscreen(self.window_screen(w)).as_ref() == Some(w)) {
+            if window.as_ref().is_some_and(|w| self.is_under_the_bar(w)) {
                 v["focus"]["isFullScreen"] = true.into();
             }
             v["focus"]["isOnly"] = window.is_some_and(|w| self.is_only_main(&w, &client)).into();

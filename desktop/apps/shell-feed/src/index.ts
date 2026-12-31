@@ -339,7 +339,8 @@ export interface FrontWindow {
   readonly isOnly: boolean;
   /** It is a dialog of its app: no shortcut of a declared menu is pressed in it. */
   readonly isDialog: boolean;
-  /** It is over the whole of its screen: the key into the bar opens its menus, not the system's. */
+  /** It is in front over the whole of the bar's screen: the bar has the button to leave, and its key opens the
+   *  app's menus, not the system's. */
   readonly isFullScreen: boolean;
   /** The keys of such shortcuts that none of the person's layouts gives. */
   readonly noKeys: unknown;
@@ -1264,6 +1265,12 @@ export function quitApps(by: QuitSender, ids: readonly string[]): readonly strin
  *  of the person's on this program: its windows leave the screen until it is chosen again. */
 export function hideApps(which: "app" | "others", window: number): void {
   sayBack("the apps could not be hidden", { hide: which, window });
+}
+
+/** The window under the bar (`FrontWindow.window`, while it is `isFullScreen`) leaves full screen, at a press
+ *  of the person's on this program. */
+export function leaveFullScreen(window: number): void {
+  sayBack("full screen could not be left", { full_screen: "leave", window });
 }
 
 /** Brings back every window that hiding took, at a press of the person's on this program. */

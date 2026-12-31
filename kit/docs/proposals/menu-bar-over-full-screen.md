@@ -23,6 +23,12 @@ protocol, service or privilege.
   top. The key brings it down over a full screen window of that screen.
 - **The lock, a question of the system:** away at once, and not back by itself.
 
+## The button that leaves full screen
+
+Before the app's name, while the bar is over an app in full screen. A press on it is the person's way out: the
+window goes back to where it was with the keyboard, and the app cannot take full screen again until it is pressed
+in. Game mode ends with it. The arrow keys in the bar's menus do not reach it, as they did not in the preview.
+
 ## What an app cannot do
 
 - **Keep it away.** It hangs over hung apps, apps that hold a grab or hide the pointer, and apps of any toolkit. An
@@ -39,4 +45,8 @@ also means composing; the app's own picture is the screen's again within a frame
 ## Not in it
 
 The dock, the app's own title bar (T2366), touch screens, and the Control Center: a press on the clock over a full
-screen app opens nothing, as the desktop's edge does not move over one.
+screen app opens nothing. The Control Center is beside the desktop, which moves aside for it, and nothing of the
+desktop moves over an app in full screen.
+
+**A known limit:** an app in full screen on a second screen has no bar, by the pointer or by the key, since the
+bar is on the main screen only. The keys that leave full screen are its way out.

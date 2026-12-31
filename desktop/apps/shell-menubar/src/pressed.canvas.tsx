@@ -81,7 +81,7 @@ const fakesOf = (appCount: number, isPlaying: boolean): readonly Fake[] => {
       choose: () => undefined,
     })),
     fake(useAppName, () => ({ name: "Tasks" })),
-    fake(useAppNameMenu, () => ({ window: 1, isFullScreen: false, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined })),
+    fake(useAppNameMenu, () => ({ window: 1, isFullScreen: false, canQuit: true, onHide: () => undefined, onHideOthers: () => undefined, onShowAll: () => undefined, onQuit: () => undefined, onLeaveFullScreen: () => undefined })),
     fake(useClock, () => ({ now: NOW, offset: 0 })),
     fake(useDesktopEdge, () => ({
       isAvailable: true, isWanted: false, isIn: false, row: undefined, toggle: () => undefined, close: () => undefined,

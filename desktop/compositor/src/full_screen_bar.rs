@@ -21,7 +21,7 @@
 use std::time::Duration;
 
 use smithay::{
-    desktop::{LayerSurface, PopupKind, PopupManager, find_popup_root_surface, layer_map_for_output},
+    desktop::{LayerSurface, PopupKind, PopupManager, Window, find_popup_root_surface, layer_map_for_output},
     reexports::{
         calloop::{
             RegistrationToken,
@@ -37,7 +37,7 @@ use crate::{
     corners::reserves_top,
     screens::ScreenId,
     spring::{BACK, IN, Spring},
-    state::{Comp, has_buffer},
+    state::{Comp, has_buffer, win_id},
 };
 
 /// How long the pointer stays on the top row before the bar comes.
@@ -46,6 +46,21 @@ const WAIT: Duration = Duration::from_millis(150);
 const LINGER: Duration = Duration::from_millis(300);
 /// The screen's top row, in points from its top edge.
 const TOP_ROWS: f64 = 2.0;
+
+/// What the bar's button to leave full screen says (feed.rs), at a press:
+/// `{"full_screen":"leave","window":12}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    pub full_screen: Leave,
+    pub window: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Leave {
+    Leave,
+}
 
 #[derive(Debug, Default)]
 pub struct FullScreenBar {
@@ -247,9 +262,30 @@ impl Comp {
         }
     }
 
+    /// Whether `w` is the window in front over the whole of the screen that has the bar: what the bar
+    /// over it can leave.
+    pub fn is_under_the_bar(&self, w: &Window) -> bool {
+        self.front_fullscreen(self.main_screen()).as_ref() == Some(w)
+    }
+
+    /// The bar's button: the window in front leaves full screen by the person's way out (mode.rs,
+    /// `take_out`), goes back to where it was and keeps the keyboard. Nothing for another window than
+    /// that one, while locked or while a question of the system stands.
+    pub fn full_screen_said(&mut self, i: usize, say: Say) {
+        if !self.feed_is_pressed(i, "full screen to be left") || self.input_is_taken() || self.paused.question().is_some() {
+            return;
+        }
+        let Some(window) = self.front_fullscreen(self.main_screen()).filter(|w| win_id(w) == say.window) else {
+            return tracing::debug!("full screen is not left: that window is not the one under the bar");
+        };
+        self.take_out_with(false);
+        self.bar_resets();
+        self.focus_window(&window);
+    }
+
     /// Looked at after every turn of the loop: whether it may stay, and whether it is wanted.
     pub fn full_screen_bar_look(&mut self) {
-        let full = self.feed_focused().and_then(|s| self.window_for_surface(s)).is_some_and(|w| self.front_fullscreen(self.window_screen(&w)) == Some(w));
+        let full = self.feed_focused().and_then(|s| self.window_for_surface(s)).is_some_and(|w| self.is_under_the_bar(&w));
         if std::mem::replace(&mut self.full_screen_bar.told_full, full) != full {
             self.feed_update();
         }
@@ -329,5 +365,19 @@ impl Comp {
             "by_key": bar.is_by_key,
             "screen": bar.screen.map(ScreenId::number),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Leave, Say};
+
+    #[test]
+    fn the_buttons_word_and_no_other() {
+        let said = |line: &str| serde_json::from_str::<Say>(line).ok().map(|s| (s.full_screen, s.window));
+        assert_eq!(said(r#"{"full_screen":"leave","window":12}"#), Some((Leave::Leave, 12)));
+        assert_eq!(said(r#"{"full_screen":"leave"}"#), None);
+        assert_eq!(said(r#"{"full_screen":"enter","window":12}"#), None);
+        assert_eq!(said(r#"{"full_screen":"leave","window":12,"id":"a"}"#), None);
     }
 }

@@ -40,6 +40,8 @@ can get stuck in an app.
    go straight to the screen.
 5. **With Reduce Motion** the bar is there at once.
 
+6. **A button** before the app's name leaves full screen.
+
 The times and the movement are the preview's; the page is
 [menu-bar-over-full-screen](../kit/docs/proposals/menu-bar-over-full-screen.md).
 

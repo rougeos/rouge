@@ -41,7 +41,8 @@ shares no build with the renderer.
     `game_mode`). It comes 0.15 s after the pointer is at the screen's top, or at the menu's key, as far as
     it is down crops the app, and goes 0.3 s after the pointer has left it, at a press in the app, or, after
     the key, as its menu closes. The corners are over a full screen window too, but not while a game has game
-    mode. The control socket's `full_screen_bar` says how far down it is. The rules, on one page:
+    mode. The bar's button there leaves full screen by `take_out`, with no window moved under the pointer
+    (`{"full_screen":"leave"}` on its feed). The control socket's `full_screen_bar` says how far down it is. The rules, on one page:
     [menu-bar-over-full-screen](../../kit/docs/proposals/menu-bar-over-full-screen.md).
   - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
     its red button does; with Command chosen the key is the app's. An account with no

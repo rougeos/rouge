@@ -2,7 +2,7 @@
 // who the compositor says that it is. Never the app's name or the id that its window claims.
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { hideApps, quitApps, showHiddenApps, watchApps, watchFrontWindow, type FrontWindow } from "@rouge-kit/shell-feed";
+import { hideApps, leaveFullScreen, quitApps, showHiddenApps, watchApps, watchFrontWindow, type FrontWindow } from "@rouge-kit/shell-feed";
 
 //
 // Types.
@@ -19,6 +19,7 @@ export interface AppNameMenuController {
   readonly onHideOthers: () => void;
   readonly onShowAll: () => void;
   readonly onQuit: () => void;
+  readonly onLeaveFullScreen: () => void;
 }
 
 //
@@ -60,6 +61,11 @@ export const useAppNameMenu = controller(function useAppNameMenu(): AppNameMenuC
       }
     },
     onShowAll: showHiddenApps,
+    onLeaveFullScreen: () => {
+      if (window !== undefined) {
+        leaveFullScreen(window);
+      }
+    },
     onQuit: () => {
       if (id !== undefined) {
         quitApps("bar", [id]);

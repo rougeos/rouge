@@ -515,6 +515,12 @@ impl Comp {
     /// several, "every fullscreen window" becomes those on the output where
     /// it happened.
     pub fn take_out(&mut self) {
+        self.take_out_with(true);
+    }
+
+    /// The way out with no window moved under the pointer (`moves_under` false): for the bar's button
+    /// (full_screen_bar.rs), whose window goes back to where it was.
+    pub fn take_out_with(&mut self, moves_under: bool) {
         let pointer = self.seat.get_pointer().unwrap();
         let keyboard = self.seat.get_keyboard().unwrap();
         let at = pointer.current_location();
@@ -538,7 +544,7 @@ impl Comp {
         self.opening_over("the way out");
         self.launcher_forget();
         for w in &full {
-            if under.as_ref() == Some(w) {
+            if moves_under && under.as_ref() == Some(w) {
                 self.mode_take_out(w, at);
             } else {
                 self.mode_demote(w);

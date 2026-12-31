@@ -1,6 +1,7 @@
 """The menu bar over an app in full screen (T1639, D488, full_screen_bar.rs): it comes at the top edge after a short
 wait or at the menu's key, crops the app without moving it, and no app can keep it away or get a press meant for it.
 The corners over a full screen app while game mode is on are game_mode.py's."""
+import json
 import os
 import socket
 import time
@@ -29,7 +30,7 @@ def step(hc, renderer, target, work):
         listener.bind(path)
         listener.listen(4)
         with open(os.path.join(folder, "desk.shell"), "w") as f:
-            f.write(f"command = {probe} --connect {path}\norder = 10\nmenu = {BAR}\n")
+            f.write(f"command = {probe} --connect {path}\norder = 10\nmenu = {BAR}\nfeed = yes\napp_menus = yes\n")
         comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1",
                                         "ROUGE_COMPOSITOR_TEST_MENU_KEY_MS": str(int(PATIENCE * 1000)), **env}, ("--shell-folders", folder))
         opened = []
@@ -274,6 +275,52 @@ def step(hc, renderer, target, work):
         say(there == 0 and here and gone and d.told()["screen"] is None,
             f"with two screens the top of the other brings nothing, the bar's own brings it, and going to the other sends it away: {there}, {here}, {gone}")
         d.ask("test_screen_remove", output=second)
+
+        # The button to leave full screen: its word, at a press on the bar.
+        def window():
+            w = d.ask("windows")["windows"][0]
+            return w["mode"]["mode"], (w["x"], w["y"], w["width"], w["height"])
+
+        def word(n, pressed=True):
+            if pressed:
+                d.click(400, 10)
+            line = json.dumps({"full_screen": "leave", "window": n}) + "\n"
+            assert d.bar("feed-write " + line.encode().hex()) == "wrote"
+            time.sleep(0.4)
+
+        d.away()
+        d.app("fullscreen off")
+        d.app("buffer 300 200")
+        time.sleep(0.3)
+        was = window()[1]
+        d.full()
+        number = d.ask("windows")["windows"][0]["id"]
+        d.out()
+        d.click(400, 300)
+        d.out()
+        d.click(400, 300)
+        word(number, pressed=False)
+        say(window()[0] == "fullscreen", f"the bar's word with no press on the bar leaves nothing: {window()}")
+        d.out()
+        word(number + 1000)
+        say(window()[0] == "fullscreen", f"another window's number changes nothing: {window()}")
+        d.click(400, 10)
+        d.ask("lock")
+        d.hc.stage_is(d.ctl, "locked")
+        word(number, pressed=False)
+        d.ask("unlock")
+        d.hc.stage_is(d.ctl, "open")
+        say(window()[0] == "fullscreen", f"nothing is left while locked: {window()}")
+        d.out()
+        word(number)
+        d.app("buffer 300 200")
+        time.sleep(0.3)
+        mode, place = window()
+        say(mode == "normal" and place == was and d.focused() == [number] and not d.told()["out"],
+            f"the button's word leaves full screen, the window where it was, {was}, with the keyboard, the bar as ever: {mode}, {place}, {d.focused()}, {d.told()}")
+        d.app("fullscreen on")
+        time.sleep(0.3)
+        say(window()[0] == "normal", f"and the app that asks again at once does not get it back: {window()}")
 
     def reduced(d):
         d.move(400, 300)

@@ -13,9 +13,11 @@
 //
 // With one of its menus open, Left and Right go along them, the clock's Control Center among them, and
 // round at the ends (T1790). What opens nothing is passed by. The key into the bar, Control-Escape, opens the
-// system menu; over an app in full screen it opens the menu under the app's name (T1639).
+// system menu; over an app in full screen it opens the menu under the app's name, and before
+// that menu's title is the button that leaves full screen (T1639).
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { MenuRow, Row } from "@rouge-kit/components";
+import { Icon, MenuRow, Row } from "@rouge-kit/components";
+import { minimize2 } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
@@ -23,6 +25,7 @@ import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { AppMenus } from "./appMenus.tsx";
 import { AppStatusItems } from "./appStatusItems.tsx";
+import { BarItem } from "./barItem.tsx";
 import { BarHeightContext, PLAIN_BAR, type BarShape } from "./barShape.ts";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
@@ -110,7 +113,7 @@ export const TopBar: FC<TopBarProps> = props => {
   const [systemKeys, setSystemKeys] = useState(0);
   const [appKeys, setAppKeys] = useState(0);
   // Over a full screen app that has a menu under its name, the key opens that one (T1639).
-  const { isFullScreen } = useAppNameMenu();
+  const { isFullScreen, onLeaveFullScreen } = useAppNameMenu();
   const { app } = useFocusedApp();
   const { name } = useAppName(app?.appId);
   const isToApp = useRef(false);
@@ -127,6 +130,11 @@ export const TopBar: FC<TopBarProps> = props => {
         <MenuRow>
           <Start role="none">
             <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? systemKeys} />
+            {isFullScreen ? (
+              <BarItem look="title" label={t`Leave Full Screen`} testID="menu-bar-leave" onPress={onLeaveFullScreen}>
+                <Icon icon={minimize2} size={16} stroke={1.75} />
+              </BarItem>
+            ) : undefined}
             <AppMenus initiallyOpen={openAppMenu} openRequest={appKeys} />
           </Start>
           <Spacer role="none" />
