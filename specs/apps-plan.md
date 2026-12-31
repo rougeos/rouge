@@ -26,7 +26,7 @@ All 30 open Apps previews could find a matching native module on December 30 (T2
 
 **Desktop 83 candidate.** Kit started its final runs at `8ae83a9a08` (52888498593 and 52888502060). That revision includes keyboard reordering in Favorites (T2060), updated checked controls (T1870) and the restore fixes for Files (T2827, T2835). Long menus that scroll (T1543) moved to desktop 84.
 
-**Image 33 on the x86_64 test PC.** Cosmos opened both pages, went Back and recovered after correcting a bad address. Its menu quit the app. Bind the standard Quit shortcut and check it in the address field and on a page (T503).
+**Image 33 on the x86_64 test PC.** Cosmos opened both pages, went Back and recovered after correcting a bad address. Its menu quit the app. With the standard shortcut bound on the Apps branch (`ff31cc42bf`), Quit works in the address field. A focused page receives the shortcut instead (T2852). Repeat with Kit’s fix before landing the binding (T503).
 
 Software installed Text Editor in 20 seconds with one press. The edited document and app data survived removal while the app kept running. The fix at `d4ef2eb794` separates the first-launch question about personal files from the other refused requests (T851). All 283 Software tests passed on each processor. Check the installed wording after the next Apps landing. Keep the app’s name, icon and summary after installation and explain when it stays open after removal (T508). Kit tracks the dock icon (T2850) and OS the missing names of bundled apps (T2851).
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:17Z
+updated: 2026-12-31T03:21Z
 parent: T118
 priority: high
 ---
@@ -365,3 +365,6 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T03:12Z I reviewed and pushed ff31cc42bf. The hosted checks started at 03:12 UTC with local pages only. The app has to accept plain Q and honor Quit with both keyboard settings in the address field and on the page.
   - The arm64 trial 52892017370 uses the module from 52888502060. Allow seven minutes plus ten. The x86_64 trial 52892034523 rebuilds the module. Allow fifteen minutes plus ten.
 - 2026-12-31T03:17Z Both hosted checks are outstanding at five minutes. Kit confirmed its desktop 83 x86_64 module was still queued when the checks began. The separate Files run spent 270 seconds on the two builds that runner needs. Keep the initial deadlines.
+- 2026-12-31T03:21Z Arm64 52892017370 reproduced the remaining fault in Kit (T2852). I checked the page picture, window list, published commands and page events. Plain q typed. Quit had one enabled binding and no conflict with either keyboard setting.
+  - In the address field both Ctrl-Q and Command-Q exited normally. In a focused page both key events reached the page, and after six seconds the window was still open. In the same window I checked the retry from the address field. Both modes exited with code 0 and no window left.
+  - I sent Kit the example. Keep the binding on the branch and repeat with the framework fix.
