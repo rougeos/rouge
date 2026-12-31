@@ -604,6 +604,12 @@ def corners(bar):
     def screen():
         return next(o for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] == "HEADLESS-1")
 
+    def told(*words):
+        # (After "--": swaymsg takes a number below zero for an option of its own.)
+        said = sway("--", *words)
+        if '"success": false' in said or not said.strip():
+            raise RuntimeError(f"sway refused {words}: {said.strip()}")
+
     def is_open(id):
         return "expanded" in ((find(bar.tree(), id) or {}).get("states") or [])
 
@@ -614,9 +620,9 @@ def corners(bar):
         return bool(want())
 
     def put(x, y, dx=0, dy=0):
-        sway("seat", "seat0", "cursor", "set", str(x), str(y))
+        told("seat", "seat0", "cursor", "set", str(x), str(y))
         if dx or dy:
-            sway("seat", "seat0", "cursor", "move", str(dx), str(dy))
+            told("seat", "seat0", "cursor", "move", str(dx), str(dy))
         time.sleep(0.2)
 
     def press():
@@ -631,7 +637,7 @@ def corners(bar):
     first_scale = screen()["scale"]
     try:
         for scale in (1, 1.75, 2):
-            sway("output", "HEADLESS-1", "scale", str(scale))
+            told("output", "HEADLESS-1", "scale", str(scale))
             width = screen()["rect"]["width"]
             # The bar is laid out anew at the new width.
             until(lambda: ends() == (0, 0))
@@ -662,15 +668,15 @@ def corners(bar):
 
         # A screen on each side in turn: the last column of the one on the left and the first of the one on
         # the right are not this bar's.
-        sway("output", "HEADLESS-1", "scale", str(first_scale))
+        told("output", "HEADLESS-1", "scale", str(first_scale))
         until(lambda: ends() == (0, 0))
         width = screen()["rect"]["width"]
-        sway("create_output")
+        told("create_output")
         other = next(o["name"] for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] != "HEADLESS-1")
-        sway("output", other, "resolution", "800x600", "scale", "1")
+        told("output", other, "resolution", "800x600", "scale", "1")
         for side, place, beyond, move, id in (("left", -800, -1, (0, 0), "menu-bar-system"),
                                               ("right", width, width, (width - 1, 0), "menu-bar-clock")):
-            sway("output", other, "pos", str(place), "0")
+            told("output", other, "pos", str(place), "0")
             time.sleep(0.5)
             put(beyond, 0)
             press()
@@ -685,8 +691,8 @@ def corners(bar):
     finally:
         for o in json.loads(sway("-t", "get_outputs", "-r")):
             if o["name"] != "HEADLESS-1":
-                sway("output", o["name"], "unplug")
-        sway("output", "HEADLESS-1", "scale", str(first_scale))
+                told("output", o["name"], "unplug")
+        told("output", "HEADLESS-1", "scale", str(first_scale))
         put(screen()["rect"]["width"] // 2, 200)
         until(lambda: ends() == (0, 0))
 
