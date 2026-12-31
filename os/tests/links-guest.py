@@ -54,9 +54,9 @@ printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "$1" "$2" "$token" "$sandbox" "$group" >> {OP
 # [method, argument] of its argument it says "yes"/"no" (SchemeSupported), "error NAME", or "response N", the
 # portal's answer to the request ("response none": none came). "Leave" asks to open a link as the runtime's xdg-open
 # does: on a connection of its own, which ends as soon as the request has been taken ("left"). "Crowd" is N such
-# callers, one after the other ("left N"). "Bolt" leaves without waiting to hear that the request was taken ("gone"): the portal may not know by then who
-# asked, and gives nothing.
-# "Close" asks, stays and closes the request at once ("closed", or "not closed" where it was over by then).
+# callers, one after the other ("left N"). "Bolt" leaves without waiting to hear that the request was taken ("gone"):
+# the portal may not know by then who asked, and gives nothing. "Close" asks, stays and closes the request at once
+# ("closed", or "not closed" where it was over by then).
 ASKS = r'''
 import json, os, socket, struct, sys, time
 DESKTOP, PATH = "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop"
