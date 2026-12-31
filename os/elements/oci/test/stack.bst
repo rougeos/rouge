@@ -59,6 +59,10 @@ depends:
 # TEST/dev image only until reviewed and binary size is weighed
 # (os/files/product-absent).
 - services/audio-dsp/audio-dsp.bst
+# Confined on-device dictation service (T2621): TEST/dev image only until
+# both outside security readings and unprivileged refusal tests pass
+# (os/files/product-absent).
+- services/dictation/dictation.bst
 # The desktop's portal backend (tasks T340, T341): what an app is told of
 # light or dark, the accent and the fonts. TEST/dev image only, with the
 # desktop (os/files/product-absent).

@@ -1,0 +1,9 @@
+# Where the element services/dictation/dictation.bst may install files,
+# checked by os/tools/service-check within its own outer bound.
+usr/libexec/rouge-dictation/rouge-dictation
+usr/lib/systemd/system/rouge-dictation.service
+usr/lib/systemd/system/rouge-dictation.socket
+usr/lib/systemd/system/sockets.target.wants/rouge-dictation.socket
+usr/lib/sysusers.d/rouge-dictation.conf
+usr/share/rouge-dictation/com.rougeos.Dictation.varlink
+usr/share/licenses/rouge-dictation/**

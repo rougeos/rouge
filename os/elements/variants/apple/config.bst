@@ -41,3 +41,6 @@ sources:
 - kind: local
   path: files/variants/apple/power
   directory: usr/share/rouge/variants/apple/power
+- kind: local
+  path: files/variants/apple/dictation
+  directory: usr/share/rouge/variants/apple/dictation

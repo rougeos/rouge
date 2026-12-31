@@ -1,0 +1,37 @@
+[package]
+name = "rouge-dictation"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Confined on-device dictation service for Rouge (Varlink com.rougeos.Dictation)"
+publish = false
+
+# Standalone workspace and lockfile: never pulled into kit/ or desktop/compositor/.
+[workspace]
+
+[lib]
+name = "rouge_dictation"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-dictation"
+path = "src/main.rs"
+
+[dependencies]
+# Minimal POSIX FFI types for SCM_RIGHTS, fstat, openat2, ioctl, and poll.
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rouge-peer = { path = "../../peer" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rouge-peer = { path = "../../peer", features = ["tests"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+debug = false
+# A panic ends the process; systemd restarts the service whole.
+panic = "abort"

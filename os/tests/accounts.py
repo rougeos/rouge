@@ -50,7 +50,7 @@ The parts and what they share are in accounts_*.py beside this file, which keeps
   accounts_flatpak.py: the Flatpak parts of the accounts test, FP and F4,
     with their judges.
   accounts_services.py: the parts of the accounts test for services: SV, AN,
-    RP, AD and SP.
+    RP, AD, DT and SP.
 """
 import argparse
 import atexit
@@ -2105,9 +2105,10 @@ TABLE = [
     stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
     Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 9)),
     stressed("A", part_a, "short-3"),
-    # 400 s and 160 s.
+    # 400 s and 160 s, plus dictation service (T2621).
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4"),
+    Part("DT", part_dt, "short-4", "O2", ids=numbered("DT", 3)),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).

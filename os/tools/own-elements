@@ -339,6 +339,8 @@ END
     # (T411), so built again in every run (`check` below now says so).
     services/example/example.bst
     services/audio-dsp/audio-dsp.bst
+    services/dictation/dictation.bst
+    rouge/dictation-rights.bst
     test/flatpak-ceiling.bst
     test/machine-secret-none.bst
 
