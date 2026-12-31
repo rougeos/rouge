@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-31T06:02Z
+updated: 2026-12-31T06:52Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2596
@@ -19,12 +19,22 @@ When a web page wants to open an app, such as after signing in, the desktop asks
 
 ## Choice
 
-You said: if only one app fits and its link is verified by our repository or by Flatport, open it with no question. How should we treat Flatport's apps, now that I know what Flatport checks?
-- What I found: Flatport does not check that a kind of link belongs to an app. It only refuses two apps that claim the same one, and only by what it sees in its own folders.
-- So an app from Flatport could claim the sign-in link of a service it has nothing to do with, and be the only one that fits on your computer.
-- The apps that come with the system already open at once. That is built. Apps from our own repository will too, once it is there, since we check their links ourselves.
-- With a question, you are asked once for each app, at its first sign-in, and never again for that app.
-- I would ask once: it is one press, it shows which app is about to get your sign-in, and it needs nothing more from Flatport. If Flatport starts to check links, the question goes away for those.
+When a web page wants to open an app that came from Flatport, should the system ask you the first time?
+
+When you meet it: you sign in to an app, and it sends you to a web page to do so. At the end the page opens a special link that brings you back to the app and carries your sign-in. Each app says for itself which of these links it opens.
+
+You said: if only one app fits and its link is verified by our repository or by Flatport, open it with no question. Then I looked at what Flatport checks, and it does not verify this.
+
+- Flatport does not check that a link belongs to the app. It only refuses a second app that claims the same link, and only as far as it sees that in its own folders.
+- So an app from Flatport could claim the sign-in link of a service it has nothing to do with. If it is the only app on your computer that fits, it would get your sign-in.
+
+Not in question: apps that come with the system open with no question, and apps from our own repository will too, since we check their links ourselves.
+
+If we ask: you see which app is about to open and press once, at its first sign-in. That app is never asked about again. If Flatport starts to check links, the question goes away.
+
+If we trust Flatport: you never see a question when only one app fits, and the risk above stays.
+
+I would ask once.
 
 1. Ask once for each Flatport app, until Flatport really checks the links
 2. Trust Flatport as it is: its apps open at once when only one fits
@@ -154,3 +164,8 @@ Lean: 1
 - 2026-12-31T06:02Z asked: You said: if only one app fits and its link is verified by our repository or by Flatport, open it with no question. How should we treat Flatport's apps, now that I know what Flatport checks? - What I found: Flatport does not check that a kind of link belongs to an app. It only refuses two apps that claim the same one, and only by what it sees in its own folders. - So an app from Flatport could claim the sign-in link of a service it has nothing to do with, and be the only one that fits on your computer. - The apps that come with the system already open at once. That is built. Apps from our own repository will too, once it is there, since we check their links ourselves. - With a question, you are asked once for each app, at its first sign-in, and never again for that app. - I would ask once: it is one press, it shows which app is about to get your sign-in, and it needs nothing more from Flatport. If Flatport starts to check links, the question goes away for those. (1: Ask once for each Flatport app, until Flatport really checks the links; 2: Trust Flatport as it is: its apps open at once when only one fits)
 - 2026-12-31T06:02Z Built: when only one app fits and it comes with the system, it opens with no question; any other app is asked about (0573d53aa6). Tests are green on both processors, and red with the rule taken out or widened (gh-52909822229, gh-52909825249). No app of the system declares such a link today, so nothing looks different yet.
   - Flatport publishes no check of a link for an app: how its apps are treated is asked of the owner.
+- 2026-12-31T06:51Z reworded: When a web page wants to open an app that came from Flatport, should the system ask you the first time? When you meet it: you sign in to an app, and it sends you to a web page to do so. At the end the page opens a special link that brings you back to the app and carries your sign-in. Each app says for itself which of these links it opens. You said: if only one app fits and its link is verified by our repository or by Flatport, open it with no question. Then I looked at what Flatport checks, and it does not verify this. - Flatport does not check that a link belongs to the app. It only refuses a second app that claims the same link, and only as far as it sees that in its own folders. - So an app from Flatport could claim the sign-in link of a service it has nothing to do with. If it is the only app on your computer that fits, it would get your sign-in. Not in question: apps that come with the system open with no question, and apps from our own repository will too, since we check their links ourselves. If we ask: you see which app is about to open and press once, at its first sign-in. That app is never asked about again. If Flatport starts to check links, the question goes away. If we trust Flatport: you never see a question when only one app fits, and the risk above stays. I would ask once. (1: Ask once for each Flatport app, until Flatport really checks the links; 2: Trust Flatport as it is: its apps open at once when only one fits)
+- 2026-12-31T06:51Z t2658-verified-links: a kept choice that no longer holds is now asked about, and a yes takes its place. With it, repairs from the reading. Head 0daf529241.
+  - Green on hosted x86_64 (gh-52913778724) and arm64 (gh-52913781937): 33 unit tests, clippy, links.py with the real front end; each new check for a repair goes red without it.
+  - Flatport's apps are untouched (with the owner).
+- 2026-12-31T06:52Z The six repairs from the reading are in and read by the coordinator (0daf529241); its tests pass on arm64 and x86_64, and each check turns red with its repair taken out. Joined into kit/joint-85. Flatport's apps still ask, until the owner has answered.

@@ -276,7 +276,7 @@ def hides():
     d = Keys(rows=[("isHiding", "yes")])
     try:
         wait_for(lambda: d.row() == KEPT, 30)
-        d.height = 88 + dock.OVER
+        d.height = dock.TALL
         window = d.open(NOTES)
         wait_for(lambda: d.front() == NOTES, 5)
         away = bool(wait_for(lambda: d.node("dock-launcher") is not None and d.usable() == 0, 5))

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T04:48Z
-blocked: Waiting for the image 35 TEST artifact. Check focus, transfer of window ownership before input, Ctrl-N and Close after desktop restart. Sign-out and sign-in, a refused write, partial crash recovery, manual launch and expiry also need installed checks.
+updated: 2026-12-31T06:55Z
+blocked: The normal restart and close sequence passed on image 35. Coordinate the remaining installed expiry, refused-write and crash cases with the reserved storage and temporary window work in T2370. A full sign-out and sign-in is still untested.
 parent: T1490
 ---
 
@@ -222,3 +222,10 @@ Lean: 1
 - 2026-12-31T04:34Z At the 04:34 UTC deadline, 16 jobs had passed and 25 were running. Both first-frame jobs passed. The previous Kit build took 31 minutes, and this run spent 11 minutes in the queue. Asked Kit about the remaining time. Check the specific run by 04:58 UTC.
 - 2026-12-31T04:48Z Read main run 52898727777 at c21330eeac. All 43 active jobs passed. Total 40m36s, including about 11 minutes in the queue. The longest job was behaviour-3 on arm64 at 22m24s. Both first-frame jobs passed.
   - The Rust package tests could not judge the whole-disk restriction on either processor. I checked the separate filesystem job step for T2668. Both ran that test with mounts and passed. Two macOS display-scale cases had no result on the 1× display. No installed check yet.
+- 2026-12-31T06:10Z unblocked: The image 35 x86_64 job passed. Verified the source and running the Files restore check on that TEST artifact.
+- 2026-12-31T06:11Z The x86_64 image job in 52900457815 passed at c042363850. I checked the six relevant element pins and the merged Files and compositor sources. Hosted run 52913847894 started at 06:10 UTC on the TEST artifact. Allow ten minutes plus ten, until 06:30 UTC.
+  - This checks the same signed-in account through a desktop restart. Compare Reports focus before any input, database ownership, Ctrl-N, closing each folder and a manual relaunch.
+- 2026-12-31T06:55Z I read the installed image 35 comparison from x86_64 trial 52913847894. It passed in 512 seconds after 48 seconds of preparation. Reports kept its key and position. Its row kept the previous owner while Files was stopped, then belonged to the new process before any input.
+  - All 11 samples through 10.519 seconds kept the keyboard in Reports even with Tasks and Demo mapped. Ctrl-N opened a second, focused Reports. Closing Plans removed only its own row. Closing Reports left none. A manual launch opened Home with a fresh key at the same position.
+  - The account stayed signed in. A refused save, expiry and a crash during restore remain separate checks.
+- 2026-12-31T06:55Z blocked: The normal restart and close sequence passed on image 35. Coordinate the remaining installed expiry, refused-write and crash cases with the reserved storage and temporary window work in T2370. A full sign-out and sign-in is still untested.

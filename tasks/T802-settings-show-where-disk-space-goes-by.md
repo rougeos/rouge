@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T05:19Z
-blocked: Waiting for the owner to review the order, hover feedback and one-person and measuring examples in iteration 5.
+updated: 2026-12-31T07:05Z
+blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
 waiting: the owner
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
@@ -247,3 +247,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-31T05:14Z blocked: Waiting for the owner to review the order, hover feedback and one-person and measuring examples in iteration 5.
 - 2026-12-31T05:15Z Kit confirmed the board comparison was reporting superseded changes. The correction is due on main. The Storage entries already use the current tabs.
 - 2026-12-31T05:19Z Retested with the board fix in b32ffd4860 and the toolbar subtitle color from main. The board now reports zero missing standalone changes. The five Storage entries themselves are unchanged.
+- 2026-12-31T07:05Z blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.

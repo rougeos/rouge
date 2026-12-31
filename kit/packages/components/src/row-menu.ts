@@ -49,6 +49,10 @@ export const GRID_KEYS_WITH_MENU = [...GRID_KEYS, MENU_KEY];
 /** The menu's own, over something other than rows, whose controls keep theirs. */
 export const MENU_KEYS = [MENU_KEY];
 
+/** How long after its menu goes a list waits to hear that the keyboard is back, before it asks where
+ *  the keyboard went. It hears within a frame or two. */
+const BACK_WITHIN_MS = 100;
+
 /** A secondary press that opens nothing, and that nothing around it hears. */
 export const noMenu = () => {};
 
@@ -100,7 +104,7 @@ export function useRowMenu(o: RowMenuOptions) {
     had.current = o.isFocused;
   }
   // The menu goes before the list hears that the keyboard is back: the look it had under the menu
-  // stays until then (T2863), or until a drawn frame shows that the keyboard is somewhere else.
+  // stays until then (T2863), or until the keyboard is found to be somewhere else.
   const kept = useRef(false);
   if (open) {
     kept.current = had.current || open.list === list;
@@ -111,13 +115,22 @@ export function useRowMenu(o: RowMenuOptions) {
   const [, redraw] = useReducer((turn: number) => turn + 1, 0);
   const isOpen = open !== undefined;
   useLayoutEffect(() => {
-    if (!isOpen && kept.current && o.holder.current) {
-      // Answered once a frame is drawn, after whatever that frame had to tell of the focus.
-      void native.focusPlace(o.holder.current).then(() => {
-        kept.current = false;
-        redraw();
-      });
+    if (isOpen || !kept.current) {
+      return undefined;
     }
+    // Not asked at once: `focusPlace` reads the frame on screen, which on a Mac is still the one with
+    // the menu.
+    const late = setTimeout(() => {
+      if (o.holder.current) {
+        void native.focusPlace(o.holder.current).then(place => {
+          if (!place) {
+            kept.current = false;
+            redraw();
+          }
+        });
+      }
+    }, BACK_WITHIN_MS);
+    return () => clearTimeout(late);
   }, [isOpen]);
 
   // A template row's handlers are captured once: they reach the current state through this.

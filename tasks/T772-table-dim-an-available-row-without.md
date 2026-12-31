@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T02:00Z
+updated: 2026-12-31T06:51Z
 blocked: the owner's word on iteration 2 (two looks, with the share of an installation)
 waiting: the owner
 parent: T771
@@ -55,6 +55,12 @@ Lean: 1
 - 2026-12-31T02:00Z agent: The preview is on today's version and opens quickly again.
   - A correction: I asked whether this is right to go in. It went in with the 63rd build, before you answered, so it is in the system today. I change it if you want it otherwise.
   - The app icons also have the tile and the shadow they have everywhere else now, which came after the round.
+- 2026-12-31T06:51Z agent: A clearer question, since the last one was muddled. In the list of apps in Files, an app that you cannot open now, because it was removed or is still being installed, has a paler row. You can still select it. This look is in the system already: it went in before you had answered, which was our mistake, and any of it can still change.
+  - You asked that these rows stay paler when they are selected, and they do
+  - One thing to look at in Open Preview: in dark, select an app that is being installed. "Installing, 42%" is then dark text on yellow, and it is the hardest of them to read
+  - Keep: it stays as pale as it is now (my pick, since it is what you asked for)
+  - Stronger: easier to read, but the row stands out less as one you cannot open
+  - Your turn: keep, or stronger?
 
 ## Done when
 

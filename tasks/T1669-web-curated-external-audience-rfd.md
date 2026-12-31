@@ -1,11 +1,11 @@
 ---
 id: T1669
-title: Web: curated external-audience RFD editorial layer and cleanup
+title: Review the public archive of design decisions
 status: in-progress
 owner: web rfd curation agent
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T13:44Z
+updated: 2026-12-31T06:57Z
 waiting: the owner
 parent: T1646
 preview: web branding/t1669-rfds-v3: /rfds
@@ -49,6 +49,10 @@ Architecture:
   - Eliminated the redundant second row of 'hero' RFD cards and decorative isometric artwork — /rfds now opens directly from a tight typographic masthead and clean search/filter bar into an Oxide/Stripe-Press publication ledger.
   - Monograph reader (/rfds/$id): hairline-ruled metadata bar, crimson left-ruled At a Glance summary, and sticky On this page outline. All 18 curated editions pass check:rfds, decisions/ is untouched, and internal records stay HTTP 404.
   - Open Preview to check the new topbar, fresh palette, and /rfds ledger in both light and dark modes!
+- 2026-12-31T06:57Z agent: Should we keep this layout for the public list of design decisions and the individual articles, or what would you change?
+  - Visitors can now search one list of decisions. Each article starts with what we chose, why it matters and what we gave up.
+  - In Open Preview, find “A way out of any app” and open it. Can you tell what happens if a game freezes and why the desktop needs its own shortcut?
+  - Is the top bar easy to read and navigate in both light and dark mode? Reply here with approval or what got in your way. I’ll check the approved layout before it goes on the site.
 
 ## Done when
 
@@ -96,3 +100,4 @@ Architecture:
   - Inspected 22 offscreen PNGs. The 52 px header and all 18 records fit at 1440, 1024 and 390 px. Verified filters, search, outline, adjacent links, appearance and drawer.
   - The newer D184 hash for D442 passes check:rfds against main in a separate check. The local one-line patch for landing changes only the web edition.
 - 2026-12-27T13:44Z preview: web branding/t1669-rfds-v3: /rfds
+- 2026-12-31T06:57Z reworded the title; it was: Web: curated external-audience RFD editorial layer and cleanup

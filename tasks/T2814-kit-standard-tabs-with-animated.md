@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit agent (tabs)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:02Z
+updated: 2026-12-31T07:03Z
 waiting: the owner
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
@@ -53,3 +53,4 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2026-12-30T23:34Z Coordinator's repair: a tab's name cut while it grows or closes. Tried on the branch without saving into the preview's files; driving it on a hosted runner.
 - 2026-12-31T00:01Z Repair: no name is cut while a tab grows or closes (a new name fades in once there is room; a closing tab's goes at once). A tab added while one closed in a scrolled row jumped for a moment; that is fixed too. Driven on a hosted runner; head 9f3f9574b0.
 - 2026-12-31T00:02Z Repairs looked at by the coordinator at 9f3f9574b0, frame by frame: no name is cut while a tab opens or closes, and a quick close and add in a scrolled row no longer jumps. Left for after the design is settled: a real Mac window, a screen reader, right to left, resizing with tabs open, the wheel.
+- 2026-12-31T07:03Z The words New Tab and Close Tab are translated into the seven languages, by Apps; taken onto kit/t2814-tabs (384a3938f3). The check of the translations finds none missing. The look still waits for the owner's two answers.

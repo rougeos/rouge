@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T02:20Z
+updated: 2026-12-31T08:20Z
 blocked: Verify two different sizes with the menu, shortcut and dock on both processors. Check both close orders and the restored sizes. The Mac team has the Air steps.
 parent: T1709
 ---
@@ -50,3 +50,5 @@ The Mac coordinator reported this on the M1 Air with image 28. A person who resi
 - 2026-12-31T02:20Z Image 33 trial 52884300267 opened Downloads in a second 980 by 600 window, 32 points from the original on each axis. Home kept its selection. After Ctrl-Q the next manual Home used the last placement with a new key.
   - This only checks the default size. Asked Mac to compare two differently sized windows at the next Air visit. The menu, shortcut, both close orders and restored sizes remain open.
 - 2026-12-31T02:20Z blocked: Verify two different sizes with the menu, shortcut and dock on both processors. Check both close orders and the restored sizes. The Mac team has the Air steps.
+- 2026-12-31T06:04Z Mac confirmed the window size checks are queued for the next Air visit. The image build is 52912880619. The update still needs a passing build and the owner’s approval.
+- 2026-12-31T08:20Z Mac confirmed the Air has image 34 and queued this check alongside T2760 for the next Air update with desktop 84 or later. The installed window size and restoration checks on both processors remain open.

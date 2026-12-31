@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T04:27Z
-blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
+updated: 2026-12-31T07:07Z
+blocked: Waiting for the combined run with Kit. An installed document from Files still needs the read-only grant in T844.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -381,3 +381,7 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-31T04:14Z One first-frame sample of the shared Pages example failed on arm64 in desktop 83 run 52896288187, before the Apps merge. I sent Kit the sample and job 163762586690. This was the component example, not a Preview launch.
 - 2026-12-31T04:17Z Kit is tracking the Pages example in T2855. Changing the label still left seven failures in 15 arm64 attempts and one in 15 x86_64 attempts. Kit is collecting pictures. No Apps failure has been identified.
 - 2026-12-31T04:27Z I checked the landed T2855 change at 77302e8e27. Kit now allows the example’s images to arrive a frame later and still checks the rest of the first frame. The example passed 20 repeats on each processor. The Apps landing run predates that change.
+- 2026-12-31T07:06Z I checked desktop 84 at fe5e9bc3b7. It exports PageColumn. Preview and the shared page sources match the parent of 3e83a5b1a8. Its 13 changed files are all under Preview. Transfer notices in Files are independent. Asked Kit to group this with the next Apps run if it fits.
+- 2026-12-31T07:06Z blocked: Waiting for the combined run with Kit. An installed document from Files still needs the read-only grant in T844.
+- 2026-12-31T07:07Z Joined into the 85th desktop build (8c8774d9c4 on kit/joint-85). There the types are right, Preview's tests pass on the Mac (39) and no translation is missing. It is not in that build's early runs, which had started before; the last whole runs have it.
+- 2026-12-31T07:07Z Kit joined Preview as 8c8774d9c4 in desktop 85. I verified all Preview files match 3e83a5b1a8. Kit reports the type check, Preview tests and translations passed. The early runs started before Preview joined. Wait for the final run.

@@ -2,10 +2,10 @@
 id: T2801
 title: Accessibility — Report where content moved when a scroll area has role none
 status: in-progress
-owner: t1543-join
+owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T04:26Z
+updated: 2026-12-31T06:06Z
 parent: T2792
 ---
 
@@ -44,3 +44,5 @@ Use the backend sample at b649bc64cb. Compare the offset inherited by the child 
 - 2026-12-31T03:05Z The work goes on under T1543, with which it joins the 84th build; its own part is finished on kit/t1543-join
 - 2026-12-31T03:59Z In kit/t1543-join at d2b25dc4ac. Its view.rs check passes with the pinned renderer (gh-52892477862) and fails with the renderer's patch taken out (gh-52893523851).
 - 2026-12-31T04:26Z Joined in kit/joint-84 (the 84th build) with the long menus
+- 2026-12-31T06:06Z assigned: kit-coordinator
+- 2026-12-31T06:06Z In the 84th build, whose last runs are going; it closes when that build is on main. Nobody is at work on it now.

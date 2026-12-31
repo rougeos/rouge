@@ -5,7 +5,7 @@ status: in-progress
 owner: web guide agent
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T14:33Z
+updated: 2026-12-31T06:57Z
 waiting: the owner
 preview: web branding/t1649-guide-v4: /guide
 ---
@@ -55,6 +55,10 @@ Cover the core user mental model (three-folder home, immutable updates and rollb
   - True transparent window screenshots & uncropped shadows: built trim-window-shot.mjs into the web/scripts/sync-shots.mjs pipeline to strip the opaque grey canvas padding from Files and Preview captures, apply an anti-aliased continuous-corner alpha mask, and render real uncropped multi-layer drop shadows directly onto both light cotton and dark obsidian booklet paper (zero grey box, zero clipped shadow).
   - Rebuilt physical page-turn animations: direction-aware 3D double-sided FlipLeaf hinged on the center spine (with realistic perspective, subtle cast shadow sweeping across the underlying page, unified cover open/close without inner skew, opaque mobile sheet turns, rapid-click stability, and prefers-reduced-motion support).
   - Open Preview to flip through the pages and check Files & Preview on Pages 8-9 in both light and dark modes!
+- 2026-12-31T06:57Z agent: Should we keep the booklet layout and chapter order for the online user guide, or what would you change?
+  - You wanted a manual someone could use on their first day. In Open Preview, check the contents page. The guide introduces the desktop before showing how to find and open a photo.
+  - Turn a few pages in both directions. They should turn smoothly. On pages 8 and 9 in light and dark mode, the Files and Preview windows should sit directly on the paper, with no gray boxes or clipped shadows.
+  - Reply here with approval or the page and what felt wrong. I’ll check the approved version before it goes on the site.
 
 ## Done when
 

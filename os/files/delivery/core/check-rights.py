@@ -7,6 +7,10 @@ accepts, line for line, under the group each line is in. A line of an app's
 metadata that its file does not have under that group is refused, and so is
 an app with no file. Fewer lines are accepted. @ARCH@, @FRAMEWORK@ and
 @PLATFORM@ in a file stand for this build's.
+
+It refuses, too, an app that Flatpak has no name for: Software and the apps
+service would show its id (task T2851). Flatpak takes the name, when it
+installs the app, from the entry that os/tools/app-catalogue packs into it.
 """
 import os
 import sys
@@ -39,6 +43,10 @@ def refused(rights, installation, arch, framework, platform):
         except FileNotFoundError:
             wrong.append(f"{app} has no list of rights")
             continue
+        # What Flatpak wrote when it installed the app; a key of it ends in a zero byte.
+        with open(os.path.join(apps, app, "current/active/deploy"), "rb") as f:
+            if b"appdata-name\0" not in f.read():
+                wrong.append(f"{app} has no name: no catalogue entry in its files")
         with open(os.path.join(apps, app, "current/active/metadata"), encoding="utf-8") as f:
             asked = lines(f.read())
         wrong += [f"{app} asks for what its list does not have: {group} {line}".rstrip()
