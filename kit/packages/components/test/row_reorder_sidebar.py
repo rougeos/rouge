@@ -247,30 +247,35 @@ def in_view(a, row):
     return bool(found) and found[1] >= top - 0.5 and found[1] + found[3] <= top + height + 0.5
 
 
+def wheel(a, dy):
+    """Scrolls the sidebar's list, with the pointer over it."""
+    x, y = centre(a, "sb-list")
+    pointer("move", int(x), int(y))
+    pointer("scroll", dy)
+    time.sleep(0.6)
+    a.inspect.idle(5)
+
+
 def brought(a, folder):
     """The row the keys move is brought into view, with an app that gives the order at once and one
     that gives it later."""
     for name, later in (("at-once", False), ("later", True)):
-        # Back to the list's start, where the rows below are read.
-        x, y = centre(a, "sb-list")
-        pointer("move", int(x), int(y))
-        pointer("scroll", -3000)
-        time.sleep(0.6)
-        a.inspect.idle(5)
+        wheel(a, -3000)
         reset(a)
         if later:
             a.inspect.act("do-later")
-        pick(a, "m1")
-        x, y = centre(a, "sb-list")
-        pointer("move", int(x), int(y))
-        pointer("scroll", 600)
-        away = wait_for(lambda: not in_view(a, "m1"))
+        # A row below the first screenful is chosen, and scrolled out of sight again.
+        wheel(a, 200)
+        pick(a, "m3")
+        wheel(a, -3000)
+        away = not in_view(a, "m3")
+        # Down from the list's end of the view: where the row goes is under it.
+        alt(a, "Down")
+        time.sleep(0.8)
         a.inspect.idle(5)
-        alt(a, "Up")
-        moved_up = wait_for(lambda: out(a, "more").startswith("m1 m0"))
-        time.sleep(0.6)
-        a.inspect.idle(5)
-        check(f"row-reorder-sidebar.keys.brought-into-view-{name}", bool(away) and bool(moved_up) and in_view(a, "m1"), {"away": away, "more": out(a, "more"), "row": bounds(a, "sb-m1"), "list": bounds(a, "sb-list")})
+        row, over = bounds(a, "sb-m3"), bounds(a, "sb-m4")
+        is_moved = out(a, "asked") == "m3>m5" and bool(row) and bool(over) and over[1] < row[1]
+        check(f"row-reorder-sidebar.keys.brought-into-view-{name}", away and is_moved and in_view(a, "m3"), {"away": away, "asked": out(a, "asked"), "row": row, "over": over, "list": bounds(a, "sb-list")})
 
 
 def nothing(a, folder):
