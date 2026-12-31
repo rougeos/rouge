@@ -96,6 +96,7 @@ const Session: FC<SessionProps> = props => {
       onResize={async () => "written"}
       onInputRefused={() => {}}
       onOpenLink={() => {}}
+      onConfirmPaste={async () => false}
     />
   );
 };

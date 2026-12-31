@@ -496,3 +496,171 @@ fn a_bracketed_paste_that_has_begun_gets_its_end_without_a_view() {
     t.answered(ticket, Took::Written);
     assert_eq!(next().1, b"\x1b]52;c;\x07".to_vec());
 }
+
+type Heard = std::sync::mpsc::Receiver<kit_core::terminal::News>;
+
+/// A live control over a new engine.
+fn control() -> (Terminal, Heard) {
+    let (send, heard) = std::sync::mpsc::channel();
+    let send = Mutex::new(send);
+    let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+    t.go_live();
+    (t, heard)
+}
+
+/// Writes output and waits until it is parsed: a title said after it has come.
+fn say(t: &Terminal, heard: &Heard, output: &str) {
+    t.write(format!("{output}\x1b]0;said\x07").into_bytes());
+    while !matches!(heard.recv_timeout(Duration::from_secs(20)).expect("the title"), News::Title(_)) {}
+}
+
+/// The question about a paste, which is the next thing heard: nothing was sent before it.
+fn asked(heard: &Heard) -> (u64, usize) {
+    match heard.recv_timeout(Duration::from_secs(20)).expect("a question") {
+        News::ConfirmPaste { ticket, lines } => (ticket, lines),
+        other => panic!("not a question: {other:?}"),
+    }
+}
+
+/// The next thing heard, which is input, taken as written.
+fn sent(t: &Terminal, heard: &Heard) -> Vec<u8> {
+    match heard.recv_timeout(Duration::from_secs(20)).expect("input") {
+        News::Call { ticket, call: Call::Input(bytes) } => {
+            t.answered(ticket, Took::Written);
+            bytes
+        }
+        other => panic!("not input: {other:?}"),
+    }
+}
+
+fn silent(heard: &Heard) {
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), []);
+}
+
+#[test]
+fn several_lines_for_a_program_that_marks_nothing_wait_for_a_yes_and_go_once() {
+    let (t, heard) = control();
+    t.paste("one\ntwo\nthree");
+    let (ticket, lines) = asked(&heard);
+    assert_eq!(lines, 3);
+    silent(&heard);
+    t.answer_paste(ticket + 1, true);
+    silent(&heard);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"one\rtwo\rthree");
+    t.answer_paste(ticket, true);
+    silent(&heard);
+}
+
+#[test]
+fn after_a_no_nothing_of_it_is_sent_and_the_next_paste_is_asked_about_again() {
+    let (t, heard) = control();
+    t.paste("one\ntwo");
+    let (ticket, _) = asked(&heard);
+    t.answer_paste(ticket, false);
+    t.answer_paste(ticket, true);
+    silent(&heard);
+    t.paste("x\ry");
+    let (ticket, lines) = asked(&heard);
+    assert_eq!(lines, 2);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"x\ry");
+}
+
+#[test]
+fn a_line_break_at_the_very_end_is_one_and_the_two_signs_together_are_one() {
+    for (pasted, lines, goes) in [
+        ("ls\n", 1, "ls\r"),
+        ("ls\r", 1, "ls\r"),
+        ("ls\r\n", 1, "ls\r"),
+        ("\n", 1, "\r"),
+        ("a\r\nb\r\n", 2, "a\rb\r"),
+        ("a\n\n", 2, "a\r\r"),
+    ] {
+        let (t, heard) = control();
+        t.paste(pasted);
+        let (ticket, counted) = asked(&heard);
+        assert_eq!(counted, lines, "{pasted:?}");
+        t.answer_paste(ticket, true);
+        assert_eq!(sent(&t, &heard), goes.as_bytes(), "{pasted:?}");
+    }
+}
+
+#[test]
+fn one_line_and_a_marked_paste_go_with_no_question() {
+    let (t, heard) = control();
+    t.paste("echo\tone line");
+    assert_eq!(sent(&t, &heard), b"echo\tone line");
+    say(&t, &heard, "\x1b[?2004h");
+    t.paste("one\r\ntwo\n");
+    assert_eq!(sent(&t, &heard), b"\x1b[200~one\r\ntwo\n\x1b[201~");
+    silent(&heard);
+}
+
+#[test]
+fn another_paste_while_one_waits_is_let_go() {
+    let (t, heard) = control();
+    t.paste("one\ntwo");
+    let (ticket, _) = asked(&heard);
+    t.paste("three\nfour");
+    t.paste("five");
+    silent(&heard);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"one\rtwo");
+    silent(&heard);
+}
+
+#[test]
+fn a_paste_that_waits_goes_as_the_program_asks_when_the_yes_comes() {
+    let (t, heard) = control();
+    t.paste("one\ntwo");
+    let (ticket, _) = asked(&heard);
+    say(&t, &heard, "\x1b[?2004h");
+    silent(&heard);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"\x1b[200~one\ntwo\x1b[201~");
+}
+
+#[test]
+fn a_reset_the_views_going_and_a_way_that_is_over_drop_a_paste_that_waits() {
+    for way in ["reset", "no view", "over"] {
+        let (t, heard) = control();
+        t.paste("one\ntwo");
+        // With the way over: found out by a call that was out when the question came.
+        if way == "over" {
+            let (ticket, _) = asked(&heard);
+            say(&t, &heard, "\x1b[6n");
+            let News::Call { ticket: call, .. } = heard.recv_timeout(Duration::from_secs(20)).expect("an answer") else { panic!("no call") };
+            t.answered(call, Took::Over);
+            assert_eq!(heard.recv_timeout(Duration::from_secs(20)).expect("news"), News::PasteDropped(ticket));
+            t.answer_paste(ticket, true);
+        } else {
+            let (ticket, _) = asked(&heard);
+            if way == "reset" {
+                t.reset();
+                t.go_live();
+            } else {
+                t.set_view(false);
+                t.set_view(true);
+            }
+            t.answer_paste(ticket, true);
+        }
+        silent(&heard);
+        // Nothing is held any more: the next one is asked about.
+        if way != "over" {
+            t.paste("x\ny");
+            assert_eq!(asked(&heard).1, 2, "{way}");
+        }
+    }
+}
+
+#[test]
+fn a_paste_has_no_key_in_it_and_cannot_end_its_mark_the_other_way() {
+    let mut e = engine(20, 3);
+    // Not marked: tab and the line breaks are all that is left of the controls.
+    assert_eq!(e.paste("a\x07b\x0bc\x0cd\x01e\tf\u{9b}g\u{85}h"), b"a b c d e\tf g h");
+    feed(&mut e, "\x1b[?2004h");
+    let pasted = e.paste("a\u{9b}201~b\x0cc");
+    assert_eq!(pasted, b"\x1b[200~a 201~b\x0cc\x1b[201~");
+}
