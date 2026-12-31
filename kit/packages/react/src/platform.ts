@@ -462,6 +462,13 @@ export function shellLock(): number | undefined {
   return typeof given === "number" ? given : undefined;
 }
 
+/** The descriptor of the compositor's line to the program of personal setup (T2964), for an app that
+ *  declares `drawsPersonalSetup`: as `shellFeed`, and undefined in every other. */
+export function shellSetup(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellSetup : (workerData as { shellSetup?: unknown } | null)?.shellSetup;
+  return typeof given === "number" ? given : undefined;
+}
+
 /**
  * The descriptor of the display connection the shell handed a piece that draws nothing (the
  * painter, `hasSurfaces: false`), as the launcher took it, once: the caller owns it from here on,
