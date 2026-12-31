@@ -975,6 +975,8 @@ def menu_visit(hc, say, renderer, target, work):
         for what, twice in (("lock keep", False), ("confine keep", False), ("lock keep", True)):
             a, _, gone, free, again, _ = visit(what, twice=twice)
             d.ask("test_motion", **d.at(a))
+            # (As an app does at the pointer's entry: it is heard again.)
+            a("nocursor")
             cursor = hc.wait_for(lambda: d.move(0)["cursor"] is None, 3)
             name = what.split()[0] + (", the key pressed twice" if twice else "")
             say(gone and free == "default" and again and bool(cursor),
