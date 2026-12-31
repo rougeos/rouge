@@ -1,7 +1,8 @@
 # Now playing: the picture of what is playing
 
-**State: partly built** (T677). The first step is built, and its place in the image is T882's; the
-second is not ([The order of building](#the-order-of-building)).
+**State: built** (T677), both steps of [the order of building](#the-order-of-building). The first
+step's place in the image is T882's. The second is not in an image yet, and has not met the image's
+kernel, certificates or resolver ([As built](#the-web-part-as-built)).
 
 Two outside readers have read its first form, and this one holds what the
 framework's coordinator took from them on 2026-12-23.
@@ -334,7 +335,31 @@ written by hand. They do not show:
 The program, its limits and who the player is come whole in the first. Each step is read by both
 outside readers as code before it lands.
 
-## A second step: a cover beside the song
+## The web part, as built
+
+The second step is `desktop/system/artwork/src/web/`. Where it differs from the text above, or says
+more:
+
+- **The web client is the same file, started fresh** (`/proc/self/exe web`), not a second program to
+  install. Nothing of the parent's memory, environment or descriptors reaches it.
+- **libcurl is loaded by name** when the client starts, before it closes itself in. Nothing is
+  needed to build; the image must have `libcurl.so.4` and the system's certificates.
+- **Only an answer of 200** with a body gives a picture: no redirect, no part of a file.
+- **At most 3 judged addresses** are tried, 1.5 seconds each, and the exchange has 4 seconds; the
+  run's 5 are above both.
+- **The request says no more than it must:** the path, the host and `Accept`. No user agent.
+- **The lookup's flags** are DNS only, no search domain, nothing synthesized, nothing from the local
+  zone and no local trust anchor.
+- **A route through several gateways at once** (multipath) is refused, as is a default route with no
+  gateway (a point-to-point link, a VPN by WireGuard's way): gradient.
+- **The filter's list** is in `web/confine.rs`. It allows a descriptor's flags to be read and set,
+  and no other `fcntl`; memory is never executable.
+
+**Not shown by the checks,** and for the image's test: the Landlock that the shipped client asks
+for (the tenth version; a hosted runner's kernel is older, so the checks ask for the runner's own),
+the resolver service's answer, the certificates' path, and a picture from a real server.
+
+## Later: a cover beside the song
 
 A player's instance may have been given folders of the person's to read, listed in the same file
 as its network (`filesystems=`). Opening a picture there gives the app nothing it cannot read
