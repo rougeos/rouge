@@ -4,7 +4,6 @@
 
 ## First review
 
-- **Owner inbox (T2876).** Have a fresh reader check the six open requests. Clarify what each choice changes and where to see the example before asking for feedback.
 - **Home (T1645).** The fourth round showed the desktop but gave visitors little reason to switch. Get the owner's approval on the story, opening copy and section order before changing the design. Explain what Rouge is and what someone could do with it in everyday language. Leave the current preview in place. When design resumes, keep the header and laptop in view and give the text more room.
 - **Cosmos (T1663).** Get the owner's approval on factual browser copy before adapting it for A, C or D. Explain how Cosmos handles open tabs and bookmarks. State performance targets clearly and give one example of a question an AI assistant could answer using selected pages. Keep tab placement secondary.
 - **Feature names (T1675).** Apply [D600](../decisions/D600-feature-names-across-languages.md) across the site, guide and desktop. T2828 asks separately about the name for the focused agent mode (Q600). The owner can leave it open until there is a prototype.
@@ -61,6 +60,8 @@ For Cosmos, try keeping the same page in view as the visitor moves tabs from the
 4. Revisit deployment after homepage approval. Check the permanent domain with OS, Apps and Communications before publishing links. Hardware pages follow measured results cleared for publication.
 
 ## Design rounds
+
+T2876 clarified the six December 30 review requests. The homepage and Cosmos threads contain the proposed text. Open Preview still shows the earlier designs until the owner approves the wording.
 
 Use `tools/task preview ID --branch branding/… --route /…`. Only the owner opens the window. Inspect the rendered work offscreen, including phone widths, before posting an iteration. Record feedback in the task. Workflow checks and landing follow owner approval.
 

@@ -31,6 +31,8 @@ The owner ended the Flatport trailer review for now (T2581). The Flatpak coordin
 
 ## Waiting on the owner
 
+I clarified the six requests after a fresh reader checked them (T2876). The homepage and Cosmos proposals are in the threads. Their previews still show the earlier designs.
+
 - T1669 and T1649 cover the decision archive and guide designs.
 - T1663 asks about the factual Cosmos wording. The audience list already includes organizations and schools (T1665).
 - T1645 asks which homepage story to develop, handing off work to an assistant or keeping your setup across computers.
