@@ -474,7 +474,7 @@
       "text": "text or null",
       "v": "number, needed"
     },
-    "props::ScrollPlace.text": {
+    "props::ScrollPlace.line": {
       "at": "u64, needed",
       "into": "number, needed"
     },
@@ -728,7 +728,7 @@
     "scroll": 32,
     "selection": 262144,
     "submit": 4,
-    "text_top": 4194304,
+    "text_top": 16777216,
     "track": 8192,
     "zoom": 256
   },
@@ -836,10 +836,10 @@
     },
     "props::ScrollPlace": {
       "end": "",
+      "line": "props::ScrollPlace.line",
       "offset": "as props::ScrollOffset",
       "row": "text",
       "start": "",
-      "text": "props::ScrollPlace.text",
       "top": "props::ScrollPlace.top",
       "visible": "text"
     },

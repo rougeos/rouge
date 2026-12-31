@@ -870,7 +870,7 @@ const EV: [string, number][] = [
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
   ["onSelectionChange", 262144], ["onLongPress", 524288], ["onDrop", 1048576], ["onAltKey", 2097152],
-  ["onTextTopChange", 4194304],
+  ["onTextTopChange", 16777216],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */

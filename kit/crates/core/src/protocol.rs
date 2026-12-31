@@ -315,7 +315,7 @@ pub mod listen {
     /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
     pub const ALT_KEY: u32 = 2097152;
     /// Which line of a multi-line input's text is at its top ([`super::Event::TextTop`]).
-    pub const TEXT_TOP: u32 = 4194304;
+    pub const TEXT_TOP: u32 = 16777216;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
