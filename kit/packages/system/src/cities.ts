@@ -60,7 +60,7 @@ const LIST = "/usr/share/rouge-cities/cities.tsv";
 const LIST_BYTES = 16 * 1024 * 1024;
 const KEEP_MS = 10_000;
 /** How long a turn of work may take before the rest of the app runs. */
-const TURN_MS = 4;
+const TURN_MS = 2;
 const IDLE = { kind: "idle" } as const;
 const UNKNOWN = { kind: "unknown" } as const;
 

@@ -79,7 +79,8 @@ export interface CityQuery {
 
 export const CITIES_AT_MOST = 24;
 
-const CHUNK_BYTES = 32 * 1024;
+const CHUNK_BYTES = 16 * 1024;
+const COUNTRIES_AT_ONCE = 16;
 const LINE_BYTES = 1024;
 const TYPED_LENGTH = 100;
 const TYPED_WORDS = 8;
@@ -254,7 +255,17 @@ function cityAt({ bytes }: CityList, chunk: Chunk, line: number, language: strin
  *  narrowed readings find, each group the largest first. It stops after each part of the list. */
 export function* findCities(list: CityList, query: CityQuery, language: string): Generator<void, Found> {
   const countryName = countryNames(language);
-  const countries = list.countries.map((code) => ({ code: code.toLowerCase(), name: ` ${fold(countryName(code)).replace(BETWEEN, " ")}` }));
+  // Only a narrowed reading needs every country's name. The first ones that a process asks for take some
+  // milliseconds, so they are made a few at a time.
+  const countries: { code: string; name: string }[] = [];
+  if (query.narrowed.length > 0) {
+    for (const code of list.countries) {
+      countries.push({ code: code.toLowerCase(), name: ` ${fold(countryName(code)).replace(BETWEEN, " ")}` });
+      if (countries.length % COUNTRIES_AT_ONCE === 0) {
+        yield;
+      }
+    }
+  }
   const narrowed = query.narrowed.map(({ name, place }) => {
     const words = ` ${place.replace(BETWEEN, " ")}`;
     return {
