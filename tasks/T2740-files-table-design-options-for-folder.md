@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:56Z
+updated: 2026-12-31T06:51Z
 blocked: waiting for the owner's choice among A to D (in the thread)
 waiting: the owner
 preview: canvas kit/t2740-selected-icons: Icons on selected rows
@@ -25,6 +25,13 @@ Create a dedicated visual design round in Open Preview showing multiple clear si
 ## Thread
 
 - 2026-12-30T06:56Z agent, iteration 1: "Today" is how it looks now. A to D are four ways to get rid of the border around files and the white folder. I recommend B: the folder stands out and stays the color you chose. Which one do you want?
+- 2026-12-31T06:51Z agent: The question again, with what each choice does. In the list view of Files, a selected row takes your accent color, yellow for you. On it, a file's icon seems to have a dark border and a folder turns almost white: you called both weird. Open Preview shows today's look and four others, light and dark, and in other accent colors.
+  - A, Own Colors: folders and files look as they do in a row that is not selected
+  - B, Darker Folder: the folder is a darker shade of its color, so it stands out from the row (my pick)
+  - C, Flat: every icon is a simple shape in one color
+  - D, Plate Behind: each icon stands on a small plate of its own
+  - The dark border around files is gone in A, B and C
+  - Your turn: A, B, C or D?
 
 ## Done when
 

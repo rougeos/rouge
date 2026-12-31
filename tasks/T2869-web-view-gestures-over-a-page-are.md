@@ -5,7 +5,7 @@ status: in-progress
 owner: t2869-page-gestures
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:55Z
+updated: 2026-12-31T06:13Z
 parent: T2691
 ---
 
@@ -34,3 +34,9 @@ First step: a measurement. Record what the trackpad sends and what the page is g
   - wheelDelta, the older property: Safari gives 3 times the delta, ours gives 0.
   - A stroke that changes direction: Safari holds one axis (moved 64 by 48), ours follows the fingers (98 by 30).
   - Cause of the throw: the kit drops the system's momentum for every window, for its own glide, which only its own lists get. Repairing that first.
+- 2026-12-31T06:13Z Repaired on macOS: a flick over a web page now gets the system's momentum, with its start and end (branch kit/t2869-page-gestures).
+  - Same strokes, same machine: throw 655 of 655 sent in 54 wheel events (before: 240 in 9; Safari: 655 in 53). Throw then touch 490 (before 240; Safari 490).
+  - The deltas frame by frame match Safari's.
+  - New surface test: fails without the repair, passes with it (19 of 19 in surface).
+  - Linux: not repaired. No momentum comes from the system there; from code, not measured.
+  - Next pieces: pinch (page given nothing; an untested draft is in the handoff folder), Linux momentum, wheelDelta 0, no hold of one axis.

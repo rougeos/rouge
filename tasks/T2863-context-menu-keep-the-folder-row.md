@@ -2,10 +2,10 @@
 id: T2863
 title: Context menu — Keep the folder row highlighted when picking an action
 status: in-progress
-owner: kit-coordinator
+owner: t2863-mac
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T05:58Z
+updated: 2026-12-31T06:17Z
 parent: T2417
 ---
 
@@ -45,3 +45,8 @@ The entry is Apps/Files/Keep a folder in the dock on kit/t2417-keep-dock at 892f
   - A Files test broke with it: when the menu closes, the list asks where the keyboard is, and a component's test has no renderer to answer. The framework now answers "nowhere" there, so no app has to change its tests.
   - All packages' tests: gh-52912265638. Two more rounds on the new commit: gh-52912272416 (arm64), gh-52912289325 (x86_64).
 - 2026-12-31T05:58Z x86_64's rounds started again as gh-52912323432: the first one had no built module and was stopped.
+- 2026-12-31T06:15Z All green on the new commit: every package's tests (gh-52912265638), and two more rounds on arm64 (gh-52912272416) and x86_64 (gh-52912323432). Joined into the 85th build.
+  - Not looked at: the Mac, where it was seen first. The part runs there in the build's own checks.
+- 2026-12-31T06:15Z Correction to the last entry: the Mac's checks do not have this part, so nothing has shown yet that it is gone there. It is now being tried on a Mac, with and without the repair.
+- 2026-12-31T06:15Z assigned: t2863-mac
+- 2026-12-31T06:17Z t2863-mac: writing the Mac trial: the system's menu (the Mac's default), ours in the window and ours in a popup window, with and without the repair. First round on a hosted Mac.
