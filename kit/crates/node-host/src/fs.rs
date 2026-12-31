@@ -939,8 +939,8 @@ impl Drop for NativeRemoveControl {
 /// How a removal ended, as the package reads it: `kind` is `removed` (with `entries` and
 /// `is_record_left`), `missing`, `changed`, `partial` (with `removed`, `listed` and `reason`: `kept`,
 /// `otherVolume` or `failed`), `stopped` (with the two counts) or `failed` (with `reason`: `noTrash`,
-/// `invalidName`, `otherVolume`, `unsupported`, `tooMany` or `system`). `now` is the item's name in
-/// `files` where it survives there. `errno` goes with a system's error.
+/// `invalidName`, `otherVolume`, `unsupported`, `tooMany` or `system`). `errno` goes with a system's
+/// error.
 #[napi(object)]
 pub struct RemoveAnswer {
     pub kind: String,
