@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T10:39Z
+updated: 2026-12-31T10:54Z
 blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
@@ -388,3 +388,4 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-31T09:06Z I checked the published desktop 85 group at cca17d2e9d. The Preview files still match the reviewed 3e83a5b1a8. The Files tree matches 53c8513d77, including the dock action and temporary window. The older transfer branch in T1689 is independent. The full run and installed read-only check remain open.
 - 2026-12-31T10:39Z I verified that Preview at 68952adf92 on main exactly matches 3e83a5b1a8. The app landed in a74b588579. Both architectures passed desktop 52937036850. Kit reported a separate intermittent x86_64 menu check in 52937040054 and is repeating it.
 - 2026-12-31T10:39Z blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
+- 2026-12-31T10:54Z I read the repeated x86_64 behaviour-9 job of 52937040054. It passed in 18 minutes 24 seconds. The final judgment was queued at 10:53 UTC. Kit tracks the intermittent menu in T2931. The installed Preview check still needs T844.
