@@ -198,7 +198,7 @@ def width_of(a):
 
 
 def set_width(a, width):
-    a.inspect.act("bar-width", "focus")
+    a.inspect.act("bar-width-knob", "focus")
     time.sleep(0.2)
     now = width_of(a)
     if width == WIDEST:
