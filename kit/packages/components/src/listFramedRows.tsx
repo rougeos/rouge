@@ -55,7 +55,7 @@ interface FramedRecord {
 /** The side of an app's picture, and of the place of an icon, in points. */
 const PICTURE = 24;
 const SIGN = 16;
-const NO_APP: Omit<FramedRecord, "key" | "title" | "note"> = {
+const HEADING_REST: Omit<FramedRecord, "key" | "title" | "note"> = {
   isItem: false, isHeading: true, isTitleMiddle: false, isNoteMiddle: false, spoken: "", isSelected: false,
   isDisabled: false, isOutlined: false, hasPicture: false, hasPlate: false, square: undefined, cut: undefined,
   whole: undefined, glyph: null, drawing: undefined,
@@ -215,7 +215,7 @@ const Note = tiwi.text`
 export const ListFramedRows: FC<ListFramedRowsProps> = props => {
   const { sections, records, shownRow, shouldBounce, listRef, testID, onPress, onOpen, onMenu } = props;
   const items = sectionItems(sections);
-  const appsKey = useMemo(() => {
+  const apps = useMemo(() => {
     const ids: string[] = [];
     const icons = new Map<string, AppIconFile>();
     for (const item of items) {
@@ -226,7 +226,7 @@ export const ListFramedRows: FC<ListFramedRowsProps> = props => {
     }
     return { ids, icons };
   }, [items]);
-  const { pictures } = useAppIcons(appsKey.ids, appsKey.icons, PICTURE);
+  const { pictures } = useAppIcons(apps.ids, apps.icons, PICTURE);
 
   // A record equal to the one the core has is that one, and is not sent again.
   const cache = useRef(new Map<string, FramedRecord>());
@@ -241,7 +241,7 @@ export const ListFramedRows: FC<ListFramedRowsProps> = props => {
     let at = 0;
     const out = sections.flatMap(section => {
       const head = section.items.length > 0 && section.title !== ""
-        ? [keep({ ...NO_APP, key: `section:${section.id}`, title: String(section.title), note: String(section.note ?? "") })]
+        ? [keep({ ...HEADING_REST, key: `section:${section.id}`, title: String(section.title), note: String(section.note ?? "") })]
         : [];
       return [...head, ...section.items.map(item => {
         const record = records[at++]!;
