@@ -5,7 +5,7 @@ status: in-progress
 owner: t2962-city-search
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:11Z
+updated: 2026-12-31T16:17Z
 parent: T2948
 ---
 
@@ -48,3 +48,4 @@ One reader in the library serves both, so that a city is found and named the sam
   - Tests red first, then green, with a letter-at-a-time test; the type test holds a city's place to AccountPlace.
   - Mac, real list: first search about 0.19 s (before 0.17 s), buffers held 10.3 MB as before. Hosted, made list: 0.46 s arm64, 0.36 s x86_64, buffers 12 MB.
 - 2026-12-31T15:11Z Accepted and joined into build 87 (100e96d261). Tried again on the system's real list: 'saint denis', 'st petersburg', 'laquila', 'muenchen', 'winston salem' and 'Cambridge UK' all find the city that is meant, still in a few milliseconds. Known gaps: 'ft worth', and old names that the list does not have (Bombay).
+- 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T16:25Z
-blocked: Waiting for desktop 87 and a clean installation with image choices and colors (T2937, T2951), the folder chooser enabled (T659, T1701, T2943) and the two installed editors (T2358). Verify which commands and folder access remain after unlink and reopen.
+updated: 2026-12-31T16:38Z
+blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -268,3 +268,8 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-31T16:06Z Kit published the Settings change in desktop 87 at e61c9b154a. I compared it with e98c1e27b6 and the Settings sources match. Framework run 52995873507 is checking the joined tree. The desktop run 52990251019 predates the change. Still waiting on the installed checks.
 - 2026-12-31T16:25Z The desktop link question and link API in T2357 are already on main. Asked OS to separate the editor checks in T2358 from the remaining icon and menu work if possible.
   - Settings still needs the installed folder dialog, two editors and the service on the same image.
+- 2026-12-31T16:33Z OS tried the installed VS Code on image 35 (T2358). Linking granted access to the project folder. The editor’s own terminal still opened inside the app until configured separately.
+  - Kit has the dialogs opening behind the editor (T2968) and the editor reopening behind Files (T2969). Check the destination of a host command separately from the editor’s built-in terminal before settling what Settings says.
+- 2026-12-31T16:38Z OS finished the image 35 trial. Commands sent to the host went to the linked environment. Zed failed to reopen once linked. With an experimental change, both editors’ terminals and a VS Code build task ran in the environment.
+  - T2970 will bring that change to an image. Repeat the test with no editor settings changed. The sentence about command destinations depends on this working.
+- 2026-12-31T16:38Z blocked: Waiting for desktop 87 on an image with image choices and colors (T2937, T2951), the folder chooser (T659, T1701, T2943) and linked editors (T2358, T2970). Check terminal and command destinations, then unlink and reopen.

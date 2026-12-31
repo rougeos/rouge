@@ -1,11 +1,11 @@
 ---
 id: T2903
 title: Files and Dock — Identify the drag that reached Trash
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:50Z
+updated: 2026-12-31T16:42Z
 parent: T2885
 ---
 
@@ -21,8 +21,8 @@ This gates only dropping onto Trash. Opening Trash, moving to it by menu or keyb
 
 ## Done when
 
-- [ ] Give Files a way to match a drop in the dock to the exact drag it started, including a drag from an unselected row. Show how cancellation and completion retire the offer.
-- [ ] Check with generated items on both Linux targets. A different source, a canceled drag and a repeated request do not authorize moving anything. Report what Files can verify and any remaining limits.
+- [x] Give Files a way to match a drop in the dock to the exact drag it started, including a drag from an unselected row. Show how cancellation and completion retire the offer.
+- [x] Check with generated items on both Linux targets. A different source, a canceled drag and a repeated request do not authorize moving anything. Report what Files can verify and any remaining limits.
 
 ## Log
 
@@ -44,3 +44,11 @@ This gates only dropping onto Trash. Opening Trash, moving to it by menu or keyb
 - 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.
 - 2026-12-31T11:50Z assigned: kit-coordinator
 - 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T16:42Z checked: Give Files a way to match a drop in the dock to the exact drag it started, including a drag from an unselected row. Show how cancellation and completion retire the offer.
+- 2026-12-31T16:42Z checked: Check with generated items on both Linux targets. A different source, a canceled drag and a repeated request do not authorize moving anything. Report what Files can verify and any remaining limits.
+- 2026-12-31T16:42Z done
+
+## Result
+
+A program hears when its own drag begins, with exactly what it carries, and how it ends. The limits are in kit/docs/drags.md, 'Which drag it was'.
+On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).

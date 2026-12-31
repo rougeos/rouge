@@ -5,7 +5,7 @@ status: in-progress
 owner: t2961-time-zones
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:09Z
+updated: 2026-12-31T16:17Z
 parent: T497
 ---
 
@@ -40,3 +40,4 @@ Use the system list described in os/docs/computer-answers.md (ListTimezones). On
 - 2026-12-31T15:08Z checked: Check an explicit Etc/UTC choice and a missing service. Give Apps the names of the interface and the test double.
 - 2026-12-31T15:08Z Kit run 52976057786 (96f32e22b7, both processors), every job read: all green except x86_64 conformance-frames, red only on first-frame.entries for the Playback bar, the known fault T2902. For Apps: computer.timeZones gives TimeZoneList (listed with zones, or failed); no answer yet is unknown, no service is noService; the double is startFakeComputer({ timeZones }) and FAKE_TIME_ZONES. The call was run as an unprivileged user on Fedora, not as setup's user on our image. Ready for the coordinator.
 - 2026-12-31T15:09Z Read whole by the coordinator, accepted and joined into build 87 (56acc13e25). Leaving the bare UTC out of the list is right: the base's own page says to offer Etc/UTC. Left: the call made as setup's user on our image.
+- 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.

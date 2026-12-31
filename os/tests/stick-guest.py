@@ -16,6 +16,7 @@ As I17 and I18 (task T2016) it runs on that stick with one damaged byte, in the
 standard system and in the second one, with a disk i17-t or i18-t.
 """
 import fcntl
+import glob
 import hashlib
 import json
 import mmap
@@ -80,6 +81,31 @@ def allowed(unit, may):
     return unit in may or ("@" in name and f"{name.split('@')[0]}@.{kind}" in may)
 
 
+def sockets():
+    """What waits for anybody, in ss's columns: kind, state, two queues, own
+    address, process. From /proc, but for TCP: ss asks the kernel's UNIX_DIAG
+    and UDP_DIAG for the rest, which ours has not."""
+    held = {}
+    for fd in glob.glob("/proc/[0-9]*/fd/*"):
+        try:
+            held.setdefault(os.readlink(fd), open(fd.split("/fd/")[0] + "/comm").read().strip())
+        except OSError:
+            pass  # it ended meanwhile
+    who = lambda inode: held.get(f"socket:[{inode}]", "?").replace(" ", "_")
+    heard = [["tcp", *l.split()] for l in sh("ss", "-ltHnp").stdout.splitlines()]
+    for name in ("udp", "udp6"):
+        for f in map(str.split, open(f"/proc/net/{name}").readlines()[1:]):
+            if f[3] == "07":
+                heard.append([name, "UNCONN", "0", "0", f[1], who(f[9])])
+    kinds = {"0001": "u_str", "0002": "u_dgr", "0005": "u_seq"}
+    for f in (l.split(None, 7) for l in open("/proc/net/unix").readlines()[1:]):
+        is_listening = int(f[3], 16) & 0x10000 != 0
+        if is_listening or f[5] == "01":  # or at no other end
+            at = f[7].strip() if len(f) > 7 else "*"
+            heard.append([kinds[f[4]], "LISTEN" if is_listening else "UNCONN", "0", "0", at, who(f[6])])
+    return heard
+
+
 def units(key="only what may run"):
     with open(MAY_RUN) as f:
         may = {l.strip() for l in f if l.strip() and not l.startswith("#")}
@@ -89,7 +115,7 @@ def units(key="only what may run"):
     others = [u for u in active if not allowed(u, may)]
     say(key, r.returncode == 0 and "rouge-installer.socket" in active and not others,
         f"{len(active)} units active; not in the list: {others}")
-    heard = [l.split() for l in sh("ss", "-lxtuHp").stdout.splitlines()]
+    heard = sockets()
     # The screen's own sockets, in its user's folder (T2512): Wayland's, and the
     # one where a sign-out is said to the compositor (specs/34-session.md).
     uid = sh("id", "-u", "rouge-setup").stdout.strip()

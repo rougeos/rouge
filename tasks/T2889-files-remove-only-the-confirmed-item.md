@@ -5,7 +5,7 @@ status: in-progress
 owner: t2889-trash-remove
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:27Z
+updated: 2026-12-31T16:18Z
 parent: T2885
 ---
 
@@ -75,3 +75,5 @@ Start with a review of what is needed and tell Apps the supported scope. Use gen
   - 29 faults put in on purpose, all red (one needed its check changed).
   - Removal tests pass on arm64 and x86_64; package checks, clippy, interface and notices pass. kit/joint-87 is merged.
   - Measuring on a btrfs volume now; then a whole kit run.
+- 2026-12-31T15:41Z Timed on a btrfs volume: the ordinary tree 2.1 to 2.2 times rm -r, 1,000 small items 0.7 s with the new sync against 0.07 s without. A folder still went on a volume with no room for a new file. The whole kit run 52992592009 is under way at the head, 1d06235362.
+- 2026-12-31T16:18Z Kit run 52992592009: one red, files.new-window, a known fault of the base since repaired. Merged the newer kit/joint-87; the whole run 52998151039 is under way at 04a327431c.

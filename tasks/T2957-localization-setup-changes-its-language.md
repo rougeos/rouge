@@ -5,7 +5,7 @@ status: in-progress
 owner: t2957-live-language
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:37Z
+updated: 2026-12-31T16:17Z
 parent: T2946
 ---
 
@@ -39,3 +39,4 @@ Asked for by Apps for T497 and T2946.
 - 2026-12-31T14:36Z checked: A check on Linux goes from English to German and to Japanese and back, and finds no text of the language before.
 - 2026-12-31T14:36Z Whole run 52976729317 with x86_64 read job by job: every test green on arm64 and x86_64 but one known fault, first-frame 'Playback bar' on x86_64 (T2902, being repaired). Branch head efb14e3cd4, ready for the coordinator. Apps still needs to be told the call.
 - 2026-12-31T14:37Z Read whole by the coordinator, accepted and joined into build 87 (f8cfe593e7). Not tried: a real screen reader, an open menu or dialog during the change, several windows. Apps has the list of the places that keep the old language.
+- 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.

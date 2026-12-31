@@ -105,7 +105,7 @@ jobs:
       if: inputs.rust == 'elements'
       timeout-minutes: 10
       env:
-        VERSION: 1.100.0
+        VERSION: 1.100.1
       run: |
         rustup toolchain install "$VERSION" --profile minimal -c clippy -c rustfmt
         echo "OS_JOB_TOOLCHAIN=$VERSION" >> "$GITHUB_ENV"

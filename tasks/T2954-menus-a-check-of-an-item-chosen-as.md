@@ -1,11 +1,11 @@
 ---
 id: T2954
 title: Menus: a check of an item chosen as another window comes in front fails now and then
-status: in-progress
+status: done
 owner: t2954-menu-chosen
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T13:57Z
+updated: 2026-12-31T16:42Z
 parent: T741
 ---
 
@@ -37,3 +37,10 @@ The check is in `desktop/compositor/test/steps/app_menu_chosen.py`, "the keyboar
 - 2026-12-31T13:57Z checked: The cause is known, and it is said whether a person could meet it.
 - 2026-12-31T13:57Z checked: The check passes twenty times in a row on both processors.
 - 2026-12-31T13:57Z Joined into build 86. Its whole desktop run is the last proof; the task is closed when 86 is on main.
+- 2026-12-31T15:37Z No agent is at work on it: the repair is in build 86 (9716be8b25), whose last whole runs are going. Closed when 86 is on main.
+- 2026-12-31T16:42Z done
+
+## Result
+
+The check of a chosen menu item waits for the window in front, so it no longer fails now and then.
+On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
