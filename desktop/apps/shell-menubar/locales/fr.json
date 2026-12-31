@@ -374,7 +374,7 @@
     "pipqSeXx": {
       "source": "Now Playing",
       "where": [
-        "src/nowPlayingPanel.tsx:128"
+        "src/nowPlayingPanel.tsx:131"
       ],
       "state": "draft",
       "translation": "En lecture"
@@ -382,7 +382,7 @@
     "slA0F2WJ": {
       "source": "Open {$appName}",
       "where": [
-        "src/nowPlayingPanel.tsx:134"
+        "src/nowPlayingPanel.tsx:137"
       ],
       "state": "draft",
       "translation": "Ouvrir {$appName}"
@@ -390,7 +390,7 @@
     "-2OWCn6H": {
       "source": "{$title}, {$artist}",
       "where": [
-        "src/nowPlayingPanel.tsx:135"
+        "src/nowPlayingPanel.tsx:138"
       ],
       "state": "draft",
       "translation": "{$title}, {$artist}"
@@ -398,7 +398,7 @@
     "DHhJ7smD": {
       "source": "Previous",
       "where": [
-        "src/nowPlayingPanel.tsx:147"
+        "src/nowPlayingPanel.tsx:150"
       ],
       "state": "draft",
       "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
@@ -407,7 +407,7 @@
     "IgrLD_jF": {
       "source": "Pause",
       "where": [
-        "src/nowPlayingPanel.tsx:158"
+        "src/nowPlayingPanel.tsx:161"
       ],
       "state": "draft",
       "translation": "Pause"
@@ -415,7 +415,7 @@
     "T91vKp9a": {
       "source": "Play",
       "where": [
-        "src/nowPlayingPanel.tsx:158"
+        "src/nowPlayingPanel.tsx:161"
       ],
       "state": "draft",
       "translation": "Lire"
@@ -423,7 +423,7 @@
     "hXzOVomn": {
       "source": "Next",
       "where": [
-        "src/nowPlayingPanel.tsx:169"
+        "src/nowPlayingPanel.tsx:172"
       ],
       "state": "draft",
       "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
