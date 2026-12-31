@@ -98,6 +98,7 @@ const PageScroll = tiwi.scroll`
   w-full
   scroll-fade-e-10
   scroll-fade-min-e-0
+  bounce-always-y
 
   ${{
     // The scroll bar starts under the tabs, as the content does at rest.

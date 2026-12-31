@@ -446,9 +446,9 @@ export const THINGS: readonly Thing[] = [
         { id: "agents.default", title: "Account", control: select("Claude Code, Personal", ["Claude Code, Personal", "Claude Code, Work", "Codex, Work"]), also: ["default agent", "harness"] },
         { id: "agents.nearLimit", title: "When an Account Nears Its Limit", control: select("Ask Me", ["Ask Me", "Go On With Another Account", "Stop"]), also: ["agent limit", "usage limit", "rate limit", "switch account", "quota"] },
       ] },
-      { title: "Agent Accounts", items: [
-        { id: "agents.add", title: "Add an Agent Account", control: button("Add…"), also: ["sign in claude", "sign in codex", "connect agent", "api key", "subscription"] },
-        { id: "agents.accounts", title: "Agent Accounts", control: custom, also: ["claude", "codex", "antigravity", "signed in", "sign out agent", "agent usage", "agent tools"] },
+      { title: "Accounts", items: [
+        { id: "agents.add", title: "Add an Account", control: button("Add…"), also: ["agent account", "sign in claude", "sign in codex", "connect agent", "api key", "subscription"] },
+        { id: "agents.accounts", title: "Accounts", control: custom, also: ["agent accounts", "claude", "codex", "antigravity", "signed in", "sign out agent", "agent usage", "agent tools"] },
       ] },
     ],
   },
