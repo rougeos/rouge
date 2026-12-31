@@ -76,12 +76,13 @@ export function forgetCrashedWindow(run: string, window: string): boolean {
   const is = own();
   if (!is) return true;
   const file = `${is.folder}/crash.json`;
+  /** What the record says now; one that is there and cannot be read may offer it still. */
+  const isOffered = () => readRecord(file)?.windows.includes(window) ?? existsSync(file);
+  if (!isOffered()) return true;
   const record = readRecord(file);
-  if (!record) return !existsSync(file);
-  if (!record.windows.includes(window)) return true;
-  if (record.run !== run) return false;
+  if (record?.run !== run) return false;
   writeRecord(is.folder, "crash.json", run, record.windows.filter((id: string) => id !== window));
-  return readRecord(file)?.windows.includes(window) !== true;
+  return !isOffered();
 }
 
 /** The `id`s of the windows that are open now (reconciler.ts): written when they differ. */

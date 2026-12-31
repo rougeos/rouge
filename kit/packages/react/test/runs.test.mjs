@@ -3,6 +3,8 @@
 // a real user unit is crashed-run.units.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { build } from "esbuild";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -153,6 +155,21 @@ test("a change that is refused never leaves the window offered as if it were gon
     chmodSync(folder, 0o700);
     assert.equal(said, false);
     assert.deepEqual(crashedRun(), { run: "r0", windows: ["a", "b"] });
+    // Neither changed nor removed, and the look afterwards fails.
+    const read = fs.readFileSync;
+    let looks = 0;
+    fs.readFileSync = (file, ...rest) => {
+      if (String(file).endsWith("/crash.json") && ++looks > 2) throw new Error("no descriptor left");
+      return read(file, ...rest);
+    };
+    syncBuiltinESMExports();
+    chmodSync(folder, 0o500);
+    const unsure = forgetCrashedWindow("r0", "a");
+    chmodSync(folder, 0o700);
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+    assert.equal(looks, 3);
+    assert.equal(unsure, false, "it may be there still");
   }
   writeFileSync(`${folder}/crash.json`, "{");
   assert.equal(forgetCrashedWindow("r0", "a"), false, "one that cannot be read");
