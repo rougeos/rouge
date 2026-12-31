@@ -810,7 +810,7 @@ const save = () => {
 - **A press counts from the button's going down**, and a double press from its first. A Return that was
   pressed early and is held confirms nothing.
 - **Ask before anything is awaited.** Outside of a press or a key there is nothing to judge, and the answer
-  is false. So it is in what is in no `<Window>` and no shell surface.
+  is false. So it is for what is in neither a `<Window>` nor a shell surface.
 - **In development the log says why**: `mayConfirm() is false: of an input in the window "save": it began less
   than 500 ms after the window got the keyboard`.
 - **A test that presses a dialog as it opens** waits half a second first, as a person does.
