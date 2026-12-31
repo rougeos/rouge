@@ -69,7 +69,7 @@ pub(crate) fn lost(tree: &Tree) -> Vec<Event> {
     let mut drags = DRAGS.lock().unwrap();
     let mut said = Vec::new();
     drags.open.retain(|o| {
-        let is_there = tree.root_of(o.id).is_some()
+        let is_there = tree.is_attached(o.id)
             && o.key.as_ref().is_none_or(|key| {
                 tree.lists.get(&o.id).is_some_and(|data| (0..data.records.len()).any(|i| data.key(i) == *key))
             });
