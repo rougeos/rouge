@@ -14,11 +14,11 @@ In short:
 Apps that come with the system, sandboxed (D191, task T515). In the TEST/dev image only, as long as the framework is.
 
 - **Where:** `/usr/share/rouge/flatpak/core`, which `/etc/flatpak/installations.d/rouge.conf` names "rouge" (`flatpak list` shows it in its column "installation"). Read-only with the rest of `/usr`, verified with it, and replaced by an update of the OS. A person cannot remove an app from it.
-- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)), Notes (`com.rougeos.Notes`, [below](#notes)), Cosmos (`com.rougeos.Cosmos`, [below](#cosmos)) with the web engine's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
+- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)), Notes (`com.rougeos.Notes`, [below](#notes)), Terminal (`com.rougeos.Terminal`, [below](#terminal)), Cosmos (`com.rougeos.Cosmos`, [below](#cosmos)) with the web engine's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
 - **How:** `os/elements/delivery/core.bst` installs them with the image's Flatpak, offline, from a repository it makes (`os/files/delivery/core/make-installation`). It is a script element, so that the installation can be made at its own path in the sandbox: our Flatpak puts an app under one of our ids there and nowhere else, and refuses everything without the list of those ids (`rouge/flatpak-config.bst`). The repository's second copy of the file contents is left out; apps start from the deployed files.
 - **Once on disk and once in the download:** the image step makes each of its files that is identical to one elsewhere in `/usr` a hard link to it (`os/files/oci/link-identical.py --only`), and gives its folders the time 0, as Flatpak does, so that the caches in the Platform hold.
 - **Rights:** an app is in it only when each line of its metadata is in its list under `os/files/delivery/core/rights`, under the same group. A new line, or a new app, stops the build; the element tries that itself with one line added. A new right is a change to that list, to be read as one. Our own sections are listed word by word too, also where one gives no right (`[X-Rouge] follows-shortcut-key`): an unknown word there stops the build.
-- **Tests:** G34 (the installation is there and the app starts from it), G7 (Software opens from the launcher and shows a catalogue; Notes opens from it, and words typed into a note are there when it is opened again), U1 (still there after an update). DL1 to DL5 install from their own source with a stand-in Platform, and hide this installation from Flatpak meanwhile.
+- **Tests:** G34 (the installation is there and the app starts from it), G7 (Software opens from the launcher and shows a catalogue; Notes opens from it, and words typed into a note are there when it is opened again; Terminal shows that there is no environment, then opens a shell in one that is made for the test, and another app does not get its socket), U1 (still there after an update). DL1 to DL5 install from their own source with a stand-in Platform, and hide this installation from Flatpak meanwhile.
 
 ## What a build makes
 
@@ -257,6 +257,12 @@ It only reads (`List`, `Watch`, `Text`, `Art`). **Nothing on a computer asks a s
 Notes (`com.rougeos.Notes`, `apps/notes`, T2853): `delivery/notes.bst`, built as Software is, in the TEST/dev image's own installation only. It is not in `delivery/repo.bst`: publishing it is not asked for. `delivery/core.bst` exports and installs it.
 
 Its rights are a window and the graphics card, with the framework's extension: no network, no sound, no service's socket. It is in `no-folders.list`, so its sandbox has no folder of the person's and none of the two style files that the override for all apps gives. Its library is `notes.sqlite` in its own data folder, `~/apps/com.rougeos.Notes/data`; without that folder it opens a window with an error, which is why G7 types into a note and reads it back after a new start.
+
+## Terminal
+
+Terminal (`com.rougeos.Terminal`, `apps/terminal`, T2866): `delivery/terminal.bst`, built as Notes is, in the TEST/dev image's own installation only, and not in `delivery/repo.bst`.
+
+Its rights are a window, the graphics card and the sessions' socket of the dev environments, read only, with the framework's extension. The base's side of that socket is [os/services/environments](../services/environments/README.md), "The Terminal in its sandbox": the image names the app (`os/files/flatpak/terminal`), grants it the socket (`terminal-grant`) and gives it in an override of its own, which takes the person's folders away (`rouge/flatpak-config.bst`). So it is not in `no-folders.list`. It runs no shell on the computer. G7 opens it with no environment, then with one made by `rouge-env create` from an image built from the machine's own programs, and reads a shell's answer from the screen (`os/tests/integrity_play.py`, `g7_terminal`).
 
 ## Cosmos
 
