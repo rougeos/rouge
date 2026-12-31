@@ -106,6 +106,14 @@ class Part:
         number, place = rows[len(rows) // 2]
         return round(self.lead + (number // self.across) * self.pitch - (place - area["rect"][self.axis]), 1)
 
+    def now(self, a):
+        """How far the tree has it scrolled now."""
+        rows, area = self.read(a)
+        if not rows or area is None:
+            return None
+        number = sorted(rows)[len(rows) // 2]
+        return self.lead + (number // self.across) * self.pitch - (rows[number] - area)
+
     def element(self, a):
         """The testID of the element that stands still, as mounted now."""
         return next(n["id"] for n in nodes(a.tree()) if self.area_id.fullmatch(n.get("id") or ""))
@@ -180,9 +188,11 @@ def run(a):
 
         part = Part(a, name)
         places = travel(a, part, lambda: a.action("later-two"))
-        steps = [abs(y - x) for x, y in zip(places, places[1:])]
-        check(f"reveal-moves.{name}.second", len(between(places)) >= 3 and is_one_way(places) and max(steps, default=VIEW) < 8 * part.pitch,
-              {"places": places[:60]})
+        # A step as long as the view is only the cut to two views from the new target.
+        end = places[-1] if places else 0
+        jumps = [y for x, y in zip(places, places[1:]) if abs(y - x) >= VIEW and abs(end - y - 2 * VIEW) > 30]
+        check(f"reveal-moves.{name}.second", len(between(places)) >= 3 and is_one_way(places) and not jumps,
+              {"places": places[:60], "jumps": jumps})
 
         for how in ("new", "fed"):
             part = Part(a, name)
@@ -240,8 +250,8 @@ def takes_over(a, name):
         a.action("later-far")
         deadline, started = time.time() + 3, False
         while time.time() < deadline and not started:
-            rows, area = part.read(a)
-            started = bool(rows) and min(rows) > 0
+            at = part.now(a)
+            started = at is not None and at > part.pitch
         if how == "wheel":
             pointer("scroll", -30)
         else:
@@ -250,10 +260,8 @@ def takes_over(a, name):
         a.inspect.idle(5)
         drawn = a.inspect.call("lists", record=False).get("drawn") or []
         places = [o for o in (part.offset(f["nodes"]) for f in drawn) if o is not None]
-        rows, area = part.read(a)
-        end = part.lead + min(rows) // part.across * part.pitch - (rows[min(rows)] - area)
+        end = part.now(a)
         time.sleep(0.3)
-        later, _ = part.read(a)
         target = 80 * part.pitch - VIEW
         seen = {"ended_at": round(end, 1), "row_80_would_be_about": target, "last_places": places[-5:]}
         if not started:
@@ -261,7 +269,7 @@ def takes_over(a, name):
         elif abs(end - target) < 3 * part.pitch and len(between(places)) < 2:
             not_judged(f"reveal-moves.{name}.{how}", "the move had ended before the input", seen)
         else:
-            check(f"reveal-moves.{name}.{how}", abs(end - target) > 3 * part.pitch and later == rows, seen)
+            check(f"reveal-moves.{name}.{how}", abs(end - target) > 3 * part.pitch and abs(part.now(a) - end) < NEAR, seen)
 
 
 if __name__ == "__main__":

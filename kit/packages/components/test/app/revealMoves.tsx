@@ -57,6 +57,13 @@ const Pane = tiwi(Column)`
   shrink-0
 `;
 
+// The strip of thumbnails takes its height from a row around it.
+const Side = tiwi(Row)`
+  w-[200px]
+  h-[240px]
+  shrink-0
+`;
+
 const Area = tiwi.scroll`
   w-[200px]
   h-[240px]
@@ -144,9 +151,9 @@ const App: FC = () => {
       {kind === "table" ? <Pane key={mount}><Table label="Invoices" rows={items} rowKey={row => row.id} columns={COLUMNS} reveal={reveal} testID={`table${mount}`} /></Pane> : null}
       {kind === "grid" ? <Pane key={mount}><IconGrid label="Invoices" items={items} itemKey={item => item.id} title={item => item.title} icon={() => fileText} reveal={reveal} testID={`grid${mount}`} /></Pane> : null}
       {kind === "thumbs" ? (
-        <Pane key={mount}>
+        <Side key={mount}>
           <PageThumbnails label="Pages" count={items.length} shapes={SHAPES} thumbnails={PICTURES} page={(target ?? 0) + 1} height={240} testID={`thumbs${mount}`} onChoose={page => setTarget(page - 1)} />
-        </Pane>
+        </Side>
       ) : null}
     </Layout>
   );
