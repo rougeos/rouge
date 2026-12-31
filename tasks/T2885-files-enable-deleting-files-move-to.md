@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:35Z
-blocked: Move to Trash and Put Back await T783 and T1451. Permanent deletion also awaits Kit’s recovery changes in T2889 after desktop 86 and the dialog rule in T2938.
+updated: 2026-12-31T11:49Z
+blocked: Move to Trash and Put Back await T783 and T1451. Delete Immediately and Empty Trash remain sample only pending T2889 and the shared dialog rule in T2938.
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
@@ -104,3 +104,8 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - Keep both commands confined to sample files, including requests from the dock. After T2889 lands, verify what survived and which items recovery could not return. Never retry deletion automatically.
   - Move to Trash and Put Back can proceed separately. The installed check in T1451 needs the private Trash from T783 on both processors.
 - 2026-12-31T11:35Z blocked: Move to Trash and Put Back await T783 and T1451. Permanent deletion also awaits Kit’s recovery changes in T2889 after desktop 86 and the dialog rule in T2938.
+- 2026-12-31T11:48Z Kit accepted a revised design in T2889 at 7f34807dd4. It removes each confirmed item in place. This replaces the earlier plan for recovery at startup. The code and final reviews are pending.
+  - Disable Open, Put Back and Undo for an item being removed in any Files window. Keep any remaining folder visible. Check the result and the saved record for partial removal. Never repeat a deletion automatically.
+  - The proposal and Kit’s latest guidance differ on a full disk. Asked Kit how the result will report a partial folder when the record cannot be updated. A missing mark alone cannot prove the folder is complete.
+- 2026-12-31T11:48Z blocked: Move to Trash and Put Back await T783 and T1451. Delete Immediately and Empty Trash remain sample only pending T2889 and the shared dialog rule in T2938.
+- 2026-12-31T11:49Z Kit confirmed that failing to save a warning does not stop removal. A partial result will say whether the warning was saved. Show “partly removed” only when the result or record establishes it. After a restart, never infer that an unmarked folder is intact. The revised types and checks are still pending.
