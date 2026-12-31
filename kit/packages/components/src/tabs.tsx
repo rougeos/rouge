@@ -13,22 +13,21 @@
 // Reduce Motion nothing moves. Only a change of the tabs moves them: at any other time they carry no motion, so a
 // window made narrower or wider has each tab at its place at once.
 //
-// A tab that is not selected shows under the pointer as a whole, its words in the primary ink (the
-// owner, 2026-12-31: "Non focused tabs should have a full background hover state in addition to
-// the close button."). The close button is as a sidebar row's action, 22pt with a 14pt cross in a 28pt tab (the owner,
-// 2026-12-31: "the same size icon that we have in the sidebar"), 3pt from the tab's drawn top,
-// bottom and start in every size.
-// The fill, the ink and the button fade together, coming and going (the owner, 2026-12-31: "let's
-// have the same animation curve for the opacity of the button and the tab itself on hover"):
-// docs/motion.md, State. Selecting is still at once.
+// The row lies on a light track. A tab's icon is at its start and its name centered; under the
+// pointer the close button comes at its end, and a tab that is not selected has its name and icon
+// in the primary ink: no fill behind it, and no look of the button's own (the owner, 2026-12-31:
+// "D + Track behind the tabs", "on hover for D, let's brighten the text"). The button is as a
+// sidebar row's action, 22pt with a 14pt cross in a 28pt tab, 3pt from the tab's drawn top, bottom
+// and end in every size; the icon has the same box at the start. The words keep both clear, under
+// the pointer or not, so that nothing moves. The ink and the button fade together, coming and
+// going: docs/motion.md, State. Selecting is still at once.
 //
 // While it grows or shrinks, a tab shows no name that it would cut: a new tab's name and icon come
 // in once there is room for them, and a closed tab's are gone as it starts to close.
 //
 // Tabs share the control's width equally, down to a least width; then they scroll, fading toward
-// an end that has more, and the selected one is kept in view, clear of the fade. One tab stop for the list; the arrows pick the neighbor, and
-// Delete closes. The close button shows while the pointer is on the tab. Where it would be over the
-// icon, it takes the icon's place (tabLabel.tsx).
+// an end that has more, and the selected one is kept in view, clear of the fade. One tab stop for
+// the list; the arrows pick the neighbor, and Delete closes.
 //
 // The app may keep a tab it was asked to close, or close it later (it asks the person first): the
 // focus moves only when the tab has gone, to the selected tab, or to the New button.
@@ -41,7 +40,6 @@ import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { useOnMaterial } from "./material-context.ts";
 import { Pressable } from "./pressable.tsx";
-import { TabLabel } from "./tabLabel.tsx";
 import { SCALE, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 
 //
@@ -100,12 +98,7 @@ const CLOSED_AFTER_MS = 500;
 // How long the move waits for the frame before it, in a window that draws none.
 const DRAWN_WITHIN_MS = 100;
 
-const LEAST_WIDTH = 80;
-
-// The room a tab's words have to have between two close buttons' widths. A narrower tab keeps only
-// NARROW_PAD at each side, so that the button can come over its icon (tabLabel.tsx).
-const ROOMY_WORDS = 80;
-const NARROW_PAD = 8;
+const LEAST_WIDTH = 100;
 
 // What the scroll area keeps at each side of the tabs, inside its clip, for the raised look's
 // shadow: the same as Bleed's px and Scroller's -mx.
@@ -118,22 +111,12 @@ const SHADOW_TOP = 4;
 const CLOSE_GAP = 3;
 const CROSS = 14;
 const SMALL_CROSS = 12;
+// A tab's own icon, in every size.
+const ICON_SIDE = 14;
 
 // How long the elements the pointer changes keep their motion: longer than State takes to come to
 // rest. Not for ever, or a window made narrower would see them glide to their new places.
 const FADED_AFTER_MS = 500;
-
-/** Previews only, while the owner chooses (T2814): a light track behind the row. */
-export const TabsTrackContext = createContext(false);
-
-/** Previews only, while the owner chooses (T2814): where a tab's icon and close button are.
- *  "centered": the icon beside the words, the button at the start. "iconAtStart": the icon at the
- *  start, where the button comes. "closeAtEnd": the icon at the start, the button at the end.
- *  "noHover": as "closeAtEnd", a tab under the pointer changes in nothing but the button coming, and
- *  the button under the pointer has no look of its own. */
-export type TabsArrangement = "centered" | "iconAtStart" | "closeAtEnd" | "noHover";
-
-export const TabsArrangementContext = createContext<TabsArrangement>("centered");
 
 //
 // Props.
@@ -217,7 +200,8 @@ const Room = tiwi.view`
   }}
 `;
 
-// A tab's place, the same in the row of tabs and in the row under them.
+// A tab's place, the same in the row of tabs and in the row under them. Its least width is in its
+// style (LEAST_WIDTH).
 const Place = tiwi.view`
   relative
   flex
@@ -226,13 +210,9 @@ const Place = tiwi.view`
   ${{
     clipped: `overflow-hidden`,
     width: {
-      full: `
-        flex-1
-        min-w-[80px]
-      `,
+      full: `flex-1`,
       none: `
         shrink-0
-        min-w-0
         w-0
       `,
     },
@@ -295,9 +275,6 @@ const TabFrame = tiwi(Pressable)`
   end-px
   flex
   flex-row
-  items-center
-  justify-center
-  gap-1.5
   corner-continuous
   focus-visible:ring-2
   ring-focus-ring
@@ -305,7 +282,71 @@ const TabFrame = tiwi(Pressable)`
 
   ${{
     press: `active:bg-fill-3`,
-    pointed: `bg-fill-2`,
+  }}
+`;
+
+// What a tab shows: its name, centered between the room at its ends, and its icon at its start. A
+// new tab's waits for its room: the tab is 9 tenths grown after 200 ms.
+const Face = tiwi.view`
+  absolute
+  inset-0
+  flex
+  flex-row
+  items-center
+  justify-center
+
+  ${{
+    entering: `
+      enter-fade
+      enter-delay-200
+    `,
+  }}
+`;
+
+// The box at a tab's start, as large as the close button's at its end.
+const Spot = tiwi.view`
+  absolute
+  top-0
+  bottom-0
+  start-0
+  flex
+  flex-row
+  items-center
+  justify-center
+`;
+
+// The words and the icon say their own color: one that is only inherited lands at once, with no fade.
+const Mark = tiwi(Icon)`
+  shrink-0
+
+  ${{
+    ink: {
+      primary: `text-primary`,
+      secondary: `
+        text-secondary
+        inactive:text-secondary
+      `,
+      material: `text-secondary-material`,
+    },
+    fading: `motion-state`,
+  }}
+`;
+
+const Title = tiwi.text`
+  min-w-0
+  shrink
+  text-xs
+  truncate
+
+  ${{
+    ink: {
+      primary: `text-primary`,
+      secondary: `
+        text-secondary
+        inactive:text-secondary
+      `,
+      material: `text-secondary-material`,
+    },
     fading: `motion-state`,
   }}
 `;
@@ -321,15 +362,9 @@ const Track = tiwi.view`
 const CloseSpot = tiwi.view`
   absolute
   top-0
+  end-px
   flex
   flex-row
-
-  ${{
-    side: {
-      start: `start-px`,
-      end: `end-px`,
-    },
-  }}
 `;
 
 const CloseButton = tiwi(Pressable)`
@@ -340,13 +375,6 @@ const CloseButton = tiwi(Pressable)`
   corner-continuous
   text-secondary
   active:bg-fill-4
-
-  ${{
-    pointed: `
-      bg-fill-2
-      text-primary
-    `,
-  }}
 `;
 
 // The cross is what comes and goes: a button that is not drawn at all is gone for a screen reader.
@@ -368,18 +396,12 @@ export const Tabs: FC<TabsProps> = props => {
   const isOnMaterial = useOnMaterial();
   const controlSize = useControlSize(size);
   const metrics = useMetrics(controlSize);
-  const hasTrack = useContext(TabsTrackContext);
-  const arrangement = useContext(TabsArrangementContext);
-  const isIconAtStart = arrangement !== "centered";
-  const isHoverless = arrangement === "noHover";
-  const isCloseAtEnd = arrangement === "closeAtEnd" || isHoverless;
-  // The button is as far from the top and the bottom of the tab's shape as from its start.
+  // The button is as far from the top and the bottom of the tab's shape as from its end.
   const closeSide = metrics.height - 2 * CLOSE_GAP;
-  // Where the words start and end, so that they are clear of the button, from the shape, 1pt in.
+  // Where the words start and end, so that they are clear of the icon and the button, from the
+  // shape, 1pt in.
   const closeRoom = CLOSE_GAP + closeSide + 2;
   const [hovered, setHovered] = useState<string>();
-  /** The tab whose close button is under the pointer. */
-  const [closeHovered, setCloseHovered] = useState<string>();
   /** The pointer has just come to a tab or left one, with this tab selected. */
   const [fade, setFade] = useState<{ readonly selected: string }>();
   const strip = useRef<HostNode>(null);
@@ -585,8 +607,6 @@ export const Tabs: FC<TabsProps> = props => {
   const current = new Map(tabs.map(tab => [tab.id, tab]));
   const items = drawn.shown.map(item => ({ ...item, tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
-  // Narrow: too little room for the words between two close buttons' widths.
-  const isNarrow = !!area && Math.max(LEAST_WIDTH, (area.width - 2 * SHADOW_SIDE) / tabs.length) < 2 * closeRoom + ROOMY_WORDS;
   const motion = isMotionReduced || drawn.isLanding || !drawn.isMoving ? "still" : "moving";
   // What the pointer changes fades; what a selection or a moving row changes does not take that curve.
   const isFading = fade?.selected === selected && !drawn.isMoving && !drawn.isLanding;
@@ -603,8 +623,7 @@ export const Tabs: FC<TabsProps> = props => {
     const item = items[i];
     const before = items.slice(0, i).findLast(other => !other.isGone);
     const after = item.isGone ? items.slice(i + 1).find(other => !other.isGone) : item;
-    // Nor beside the tab under the pointer, whose background they would touch.
-    if (!before || !after || [before.tab.id, after.tab.id].some(id => id === selected || !isHoverless && id === hovered)) {
+    if (!before || !after || [before.tab.id, after.tab.id].some(id => id === selected)) {
       return false;
     }
     return item.isGone || !drawn.entering.includes(item.tab.id) && !isShrunk(items[i - 1]);
@@ -622,7 +641,7 @@ export const Tabs: FC<TabsProps> = props => {
         testID={testID && `${testID}-scroller`} onScroll={() => {}}>
         <Bleed role="none">
           <Content key={drawn.list} role="none" style={{ h: metrics.height, min_w: drawn.room?.width }}>
-            {hasTrack && !isAlone ? <Track aria-hidden style={{ radius: metrics.radius }} /> : undefined}
+            {isAlone ? undefined : <Track aria-hidden style={{ radius: metrics.radius }} />}
             {/* The dividers have a row of their own, under the raised look, where each is its tab's for
                 as long as the tab is: it moves with the tab's edge. */}
             {isAlone ? undefined : (
@@ -632,7 +651,7 @@ export const Tabs: FC<TabsProps> = props => {
                   const id = item.tab.id;
                   const isNone = isShrunk(item);
                   return (
-                    <Place key={id} $width={isNone ? "none" : "full"} $motion={motion}>
+                    <Place key={id} $width={isNone ? "none" : "full"} $motion={motion} style={{ min_w: isNone ? 0 : LEAST_WIDTH }}>
                       {hasSeparator(i) ? <Separator testID={testID && `${testID}-${id}-separator`} /> : undefined}
                     </Place>
                   );
@@ -651,7 +670,7 @@ export const Tabs: FC<TabsProps> = props => {
                   // be at its full size in a tab still growing. No motion while the move is waited for:
                   // that commit is the one that shows another selection.
                   return (
-                    <Place key={id} $width={isNone ? "none" : "full"} $motion={motion}>
+                    <Place key={id} $width={isNone ? "none" : "full"} $motion={motion} style={{ min_w: isNone ? 0 : LEAST_WIDTH }}>
                       <Raised $material={isOnMaterial} $unseen={!isLook} $motion={isPending ? "still" : motion} style={{ radius: metrics.radius }}
                         testID={testID && isLook ? `${testID}-raised` : undefined} />
                     </Place>
@@ -667,14 +686,10 @@ export const Tabs: FC<TabsProps> = props => {
                 const isClosing = item.isGone && !!item.isShrinking;
                 const isNone = isShrunk(item);
                 const isPointed = id === hovered && !item.isGone;
-                // Whether the tab itself shows that the pointer is on it.
-                const isLit = isPointed && !isHoverless;
-                const ink = id === selected || isLit ? "primary" : isOnMaterial ? "material" : "secondary";
-                // An icon at the start has the button's room, and the words as much at their end. With the
-                // button at the end every tab keeps that, so that nothing moves under the pointer.
-                const padding = isNarrow && !isCloseAtEnd && !(isIconAtStart && icon) ? NARROW_PAD : closeRoom;
+                const ink = isSelected || isPointed ? "primary" : isOnMaterial ? "material" : "secondary";
                 return (
-                  <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
+                  <Place key={id} $clipped $width={isNone ? "none" : "full"} $motion={motion} style={{ min_w: isNone ? 0 : LEAST_WIDTH }}
+                    aria-hidden={item.isGone}
                     onHoverChange={isOver => {
                       setHovered(last => isOver ? id : last === id ? undefined : last);
                       setFade({ selected });
@@ -702,9 +717,7 @@ export const Tabs: FC<TabsProps> = props => {
                       label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone || id === asked.current} hasPressHold={false}
                       keys={onClose ? ["Delete", "Backspace"] : undefined}
                       $press={id !== selected}
-                      $pointed={isLit && id !== selected}
-                      $fading={isFading}
-                      style={{ radius: metrics.radius, pl: padding, pr: padding }}
+                      style={{ radius: metrics.radius }}
                       testID={testID && `${testID}-${id}`}
                       onPress={item.isGone ? undefined : () => onSelect(id)}
                       onKeyDown={() => {
@@ -712,17 +725,19 @@ export const Tabs: FC<TabsProps> = props => {
                         close(id);
                       }}>
                       {isClosing ? undefined : (
-                        <TabLabel title={title} icon={icon} ink={ink} isButtonShown={!!onClose && isPointed && !isCloseAtEnd} isEntering={!!item.isNew}
-                          isFading={isFading} closeRoom={closeRoom} padding={padding}
-                          iconCenter={isIconAtStart ? CLOSE_GAP + closeSide / 2 : undefined} testID={testID && `${testID}-${id}`} />
+                        <Face role="none" $entering={!!item.isNew} style={{ pl: closeRoom, pr: closeRoom }}>
+                          {icon ? (
+                            <Spot role="none" style={{ w: closeSide, ml: CLOSE_GAP }}>
+                              <Mark icon={icon} size={ICON_SIDE} $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-icon`} />
+                            </Spot>
+                          ) : undefined}
+                          <Title $ink={ink} $fading={isFading} testID={testID && `${testID}-${id}-title`}>{title}</Title>
+                        </Face>
                       )}
                     </TabFrame>
                     {onClose && !item.isGone ? (
-                      <CloseSpot role="none" $side={isCloseAtEnd ? "end" : "start"}
-                        style={{ mt: CLOSE_GAP, ml: isCloseAtEnd ? 0 : CLOSE_GAP, mr: isCloseAtEnd ? CLOSE_GAP : 0 }}
-                        onHoverChange={isOver => setCloseHovered(last => isOver ? id : last === id ? undefined : last)}>
+                      <CloseSpot role="none" style={{ mt: CLOSE_GAP, mr: CLOSE_GAP }}>
                         <CloseButton label={t`Close Tab`} description={title} isFocusable={false} testID={testID && `${testID}-${id}-close`}
-                          $pointed={id === closeHovered && !isHoverless}
                           style={{ w: closeSide, h: closeSide, radius: metrics.radius - CLOSE_GAP }}
                           onPress={() => close(id)}>
                           <Cross icon={x} size={metrics.height < SCALE.sizes.large.height ? SMALL_CROSS : CROSS} $unseen={!isPointed} $fading={isFading}

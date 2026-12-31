@@ -15,7 +15,7 @@ import { JoinedButtons } from "./joinedButtons.tsx";
 import { Menu } from "./menu.tsx";
 import { Row } from "./row.tsx";
 import { Switch } from "./switch.tsx";
-import { Tabs, TabsArrangementContext, TabsTrackContext, type TabItem } from "./tabs.tsx";
+import { Tabs, type TabItem } from "./tabs.tsx";
 import { Text as Words } from "./text.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
@@ -74,9 +74,8 @@ interface WindowProps {
   readonly isHiddenWhenAlone: boolean;
   readonly isNarrow: boolean;
   readonly isInactive: boolean;
-  /** What its elements are named by: two windows of one page may not share a name. */
+  /** What its elements are named by. */
   readonly name: string;
-  /** What the person does in one window happens in the other. */
   readonly sessions: Sessions;
 }
 
@@ -87,11 +86,6 @@ interface WindowProps {
 const Page = tiwi(Column)`
   gap-4
   p-4
-  items-start
-`;
-
-const All = tiwi(Column)`
-  gap-2
   items-start
 `;
 
@@ -180,33 +174,10 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
   const [isNarrow, setNarrow] = useState(!!isInitiallyNarrow);
   const [isReduced, setReduced] = useState(false);
   const [isHidden, setHidden] = useState(false);
-  const [hasTrack, setTrack] = useState(false);
   const [isDimmed, setDimmed] = useState(!!isInactive);
-  const all = (
-    <TabsTrackContext.Provider value={hasTrack}>
-      <All role="none">
-        <Words>{t`A: Icon Centered`}</Words>
-        <TabsArrangementContext.Provider value="centered">
-          <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
-            name="tabs" sessions={sessions} />
-        </TabsArrangementContext.Provider>
-        <Words>{t`B: Icon at the Left`}</Words>
-        <TabsArrangementContext.Provider value="iconAtStart">
-          <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
-            name="leading" sessions={sessions} />
-        </TabsArrangementContext.Provider>
-        <Words>{t`C: Icon at the Left, Close at the Right`}</Words>
-        <TabsArrangementContext.Provider value="closeAtEnd">
-          <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
-            name="trailing" sessions={sessions} />
-        </TabsArrangementContext.Provider>
-        <Words>{t`D: Icon at the Left, Close at the Right, No Hover`}</Words>
-        <TabsArrangementContext.Provider value="noHover">
-          <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
-            name="still" sessions={sessions} />
-        </TabsArrangementContext.Provider>
-      </All>
-    </TabsTrackContext.Provider>
+  const window = (
+    <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
+      name="tabs" sessions={sessions} />
   );
   return (
     <Page role="none">
@@ -215,13 +186,12 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
         <Switch isChecked={isReduced} testID="tabs-reduced" onChange={setReduced}>{t`Reduce Motion`}</Switch>
         <Switch isChecked={isHidden} testID="tabs-hide" onChange={setHidden}>{t`Hide a Lone Tab`}</Switch>
         <Switch isChecked={isDimmed} testID="tabs-inactive" onChange={setDimmed}>{t`Inactive Window`}</Switch>
-        <Switch isChecked={hasTrack} testID="tabs-track" onChange={setTrack}>{t`Track Behind the Tabs`}</Switch>
       </Switches>
       {/* Always faked, so that the switch does not start the window over. */}
       <Fakes fakes={[fake(useIsMotionReduced, function useFakeMotionReduced() {
         const isSet = realOf(useIsMotionReduced)();
         return isReduced || isSet;
-      })]}>{all}</Fakes>
+      })]}>{window}</Fakes>
     </Page>
   );
 };

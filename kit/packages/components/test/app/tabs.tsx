@@ -6,7 +6,6 @@ import { tiwi } from "@rouge-kit/style";
 import { terminal } from "@rouge-kit/icons";
 import { fake, Fakes, realOf, render, useIsMotionReduced } from "@rouge-kit/react";
 import { Button, Column, Dialog, Row, Tabs, Text, type TabItem } from "../../src/index.ts";
-import { TabsArrangementContext, type TabsArrangement } from "../../src/tabs.tsx";
 
 //
 // Types.
@@ -73,7 +72,6 @@ const App: FC = () => {
   const [isReduced, setReduced] = useState(false);
   const [isHidden, setHidden] = useState(false);
   const [isShort, setShort] = useState(false);
-  const [arrangement, setArrangement] = useState<TabsArrangement>("centered");
   const [log, setLog] = useState<readonly string[]>([]);
   const serial = useRef(0);
   const say = (line: string) => setLog(list => [...list, line]);
@@ -92,7 +90,6 @@ const App: FC = () => {
     })]}>
       <Page role="none">
         <Row role="none" testID="bar" style={{ w: isShort ? 420 : undefined }}>
-          <TabsArrangementContext.Provider value={arrangement}>
           <Tabs label="Sessions" tabs={tabs} selected={selected} isHiddenWhenAlone={isHidden} testID="tabs"
             onSelect={id => {
               say(`select ${id}`);
@@ -114,7 +111,6 @@ const App: FC = () => {
               setTabs(list => [...list, tab(id, `New ${serial.current}`)]);
               setSelected(id);
             }} />
-          </TabsArrangementContext.Provider>
         </Row>
         <Buttons role="none">
           {Object.keys(SETS).map(name => <Button key={name} testID={`set-${name}`} onPress={() => choose(name)}>{name}</Button>)}
@@ -128,9 +124,6 @@ const App: FC = () => {
           <Button testID="hidden" onPress={() => setHidden(value => !value)}>Lone</Button>
           <Button testID="select-last" onPress={() => setSelected(tabs[tabs.length - 1].id)}>Last</Button>
           <Button testID="select-first" onPress={() => setSelected(tabs[0].id)}>First</Button>
-          {(["centered", "iconAtStart", "closeAtEnd"] as const).map(name => (
-            <Button key={name} testID={`arrangement-${name}`} onPress={() => setArrangement(name)}>{name}</Button>
-          ))}
           <Button testID="retitle" onPress={() => setTabs(list => list.map(item => item.id === "short" ? { ...item, title: "Server logs for the staging environment" } : item))}>Retitle</Button>
           <Button testID="clear" onPress={() => setLog([])}>Clear</Button>
         </Buttons>
