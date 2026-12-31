@@ -23,11 +23,10 @@ the compositor's binary. Linux:
 
     python3 ../desktop/apps/shell-menubar/test/not_answering.py
 """
-import json, os, signal, sys, tempfile, time
+import json, os, re, signal, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
-FILES_APP = os.path.join(KIT, "..", "apps", "files")
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-dock", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
@@ -42,6 +41,7 @@ NAME = "menu-bar-app-menu-name"
 WRITER_STARTED = "a" * 32
 # The names of the apps as installed here: Notes is the dock's test entry.
 WRITERS, NOTESS = "Writer", "Notes"
+TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+|name)$")
 SHOTS = os.environ.get("KIT_JOB_FILES")
 
 
@@ -65,8 +65,7 @@ class Bar(Dock):
                 and not (n.get("id") or "").startswith(STUCK) and "-menu-row" not in n["id"] and not n["id"].endswith(("-menu", "-live"))}
 
     def titles(self):
-        return [n for n in self.nodes() if (n.get("id") or "").startswith("menu-bar-app-menu-") and n.get("role") in ("button", "menuitem", None)
-                and n.get("label") in (WRITERS, "Text", "Edit")]
+        return [n for n in self.nodes() if TITLE.match(n.get("id") or "")]
 
     def disabled(self):
         return [n["label"] for n in self.titles() if "disabled" in (n.get("states") or [])]
