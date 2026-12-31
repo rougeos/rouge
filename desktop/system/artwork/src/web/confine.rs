@@ -141,6 +141,14 @@ fn program() -> Vec<libc::sock_filter> {
     for call in [libc::SYS_mmap, libc::SYS_mprotect] {
         out.extend([step(IS, call as u32, 0, 4), argument(2), step(HAS, libc::PROT_EXEC as u32, 0, 1), kill, allow]);
     }
+    // Whether a file is there is answered "no" and ends nothing: a TLS library that looks for a
+    // system's settings at the handshake then goes on without them. Nothing is learned by it.
+    let absent = step(RETURN, libc::SECCOMP_RET_ERRNO | libc::ENOENT as u32, 0, 0);
+    for call in [libc::SYS_faccessat, libc::SYS_faccessat2] {
+        out.extend([step(IS, call as u32, 0, 1), absent]);
+    }
+    #[cfg(target_arch = "x86_64")]
+    out.extend([step(IS, libc::SYS_access as u32, 0, 1), absent]);
     // A descriptor's flags only: nothing that makes a new one, or names an owner of its signals.
     let flags = [libc::F_GETFD, libc::F_SETFD, libc::F_GETFL, libc::F_SETFL];
     out.push(step(IS, libc::SYS_fcntl as u32, 0, 1 + 2 * flags.len() as u8 + 1));

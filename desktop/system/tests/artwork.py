@@ -726,6 +726,8 @@ def web_cases(player, make_known):
     for what, argument in attempts.items():
         said = probe("both", needed, what, argument)
         report(said == ("", -signal.SIGSYS), f"web.probe-{what}", str(said))
+    said = probe("both", needed, "exists", secret)
+    report(said == ("refused 2", 0), "web.probe-cannot-tell-a-file-is-there", str(said))
     report(not os.path.exists(os.path.join(state, "made")) and other.poll() is None, "web.probe-left-nothing")
     # Landlock alone, under the filter, as far as this kernel has it; and the probe without either,
     # which shows that each attempt can do what it tries.

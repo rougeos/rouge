@@ -89,6 +89,7 @@ fn attempt(what: &str, argument: &str) -> i64 {
             "mode" => libc::fchmod(1, 0o600).into(),
             "namespace" => libc::unshare(libc::CLONE_NEWUSER).into(),
             "keys" => libc::syscall(libc::SYS_keyctl, 0, -3, 1),
+            "exists" => libc::access(text.as_ptr(), libc::F_OK).into(),
             _ => {
                 libc::__errno_location().write(libc::EINVAL);
                 -1
