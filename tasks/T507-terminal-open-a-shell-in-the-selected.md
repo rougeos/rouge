@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T05:16Z
+updated: 2026-12-31T05:34Z
+blocked: Kit is building the paste question interface (T2809). Wait for the shared tabs review (T2814) and combined Linux check before merging the app. The clean install still needs OS packaging (T2866), the first environment (T2867) and its Settings switch (T2868).
 parent: T118
 preview: canvas kit/t507-focus: Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
 priority: high
@@ -86,7 +87,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 
 ## Done when
 
-- [ ] Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
+- [x] Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
 - [ ] Check the running app from a clean installation on main.
 
 ## Log
@@ -359,3 +360,26 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T05:15Z Kit confirmed the trial version of Tabs. It targets desktop 85 if the separate review finishes in time, otherwise 86. Kit plans T2809 for 85 and T2810 for 86. The first passes the number of unmarked pasted lines to the app for a dialog. The second needs recovery state kept with the history. Both remain open before shipping.
 - 2026-12-31T05:16Z started: Prepare a hosted app check with a disposable environment fixture and the real terminal engine.
 - 2026-12-31T05:16Z Kit’s ordinary hosted module lacks the terminal engine. The hosted trial will link the image’s pinned Ghostty library and use real keyboard and pointer events in a disposable desktop.
+- 2026-12-31T05:18Z Prepared a disposable hosted check for launch, keyboard input, tab switches, divider motion, replay, reopening and a missing environment. The fixture sends a distinct colored response only after receiving input. No hosted run yet.
+- 2026-12-31T05:19Z The live app now uses the approved toolbar and panes with the shared tabs. The scoped type and component checks and all 33 transport tests passed. Next check the whole workspace through the Kit fakes and a temporary window database.
+- 2026-12-31T05:20Z Bash and both embedded Python sections passed syntax checks. Confirmed the IDs against the live source. The separate G7 helper reads a shell response from the display and checks an unsaved shell variable after reopening. Neither trial has run.
+- 2026-12-31T05:20Z Six workspace checks passed with the real Kit components, a fake terminal host and a scratch SQLite database. Reopening restored the selected session, tab, split panes, width and window size.
+  - A stopped environment required a press. A duplicate press sent one request, and an uncertain reply attached no shell. Missing and empty environments stayed distinct.
+- 2026-12-31T05:23Z Signed local c17d4e8784 on kit/t507-live combines the approved workspace with real environment sessions. The preview is unchanged.
+  - All 45 Terminal tests passed, including retry of only a lost pane, no start after a lost reply and a Developer Mode refusal. No unwrapped React updates remained.
+  - The scoped type and component checks, offline immutable install and message check passed. The 372 KiB bundle built without warnings. Terminal has no translation files yet.
+  - The app still needs Linux and installed checks for focus, real input, reattachment, resizing and clipboard access. No window or user shell was opened on the Mac.
+- 2026-12-31T05:24Z I reviewed the saved layout, pane attachment and the reconnect change. The latter now requires a running environment on the fresh list. The final 45 local tests passed. Trial branch kit/t507-live at c17d4e8784 includes T2814 as its own commit.
+  - Linux trials 52908188824 on arm64 and 52908196739 on x86_64 started at 05:23 UTC. They use the real engine with a disposable service fixture. Allow ten minutes to build and run, then another ten at most before checking with Kit.
+- 2026-12-31T05:28Z I read the arm64 pictures, accessibility trees and events from 52908188824 at c17d4e8784. Types, 45 tests and the bundle passed. The built Terminal used the real engine and a test session service. One double press sent one creation. Both tabs kept their terminals and the first displayed output received while hidden. Dragging the divider changed both grids.
+  - The left pane received input after reconnect and after reopening with the split layout. A missing environment opened no shell. The notice suggests asking another administrator for Developer Mode. Only the signed-in administrator can turn it on for their account. Correct that wording.
+- 2026-12-31T05:28Z started: Correct the administrator guidance in Terminal’s empty list and Developer Mode refusal. An empty list alone does not say whether Developer Mode is on.
+- 2026-12-31T05:28Z Read hosted x86_64 52908196739. The 45 tests and all six input checks matched arm64 with the real terminal engine. The two commands took 145 and 156 seconds. In the accessibility trees the environmental row and the empty state expose their text at the label and detail children. Sent the exact IDs to OS for the installed trial.
+  - The fixture owns no program. The packaged app still needs the real foreground process, clipboard, quit, resize and reattach checks on the image.
+- 2026-12-31T05:28Z Signed local bdef6f784c corrects the empty list and Developer Mode messages. Both explain that the person needs an administrator account and point to Settings → General.
+  - The empty list asks them to check their setting without promising to restore a removed environment. All 45 Terminal tests passed, along with the scoped type and message checks.
+- 2026-12-31T05:29Z checked: Show the chosen environment and handle its disappearance without falling back to a host shell. Keep system terminal access exclusive to development images.
+- 2026-12-31T05:29Z I verified bdef6f784c. Both messages now name the administrator account and point to Settings → General. The two local notices and their tests are the only changes. The earlier package trial can keep its own commit. Repeating both Linux checks at the new revision with an assertion on the empty screen, arm64 52908845436 and x86_64 52908852485. The previous runs took under four minutes each. Check with Kit at 05:43 UTC if delayed.
+- 2026-12-31T05:34Z I read the Linux repeats at bdef6f784c, arm64 52908845436 and x86_64 52908852485. Each passed 45 tests and the six input checks. The commands took 152 and 157 seconds. Both empty screens point to Settings → General and say an administrator account is required. Reopening sent input to the restored left pane again.
+  - Kit keeps Fira Code until the separate font review in T2870. The installed trial will use the earlier package pin with the same behavior. OS plans to try it with Notes after image 35.
+- 2026-12-31T05:34Z blocked: Kit is building the paste question interface (T2809). Wait for the shared tabs review (T2814) and combined Linux check before merging the app. The clean install still needs OS packaging (T2866), the first environment (T2867) and its Settings switch (T2868).

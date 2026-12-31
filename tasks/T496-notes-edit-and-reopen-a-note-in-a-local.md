@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:29Z
+updated: 2026-12-31T05:33Z
 blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -310,3 +310,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Expected rights match TestSample with the Notes ID. Only Wayland and DRI on Freedesktop 26.08 with Kit interface 1.0. No helper, web engine, network, audio or shared folders.
   - No cached framework.json matched either revision. T2853 still needs to build the package with the image’s framework, check the rights and installed name, and open Notes from the launcher on both processors.
 - 2026-12-31T03:29Z blocked: OS plans to include Notes in test image 36 (T2853). Verify the installed name, then edit a note, quit and reopen on both processors. Check that text and selection survive.
+- 2026-12-31T05:33Z OS prepared Notes and Terminal for a combined trial after image 35. Check the launch, edit and reopen pictures when available. The installed selection check remains separate.

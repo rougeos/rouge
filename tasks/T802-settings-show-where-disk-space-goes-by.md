@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T05:15Z
+updated: 2026-12-31T05:19Z
 blocked: Waiting for the owner to review the order, hover feedback and one-person and measuring examples in iteration 5.
 waiting: the owner
 parent: T498
@@ -246,3 +246,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - The three standalone canvas changes are in b0a58f7848. Keeping the older framework with that preview while Kit reviews the comparison.
 - 2026-12-31T05:14Z blocked: Waiting for the owner to review the order, hover feedback and one-person and measuring examples in iteration 5.
 - 2026-12-31T05:15Z Kit confirmed the board comparison was reporting superseded changes. The correction is due on main. The Storage entries already use the current tabs.
+- 2026-12-31T05:19Z Retested with the board fix in b32ffd4860 and the toolbar subtitle color from main. The board now reports zero missing standalone changes. The five Storage entries themselves are unchanged.
