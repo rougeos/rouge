@@ -115,19 +115,29 @@ What the person has set for how the system looks and moves, read and written
 | --- | --- |
 | `colorScheme` | `dark` or `light`; `undefined` is no preference |
 | `accentColor` | `#rrggbb` |
+| `accentFollowsWallpaper` | the accent takes the wallpaper's color; `undefined` is nobody has chosen, as `false` |
 | `contrast` | `high` or `normal` |
 | `isMotionReduced` | |
 | `isColoringOtherApps` | our colors in the apps built on libadwaita, for those opened from then on |
 
 A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
+
+While `accentFollowsWallpaper` is true, the computer gives the accent its color with each picture
+chosen, by any app, and turning it on matches the present picture at once. Turning it off keeps the
+color. **Any write of `accentColor` turns it off**, also of the color there is. A picture with no
+clear color, and the gradient, leave the accent as it is
+([how a picture's color is found](../../../desktop/system/README.md#the-accent-that-follows-the-wallpaper)).
 An app needs none of this to look right: the settings portal tells it. It is `noService` where there
-is no helper: in a sandbox, and on a Mac.
+is no helper: in a sandbox, and on a Mac. A stand-in for this source and the next comes with
+`startFakeComputer` (`@rouge-kit/system/testing`): `appearance`, `wallpaper`, and `pictureAccents`,
+the color of each picture's path.
 
 ### `wallpaper.settings`
 
 The picture behind everything, read and written
 ([the file and its rules](../../../desktop/system/README.md#wallpaper)). `picture` is the path of the desktop's own
-copy, to show it with `Image`; `undefined` is the desktop's gradient.
+copy, to show it with `Image`; `undefined` is the desktop's gradient. `choice` is `picture`,
+`gradient` where the person has chosen it, or `undefined` where nobody has chosen.
 
 `set({ picture: "/home/ann/Lake.jpg" })` takes a picture, by its path or by the path's bytes
 (`Uint8Array`), and `undefined` goes back to the gradient. It is `done` once the desktop has its copy
@@ -996,8 +1006,9 @@ The service answers the person's programs outside a sandbox, and Terminal. Termi
 - `developmentEnvironments.list` (`useSystemValue`): `{ kind: "read", environments }` or
   `{ kind: "refused", reason }`; `noService` and `unknown` are the source's own.
   `developmentEnvironmentsService.read()` reads it once, and can also say `noService` or `notRead`.
-- Each environment has its `id`, `name`, `folders`, `state` (`stopped`, `running`), `sessions`, `ended`
-  and `setup`.
+- Each environment has its `id`, `name`, `color`, `image`, `folders`, `state` (`stopped`, `running`),
+  `sessions`, `ended` and `setup`. `color` and `image` can be left out: see
+  [images, colors and apps](#images-colors-and-the-apps-that-can-be-linked).
 - `setup` is its image, which is downloaded at its first use and not before, about 400 MB: `waiting`,
   `fetching` with `received` and `total` in bytes (either can be left out, and `total` can grow),
   `ready`, or `failed` with `noNetwork`, `diskFull`, `notFound`, `broken` or `failed`. A service that
@@ -1036,12 +1047,46 @@ if (start.kind === "preparing") {
 
 ### Changes, for Settings
 
-`create(name, folders)` (`done` has the new `environment`), `rename`, `setFolders` (`done` has
+`create(name, folders, { image })` (`done` has the new `environment`), `rename`, `setColor`, `setFolders` (`done` has
 `isRestartNeeded`: it runs with the old folders until stopped and started), `stop`, `remove` (the folders
 stay) and `fetch`. Each ends as `done`, `refused` (certainly not done) or `notKnown` (read the list; never
-send it again by itself). The refusals are `name`, `folder`, `noEnvironment`, `notInDevMode`,
-`notAllowed`, `failed`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
+send it again by itself). The refusals are `name`, `image`, `color`, `folder`, `noEnvironment`,
+`notInDevMode`, `notAllowed`, `failed`, `unsupported`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
 environment's in `folder`, and none when no folder was given. The words for the person are the app's.
+
+### Images, colors and the apps that can be linked
+
+These came with image 37 (T2937, T2951). The person's own programs may call them; to Terminal they are
+refused, and it sees the color and the image in the list.
+
+```ts
+const images = await developmentEnvironmentsService.images({ signal });   // Settings, as a page opens
+const made = await developmentEnvironmentsService.create(name, folders, { image: chosen });
+await developmentEnvironmentsService.setColor(id, "teal");
+const apps = await environmentLinksService.linkableApps({ signal });
+```
+
+- `images` reads `{ kind: "read", images }`, in the order to show, exactly one with `isDefault`. Each has
+  `id` (for `create`), `name` (to show, with its version) and `image` (the full name). Without
+  `{ image }`, `create` takes the default. An id that the service does not have is refused `image`, and
+  nothing is made.
+- **An environment's image never changes.** Its `image` in the list is the full name. Show the `name` of
+  the image of `images` with the same `image`, and else the full name.
+- `color` is one of `ENVIRONMENT_COLORS` (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`,
+  `pink`), words alone: the shades are the app's. It is **left out** by an older service and for a word
+  that is none of these: draw no color then, and guess none. Every environment that the lists and the
+  requests name has it, also those of a linked app. `setColor` touches no session, link or folder;
+  another word is refused `color`.
+- `linkableApps` reads `{ kind: "read", apps }`, the ids, sorted, of the installed apps whose package
+  asks to run commands. An app that was given the right by hand is not among them, though `link` takes it.
+  The service asks about each installed app, which takes a moment: call it when a page opens, never in a
+  loop or at each change of the list.
+- `images` and `linkableApps` can also say `refused` (with its `reason`), `noService`, `notRead`, and
+  `unsupported`: the service is from before the call. **`unsupported` is not an empty list.** `setColor`
+  says `refused` with `unsupported` then.
+- An older service passes over `create`'s `{ image }` and takes its own. Offer the choice only where
+  `images` was read.
+- After `notKnown` from `create` or `setColor`, read the list before you say what happened.
 
 ### In a test
 
@@ -1057,6 +1102,10 @@ fake.setSetup("0123456789ab", { kind: "fetching", received: 120_000_000, total: 
 fake.setSetup("0123456789ab", { kind: "failed", reason: "noNetwork" }); // newSession starts it again
 fake.setSetup("0123456789ab", { kind: "ready" });                       // newSession starts a session
 ```
+
+The stand-in gives each environment a `color` that no other has and the default `image`, where left out.
+`images` and `linkableApps` set what those calls say, `isOlder: true` is a service from before image 37,
+and a canvas entry has `fakeEnvironmentImages` and `fakeEnvironmentLinks.linkableApps`.
 
 `refusedFolders` names paths that are refused; `onCall` gives any call another end (`call.close()` is a
 lost reply). A canvas entry fakes the controller with `fakeDevelopmentEnvironments`.
@@ -1130,13 +1179,62 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **One change goes at a time.** A choice made while one is under way waits, and a newer one replaces it. The
   replaced one ends `superseded`, which is "not sent": `useSystemWrite` shows the end of the newest choice
   only, so a page never sees it.
-- **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
+- **The time zone:** see [the zones to choose from](#the-time-zones-to-choose-from).
 - **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
   there is an account, needs the right from the base (T1757); without it the writes end `refused`.
 - **A lost answer:** the helper reads the service again before it ends the write `unknown`, so `inForce` is
   fresh by then. It still proves nothing: only `kept` says saved.
-- **Not here:** the lists of languages, keyboards and zones to choose from
+- **Not here:** the lists of languages and keyboards to choose from
   ([the base's document](../../../os/docs/computer-answers.md) says where they are).
+
+### The time zones to choose from
+
+`computer.timeZones` (T2961) is what the computer itself accepts, before sign-in and after. It is read, never
+written: the choice is written to `computer.timeZone`. Never offer the runtime's own list
+(`Intl.supportedValuesOf`): under Node it has no `Etc/UTC` and says `Asia/Calcutta` for `Asia/Kolkata`.
+
+```ts
+import { computer, useSystemValue, type SystemValue, type TimeZoneList } from "@rouge-kit/system";
+
+export const useTimeZones = controller(function useTimeZones(): SystemValue<TimeZoneList> {
+  return useSystemValue(computer.timeZones);
+});
+```
+
+| What it says | Meaning |
+| --- | --- |
+| `{ kind: "unknown" }` | no answer yet |
+| `{ kind: "noService" }` | nothing to ask: no time service, no helper (a sandbox, a Mac) |
+| `{ kind: "value", value: { kind: "failed" } }` | asked, and no list came: refused, no answer in 10 s, or no zone in it |
+| `{ kind: "value", value: { kind: "listed", zones } }` | at least one identifier |
+
+- The list is asked for when something first reads it, not at a start and not again while the helper runs.
+  After `failed` or `noService`, stop reading it (`useSystemValue(undefined)`) and read again: that asks once more.
+- `zones` is in the system's spelling and order, about 600 of them. Older spellings are in it beside the newer
+  ones (`Asia/Calcutta` and `Asia/Kolkata`), and names that are no place (`Factory`, `Zulu`).
+- At most 2048 names of at most 128 characters each are taken. A name that has not the form of a zone's is
+  left out, alone.
+
+**UTC.** Two rules, both from [the base's document](../../../os/docs/computer-answers.md):
+
+1. Offer and send `Etc/UTC`, never `UTC`, which the service may take without writing. So `zones` leaves out
+   the bare `UTC` where it has `Etc/UTC`.
+2. `computer.timeZone` in force as `UTC` with `kept` `unanswered` is a new computer where nobody chose: ask,
+   and do not show UTC as chosen.
+
+**The name a person reads.** Keep the identifier as the value, and make the words from it only to draw them.
+`Intl` does that for most, but knows some zones by another spelling: never write back what
+`resolvedOptions().timeZone` says, and catch what it throws (it refuses `Factory`). Run under Node 26.15.1:
+
+```ts
+const words = (zone: string, style: "longGeneric" | "long") =>
+  new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: style }).formatToParts().find((p) => p.type === "timeZoneName")?.value;
+words("Asia/Kolkata", "longGeneric"); // "India Standard Time"; the city, "Kolkata", is the identifier's last part
+words("Etc/UTC", "long");             // "Coordinated Universal Time" ("longGeneric" says "GMT+00:00")
+```
+
+A test or a canvas entry gets a short list from `FAKE_TIME_ZONES`, and `startFakeComputer({ timeZones })` says
+any of the four (`@rouge-kit/system/testing`).
 
 ### After `unknown`
 
@@ -1272,6 +1370,70 @@ await fake.stop();
 ```
 
 A canvas entry fakes the controller: `<Fakes fakes={[fake(useComputerName, …)]}>`.
+
+## Choosing a folder
+
+`chooseFolder` asks the person for one folder with the desktop's standard dialog, and `folderChooser` says
+whether there is one here. It is the request that every app makes (`org.freedesktop.portal.FileChooser`,
+[the dialogs' page](../../../desktop/portal/docs/file-dialogs.md)): no other app is given access to
+anything. An app of the system is in no sandbox, so what it gets is the folder's real path.
+
+```ts
+// src/useAddFolder.ts
+export const useAddFolder = controller(function useAddFolder(environment: string): AddFolderController {
+  const chooser = useSystemValue(folderChooser);
+  const isAddOn = chooser.kind === "value" && chooser.value.isAvailable;   // off until known
+
+  const add = async () => {
+    const chosen = await chooseFolder({ title: t.string`Add a Folder` });
+    if (chosen.kind === "chosen" && typeof chosen.folder === "string") {
+      // Ask the service. It checks the folder again, and has the last word.
+    }
+  };
+  return { isAddOn, add };
+});
+```
+
+### Whether there is a dialog
+
+| `useSystemValue(folderChooser)` | |
+| --- | --- |
+| `unknown` | not known yet: keep the button off |
+| `value`, `isAvailable: true` | the desktop has file dialogs set up |
+| `value`, `isAvailable: false` | it has none, there is no portal, or the app is in a sandbox. On a Mac too |
+
+It is never `noService`. It opens no dialog and starts no app. The question is the portal's: the version of
+its file chooser, which it has only where a service for file dialogs is set up. **It starts the portal** if
+that does not run, which the desktop's session has done for any app that follows its colors; it is asked when
+something watches the value, never at the app's start by itself. It is asked again when the portal is started
+anew, and not otherwise.
+
+**It cannot say that Files will show the dialog.** Where the desktop has dialogs set up and Files is missing,
+does not start or serves none, only a request finds out, and it says `unavailable`: at once, or after up to 30
+seconds where Files starts and never shows a dialog.
+
+### Asking
+
+`chooseFolder({ title, folder?, signal? })` settles when the person is done. There is no time limit.
+
+| Answer | |
+| --- | --- |
+| `chosen`, `folder` | the real path: text, or the bytes where the name is not text. A service of the system takes text only, so say that it cannot use such a folder |
+| `canceled` | by the person, by the `signal`, or as the window it was asked over closed |
+| `unavailable` | no dialog could be had, or it ended with no choice. Also where the dialogs' service ended while the person was looking: the app may be asked again. Not an error: show nothing in red (the desktop says by itself what failed) |
+| `busy` | a dialog from this process is open already. This call did nothing |
+| `sandboxed` | the app is in a sandbox, where the portal gives a path of its own that no service can use. It is not handed out. A caller who looked at `folderChooser` never gets this |
+
+**Which window it belongs to.** The one that has the keyboard at the call, else the one used last. It is over
+that window and holds it. With no window open, or on a display server that gives no handle, the dialog is
+asked for without one, and the desktop places it. A window that closes while the dialog is up takes it along
+(`canceled`). A window that the app removes in the same press as it asks may still be picked: the request is then
+answered `canceled` as that window goes, or the dialog is over a window of the app's that stays. Both were
+seen (`choice.same-tick`), and neither leaves a request open. Keep the window that asks.
+
+A folder that the answer names may be refused by the service that is to use it (Home as a whole, a hidden
+folder): `chooseFolder` promises nothing about that. For a canvas entry: `fakeFolderChooser` and
+`fakeChooseFolder` of `@rouge-kit/system/testing`.
 
 ## The app's own folders
 
@@ -1801,6 +1963,71 @@ The names and texts in an answer are other people's words: plain text, in no log
 `suspendComputer()` puts the computer to sleep; `refused` says which apps hold it. It locks nothing:
 the menu bar's `sleepComputer` does that first. `loginSession.unfinishedWork` is the apps of this
 person that have work under way (`setUnfinishedWork`), read before the calls above.
+
+## Cities (`useCitySearch`, `useCity`)
+
+Who keeps location services off types a city instead (T2962). The system carries a list of about 65,000
+cities, `/usr/share/rouge-cities/cities.tsv`, and these two look in it. Nothing that is typed leaves the
+computer, and nothing of it is written to a log, an error or a file. An app calls them in a controller hook
+of its own, which a canvas entry fakes with `fakeCities`.
+
+```ts
+const search = useCitySearch(typed);
+const saved = useCity(account.place?.city);
+// To save a choice: privacy: { place: city.place }
+```
+
+| `useCitySearch(typed)` | |
+| --- | --- |
+| `idle` | nothing is typed |
+| `unknown` | the first answer is on its way |
+| `noList`, with `why` | there is no list to look in: `missing`, `version` (a form that this library does not know) or `broken` |
+| `value` | `cities`, at most 24 (`CITIES_AT_MOST`), the largest first; none is no match. `hasMore`: there are more, so ask for more letters. `isOutdated`: these are of an earlier text, and the answer is on its way |
+
+| A `City` | |
+| --- | --- |
+| `number` | its lasting number in the list |
+| `name` | in the app's language (`de`, `fr`, `es`, `pt`, `it`, `zh`, `ko`), else in English |
+| `region` | in English, `""` where the list has none |
+| `country`, `countryName` | two letters, and the name in the app's language |
+| `zone` | a time zone's name, or `undefined` where the list is not sure: the city can still be chosen, so ask for the zone |
+| `place` | `{ city, name, latitude, longitude }`: what to save, exactly (`AccountPlace`) |
+
+Show the region and the country with every name: thousands of names are there more than once.
+
+`useCity(number)` is `idle` with no number, then `unknown`, then `city`, `notInList` (a newer list no longer
+has it) or `noList`. For anything but `city`, keep and show the saved name, and replace nothing.
+
+### What finds a city
+
+- The start of its name, or of a later word of it ("Francisco"), in English, in any of the seven other
+  languages or in the country's own, whatever language the app is in.
+- Case, accents and dots do not count: "washington dc" finds "Washington D.C.". Nor does the difference
+  between `ł` and `l`, `ø` and `o`, `đ` and `d`, `ß` and `ss`.
+- A space, a hyphen, a slash, a bracket and an apostrophe count the same: "winston salem", "aix en
+  provence". A name with an apostrophe is also found written as one word: "laquila", "ndjamena".
+- A name with the word "Saint" is also found with "St": "st petersburg" finds Saint Petersburg and St.
+  Petersburg.
+- A German name with ä, ö or ü is also found with ae, oe or ue: "muenchen", "koeln", "zuerich".
+- A second part narrows, after a comma or a space: the start of a word of the region or of the country's name
+  in the app's language, or the country's two letters, and also "USA" and "UK". "Springfield Illinois",
+  "Santa Cruz, US", "Cambridge UK".
+- The cities whose name starts with all that was typed come first ("New York"), and then those that the
+  narrowed readings find, each group the largest first.
+
+A region has an English name only, and a country's name is matched in the app's language only. A person with a
+German app finds "Springfield Illinois", since the region is written so, and "Springfield Vereinigte Staaten"
+or "Springfield USA"; not "München Bayern" (the list says Bavaria) or "Springfield United States". A name that
+the list does not have is not found: an old one ("Bombay"), or "Saint" for a city that it writes only "St".
+
+### When it is read
+
+The file is read at the first letter typed or the first number looked up, not when the app starts, and let go
+ten seconds after no search holds it. A search holds it while its field has text. Reading it takes a fraction
+of a second, off the app's main thread or in short turns of it; each search after that a few milliseconds.
+
+In a test, `startFakeCities()` of `@rouge-kit/system/testing` gives this process a small made list, or a text
+of the test's own, until `stop()`.
 
 ## The first account, for the setup program
 

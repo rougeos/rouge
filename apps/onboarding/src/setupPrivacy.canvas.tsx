@@ -2,8 +2,10 @@ import { useState, type FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { Column } from "@rouge-kit/components";
 import { GoldBackground } from "@rouge-kit/lock-look";
+import { Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { FirstAccountPrivacy } from "@rouge-kit/system/first-account";
+import { exampleCities } from "./exampleCities.ts";
 import { confirmPrivacy, privacyDraft } from "./privacyAnswers.ts";
 import { SetupPrivacy } from "./setupPrivacy.tsx";
 
@@ -53,15 +55,17 @@ const PrivacyExample: FC<PrivacyExampleProps> = props => {
     <Screen role="none">
       <GoldBackground w={1080} h={680} color="#f0b100" speed={1} density="medium" light="shafts"
         isFrozen={isSnapshot()} veil={0.2} cornerRadius={16} />
-      <Center role="none">
-        <SetupPrivacy value={draft} isLarge={isLarge} isStrong={false} onChange={setDraft}
-          onBack={() => setDraft(privacyDraft(confirmed))} onContinue={() => {
-            const next = confirmPrivacy(draft);
-            if (next) {
-              setConfirmed(next);
-            }
-          }} />
-      </Center>
+      <Fakes fakes={exampleCities}>
+        <Center role="none">
+          <SetupPrivacy value={draft} isLarge={isLarge} isStrong={false} onChange={setDraft}
+            onBack={() => setDraft(privacyDraft(confirmed))} onContinue={() => {
+              const next = confirmPrivacy(draft);
+              if (next) {
+                setConfirmed(next);
+              }
+            }} />
+        </Center>
+      </Fakes>
     </Screen>
   );
 };

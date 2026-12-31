@@ -50,6 +50,7 @@ same rules as the appearance's file.
 - `colorScheme`: `"dark"` or `"light"`. `accentColor`: `#rrggbb`. `contrast`: `"high"` or `"normal"`. `isMotionReduced`: `true` or `false`.
 - `isColoringOtherApps`: `true` gives our colors to the apps built on libadwaita (T482, D223). No app is told: `rouge-gtk-style` reads it ([gtk-style.md](docs/gtk-style.md#our-colors)).
 - An absent key, or `null`, is the default: no preference, our light accent `#f0b100`, normal contrast, motion on, other apps in their own colors.
+- `accentFollowsWallpaper` and `accentMatchedTo` are the system helper's ([desktop/system](../system/README.md)): the accent follows the wallpaper. This program passes them over.
 - A key this version does not know is passed over, so that an older image still reads the file after a rollback. For the same reason a key never changes its meaning: a new meaning is a new key.
 
 What happens when the file is not as it should be:

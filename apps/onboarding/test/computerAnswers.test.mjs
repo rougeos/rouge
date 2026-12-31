@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  computerDraft, computerPage, hasAnswers, installerSuggestions, languageDraft, listedKeyboard, saveComputerAnswers,
+  computerDraft, computerLanguage, computerPage, hasAnswers, installerSuggestions, languageDraft, listedKeyboard, saveComputerAnswers,
 } from "../src/computerAnswers.ts";
 
 const us = { layout: "us", variant: "" };
@@ -36,9 +36,9 @@ test("installer suggestions are optional and preserve regional choices", () => {
   for (const text of [undefined, "{", "null", '{"version":2}']) {
     assert.deepEqual(installerSuggestions(text), {});
   }
-  const data = { version: 1, ...wanted, accessibility: { largerText: true, moreContrast: 1, lessMotion: true } };
+  const data = { version: 1, ...wanted, timeZone: "Europe/Paris", accessibility: { largerText: true, moreContrast: 1, lessMotion: true } };
   const suggestion = installerSuggestions(JSON.stringify(data));
-  assert.deepEqual(suggestion, { ...wanted, isLarge: true, isStrong: false, isStill: true });
+  assert.deepEqual(suggestion, { ...wanted, timeZone: "Europe/Paris", isLarge: true, isStrong: false, isStill: true });
   assert.deepEqual(languageDraft(fresh, keyboards, suggestion, {}), wanted);
   const malformed = installerSuggestions(JSON.stringify({ ...data, language: "not a locale", keyboard: {} }));
   assert.equal(malformed.language, undefined);
@@ -54,6 +54,19 @@ test("a draft beats a saved answer and a saved answer beats suggestions", () => 
   const unsupported = { layout: "other", variant: "" };
   assert.deepEqual(languageDraft(fresh, keyboards, { keyboard: unsupported }, {}), initial);
   assert.deepEqual(languageDraft({ ...full, keyboard: kept(unsupported) }, keyboards, initial, {}).keyboard, unsupported);
+});
+
+test("the screen can restore its language before the keyboard arrives without changing the answer", () => {
+  const suggestion = { language: "zh_CN.UTF-8" };
+  const reading = { language: full.language, keyboard: unknown };
+  assert.equal(computerLanguage({ language: unknown }, suggestion, {}), undefined);
+  assert.equal(computerLanguage(fresh, suggestion, {}), suggestion.language);
+  assert.equal(computerLanguage(reading, suggestion, {}), wanted.language);
+  const edits = { language: "pt_BR.UTF-8", keyboard: swiss };
+  assert.equal(computerLanguage(reading, suggestion, edits), edits.language);
+  assert.equal(languageDraft(reading, keyboards, suggestion, edits), undefined);
+  assert.deepEqual(languageDraft(full, keyboards, suggestion, edits), edits);
+  assert.deepEqual(reading.language, kept(wanted.language));
 });
 
 test("a list of layouts keeps every variant as one answer", () => {
@@ -154,4 +167,21 @@ test("a late change during or after the second request requires review before Wi
   assert.deepEqual(service.calls, ["keyboard"]);
   assert.equal(computerPage(service.read(), wanted, "network"), "language");
   assert.equal(computerPage({ ...full, keyboard: kept(swiss, us) }, wanted, "network"), "language");
+});
+
+test("only matching saved and active settings resume on Privacy, and Back never skips a page", () => {
+  const saved = { ...full, timeZone: kept("Etc/UTC") };
+  assert.equal(computerPage(saved, wanted), "privacy");
+  for (const page of ["welcome", "language", "network", "zone", "privacy"]) {
+    assert.equal(computerPage(saved, wanted, page, "Etc/UTC"), page);
+  }
+  for (const timeZone of [undefined, unknown, empty, kept("UTC"), kept(undefined), kept("Europe/Paris", "Etc/UTC")]) {
+    assert.equal(computerPage({ ...full, timeZone }, wanted), "network");
+    assert.equal(computerPage({ ...full, timeZone }, wanted, "privacy"), "zone");
+  }
+  assert.equal(computerPage(saved, wanted, "privacy", "Europe/Paris"), "zone");
+  assert.equal(computerPage({ ...saved, keyboard: empty }, wanted, "privacy"), "language");
+  for (const timeZone of [1, "UTC", "Europe/Some city", ""]) {
+    assert.equal(installerSuggestions(JSON.stringify({ version: 1, timeZone })).timeZone, undefined);
+  }
 });

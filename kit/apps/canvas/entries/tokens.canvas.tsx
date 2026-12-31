@@ -541,7 +541,7 @@ export const TextLadder = entry("Text colors", () => (
   </Ladders>
 ), { group: "Foundations/Color", background: "sunken" });
 
-export const Specimen = entry("Specimen: Inter and Fira Code", () => (
+export const Specimen = entry("Specimen: Inter and Commit Mono", () => (
   <Specimens>
     <SpecimenBlock>
       <Caption>Interface · Inter</Caption>
@@ -551,7 +551,7 @@ export const Specimen = entry("Specimen: Inter and Fira Code", () => (
       <Small>Il1| O0 rn m — 13 px, 16 px lines: the workhorse size of every control.</Small>
     </SpecimenBlock>
     <CodeBlock>
-      <Caption>Code · Fira Code, ligatures off</Caption>
+      <Caption>Code · Commit Mono, ligatures off</Caption>
       <Code>{"=> -> <= >= != !== === :: <> </ /> || && ++ -- ** ..."}</Code>
       <Code>{"fn main() { let x = a != b && c >= d; }"}</Code>
       <Code>{"0O Il1| {} [] () ~ @ # $ % ^ & * _ + = \\ ; : ' \" , . ? /"}</Code>

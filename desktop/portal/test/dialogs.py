@@ -554,11 +554,13 @@ def refuses(desk):
     desk.wait(0.5)
     check("then one a second, up to eight open", [one.response for one in quick[6:]] == [None] * 4 + [ENDED], [one.response for one in quick])
     others = [desk.show()[0] for _ in range(6)]
+    before = desk.count()
     more = [Asked(desk, app="org.example.Other") for _ in range(2)]
-    desk.until(lambda: more[1].result)
+    # The dialog of the one that is served comes too, or it is taken for the next one's.
+    desk.until(lambda: more[1].result and desk.count() == before + 1)
     check("an app that has one open: one more while fewer than sixteen are, of all apps", [one.response for one in more] == [None, ENDED], [one.response for one in more])
     first, dialog = desk.show(app="org.example.First")
-    check("an app that has none open: its first all the same", first.result is None and dialog.details["app"] == "org.example.First", first.result)
+    check("an app that has none open: its first all the same", first.result is None and dialog.details["app"] == "org.example.First", (first.result, dialog.details["app"]))
     crowd = [Asked(desk, app=f"made.up{number}") for number in range(100)]
     desk.until(lambda: sum(one.is_open for one in desk.files.dialogs) == 64 and sum(one.result is None for one in crowd) == 47)
     said = desk.log().count("too many dialogs at the same time")

@@ -534,7 +534,7 @@ impl Comp {
             return;
         }
         let is_ready = self.edge_is_ready();
-        let why = if self.lock.is_shut() {
+        let why = if self.desktop_is_covered() {
             Why::Lock
         } else if self.screens[main].is_dark {
             Why::Screen

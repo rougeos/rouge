@@ -1,4 +1,4 @@
-// The installed computer's first two answers (T497, D421). The installer's values
+// The installed computer's confirmed answers (T497, D421). The installer's values
 // are suggestions. Only a reading of the computer can tell us what survived.
 import type { ComputerKeyboard, KeyboardLayout, Remembered, WriteResult } from "@rouge-kit/system";
 
@@ -7,15 +7,27 @@ export interface ComputerAnswers {
   readonly keyboard: ComputerKeyboard;
 }
 
+export interface ZoneChoice {
+  readonly zone: string;
+  readonly city: string;
+  readonly number?: number;
+}
+
+export function zoneChoice(zone: string): ZoneChoice {
+  return { zone, city: (zone.split("/").at(-1) ?? zone).replaceAll("_", " ") };
+}
+
 export interface InstallerSuggestions {
   readonly language?: string;
   readonly keyboard?: ComputerKeyboard;
+  readonly timeZone?: string;
   readonly isLarge?: boolean;
   readonly isStrong?: boolean;
   readonly isStill?: boolean;
 }
 
 export interface ComputerReading {
+  readonly timeZone?: Remembered<string>;
   readonly language: Remembered<string> | undefined;
   readonly keyboard: Remembered<ComputerKeyboard> | undefined;
 }
@@ -48,7 +60,7 @@ export function installerSuggestions(text: string | undefined): InstallerSuggest
     if (data?.version !== 1) {
       return {};
     }
-    const { language, keyboard, accessibility } = data;
+    const { language, keyboard, timeZone, accessibility } = data;
     return {
       // The setup service has checked this against the installed locales. A region
       // outside the eight default rows is still a valid preselection.
@@ -56,6 +68,9 @@ export function installerSuggestions(text: string | undefined): InstallerSuggest
         ? language : undefined,
       keyboard: typeof keyboard?.layout === "string" && typeof keyboard?.variant === "string"
         ? { layout: keyboard.layout, variant: keyboard.variant } : undefined,
+      // The picker still requires an exact match in the current system list.
+      timeZone: typeof timeZone === "string" && timeZone !== "UTC" && timeZone.length <= 128
+        && /^[A-Za-z0-9_+.-]+(?:\/[A-Za-z0-9_+.-]+)*$/.test(timeZone) ? timeZone : undefined,
       isLarge: accessibility?.largerText === true,
       isStrong: accessibility?.moreContrast === true,
       isStill: accessibility?.lessMotion === true,
@@ -92,18 +107,29 @@ export function listedKeyboard(layouts: readonly KeyboardLayout[], value: Comput
     layouts.some(one => one.layout === name && one.variant === (variants[i] ?? "")));
 }
 
+// Welcome and any error can speak the person's language while the keyboard is still loading.
+export function computerLanguage(
+  reading: ComputerReading, suggestions: InstallerSuggestions, edits: Partial<ComputerAnswers>,
+): string | undefined {
+  const { language } = reading;
+  if (!isKnown(language)) {
+    return undefined;
+  }
+  const saved = language.kept.kind === "answered" ? language.kept.value : undefined;
+  return edits.language ?? saved ?? suggestions.language ?? language.inForce ?? LANGUAGES[0].value;
+}
+
 export function languageDraft(
   reading: ComputerReading,
   layouts: readonly KeyboardLayout[],
   suggestions: InstallerSuggestions,
   edits: Partial<ComputerAnswers>,
 ): ComputerAnswers | undefined {
-  const { language, keyboard } = reading;
-  if (!isKnown(language) || !isKnown(keyboard)) {
+  const { keyboard } = reading;
+  const locale = computerLanguage(reading, suggestions, edits);
+  if (!locale || !isKnown(keyboard)) {
     return undefined;
   }
-  const saved = language.kept.kind === "answered" ? language.kept.value : undefined;
-  const locale = edits.language ?? saved ?? suggestions.language ?? language.inForce ?? LANGUAGES[0].value;
   const preferred = edits.keyboard ?? (keyboard.kept.kind === "answered" ? keyboard.kept.value : undefined);
   const suggested = suggestions.keyboard;
   const layout = LANGUAGES.find(item => item.value === locale)?.layout ?? locale.split("_")[1]?.split(".")[0].toLowerCase();
@@ -115,13 +141,14 @@ export function languageDraft(
   return choice && { language: locale, keyboard: { layout: choice.layout, variant: choice.variant } };
 }
 
-export type ComputerPage = "welcome" | "language" | "network";
+export type ComputerPage = "welcome" | "language" | "network" | "zone" | "privacy";
 
 // Keep drafts across a live language change. A fresh process has no draft, so
 // the only thing it can resume from is the computer's confirmed answers.
 export interface ComputerDraft {
   readonly edits: Partial<ComputerAnswers>;
   readonly page?: ComputerPage;
+  readonly zone?: ZoneChoice;
 }
 
 export function computerDraft() {
@@ -140,12 +167,19 @@ export function computerDraft() {
   };
 }
 
-export function computerPage(reading: ComputerReading, value: ComputerAnswers | undefined, page?: ComputerPage): ComputerPage {
+export function computerPage(reading: ComputerReading, value: ComputerAnswers | undefined, page?: ComputerPage, chosenZone?: string): ComputerPage {
   if (page === "welcome" || page === "language") {
     return page;
   }
   if (value && hasAnswers(reading, value)) {
-    return "network";
+    const zone = reading.timeZone;
+    const confirmed = zone?.kept.kind === "answered" && zone.kept.value && zone.kept.value !== "UTC"
+      && zone.kept.value === zone.inForce && (!chosenZone || chosenZone === zone.kept.value);
+    // A new reading must never advance a pending or refused write.
+    if (page === "zone" || page === "network") {
+      return page;
+    }
+    return confirmed ? "privacy" : page === "privacy" ? "zone" : "network";
   }
   if (!page && reading.language?.kept.kind === "unanswered" && reading.keyboard?.kept.kind === "unanswered") {
     return "welcome";

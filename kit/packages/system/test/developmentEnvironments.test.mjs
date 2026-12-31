@@ -47,7 +47,7 @@ const listed = (fake) => fake.calls.filter((method) => method === "List").length
 
 test("the list says the setup of each state, and a failure's reason", async (t) => {
   const { fake, service } = await started(t);
-  assert.deepEqual(await only(service), { ...ONE, state: "stopped", sessions: [], ended: [], setup: { kind: "ready" } });
+  assert.deepEqual(await only(service), { ...ONE, color: "red", image: "registry.example/development:1", state: "stopped", sessions: [], ended: [], setup: { kind: "ready" } });
   const states = [{ kind: "waiting" }, { kind: "fetching" }, { kind: "fetching", received: 5, total: 9 }, ...FAILURES.map((reason) => ({ kind: "failed", reason }))];
   for (const setup of states) {
     fake.setSetup(ID, setup);

@@ -13,6 +13,10 @@
 //!   look began (`looked`, CLOCK_MONOTONIC in microseconds). No list is not known; a list without
 //!   the question is unanswered.
 //!
+//! `computer.timeZones` (T2961) is what timedate1 lists, the zones it takes: asked only while it is
+//! watched (`{"watch":["computer.timeZones"]}`), and once, since a list that came is kept for the
+//! helper's life. A call that failed is not kept, so the next watch asks again.
+//!
 //! When a call's answer is lost, its service is read again before the write ends.
 //!
 //! A service's yes does not say that the choice is on the disk, so a write ends by the list: `done`
@@ -56,6 +60,12 @@ const CALL_LIMIT: Duration = Duration::from_secs(120);
 const PROOF_LIMIT: Duration = Duration::from_secs(3);
 /// How long a write waits behind a call with no answer: a service that hangs keeps its name.
 const HELD_LIMIT: Duration = Duration::from_secs(30);
+const ZONES: &str = "computer.timeZones";
+/// How long the list of zones may take, the service's own start included.
+const ZONES_LIMIT: Duration = Duration::from_secs(10);
+/// The most zones taken, and the longest name of one: the base lists about 600 of at most 32 bytes.
+const ZONES_MOST: usize = 2048;
+const ZONE_LONGEST: usize = 128;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum Question {
@@ -114,12 +124,54 @@ impl Question {
                 Some(json!({ "layout": layout, "variant": variant }))
             }
             Question::Language => named(value, 64, "_-.@").filter(|l| !l.is_empty()).map(Json::from),
-            Question::TimeZone => named(value, 128, "_-+/")
-                .filter(|z| !z.is_empty() && !z.starts_with('/') && !z.split('/').any(str::is_empty))
-                .map(Json::from),
+            Question::TimeZone => value.as_str().filter(|z| is_zone_name(z)).map(Json::from),
             Question::Name => value.as_str().filter(|n| is_computer_name(n)).map(Json::from),
         }
     }
+}
+
+/// Whether it has the form of a zone's name: what is taken from the list, and what a write sends.
+fn is_zone_name(name: &str) -> bool {
+    name.len() <= ZONE_LONGEST
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "_-+/".contains(c))
+        && !name.split('/').any(str::is_empty)
+}
+
+/// The list as it is told: the service's names in its order, without those that are no name, and no
+/// more than the most. None where nothing is left.
+fn zone_list(names: Vec<String>) -> Option<Vec<String>> {
+    let listed: Vec<String> = names.into_iter().filter(|z| is_zone_name(z)).take(ZONES_MOST).collect();
+    (!listed.is_empty()).then_some(listed)
+}
+
+/// How asking for the zones ended without a list.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum NoZones {
+    NoService,
+    Failed,
+}
+
+async fn list_zones(conn: Connection) -> Result<Vec<String>, NoZones> {
+    let failed = |why: String| {
+        eprintln!("kit-system: computer: the list of time zones: {why}");
+        NoZones::Failed
+    };
+    let call = conn.call_method(Some(Service::Time.name()), Service::Time.path(), Some(Service::Time.name()), "ListTimezones", &());
+    let reply = match tokio::time::timeout(ZONES_LIMIT, call).await {
+        Err(_) => return Err(failed("no answer".into())),
+        Ok(Err(zbus::Error::MethodError(name, _, _))) if is_no_service(&name) => return Err(NoZones::NoService),
+        Ok(Err(e)) => return Err(failed(e.to_string())),
+        Ok(Ok(reply)) => reply,
+    };
+    let names = reply.body().deserialize::<Vec<String>>().map_err(|e| failed(e.to_string()))?;
+    zone_list(names).ok_or_else(|| failed("it names no zone".into()))
+}
+
+/// Whether a call's error says that there is no service to ask.
+fn is_no_service(error: &str) -> bool {
+    matches!(error, "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner"
+        | "org.freedesktop.systemd1.UnitMasked" | "org.freedesktop.systemd1.NoSuchUnit")
+        || error.starts_with("org.freedesktop.DBus.Error.Spawn.")
 }
 
 /// The names the base keeps (`check_name` in os/files/computer/rouge-computer), a little fewer than
@@ -232,6 +284,7 @@ enum Event {
     Answered(u64, Result<(), (&'static str, String)>),
     Late(u64),
     Held(u64),
+    Zones(Result<Vec<String>, NoZones>),
     Ended,
 }
 
@@ -253,6 +306,10 @@ struct Family {
     waiting: VecDeque<Write>,
     /// Calls that got no answer and may still take effect.
     unsettled: Vec<(Question, Json, u64)>,
+    is_zones_watched: bool,
+    is_zones_asked: bool,
+    /// The list that came, told again at a later watch.
+    zones: Option<Vec<String>>,
 }
 
 fn text(of: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
@@ -272,6 +329,15 @@ fn answer(question: Question, id: u64, result: &str, detail: Option<&str>) {
     if let Some(detail) = detail {
         line["detail"] = detail.into();
     }
+    lines::send(&line);
+}
+
+fn tell_zones(got: Result<&Vec<String>, NoZones>) {
+    let line = match got {
+        Ok(zones) => json!({ "source": ZONES, "state": "value", "value": { "kind": "listed", "zones": zones } }),
+        Err(NoZones::Failed) => json!({ "source": ZONES, "state": "value", "value": { "kind": "failed" } }),
+        Err(NoZones::NoService) => json!({ "source": ZONES, "state": "noService" }),
+    };
     lines::send(&line);
 }
 
@@ -352,6 +418,9 @@ impl Family {
 
     fn line(&mut self, line: &[u8]) {
         let Ok(line) = serde_json::from_slice::<Json>(line) else { return };
+        if let Some(watched) = line["watch"].as_array() {
+            return self.watch_zones(watched.iter().any(|name| name == ZONES));
+        }
         let Some(id) = line.get("id").and_then(Json::as_u64) else { return };
         let Some(question) = QUESTIONS.into_iter().find(|q| line["write"] == q.source()) else { return };
         let Some(wanted) = question.asked(&line["value"]) else { return answer(question, id, "invalid", None) };
@@ -360,6 +429,35 @@ impl Family {
             answer(question, old.id, "superseded", None);
         }
         self.waiting.push_back(Write { question, id, wanted, is_held: false });
+    }
+
+    /// Says the list at the watch's start, asking for it first if it has none.
+    fn watch_zones(&mut self, is_watched: bool) {
+        let is_new = is_watched && !self.is_zones_watched;
+        self.is_zones_watched = is_watched;
+        if !is_new {
+            return;
+        }
+        if let Some(zones) = &self.zones {
+            return tell_zones(Ok(zones));
+        }
+        if self.is_zones_asked {
+            return;
+        }
+        let Some(conn) = self.conn.clone() else { return tell_zones(Err(NoZones::NoService)) };
+        self.is_zones_asked = true;
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            let _ = events.send(Event::Zones(list_zones(conn).await));
+        });
+    }
+
+    fn listed(&mut self, got: Result<Vec<String>, NoZones>) {
+        self.is_zones_asked = false;
+        if self.is_zones_watched {
+            tell_zones(got.as_ref().map_err(|e| *e));
+        }
+        self.zones = got.ok();
     }
 
     /// Starts the time of each write that a call with no answer holds back.
@@ -532,6 +630,7 @@ impl Family {
                     answer(write.question, id, "unavailable", Some("an earlier change has no known end"));
                 }
             }
+            Event::Zones(got) => self.listed(got),
             Event::Ended => {}
         }
         // The values first: a write's end is heard with what it led to already said.
@@ -648,6 +747,7 @@ pub async fn run(folder: &Path, owner: u32) -> ExitCode {
         conn, events: events.clone(), list: None, locale: HashMap::new(), time: HashMap::new(), host: HashMap::new(), said: HashMap::new(),
         is_locale_read: false, is_time_read: false, is_host_read: false,
         out: None, waiting: VecDeque::new(), unsettled: Vec::new(),
+        is_zones_watched: false, is_zones_asked: false, zones: None,
     };
     // The list first, so that the first value says both.
     family.list = read_list(&folder.join(LIST), owner);
@@ -707,6 +807,17 @@ mod tests {
         for bad in ["", "Anna's laptop", "-a", "a-", "a..b", ".a", "a.", "a_b", "r-????", "a b", "é", &"a".repeat(64), &format!("{most}c")] {
             assert!(Question::Name.asked(&json!(bad)).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_zones_are_bounded_and_one_bad_name_is_dropped() {
+        let names = |of: &[&str]| of.iter().map(|z| z.to_string()).collect::<Vec<_>>();
+        assert_eq!(zone_list(names(&["Asia/Kolkata", "a//b", "../x", "Etc/GMT+1", "UTC"])), Some(names(&["Asia/Kolkata", "Etc/GMT+1", "UTC"])));
+        assert_eq!(zone_list(names(&["", "/etc/passwd", "a b", "é", "a/"])), None);
+        assert_eq!(zone_list(Vec::new()), None);
+        assert_eq!(zone_list(vec!["a".repeat(129), "b".repeat(128)]), Some(vec!["b".repeat(128)]));
+        let many = zone_list((0..ZONES_MOST + 5).map(|i| format!("Z/{i}")).collect()).expect("a list");
+        assert_eq!((many.len(), many.last().map(String::as_str)), (ZONES_MOST, Some("Z/2047")));
     }
 
     #[test]

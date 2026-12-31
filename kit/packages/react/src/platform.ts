@@ -234,6 +234,12 @@ export interface NativeHost {
     id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number, access?: string,
   ): string | null;
   releaseChoice?(id: string): void;
+  /** The desktop's folder dialog (`chooseFolder` and `folderChooser` of `@rouge-kit/system`; absent from older
+   *  modules). A request is made for one call. `folder` is where it starts. */
+  FolderRequest?: new () => { giveUp(): void };
+  chooseFolder?(title: string, folder: Uint8Array | undefined, request: { giveUp(): void }): Promise<{ readonly kind: string; readonly folder?: Uint8Array }>;
+  /** Whether such a dialog can be had, told once and again when that changes, until `stop`. */
+  followFolderChooser?(onValue: (isAvailable: boolean) => void): { stop(): void };
   /** "Show in Files" (`@rouge-kit/apps`; absent from older modules): asking Files, with its answer in
    *  the package's words. The folder is from Home; the request is made for one. */
   showInFiles?(
@@ -478,6 +484,13 @@ export function shellFeed(): number | undefined {
  *  app that declares `drawsLock`: as `shellFeed`, and undefined in every other. */
 export function shellLock(): number | undefined {
   const given = isMainThread ? (globalThis as any).__kitShellLock : (workerData as { shellLock?: unknown } | null)?.shellLock;
+  return typeof given === "number" ? given : undefined;
+}
+
+/** The descriptor of the compositor's line to the program of personal setup (T2964), for an app that
+ *  declares `drawsPersonalSetup`: as `shellFeed`, and undefined in every other. */
+export function shellSetup(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellSetup : (workerData as { shellSetup?: unknown } | null)?.shellSetup;
   return typeof given === "number" ? given : undefined;
 }
 

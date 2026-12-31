@@ -829,7 +829,7 @@ impl Comp {
     /// person sees in it for the first time. One that was seen is not asked about again.
     pub fn note_seen(&mut self, screen: ScreenId, states: &RenderElementStates) {
         // (While the desktops slide past, a window is not where it is said to stand.)
-        if !self.restore.is_kept() || self.lock.is_shut() || self.lock.is_greeter || self.screens[screen].row.goes() {
+        if !self.restore.is_kept() || self.desktop_is_covered() || self.lock.is_greeter || self.screens[screen].row.goes() {
             return;
         }
         let output = self.output_rect(screen);

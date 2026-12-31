@@ -80,7 +80,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `docs` | Reference, how-to, records and proposals, indexed in [docs/README.md](docs/README.md). | |
 | `design` | The design language: tokens (`theme.css`, read by both resolvers and the core), components, inventory, gaps; the icons' sources and research; the cursors' research ([design/README.md](design/README.md)). | |
 | `patches/rune` | A note for each patch we carry on our fork of Rune, and how the fork is moved to a newer upstream. | |
-| `fonts` | Inter and Fira Code, committed in `fonts/files/` with their licences ([fonts/README.md](fonts/README.md)); the launcher uses them. | |
+| `fonts` | Inter and Commit Mono, committed in `fonts/files/` with their licences ([fonts/README.md](fonts/README.md)); the launcher uses them. | |
 
 The Cargo workspace (`Cargo.toml`) holds the crates above plus `tests/tools/vinput` and
 `tests/tools/web-probe`; the Yarn workspace (`package.json`) holds the packages and the apps but

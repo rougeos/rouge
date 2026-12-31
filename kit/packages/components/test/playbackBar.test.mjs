@@ -329,37 +329,60 @@ test("paused anywhere within a pixel, the fill never steps back, neither at the 
   }
 });
 
-test("the length after the line, hours, and each time as wide as its longest", () => {
-  const texts = (props) => {
-    let tree;
-    act(() => {
-      tree = create(h(m.PlaybackBar, { label: "Position", itemKey: 1, position: 3599, length: 7260, canSeek: true, times: "total", testID: "p", onSeek: () => {}, ...props }));
-    });
-    return tree.root.findAll((n) => n.type === "text").map((n) => [n.props.children, n.props.style.w]);
-  };
-  const before = texts({}), after = texts({ position: 3932 });
-  assert.deepEqual(before.map((t) => t[0]), ["59:59", "2:01:00"]);
-  assert.deepEqual(after.map((t) => t[0]), ["1:05:32", "2:01:00"]);
-  assert.deepEqual(before.map((t) => t[1]), after.map((t) => t[1]), "the line does not shift over the hour");
-  assert.deepEqual(texts({ position: 34, length: 96 }), [["0:34", 40], ["1:36", 40]]);
-  assert.equal(texts({ position: 34, length: 96, times: "left" })[1][0], "\u22121:02");
-  assert.deepEqual(texts({ position: 34, length: 96, times: "left", isOnDarkGround: true }).map((t) => t[1]), [32, 32]);
+/** The times' texts: what each says, how wide the box around it is and may grow, and whether a
+ *  screen reader is told to pass it by. */
+const times = (tree) =>
+  tree.root.findAll((n) => n.type === "text").map((n) => {
+    let box = n.parent;
+    while (box.type === undefined || typeof box.type !== "string" || box.props.style?.w === undefined) {
+      box = box.parent;
+    }
+    return { words: n.props.children, w: box.props.style.w, max: box.props.style.max_w, isHidden: n.props["aria-hidden"] };
+  });
+
+/** A bar whose measured width is `width` (undefined: not laid out yet, the first frame). */
+const sized = (props, width) => {
+  const fakes = [m.fake(m.useViewSize, () => (width === undefined ? undefined : { width, height: 6 }))];
+  let tree;
+  act(() => {
+    tree = create(h(m.Fakes, { fakes }, h(m.PlaybackBar, { label: "Position", itemKey: 1, position: 34, length: 96, canSeek: true, times: "total", testID: "p", onSeek: () => {}, ...props })));
+  });
+  mounted.push(tree);
+  return tree;
+};
+
+test("the length after the line, hours, and each time's box from its words up to 40 pt", () => {
+  const of = (props) => times(sized(props));
+  const before = of({ position: 3599, length: 7260 }), after = of({ position: 3932, length: 7260 });
+  assert.deepEqual(before.map((t) => t.words), ["59:59", "2:01:00"]);
+  assert.deepEqual(after.map((t) => t.words), ["1:05:32", "2:01:00"]);
+  assert.deepEqual(before.map((t) => [t.w, t.max]), after.map((t) => [t.w, t.max]), "the line does not shift over the hour");
+  assert.deepEqual(of({}).map((t) => [t.words, t.w, t.max]), [["0:34", 30, 40], ["1:36", 30, 40]]);
+  assert.equal(of({ times: "left" })[1].words, "\u22121:02");
+  assert.deepEqual(of({ times: "left", isOnDarkGround: true }).map((t) => [t.w, t.max]), [[32, 32], [32, 32]]);
 });
 
-test("too narrow for the line and both times, the times give way, the one after first", () => {
-  const shown = (width) => {
-    const fakes = [m.fake(m.useViewSize, () => ({ width, height: 6 }))];
-    let tree;
-    act(() => {
-      tree = create(h(m.Fakes, { fakes }, h(m.PlaybackBar, { label: "Position", itemKey: 1, position: 34, length: 96, canSeek: true, times: "total", onSeek: () => {} })));
+// The first frame is drawn before the bar knows its width: nothing that is drawn may depend on it.
+// Which times show is the layout's (test/playback_bar.py).
+test("what is drawn does not depend on the measured width", () => {
+  const drawn = (width) => {
+    const of = (n) => (typeof n === "string" ? n : {
+      type: n.type,
+      props: Object.fromEntries(Object.entries(n.props).filter(([k, v]) => k !== "aria-hidden" && k !== "children" && k !== "bind" && typeof v !== "function" && typeof v !== "object" || k === "style")),
+      children: n.children?.map(of),
     });
-    return tree.root.findAll((n) => n.type === "text").map((n) => n.props.style.w);
+    return of(sized({ position: 34, times: "left" }, width).toJSON());
   };
-  assert.deepEqual(shown(300), [40, 40]);
-  assert.equal(shown(180).length, 2);
-  assert.ok(shown(180)[0] < 40, "the room around the words first");
-  assert.equal(shown(140).length, 1);
-  assert.equal(shown(100).length, 0);
+  for (const width of [300, 180, 140, 100]) {
+    assert.deepEqual(drawn(width), drawn(undefined), `${width} pt`);
+  }
+});
+
+test("a time the layout leaves out is not told to a screen reader", () => {
+  // Words 30 pt each beside a 96 pt line: both from 30 + 30 + 16 + 96, the first from 30 + 8 + 96.
+  for (const [width, want] of [[undefined, [false, false]], [172, [false, false]], [171, [false, true]], [134, [false, true]], [133, [true, true]]]) {
+    assert.deepEqual(times(sized({}, width)).map((t) => t.isHidden), want, `${width} pt`);
+  }
 });
 
 test("nothing is drawn at 0, the fill ends at the place from there on, and fills the line only at the end", () => {

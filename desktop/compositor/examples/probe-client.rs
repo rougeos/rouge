@@ -1812,7 +1812,7 @@ fn main() {
     // The focused window's feed, when started as a piece of the shell
     // (the compositor's feed.rs): read only when asked (`feed`). Or the line of
     // the piece that draws the locked screen (lock_program.rs), which has no feed.
-    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
+    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).or_else(|_| std::env::var("ROUGE_SHELL_SETUP")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
         // SAFETY: the descriptor the compositor handed us, ours from now on.
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         // SAFETY: fcntl on that descriptor.

@@ -23,7 +23,7 @@ writeFileSync(process.env.FAKE_HELPER_PLAN, JSON.stringify({ appearance: {
   lines: [{ protocol: 1, family: "keyboard" }, { source: "keyboard.settings", state: "value", value: { shortcutKey: "alt" } }],
   then: "wait",
 }, wallpaper: {
-  lines: [{ protocol: 1, family: "wallpaper" }, { source: "wallpaper.settings", state: "value", value: { picture: "/home/ann/config/desktop/wallpapers/18a5" } }],
+  lines: [{ protocol: 1, family: "wallpaper" }, { source: "wallpaper.settings", state: "value", value: { picture: "/home/ann/config/desktop/wallpapers/18a5", choice: "picture" } }],
   then: "wait",
 }, reopen: {
   lines: [{ protocol: 1, family: "reopen" }, { source: "reopen.settings", state: "value", value: { isReopeningApps: "no" } }],
@@ -46,7 +46,7 @@ test("what is not set is undefined, and a write names one key, with null for the
   const end = Date.now() + 60_000;
   while (current(appearance.settings).kind !== "value" && Date.now() < end) await sleep(10);
   assert.deepEqual(current(appearance.settings).value,
-    { colorScheme: "dark", accentColor: "#aa0000", contrast: undefined, isMotionReduced: undefined, isColoringOtherApps: undefined });
+    { colorScheme: "dark", accentColor: "#aa0000", accentFollowsWallpaper: undefined, contrast: undefined, isMotionReduced: undefined, isColoringOtherApps: undefined });
   assert.deepEqual(await write(appearance.settings, { isMotionReduced: true }), { kind: "done" });
   assert.deepEqual(await write(appearance.settings, { colorScheme: undefined }), { kind: "done" });
   // The stand-in changes the keys that are written, and keeps the rest.
@@ -98,12 +98,12 @@ test("the wallpaper: a path goes as text or as its bytes, and undefined as null"
   t.after(stop);
   const end = Date.now() + 60_000;
   while (current(wallpaper.settings).kind !== "value" && Date.now() < end) await sleep(10);
-  assert.deepEqual(current(wallpaper.settings).value, { picture: "/home/ann/config/desktop/wallpapers/18a5" });
+  assert.deepEqual(current(wallpaper.settings).value, { picture: "/home/ann/config/desktop/wallpapers/18a5", choice: "picture" });
   assert.deepEqual(await write(wallpaper.settings, { picture: "/media/a stick/beach.jpg" }), { kind: "done" });
   assert.deepEqual(await write(wallpaper.settings, { picture: Uint8Array.of(47, 255) }), { kind: "done" });
   assert.deepEqual(await write(wallpaper.settings, { picture: undefined }), { kind: "done" });
   while (current(wallpaper.settings).value.picture !== undefined && Date.now() < end) await sleep(10);
-  assert.deepEqual(current(wallpaper.settings).value, { picture: undefined });
+  assert.deepEqual(current(wallpaper.settings).value, { picture: undefined, choice: undefined });
   const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("wallpaper write "));
   assert.deepEqual(written, ['wallpaper write {"picture":"/media/a stick/beach.jpg"}', 'wallpaper write {"picture":[47,255]}', 'wallpaper write {"picture":null}']);
   stop();
