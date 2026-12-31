@@ -976,11 +976,18 @@ export const Sidebar: FC<SidebarProps> = props => {
       items.some((i) => (isWithin && i.id === id) || (i.children ? find(i.children, isWithin || i.id === ancestor) : false));
     return sections.some((s) => find(s.items, false));
   };
+  // Brings the row chosen wholly into view, clear of the fade (T372). The first and the last row
+  // take the list to its very end, where there is none.
+  const reveal = (key: string) => {
+    const rows = flat.filter((f) => f.item);
+    keep(key, key === rows[0]?.key ? "start" : key === rows[rows.length - 1]?.key ? "end" : undefined);
+  };
   live.current = {
     select: (k) => {
       if (!disabled.has(k) && !shut.has(k)) {
         setAway(null);
         select(k);
+        reveal(k);
       }
       if (wrapRef.current) native.focus(wrapRef.current);
     },
@@ -1000,7 +1007,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       setAway(null);
       select(key);
     }
-    keep(key);
+    reveal(key);
   };
 
   const typed = useRef({ text: "", at: 0 });
