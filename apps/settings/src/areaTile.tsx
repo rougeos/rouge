@@ -1,6 +1,6 @@
 import type { FC } from "react";
 import { Column, Icon } from "@rouge-kit/components";
-import { batteryCharging, bluetooth, keyboard, keyRound, power, settings, shieldCheck, volume2, wifi } from "@rouge-kit/icons";
+import { batteryCharging, bluetooth, circleUserRound, keyboard, keyRound, power, settings, shieldCheck, volume2, wifi } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { Area } from "./useSettingsWindow.ts";
 
@@ -58,7 +58,7 @@ const Tile = tiwi(Column)`
         from-[#5C6168]
         to-[#2A2E36]
       `,
-      password: `
+      identity: `
         from-[#67BFFF]
         to-[#2563EB]
       `,
@@ -77,10 +77,15 @@ const Tile = tiwi(Column)`
 export const AreaTile: FC<AreaTileProps> = props => {
   const { area, hasNoBattery, isLarge } = props;
   const size = isLarge ? 26 : 14;
-  const icons = { general: settings, battery: hasNoBattery ? power : batteryCharging, wifi, bluetooth, keyboard, permissions: shieldCheck };
+  const icons = {
+    general: settings, battery: hasNoBattery ? power : batteryCharging, wifi, bluetooth, keyboard,
+    account: circleUserRound, permissions: shieldCheck,
+  };
+  const color = area === "wifi" || area === "bluetooth" ? "wireless"
+    : area === "account" || area === "password" ? "identity" : area;
 
   return (
-    <Tile role="none" $size={isLarge ? "large" : "small"} $area={area === "wifi" || area === "bluetooth" ? "wireless" : area}>
+    <Tile role="none" $size={isLarge ? "large" : "small"} $area={color}>
       {area === "password" ? <Icon icon={keyRound} isFilled size={size} />
         : area === "sound" ? <Icon icon={volume2} isFilled size={size} />
         : <Icon icon={icons[area]} size={size} />}
