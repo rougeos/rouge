@@ -4569,8 +4569,9 @@ def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, a
         mine = [w.get("frame") or w for w in windows() if (w.get("sandbox") or {}).get("app") == app and w.get("mapped")]
         if re.fullmatch(r"\d+ \d+", sizes[0]) and mine:
             f = mine[0]
-            # Its lower right corner, taken just outside, and dragged inward.
-            start, end = (f["x"] + f["width"] + 1, f["y"] + f["height"] + 1), (f["x"] + f["width"] - 160, f["y"] + f["height"] - 120)
+            # Its lower right corner, dragged inward: taken in the notch between the rounded
+            # corner and the rectangle's, past which there is nothing to take (T448).
+            start, end = (f["x"] + f["width"] - 3, f["y"] + f["height"] - 3), (f["x"] + f["width"] - 160, f["y"] + f["height"] - 120)
 
             def at(x, y):
                 return [{"type": "abs", "data": {"axis": a, "value": round(c * 32767 / (n - 1))}}
