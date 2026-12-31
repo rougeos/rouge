@@ -693,7 +693,7 @@ pub enum InFront {
 }
 
 /// Whether two windows are of one app for the keyboard: of one connection, or
-/// of two that are one program or app (`clients::is_one`). A toolkit may show a
+/// of two that are one program's (`clients::is_one`). A toolkit may show a
 /// dialog of its app's from a connection of its own (GTK's in an Electron app).
 fn is_of_same_app(a: &Window, b: &Window) -> bool {
     let of = |w: &Window| w.toplevel().and_then(|t| t.wl_surface().client());

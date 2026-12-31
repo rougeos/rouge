@@ -147,10 +147,11 @@ owner's design round, with the dock (T780).
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
 
-**One app** is one connection, or two that the kernel or the sandbox says are one (`clients.rs`, `Key`): one process
-outside any sandbox, or one sandbox engine and app id. Never by the app id a window says of itself. An app with no id
-and a process whose number cannot be told are each connection by itself. VS Code shows its GTK dialogs from a second
-connection, with another app id and no parent; they opened behind its window (T2968).
+**One app** here is one connection, or two of one process in one sandbox engine and app id, or of one process
+outside any sandbox: the kernel's and the sandbox's word (`clients::is_one`), never the app id a window says of
+itself. An app with no id and a process whose number cannot be told are each connection by itself. VS Code shows
+its GTK dialogs from a second connection, with another app id and no parent; they opened behind its window (T2968).
+Another process of the same app is not it: a second copy, or one that starts again, goes by the other rows.
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
 shortcut sets the count to zero. The compositor keeps the count, the time and whether only spaces came after a Tab,

@@ -13,7 +13,8 @@ LIFE = 1.0
 
 
 def wire_window(hc, wire, width, height, app_id):
-    """A window on a connection written by hand: two such connections are of one process, this one."""
+    """A window on a connection written by hand, and its surface: two such connections are of one
+    process, this one."""
     comp, wm, shm = wire.bind("wl_compositor"), wire.bind("xdg_wm_base"), wire.bind("wl_shm")
     surface = wire.new_id()
     wire.send(comp, 0, struct.pack("<I", surface))
@@ -23,7 +24,7 @@ def wire_window(hc, wire, width, height, app_id):
     wire.send(shell, 1, struct.pack("<I", top))
     wire.send(top, 3, wire.string(app_id))
     wire.send(surface, 6)
-    assert wire.sync() and shell in wire.said, ("no first size", wire.error)
+    assert hc.wait_for(lambda: wire.sync() and shell in wire.said, 5), ("no first size", wire.error)
     wire.send(shell, 4, wire.said[shell][:4])
     size = width * height * 4
     fd = os.memfd_create("own-dialog")
@@ -36,6 +37,18 @@ def wire_window(hc, wire, width, height, app_id):
     wire.send(surface, 6)
     assert wire.sync(), wire.error
     os.close(fd)
+    return surface
+
+
+def ask_forward(wire, surface):
+    """Its app asks the window forward with a token that opens nothing: no serial is named."""
+    manager = wire.bind("xdg_activation_v1")
+    token = wire.new_id()
+    wire.send(manager, 1, struct.pack("<I", token))
+    wire.send(token, 3)
+    assert wire.sync() and token in wire.said, ("no token", wire.error)
+    wire.send(manager, 2, wire.said[token] + struct.pack("<I", surface))
+    assert wire.sync(), wire.error
 
 
 def step(hc, renderer, target, work):
@@ -77,8 +90,8 @@ def step(hc, renderer, target, work):
         boxes.append(b)
         return dict(plain, WAYLAND_DISPLAY=b.path)
 
-    def wire():
-        w = hc.Wire(path)
+    def wire(at=path):
+        w = hc.Wire(at)
         wires.append(w)
         return w
 
@@ -111,66 +124,61 @@ def step(hc, renderer, target, work):
         ok = focused() == [front] and order()[-1] == front and w["attention"]
         say(ok, f"{what}: behind, marked: keyboard {focused()}, order {order()}, the dialog {d}, marked {w['attention']}; want {front} on top")
 
-    def closed(*ps):
-        for p in ps:
-            p.close()
-            probes.remove(p)
+    def shown(on, width, height, color_or_id):
+        """A window on a new connection by hand: the connection, its surface, the window's number."""
+        w, made = wire() if on is None else wire(on["WAYLAND_DISPLAY"]), []
+        i = opened(lambda: made.append(wire_window(hc, w, width, height, color_or_id)))
+        return w, made[0], i
+
+    def ends(*them):
+        for it in them:
+            it.close()
+            (wires if it in wires else probes).remove(it)
         hc.wait_for(lambda: len(order()) == kept, 3)
 
     try:
         film = client(box(OTHER))
         f = opened(lambda: film("toplevel 700 100 55aa33"))
         sandbox = box(APP)
-        app = client(sandbox)
-        a = opened(lambda: app("toplevel 500 350 aa3355"))
+        main, _, a = shown(sandbox, 500, 350, APP)
         kept = 2
 
         click(a)
-        second = client(sandbox)
-        d = opened(lambda: second("toplevel 260 160 3355aa app=code"))
-        is_in_front("in one sandbox, another app id and no parent", d)
-        closed(second)
-
-        click(a)
-        again = client(box(APP))
-        d = opened(lambda: again("toplevel 260 160 3355aa app=code"))
-        is_in_front("from another instance's sandbox, by the same engine and id", d)
-        closed(again)
-
-        click(a)
-        other = client(box(OTHER))
-        d = opened(lambda: other(f"toplevel 260 160 33aaaa app={APP}"))
-        is_behind("another app's, whatever app id its window says", d, a)
-        closed(other)
+        second, _, d = shown(sandbox, 260, 160, "code")
+        is_in_front("one process in a sandbox, another app id and no parent", d)
+        ends(second)
 
         click(f)
-        second = client(sandbox)
-        d = opened(lambda: second("toplevel 260 160 3355aa app=code"))
+        second, surface, d = shown(sandbox, 260, 160, "code")
         is_behind("after the person went to another app", d, f)
-        # An open one that its app asks forward, with a token that opens nothing, while the app has the keyboard.
         click(a)
-        token = second("token none")
-        assert token.startswith("token "), token
-        second(f"activate {token.split()[1]}")
+        ask_forward(second, surface)
         ok = hc.wait_for(lambda: focused() == [d] and order()[-1] == d, 3)
         say(ok, f"open and asked forward while the app has the keyboard: it comes: keyboard {focused()}, order {order()}, the dialog {d}")
-        closed(second)
+        ends(second)
 
-        one, two = client(), client()
-        o = opened(lambda: one("toplevel 500 350 aa3355"))
-        kept = 3
+        click(a)
+        other, _, d = shown(box(OTHER), 260, 160, APP)
+        is_behind("another app's, whatever app id its window says", d, a)
+        ends(other)
+
+        click(a)
+        copy = client(sandbox)
+        d = opened(lambda: copy(f"toplevel 260 160 3355aa app={APP}"))
+        is_behind("another process of the same app, a second copy", d, a)
+        kept = 1
+        ends(copy, main)
+
+        kept = 2
+        main, _, o = shown(None, 500, 350, APP)
         click(o)
+        second, _, d = shown(None, 260, 160, "code")
+        is_in_front("one process outside a sandbox", d)
+        ends(second)
+        click(o)
+        two = client()
         d = opened(lambda: two("toplevel 260 160 3355aa app=code"))
         is_behind("outside a sandbox, from another process", d, o)
-        closed(one, two)
-        kept = 2
-        hc.wait_for(lambda: len(order()) == kept, 3)
-
-        first = wire()
-        w = opened(lambda: wire_window(hc, first, 500, 350, APP))
-        click(w)
-        d = opened(lambda: wire_window(hc, wire(), 260, 160, "code"))
-        is_in_front("outside a sandbox, from one process", d)
     finally:
         for w in wires:
             w.close()
