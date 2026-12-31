@@ -90,7 +90,7 @@
       "where": [
         "src/iconGrid.tsx:608",
         "src/listFramedRows.tsx:319",
-        "src/table.tsx:1382"
+        "src/table.tsx:1383"
       ],
       "state": "draft",
       "translation": "Apri"
@@ -189,7 +189,7 @@
     "Yl0ACEo0": {
       "source": "{$time} of {$total}",
       "where": [
-        "src/playbackBar.tsx:395"
+        "src/playbackBar.tsx:453"
       ],
       "state": "draft",
       "translation": "{$time} di {$total}"
@@ -197,7 +197,7 @@
     "eWLlenW_": {
       "source": "{$name}, {$time} of {$total}",
       "where": [
-        "src/playbackBar.tsx:418"
+        "src/playbackBar.tsx:502"
       ],
       "state": "draft",
       "translation": "{$name}, {$time} di {$total}"
@@ -205,7 +205,7 @@
     "4ANpCfLz": {
       "source": "{$name}, {$time}",
       "where": [
-        "src/playbackBar.tsx:418"
+        "src/playbackBar.tsx:502"
       ],
       "state": "draft",
       "translation": "{$name}, {$time}"
@@ -368,10 +368,18 @@
       "state": "draft",
       "translation": "Tolto: {$name}, {$count}"
     },
+    "9dH8Zbyl": {
+      "source": "{$name}: {$tooltip}",
+      "where": [
+        "src/sidebar-tooltip.tsx:167"
+      ],
+      "state": "draft",
+      "translation": "{$name}: {$tooltip}"
+    },
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:745"
+        "src/sidebar.tsx:759"
       ],
       "state": "draft",
       "translation": "{$name}, {$at} di {$of}"
@@ -379,8 +387,8 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:805",
-        "src/table.tsx:1246"
+        "src/sidebar.tsx:820",
+        "src/table.tsx:1247"
       ],
       "state": "draft",
       "translation": "Comprimi {$name}"
@@ -388,8 +396,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:805",
-        "src/table.tsx:1246"
+        "src/sidebar.tsx:820",
+        "src/table.tsx:1247"
       ],
       "state": "draft",
       "translation": "Espandi {$name}"
@@ -406,7 +414,7 @@
       "source": "{$title} Width",
       "where": [
         "src/splitView.tsx:361",
-        "src/table.tsx:1519"
+        "src/table.tsx:1520"
       ],
       "state": "draft",
       "translation": "Larghezza di {$title}"

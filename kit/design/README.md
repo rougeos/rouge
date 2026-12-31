@@ -76,7 +76,7 @@ Web-only choices that need a decision for a native platform (as listed on 2026-1
 
 ## Decided by the owner (2026-12-15, D62 and D63)
 
-- **Fonts:** Inter for the interface; Fira Code with ligatures off for code. Both for now. Lines are macOS's for each size (D98): 13 / 16 the default.
+- **Fonts:** Inter for the interface; Commit Mono with ligatures off for code (D492). Lines are macOS's for each size (D98): 13 / 16 the default.
 - **Accent:** the warm yellow stays for now, and the accent is configurable by the user.
 - **Primary buttons:** the split stays for now: the primary text button is monochrome, the primary icon button is accented.
 - **Motion:** menus and tooltips get a short fade; dialogs get a little more motion than the reference has. Both to be tuned in the canvas.

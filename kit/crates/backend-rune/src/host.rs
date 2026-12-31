@@ -508,6 +508,10 @@ impl Host {
                 }
             });
         }
+        // A surface has no more to heed than what judges its inputs (signals.rs).
+        if crate::shell::active() && self.tree().has_content(self.root) {
+            crate::signals::has_content(self, tx);
+        }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again || is_awaited || comes_to_rest
     }
@@ -660,6 +664,10 @@ impl Host {
             if b.ops.iter().any(|op| matches!(op, Op::Show { .. } | Op::Reveal { .. })) {
                 tree.note_standing();
             }
+        }
+        // Before the frame that first draws code, which the handler's end sees to.
+        if let Some((sans, mono)) = crate::code_font::first_in(&b.ops) {
+            tx.set_font_families(sans, mono);
         }
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
