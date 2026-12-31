@@ -971,6 +971,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
+  if (type === "terminal" && p.textSize != null) w.text_size = p.textSize;
   if (p.window) w.window = wireWindow(p.window);
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.

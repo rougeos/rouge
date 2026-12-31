@@ -696,6 +696,8 @@ pub struct Rare {
     pub handle_of: Option<crate::NodeId>,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
+    /// A terminal's text size in points (docs/terminal.md, "Text size"); without it, the control's own.
+    pub text_size: Option<f32>,
     /// A scene element's built-in scene, by name (`dust`).
     pub scene: Option<String>,
     /// A scene element's numbers, by name; a scene documents the ones it reads and their

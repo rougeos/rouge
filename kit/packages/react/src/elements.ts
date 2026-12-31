@@ -626,6 +626,8 @@ export interface SurfaceProps extends BaseProps {
 /** A terminal's screen: the grid of the terminal open under the name `source` (docs/terminal.md). */
 export interface TerminalElementProps extends BaseProps {
   source: string;
+  /** In points (docs/terminal.md, "Text size"). */
+  textSize?: number;
 }
 
 /** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
