@@ -14,9 +14,9 @@ specs:
 
 # D492: Commit Mono is the monospace font
 
-Terminal, code and all other monospace text is drawn in Commit Mono, with ligatures off. It takes the place of Fira Code. Which font draws the characters that it lacks is open.
+Terminal, code and all other monospace text is drawn in Commit Mono, with ligatures off. It takes the place of Fira Code. The characters that it lacks are drawn in Noto Sans Mono, and those that Noto Sans Mono lacks too in DejaVu Sans Mono.
 
-**Status:** decided on 2026-12-31 by the owner. Not built yet (task T2934, which waits for the open point below).
+**Status:** decided on 2026-12-31 by the owner, the fonts behind it on the same day after a second comparison. Not built yet (task T2934).
 
 ## Context
 
@@ -35,18 +35,25 @@ All six may be shipped under the SIL Open Font License 1.1.
 
 The owner chose the fifth and gave no reason beyond the comparison.
 
-## What it lacks
+## The fonts behind it
 
-Commit Mono has no Cyrillic letters, and lacks a few signs, such as the ❯ of many prompts. The font behind it, for these, is the owner's to choose, from a second comparison (T2870). An earlier version of this record named JetBrains Mono; that was the coordinator's choice, made without asking, and not a decision of the owner.
+Commit Mono has no Cyrillic letters, and lacks a number of signs, such as the ❯ of many prompts. Five fonts were compared behind it, on the same lines of Russian, Greek and prompt signs (T2870).
+
+1. **Noto Sans Mono (chosen, second in the order).** Exactly as wide as Commit Mono, and the most complete in letters: all Cyrillic, old Greek, Vietnamese. It has no italic.
+2. **JetBrains Mono.** Exactly as wide, with an italic. It has ❯, but no ✘ and no old Greek.
+3. **Fira Code.** 2.5% wider. It has neither sign, and no Vietnamese or italic.
+4. **IBM Plex Mono.** Exactly as wide, with an italic. It has neither sign, and no old Greek.
+5. **DejaVu Sans Mono (chosen, third in the order).** Almost as wide. The only one of the five with both signs. It has half of Vietnamese.
+
+Of 65 signs that prompts and command-line tools use, Commit Mono and Noto Sans Mono together lack 24. With DejaVu Sans Mono 7 are left: ⎿ ⏺ ⏵ ⏸ ✨ ⧉ ☰. The system looks for those in its other fonts.
+
+The coordinator recommended this order, because both fonts are in the system's image already and fill each other's gaps. The owner chose it. An earlier version of this record named JetBrains Mono; that was the coordinator's choice, made without asking, and not a decision of the owner.
 
 ## What it costs
 
 - Cyrillic code and text in a terminal is drawn in another design than the Latin letters beside it.
+- Cyrillic letters in italic text are not in a real italic, since Noto Sans Mono has none.
 - Letters are a little narrower than Fira Code's (0.6 of the size in place of 0.615), so what is laid out by monospace columns gets narrower.
-
-## Open
-
-- The font for the characters that Commit Mono lacks.
 
 ## Links
 
