@@ -86,15 +86,6 @@ def step(hc, renderer, target, work):
         x, y = point(i)
         do("test_click", x=x, y=y)
 
-    def move(i, dx, dy):
-        """The person drags window `i` out of the way, with the modifiers."""
-        x, y = point(i)
-        for code in (29, 125):
-            do("test_key", code=code, state="press")
-        do("test_drag", x=x, y=y, to_x=x + dx, to_y=y + dy)
-        for code in (125, 29):
-            do("test_key", code=code, state="release")
-
     def ask(app=APP):
         r = service(f"parent-ask {app}")
         return r.split()[1] if r.startswith("parent ") else r
@@ -152,9 +143,8 @@ def step(hc, renderer, target, work):
         say(r.startswith("refused"), f"an app in a sandbox is offered nothing to ask with: {r[:60]}")
         r = ask()
         say(r == "none", f"an app with no window has none: {r}")
-        f = new_window(film, "toplevel 200 120 55aa33")
-        # To a corner, where no window of the app covers all of it.
-        move(f, -290, -180)
+        # (Wider than the app's windows, and lower: neither covers all of the other.)
+        f = new_window(film, "toplevel 700 100 55aa33")
         foreign = sandbox(APP, "org.example.Sandbox")
         o = new_window(foreign, "toplevel 250 180 33aaaa")
         r = ask()
@@ -186,8 +176,7 @@ def step(hc, renderer, target, work):
         service("parent-drop")
 
         # Two windows: the one with the keyboard, also while the other is over it; else the one last used.
-        a2 = new_window(app, "extra 1 200 120 3355aa")
-        move(a2, 290, 180)
+        a2 = new_window(app, "extra 1 100 420 3355aa")
         click(a)
         click(f)
         files, d = dialog(ask())
