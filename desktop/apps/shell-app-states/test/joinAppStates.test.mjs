@@ -1,7 +1,7 @@
 // How each app is, from what the compositor and the service manager tell, in the orders they tell it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appStatesJoiner } from "../src/joinAppStates.ts";
+import { appStatesJoiner, WAITED_FOR_MS } from "../src/joinAppStates.ts";
 
 const ID = "org.example.Photos";
 const row = (more) => ({ id: ID, windows: 0, answers: true, opening: undefined, ...more });
@@ -52,12 +52,12 @@ test("a kept app with no window that crashes says nothing", () => {
 
 test("asked for and gone with no window: it could not open", () => {
   const asked = [1100, [opening(1000)], [run("a")]];
-  assert.deepEqual(told(asked, [1300, [opening(1000)], [], [exited("a")]]), ["opening", "couldNotOpen"]);
+  assert.deepEqual(told(asked, [1300, [opening(1000)], [], [exited("a", 1)]]), ["opening", "couldNotOpen"]);
   assert.deepEqual(told(asked, [1300, [], [], [fault("a")]]), ["opening", "couldNotOpen"]);
   // Its launch was given up before it went.
   assert.deepEqual(told(asked, [12_000, [row()], [run("a")]], [30_000, [], [], [exited("a", 1)]]), ["opening", "open", "couldNotOpen"]);
   // So short that its start was never told.
-  assert.deepEqual(told([1000, [opening(1000)], []], [1100, [opening(1000)], [], [exited("a")]]), ["opening", "couldNotOpen"]);
+  assert.deepEqual(told([1000, [opening(1000)], []], [1100, [opening(1000)], [], [exited("a", 1)]]), ["opening", "couldNotOpen"]);
 });
 
 test("asked for and gone before its launch is told: it could not open all the same", () => {
@@ -198,4 +198,113 @@ test("a mark on a package does not say that it is open for its entries' windows"
   const apps = [{ id: box, windows: 2, ownWindows: 0, answers: true, opening: undefined }];
   const state = joiner.join({ apps, programs: [], focus: undefined }, undefined, 1100).states[0];
   assert.deepEqual([state.condition, state.windows], ["couldNotOpen", 0]);
+});
+
+//
+// What the dialog of an app that did not open is told, and what the notices are (T2794).
+//
+
+/** Tells it one thing after the other, `[now, apps, runs, ends, programs]`; of each, the starts that
+ *  the dialog has and those the notices may say. */
+function said(...steps) {
+  const joiner = appStatesJoiner();
+  return steps.map(([now, apps, runs, ends = [], programs = []]) => {
+    const { failed, quits } = joiner.join({ apps, programs, focus: undefined }, { runs, ends }, now);
+    return { failed: failed.map((one) => one.start), quits: quits.map((end) => end.start) };
+  });
+}
+const last = (...steps) => said(...steps).at(-1);
+const NONE = { failed: [], quits: [] };
+const asked = [1100, [opening(1000)], [run("a")]];
+
+test("opened by the person, ended by a fault or with a status that is not 0 before a window: the dialog, and no notice", () => {
+  for (const end of [fault("a"), exited("a", 1), exited("a", 127)]) {
+    assert.deepEqual(last(asked, [1400, [], [], [end]]), { failed: ["a"], quits: [] });
+  }
+  // A sandboxed one, whose own units are listed after its start: they are no copy that ran before.
+  const boxed = { ...run("a"), sandbox: ID };
+  const scopes = [run("s1"), run("s2")];
+  assert.deepEqual(last([1100, [opening(1000)], [boxed]], [1200, [opening(1000)], [boxed, ...scopes]], [7000, [row()], scopes, [{ ...exited("a", 1), sandbox: ID }]]),
+    { failed: ["a"], quits: [] });
+});
+
+test("it has worked for two minutes without a window and then fails: still the dialog; after the limit, none", () => {
+  assert.deepEqual(last(asked, [20_000, [row()], [run("a")]], [121_000, [], [], [exited("a", 1)]]), { failed: ["a"], quits: [] });
+  assert.deepEqual(last(asked, [1100 + WAITED_FOR_MS + 1, [], [], [exited("a", 1)]]), NONE);
+  // The time a question of the system held it is not the app's.
+  const waits = { ...run("a"), isWaiting: true };
+  assert.deepEqual(last([1100, [opening(1000)], [waits]], [WAITED_FOR_MS, [row()], [waits]], [WAITED_FOR_MS + 5000, [row()], [run("a")]], [WAITED_FOR_MS + 60_000, [], [], [exited("a", 1)]]),
+    { failed: ["a"], quits: [] });
+});
+
+test("not told: a status of 0, and no mark either", () => {
+  assert.deepEqual(last(asked, [1400, [], [], [exited("a", 0)]]), NONE);
+  assert.deepEqual(told(asked, [1400, [], [], [exited("a", 0)]]), ["opening", undefined]);
+});
+
+test("not told: one that handed its launch to a copy that ran before it", () => {
+  assert.deepEqual(last([900, [row()], [run("old")]], [1100, [opening(1000)], [run("old"), run("a")]], [1400, [row()], [run("old")], [exited("a", 1)]]), NONE);
+  // So short that it was never told as running.
+  assert.deepEqual(last([900, [row()], [run("old")]], [1400, [opening(1000)], [run("old")], [exited("a", 1)]]), NONE);
+});
+
+test("not told: an end that somebody asked for, which the service manager does not tell", () => {
+  // Quit, Force Quit, sign-out, restart, an update: the start goes and no end comes (units.rs, `how`).
+  assert.deepEqual(last(asked, [1400, [], []]), NONE);
+});
+
+test("not told: an end after a window, also one long gone; a fault is then the notice's", () => {
+  const open = [asked, [2000, [row({ windows: 1 })], [run("a")]], [3000, [row()], [run("a")]]];
+  assert.deepEqual(last(...open, [30_000, [], [], [exited("a", 1)]]), NONE);
+  assert.deepEqual(last(...open, [30_000, [], [], [fault("a")]]), { failed: [], quits: ["a"] });
+  // A window that the compositor names by no app, of the start's own process.
+  const its = { ...run("a"), pid: 44 };
+  assert.deepEqual(last([1100, [opening(1000)], [its]], [2000, [row()], [its], [], [{ program: 44, claimed: {}, windows: 1, answers: true }]], [9000, [], [], [exited("a", 1)]]), NONE);
+});
+
+test("not told: a start that nobody asked for; a fault is the notice's, a moment later", () => {
+  const background = [1100, [row()], [run("a")]];
+  assert.deepEqual(last(background, [5000, [], [], [exited("a", 1)]]), NONE);
+  assert.deepEqual(said(background, [5000, [], [], [fault("a")]], [5999, [], [], [fault("a")]], [6000, [], [], [fault("a")]]).map((step) => step.quits), [[], [], [], ["a"]]);
+  const joiner = appStatesJoiner();
+  joiner.join({ apps: [row()], programs: [], focus: undefined }, { runs: [run("a")], ends: [] }, 1100);
+  assert.equal(joiner.join({ apps: [], programs: [], focus: undefined }, { runs: [], ends: [fault("a")] }, 5000).againInMs, 1000);
+});
+
+test("a fault whose launch is told after its end is the dialog's, and the notices never had it", () => {
+  const end = [fault("a")];
+  assert.deepEqual(said([1400, [], [], end], [1450, [opening(1000)], [], end], [9000, [], [], end]), [NONE, { failed: ["a"], quits: [] }, { failed: ["a"], quits: [] }]);
+});
+
+test("the question of its first start was closed: nothing", () => {
+  assert.deepEqual(last(asked, [1400, [], [], [exited("a", 193)]]), NONE);
+});
+
+test("one for an app, the newest, and gone with its mark", () => {
+  const joiner = appStatesJoiner();
+  const join = (now, apps, runs, ends = []) => joiner.join({ apps, programs: [], focus: undefined }, { runs, ends }, now).failed.map((one) => one.start);
+  join(1100, [opening(1000)], [run("a")]);
+  assert.deepEqual(join(1400, [], [], [exited("a", 1)]), ["a"]);
+  // Asked for once more.
+  assert.deepEqual(join(3100, [opening(3000)], [run("b")]), []);
+  assert.deepEqual(join(3400, [], [], [exited("b", 1)]), ["b"]);
+  joiner.dismiss(ID);
+  assert.deepEqual(join(4000, [], [], [exited("b", 1)]), []);
+});
+
+test("the answer that it was not started, after its end was judged, leaves the dialog", () => {
+  const joiner = appStatesJoiner();
+  const join = (now, apps, runs, ends = []) => joiner.join({ apps, programs: [], focus: undefined }, { runs, ends }, now).failed.length;
+  join(1100, [opening(1000)], [run("a")]);
+  assert.equal(join(1400, [], [], [exited("a", 1)]), 1);
+  joiner.notStarted(ID, 1500);
+  assert.equal(join(1600, [], [], [exited("a", 1)]), 1);
+});
+
+test("one whose program could not begin has its mark, and no dialog or notice", () => {
+  const joiner = appStatesJoiner();
+  const join = (now, apps, runs, ends = []) => joiner.join({ apps, programs: [], focus: undefined }, { runs, ends }, now);
+  join(1100, [opening(1000)], [run("a")]);
+  const ended = join(1400, [], [], [exited("a", 203)]);
+  assert.deepEqual([ended.failed, ended.quits, ended.states.map((state) => state.condition)], [[], [], ["couldNotOpen"]]);
 });

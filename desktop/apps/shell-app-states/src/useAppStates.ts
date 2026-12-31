@@ -30,7 +30,7 @@ export interface AppStatesController {
 //
 
 export const useAppStates = controller(function useAppStates(): AppStatesController {
-  const [{ states, focused }, setJoined] = useState<AppStates>({ states: [], focused: undefined });
+  const [{ states, focused }, setJoined] = useState<Pick<AppStates, "states" | "focused">>({ states: [], focused: undefined });
 
   useEffect(() => {
     const watch = watchAppStates(setJoined);
