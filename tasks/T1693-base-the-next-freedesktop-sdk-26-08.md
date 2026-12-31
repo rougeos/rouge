@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T05:25Z
+updated: 2026-12-31T12:31Z
 ---
 
 ## Goal
@@ -48,3 +48,10 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 - 2026-12-31T04:58Z The base's current release branch, ahead of its next tag: chosen commit 54059bef8 (240 after 26.08.6). The public cache holds it on x86_64 and aarch64, as it holds 26.08.6 (measured). Pins and what repeats the base are moved on a local branch.
 - 2026-12-31T05:24Z Committed on a local branch: the pin, the boot loader on systemd 261.6, the initramfs's TPM entries, the kernel settings. Built here on aarch64: boot loader, sound settings, locales, both kernel configurations. No image yet; the full run is next.
 - 2026-12-31T05:25Z Coordinator: read. The base goes to a commit of its current release branch, ahead of its next tag, and lands alone after image 35. It brings systemd 261.6, OpenSSH 10.7, newer graphics drivers and a shorter list of trusted roots, among others. Three places of ours that would have stopped the build are repaired. Its full run goes since 05:27Z; no image has been built with it yet. The sound server's next version is not in it, so the microphone's rule goes on waiting (T2299).
+- 2026-12-31T10:06Z Coordinator: the first full run on the new base ran out of time on arm64, for the normal image and for the Mac one; nothing in it failed.
+  - A new base makes everything of ours build again: Node 95 minutes, the framework's module 45, and the kernel was not done when the 4.5 hours were over.
+  - What was built is kept, so the second run has mostly the kernel left. The Mac run is started again; the other follows once its x86_64 half has ended.
+  - For next time: the kernel is built and saved by itself, as Node is, so that one long run is never lost.
+- 2026-12-31T12:31Z The second attempt's arm64 job is red, and not because of the new base. One test of the video decoder failed: tests that run at the same time disturbed each other. The decoder itself does not start other processes and is not touched by this.
+  - Shown here: the old tests are red in 134 of 3,000 runs, the repaired ones in none of 3,000.
+  - The x86_64 half still builds. When it ends, the arm64 half starts again from what it has saved.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:37Z
+updated: 2026-12-31T13:20Z
 ---
 
 ## Goal
@@ -70,3 +70,11 @@ Lean: 1
 - 2026-12-31T10:57Z Checks so far: the compositor's run is green on both processors; the helper's tests and the real sound server pass.
   - The framework run found old test figures (positions and the tool's figures); they are corrected and the run is repeated.
 - 2026-12-31T11:37Z Every arm64 check of the framework passed, the bar's and the sound menu's included. x86_64 is running.
+- 2026-12-31T12:16Z All checks are green on both processors at 86090a0ba9: the framework's run (the bar's slider and keys included), the compositor's run, the helper's tests and the real sound server.
+  - Not tried on any real device yet: headphones, Bluetooth, HDMI, and the USB speakers themselves.
+- 2026-12-31T12:17Z Read and joined into the desktop's 86th build. Every output now follows macOS's curve over its own range; Bluetooth headsets keep their own steps. Green on both processors.
+  - How the card is asked for its range was compared with the kernel's own header: it matches.
+  - Nothing gets louder by itself. After the update the same loudness shows at another position: 50% on the laptop's speakers becomes 51%, on the USB speakers 36%.
+  - Left: the USB speakers plugged into a computer with this build. 25% must be 22.5 dB below full.
+- 2026-12-31T12:17Z assigned: kit-coordinator
+- 2026-12-31T13:20Z One check still expected the old figure: the swipe over the volume's row in the sound menu. The sound itself is as decided. Found by T2940's agent, repaired in build 86 (32e603a7f1). The early kit run of 86 was made before the curve was in, so the curve's checks are proven only by 86's next whole run.

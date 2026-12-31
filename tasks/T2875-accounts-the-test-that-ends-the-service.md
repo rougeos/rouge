@@ -2,10 +2,10 @@
 id: T2875
 title: Accounts: the test that ends the service during a shrink finds no shrink to end
 status: in-progress
-owner: t178-test
+owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T09:27Z
+updated: 2026-12-31T11:59Z
 parent: T178
 ---
 
@@ -21,7 +21,7 @@ This task finds out why, and makes the test catch the moment again. If the cause
 
 - [x] The cause is known, shown by a measurement and not guessed
 - [ ] The test ends the service during a real shrink, in five runs of five on a hosted machine
-- [ ] It turns red when the protection is taken out
+- [x] It turns red when the protection is taken out
 
 ## Log
 
@@ -40,3 +40,16 @@ This task finds out why, and makes the test catch the moment again. If the cause
   - It is being tried on the build of image 35: once as it is, once with the shrinks switched off, which has to fail, and then four more times.
 - 2026-12-31T08:39Z Runs started on image 35: the test green (52932986007), with the shrink switched off (52932989240), and the parts that use the same filling (52932992578).
 - 2026-12-31T09:27Z On image 35 the repaired test passes: the shrink was interrupted at the first try and cancelled. The parts that use the same filling pass too. The first red trial failed for another reason (the trial's own switch) and is run again, beside two repeats.
+- 2026-12-31T10:16Z Runs of the repaired test on image 35, each with the test ending the service during a shrink:
+  - 52932986007: passed. A shrink was under way and was cancelled; the folder kept its size (3148 MiB); everything whole.
+  - 52939550362, a repeat: passed, the same way (2764 MiB).
+  - 52939553644, a repeat: passed, the same way (3085 MiB).
+  - 52939546909, a deliberate trial with the shrinking switched off: that one row failed, since no shrink was under way; all other rows passed.
+  - 52932992578, the other tests that use the same filling: passed, as in the image's own run.
+  - 52932989240, the first such trial: failed for a fault of the trial itself, so it shows nothing.
+  - Left: two more repeats, and the journal line, which needs a new image.
+- 2026-12-31T10:19Z Coordinator: accepted for image 36 (commit 3684552841). With the shrink switched off on purpose the test is red, for that row alone; with the repair it was green three times out of three.
+  - It repairs the test. What protects the folder when the service dies was right all along and has not changed.
+- 2026-12-31T11:59Z assigned: os-coordinator
+- 2026-12-31T11:59Z checked: It turns red when the protection is taken out
+- 2026-12-31T11:59Z The repair is finished and waits in image 36, with the coordinator. The image's own runs on both processors give the repeats that are left (three of five are green).
