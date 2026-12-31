@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T09:37Z
+updated: 2026-12-31T09:38Z
+blocked: Waiting for the owner’s decision in T2909 on finding devices, being found and accepting connections. Then match the desktop question in T2910 and show the Settings example.
 parent: T2334
 ---
 
@@ -28,3 +29,6 @@ Use the existing permissions page beside Microphone. Keep the separate proposal 
 - 2026-12-31T09:37Z started
 - 2026-12-31T09:37Z The current page groups apps by permission. The approved T498 sample shows one app at a time. Add the saved choices beside Microphone now. The page for a single app still depends on T372.
   - Kit will share the T2910 wording. The preview uses sample data and leaves real permissions alone.
+- 2026-12-31T09:38Z OS and Kit confirmed how the current service distinguishes a refusal from a question that has never been asked. The list includes a saved yes or no. Closing the question counts as no. Until the first question exists, the group can be empty.
+  - The owner will decide in T2909 whether an app that has never been asked gets a row. The existing T498 design for one app shows that case as off. No permission or interface changed.
+- 2026-12-31T09:38Z blocked: Waiting for the owner’s decision in T2909 on finding devices, being found and accepting connections. Then match the desktop question in T2910 and show the Settings example.
