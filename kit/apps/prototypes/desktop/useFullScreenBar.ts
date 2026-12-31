@@ -150,9 +150,9 @@ export const useFullScreenBar = controller(function useFullScreenBar(options: Fu
     stopComing();
     stopGoing();
   }, []);
-  // Control and the period stand for the key that will lead to the bar (T1790), in every scene.
+  // Control and the comma or the period stand for the key that will lead to the bar (T1790), in every scene.
   useEffect(() => addKeyListener((k) => {
-    if (k.key === "." && k.ctrl && !k.repeat) {
+    if ((k.key === "," || k.key === ".") && k.ctrl && !k.repeat) {
       show();
       isByKey.current = true;
       setOpenRequest((n) => n + 1);

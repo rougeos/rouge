@@ -158,7 +158,7 @@ export const FullScreenStage: FC = () => {
           />
         </Choice>
       </Choices>
-      <Label><Tr>Control and the period open the app's menu, under its name: a stand-in, the real key is not chosen yet.</Tr></Label>
+      <Label><Tr>Press Control and the comma or the period (, or .) to open the app's menu, under its name: a stand-in, the real key is not chosen yet.</Tr></Label>
     </Page>
   );
 };
