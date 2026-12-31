@@ -36,7 +36,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 - rouge/nodejs.bst
-# The catalogue's icons (os/tools/app-catalogue).
+# The catalogue's entry and icons (os/tools/app-catalogue).
 - freedesktop-sdk.bst:components/librsvg.bst
 - freedesktop-sdk.bst:components/python3.bst
 # For its source-commit: the bundle and the module must come from one commit.

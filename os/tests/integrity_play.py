@@ -1657,7 +1657,7 @@ def t_play():
     checks22, ev22 = {}, []
     title34 = "The image's apps are there, sandboxed, and stored once"
     crit34 = ("In the signed-in user's session: `flatpak list` names com.rougeos.TestSample in the installation \"rouge\", the "
-              "image's own (task T515); `flatpak info` finds it there and says its permissions; the user cannot remove it; the Platform's C library there and /usr's are one file "
+              "image's own (task T515); `flatpak info` finds it there and says its permissions; the apps service gives Cosmos and Software by those names (T2851); the user cannot remove it; the Platform's C library there and /usr's are one file "
               "(one inode), and every file of the installation reads, so composefs accepts it; `flatpak run` opens the "
               "app's window; inside it no font cache was built; its name typed in the launcher opens it again (G7-launcher-sample.png, for its icon). Recorded: how many of the installation's files and bytes "
               "are hard links. The step at sign-in (D403), with small stand-ins as an account's copies: an older copy goes, the image's runs and the data and permissions stay; a newer one and one of unknown age stay; "
@@ -3600,6 +3600,15 @@ def t_play():
         checks34["flatpak info finds it in the image's installation"] = (
             rc_n == 0 and re.search(r"Installation:.*rouge", o_n) is not None)
         checks34["flatpak info says what it may do"] = rc_p == 0 and "[Context]" in o_p and "wayland" in o_p
+        # T2851: the apps service gives the image's apps by their names, not their ids.
+        push_file(v, os.path.join(here, "software-guest.py"), "/run/g7/software-guest.py")
+        rc_m, o_m = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "
+                          "python3 -I /run/g7/software-guest.py named", timeout=120, lines=3)
+        said = re.search(r"^\{.*\}", o_m, re.M)
+        names = json.loads(said.group(0)) if said else {}
+        checks34["the apps service names Cosmos \"Cosmos\" and the store \"Software\""] = (
+            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software")
+        ev34.append(f"--- the image's apps by name (rc {rc_m})\n{o_m}")
         # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
         # the architecture and branch from the entry's line. The sample's rights open no folder
         # of the person's, so Home and a folder in it are both hidden to it.

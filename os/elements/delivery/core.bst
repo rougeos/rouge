@@ -149,6 +149,19 @@ config:
       "1 $app asks for what its list does not have: [Context] filesystems=host;") echo "refused, as it must: $said" ;;
       *) echo "the rights check did not refuse the added line (status $status): $said"; exit 1 ;;
     esac
+    # And an app with no name (T2851): the same, with the key of its name gone
+    # from what Flatpak wrote of it.
+    rm -r red
+    mkdir red
+    cp -a "%{core}/app" red/
+    python3 -I -c 'import sys; p = sys.argv[1]; d = open(p, "rb").read(); open(p, "wb").write(d.replace(b"appdata-name\0", b"appdata-nom?\0"))' \
+      "red/app/$app/current/active/deploy"
+    status=0
+    said=$(python3 -I check-rights.py rights red %{arch} "$(cat framework-branch)" %{platform-branch}) || status=$?
+    case "$status $said" in
+      "1 $app has no name: no catalogue entry in its files") echo "refused, as it must: $said" ;;
+      *) echo "the check did not refuse the app with no name (status $status): $said"; exit 1 ;;
+    esac
     install -d "%{install-root}%{core}"
     cp -a "%{core}/." "%{install-root}%{core}/"
     install -Dm644 rouge.conf "%{install-root}%{sysconfdir}/flatpak/installations.d/rouge.conf"
