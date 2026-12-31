@@ -221,8 +221,11 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
     if !(if picked.are_folders { facts.is_dir() } else { facts.is_file() }) {
         return Err(Unfit::NotAllowed);
     }
+    // A save reads nothing of what it replaces.
+    let is_unreadable = !picked.may_be_new && is_refused_to_read(&found, facts.is_dir());
     if picked.are_folders && !path_of(&found).is_ok_and(|path| may_be_given(&found, &path, &picked.home)) {
-        return Err(Unfit::NotAllowed);
+        // Where a folder that cannot be entered is, cannot be told either.
+        return Err(if is_unreadable { Unfit::NotReadable } else { Unfit::NotAllowed });
     }
     meanwhile();
     // Of what is open, and not of what has its name: another item can have that for just this moment.
@@ -238,8 +241,7 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
     if !pin(folder, &path, libc::O_NOFOLLOW).and_then(|again| again.metadata()).is_ok_and(|again| (again.dev(), again.ino()) == (facts.dev(), facts.ino())) {
         return Err(Unfit::Changed);
     }
-    // A save reads nothing of what it replaces.
-    if !picked.may_be_new && is_refused_to_read(&found, facts.is_dir()) {
+    if is_unreadable {
         return Err(Unfit::NotReadable);
     }
     let (there, device, inode) = if has_lasting_numbers(&found) { (There::Item, facts.dev(), facts.ino()) } else { (There::Unnumbered, 0, 0) };
