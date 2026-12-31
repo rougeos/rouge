@@ -9,6 +9,8 @@
 
 **Folder access (T2891, T2882).** The [preview](17-first-party-apps.md#app-permissions-in-settings) at `d2f370ec0c` compares the folders requested in Software with the installed app’s access in Settings. Use the installed build’s own request even when a newer version is available. Let a person keep an older grant to all folders, narrow it to the requested folders or turn access off. Use the same words as the first-launch prompt. Save all changes together against the revision read and show the confirmed result for the next launch. Wait for the owner’s answer in T2882 before settling how a missing folder works.
 
+**Quitting an app on the Air (T2895, T506).** Keep Quit and Force Quit quiet while waiting and on success. Use the standard floating banner from Notes for a failure. Keep the last table row reachable with Kit (T2784). Preserve the Force Quit confirmation and avoid sending a second request while waiting. After review, check both processors and the installed app.
+
 **Task Manager on the Air (T2887).** The Memory column drops the decimal on whole values. The preview at `2d7db28f40` aligns the values by showing one decimal place in MB for each app and process. After review, check small and large inputs, missing readings and sorting on both processors.
 
 **Owner reviews (T2877).** A fresh reader checked the 20 design reviews then open. Trash, Task Manager and the folder permission previews followed. First come the location explanation during setup (T497) and the paste warning in Terminal (T507). Compare the three ways Favorites can work with tabs in the T2064 preview.
