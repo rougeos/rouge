@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T09:23Z
-blocked: Waiting for Kit’s desktop 85 rerun and landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
+updated: 2026-12-31T09:34Z
+blocked: Waiting for Kit’s full run and desktop 85 landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
 parent: T1207
 preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
 ---
@@ -88,3 +88,5 @@ After the T1709 launcher change, cover an unavailable window database at first u
   - Check a rollback followed by another upgrade. Files must refuse newer data without changing it. Never merge an earlier copy into the new windows. Write the windows and the move marker together and ensure the copy is on disk before switching the original database. Keep transfers there without restarting them.
 - 2026-12-31T09:22Z Desktop run 52937036850 at c17a633701 passed all eight arm64 parts and seven of eight on x86_64. The screen reader check in T2710 failed. Kit run 52937040054 was still in progress at 09:21 UTC. The Files tree matches 53c8513d77.
 - 2026-12-31T09:23Z blocked: Waiting for Kit’s desktop 85 rerun and landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
+- 2026-12-31T09:34Z I read the repeated desktop run 52937036850 at c17a633701. All eight parts passed on each processor, including the x86_64 screen reader check. Kit run 52937040054 was still running arm64 checks at 09:34 UTC. Its full x86_64 checks and the landing remain.
+- 2026-12-31T09:34Z blocked: Waiting for Kit’s full run and desktop 85 landing before checking the installed fallback on both processors. Use that Files version for the reserve move and rollback checks. The future backup restore question is separate.
