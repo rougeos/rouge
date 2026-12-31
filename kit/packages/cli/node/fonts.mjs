@@ -14,11 +14,11 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 export const FONT_DIR = resolve(here, "../../../fonts/files");
 /** The files of each role, as the launcher sets them. KIT_FONT_SCRIPTS has the interface font's
- *  files for one script each, after the script's tag (D232); they are opened only for a text in
- *  that script. */
+ *  files for one script each, after the script's tag (D232), and after `Mono` those for what the
+ *  code font lacks (D492); they are opened only for a text that asks for them. */
 export const FONT_FILES = {
   KIT_FONT_INTERFACE: ["InterVariable.ttf", "InterVariable-Italic.ttf"],
-  KIT_FONT_CODE: ["FiraCode-VF.ttf"],
+  KIT_FONT_CODE: ["CommitMono-VF.ttf"],
   KIT_FONT_SCRIPTS: ["Thai=RougeSystemThai.ttf", "Hang=RougeSystemKorean.ttf"],
 };
 /** What the renderer draws with where a role has no file. */

@@ -2,7 +2,7 @@
 
 Which face a kit app draws each script in, on the machine it runs on (T251).
 
-A line in each script that our own fonts (Inter, Fira Code) lack is drawn at 400, 500 and 600
+A line in each script that our own fonts (Inter, Commit Mono) lack is drawn at 400, 500 and 600
 (`lines.json`, drawn by `packages/components/test/app/fontProbe.tsx`):
 
 - Japanese, Simplified and Traditional Chinese, and Korean;

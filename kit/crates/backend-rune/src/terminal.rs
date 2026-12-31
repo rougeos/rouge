@@ -399,6 +399,7 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
             continue;
         }
         let width = u16::from(cell.width);
+        crate::script_fonts::prepare_mono(text);
         let is_under = block.is_some_and(|c| c.column >= column && c.column < column + width);
         let l = look(cell, is_under, is_dark);
         if let Some(background) = l.background {
@@ -560,6 +561,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
             let (x, y) = (inset + f32::from(at.column) * m.width, inset + f32::from(at.row) * m.height);
             outer = outer.child(el().absolute(x, y).w(m.width).h(m.height).ime_cursor().ime_purpose(ImePurpose::Terminal));
             if !place.composing.is_empty() {
+                crate::script_fonts::prepare_mono(&place.composing);
                 let shown = text(place.composing.clone()).font(m.text).color(color(palette::text(is_dark)));
                 outer = outer.child(el().absolute(x, y).h(m.height).inert().fill(color(palette::selection(is_dark))).child(shown));
             }

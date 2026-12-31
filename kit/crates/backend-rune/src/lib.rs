@@ -111,6 +111,7 @@ mod renderer_signals;
 mod restore;
 mod rows;
 mod scene;
+mod mono_fill;
 mod script_fonts;
 mod shape;
 mod shell;
@@ -562,11 +563,12 @@ fn run_loop(w: WindowSpec) {
     let interface = register_fonts("interface", &w.fonts.interface);
     let code = register_fonts("code", &w.fonts.code);
     let (sans, mono) = AppSpec::<Host>::new("", (w.width, w.height), Host::default, view::view).families;
+    // The files for what the code font lacks are named after it, unopened (script_fonts.rs).
+    let fill = if script_fonts::set(&w.fonts.scripts) { format!(", {}", script_fonts::MONO_FILL_FAMILY) } else { String::new() };
     let _ = picture::FAMILIES.set((
         interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
-        code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
+        code.map(|f| leak(format!("{f}{fill}, {mono}, monospace"))).unwrap_or(mono),
     ));
-    script_fonts::set(&w.fonts.scripts);
     // Square selection highlights and the size of emoji, set before the first frame.
     paint::text_look();
     window::start(w.title_bar, w.shell);

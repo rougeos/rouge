@@ -310,6 +310,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 None => p.text.clone().unwrap_or_default(),
             };
             crate::script_fonts::prepare(&t);
+            if ts.mono {
+                crate::script_fonts::prepare_mono(&t);
+            }
             let mut e = text(t.clone()).font(paint::text_style(&ts));
             // An underlined text: the underline in its own colour, under all of it.
             if inh2.ul == Some(true) && !t.is_empty() {
@@ -354,10 +357,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             // A secure field draws dots, but one that shows its letters.
             if !p.secure || p.revealed {
                 crate::script_fonts::prepare(&edit.text);
+                if ts.mono {
+                    crate::script_fonts::prepare_mono(&edit.text);
+                } else if p.document {
+                    crate::document::prepare_code(edit);
+                }
             }
             // What an input method is composing is drawn before it is part of the text.
             if let Some((composed, _)) = edit.preedit() {
                 crate::script_fonts::prepare(composed);
+                if ts.mono {
+                    crate::script_fonts::prepare_mono(composed);
+                }
             }
             let style = if p.document { crate::document::text_style(&ts, edit.text.is_empty()) } else { paint::text_style(&ts) };
             let mut e = text_input(edit, style);
@@ -371,6 +382,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
             if let Some(ph) = &p.placeholder {
                 crate::script_fonts::prepare(ph);
+                if ts.mono {
+                    crate::script_fonts::prepare_mono(ph);
+                }
                 let c = match &st.ph {
                     Some(c) => color(c.resolve(dark)),
                     None => color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::placeholder_base(dark))).alpha(theme::PLACEHOLDER_ALPHA),

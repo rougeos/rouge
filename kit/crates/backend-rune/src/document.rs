@@ -5,7 +5,7 @@
 use kit_core::document::{self, Document, Line};
 use kit_core::style::TextStyle;
 use kit_core::{NodeId, theme};
-use rune::{Block, ClipboardContent, RichStyle, TaskStyle, TextEdit};
+use rune::{Block, ClipboardContent, Mark, RichStyle, TaskStyle, TextEdit};
 
 use crate::host::Host;
 use crate::paint;
@@ -128,6 +128,18 @@ pub(crate) fn toggle_task_list(edit: &mut TextEdit) {
 pub(crate) fn copied(edit: &TextEdit) -> Option<String> {
     let (from, to) = edit.range();
     (from < to).then(|| document::copied(&edit.text, &lines(edit), from, to))
+}
+
+/// Readies what the monospace font lacks for a document's code: its code blocks and code marks.
+pub(crate) fn prepare_code(edit: &TextEdit) {
+    if edit.text.is_ascii() {
+        return;
+    }
+    let marked = edit.marks().iter().filter(|m| m.mark == Mark::Code).map(|m| m.range());
+    let blocks = edit.paragraphs().into_iter().filter(|p| p.block == Block::Code).map(|p| p.range);
+    for code in marked.chain(blocks).filter_map(|range| edit.text.get(range)) {
+        crate::script_fonts::prepare_mono(code);
+    }
 }
 
 /// The text's style. An empty document has the title's, which its placeholder is drawn in.
