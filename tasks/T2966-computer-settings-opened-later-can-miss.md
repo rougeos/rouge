@@ -1,11 +1,11 @@
 ---
 id: T2966
 title: Computer settings opened later can miss their first reading
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:15Z
+updated: 2026-12-31T16:42Z
 parent: T497
 ---
 
@@ -30,3 +30,9 @@ In kit/packages/system/src/family.ts, onLine drops an initial answer whose sourc
   - In builds 86 (9716be8b25) and 87 (e891e5ca30).
 - 2026-12-31T15:15Z checked: Watch only the computer name until the first answers arrive, then the time zone. The time zone shows the system answer without a write or restart.
 - 2026-12-31T15:15Z checked: A check fails before the repair and passes afterwards. Reading the on-demand list of time zones still starts only when requested.
+- 2026-12-31T16:42Z done
+
+## Result
+
+A system value read for the first time after another of its kind is there at once; before, it could stay unknown.
+On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).

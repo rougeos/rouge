@@ -5,7 +5,7 @@ status: in-progress
 owner: t2959-privacy-answers
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:21Z
+updated: 2026-12-31T16:01Z
 parent: T2945
 ---
 
@@ -58,3 +58,4 @@ A person who changes an answer would also be told that something about their pas
   - Red first (1 check), then 644 pass, 54 skipped, typecheck clean. No whole run; it goes with 87's.
 - 2026-12-31T14:19Z The service's own answer for a city while location is on is in build 87 (856353551b); the examples are the system's own lines. Both halves are to arrive in image 38.
 - 2026-12-31T14:21Z Apps checked build 87 at 856353551b against the service's own examples: 51 local checks pass, and the city's refusal is right. What is left is the check on image 38.
+- 2026-12-31T16:01Z No agent is at work on it: the library's part is finished and in build 87. It goes into one image with the base's half (T2945, T2946); closed after it is seen there.

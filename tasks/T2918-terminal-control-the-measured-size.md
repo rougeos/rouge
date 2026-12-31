@@ -1,11 +1,11 @@
 ---
 id: T2918
 title: Terminal control: the measured size before a session is attached
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:50Z
+updated: 2026-12-31T16:42Z
 parent: T2916
 ---
 
@@ -39,3 +39,9 @@ This adds one call for the app: the view's size at its first layout. The app the
 - 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.
 - 2026-12-31T11:50Z assigned: kit-coordinator
 - 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T16:42Z done
+
+## Result
+
+A terminal says how many columns and rows it has before what runs in it is started.
+On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).

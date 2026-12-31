@@ -5,7 +5,7 @@ status: in-progress
 owner: t677-web-artwork
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T13:51Z
+updated: 2026-12-31T16:42Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -210,3 +210,5 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - The whole kit run at dce43ade3f is green on both processors (251 checks of the picture program on each).
   - Still to be proven on an image: a real picture from a real server, the confinement on the image's kernel, and that nothing is written to the journal. The base's lines are with the OS coordinator.
 - 2026-12-31T13:51Z Kit has accepted the second step (a cover picture from a web address) for desktop 87. With it, for image 38, the base adds: curl as a named part of the desktop, the service's description, and a test on the image with one real picture from the web. That starts when desktop 87 is named.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: pictures from the web, in build 87, and the owner's look at the turn.

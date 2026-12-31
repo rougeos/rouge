@@ -5,7 +5,7 @@ status: in-progress
 owner: t2953-dialog-size
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:56Z
+updated: 2026-12-31T16:17Z
 parent: T2726
 ---
 
@@ -37,3 +37,4 @@ A minimal example is a Dialog containing one TextInput with size="regular". Its 
 - 2026-12-31T14:46Z Second whole run 52976737210 (e42962c568): every job green but two on the first try. canvas.switch (WindowAndToolbar first visit 105.6 ms, 6.34 frames at speed ratio 0.95) passed when the failed jobs were run again. first-frame.entries stays red on 'Playback bar' alone, a known fault of the base (T2902, repair not yet in kit/joint-87). Because of it the x86_64 test jobs did not run; only the x86_64 compositor, catalog reader and web engine did.
 - 2026-12-31T14:55Z canvas.switch looked into for under an hour: no 100 ms timer on that page, not the collector; the time passes after the batch reaches the renderer. Written up as T2965. Branch head e42962c568; pictures are with the report to the coordinator.
 - 2026-12-31T14:56Z Pictures looked at by the coordinator, code read, joined into build 87 (56b00b67f3). Its x86_64 checks come with 87's whole run.
+- 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.

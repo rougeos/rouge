@@ -5,7 +5,7 @@ status: in-progress
 owner: t2953-dialog-size
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T14:56Z
+updated: 2026-12-31T16:17Z
 parent: T2726
 ---
 
@@ -38,3 +38,4 @@ Agree with OS and Apps on the value and the way Settings changes it. A linked ap
 - 2026-12-31T13:16Z EnvironmentIcon and environmentColorName are on kit/t2953-dialog-size (2001726ad6), names in seven languages (drafts). Pictures against the approved preview are next, once the Mac module is built.
 - 2026-12-31T13:25Z EnvironmentIcon drawn off screen beside the approved preview's own tile, all eight colors and none, at 20, 28 and 40 pt: 0 pixels differ in light and in dark.
 - 2026-12-31T14:56Z EnvironmentIcon and environmentColorName are in build 87 (56b00b67f3), the icon with no pixel of difference from the approved preview. Settings and Terminal still have to use them; the seven translations of the colors are drafts.
+- 2026-12-31T16:17Z No agent is at work on it: the library's part is finished and in build 87 (pushed, e61c9b154a). Its whole run on both processors is 52995873507; the task is looked at again when the build lands on main.

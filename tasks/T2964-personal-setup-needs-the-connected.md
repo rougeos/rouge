@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T15:28Z
+updated: 2026-12-31T15:57Z
 parent: T2946
 ---
 
@@ -40,3 +40,8 @@ ShellSurface takes a display name. The lock gets the list from its own connectio
 - 2026-12-31T15:12Z Checks shown red, each on its own (hosted arm64): screen changes not sent, main not first, key not noted, bar not asked, no gate, told after locking, told while leaving. Whole runs of desktop and kit started by hand at d9d1603e61, both processors.
 - 2026-12-31T15:28Z Read whole by the coordinator, the lock screen's part included: its rules for a level's key only moved to a shared file, and setup's program hears nothing while the screen is locked over it.
   - Before it joins build 87: the new variable goes on the list of the names that the shipped compositor may hold (the one red of desktop run 52988294941), and a check that a program started by setup does not get its line.
+- 2026-12-31T15:28Z Both follow-ups committed locally (personal setup's line variable kept by the compositor's plain check; the shell feed check covers it). Not pushed until kit run 52988299002 ends.
+- 2026-12-31T15:54Z Head f2ab1a7043, pushed. Both follow-ups proven by one hosted job each: plain-check 14 passed, 0 failed (gh-52993901020); shell_feed all passed, and its two 'no variable' checks for setup turn red with the variable left in the environment (gh-52993908219).
+  - Whole runs at d9d1603e61: desktop 52988294941 red only in that plain check; kit 52988299002 red in files.new-window (known fault of this base, repaired on 87) and launch-token.bare (arm64, failed once before on other branches and passed on a rerun; not rerun here).
+- 2026-12-31T15:57Z Joined into build 87 locally (d133daafdd) from f2ab1a7043. Both additions are proven, one hosted job each, the second also red with the variable left in place.
+  - Left: setup's own program on the real compositor (a probe stood in for it), and the behaviour checks on x86_64, which 87's next whole run brings.

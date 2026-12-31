@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:03Z
+updated: 2026-12-31T16:42Z
 parent: T625
 ---
 
@@ -44,3 +44,5 @@ To be there before Preview is in the image.
 - 2026-12-31T11:01Z The apps' and Files' JavaScript checks pass on both processors at a926ec8df5 (90 and 925 passed, one skipped each; gh-52951037273, gh-52951060540). Work pushed on kit/t2904-read-only-open; the kit and desktop workflows and the check on the image were not run.
 - 2026-12-31T11:03Z Read by the coordinator and accepted for the 86th build. Left: the build's whole runs, and once on an image: open a file from Files in an app that only shows files, and see that it can neither change it nor see the file beside it.
 - 2026-12-31T11:03Z assigned: kit-coordinator
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: the check on image 37: an app that only shows files cannot change one.
