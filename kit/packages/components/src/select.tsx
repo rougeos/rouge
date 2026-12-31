@@ -139,17 +139,25 @@ export const Select: FC<SelectProps> = props => {
 
   // The chosen row's centre on the trigger's centre (rows are the trigger's height), its label on
   // the trigger's label. Counts the rows above, separators and group labels included.
-  let above = 0;
-  for (const o of options) {
-    if ("value" in o && o.value === current) break;
-    above += "separator" in o ? 8.5 : m.height;
-  }
-  const at = { abs: [-LIST_PAD, -(LIST_PAD + above)] };
+  const heights = options.map((o) => ("separator" in o ? 8.5 : m.height));
+  const index = options.findIndex((o) => "value" in o && o.value === current);
+  const above = heights.slice(0, index < 0 ? heights.length : index).reduce((sum, h) => sum + h, 0);
   // A list longer than its room starts at the room's top, scrolled so that the chosen row is still
-  // over the trigger, and clear of the strip there. One that fits takes no scroll, whatever is
-  // asked (the core holds the offset to what there is to scroll).
+  // over the trigger, and clear of the strip there. The list rests on whole rows, so the scroll
+  // asked for is a row's start, and the list opens that much lower than the room's top. One that
+  // fits takes no scroll (`room` is what the window surely has: down to the trigger's foot).
   const top = ROOM_MARGIN + LIST_PAD;
-  const scrolled = open?.y === undefined ? undefined : Math.max(0, top + above - Math.max(open.y, top + m.height));
+  const room = (open?.y ?? 0) + m.height - ROOM_MARGIN;
+  const need = open?.y === undefined ? 0 : top + above - Math.max(open.y, top + m.height);
+  let scrolled: number | undefined;
+  if (need > 0 && heights.reduce((sum, h) => sum + h, 2 * LIST_PAD) > room) {
+    scrolled = 0;
+    for (const [i, h] of heights.entries()) {
+      if (scrolled >= need && !("separator" in options[i]!)) break;
+      scrolled += h;
+    }
+  }
+  const at = { abs: [-LIST_PAD, -(LIST_PAD + above - (scrolled ?? 0))] };
   const host = usePressable({
     label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open,
     onPress: () => { if (!hold.isOurs()) show(); }, onTrack: hold.onTrack,

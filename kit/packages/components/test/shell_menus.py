@@ -71,7 +71,7 @@ from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # n
 from overlay_surfaces import DOWN, ENTER, ESC, LEFT, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from long_menus import END, PAD, ROW, strip_mark  # noqa: E402
+from long_menus import END, PAD, ROW, held_rect, strip_mark  # noqa: E402
 
 BAR_APP = os.path.join(HERE, "app", "dist", "shell_menus.mjs")
 WINDOW_APP = os.path.join(HERE, "app", "dist", "shell.mjs")
@@ -169,7 +169,7 @@ def long_menu(ctl, opened, closed, picked, key):
             key(ENTER)
 
     for name, way in (("wheel", by_wheel), ("rest", by_resting), ("end", by_end)):
-        p = opened("long-long")
+        p = held_rect(opened("long-long"), True)
         time.sleep(0.4)
         fits = bool(p) and p[1] >= BAR_HEIGHT and p[1] + p[3] <= 800 and p[3] < 60 * ROW and mark(p) == (True, False)
         got = picked(lambda: way(p)) if p else []

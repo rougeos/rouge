@@ -35,6 +35,16 @@ ROW, PAD = 24, 5
 STRIP = 28
 
 
+def held_rect(rect, surfaces):
+    """`rect` as tall as a list too long for it is drawn. A popup's surface is as tall as the
+    display server made it, and the list in it ends on a whole row (the padding, the border and
+    rows; view.rs, `list_step`): what is left under it is transparent. In the window the rect is
+    the list's own."""
+    if not rect or not surfaces or rect[3] < 9 + ROW:
+        return rect
+    return [rect[0], rect[1], rect[2], 9 + (rect[3] - 9) // ROW * ROW]
+
+
 # A highlighted row's top, in a list `m`: the first row's place, the last's, and the last's above
 # the strip that says there is more, or the first's below it.
 def first_row(m):
@@ -117,7 +127,7 @@ class Run:
         time.sleep(0.4)
         o.settle(self.a)
         new = [i for i in o.opened_ids(self.a) if i not in before]
-        self.rect = o.rect_of(self.a, self.w, self.surfaces, new[0] if new else None, node)
+        self.rect = held_rect(o.rect_of(self.a, self.w, self.surfaces, new[0] if new else None, node), self.surfaces)
         return self.rect
 
     def shut(self, node):
@@ -255,8 +265,8 @@ def wheel(r, path):
         r.shut("long-menu")
         return got
 
-    # Below the row with the submenu.
-    middle = lambda m: m[1] + m[3] / 2 + ROW
+    # Between the strips' rooms, also in the shortest list here (four rows).
+    middle = lambda m: m[1] + m[3] / 2
     first = press_at(middle, 0)
     then = press_at(middle, 3)
     check(f"long.{path}.wheel", then != first and int(then[1:]) > int(first[1:]), f"the middle held {first}, after the wheel {then}")
@@ -601,7 +611,7 @@ def submenu(r, path):
 
     opened, before = hover()
     new = [i for i in o.opened_ids(r.a) if i not in before]
-    sub = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node) if opened else None
+    sub = held_rect(o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node), r.surfaces) if opened else None
     if not sub:
         check(f"long.{path}.submenu", False, "it did not open")
     else:
