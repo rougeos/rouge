@@ -22,10 +22,13 @@ import { readInterface } from "./interfaceFile.mjs";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const jsonl = (url) => readFileSync(url, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-const NEXT = Object.fromEntries(jsonl(new URL("accounts-next-examples.jsonl", import.meta.url)).map((line) => [line.name, line]));
-const LIST = NEXT["list-own-privacy-ahead"].list;
+// The service's own lines: the copy, which accountsList.test.mjs holds to os/accounts/examples.jsonl.
+const EXAMPLES = Object.fromEntries(jsonl(new URL("accounts-examples.jsonl", import.meta.url)).map((line) => [line.name, line]));
+const LIST = EXAMPLES["list-own-privacy"].list;
 const [ANN] = LIST.accounts;
 const PLACE = ANN.privacy.place;
+/** The answers of the example's list, as an app has them. */
+const SAVED = { isLocationOn: false, isUsageDataOn: true, areErrorReportsOn: false, place: PLACE };
 const NONE = { city: 0, name: "", latitude: 0, longitude: 0 };
 const listOf = (row) => ({ version: 1, complete: true, accounts: [row] });
 const read = (row) => readAccountList(JSON.stringify(listOf(row))).own;
@@ -56,7 +59,7 @@ async function start(t, row = OLDER, onCall, options) {
 }
 
 test("each answer is on, off or never answered", () => {
-  assert.deepEqual(read(ANN).privacy, { isLocationOn: false, isUsageDataOn: true, areErrorReportsOn: undefined, place: PLACE });
+  assert.deepEqual(read(ANN).privacy, SAVED);
   assert.deepEqual(read(OLDER).privacy, ANSWERED);
   assert.deepEqual(read({ ...OLDER, privacy: {} }).privacy, ANSWERED);
   assert.deepEqual(read({ ...OLDER, privacy: { errors: false, later: 1 } }).privacy, { ...ANSWERED, areErrorReportsOn: false });
@@ -87,14 +90,15 @@ test("a change of privacy has its own word, and is never one to show unasked", (
 test("each change sends the service's form, with no null and no field more", async (t) => {
   const page = await start(t, ANN, (call) => call.answer({ revision: 8 }));
   const city = { ...PLACE, country: "XX" };
-  for (const [name, edit] of [
-    ["privacy-change", { privacy: { isLocationOn: false, isUsageDataOn: true, areErrorReportsOn: false, place: city } }],
-    ["privacy-change-location-on", { privacy: { isLocationOn: true, isUsageDataOn: undefined } }],
-    ["privacy-change-take-the-place-away", { privacy: { place: "none" } }],
-    ["privacy-personal-setup-done", { isPersonalSetupDue: false }],
+  const example = (name) => EXAMPLES[name].request.parameters;
+  for (const [edit, parameters] of [
+    [{ privacy: { isLocationOn: false, isUsageDataOn: true, areErrorReportsOn: false, place: city } }, example("change-privacy")],
+    [{ privacy: { isLocationOn: true, isUsageDataOn: undefined } }, { revision: 7, privacy: { location: true } }],
+    [{ privacy: { place: "none" } }, example("change-privacy-take-the-place-away")],
+    [{ isPersonalSetupDue: false }, example("change-personal-setup-done")],
   ]) {
-    assert.equal((await page.change({ revision: 7, ...edit })).kind, "done", name);
-    assert.deepEqual(page.sent.at(-1), NEXT[name].request.parameters, name);
+    assert.equal((await page.change({ revision: 7, ...edit })).kind, "done", JSON.stringify(edit));
+    assert.deepEqual(page.sent.at(-1), parameters, JSON.stringify(edit));
   }
 });
 
@@ -116,15 +120,17 @@ test("a change that cannot be is not sent", async (t) => {
   assert.equal((await page.change({ revision: 7, privacy: { place: { ...PLACE, name: "é".repeat(128), latitude: -90, longitude: 180 } } })).kind, "done");
 });
 
-test("a city while location is on has a name of its own", async (t) => {
-  const page = await start(t, OLDER, (call) => call.fail("Refused", NEXT["privacy-refused"].answer.parameters));
-  assert.deepEqual(await page.change({ revision: 7, privacy: { place: PLACE } }), { kind: "refused", reason: "locationOn", field: "privacy" });
-  // With no city, or with location turned off by the same call, it is some other value.
-  for (const privacy of [{ isUsageDataOn: true }, { place: "none" }, { isLocationOn: false, place: PLACE }]) {
-    assert.deepEqual(await page.change({ revision: 7, privacy }), { kind: "refused", reason: "value", field: "privacy" });
+test("each refusal of these fields is a typed end, a city while location is on by its own name", async (t) => {
+  for (const [name, end] of [
+    ["refused-value-place", { reason: "locationOn", field: "privacy" }],
+    ["refused-value-privacy", { reason: "value", field: "privacy" }],
+    ["refused-value-personal-setup", { reason: "value", field: "isPersonalSetupDue" }],
+  ]) {
+    const page = await start(t, OLDER, (call) => call.fail("Refused", EXAMPLES[name].answer.parameters));
+    for (const privacy of [{ place: PLACE }, { isLocationOn: false, place: PLACE }, { isUsageDataOn: true }]) {
+      assert.deepEqual(await page.change({ revision: 7, privacy }), { kind: "refused", ...end }, name);
+    }
   }
-  const other = await start(t, OLDER, (call) => call.fail("Refused", { reason: "value", field: "personal_setup" }));
-  assert.deepEqual(await other.change({ revision: 7, isPersonalSetupDue: false }), { kind: "refused", reason: "value", field: "isPersonalSetupDue" });
 });
 
 test("an older system: the list reads, and a write it cannot take is no refusal of the value", async (t) => {
@@ -253,13 +259,11 @@ test("the first account's stand-in takes the answers, and an older one refuses t
 });
 
 const INTERFACE = new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url);
-const OWN = new URL("../../../../os/accounts/examples.jsonl", import.meta.url);
 
-test("the base's interface and examples, once they have these fields", { skip: !existsSync(INTERFACE) }, (t) => {
+test("the base's interface, once it has these fields", { skip: !existsSync(INTERFACE) }, (t) => {
   const { types, methods } = readInterface(readFileSync(INTERFACE, "utf8"));
   if (!types.Account.fields.privacy) return t.skip("the base on this branch has no privacy answers yet");
   assert.deepEqual(Object.keys(types.Privacy.fields), ["location", "usage", "errors", "place"]);
   assert.deepEqual(Object.keys(types.Place.fields), ["city", "name", "latitude", "longitude"]);
   assert.ok(types.Account.fields.personal_setup && methods.Change.parameters.fields.privacy && methods.Change.parameters.fields.personal_setup);
-  for (const line of jsonl(OWN).filter((one) => one.list)) readAccountList(JSON.stringify(line.list));
 });

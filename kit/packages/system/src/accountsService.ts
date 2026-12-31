@@ -387,11 +387,9 @@ export function accountsServiceOver(
         return { kind: "refused", reason: "notYet" };
       }
       const end = asEnd(result);
-      // The city's form was right, and the call leaves location as it is: what the service will not take
-      // with it is location on.
-      const isCityAlone = answers?.place !== undefined && answers.place.city > 0 && answers.location === undefined;
-      return isCityAlone && end.kind === "refused" && end.reason === "value" && end.field === "privacy"
-        ? { ...end, reason: "locationOn" }
+      // The service's `place` is a city given while location is on. The page gave it in `privacy`.
+      return end.kind === "refused" && end.reason === "value" && end.field === "place"
+        ? { ...end, reason: "locationOn", field: "privacy" }
         : end;
     },
     setAppDataChanges: ({ id, revision, hasAppDataChanges }, options) =>
