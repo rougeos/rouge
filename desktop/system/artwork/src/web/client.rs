@@ -74,6 +74,12 @@ fn fetch(settings: &Settings) -> Option<()> {
     if easy.is_null() || multi.is_null() {
         return None;
     }
+    // Times in UTC, and read now: the C library otherwise opens the zone's file at its first use,
+    // which is at the certificate's check.
+    unsafe {
+        (libc::setenv(c"TZ".as_ptr(), c"UTC0".as_ptr(), 1) == 0).then_some(())?;
+        libc::tzset();
+    }
     confine::confine(settings.landlock)?;
 
     let mut asked = String::new();
