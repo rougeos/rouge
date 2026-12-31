@@ -87,6 +87,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [renderer-upstream/2026-12-27.md](renderer-upstream/2026-12-27.md) | What the renderer's upstream did since 2026-12-24, which of its open reports concern our pin, and why the move stays in January (T1950) |
 | [renderer-upstream/2026-12-24.md](renderer-upstream/2026-12-24.md) | What the renderer's upstream did since 2026-12-21, a trial of our patches on its head, and when to move (T385) |
 | [renderer-upstream/2026-12-21.md](renderer-upstream/2026-12-21.md) | Where the renderer's upstream went in a week, against what we build on it (T042) |
+| [proposals/databases-going-back.md](proposals/databases-going-back.md) | What an app of the version before does with a database a newer one wrote: today's files, the rule for the version number, what "only adds" means, two-image changes, the check (T2919) |
 | [proposals/pill-ends.md](proposals/pill-ends.md) | The longer end of a pill, as designed with the owner (T347) |
 | [proposals/wallpaper-tint.md](proposals/wallpaper-tint.md) | The round on windows tinted by the wallpaper (T612); how the tint works is in [protocol.md](protocol.md) |
 | [proposals/wide-gamut.md](proposals/wide-gamut.md) | A study of P3 color (T531): what each of our colors gains, a form for the tokens, what the renderer, the compositor and other toolkits' apps do with color, memory, the order of the work and the owner's question |
