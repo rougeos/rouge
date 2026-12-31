@@ -74,6 +74,16 @@ The second half waits until **the last three released images** have the first. S
 - **Caches:** start empty.
 - **The desktop:** say once that the arrangement is from a newer version.
 
+## A window that only refuses
+
+Going back and forward must not cost the windows that were open. Measured (`restore.refused`): a version that answered the desktop's `restore` with `false` was given `a` and `b`; the desktop gave both up as it heard the answer and kept the refusing window, which has no name. The next start was given nothing.
+
+- **An app says it by answering `restore` with `false`.** Files of images 34 and 35 does.
+- **The framework keeps what it was told** in the app's `data` folder, and asks the app for those windows again at a later start: for 30 days from the first refusal, 64 at most. An app's own rows decide what opens, so a window the person closed does not come back.
+- **Not in the desktop's record:** a desktop that reads a field it does not know sets the whole record aside, and going back is when an older one reads it.
+- **It needs this framework on both sides.** Images 34 and 35 cannot say it, and their desktop hears only "none of these", which is also what an app says whose windows are gone.
+- **For the row already lost from 35 back and forward:** it is in Files' database, and the desktop still knows its place by its name. A later Files can open the window used last (`last_active_window`) under its old `id` when it is opened and the desktop asked for none. It cannot tell this from a sign-out without reopening, so it is Apps' choice.
+
 ## When a copy is made
 
 Only before a locking change (lead-coordinator, 2026-12-31; in [D282's record](../../../decisions/D282-an-app-keeps-its-last-database-before-a-change.md)).

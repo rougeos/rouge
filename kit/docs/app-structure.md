@@ -1381,6 +1381,9 @@ type Launch =
   the front to the back. Show them in one commit, and no others: the app's other rows may still be on offer to the
   person. Pass over an `id` that is not kept any more. No window it names comes forward. Which rows can go is another
   question ([Windows that are forgotten](#windows-that-are-forgotten)).
+  - **Answer `false` when the app cannot use what it keeps of them** (its database is of a newer version),
+    also where all it does is say so. The framework then asks for the same windows again at a later start,
+    for 30 days (T2919). Not for windows that are gone: pass over those.
   - **The start's `activate` is taken in** by `restore` when nobody pressed for the start. With a press, the
     `activate` comes after `restore`, and finds the windows there.
   - **The launches after it wait** until the handler has answered (return the promise of what is still to be
