@@ -5,9 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T06:51Z
+updated: 2026-12-31T06:59Z
 blocked: waiting for the owner's choice among A to D (in the thread)
-waiting: the owner
 preview: canvas kit/t2740-selected-icons: Icons on selected rows
 ---
 
@@ -32,6 +31,7 @@ Create a dedicated visual design round in Open Preview showing multiple clear si
   - D, Plate Behind: each icon stands on a small plate of its own
   - The dark border around files is gone in A, B and C
   - Your turn: A, B, C or D?
+- 2026-12-31T06:59Z agent, state: no answer needed: this is the same as in T1128, where newer drawings of folders and files on a selected row are up. It is asked there only; the four ways here stay as a reference
 
 ## Done when
 
@@ -56,3 +56,5 @@ Create a dedicated visual design round in Open Preview showing multiple clear si
 - 2026-12-30T06:54Z The coordinator looked at the options in yellow and blue, light and dark: right. The question goes to the owner in this task's thread.
 - 2026-12-30T06:56Z Iteration 1 posted (branch at 08bd731ce3). B checked in all six accents, light and dark: the folder stands out; its sign, weak before, is now pale. No canvas change of main's was missing. The entry builds from the pushed branch with the preview's folders (off screen; no window opened).
 - 2026-12-30T06:56Z blocked: waiting for the owner's choice among A to D (in the thread)
+- 2026-12-31T06:59Z no answer needed: this is the same as in T1128, where newer drawings of folders and files on a selected row are up. It is asked there only; the four ways here stay as a reference
+- 2026-12-31T06:59Z Folded into T1128: the owner's remark is the same, and was given again there on 2026-12-31 on newer drawings. To close with T1128.

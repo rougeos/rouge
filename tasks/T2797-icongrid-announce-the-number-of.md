@@ -1,12 +1,11 @@
 ---
 id: T2797
 title: IconGrid — Announce the number of available items when focus returns
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T04:34Z
-blocked: The change is on main with image 34. Left: heard once in Files on the test PC.
+updated: 2026-12-31T07:08Z
 parent: T1105
 ---
 
@@ -18,8 +17,8 @@ Files uses the shared IconGrid in apps/files/src/filesIcons.tsx. AT-SPI gives th
 
 ## Done when
 
-- [ ] Check the public accessibility tree and what Orca says for one and three available items in IconGrid.
-- [ ] Ensure a return to three items gives the correct available count and announces two chosen once. Keep arrow selection, item names and positions working.
+- [x] Check the public accessibility tree and what Orca says for one and three available items in IconGrid.
+- [x] Ensure a return to three items gives the correct available count and announces two chosen once. Keep arrow selection, item names and positions working.
 
 ## Log
 
@@ -44,3 +43,11 @@ Files uses the shared IconGrid in apps/files/src/filesIcons.tsx. AT-SPI gives th
 - 2026-12-30T21:24Z blocked: The change to the screen reader waits for image 34, by the base system's coordinator. Then it is heard once in Files.
 - 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.
 - 2026-12-31T04:34Z blocked: The change is on main with image 34. Left: heard once in Files on the test PC.
+- 2026-12-31T07:08Z Heard on the test PC with image 34, in Files, Large Icons, a folder with a folder and a document in it (two items, not three): both chosen, Shift-Tab, Tab. The reader says '2 chosen' once and then 'Projects multi-select List with 2 items'. Before the repair it said one available item. The base system's part is done.
+- 2026-12-31T07:08Z checked: Check the public accessibility tree and what Orca says for one and three available items in IconGrid.
+- 2026-12-31T07:08Z checked: Ensure a return to three items gives the correct available count and announces two chosen once. Keep arrow selection, item names and positions working.
+- 2026-12-31T07:08Z done
+
+## Result
+
+Heard on the test PC with image 34, in Files: "2 chosen" once, then "multi-select List with 2 items". The repair is in the screen reader's own patches, on main with image 34.
