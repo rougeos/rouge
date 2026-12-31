@@ -1,7 +1,7 @@
 import type { FC } from "react";
 import { Section, SectionRow, Select } from "@rouge-kit/components";
 import { keyboard } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
+import { languageTag, t, Tr, useLocale } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { ComputerKeyboard, KeyboardLayout } from "@rouge-kit/system";
 import { LANGUAGES, sameKeyboard, type ComputerAnswers, type SaveFailure } from "./computerAnswers.ts";
@@ -55,6 +55,7 @@ const layoutId = (one: ComputerKeyboard) => `${one.layout}:${one.variant}`;
 
 export const SetupLanguage: FC<SetupLanguageProps> = props => {
   const { value, layouts, isLarge, isStrong, isSaving, failure, onChange, onBack, onSave } = props;
+  const locale = useLocale();
   const languages = LANGUAGES.map(one => languageOption(one.value));
   if (value && !languages.some(one => one.value === value.language)) {
     languages.unshift(languageOption(value.language));
@@ -66,7 +67,7 @@ export const SetupLanguage: FC<SetupLanguageProps> = props => {
     const variants = variant.split(",");
     const names = layout.split(",").map((code, index) =>
       layouts.find(one => one.layout === code && one.variant === (variants[index] ?? ""))?.name ?? code);
-    keyboards.unshift({ value: layoutId(value.keyboard), label: new Intl.ListFormat().format(names) });
+    keyboards.unshift({ value: layoutId(value.keyboard), label: new Intl.ListFormat(languageTag(locale.language)).format(names) });
   }
   const isUnavailable = failure === "unavailable" || (!!value && !onSave);
   const save = () => {

@@ -18,6 +18,8 @@ export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";
 export type { FolderKind } from "./folder-drawing.ts";
 export { FileIcon, type FileIconProps } from "./fileIcon.tsx";
 export type { FileKind } from "./file-drawing.ts";
+export { EnvironmentIcon, type EnvironmentIconProps } from "./environmentIcon.tsx";
+export { environmentColorName } from "./environmentColorName.ts";
 export { drawnIcons, type DrawnIcon } from "./drawn-icons.ts";
 export { Video, type VideoProps } from "./video.tsx";
 export { useVideo, type VideoController, type VideoState } from "./useVideo.ts";

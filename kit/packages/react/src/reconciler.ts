@@ -2,7 +2,7 @@
 // becomes one batch of ops (docs/protocol.md). The host config is the only React-specific part.
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
-import { createContext, createElement, type ReactNode, type RefObject } from "react";
+import { cloneElement, createContext, createElement, isValidElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
@@ -2045,6 +2045,73 @@ export const hostConfig: any = {
 
 const reconciler = (Reconciler as any)(hostConfig);
 
+// ------------------------------------------------------------------ drawing everything again
+
+/** The text engine's tag, and the words of a text field's own menu, which macOS shows and we do not
+ *  draw: the same messages as the titles of the standard commands (packages/commands/src/standard.ts). */
+function sendLanguage() {
+  const words = {
+    cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
+    learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
+  };
+  host.request(JSON.stringify({ op: "language", tag: textEngineTag(), words }));
+}
+
+/** Everything drawn follows a change of language, in one batch (T2957): after the turn that asked, so
+ *  that two changes in one turn are one, and a change from a handler or an effect never renders inside
+ *  a render. Once for each load of this module, which has its own @rouge-kit/intl. */
+let isFollowing = false;
+function followLanguage() {
+  if (isFollowing) return;
+  isFollowing = true;
+  let isDue = false;
+  onLanguageChange(() => {
+    if (isDue) return;
+    isDue = true;
+    queueMicrotask(() => {
+      isDue = false;
+      sendLanguage();
+      const app = thread.mounted;
+      // An app that is down shows its error, which stays as it is.
+      if (app && app.reconciler === reconciler && app.down === "no") redrawAll(app);
+    });
+  });
+}
+
+let redraws = 0;
+
+/** The parts of React's own record of an element that drawing everything again touches. */
+interface Fiber {
+  memoizedProps: unknown;
+  readonly child: Fiber | null;
+  readonly sibling: Fiber | null;
+}
+
+/**
+ * Renders every component again, at once and without motion, on the elements there are: what a
+ * person typed, chose, focused and scrolled to stays, and so does each component's state. For a
+ * change that no component asks React about, the language (T2957).
+ *
+ * React leaves out a part whose props are the ones it rendered with, `memo`'s by their fields. So
+ * each element's record of those is replaced by a copy with one field more, which no part reads: then
+ * every part is rendered. It is React's own record (`memoizedProps` of a fiber), so a new React is
+ * held to this by test/live-language.test.mjs.
+ */
+function redrawAll(app: NonNullable<typeof thread.mounted>) {
+  const redraw = ++redraws;
+  const left: Fiber[] = [(app.root as { current: Fiber }).current];
+  for (let fiber = left.pop(); fiber; fiber = left.pop()) {
+    const props = fiber.memoizedProps;
+    if (Array.isArray(props)) fiber.memoizedProps = [...props];
+    else if (typeof props === "object" && props !== null) fiber.memoizedProps = { ...props, kitRedraw: redraw };
+    if (fiber.child) left.push(fiber.child);
+    if (fiber.sibling) left.push(fiber.sibling);
+  }
+  // The root leaves out an element that is the very one it has: a copy.
+  const element = app.element;
+  instantly(() => reconciler.updateContainer(isValidElement(element) ? cloneElement(element) : element, app.root, null, null));
+}
+
 // ------------------------------------------------------------------ public API
 
 /** Render into the window (from the JavaScript thread). Re-rendering reuses the root. */
@@ -2059,16 +2126,8 @@ export function render(element: ReactNode) {
   // A change that came before anything listened was not told.
   commandLogoChanged();
     // The text engine draws in the app's language (D217): Han's regional forms and the font a
-    // script falls back to follow it. Sent before the first commit, and again on each change.
-    // With it go the words of a text field's own menu, which macOS shows and we do not draw: the
-    // same messages as the titles of the standard commands (packages/commands/src/standard.ts).
-    const fieldMenuWords = () => ({
-      cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
-      learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
-    });
-    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: textEngineTag(), words: fieldMenuWords() }));
+    // script falls back to follow it. Sent before the first commit, and again with each change.
     sendLanguage();
-    onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {
@@ -2087,6 +2146,7 @@ export function render(element: ReactNode) {
   }
   if (!thread.mounted) {
     thread.dispatch = dispatch;
+    followLanguage();
     reconciler.injectIntoDevTools();
     const root = reconciler.createContainer({ id: 0 }, ConcurrentRoot, null, false, null, "",
       onUncaught, (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);

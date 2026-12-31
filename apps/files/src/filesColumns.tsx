@@ -7,7 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
-import { FilesMenu } from "./filesMenu.tsx";
+import { FilesMenu, type TrashActions } from "./filesMenu.tsx";
 import { FilesNeighbor } from "./filesNeighbor.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -39,6 +39,7 @@ export interface FilesColumnsProps {
   readonly isBusy?: boolean;
   readonly emptyContent: ReactNode;
   readonly activePaneRef: RefObject<HostNode | null>;
+  readonly trash?: TrashActions;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly onOpen: (name: string) => void;
@@ -102,7 +103,7 @@ const Name = tiwi.text`
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy, emptyContent,
-    activePaneRef, testID, onSelect, onOpen, onRename, onRenameSelection, onVisit,
+    activePaneRef, trash, testID, onSelect, onOpen, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -111,6 +112,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const [first, setFirst] = useState<number>();
   const last = useRef<HostNode>(null);
   const [focus, setFocus] = useState<string>();
+  const [focusedPane, setFocusedPane] = useState<string>();
   // A delayed arrow must not reach a new pane mounted at the same path.
   const neighbors = new Map<string, () => void>();
   const folder = entry?.kind === "directory" ? entry.name : undefined;
@@ -199,6 +201,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
               ref={place === path ? activePaneRef : index > parts.length ? last : undefined}
               role="none"
               testID={`${testID}-${index}-pane`}
+              onFocusWithin={hasFocus => setFocusedPane(current => hasFocus ? place : current === place ? undefined : current)}
               keys={edit ? undefined : ["ArrowLeft", "ArrowRight"]}
               onKeyDown={event => {
                 if (!event.shift && !event.cmd && !event.ctrl && !event.alt) {
@@ -210,6 +213,8 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
               {place === path ? (
                 <FilesMenu
                   byName={byName}
+                  trash={trash}
+                  hasListFocus={focusedPane === path}
                   testID={`${testID}-${index}-context`}
                   onRename={onRename}
                   onRenameSelection={onRenameSelection}

@@ -1,0 +1,252 @@
+{
+  "language": "ja",
+  "messages": {
+    "HUoG6y8s": {
+      "source": "Step {$number}",
+      "where": [
+        "src/main.tsx:20"
+      ],
+      "state": "translated",
+      "translation": "手順{$number}"
+    },
+    "Jq4085Bf": {
+      "source": "last",
+      "where": [
+        "src/main.tsx:20"
+      ],
+      "state": "translated",
+      "translation": "最後"
+    },
+    "idD8EvGL": {
+      "source": "Saved",
+      "where": [
+        "src/main.tsx:32"
+      ],
+      "state": "translated",
+      "translation": "保存日"
+    },
+    "Cj2Gtdnw": {
+      "source": "Size",
+      "where": [
+        "src/main.tsx:33"
+      ],
+      "state": "translated",
+      "translation": "サイズ"
+    },
+    "xVhL_N_u": {
+      "source": "Places",
+      "where": [
+        "src/main.tsx:36",
+        "src/main.tsx:140"
+      ],
+      "state": "translated",
+      "translation": "場所"
+    },
+    "i0qMbrOo": {
+      "source": "Home",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "translated",
+      "translation": "ホーム"
+    },
+    "GfaxEk1H": {
+      "source": "Music",
+      "where": [
+        "src/main.tsx:36"
+      ],
+      "state": "translated",
+      "translation": "ミュージック"
+    },
+    "tX5yOZMI": {
+      "source": "New Folder",
+      "where": [
+        "src/main.tsx:40"
+      ],
+      "state": "translated",
+      "translation": "新規フォルダ"
+    },
+    "J2eKUI7C": {
+      "source": "File",
+      "where": [
+        "src/main.tsx:42"
+      ],
+      "state": "translated",
+      "translation": "ファイル"
+    },
+    "CCTop_RH": {
+      "source": "Recent",
+      "where": [
+        "src/main.tsx:42"
+      ],
+      "state": "translated",
+      "translation": "最近の項目"
+    },
+    "WSfN_yco": {
+      "source": "Good morning",
+      "where": [
+        "src/main.tsx:86"
+      ],
+      "state": "translated",
+      "translation": "おはようございます"
+    },
+    "5x-0PuFY": {
+      "source": "Welcome to your computer",
+      "where": [
+        "src/main.tsx:124"
+      ],
+      "state": "translated",
+      "translation": "コンピュータへようこそ"
+    },
+    "_FVDL5LM": {
+      "source": {
+        "match": [
+          "left"
+        ],
+        "one": "{$left} step left",
+        "other": "{$left} steps left"
+      },
+      "where": [
+        "src/main.tsx:125"
+      ],
+      "state": "translated",
+      "translation": {
+        "match": [
+          "left"
+        ],
+        "other": "残り{$left}手順"
+      }
+    },
+    "TnAuMbgC": {
+      "source": {
+        "match": [
+          "left"
+        ],
+        "one": "{$left} file waits",
+        "other": "{$left} files wait"
+      },
+      "where": [
+        "src/main.tsx:126"
+      ],
+      "state": "translated",
+      "translation": {
+        "match": [
+          "left"
+        ],
+        "other": "{$left}個のファイルが待機中"
+      }
+    },
+    "9ozKUKXe": {
+      "source": "Ready to start",
+      "where": [
+        "src/main.tsx:130"
+      ],
+      "state": "translated",
+      "translation": "開始する準備ができました"
+    },
+    "q8yluzCa": {
+      "source": "Your name",
+      "where": [
+        "src/main.tsx:131"
+      ],
+      "state": "translated",
+      "translation": "名前"
+    },
+    "3D4bTFPo": {
+      "source": "Type your name",
+      "where": [
+        "src/main.tsx:131"
+      ],
+      "state": "translated",
+      "translation": "名前を入力"
+    },
+    "UMCrNw9q": {
+      "source": "Computer name",
+      "where": [
+        "src/main.tsx:132"
+      ],
+      "state": "translated",
+      "translation": "コンピュータ名"
+    },
+    "6yMgR7Pb": {
+      "source": "A name for this computer",
+      "where": [
+        "src/main.tsx:132"
+      ],
+      "state": "translated",
+      "translation": "このコンピュータの名前"
+    },
+    "aAIQg2Iz": {
+      "source": "Appearance",
+      "where": [
+        "src/main.tsx:133"
+      ],
+      "state": "translated",
+      "translation": "外観"
+    },
+    "1njn7WZB": {
+      "source": "Light",
+      "where": [
+        "src/main.tsx:133"
+      ],
+      "state": "translated",
+      "translation": "ライト"
+    },
+    "pvnfJD09": {
+      "source": "Dark",
+      "where": [
+        "src/main.tsx:133"
+      ],
+      "state": "translated",
+      "translation": "ダーク"
+    },
+    "18JWXy4b": {
+      "source": "Keep the computer up to date",
+      "where": [
+        "src/main.tsx:134"
+      ],
+      "state": "translated",
+      "translation": "コンピュータを最新の状態に保つ"
+    },
+    "4NRYNRN7": {
+      "source": "One step less",
+      "where": [
+        "src/main.tsx:135"
+      ],
+      "state": "translated",
+      "translation": "手順を1つ減らす"
+    },
+    "A9onc2s0": {
+      "source": "Steps",
+      "where": [
+        "src/main.tsx:138"
+      ],
+      "state": "translated",
+      "translation": "手順一覧"
+    },
+    "r7gVMDcP": {
+      "source": "Disks",
+      "where": [
+        "src/main.tsx:139"
+      ],
+      "state": "translated",
+      "translation": "ディスク"
+    },
+    "HXVbcLHX": {
+      "source": "Pictures",
+      "where": [
+        "src/main.tsx:141"
+      ],
+      "state": "translated",
+      "translation": "写真"
+    },
+    "N0q_neHT": {
+      "source": "Picture {$id}",
+      "where": [
+        "src/main.tsx:141"
+      ],
+      "state": "translated",
+      "translation": "写真{$id}"
+    }
+  }
+}

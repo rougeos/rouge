@@ -149,6 +149,11 @@ pub fn is_shell(client: &Client) -> bool {
     client.get_data::<ClientState>().is_some_and(|d| d.shell.is_some())
 }
 
+/// Whether a client is the piece of personal setup (personal_setup.rs).
+pub fn draws_personal_setup(client: &Client) -> bool {
+    client.get_data::<ClientState>().is_some_and(|d| d.draws_personal_setup)
+}
+
 /// Whether a client is the piece that draws the locked screen (lock_program.rs).
 pub fn draws_lock(client: &Client) -> bool {
     client.get_data::<ClientState>().is_some_and(|d| d.draws_lock)
@@ -261,6 +266,8 @@ pub struct ShellProc {
     /// It draws the locked screen (`lock = yes` in its piece file, which one
     /// piece has): lock_program.rs, T2218.
     pub lock: bool,
+    /// It is personal setup's (`personal_setup = yes`, which one piece has): personal_setup.rs, T2946.
+    pub personal_setup: bool,
     /// When a layer surface of its had its first picture, since it started.
     pub drew: Option<Instant>,
 }
@@ -274,7 +281,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, memory: d.memory, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, memory: d.memory, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, personal_setup: d.personal_setup, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// For how long it has run; none while it does not.
@@ -285,6 +292,11 @@ impl ShellProc {
     /// Its process runs now (not between two starts, not stopped).
     pub fn is_running(&self) -> bool {
         self.child.is_some()
+    }
+
+    /// Which start this is.
+    pub fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// Its name in the logs.
@@ -330,6 +342,7 @@ impl ShellProc {
             menu: None,
             may_end: false,
             lock: false,
+            personal_setup: false,
             drew: None,
         }
     }
@@ -338,7 +351,10 @@ impl ShellProc {
 /// Start every shell process.
 pub fn start_all(state: &mut Comp) {
     for i in 0..state.shell.len() {
-        spawn(state, i);
+        // (Personal setup's, where it is not due: personal_setup.rs.)
+        if !state.shell[i].stopped {
+            spawn(state, i);
+        }
     }
 }
 
@@ -466,7 +482,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
     };
     let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
-    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, takes_text: state.typing.is_offered_to_pieces(), ..ClientState::default() })) {
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, draws_personal_setup: state.shell[i].personal_setup, takes_text: state.typing.is_offered_to_pieces(), ..ClientState::default() })) {
         Ok(client) => state.shell[i].client = Some(client.id()),
         Err(e) => {
             state.handle.remove(watch);
@@ -501,6 +517,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     p.watch = Some(watch);
     p.stderr_source = err_source;
     p.stderr = err_fd;
+    state.personal_setup_started(i, generation);
     Ok(())
 }
 
@@ -641,7 +658,16 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<Option<ExitStatus>>) {
         Ok(None) => "not waited for, as it writes its core".to_string(),
         Err(e) => format!("did not start: {e}"),
     };
-    if end.is_ok_and(|s| s.is_some_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART))) {
+    let is_for_good = end.as_ref().is_ok_and(|s| s.is_some_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART)));
+    // Personal setup's is not started again once it is over or given up (personal_setup.rs).
+    if state.personal_setup_died(i, is_for_good) {
+        tracing::info!("shell process `{}` ended ({how}): it is over", state.shell[i].name);
+        state.shell[i].stopped = true;
+        ready_in(state, i, "it is left stopped");
+        return;
+    }
+    let p = &mut state.shell[i];
+    if is_for_good {
         p.stopped = true;
         tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
         keys_given_back(state, i);
@@ -758,6 +784,7 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
 /// On the compositor's clean exit: SIGTERM to each shell process, then
 /// SIGKILL to those still there after `GRACE`.
 pub fn stop_all(state: &mut Comp) {
+    state.personal_setup_leaves();
     state.feed_detach_all();
     state.lock_program_gone();
     let mut children: Vec<Child> = Vec::new();
@@ -898,7 +925,7 @@ impl Comp {
             return;
         }
         let of = |w: &Window| running(self, &w.toplevel()?.wl_surface().client()?).filter(|&i| !self.shell[i].reserves);
-        let shown = (!self.lock.is_shut()).then(|| self.windows_shown(screen)).into_iter().flatten();
+        let shown = (!self.desktop_is_covered()).then(|| self.windows_shown(screen)).into_iter().flatten();
         let seen: Vec<_> = shown.filter_map(of).map(|i| (screen, i)).collect();
         if let Some(w) = self.ready_wait.as_mut() {
             w.windows.retain(|(s, _)| *s != screen);
@@ -927,6 +954,9 @@ pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool,
     if buffer && state.shell[i].drew.is_none() {
         state.shell[i].drew = Some(Instant::now());
         state.launcher_drew(i);
+    }
+    if buffer && state.shell[i].personal_setup {
+        state.personal_setup_drew();
     }
     if state.ready_wait.is_none() {
         return;

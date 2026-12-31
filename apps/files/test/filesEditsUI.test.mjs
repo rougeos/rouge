@@ -120,14 +120,14 @@ async function preview(t, screen = Actions.render()) {
   };
 }
 
-async function browserPreview(t, cache, path, disks) {
+async function browserPreview(t, cache, path, disks, isAppWindow = false) {
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
   const browser = windows.open();
   browser.activate();
   browser.update({ path });
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", disks }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", disks, isAppWindow }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -628,6 +628,207 @@ async function dockPreview(t, listing, parent = "") {
 
 const labels = (menu, ...keys) => menu.entries(keys).map(item => String(item.label));
 const pick = (menu, value, key) => act(() => menu.onAction(value, [key]));
+
+// Feed the real browser a new listing before the move reports its result,
+// as when a folder watch sees the change before the caller does.
+async function trashPreview(t) {
+  const home = { entries: [{ name: "Work", kind: "directory" }] };
+  const initial = { entries: [{ name: "Note.txt", kind: "file" }, { name: "Map.txt", kind: "file" }] };
+  let listing = initial;
+  const listeners = new Set();
+  const show = entries => {
+    listing = { entries };
+    for (const notify of listeners) {
+      notify();
+    }
+  };
+  const get = path => path ? listing : home;
+  const writeEdit = t.mock.fn(assert.fail);
+  t.after(() => assert.equal(writeEdit.mock.callCount(), 0));
+  const trash = {
+    get,
+    openHomeTrash: t.mock.fn(async () => ({ directory: { close: async () => {} } })),
+    moveToTrash: t.mock.fn(async (_, path, snapshot, name) => {
+      show(snapshot.entries.filter(row => row.name !== name));
+      return { kind: "trashed", undo: { key: name + " 2", path, name, item: Buffer.of(1), parent: Buffer.of(2) } };
+    }),
+    putBack: t.mock.fn(async () => {
+      show(initial.entries);
+      return { kind: "restored", isRecordLeft: false };
+    }),
+  };
+  const { ui, browser } = await browserPreview(t, {
+    get, trash, preload: async () => {},
+    subscribe(path, notify) {
+      if (path === "Work") {
+        listeners.add(notify);
+      }
+      return () => listeners.delete(notify);
+    },
+    edits: { prepareRename: async () => writeEdit, prepareCreateFolder: async () => writeEdit },
+  }, "Work", undefined, true);
+  await ui.select("Note.txt");
+  await act(() => ui.host("files-table-pane").onFocusWithin(true));
+  const { registry } = ui;
+  const item = id => registry.snapshot().menus.find(menu => menu.title === (id === "edit.undo" ? "Edit" : "File"))
+    .items.find(entry => entry.id === id);
+  const key = (key, options) => registry.key({
+    key, cmd: false, ctrl: !!options?.cmd && registry.platform === "other", shift: false, alt: false, ...options,
+  });
+  return { ui, browser, initial, show, trash, item, key };
+}
+
+test("File moves the selected item and Undo restores that exact move after a refresh and a new selection", async t => {
+  const { ui, initial, trash, item, key } = await trashPreview(t);
+  const move = item("file.moveToTrash");
+  assert.equal(move.title, "Move to Trash");
+  assert.equal(move.shortcut, "Mod+Backspace");
+  assert.equal(move.isEnabled, true);
+  assert.equal(item("edit.undo").isEnabled, false);
+  await act(async () => { assert.equal(ui.registry.runMenuItem(move.number), true); });
+  assert.deepEqual(trash.moveToTrash.mock.calls[0].arguments.slice(1, 4), ["Work", initial, "Note.txt"]);
+  assert.deepEqual(ui.table().selected, []);
+  assert.equal(item("file.moveToTrash").isEnabled, false);
+  await ui.select("Map.txt");
+  assert.equal(item("edit.undo").isEnabled, true);
+  const edit = t.mock.fn();
+  await act(() => {
+    ui.host("files-table-pane").onFocusWithin(false);
+    ui.registry.setField({ can: ["undo"], edit });
+  });
+  assert.equal(key("Delete"), false);
+  assert.equal(key("Backspace", { cmd: true }), false);
+  assert.equal(key("z", { cmd: true }), true);
+  assert.deepEqual(edit.mock.calls[0].arguments, ["undo"]);
+  assert.equal(trash.putBack.mock.callCount(), 0);
+  await act(() => {
+    ui.registry.setField(undefined);
+    ui.host("files-table-pane").onFocusWithin(true);
+  });
+  assert.equal(key("z", { cmd: true, repeat: true }), false);
+  await act(async () => { assert.equal(key("z", { cmd: true }), true); });
+  assert.equal(trash.putBack.mock.calls[0].arguments[1].key, "Note.txt 2");
+  assert.equal(item("edit.undo").isEnabled, false);
+  assert.equal(key("z", { cmd: true }), false);
+  assert.equal(trash.putBack.mock.callCount(), 1);
+  assert.deepEqual(ui.registry.snapshot().errors, []);
+});
+
+for (const view of ["list", "icons", "columns"]) {
+  test(`the ${view} menu moves its own row and leaves a different selection alone`, async t => {
+    const { ui, browser, initial, trash } = await trashPreview(t);
+    if (view !== "list") {
+      await ui.switchTo(view);
+    }
+    for (const keys of [[], ["missing"], ["Map.txt", "Note.txt"]]) {
+      assert.ok(!labels(ui.menu(), ...keys).includes("Move to Trash"));
+      await act(() => ui.menu().onAction("moveToTrash", keys));
+    }
+    assert.equal(trash.openHomeTrash.mock.callCount(), 0);
+    assert.ok(labels(ui.menu(), "Map.txt").includes("Move to Trash"));
+    await act(async () => ui.menu().onAction("moveToTrash", ["Map.txt"]));
+    assert.equal(trash.moveToTrash.mock.callCount(), 1);
+    assert.deepEqual(trash.moveToTrash.mock.calls[0].arguments.slice(1, 4), ["Work", initial, "Map.txt"]);
+    assert.deepEqual(browser.get().selected, ["Note.txt"]);
+  });
+}
+
+test("a delayed Move to Trash press cannot move a replacement with the same name or a new selection", async t => {
+  t.mock.method(native, "hasSystemMenus", () => false);
+  const { ui, show, initial, trash } = await trashPreview(t);
+  await act(() => ui.host("files-table").onKeyDown({ key: "ContextMenu" }));
+  const command = "files-table-context-menu-moveToTrash";
+  const held = ui.host(command).onPress;
+  await act(() => show(initial.entries.map(row => ({ ...row }))));
+  assert.equal(ui.hasHost("files-table-context-menu"), false);
+  assert.deepEqual(ui.table().selected, ["Note.txt"]);
+  await act(() => held());
+  await act(() => ui.host("files-table").onKeyDown({ key: "ContextMenu" }));
+  const earlier = ui.host(command).onPress;
+  await ui.select("Map.txt");
+  assert.equal(ui.hasHost(command), false);
+  await act(() => earlier());
+  assert.equal(trash.openHomeTrash.mock.callCount(), 0);
+});
+
+test("Delete in Columns only moves from the focused active folder", async t => {
+  const { ui, key, trash } = await trashPreview(t);
+  await ui.switchTo("columns");
+  await act(() => ui.host("files-columns-0-pane").onFocusWithin(true));
+  assert.equal(key("Delete"), false);
+  assert.equal(trash.openHomeTrash.mock.callCount(), 0);
+  await act(() => ui.host("files-columns-1-pane").onFocusWithin(true));
+  await act(async () => { assert.equal(key("Delete"), true); });
+  assert.equal(trash.moveToTrash.mock.calls[0].arguments[3], "Note.txt");
+});
+
+test("Delete and Mod+Backspace require one focused row and ignore repeats, editing and dialogs", async t => {
+  const { ui, key, trash, item } = await trashPreview(t);
+  const blocked = () => {
+    assert.equal(key("Delete"), false);
+    assert.equal(key("Backspace", { cmd: true }), false);
+    assert.equal(item("file.moveToTrash").isEnabled, false);
+  };
+  assert.equal(key("Delete", { repeat: true }), false);
+  assert.equal(key("Backspace"), false);
+  assert.equal(key("Backspace", { cmd: true, repeat: true }), false);
+  assert.equal(key("Backspace", { cmd: true, alt: true }), false);
+  assert.equal(key("Delete", { shift: true }), false);
+  await ui.select("Map.txt", "Note.txt");
+  blocked();
+  await ui.select("Map.txt");
+  await ui.focusPane("sidebar");
+  blocked();
+  await ui.focusPane("table");
+  await act(() => ui.host("files-table-pane").onFocusWithin(false));
+  blocked();
+  await act(() => ui.host("files-table-pane").onFocusWithin(true));
+  assert.equal(await ui.rename(), true);
+  blocked();
+  await ui.escape();
+  assert.equal(await ui.createFolder(), true);
+  blocked();
+  await act(() => ui.dialog().onCancel());
+  assert.equal(trash.openHomeTrash.mock.callCount(), 0);
+  await act(async () => { assert.equal(key("Delete"), true); });
+  assert.equal(trash.moveToTrash.mock.calls[0].arguments[3], "Map.txt");
+  await act(async () => { assert.equal(ui.registry.runMenuItem(item("edit.undo").number), true); });
+  assert.equal(trash.putBack.mock.calls[0].arguments[1].key, "Map.txt 2");
+});
+
+test("Mod+Backspace explains an unavailable Trash and leaves the item selected", async t => {
+  const { ui, key, trash, item } = await trashPreview(t);
+  const lookup = Promise.withResolvers();
+  trash.openHomeTrash.mock.mockImplementation(() => lookup.promise);
+  await act(() => { assert.equal(key("Backspace", { cmd: true }), true); });
+  assert.equal(item("file.moveToTrash").isEnabled, false);
+  assert.equal(key("Delete"), false);
+  await act(async () => lookup.resolve(undefined));
+  assert.equal(String(ui.dialog().title), "Trash Unavailable");
+  assert.match(String(ui.dialog().description), /sign(ing)? out/i);
+  assert.equal(item("edit.undo").isEnabled, false);
+  assert.equal(key("Delete"), false);
+  await act(() => ui.dialog().onConfirm());
+  assert.equal(ui.dialogs().length, 0);
+  assert.equal(trash.openHomeTrash.mock.callCount(), 1);
+  assert.equal(trash.moveToTrash.mock.callCount(), 0);
+  assert.deepEqual(ui.table().selected, ["Note.txt"]);
+});
+
+test("a lost reply on the second move prevents Undo from restoring the first file by mistake", async t => {
+  const { ui, key, item, trash } = await trashPreview(t);
+  await act(async () => { assert.equal(key("Delete"), true); });
+  assert.equal(item("edit.undo").isEnabled, true);
+  await ui.select("Map.txt");
+  trash.moveToTrash.mock.mockImplementation(async () => { throw new Error("reply lost"); });
+  await act(async () => { assert.equal(key("Delete"), true); });
+  assert.equal(trash.moveToTrash.mock.callCount(), 2);
+  assert.match(String(ui.dialog().description), /whether the item moved/);
+  await act(() => ui.dialog().onConfirm());
+  assert.equal(item("edit.undo").isEnabled, false);
+  assert.equal(key("z", { cmd: true }), false);
+  assert.equal(trash.putBack.mock.callCount(), 0);
+});
 
 test("the Dock preview changes only its sample, in the list and sidebar together", async t => {
   t.mock.method(dockFolders, "observe", () => assert.fail("preview consulted the real dock"));

@@ -52,7 +52,7 @@ import { Spinner } from "./spinner.tsx";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
 import { PaneMarginContext } from "./window-context.ts";
-import { t, type Text } from "@rouge-kit/intl";
+import { currentLanguage, t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -686,7 +686,9 @@ export const Sidebar: FC<SidebarProps> = props => {
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
-  const flat = useMemo(() => flatten(sections, open), [sections, open]);
+  // The rows hold finished text: in another language they are made again.
+  const { language } = useLocale();
+  const flat = useMemo(() => flatten(sections, open), [sections, open, language]);
   const order = useMemo(() => flat.filter((f) => f.item).map((f) => f.key), [flat]);
   const disabled = useMemo(() => new Set(flat.filter((f) => f.item?.isDisabled).map((f) => f.key)), [flat]);
   const shut = useMemo(() => new Set(flat.filter((f) => f.item?.isOpenable === false).map((f) => f.key)), [flat]);
@@ -734,7 +736,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // A row the user moved, or may move from its menu: once it has another place, a screen reader is
   // told which, once.
   const places = useRef(placesOf(sections));
-  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number } | undefined>(undefined);
+  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number; readonly language: string } | undefined>(undefined);
   useEffect(() => {
     const key = moving.current;
     const was = key === null ? undefined : places.current.get(key);
@@ -742,7 +744,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     const is = key === null ? undefined : places.current.get(key);
     if (onReorder && was && is && was.at !== is.at) {
       moving.current = null;
-      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1 }));
+      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1, language: currentLanguage() }));
     }
   }, [sections]);
   // The one row an open menu is about, when the selection does not show it.
@@ -819,7 +821,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
+  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined, language]);
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
@@ -1101,7 +1103,7 @@ export const Sidebar: FC<SidebarProps> = props => {
           );
         }}
       />
-      {said ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
+      {said?.language === language ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
     </List>
   );
 };
