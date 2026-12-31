@@ -190,7 +190,11 @@ if [ "${1:-}" = check ]; then
     # to keep. Not our build of Chromium, so it is not compared either; what
     # the image holds of it is compared with the image's files (T2731).
     -e '^delivery/cef-ready-made\.bst$' -e '^delivery/web-engine\.bst$' -e '^delivery/web-test-app\.bst$'
-    -e '^delivery/web-test-repo\.bst$')
+    -e '^delivery/web-test-repo\.bst$'
+    # The first setup's program (T2944): in no image until the desktop's pin
+    # holds apps/onboarding; listed as cached, every run's entry would be
+    # partial. It goes to the cache list with its line in oci/test/stack.bst.
+    -e '^apps/onboarding\.bst$')
   # Not cached: what composes an image.
   uncached=(-e '^oci/'
     # The image's app installation (T515): about 1.5 GB of copies, made in

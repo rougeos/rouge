@@ -58,6 +58,7 @@ kit/play.bst          # the play set and the development strip (T299): dev/TEST 
 apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
 apps/settings.bst     # Settings (T2387): on the framework, as Files
 apps/task-manager.bst # Task Manager (T853): on the framework, as Files
+apps/onboarding.bst   # the first start's setup program (T2944): on the framework, only with the setup
 delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
 delivery/poppler.bst    # Poppler's two commands for that extension (T2647): in no image by itself
 delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
