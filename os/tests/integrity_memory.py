@@ -770,7 +770,7 @@ F1_SCRIPTS = {"ar": ("627", "Noto Sans Arabic", "Noto Naskh Arabic"),
 # and an emoji with no family.
 F1_RECORDED = [":charset=76f4", ":charset=1f600"]
 # The sans families with a SemiBold file of their own (rouge/noto-semibold.bst, T374).
-F1_SEMIBOLD = 52
+F1_SEMIBOLD = 51
 F1_CONF = "/etc/fonts/conf.d/52-rouge-fonts.conf"
 F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 
