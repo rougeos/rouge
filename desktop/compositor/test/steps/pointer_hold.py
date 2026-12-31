@@ -305,6 +305,7 @@ def presses(hc, say, renderer, target, work):
         d.front(b)
         at = d.at(a, 30, 30)
         d.button("press", **at)
+        a("drag")
         d.ask("test_motion", x=20, y=560)
         d.button("release", x=20, y=560)
         assert d.focused()["id"] == b.w["id"], "it came forward with the press"

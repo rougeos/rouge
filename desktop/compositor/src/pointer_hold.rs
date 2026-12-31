@@ -17,7 +17,7 @@
 use smithay::{
     backend::input::InputTime,
     desktop::Window,
-    input::pointer::{ClickGrab, CursorIcon, CursorImageStatus, PointerHandle, RelativeMotionEvent},
+    input::pointer::{ClickGrab, CursorImageStatus, PointerHandle, RelativeMotionEvent},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{IsAlive, Logical, Point},
     wayland::{

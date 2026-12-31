@@ -18,6 +18,7 @@
 //!   shape                       the default cursor, by wp_cursor_shape_v1
 //!   second W H                  another window of the client's
 //!   unpop | sub-unmap           the menu gone; the sub's surface off the screen
+//!   drag                        a drag of the app's own, by the last press
 //! `HOLD_MAPS`: a file it maps before it connects, as a program has its toolkit's library.
 //!   hint X Y                    the lock's cursor position hint, committed
 //!   nocursor                    set_cursor with no surface
@@ -30,7 +31,7 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
     protocol::{
-        wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_keyboard, wl_pointer, wl_region::WlRegion, wl_registry::WlRegistry, wl_seat::WlSeat,
+        wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager, wl_keyboard, wl_pointer, wl_region::WlRegion, wl_registry::WlRegistry, wl_seat::WlSeat,
         wl_shm, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_subcompositor::WlSubcompositor, wl_subsurface::WlSubsurface, wl_surface::WlSurface,
     },
 };
@@ -193,6 +194,11 @@ impl Client {
             ["second", ..] => {
                 let window = self.toplevel(n(1), n(2), None, true);
                 self.kept.push(window);
+            }
+            ["drag"] => {
+                let manager: WlDataDeviceManager = self.globals.bind(&self.qh, 1..=3, ()).expect("wl_data_device_manager");
+                let device = manager.get_data_device(&self.seat, &self.qh, ());
+                device.start_drag(None, &self.window.as_ref().expect("a window").surface, None, self.state.pressed);
             }
             ["unpop"] => {
                 if let Some(popup) = self.popup.take() {
@@ -485,6 +491,8 @@ delegate_noop!(State: ignore WlSurface);
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: ignore WlBuffer);
 delegate_noop!(State: ignore WlSeat);
+delegate_noop!(State: ignore WlDataDevice);
+delegate_noop!(State: WlDataDeviceManager);
 delegate_noop!(State: ignore XdgToplevel);
 delegate_noop!(State: ignore XdgPopup);
 delegate_noop!(State: WlCompositor);
