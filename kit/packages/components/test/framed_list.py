@@ -34,7 +34,7 @@ BUNDLE = os.path.join(HERE, "app", "dist", "framedList.mjs")
 # Half a point: an edge the display's pixels may round.
 NEAR = 0.6
 LONG = "de.beispiel.Fotobearbeitungsprogramm.Testfassung.Anwendung02"
-APPS = ["books", "preview", "quill", "shut", "browser", "photo"]
+APPS = ["books", "preview", "shut", "browser", "photo"]
 
 
 def settle(a):
@@ -63,7 +63,7 @@ def built(a):
 def heights(a):
     rows = {i: bounds(a, f"apps-{i}")[3] for i in APPS}
     frame = bounds(a, "apps")[3]
-    want = 4 + 2 * 28 + 6 * 36 + 4
+    want = 4 + 2 * 28 + 5 * 36 + 4
     check("framed-list.height.fits", abs(frame - want) <= NEAR and all(abs(h - 36) <= NEAR for h in rows.values()), {"frame": frame, "want": want, "rows": rows, "long": len(LONG)})
     frame = bounds(a, "many")[3]
     check("framed-list.height.cut", abs(frame - 266) <= NEAR, {"frame": frame, "want": 266})
@@ -75,18 +75,18 @@ def keys(a):
     settle(a)
     check("framed-list.keys.focus", focused(a) == ["apps"] and out(a, "chosen") == "books", [focused(a), out(a, "chosen")])
     went = []
-    for name in ("Down", "Down", "Down", "Down", "Down", "Up"):
+    for name in ("Down", "Down", "Down", "Down", "Up"):
         key(name)
         settle(a)
         went.append(out(a, "chosen"))
-    check("framed-list.keys.arrows", went == ["preview", "quill", "browser", "photo", "photo", "browser"], went)
-    typed("q")
+    check("framed-list.keys.arrows", went == ["preview", "browser", "photo", "photo", "browser"], went)
+    typed("pre")
     settle(a)
     named = out(a, "chosen")
     time.sleep(1.2)
     typed("ro")
     settle(a)
-    check("framed-list.keys.typing", named == "quill" and out(a, "chosen") == "quill", [named, out(a, "chosen")])
+    check("framed-list.keys.typing", named == "preview" and out(a, "chosen") == "preview", [named, out(a, "chosen")])
     time.sleep(1.2)
 
     click(a, "many-i0")
@@ -115,13 +115,13 @@ def returns(a):
 
 
 def presses(a):
-    press(a, *middle(a, "apps-quill"))
-    check("framed-list.press.one", out(a, "chosen") == "quill" and out(a, "opened") == "-", [out(a, "chosen"), out(a, "opened")])
+    press(a, *middle(a, "apps-browser"))
+    check("framed-list.press.one", out(a, "chosen") == "browser" and out(a, "opened") == "-", [out(a, "chosen"), out(a, "opened")])
     press(a, *middle(a, "apps-shut"), times=2)
-    check("framed-list.press.disabled", out(a, "chosen") == "quill" and out(a, "opened") == "-", [out(a, "chosen"), out(a, "opened")])
+    check("framed-list.press.disabled", out(a, "chosen") == "browser" and out(a, "opened") == "-", [out(a, "chosen"), out(a, "opened")])
     x, y, w, h = bounds(a, "apps-books")
     press(a, x + w / 2, y - 14, times=2)
-    check("framed-list.press.heading", out(a, "chosen") == "quill" and out(a, "opened") == "-", [out(a, "chosen"), out(a, "opened")])
+    check("framed-list.press.heading", out(a, "chosen") == "browser" and out(a, "opened") == "-", [out(a, "chosen"), out(a, "opened")])
     press(a, *middle(a, "apps-preview"), times=2)
     check("framed-list.press.two", out(a, "chosen") == "preview" and out(a, "opened") == "preview", [out(a, "chosen"), out(a, "opened")])
 
@@ -149,9 +149,9 @@ def read(a):
     time.sleep(1.0)
     box = c.find("Apps", role=None)
     rows = told(c, box["path"]) if box else []
-    want = [("Books", 1), ("Preview, Your default", 2), ("Quill", 3), ("Robot, Not available", 4), ("Browser", 5), (f"Fotostudio, {LONG}", 6)]
+    want = [("Books", 1), ("Preview, Your default", 2), ("Robot, Not available", 3), ("Browser", 4), (f"Fotostudio, {LONG}", 5)]
     got = [(name, place) for place, _, name, _ in rows]
-    check("framed-list.read.rows", got == want and all(size == 6 for _, size, _, _ in rows), {"box": bool(box), "got": got, "sizes": [r[1] for r in rows]})
+    check("framed-list.read.rows", got == want and all(size == 5 for _, size, _, _ in rows), {"box": bool(box), "got": got, "sizes": [r[1] for r in rows]})
 
 
 def main():

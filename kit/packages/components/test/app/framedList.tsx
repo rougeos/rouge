@@ -16,7 +16,7 @@ const app = (id: string, title: string): ListItem => ({ id, title, app: { icon: 
 const LONG = "de.beispiel.Fotobearbeitungsprogramm.Testfassung.Anwendung02";
 
 const SECTIONS: readonly ListSection[] = [
-  { id: "suggested", title: "Suggested", items: [app("books", "Books"), { ...app("preview", "Preview"), accessory: "Your default" }, app("quill", "Quill")] },
+  { id: "suggested", title: "Suggested", items: [app("books", "Books"), { ...app("preview", "Preview"), accessory: "Your default" }] },
   { id: "others", title: "Other Apps", note: "File type not listed", items: [
     { ...app("shut", "Robot"), accessory: "Not available", isDisabled: true },
     app("browser", "Browser"),
@@ -73,7 +73,7 @@ const Said = tiwi.text`
 const Out: FC<OutProps> = props => {
   const { id, value } = props;
 
-  return <Said testID={`out-${id}=${value}`}>{value}</Said>;
+  return <Said testID={`out-${id}`} role="status" aria-label={`out-${id}=${value}`}>{value}</Said>;
 };
 
 const Fixture: FC = () => {

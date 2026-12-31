@@ -844,7 +844,6 @@ export const List: FC<ListProps> = props => {
   const m = useMetrics(isSidebarRow ? DEFAULT_SIZE : size);
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
   const isPlain = useMemo(() => isSidebarRow && !items.some((i) => i.avatar || i.icon), [isSidebarRow, items]);
-  const tops = isFramed ? framedTops(sections!) : undefined;
   const ends = isFramed ? FRAMED_ENDS : ENDS;
   const rowHeight = isFramed ? FRAMED_ROW : hasDetails ? SIDEBAR_DETAIL_ROW_HEIGHT : isSidebarRow ? SIDEBAR_ROW_HEIGHT
     : rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
@@ -856,7 +855,7 @@ export const List: FC<ListProps> = props => {
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
-    order, disabled, rowHeight, tops, inset: ends, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
+    order, disabled, rowHeight, isUneven: isFramed, inset: ends, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
@@ -1059,7 +1058,7 @@ export const List: FC<ListProps> = props => {
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
       $form={isFramed ? "framed" : "plain"}
       $ring={isFramed ? undefined : menu?.isOpen || s.first !== null || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
-      style={tops && { h: framedHeight(tops) }}
+      style={sections && { h: framedHeight(framedTops(sections)) }}
       className={className}
       role="listbox"
       aria-label={label}
