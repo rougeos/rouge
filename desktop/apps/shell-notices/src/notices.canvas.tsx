@@ -106,7 +106,7 @@ const Notices: FC<NoticesProps> = props => {
       <Screen>
         {banners.map(view => <NoticeBanner key={view.id} notice={view} hasKeyboard={false} testID={`banner-${view.kind}-${view.id}`} onOpen={noop} onExpire={noop} onClear={noop} />)}
       </Screen>
-      <Fakes fakes={[fake(useNoticeList, () => ({ groups, open: noop, clear: noop }))]}>
+      <Fakes fakes={[fake(useNoticeList, () => ({ groups, cleared: [], open: noop, clear: noop, remove: noop, openSettings: undefined }))]}>
         <Black appearance="dark">
           <NoticeList testID="notices" onOpened={noop} />
         </Black>

@@ -14,7 +14,20 @@ import { useNoticeViews } from "./useNoticeViews.ts";
 export interface NoticeListController extends NoticeActions {
   /** The newest first in each, and the group with the newest first. */
   readonly groups: readonly (readonly NoticeView[])[];
+  /** Those the person cleared in the last day, grouped the same way, the latest cleared first. */
+  readonly cleared: readonly (readonly NoticeView[])[];
+  /** Removes cleared ones for good. */
+  readonly remove: (ids: readonly number[]) => void;
+  /** The notifications' page in Settings; undefined while Settings has none. */
+  readonly openSettings: (() => void) | undefined;
 }
+
+//
+// Constants.
+//
+
+const NONE: readonly (readonly NoticeView[])[] = [];
+const ignore = () => undefined;
 
 //
 // Controller.
@@ -25,5 +38,6 @@ export const useNoticeList = controller(function useNoticeList(): NoticeListCont
   void startNotices();
   const views = useNoticeViews();
   const groups = useMemo(() => groupsOf(views), [views]);
-  return { groups, ...useNoticeActions() };
+  // T2072's design round: nothing keeps cleared ones yet, so there are none here.
+  return { groups, cleared: NONE, remove: ignore, openSettings: undefined, ...useNoticeActions() };
 });

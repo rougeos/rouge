@@ -117,7 +117,7 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
     const [isOn, set] = useState(false);
     return { isOn, set };
   }),
-  fake(useNoticeList, () => ({ groups: [], open: () => undefined, clear: () => undefined })),
+  fake(useNoticeList, () => ({ groups: [], cleared: [], open: () => undefined, clear: () => undefined, remove: () => undefined, openSettings: undefined })),
   fake(useWifi, () => ({
     shown: machine.network === undefined ? { kind: "absent" } : { kind: "joined", name: machine.network, bars: 3, internet: "usual" },
     isOn: machine.network !== undefined, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,

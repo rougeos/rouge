@@ -89,6 +89,9 @@ interface NoticeCardProps {
   readonly isCritical: boolean;
   /** Not seen yet: a dot before the time, in the column. */
   readonly isUnread: boolean;
+  /** One the person cleared, shown again in the column: drawn dimmed, and its close control removes
+   *  it for good. */
+  readonly isCleared?: boolean;
   /** The keyboard is not on the card's surface, whatever has the focus in it. Default: not known. */
   readonly isKeyboardAway?: boolean;
   /** The text area, for the focus to be moved to. */
@@ -146,6 +149,9 @@ const Card = tiwi(Column)`
     },
     critical: `
       border-danger
+    `,
+    cleared: `
+      opacity-60
     `,
     motion: {
       leaves: `
@@ -357,7 +363,7 @@ const Bare = tiwi(Row)`
 
 export const NoticeCard: FC<NoticeCardProps> = props => {
   const {
-    appName, title, body, time, tile, actions, picture, footer, place, isOverDesktop, controls, motion, isAnnounced, isCritical, isUnread, isKeyboardAway,
+    appName, title, body, time, tile, actions, picture, footer, place, isOverDesktop, controls, motion, isAnnounced, isCritical, isUnread, isCleared, isKeyboardAway,
     focusRef, testID,
     onOpen, onClose, onAction, onPointerOver,
   } = props;
@@ -394,6 +400,11 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
     : undefined;
   const keys = place === "banner" ? ["Escape", "Delete", "Backspace"] : ["Delete", "Backspace"];
   const onKey = (_e: KeyDownEvent) => onClose();
+  // What a reader is told of a cleared one, and of its close control, which removes it.
+  const name = isCleared
+    ? t`${appName}: ${title}, cleared`
+    : isAnnounced && words !== "" ? t`${appName}: ${title}. ${words}` : t`${appName}: ${title}`;
+  const closeLabel = place === "banner" ? t`Close ${title}` : isCleared ? t`Delete ${title}` : t`Clear ${title}`;
   const contents = (
     <>
       {tile}
@@ -419,7 +430,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
     <Card
       isWindowMaterial={isOverDesktop}
       role={role}
-      aria-label={isAnnounced && words !== "" ? t`${appName}: ${title}. ${words}` : t`${appName}: ${title}`}
+      aria-label={name}
       focusable={false}
       takesPointer={place === "banner"}
       testID={testID}
@@ -436,10 +447,11 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       $place={place}
       $behind={place !== "banner" ? undefined : isOverDesktop ? "desktop" : "window"}
       $critical={isCritical}
+      $cleared={isCleared}
       $motion={motion}
     >
       {onOpen ? (
-        <Main ref={focusRef} label={t`Open ${appName}: ${title}`} description={words === "" ? undefined : words} testID={`${testID}-open`} onPress={onOpen} $reserved={!isOverlaid}>
+        <Main ref={focusRef} label={isCleared ? t`Open ${appName}: ${title}, cleared` : t`Open ${appName}: ${title}`} description={words === "" ? undefined : words} testID={`${testID}-open`} onPress={onOpen} $reserved={!isOverlaid}>
           {contents}
         </Main>
       ) : (
@@ -451,7 +463,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       {!hasFooter && !isOverlaid && actions.length > 0 ? <Actions role="none" testID={`${testID}-actions`}>{buttons}</Actions> : null}
       {isShown && !isOverlaid ? (
         <CloseSpot role="none" $tight={place === "column"}>
-          <IconButton label={place === "banner" ? t`Close ${title}` : t`Clear ${title}`} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
+          <IconButton label={closeLabel} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
         </CloseSpot>
       ) : null}
       {hasActions ? (
@@ -461,7 +473,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       ) : null}
       {isShown && isOverlaid ? (
         <OverTop role="none">
-          <IconButton label={place === "banner" ? t`Close ${title}` : t`Clear ${title}`} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
+          <IconButton label={closeLabel} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
         </OverTop>
       ) : null}
     </Card>
