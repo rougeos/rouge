@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 TERMINAL, BESIDE = "com.rougeos.Terminal", "org.rouge.Test.Beside"
@@ -142,6 +143,54 @@ def environment():
     return {"id": made, "folder": folder, **({"error": out[-600:]} if rc else {})}
 
 
+def call(s, method, more=False, **parameters):
+    s.sendall(json.dumps({"method": f"com.rougeos.Permissions.{method}", "parameters": parameters,
+                          **({"more": True} if more else {})}).encode() + b"\0")
+
+
+def replies(s):
+    rest = b""
+    while piece := s.recv(65536):
+        *whole, rest = (rest + piece).split(b"\0")
+        yield from map(json.loads, whole)
+
+
+def say_yes(done, said):
+    """The person's yes to each question of an app's start, until `done`: nobody
+    vouches for the app installed here, so its start waits for one."""
+    path = f"{os.environ['XDG_RUNTIME_DIR']}/rouge-permissions/questions"
+
+    def one(method, **parameters):
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(10)
+            s.connect(path)
+            call(s, method, **parameters)
+            return next(replies(s), {})
+
+    known = set()
+    while not done.is_set():  # again when the desktop's own dialog takes the place
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(2)
+                s.connect(path)
+                call(s, "Watch", more=True)
+                for message in replies(s):
+                    q = message.get("parameters", {}).get("question")
+                    if not q or q["number"] in known:
+                        continue
+                    for _ in range(20):
+                        one("Shown", number=q["number"])
+                        time.sleep(0.5)
+                        reply = one("Answer", number=q["number"],
+                                    answers=[{"word": p["word"], "yes": True} for p in q["permissions"]])
+                        if reply and "error" not in reply:
+                            known.add(q["number"])
+                            break
+                    said.append({"id": q["id"], "answered": q["number"] in known})
+        except (OSError, ValueError):
+            time.sleep(0.2)
+
+
 def beside():
     """Another app that asks for Terminal's socket, installed beside it, and what
     it and Terminal each find there."""
@@ -159,9 +208,13 @@ def beside():
             run("flatpak", "remote-add", "--user", "--no-gpg-verify", "g7-beside", f"file://{at}/repo"),
             run("flatpak", "install", "--user", "-y", "--noninteractive", "--no-deps", "g7-beside", BESIDE, timeout=600)]
     probe = lambda app, *flags: run("flatpak", "run", *flags, "--command=python3", app, "-I", "-c", PROBE, timeout=120)
+    done, questions = threading.Event(), []
+    threading.Thread(target=say_yes, args=(done, questions), daemon=True).start()
     said = {"installed": all(rc == 0 for rc, _ in made), "made": [(rc, out[-300:]) for rc, out in made],
+            "questions": questions,
             "terminal": probe(TERMINAL), "asked by its package": probe(BESIDE),
             "asked on the command line too": probe(BESIDE, f"--filesystem={SOCKET}")}
+    done.set()
     run("flatpak", "uninstall", "--user", "-y", "--noninteractive", "--delete-data", BESIDE)
     run("flatpak", "remote-delete", "--user", "--force", "g7-beside")
     shutil.rmtree(at, ignore_errors=True)
