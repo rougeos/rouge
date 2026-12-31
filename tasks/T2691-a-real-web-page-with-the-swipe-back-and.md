@@ -5,8 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T02:53Z
-waiting: the owner
+updated: 2026-12-31T05:20Z
 parent: T973
 preview: canvas kit/t2691-web-page: A web page: swipe back and forward
 priority: high
@@ -31,6 +30,15 @@ Open Preview on this task opens a window on the Mac with a real web page: links 
 - 2026-12-31T02:53Z agent: The last fault is repaired here too: a swipe that begins a little up or down goes back and forward over the page. Close the preview and open it again.
   - It was tried with scripted strokes on a Mac, over the page, a text field, a frame, the carousel, the table and the code.
   - The questions of iteration 1 stay the same.
+- 2026-12-31T05:12Z owner: So this is implemented in our own code and not Chromium? Can we have an example of a page with horizontal scrolling to see how both interact? Also, it uses our standard prev/next gesture component? (I still have some updates to make to that one, so just want to check).
+- 2026-12-31T05:14Z agent, iteration 2: A page that scrolls sideways is in the preview now. If it is open, press Reload in its window; else Open Preview.
+  - "A year on the coast", the first link, is wider than the window as a whole. "Tides at the north beach" has a carousel, a wide table and wide code inside an ordinary page.
+  - How the two work together: the page scrolls first. Only a new swipe, begun when nothing there can scroll that way any more, goes back or forward. So in the middle nothing goes back by accident.
+  - Is it our code and not Chromium's? The swipe, its arrow and when it counts are all ours. Chromium scrolls the page, and a small script of ours asks the page whether it still has room to scroll.
+  - Is it the standard gesture? Yes, the very same part as in T973, not a copy: its arrow, its distances and its feel. So make your changes there, and this one gets them too.
+  - The wide page itself was not tried with a real trackpad yet; the rule for it passed our check with the real engine.
+  - your turn: how does it feel over a page that scrolls? And tell me your changes to the gesture, here or in T973.
+- 2026-12-31T05:18Z owner: Ok yeah that works. But yeah the gestures in chrome are glitchy, I'm not sure we're forwarding events correctly. That's a different problem though, we're good for gestures. Webview should be able to enable them or not
 
 ## Done when
 
@@ -66,3 +74,7 @@ Open Preview on this task opens a window on the Mac with a real web page: links 
   - Still judged at the first movement; the 4 pt rule follows.
 - 2026-12-31T00:50Z preview: canvas kit/t2691-web-page: A web page: swipe back and forward
 - 2026-12-31T02:39Z Piece A on kit/t973-four-points: the web view judges at 4 pt too, and the page gets every movement. Preview branches not moved; waiting for the coordinator to look.
+- 2026-12-31T05:20Z The owner, in the thread, 2026-12-31T05:18Z: "Ok yeah that works. But yeah the gestures in chrome are glitchy, I'm not sure we're forwarding events correctly. That's a different problem though, we're good for gestures. Webview should be able to enable them or not"
+  - Settled: the swipe over a real page, as in iteration 2.
+  - To build with T973: the web view takes whether the swipe is on, as a prop of the app's.
+  - The glitches in the page's own gestures are a task of their own

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:32Z
-blocked: Waiting for Kit’s T2852 handoff. Run the stricter check on both Linux processors with ff31cc42bf and the Kit fix together. On the Air, verify page isolation with T2732 and T2783 before using accounts.
+updated: 2026-12-31T04:46Z
+blocked: Kit has 7391cef2c2 for desktop 84. Wait for the joint run and landing. Separately check the installed image 34 and web runtime on the Air before using accounts. Repeat Quit from the address and the page on an image containing desktop 84.
 parent: T118
 priority: high
 ---
@@ -378,3 +378,14 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - All four page cases typed one trusted q but reported Digit3 on both edges. Separately, both Quit edges reached the page without input. One window stayed mapped. Each address retry in that window exited with code 0 and no window left.
   - The combined revision still needs a live run. No new job started.
 - 2026-12-31T03:32Z blocked: Waiting for Kit’s T2852 handoff. Run the stricter check on both Linux processors with ff31cc42bf and the Kit fix together. On the Air, verify page isolation with T2732 and T2783 before using accounts.
+- 2026-12-31T04:22Z On image 34 at 7ce0fed8bb the Cosmos, web engine, framework and node host elements all use c7b8a5e273. OS will send the matching image and web runtime after main run 52900441777. Keep personal accounts out of the Air trial until the installed pair is checked.
+- 2026-12-31T04:30Z unblocked: Kit confirmed 7cbc859d1e for the live page check. Combine it with the Cosmos binding on a separate branch, keeping ff31cc42bf frozen. Test ordinary q and both edges of Quit on both Linux processors and both shortcut settings.
+- 2026-12-31T04:30Z Pushed signed 7391cef2c2 on kit/t503-quit84 directly over 7cbc859d1e. Cosmos and the lockfile match ff31cc42bf exactly and the original branch is unchanged. Generated the scoped command for this build.
+- 2026-12-31T04:31Z Arm64 job 52901799585 and x86_64 job 52901822716 started at 04:31 UTC on 7391cef2c2. Both build the missing module. Allow eight and eleven minutes respectively, plus ten, before asking Kit. Only a generated page on loopback is used.
+- 2026-12-31T04:39Z Arm64 52901799585 passed all four cases at 7391cef2c2. I checked the page picture, the enabled Quit binding, the key events and each process exit. A plain q typed once with KeyQ on press and release. The page saw the modifier alone during Quit. No Q press, Q release or text reached it. Each window closed with exit 0.
+  - The runner had no user namespaces. Only a generated local page was used. This development check does not establish installed page isolation.
+- 2026-12-31T04:41Z The x86_64 run 52901822716 matched arm64. I checked the four cases, page events and address picture. Both keyboard settings typed q in the intended field and Quit closed the window. Neither Q edge reached the page on Quit. No user namespaces on this runner either.
+  - Sent Kit both results for the desktop 84 group. T2859 covers shortcuts other than Quit.
+- 2026-12-31T04:41Z blocked: Kit has 7391cef2c2 for desktop 84. Wait for the joint run and landing. Separately check the installed image 34 and web runtime on the Air before using accounts. Repeat Quit from the address and the page on an image containing desktop 84.
+- 2026-12-31T04:42Z Joined in kit/joint-84 (the 84th build): Apps' runs 52901799585 (arm64) and 52901822716 (x86_64) passed
+- 2026-12-31T04:46Z Kit joined the shortcut in 9cd163642c. I checked 0d38c2d19a after image 34 came in. Cosmos and its lockfile entry match 7391cef2c2. Kit will run both processors before the desktop 84 landing.

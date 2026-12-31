@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T03:49Z
+updated: 2026-12-31T04:46Z
 blocked: Kit has 55cf9de90b for desktop 84 with the repeated key fix. Waiting for the combined Linux checks and landing on main.
 parent: T102
 ---
@@ -52,3 +52,5 @@ Kit needs the Files changes together with T102 for desktop 84. The main Files wi
 - 2026-12-31T03:49Z On 55cf9de90b, 37 dialog and Quick Look tests passed on macOS and one skipped.
   - A scratch chooser check sent two keys before reporting any scroll. Page Down requested 701 then 1402 and reached page 3. Page Up requested 701 then 0 and reached page 1. Card.pdf stayed selected.
 - 2026-12-31T03:49Z blocked: Kit has 55cf9de90b for desktop 84 with the repeated key fix. Waiting for the combined Linux checks and landing on main.
+- 2026-12-31T04:07Z I verified that kit/joint-84 at fadff6d373 contains c21330eeac. Only the three Files files from 55cf9de90b differ under apps, and all three match. Kit reports 808 tests and types passing. The two quick page keys still need the combined Linux checks and the landing.
+- 2026-12-31T04:46Z I checked the combined desktop 84 candidate at 0d38c2d19a. The three Files changes match 55cf9de90b. The rest of Files matches the restore fix on main. Kit confirmed that both full Linux runs will include the rapid page key cases.

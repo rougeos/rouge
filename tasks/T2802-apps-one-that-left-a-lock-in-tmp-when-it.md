@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T19:43Z
+updated: 2026-12-31T04:20Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ D474 leaves this open: how the apps that break on finding their old files are he
 - 2026-12-30T19:32Z A patch of ours is written: before an app's first copy starts, sockets and lock or process number files that an ended one left at the top of its /tmp are removed, and everything else stays. Its trial passes; the outside readings come next, then image 34.
 - 2026-12-30T19:42Z Review points repaired, on base/tmp-locks.
 - 2026-12-30T19:43Z Both outside readings are done and their points repaired: a start waits at most about 3 seconds for another one, and the clearing stops as soon as a copy begins. The trial passes with a case for each. Next: image 34, its own test there, and Minecraft on the test PC.
+- 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.

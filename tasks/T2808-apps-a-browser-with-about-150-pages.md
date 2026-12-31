@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T20:54Z
+updated: 2026-12-31T04:20Z
 parent: T2780
 ---
 
@@ -31,3 +31,4 @@ With compressed memory only, another end came first: at 144 open the system's me
   - What ends first when memory is full stays as it is: the guard pauses and asks, systemd-oomd stands behind it, since it alone acts when the guard fails.
   - Whether a browser can lose single pages instead of all needs one measurement with a real browser; it is taken along with the next run on the test PC (T2780).
 - 2026-12-30T20:54Z checked: It is decided what the memory watcher ends first when a browser fills the memory: one page, or all of them
+- 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.

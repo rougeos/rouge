@@ -1,12 +1,11 @@
 ---
 id: T2397
 title: Image: Software is an app of the image, started from the launcher
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T19:32Z
-blocked: Waits for T515 (the image's own app installation) and T516 (the apps service and its grant).
+updated: 2026-12-31T04:34Z
 parent: T508
 ---
 
@@ -26,11 +25,11 @@ Software asks the service for everything. It opens no source's folder by itself.
 
 ## Done when
 
-- [ ] Software is built from apps/app-store into the image's own app installation, in the test and development images
-- [ ] It opens from the launcher, shows the catalogue through the apps service, and holds no right of its own to install
-- [ ] Its helper that reads a catalogue (delivery/app-store-catalog-reader.bst) is in the image for both kinds of processor (T2069)
-- [ ] Test G7 opens it on an image and reads the picture
-- [ ] It is on the test PC
+- [x] Software is built from apps/app-store into the image's own app installation, in the test and development images
+- [x] It opens from the launcher, shows the catalogue through the apps service, and holds no right of its own to install
+- [x] Its helper that reads a catalogue (delivery/app-store-catalog-reader.bst) is in the image for both kinds of processor (T2069)
+- [x] Test G7 opens it on an image and reads the picture
+- [x] It is on the test PC
 
 ## Log
 
@@ -61,3 +60,13 @@ Software asks the service for everything. It opens no source's folder by itself.
 - 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
 - 2026-12-30T19:30Z G7's two red Software checks on image 32 had two causes in the test: its source's tree lacked the export folder, and the image's own source filled the first page. The test now searches for its app; G7 passed whole on a hosted x86_64 runner, repairs to land on joint-33.
 - 2026-12-30T19:32Z The Software test's two repairs are taken into image 33.
+- 2026-12-31T04:34Z checked: Software is built from apps/app-store into the image's own app installation, in the test and development images
+- 2026-12-31T04:34Z checked: It opens from the launcher, shows the catalogue through the apps service, and holds no right of its own to install
+- 2026-12-31T04:34Z checked: Its helper that reads a catalogue (delivery/app-store-catalog-reader.bst) is in the image for both kinds of processor (T2069)
+- 2026-12-31T04:34Z checked: Test G7 opens it on an image and reads the picture
+- 2026-12-31T04:34Z checked: It is on the test PC
+- 2026-12-31T04:34Z done
+
+## Result
+
+Software is an app of the image on both processors. Its test opens it on an image, and main's run of image 33 is green. On the test PC an app was installed and removed through it. The faults seen there are in T851.

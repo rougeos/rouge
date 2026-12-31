@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:16Z
+updated: 2026-12-31T01:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1733
@@ -23,30 +23,24 @@ No app can do it today. The screenshot tool (T065) belongs to the desktop and do
 
 ## Choice
 
-Three choices for apps that show or record your screen, for example in a video call.
+You asked what macOS does. Two points on showing your screen to others.
 
-How it works: you press "Share" in the app. The system, not the app, then shows you your windows and your screens, and you pick what the others will see. While something is shown, a purple sign with a Stop button stands in the menu bar.
+b) Your notifications while you show the whole screen. You said: show them for now.
+- macOS holds them back: while you share, they appear neither for the others nor for you. A switch in its settings lets them through. That it starts this way is what other sites report; Apple's guide does not say.
+- What I had proposed is between the two: you see your sister's message, the others do not.
+- A privacy mode in the sharing dialog, and the link to Do Not Disturb, are noted for later either way.
 
-a) Should an app ask every time?
-Example: you record your screen every morning with the same app. Each morning it asks what to record.
-- Recommended: yes, every time. It costs you one click. An app that remembered your answer could start showing your screen while you are not looking, and only the purple sign would tell you.
-- The other way: a box "Let this app show this again without asking". It covers only the window or screen that you picked, and you can take it back in Settings.
+c) You lock the computer while you are showing something.
+- macOS shows 'Your screen is being observed' on the lock screen when an app is sharing or recording. So locking does not seem to end it.
+- I found no source for what the others see meanwhile, or whether it goes on after unlocking. You can see it in a minute: share your screen in a call, lock, and look from a second device.
+- My proposal: the others see 'paused' while it is locked, never your lock screen, and it goes on when you unlock. The purple sign with its Stop is there again.
 
-b) When you show your whole screen, do the others see your notifications?
-Example: you show a plan to colleagues, and your sister writes to you.
-- Recommended: you see her message, the others do not. In their picture no notification appears. The cost: you cannot show somebody a notification this way.
-- The other way: they see what you see, her message included.
-If you show one window only, notifications are never in the picture.
+1. Show notifications for now, and go on after unlocking
+2. Leave notifications out of what the others see, and go on after unlocking
+3. Show notifications for now, and locking ends the sharing
+4. I answer b and c myself
 
-c) You lock the computer while you are showing something. Does it go on when you unlock?
-Example: you show a window, lock the screen and leave for ten minutes. While it is locked, the others see the word "paused", never your lock screen.
-- Recommended: yes, it goes on. Only you can unlock, and the purple sign with its Stop is there again. The risk: you may have forgotten that you were sharing.
-- The other way: locking ends it, and you press Share again.
-
-1. All three as recommended: ask every time, notifications left out, goes on after unlocking
-2. I answer a, b and c myself
-
-Lean: 1
+Lean: 2
 
 ## Done when
 
@@ -117,3 +111,10 @@ Lean: 1
   - The page's build list has the two points on buffers from Kit's trial (11 and 12).
   - The page becomes one text once the owner has answered.
 - 2026-12-28T11:16Z reworded: Three choices for apps that show or record your screen, for example in a video call. How it works: you press "Share" in the app. The system, not the app, then shows you your windows and your screens, and you pick what the others will see. While something is shown, a purple sign with a Stop button stands in the menu bar. a) Should an app ask every time? Example: you record your screen every morning with the same app. Each morning it asks what to record. - Recommended: yes, every time. It costs you one click. An app that remembered your answer could start showing your screen while you are not looking, and only the purple sign would tell you. - The other way: a box "Let this app show this again without asking". It covers only the window or screen that you picked, and you can take it back in Settings. b) When you show your whole screen, do the others see your notifications? Example: you show a plan to colleagues, and your sister writes to you. - Recommended: you see her message, the others do not. In their picture no notification appears. The cost: you cannot show somebody a notification this way. - The other way: they see what you see, her message included. If you show one window only, notifications are never in the picture. c) You lock the computer while you are showing something. Does it go on when you unlock? Example: you show a window, lock the screen and leave for ten minutes. While it is locked, the others see the word "paused", never your lock screen. - Recommended: yes, it goes on. Only you can unlock, and the purple sign with its Stop is there again. The risk: you may have forgotten that you were sharing. - The other way: locking ends it, and you press Share again. (1: All three as recommended: ask every time, notifications left out, goes on after unlocking; 2: I answer a, b and c myself)
+- 2026-12-31T01:03Z answered: option 2 (I answer a, b and c myself); A. Yes. But that's purely for videochat apps. For apps like ScreenStudio, we might need another permission/option. Same for AI apps that are going to want to see the screen without asking every time. B. Hmm... For now yes show it. But make a note for future features that we might want to tie this to do not disturb and/or to offer a privacy mode in that same sharing dialog. What does macOS do? C. What does macOS do?
+- 2026-12-31T01:04Z Coordinator: the owner's answer of December 30.
+  - a) A video call asks every time what to show. The owner: "Yes. But that's purely for videochat apps. For apps like ScreenStudio, we might need another permission/option. Same for AI apps that are going to want to see the screen without asking every time." That is a task of its own, T2838.
+  - b) Notifications are in the picture for now. The owner: "For now yes show it. But make a note for future features that we might want to tie this to do not disturb and/or to offer a privacy mode in that same sharing dialog." The note is kept here and given to Kit.
+  - c) Not decided: the owner asked what macOS does.
+  - What macOS does, as far as sources say: it holds notifications back while the screen is shared or recorded, for the person too, and has a switch for it in Settings. Apple's guide names the switch but not what it is set to at first; others report off. For the lock screen Apple only says that it may show "Your screen is being observed" while an app shares or records. What the others see then, and whether it goes on after unlocking, no source said.
+- 2026-12-31T01:04Z asked: You asked what macOS does. Two points on showing your screen to others. b) Your notifications while you show the whole screen. You said: show them for now. - macOS holds them back: while you share, they appear neither for the others nor for you. A switch in its settings lets them through. That it starts this way is what other sites report; Apple's guide does not say. - What I had proposed is between the two: you see your sister's message, the others do not. - A privacy mode in the sharing dialog, and the link to Do Not Disturb, are noted for later either way. c) You lock the computer while you are showing something. - macOS shows 'Your screen is being observed' on the lock screen when an app is sharing or recording. So locking does not seem to end it. - I found no source for what the others see meanwhile, or whether it goes on after unlocking. You can see it in a minute: share your screen in a call, lock, and look from a second device. - My proposal: the others see 'paused' while it is locked, never your lock screen, and it goes on when you unlock. The purple sign with its Stop is there again. (1: Show notifications for now, and go on after unlocking; 2: Leave notifications out of what the others see, and go on after unlocking; 3: Show notifications for now, and locking ends the sharing; 4: I answer b and c myself)

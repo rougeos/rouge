@@ -1,12 +1,11 @@
 ---
 id: T1031
 title: Dev environments: copy and paste in a terminal, without a tool that hangs
-status: in-progress
+status: done
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-30T15:59Z
-blocked: Waits for the environments' second piece on main (image 29) and for sessions (T2354), then tried in a real environment
+updated: 2026-12-31T04:34Z
 ---
 
 ## Goal
@@ -132,3 +131,8 @@ Lean: 1
   - The Terminal app's part (answer a read at once with nothing) is with the apps coordinator.
 - 2026-12-30T15:35Z The row is EE41 beside the other new environment rows. The whole environments series passed on arm64 with the three joined; the installed Terminal's row is skipped there, as it needs the image.
 - 2026-12-30T15:59Z In image 33, whose full run goes since 16:01Z (52786450312).
+- 2026-12-31T04:34Z done
+
+## Result
+
+On main with image 33, whose full run on main is green.

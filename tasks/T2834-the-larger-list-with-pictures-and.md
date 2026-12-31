@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T02:50Z
+updated: 2026-12-31T03:51Z
 parent: T1953
 ---
 
@@ -44,3 +44,4 @@ Its look is settled. It becomes one form of the library's list, so that each app
   - the keyboard's ring shows; a name with direction marks round it is found by typing, in every list
   - the two link questions are to be judged on x86_64 in the build's own run: this branch's job there showed no question at all, with the old dialog too
   - then Apps is told: Files uses the desktop's dialog and draws no rows of its own
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going

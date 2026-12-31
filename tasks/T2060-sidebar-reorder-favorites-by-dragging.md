@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T03:47Z
+updated: 2026-12-31T03:49Z
 parent: T1690
 preview: canvas kit/t2060-reorder: Sidebar: rows in another order
 ---
@@ -124,3 +124,4 @@ Lean: 1
   - Files' part, taking Move Up and Move Down out of its menu, is with Apps
   - left: a real keyboard, and a screen reader, which is not told of the keys
 - 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686): the keys. Left: Files' part, which is Apps'
+- 2026-12-31T03:49Z Files has no Move Up and Move Down to take out: they exist only in the design of T1690. Nothing is left for Apps here

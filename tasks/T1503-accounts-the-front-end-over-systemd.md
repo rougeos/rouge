@@ -1,12 +1,11 @@
 ---
 id: T1503
 title: Accounts: the front end over systemd-homed is removed
-status: in-progress
+status: done
 owner: t1503-homed-out
 area: os
 created: 2026-12-24
-updated: 2026-12-29T03:30Z
-blocked: On main with the sixteenth joint branch. Left: main's first run must restore our elements under the new cache names.
+updated: 2026-12-31T04:34Z
 parent: T1389
 ---
 
@@ -21,7 +20,7 @@ When: after T1305 and T803 have landed, which work in the same crate.
 - [x] `git grep -i homed` finds only history in specs and decisions, and what keeps systemd-homed itself from starting on the image.
 - [x] The decision record and spec 23 say it was removed, when, and the last commit that holds it.
 - [x] A full base run and accounts-root are green on the branch.
-- [ ] The cache key names that carried the option are checked: `main`'s first run after the merge restores our elements rather than building them all.
+- [x] The cache key names that carried the option are checked: `main`'s first run after the merge restores our elements rather than building them all.
 
 ## Log
 
@@ -55,3 +54,9 @@ When: after T1305 and T803 have landed, which work in the same crate.
   - Done: the merged branch's 11.8 GB deleted. A branch now saves such a copy only when the one it restored lacks some of the parts (on the seventeenth joint branch, twelve cases tried).
   - Main's run builds the aarch64 side again and saves it. This item is ticked when the run after it restores both sides.
 - 2026-12-29T03:30Z Repaired on base/os-plan-short (a78628784a, T2527), not yet on main: os/README.md no longer names the removed option and folder. Until it lands, the ticked item about 'homed' is not quite true.
+- 2026-12-31T04:34Z checked: The cache key names that carried the option are checked: `main`'s first run after the merge restores our elements rather than building them all.
+- 2026-12-31T04:34Z done
+
+## Result
+
+main restores our elements under the new cache names.

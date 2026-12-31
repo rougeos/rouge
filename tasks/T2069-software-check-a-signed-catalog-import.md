@@ -1,12 +1,11 @@
 ---
 id: T2069
 title: Software — Check a signed catalog import on both Linux targets
-status: queued
-owner: Apps coordinator
+status: in-progress
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-30T04:29Z
-blocked: Waiting for the real signed Software package from T2397 in the image installation (T515). Check the existing read grant on arm64 and x86_64 as soon as the package is there.
+updated: 2026-12-31T05:14Z
 parent: T1003
 ---
 
@@ -75,3 +74,26 @@ Verify the display and search against a known catalog, including the language an
 - 2026-12-28T17:39Z Checked the image 20 branch at edfbc9e93. The read-only socket in the image grant matches the packaged declaration. T516 limits Software to List, Watch, Text and Art. The branch is still in testing. T2397 must deliver the signed app before checking the actual grant on both architectures.
 - 2026-12-30T04:29Z The service has allowed catalog reads since c679471ad, checked in F31 with a stand-in. The signed Software app itself needs T2397. The new reader passed its separate release cases on both architectures in T2707.
 - 2026-12-30T04:29Z blocked: Waiting for the real signed Software package from T2397 in the image installation (T515). Check the existing read grant on arm64 and x86_64 as soon as the package is there.
+- 2026-12-31T04:51Z unblocked: OS closed T2397 at 04:34 UTC. The package and reader are now in the image on both architectures. Check the existing installed evidence first.
+- 2026-12-31T04:51Z started: Trace the actual signed Software and catalog service in the installed checks. Identify the remaining import trials for the x86_64 TEST guest and arm64.
+- 2026-12-31T04:52Z I read the installed x86_64 Software evidence from TEST run 52833758607. G7 opened the image’s own com.rougeos.Store on Platform 26.08. Its only filesystem grant was the read-only apps service socket. Search showed Aardvark Reader and its icon. T851 also reopened the app on the same inventory.
+  - The 20 seconds covered the whole Software part with a prefetched catalog. This gives no import timing or memory measurement. Between f148979be1 and c21330eeac, only the permission display and its tests changed inside Software.
+- 2026-12-31T04:52Z Traced image 35 to Kit c21330eeac and the G7 local signed source. Preparing an x86_64 trial that observes the installed reader, the SQLite cache and the search window through a catalog change.
+- 2026-12-31T04:53Z The earlier 16 KiB arm64 guest recorded the signed Store on Platform 26.08 with only the read-only service socket. The old catalog picture check failed there. Rechecking the corrected search with the packaged app in a separate arm64 TEST guest. Preparing a disposable x86_64 trial to observe import, cancellation and a second search.
+- 2026-12-31T04:53Z Verified image 33 from main run 52864449733 at c7b8a5e273 on arm64. Software and the catalog helper both pin f148979be1.
+  - Preparing a separate TEST disk for G7. Two T2785 trials hold 3,072 of the shared 4,096 MB and another is queued.
+- 2026-12-31T04:56Z The x86_64 trial now prepares two signed local catalogs with 3,430 expected search rows each. It compares the active source and catalog marks with the app’s SQLite cache.
+  - A separate close experiment pauses only the guest reader after output has begun. It checks the old rows after exit and a complete replacement on restart.
+- 2026-12-31T04:56Z The 3.79 GB arm64 download reached 45% in three minutes. G7 on main includes fa0069bbb9, which searches for Aardvark by name, and one newer Cosmos check that runs after Software.
+- 2026-12-31T04:58Z Both x86_64 commands passed shell and Python syntax checks and the public job filters. Both generated catalogs matched 3,430 expected listings in mock SQLite copies using the pinned schema.
+  - No VM was started. Installed measurements and arm64 remain open.
+- 2026-12-31T04:58Z I verified the image 33 x86_64 TEST artifact at c7b8a5e273, the base/joint-35 helper revision c042363850 and both generated catalogs. Hosted trial 52905119993 started at 04:58 UTC. Allow about twelve minutes for the disposable VM and catalog comparison, then ten more before checking with OS.
+- 2026-12-31T05:01Z The download matched GitHub’s checksum in 345 seconds. Disk preparation has waited 90 seconds for the shared build slot. One other trial still uses 1,536 MB of the VM allowance.
+- 2026-12-31T05:03Z Four minutes into the build slot wait, T2785 also has two running VMs and a third queued. The fallback TEST disk matches the current recipe. Keeping the main image deadline of 05:17 UTC and checking disk space.
+- 2026-12-31T05:08Z The arm64 disk build started at 05:08:48 UTC after about nine minutes in the shared queue. Keeping the first boot separate from the other tests.
+- 2026-12-31T05:14Z Installed x86_64 TEST run 52905119993 passed on image 33 from main. I checked both editions of the signed local catalog and the cache. The only filesystem grant was the read-only apps socket.
+  - For 3,430 entries, I measured 177 ms from the reader opening through the completed SQLite copy, including sampling. The reader was visible for 49 ms, with 2,624 KiB peak observed, 64 MiB address limit and 5 CPU seconds. The whole app reached 212,552 KiB. The database and write log were 4,096 and 3,275,432 bytes.
+  - The changed catalog launched one reader. Searches and a fresh launch opened the unchanged catalog zero times. Aardvark Reader and its icon appeared with each new summary. Queries without a match showed Catalog Unavailable because other sources were offline.
+- 2026-12-31T05:14Z In the separate close trial, the guest paused the reader after 24,458 output bytes while most of the second catalog was unread. Closing Software removed that process within 595 ms of the pause. The previous index kept its full digest. One reader on restart replaced it with all 3,430 entries.
+  - This tests closing the installed app during a partial read. Independent cancellation with the app open, concurrent readers, a second locale and the equivalent arm64 measurements remain open.
+- 2026-12-31T05:14Z Arm64 image 33 is ready after 1,204 seconds including the shared queue. The VM tool declined its first start because T2785 already needs the shared memory. Waiting for room before booting and running G7.

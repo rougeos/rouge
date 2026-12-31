@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T03:26Z
+updated: 2026-12-31T03:51Z
 waiting: the owner
 ---
 
@@ -54,3 +54,4 @@ My pick is that it moves on battery as well. It already rests a minute after you
 - 2026-12-31T03:26Z unblocked: The owner's word came through the Mac coordinator; the work is done
 - 2026-12-31T03:26Z Accepted by the coordinator for the 84th build (kit/t2837-battery, 5e2a23b3cd): the lock screen's six parts pass on arm64 and x86_64, and a new test holds the rule on battery and was red with the old one
   - left: seen moving on the M1 laptop on battery, and the watts, moving and at rest
+- 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going

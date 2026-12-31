@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T09:08Z
+updated: 2026-12-31T03:03Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The M1 is not touched by this.
   - Our own apps come with the image, but Flatpak looks for their extensions (graphics files, languages, codecs) in the person's own installation first. So the same app of ours can run with other graphics files on two computers, depending on what else is installed.
   - For Nvidia cards the image carries no extension yet (Q57): our apps have the right one only after the person installed some other app that brought it.
   - Found while Software's right to install was read (T516), on 2026-12-30. Image 32 only makes sure that our apps go on working either way.
+- 2026-12-31T03:03Z Coordinator: seen on the test PC with image 33, so it is no longer only read in the source. The browser was drawn by the processor (llvmpipe), in a new account and before any other app was installed. The desktop itself is drawn by the Nvidia card. What it costs a person, in processor time and in smoothness, is still to be measured.

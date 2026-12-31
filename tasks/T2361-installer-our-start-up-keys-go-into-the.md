@@ -5,8 +5,8 @@ status: in-progress
 owner: t2361-enroll
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:19Z
-blocked: In the twenty-third joint branch, whose first full run is under way.
+updated: 2026-12-31T04:34Z
+blocked: Needs a person beside a computer with a real Windows.
 parent: T1558
 ---
 
@@ -22,7 +22,7 @@ The real keys do not exist yet. It is built and tested with test keys.
 
 ## Done when
 
-- [ ] A page says what is written, in which order, what each power cut leaves, and how a person gets back
+- [x] A page says what is written, in which order, what each power cut leaves, and how a person gets back
 - [x] On virtual firmware the installer writes the keys, and the computer then starts our system and refuses another one
 - [ ] With Windows beside it, both start
 - [x] Read by both outside readers before it lands
@@ -91,3 +91,5 @@ The real keys do not exist yet. It is built and tested with test keys.
 - 2026-12-29T00:18Z blocked: In the twenty-third joint branch, whose first full run is under way.
 - 2026-12-29T00:18Z checked: Read by both outside readers before it lands
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-31T04:34Z checked: A page says what is written, in which order, what each power cut leaves, and how a person gets back
+- 2026-12-31T04:34Z blocked: Needs a person beside a computer with a real Windows.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T03:49Z
+updated: 2026-12-31T04:27Z
 blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
@@ -378,3 +378,6 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Both ran the regression for successive page keys, the damaged page message and the native opener. The x86_64 runner spent 170 of its 180 command seconds building the module. Arm64 reused a module and ran in 8 seconds.
 - 2026-12-31T02:42Z blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
 - 2026-12-31T03:49Z Desktop 83 has PageThumbnails, pageLayout and the version check for PDF reads. Preview at 3e83a5b1a8 also imports PageColumn. That export still needs T102 in desktop 84.
+- 2026-12-31T04:14Z One first-frame sample of the shared Pages example failed on arm64 in desktop 83 run 52896288187, before the Apps merge. I sent Kit the sample and job 163762586690. This was the component example, not a Preview launch.
+- 2026-12-31T04:17Z Kit is tracking the Pages example in T2855. Changing the label still left seven failures in 15 arm64 attempts and one in 15 x86_64 attempts. Kit is collecting pictures. No Apps failure has been identified.
+- 2026-12-31T04:27Z I checked the landed T2855 change at 77302e8e27. Kit now allows the example’s images to arrive a frame later and still checks the rest of the first frame. The example passed 20 repeats on each processor. The Apps landing run predates that change.

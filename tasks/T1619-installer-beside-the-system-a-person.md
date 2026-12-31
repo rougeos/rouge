@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-30T04:22Z
-blocked: Waits for images 29 and 30, which carry its two parts (T2624, T2625). A trial beside a real Windows needs a person at the computer.
+updated: 2026-12-31T04:34Z
+blocked: Needs a person beside a computer with a real Windows, and the Mac's half.
 parent: T1558
 ---
 
@@ -237,3 +237,4 @@ Lean: 1
 - 2026-12-29T21:13Z assigned: os-coordinator
 - 2026-12-29T21:24Z blocked: Waits for images 29 and 30, which carry its two parts (T2624, T2625). A trial beside a real Windows needs a person at the computer.
 - 2026-12-30T04:22Z Image 30 has our start-up keys beside those of Windows. Left: both systems start on a real computer with the protection on.
+- 2026-12-31T04:34Z blocked: Needs a person beside a computer with a real Windows, and the Mac's half.
