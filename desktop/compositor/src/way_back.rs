@@ -153,9 +153,6 @@ impl Comp {
         self.release_input(&windows, None);
         let had = self.keyboard_had().filter(|s| self.window_for_surface(s).is_some_and(|w| windows.contains(&w)));
         self.opening_ends();
-        for w in &windows {
-            self.window_is_put_away(w);
-        }
         let w = &mut self.way_back;
         (w.is_shown, w.keyboard, w.press) = (true, had, self.activation.presses.number());
         w.moving = windows.clone();
@@ -179,11 +176,6 @@ impl Comp {
         self.way_back.is_shown = false;
         self.way_back.moving = windows.clone();
         self.send_back(&windows, None);
-        for w in &windows {
-            if let Some(tl) = w.toplevel() {
-                self.leaving.is_back(tl.wl_surface());
-            }
-        }
         match had.filter(|w| self.space.is_in_sight(w)) {
             Some(w) => self.focus_in_place(&w),
             None if !windows.is_empty() && self.keyboard_had().is_none() => self.keyboard_to_top(),

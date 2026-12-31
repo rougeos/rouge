@@ -92,7 +92,8 @@ def basics(w):
         b = d.client()
         d.drag(b, 440, 320)
         was = places(d.windows())
-        middle = d.at(b)
+        middle = d.at(b, 220, 150)
+        d.ask("test_motion", x=10, y=590)
         colored = color_at(d, middle)
         mark_a, mark = a.mark(), b.mark()
         back(d)
@@ -107,6 +108,7 @@ def basics(w):
         say(not a.since(mark_a, "key") and ["key", str(A)] not in b.since(mark), f"and what is typed then is no app's: {a.since(mark_a)}, {b.since(mark)}")
         d.ask("test_click", **middle)
         say(not b.since(mark, "button"), f"nor is a click where a window was: {b.since(mark)}")
+        d.ask("test_motion", x=10, y=590)
 
         mark = b.mark()
         back(d)
@@ -293,7 +295,7 @@ def stopped(w):
             return sorted(got)[len(got) // 2], max(got)
 
         desk(f"layer {DOCK} bottom 300 40 224466 anchor=b keyboard=none")
-        desk(f"layer {PANEL} top 200 150 778899")
+        desk(f"layer {PANEL} overlay 200 120 778899 keyboard=exclusive")
         app = hc.Probe(w.target, cenv)
         width, height = hc.SIZE
         app("toplevel 300 200 33aa55")
@@ -318,7 +320,7 @@ def stopped(w):
         time.sleep(0.2)
         time.sleep(0.5)
         before = presses()
-        ask("test_click", x=width // 2, y=75)
+        ask("test_click", x=width // 2, y=height // 2)
         say(hc.wait_for(lambda: presses() > before, 3), f"so does the launcher: {before} to {presses()}")
         key(ESC)
 
