@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T13:10Z
-blocked: Kit included Account and Developer Mode in the desktop 87 branch at 9f10333ff8. Waiting for the combined checks and an installed image. Check the first environment, sign-in, stopping and startup retry with T2867 and T2866 on both processors.
+updated: 2026-12-31T20:01Z
+blocked: Waiting for image 38 on both processors. Turn on Developer Mode, open Development in Terminal, sign in again, turn it off and check stopped sessions, retained folders and startup retry with T2867 and T2866.
 parent: T498
 preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
 priority: high
@@ -107,3 +107,5 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
   - Sent the branch to Kit for desktop 87. The real installed account service, launch failure and retry, first environment in Terminal and effects of turning off still need verification.
 - 2026-12-31T12:23Z blocked: Waiting for Kit to integrate the Account page in desktop 87. Check the real first environment, sign-in, stopping and startup retry with T2867 and T2866 on both processors.
 - 2026-12-31T13:10Z blocked: Kit included Account and Developer Mode in the desktop 87 branch at 9f10333ff8. Waiting for the combined checks and an installed image. Check the first environment, sign-in, stopping and startup retry with T2867 and T2866 on both processors.
+- 2026-12-31T20:01Z I verified that desktop 87 landed on main at 8c1d063d72 with the checked Settings tree. Both combined runs passed. Account and the Developer Mode switch can be tested with Terminal on image 38.
+- 2026-12-31T20:01Z blocked: Waiting for image 38 on both processors. Turn on Developer Mode, open Development in Terminal, sign in again, turn it off and check stopped sessions, retained folders and startup retry with T2867 and T2866.
