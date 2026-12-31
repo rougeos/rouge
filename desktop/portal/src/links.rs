@@ -68,6 +68,8 @@ const MAX_LOOKS: usize = 2;
 /// compositor's answer. The person's press counts for some seconds, and the browser's window has to come within them.
 const BROWSER_WITHIN: Duration = Duration::from_secs(3);
 const PRESS_WITHIN: Duration = Duration::from_secs(2);
+/// How long the compositor gets to take where a link goes, before it is answered all the same.
+const GOES_TO_WITHIN: Duration = Duration::from_secs(1);
 /// An app that asked without a press is refused at once for this long, with no question to the
 /// compositor: a `Close` and a new request cost it nothing otherwise.
 const UNPRESSED_FOR: Duration = Duration::from_millis(500);
@@ -250,8 +252,13 @@ impl Links {
             }
             None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
         };
+        let bus = self.bus.clone();
         let task = tokio::spawn(async move {
-            let _ = tell.send(Event::Done(done, serial, work.await)).await;
+            let answer = work.await;
+            if let Ok((choice, token)) = &answer.result {
+                brings_forward(&bus, choice, token).await;
+            }
+            let _ = tell.send(Event::Done(done, serial, answer)).await;
         });
         // Until it is known that the person pressed: a `Close` may come first.
         self.keep_out(app);
@@ -277,6 +284,15 @@ impl Links {
             let what = if is_own_kind { "an app's" } else { "a web" };
             say(format_args!("opening {what} link: {why}"));
         }
+    }
+}
+
+/// Before the answer, so before the app is started: the compositor is told which app the link goes to,
+/// by its entry's id (`press::goes_to`). A compositor that does not take it changes nothing else.
+async fn brings_forward(bus: &Connection, entry: &str, token: &str) {
+    let app = entry.strip_suffix(".desktop").unwrap_or(entry);
+    if !token.is_empty() {
+        let _ = tokio::time::timeout(GOES_TO_WITHIN, press::goes_to(bus, token, app)).await;
     }
 }
 

@@ -108,7 +108,7 @@ struct Compositor {
 
 impl Compositor {
     async fn connect(bus: &Connection) -> io::Result<Self> {
-        let (wire, manager) = Wire::connect(bus, MANAGER).await?;
+        let (wire, manager) = Wire::connect(bus, MANAGER, 1).await?;
         Ok(Self { wire, manager, said: BTreeMap::new(), has_heard: false })
     }
 
@@ -196,14 +196,14 @@ impl Wire {
     }
 
     /// Connects to the compositor and binds its global of the name `wanted`, whose object is returned too.
-    pub(crate) async fn connect(bus: &Connection, wanted: &'static str) -> io::Result<(Self, u32)> {
+    pub(crate) async fn connect(bus: &Connection, wanted: &'static str, version: u32) -> io::Result<(Self, u32)> {
         let socket = socket(bus).await.ok_or_else(|| io::Error::other("the session has no compositor"))?;
         let mut wire = Self::new(UnixStream::connect(socket).await?, wanted);
         wire.write(DISPLAY, GET_REGISTRY, &[Word::Number(REGISTRY)]);
         wire.settle().await?;
         let name = wire.manager.ok_or_else(|| io::Error::other(format!("the compositor does not offer {wanted}")))?;
         let manager = wire.ids.take();
-        wire.write(REGISTRY, BIND, &[Word::Number(name), Word::Text(wanted), Word::Number(1), Word::Number(manager)]);
+        wire.write(REGISTRY, BIND, &[Word::Number(name), Word::Text(wanted), Word::Number(version), Word::Number(manager)]);
         wire.settle().await?;
         Ok((wire, manager))
     }

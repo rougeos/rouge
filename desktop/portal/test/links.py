@@ -40,11 +40,11 @@ paths = iter(range(1, 10**6))
 
 
 class Compositor:
-    """Its socket, and `rouge_press_v1`. `pressed`: by app, the token of a press, told once. With `is_stuck`
-    it reads and answers nothing to `ask`."""
+    """Its socket, and `rouge_press_v1`. `pressed`: by app, the token of a press, told once. `gone`: what
+    `goes_to` said, as (token, app). With `is_stuck` it reads and answers nothing to `ask`."""
 
     def __init__(self, path):
-        self.pressed, self.asked, self.is_stuck = {}, [], False
+        self.pressed, self.asked, self.gone, self.is_stuck = {}, [], [], False
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(path))
         self.listener.listen()
@@ -82,9 +82,16 @@ class Compositor:
                 elif (kind, request) == ("display", 1):
                     id, = struct.unpack("=I", body)
                     objects[id] = "registry"
-                    tell(id, 0, struct.pack("=I", 7) + text(MANAGER.encode()) + struct.pack("=I", 1))
+                    tell(id, 0, struct.pack("=I", 7) + text(MANAGER.encode()) + struct.pack("=I", 2))
                 elif (kind, request) == ("registry", 0):
                     objects[struct.unpack("=I", body[-4:])[0]] = "manager"
+                elif (kind, request) == ("manager", 2):
+                    said, at = [], 0
+                    for _ in range(2):
+                        size, = struct.unpack_from("=I", body, at)
+                        said.append(body[at + 4:at + 4 + size - 1].decode())
+                        at += 4 + size + -size % 4
+                    self.gone.append(tuple(said))
                 elif (kind, request) == ("manager", 1):
                     id, size = struct.unpack("=II", body[:8])
                     app = body[8:8 + size - 1].decode()
@@ -301,8 +308,10 @@ def opens(desk):
     desk.press(token="t-1")
     answer = desk.choose()
     check("after a press: the browser and the compositor's token, for the app that asks", answer == (DONE, {"choice": BROWSER, "activation_token": "t-1"}) and desk.compositor.asked == [FILM], (answer, desk.compositor.asked))
+    check("and the compositor is told, before the answer, that the link goes to the browser", desk.compositor.gone == [("t-1", BROWSER)], desk.compositor.gone)
     answer = desk.choose()
     check("without another press: canceled", answer == (CANCELED, {}), answer)
+    check("and nothing more is said to go anywhere", len(desk.compositor.gone) == 1, desk.compositor.gone)
     quiet()
     desk.press(TALK)
     answer = desk.choose()
@@ -604,7 +613,7 @@ def whole(desk, target):
         with contextlib.suppress(FileNotFoundError):
             os.unlink(f"{rt}/wayland-t.control")
         comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-t", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
-        probes, box = [], None
+        probes, box, boxes = [], None, []
         def windows():
             return [w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
         def opened(env, rgb, width):
@@ -637,11 +646,29 @@ def whole(desk, target):
             check(f"{renderer}: and with that token the browser's window comes to the front", hc.wait_for(lambda: focused() == [b] and windows()[-1]["id"] == b, 3), (focused(), b))
             code = asks(film, ADDRESS)
             check(f"{renderer}: the same press again: canceled", code == str(CANCELED), code)
+            # A browser that the token never reaches (an X11 one; one that runs already and drops it).
+            boxes.append(hc.Sandbox(rt, f"browser-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=BROWSER, instance="2"))
+            _, far = opened(dict(cenv, WAYLAND_DISPLAY=boxes[-1].path), "33aa55", 400)
+            quiet()
+            # (A point of the app's window that no other window is over.)
+            def point():
+                ws = windows()
+                at = next(n for n, w in enumerate(ws) if w["id"] == a)
+                w, over = ws[at], ws[at + 1:]
+                inside = lambda o, x, y: o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"]
+                every = ((w["x"] + x, w["y"] + y) for x in range(5, w["width"], 10) for y in range(5, w["height"], 10))
+                return next(p for p in every if not any(inside(o, *p) for o in over))
+            x, y = point()
+            assert hc.ask(ctl, {"cmd": "test_click", "x": x, "y": y}).get("ok") and hc.wait_for(lambda: focused() == [a], 3), (focused(), a)
+            code = asks(film, ADDRESS)
+            started(desk)
+            check(f"{renderer}: a browser that shows no token comes to the front all the same", code == str(DONE) and hc.wait_for(lambda: focused() == [far] and windows()[-1]["id"] == far, 3), (code, focused(), far))
         finally:
             for probe in probes:
                 probe.close()
-            if box:
-                box.close()
+            for one in [box, *boxes]:
+                if one:
+                    one.close()
             hc.stop(comp, log)
     film.kill()
     film.wait()
@@ -691,6 +718,7 @@ def asked(desk):
         check("the person's answer is taken", shell.say("Answer", number=number, app=MAIL, token="press-answer") == "done")
         code, got = ends(), started(desk, MAIL)
         check("the chosen app is started with the link and the token of the answering press", code == str(DONE) and got == (address, "press-answer") and nothing(), (code, got and got[1]))
+        check("and the compositor was told that the link goes to it, with that token", desk.compositor.gone == [("press-answer", MAIL)], desk.compositor.gone)
         check("the desktop was asked how the screen is, before the choice was kept and before the answer", shell.checks >= checks + 2, shell.checks - checks)
         check("and the choice is kept", desk.answers.kept.get("example", {}).get("id") == MAIL, desk.answers.kept)
         check("the same number answers nothing a second time", shell.say("Answer", number=number, app=TALK) == "Gone")

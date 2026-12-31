@@ -275,6 +275,7 @@
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
 //!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
+//!   press-goes-to TOKEN ID                       rouge_press_v1: goes_to
 //!   parent-ask ID | parent-drop                  rouge_parent_v1: "parent HANDLE" or "none", the answer's
 //!                                                object kept; every one destroyed
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
@@ -4146,6 +4147,15 @@ fn main() {
                     for _ in 0..n.first().map_or(1, |n| n.parse().unwrap()) {
                         asks.push(m.ask(app.to_string(), &cx.qh, ()));
                     }
+                    m.destroy();
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                Err(e) => format!("refused: {e}"),
+            },
+            ["press-goes-to", token, app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 2..=2, ()) {
+                Ok(m) => {
+                    m.goes_to(token.to_string(), app.to_string());
                     m.destroy();
                     cx.roundtrip();
                     "ok".into()
