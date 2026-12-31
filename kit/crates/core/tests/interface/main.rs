@@ -26,6 +26,7 @@ use serde_json::{Map, Value, json};
 const PROTOCOL: &str = include_str!("../../src/protocol.rs");
 const SYSTEM_MENU: &str = include_str!("../../src/system_menu.rs");
 const TEMPLATE: &str = include_str!("../../src/template.rs");
+const RECONCILER: &str = include_str!("../../../../packages/react/src/reconciler.ts");
 
 fn folder() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/cli/interface")
@@ -345,6 +346,50 @@ fn every_event_has_its_example() {
     let code = block.lines().filter_map(|l| l.strip_prefix("    #[serde(rename = \"")).filter_map(|l| l.split('"').next()).map(str::to_string);
     same("the events", sorted(code), event_values().iter().map(|e| e["t"].as_str().unwrap().to_string()).collect(), &mut wrong);
     assert!(listen_bits().len() >= 20, "the `listen` bits were not read from the source");
+    done(wrong);
+}
+
+/// Two events on one bit would each be sent to a node that listens for the other, and a list of bits
+/// by name does not show it. A reconciler's number that differs from the constant's is the same fault.
+#[test]
+fn each_listen_bit_is_one_event_s() {
+    let mut wrong = Vec::new();
+    let mut taken = BTreeMap::new();
+    for (name, bit) in &listen_bits() {
+        if !bit.is_power_of_two() {
+            wrong.push(format!("listen::{name} is {bit}, which is not one bit"));
+        }
+        if let Some(other) = taken.insert(*bit, name.clone()) {
+            wrong.push(format!("listen::{other} and listen::{name} are both {bit}"));
+        }
+    }
+    // The reconciler's prop, and the constant it sets where the names differ.
+    let other_names = [
+        ("onChangeText", "input"), ("onChange", "input"), ("onBlur", "focus"), ("onHoverChange", "hover"),
+        ("onHoverIn", "hover"), ("onHoverOut", "hover"), ("onKeyDown", "key"), ("onContextMenu", "context"),
+        ("onPointerMove", "pointer"), ("onSelectionChange", "selection"),
+    ];
+    let start = RECONCILER.find("const EV: ").expect("the reconciler's table of events");
+    let table = &RECONCILER[start..start + RECONCILER[start..].find("\n];").expect("its end")];
+    let mut given = BTreeSet::new();
+    for pair in table.split("[\"").skip(1) {
+        let (prop, rest) = pair.split_once('"').expect("a prop's name");
+        let number: u64 = rest.trim_start_matches([',', ' ']).split(']').next().and_then(|n| n.parse().ok()).expect("its bit");
+        let name = other_names.iter().find(|(p, _)| *p == prop).map_or_else(
+            || prop.trim_start_matches("on").chars().enumerate().map(|(i, c)| if c.is_uppercase() && i > 0 { format!("_{}", c.to_lowercase()) } else { c.to_lowercase().to_string() }).collect(),
+            |(_, name)| name.to_string(),
+        );
+        match listen_bits().get(&name) {
+            Some(bit) if *bit == number => _ = given.insert(name),
+            Some(bit) => wrong.push(format!("{prop}: the reconciler says {number}, listen::{name} is {bit}")),
+            None => wrong.push(format!("{prop}: no constant of `listen` is named for it ({name})")),
+        }
+    }
+    // Set by no prop.
+    let by_no_prop = ["measure"];
+    for name in listen_bits().keys().filter(|name| !given.contains(*name) && !by_no_prop.contains(&name.as_str())) {
+        wrong.push(format!("listen::{name}: the reconciler's table has no prop for it"));
+    }
     done(wrong);
 }
 

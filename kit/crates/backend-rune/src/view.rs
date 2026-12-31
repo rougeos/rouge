@@ -931,7 +931,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         });
     }
     if !p.disabled {
-        e = crate::carried::offered(e, p);
+        e = crate::carried::offered(e, id, p);
         e = crate::carried::taken(e, id, p);
     }
     e = crate::range::range_control(e, id, p);
