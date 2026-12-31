@@ -62,9 +62,9 @@ def step(hc, renderer, target, work):
         return w and (w["x"], w["y"], w["width"], w["height"])
 
     def fits(ctl, pr, want):
-        """`pr` draws again until its window is `want`."""
+        """`pr` draws at the size it was last configured until its window is `want`."""
         def there():
-            pr("redraw")
+            pr("frame 500")
             return size_of(ctl, pr) == want
         return hc.wait_for(there, 5)
 
