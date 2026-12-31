@@ -38,6 +38,7 @@ sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-controls", 
 import column  # noqa: E402 (it sets the paths to the rest)
 from column import DOWN, ESC, LEFT, RIGHT, TAB, TILES, Column, ask_ok, check, failures, wait_for, writes  # noqa: E402
 from atspi import Client  # noqa: E402
+from menubar import figure  # noqa: E402
 from kitapp import find  # noqa: E402
 from overlay_surfaces import assistive  # noqa: E402
 
@@ -186,7 +187,7 @@ def run():
         w.d.key(LEFT)
         moved = wait_for(lambda: [l for l in writes(c.sound)[before:] if l.startswith("set-volume")], 5)
         w.d.key(RIGHT)
-        back = wait_for(lambda: writes(c.sound)[-1].endswith(" 1.000"), 5)
+        back = wait_for(lambda: writes(c.sound)[-1].endswith(" " + figure(1.0)), 5)
         check("bar-walk.slider", not wrong and bool(moved and back) and w.open() == [SOUND], {"wrong": wrong, "writes": writes(c.sound)[before:], **w.seen()})
         w.escape()
 
