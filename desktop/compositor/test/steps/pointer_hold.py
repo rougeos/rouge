@@ -154,6 +154,18 @@ class Desk:
     def front(self, c):
         self.ask("test_focus", id=c.w["id"])
 
+    def drag(self, c, x, y):
+        """Its window moved by the person to (x, y), with Control and Command: beside the others."""
+        self.front(c)
+        at = self.at(c, 20, 20)
+        self.key(CTRL, "press")
+        self.key(META, "press")
+        self.button("press", **at)
+        self.ask("test_motion", x=x + 20, y=y + 20)
+        self.button("release", x=x + 20, y=y + 20)
+        self.key(META, "release")
+        self.key(CTRL, "release")
+
     def lock(self, c, what="lock keep"):
         """A window in front, clicked, with what it asked active."""
         self.front(c)
@@ -190,7 +202,10 @@ def who_may(hc, say, renderer, target, work):
         d.click(a)
         say(a.wait("locked", mark) is not None, f"and it becomes active at the press, not asked for again: {a.since(mark)}")
 
+        d.drag(a, 40, 60)
+        d.click(a)
         b = d.client()
+        d.drag(b, 440, 320)
         mark = b.mark()
         b("lock keep")
         say(not a.is_held() and not b.since(mark, "locked"), f"another window with the keyboard ends it, and is itself not held before a press: {a.since(0)[-4:]}, {b.since(mark)}")
@@ -359,6 +374,7 @@ def hint(hc, say, renderer, target, work):
         d.chord(META, TAB)
         got = a.wait("motion", mark)
         say(got == ["motion", "100", "90"], f"and when the desktop ends it: {got}")
+        a("free")
 
         # The cursor: an app that hides it loses that at once when the pointer is taken back.
         d.lock(a)

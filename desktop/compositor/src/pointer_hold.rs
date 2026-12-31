@@ -276,7 +276,7 @@ impl Comp {
             return Some(pos);
         }
         self.hold_follow();
-        let Some(held) = &self.hold.held else { return Some(pos) };
+        let Some(held) = &self.hold.held else { return Some(self.in_screens(pos)) };
         if held.is_locked {
             return None;
         }
@@ -313,7 +313,8 @@ impl Comp {
     pub fn pointer_moves(&mut self, by: Point<f64, Logical>, raw: Point<f64, Logical>, time: InputTime) {
         self.hold_relative(by, raw, time);
         let from = self.typing.pointer_goes_to().unwrap_or_else(|| self.seat.get_pointer().unwrap().current_location());
-        let pos = self.in_screens(from + by);
+        // (A confined pointer slides along its own edge: it is not held to the screens first.)
+        let pos = if self.hold.is_held() { from + by } else { self.in_screens(from + by) };
         self.pointer_to(pos, time);
     }
 

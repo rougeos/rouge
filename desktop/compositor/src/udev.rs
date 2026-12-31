@@ -2642,7 +2642,6 @@ impl Comp {
             // (A screen that was dark is only lit: the pointer stays.)
             InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
             InputEvent::PointerMotion { event } => {
-                use smithay::backend::input::PointerMotionEvent as _;
                 self.pointer_moves(event.delta(), event.delta_unaccel(), event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
