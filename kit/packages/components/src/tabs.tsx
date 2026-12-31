@@ -471,7 +471,7 @@ export const Tabs: FC<TabsProps> = props => {
 
   // A tab that had the focus has gone, or every tab has been drawn anew (another list, a new
   // order): the focus goes to that tab if it is still there, or else to the selected one.
-  const before = useRef({ ids, list: drawn.list });
+  const before = useRef({ ids: drawn.ids, list: drawn.list });
   useLayoutEffect(() => {
     const last = before.current;
     before.current = { ids: drawn.ids, list: drawn.list };

@@ -1,10 +1,23 @@
 // The app of the tabs' behaviour part (test/tabs.py, T2814): one row of tabs whose list, and what
 // the app does when a tab is asked to close, the script sets with the buttons below it. What the
 // control asked for is in `out-log`.
-import { useRef, useState } from "react";
+import { useRef, useState, type FC } from "react";
+import { tiwi } from "@rouge-kit/style";
 import { terminal } from "@rouge-kit/icons";
 import { fake, Fakes, realOf, render, useIsMotionReduced } from "@rouge-kit/react";
 import { Button, Column, Dialog, Row, Tabs, Text, type TabItem } from "../../src/index.ts";
+
+//
+// Types.
+//
+
+// What closing does: "now" the app takes the tab away; "keeps" it says no; "asks" it takes it away
+// once the person agrees in a dialog; "later" after 700 ms.
+type Closing = "now" | "keeps" | "asks" | "later";
+
+//
+// Constants.
+//
 
 const tab = (id: string, title: string): TabItem => ({ id, title, icon: terminal });
 const numbered = (count: number) => Array.from({ length: count }, (_, i) => tab(`m${i + 1}`, `Shell ${i + 1}`));
@@ -23,11 +36,28 @@ const SETS: Record<string, readonly TabItem[]> = {
   ],
 };
 
-// What closing does: "now" the app takes the tab away; "keeps" it says no; "asks" it takes it away
-// once the person agrees in a dialog; "later" after 700 ms.
-type Closing = "now" | "keeps" | "asks" | "later";
+//
+// Style.
+//
 
-const App = () => {
+const Page = tiwi(Column)`
+  w-full
+  h-full
+  p-3
+  gap-3
+  bg-window-content
+`;
+
+const Buttons = tiwi(Row)`
+  flex-wrap
+  gap-2
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
   const [tabs, setTabs] = useState(SETS.five);
   const [selected, setSelected] = useState("t1");
   const [closing, setClosing] = useState<Closing>("now");
@@ -50,7 +80,7 @@ const App = () => {
       const isSet = realOf(useIsMotionReduced)();
       return isReduced || isSet;
     })]}>
-      <Column className="p-3 gap-3 w-full h-full bg-window-content">
+      <Page role="none">
         <Row role="none" testID="bar">
           <Tabs label="Sessions" tabs={tabs} selected={selected} isHiddenWhenAlone={isHidden} testID="tabs"
             onSelect={id => {
@@ -74,10 +104,10 @@ const App = () => {
               setSelected(id);
             }} />
         </Row>
-        <Row role="none" className="gap-2 flex-wrap">
+        <Buttons role="none">
           {Object.keys(SETS).map(name => <Button key={name} testID={`set-${name}`} onPress={() => choose(name)}>{name}</Button>)}
-        </Row>
-        <Row role="none" className="gap-2 flex-wrap">
+        </Buttons>
+        <Buttons role="none">
           {(["now", "keeps", "asks", "later"] as const).map(name => (
             <Button key={name} testID={`closing-${name}`} onPress={() => setClosing(name)}>{name}</Button>
           ))}
@@ -86,7 +116,7 @@ const App = () => {
           <Button testID="select-last" onPress={() => setSelected(tabs[tabs.length - 1].id)}>Last</Button>
           <Button testID="select-first" onPress={() => setSelected(tabs[0].id)}>First</Button>
           <Button testID="clear" onPress={() => setLog([])}>Clear</Button>
-        </Row>
+        </Buttons>
         <Text aria-label={`out-selected=${selected}`} testID="out-selected">{selected}</Text>
         <Text aria-label={`out-log=${log.join(";")}`} testID="out-log">{log.join("; ")}</Text>
         {asked ? (
@@ -96,7 +126,7 @@ const App = () => {
               setAsked(undefined);
             }} />
         ) : undefined}
-      </Column>
+      </Page>
     </Fakes>
   );
 };
