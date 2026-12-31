@@ -16,6 +16,13 @@ build ""
 git show 0d38c2d19a:kit/packages/components/src/row-menu.ts > packages/components/src/row-menu.ts || { echo "FAIL no old row-menu.ts"; exit 1; }
 build -old
 git checkout -q -- packages/components/src/row-menu.ts
+if [ -n "${T2863_TRACE:-}" ]; then
+  git checkout -q -- packages/components/src/row-menu.ts
+  python3 packages/components/test/row_menu_mac_trace.py && build ""
+  python3 packages/components/test/row_menu_mac.py --rounds 2 --paths window --lists table --ways escape,outside
+  git checkout -q -- packages/components/src
+  exit 0
+fi
 echo "== without the repair"
 python3 packages/components/test/row_menu_mac.py --rounds "$rounds" --tag old "$@"
 echo "== with the repair"

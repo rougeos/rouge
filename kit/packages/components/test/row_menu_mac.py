@@ -110,8 +110,8 @@ def item_at(win, path, spec, index):
     if path == "system":
         rect = menus(win)[-1]
     else:
-        # The popup: the app's smallest window.
-        rect = min((r[1:] for r in own_windows(win)), key=lambda r: r[2] * r[3])
+        # The popup: the window that was not there before the press (the capture's mark was).
+        rect = [r for r in own_windows(win) if r not in win.before][-1][1:]
     x, y, w, h = rect
     return x + w / 2, y + 5 + (h - 10) * (index + 0.5) / 2
 
@@ -125,6 +125,10 @@ def leave(win, path, spec, way):
     if way == "item":
         win.post("click", *item_at(win, path, spec, 0))
     elif way == "return":
+        # A menu of the system's opens with its first item under the pointer: Down from there is the
+        # second. The pointer is moved off it first.
+        win.post("move", *win.on_screen(*spec["outside"]))
+        time.sleep(0.25)
         win.post("key", DOWN)
         time.sleep(0.25)
         win.post("key", RETURN)
@@ -144,6 +148,7 @@ def one(win, path, spec, way, screen, target):
     app.inspect.act("do-forget")
     app.inspect.idle(5)
     at = win.on_screen(*middle(win, spec["other"], 0.6))
+    win.before = own_windows(win)
     app.inspect.call("lists", record=True)
     since = time.time() * 1000
     win.post("rclick", *at)
@@ -170,7 +175,7 @@ def one(win, path, spec, way, screen, target):
     return seen
 
 
-def run(name, path, pointer, tool, rounds, tag):
+def run(name, path, pointer, tool, rounds, tag, ways):
     spec = LISTS[name]
     part = f"row-menu-mac.{tag or 'repair'}.{name}.{path}"
     bundle = os.path.join(HERE, "app", "dist", f"{spec['app']}{'-' + tag if tag else ''}.mjs")
@@ -216,8 +221,7 @@ def run(name, path, pointer, tool, rounds, tag):
                 time.sleep(0.4)
         print(f"REPORT {part}: looks (renderer, screen): {look}", flush=True)
 
-        ways = ("item", "return", "escape", "outside") + (("other",) if name == "table" else ())
-        for way in ways:
+        for way in ways or ("item", "return", "escape", "outside") + (("other",) if name == "table" else ()):
             totals = {"drawn": 0, "screen": 0, "after": 0}
             fills, colors, others, odd = set(), set(), set(), []
             done_wrong = 0
@@ -255,6 +259,9 @@ def run(name, path, pointer, tool, rounds, tag):
         if screen:
             screen.stop()
         app.stop()
+        for line in open(app.err_path, errors="replace"):
+            if "T2863" in line:
+                print(line.rstrip(), flush=True)
 
 
 def main():
@@ -263,6 +270,7 @@ def main():
     args.add_argument("--paths", default="system,window,surface")
     args.add_argument("--lists", default="table,sidebar")
     args.add_argument("--tag", default="")
+    args.add_argument("--ways", default="")
     a = args.parse_args()
     if sys.platform != "darwin":
         print("UNJUDGED row-menu-mac: SKIPPED, macOS only", flush=True)
@@ -279,7 +287,7 @@ def main():
         for name in a.lists.split(","):
             for path in a.paths.split(","):
                 started = time.time()
-                run(name, path, *tools, a.rounds, a.tag)
+                run(name, path, *tools, a.rounds, a.tag, a.ways.split(",") if a.ways else None)
                 print(f"MEASURE row-menu-mac.{name}.{path}: {time.time() - started:.0f} s", flush=True)
     return 1 if failures else 2 if unjudged else 0
 
