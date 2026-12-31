@@ -5,6 +5,7 @@ app/folderChoice.tsx. The handle that the portal is sent is given back to the ap
 with it as its parent: the compositor then says which window the handle names.
 
 - `choice.keyboard`: the dialog is asked over the window that has the keyboard, whichever that is.
+- `choice.app-id`: the app's id is registered with the portal, for the dialog to name it.
 - `.other-app`: with the keyboard in another app's window, over the window used last.
 - `.closed`: the window it was asked over closes: `canceled`, and the portal is told. Another window of
   the app closing changes nothing.
@@ -149,6 +150,8 @@ def checks(world):
         named = call and call["parent"].startswith("wayland:")
         seen.append((key, named and world.over(call["parent"]), world.finish()))
     check("choice.keyboard", seen == [(key, f"Window {key}", {"kind": "canceled"}) for key in ("a", "b", "a")], seen)
+    registered = world.portal.next("registered", 2)
+    check("choice.app-id", registered == SECTION["id"], registered)
 
     other = Asker(world)
     try:

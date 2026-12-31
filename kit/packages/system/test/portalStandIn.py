@@ -10,8 +10,6 @@ each line of its output an event:
     {"do": "respond", "code": 0, "uris": [...]}   the answer to the last call
     {"do": "spoof", "code": 0, "uris": [...]}     the same, sent by another connection
     {"do": "next", "how": [...]}                  how the next call is served (below)
-    {"do": "release"} / {"do": "own"}             gives the name up, takes it again
-    {"do": "chooser", "on": false}                takes the file chooser away, or back
     {"do": "exit"}
 
 How: "early" answers before the call's own reply, with "uris"; "otherPath" serves the request on a
@@ -51,27 +49,15 @@ def connect():
 class Portal:
     def __init__(self, has_chooser):
         self.connection, self.other = connect(), connect()
-        self.chooser, self.request, self.sender, self.how, self.requests = None, None, None, {"how": []}, {}
+        self.request, self.sender, self.how, self.requests = None, None, {"how": []}, {}
         self.connection.register_object(PATH, REGISTRY, self.call, None, None)
         if has_chooser:
-            self.set_chooser(True)
-        self.own()
-
-    def own(self):
+            self.connection.register_object(PATH, CHOOSER, self.call, self.property, None)
         # 4: do not wait in line. 1: the name is ours; else another stand-in was left running.
-        if self.name("RequestName", GLib.Variant("(su)", (NAME, 4))) != (1,):
+        arguments = GLib.Variant("(su)", (NAME, 4))
+        answer = self.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", arguments, None, 0, 5000, None)
+        if answer.unpack() != (1,):
             sys.exit("portalStandIn: another one has the name")
-
-    def name(self, method, arguments):
-        answer = self.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, arguments, None, 0, 5000, None)
-        return answer.unpack()
-
-    def set_chooser(self, is_on):
-        if is_on and not self.chooser:
-            self.chooser = self.connection.register_object(PATH, CHOOSER, self.call, self.property, None)
-        elif not is_on and self.chooser:
-            self.connection.unregister_object(self.chooser)
-            self.chooser = None
 
     def property(self, *_):
         say({"asked": "version"})
@@ -117,12 +103,6 @@ class Portal:
             self.answer(self.other, self.request, command["code"], command.get("uris", []))
         elif what == "next":
             self.how = command
-        elif what == "release":
-            self.name("ReleaseName", GLib.Variant("(s)", (NAME,)))
-        elif what == "own":
-            self.own()
-        elif what == "chooser":
-            self.set_chooser(command["on"])
         elif what == "exit":
             loop.quit()
         say({"done": what})
