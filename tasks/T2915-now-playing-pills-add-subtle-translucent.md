@@ -1,12 +1,13 @@
 ---
 id: T2915
 title: Now playing & pills: add subtle translucent grey border for visibility over dark content
-status: queued
+status: in-progress
 owner: t2915-pill-border
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:40Z
+updated: 2026-12-31T09:54Z
 parent: T555
+preview: canvas kit/t2915-pill-border: Pill edge: the options side by side; Pill edge: in motion; Pill edge: around a camera housing; Pill edge: every pill
 ---
 
 ## Goal
@@ -28,3 +29,9 @@ Start with a quick Open Preview showing the expanded Now Playing pill and compan
 ## Log
 
 - 2026-12-31T09:40Z assigned: t2915-pill-border
+- 2026-12-31T09:42Z started
+- 2026-12-31T09:42Z Started: building a preview that compares a thin light edge on the pills under the bar. Asking a hosted Mac for the module the preview needs.
+- 2026-12-31T09:54Z preview: canvas kit/t2915-pill-border: Pill edge: the options side by side; Pill edge: in motion; Pill edge: around a camera housing; Pill edge: every pill
+- 2026-12-31T09:54Z Preview ready on kit/t2915-pill-border, not yet shown to the owner: three edge options and today's look, over five grounds, plus entries for the motion and the camera housing.
+  - Recommended: a half-point line, white at 20%, the same as the dark menus' edge. No shadow added.
+  - Still pictures looked at at 1x and 2x. The motion itself has not been watched yet.

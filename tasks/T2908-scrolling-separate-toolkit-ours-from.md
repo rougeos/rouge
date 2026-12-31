@@ -5,7 +5,7 @@ status: in-progress
 owner: t2908-toolkit-scroll
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:35Z
+updated: 2026-12-31T10:02Z
 parent: T271
 ---
 
@@ -38,3 +38,5 @@ Scope:
 - 2026-12-31T09:35Z Cause, from reading the source of the latest Sonora release (0.55.2) and of the GPUI copy it pins (6dbe4a7); not yet run under our compositor.
   - The app's own GPUI multiplies a finger's scroll by 4.5 (our lists and most toolkits after correction: 1). Sonora 0.55.1 and Zed's GPUI use 3.0; Sonora raised it on 2026-12-21, released in 0.55.2.
   - The movement after the lift is the app's own: that GPUI copy coasts by itself on Wayland, on the 4.5x distance. Zed's GPUI has no coasting at all.
+- 2026-12-31T10:02Z Built and checked: our own apps are now a class of their own, ours, apart from unknown; both get a finger's scroll as before. Compositor unit tests, clippy and the toolkit and glide steps pass on arm64 and x86_64; the new cases fail without the change.
+  - Found on the way: an app of ours that had GTK 3 mapped by the way was taken for GTK 3, and a finger then moved it a fifth as far (13.4 for 60 in the check).

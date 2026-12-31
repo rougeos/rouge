@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:00Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T10:10Z
 parent: T2671
 preview: canvas kit/t2684-battery-notice: Low battery; Low battery, time not known; Battery nearly empty, A: a banner; Battery nearly empty, time not known; Battery nearly empty, B: a question in the middle; Battery nearly empty over a full-screen window; Low battery on the locked screen
 ---
@@ -34,6 +32,10 @@ Both say: \"Connect the charger now. The computer turns off in about 4 minutes.\
 
 Lean: 1
 
+## Answer
+
+- 2026-12-31T10:08Z wrote: Provided feedback.
+
 ## Thread
 
 - 2026-12-30T01:56Z agent, iteration 1: the first look at the low battery warnings
@@ -42,6 +44,12 @@ Lean: 1
   - your turn: the words, and A or B
 - 2026-12-30T01:59Z agent, iteration 2: the words now say when the computer turns off
   - The notices read in how many minutes it turns off, or, where that is not known, how much is left and at which charge it turns off. B's title is in title case like other dialogs, and there is a new picture of the nearly empty notice with no time given.
+- 2026-12-31T10:08Z owner: Let's simplify so that it fits on one line:
+  - Connect the charger soon. 14 minutes left.
+  - Connect the charger now. 4 minutes left.
+  - And ok for the red notification, no dialog.
+  - Also, the icon might need an override, the battery body should be centered.
+- 2026-12-31T10:09Z agent: Understood: one line each, the red notification and no dialog, and the battery's body centered. The preview changes by itself in a little while; I write here when it is ready.
 
 ## Done when
 
@@ -60,3 +68,10 @@ Lean: 1
 - 2026-12-30T01:59Z preview: canvas kit/t2684-battery-notice: Low battery; Low battery, time not known; Battery nearly empty, A: a banner; Battery nearly empty, time not known; Battery nearly empty, B: a question in the middle; Battery nearly empty over a full-screen window; Low battery on the locked screen
 - 2026-12-30T01:59Z Iteration 2 posted: the words say when the computer turns off, in all languages; B's title in title case. All pictures looked at in eight languages, no cut words. The second piece needs the base's minutes to mean minutes until off_percent.
 - 2026-12-30T02:00Z asked: When the battery is almost empty, how should the desktop tell you? The computer will turn itself off cleanly before its battery is empty. You are told twice: a quiet notice when the charge is low (10 %, or 15 minutes left), and this second one at 5 %. Open Preview on this task shows all of them, also over a full-screen window and on the locked screen. - A is a red banner in the corner. It stays until you close it or connect the charger, and leaves the keyboard to what you are typing. - B is a dialog in the middle. It is hard to miss, but it interrupts what you type and has to be closed with OK. Both say: \"Connect the charger now. The computer turns off in about 4 minutes.\" (1: A: a red banner in the corner; 2: B: a dialog in the middle)
+- 2026-12-31T10:08Z answered: Provided feedback.
+- 2026-12-31T10:10Z Settled by the owner, 2026-12-31T10:08Z, in their words:
+  - "Let's simplify so that it fits on one line:
+  - Connect the charger soon. 14 minutes left.
+  - Connect the charger now. 4 minutes left.
+  - And ok for the red notification, no dialog.
+  - Also, the icon might need an override, the battery body should be centered."

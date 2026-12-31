@@ -1,11 +1,11 @@
 ---
 id: T2913
 title: Now playing expanded: clicking artwork or title/artist opens the playing app
-status: queued
+status: in-progress
 owner: t2913-open-player
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:37Z
+updated: 2026-12-31T10:04Z
 parent: T555
 ---
 
@@ -28,3 +28,6 @@ Use the known playing app identity (from T825 / MPRIS player ownership) to activ
 ## Log
 
 - 2026-12-31T09:37Z assigned: t2913-open-player
+- 2026-12-31T09:44Z started
+- 2026-12-31T09:44Z Built: in the expanded panel the picture with the title and artist is one button. It does what the app's dock icon does, through one shared press. The hosted checks come next.
+- 2026-12-31T10:04Z Hosted arm64 run: the new checks pass, and the ones for opening the app fail on the old source. Panel and pressed look seen in pictures. Now running the same on x86_64, and the dock's own checks on both.

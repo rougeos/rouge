@@ -5,7 +5,7 @@ status: in-progress
 owner: t2888-drag-files
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:41Z
+updated: 2026-12-31T10:04Z
 parent: T1627
 ---
 
@@ -42,3 +42,4 @@ Today a row of a `List` and any single element can be dragged out (T1627). Files
 - 2026-12-31T08:41Z Measured with 10,000 files: an arrow key costs the same as before, the first draw of the folder 14 to 17 ms more, and a drag of all of them starts in 12.5 ms. A window of ours takes at most 1 MiB of file addresses in one drop, about 8,000 long names; over that it takes nothing.
 - 2026-12-31T09:30Z Its agent found that one of the framework's own tests, the list of what the core and the apps say to each other, was not brought up to date. The repair is running; the 86th build takes the repaired version.
 - 2026-12-31T09:41Z Repaired and ready for the 86th build (26da93f6b3): the framework's own tests pass on both processors, and a new test finds two events that share one number.
+- 2026-12-31T10:04Z Read and accepted for the 86th build. Selected rows of a table can be dragged out as files; with 10,000 files the arrow keys cost the same as before.
