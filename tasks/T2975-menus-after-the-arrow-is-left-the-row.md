@@ -5,7 +5,7 @@ status: in-progress
 owner: t1543-late-highlight
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T21:03Z
+updated: 2026-12-31T23:18Z
 parent: T1543
 ---
 
@@ -27,3 +27,8 @@ What changed was exactly one row high, at the place where the pointer rests. So 
 - 2026-12-31T20:36Z started
 - 2026-12-31T20:36Z Measuring on hosted runners: the one step, many times, a picture every 50 ms after the pointer has left the arrow; surface and window, x86_64 and arm64, with and without load.
 - 2026-12-31T21:03Z First figures, 150 tries each, surface path: the highlight is final 0.05 s (median) after the pointer has left on arm64, 0.35 s on arm64 under load, and 0.40 s on x86_64 with 95th percentile 1.45 s and worst 2.05 s. The highlight also goes out for about 0.3 s while the list moves to its whole row. Traced runs are going.
+- 2026-12-31T21:35Z Reproduced on x86_64 in a surface of its own: 19 of 150 tries fail as the check did (highlight back at 1.3 s), 1 never got it back in 4 s; window: 0 of 600.
+  - The events: the pointer lights the row at once, the list glides one row to rest and carries that row off, and the row that arrives is told only 1 s later though the list is still from 0.22 s. Suspect: the popup's wake that ends the renderer's hover hold is lost. A traced build is running to show it.
+- 2026-12-31T22:26Z Cause, from a traced run: the renderer's frame that ends the hover hold queues the new row's hover, and a popup asks for no frame to handle what its own frame queued (a window does), so it waits until something else draws the popup: about 1.3 s or 2 s, or never. A small renderer patch is written (kit/patches/rune/proposed/popup-queued-input-gets-a-frame.patch) and is being measured.
+- 2026-12-31T23:18Z The first patch did not repair it (24 of 150 still slow): the frame callback the popup waits for came only 1.1 s later, since the frame had changed nothing. Second patch: the popup handles what its frame queued at once (kit/patches/rune/proposed/popup-hears-what-its-frame-queued.patch); measuring.
+  - A check is written (long.surface.left-lit, 40 leaves in a popup): red without a repair on x86_64 in 6 of 6 sessions, 2 to 9 of 40 unlit; on arm64 in 1 of 3.
