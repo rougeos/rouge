@@ -309,6 +309,26 @@ test("paused, then played: it moves at once from where it stood, before the play
   assert.ok(t.set.length - from >= 1 && t.at() - stood >= 0.5 && t.at() - stood <= 1.5, `${stood} to ${t.at()}`);
 });
 
+test("paused anywhere within a pixel, the fill never steps back, neither at the pause nor when it plays on", () => {
+  // Half a second a pixel: ten places in one.
+  for (let ms = 3000; ms < 3500; ms += 50) {
+    const t = gliding({ position: { seconds: 34, at: now, rate: 1 } });
+    pass(ms);
+    const pixel = () => (t.at() / 96) * 192;
+    const moving = pixel();
+    t.report({ seconds: 34 + ms / 1000, at: now, rate: 0 });
+    const stood = pixel();
+    pass(200);
+    t.report({ seconds: 34 + ms / 1000, at: now, rate: 1 });
+    const taken = pixel();
+    pass(100);
+    const places = [moving, stood, taken, pixel()];
+    assert.ok(places.every((p, i) => i === 0 || p >= places[i - 1] - 1e-6), `paused after ${ms} ms: ${places}`);
+    // (Left mounted, it would go on setting steps beside the next one's.)
+    act(() => mounted.splice(0).forEach((tree) => tree.unmount()));
+  }
+});
+
 test("the length after the line, hours, and each time as wide as its longest", () => {
   const texts = (props) => {
     let tree;
