@@ -6,6 +6,17 @@ the current session’s services. A computer without
 a battery can still have sleep settings. When a service has no reading,
 Settings must not invent one or offer a write it cannot carry out.
 
+On the Rouge desktop, Settings waits up to three seconds for the
+signed-in account before opening any page. If the account cannot be
+read, the app exits before showing a window. A standalone host without
+an accounts service can still open Settings.
+
+Open **Account** to see your account type. Administrators can turn on
+**Developer Mode** for their own account when the system offers it.
+Read the warning and enter your password in the protected field.
+Turning Developer Mode off stops running environments and their
+Terminal sessions. Your folders remain.
+
 The Password page follows the signed-in account’s allowed actions. Kit
 keeps the current password, the new one and its repetition in
 [native fields](../../kit/docs/proposals/password-field.md). The window
