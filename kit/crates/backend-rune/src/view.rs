@@ -1485,7 +1485,7 @@ mod scroll_tests {
         let spec = AppSpec::<Host> { poll: Some(super::poll), ..AppSpec::new("glides", size, Host::default, super::view) };
         let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
         let batch = serde_json::json!({"ops":[
-            ["c",4,"view",{"id":"both","tw":{"flex_row":true,"w":400,"h":300}}],
+            ["c",4,"view",{"id":"both","tw":{"dir":"row","w":400,"h":300}}],
             ["c",1,"scroll",area("area", 300, false, false)], ["c",2,"view",block("content", 20000)],
             ["c",3,"surface",{"source":"beside-a-list","tw":{"w":200,"h":300,"shrink":0}}],
             ["a",1,2,0], ["a",4,1,0], ["a",4,3,0], ["a",0,4,0]
