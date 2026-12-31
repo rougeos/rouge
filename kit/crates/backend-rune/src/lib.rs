@@ -434,7 +434,6 @@ fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
     Ok(bytes)
 }
 
-/// Registers the font files of one role and returns the first family they declare.
 /// The fonts behind the code font, in order, for what it lacks (D492). They are named, not left to
 /// the system's search, and are the system's own: the image has both, and on macOS the launcher
 /// passes their files (packages/cli/node/fonts.mjs). The renderer's own default for monospace
@@ -442,6 +441,7 @@ fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
 /// The list has them from the first code text on (code_font.rs).
 const MONO_BEHIND: &str = "Noto Sans Mono, DejaVu Sans Mono";
 
+/// Registers the font files of one role and returns the first family they declare.
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
     for f in files {
