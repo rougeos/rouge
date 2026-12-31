@@ -117,7 +117,8 @@
 //   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds. While Control-F3 has the keyboard
 //   on the dock the line says `"dockKeys":2`, how often it brought it, and the program says
-//   `{"dock":"leave"}` as it opens something. The piece that has the launcher says `{"toDock":true}` for a
+//   `{"dock":"leave"}` as it opens something. It says `{"starts":7}` at a press that starts or opens something
+//   and `{"unopened":7}` if nothing comes of it (`sayStarting`, T2848). The piece that has the launcher says `{"toDock":true}` for a
 //   press on the dock's row in the list of shortcuts (T2613).
 //
 // - For the piece that shows the apps' menus (`showsAppMenus`, `app_menus = yes`; T741), the focus also says
@@ -518,6 +519,8 @@ let lastHandOver = 0;
 const windowsListeners = new Set<(windows: readonly ToldWindow[] | undefined) => void>();
 let toldWindows: readonly ToldWindow[] | undefined;
 let toldWindowsLine = "";
+/** How many starts the dock has told of (`sayStarting`). */
+let starts = 0;
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -1345,6 +1348,18 @@ export function showDock(): void {
   if (toldWindows !== undefined) {
     sayBack("the dock could not be shown", { dock: "look" });
   }
+}
+
+/** For the dock, first thing at a press that starts or opens something. Gives the way to say that nothing
+ *  comes of it: no window is waited for then, and the keyboard, which nobody has meanwhile, goes back to
+ *  the window that had it. It counts only for the last start told of. */
+export function sayStarting(): () => void {
+  if (toldWindows === undefined) {
+    return () => {};
+  }
+  const number = (starts += 1);
+  sayBack("the start could not be told", { starts: number });
+  return () => void sayBack("it could not be told that nothing opens", { unopened: number });
 }
 
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it

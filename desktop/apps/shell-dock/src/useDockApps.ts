@@ -1,15 +1,15 @@
 // The dock's apps and what a press on one does: its controller of the apps (kit/docs/app-structure.md).
 //
-// Nothing is kept here of a press: that an app opens, how long it has, and that it does not answer come
-// from the compositor and the service manager (useAppStates).
+// That an app opens, how long it has, and that it does not answer come from the compositor and the service
+// manager (useAppStates). Of a press only the last start is kept, to say that nothing came of it (T2848).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useAppStates } from "@rouge-kit/shell-app-states";
-import { leaveDock, openLauncher, quitApps, showDock } from "@rouge-kit/shell-feed";
+import { leaveDock, openLauncher, quitApps, sayStarting, showDock } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
-import { canMove, dockRow, hasEnded, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
+import { canMove, dockRow, hasEnded, minimizedWindows, type DockApp, type DockCondition, type DockWindow } from "./dockRow.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useDockWindows } from "./useDockWindows.ts";
 
@@ -49,6 +49,9 @@ export interface DockAppsController {
  *  so that it comes whole. */
 const PATIENCE_MS = 1000;
 
+/** How an app is that ended before it showed a window. */
+const NOT_OPENED: ReadonlySet<DockCondition> = new Set(["unopened", "unasked", "changed"]);
+
 //
 // Controller.
 //
@@ -84,13 +87,28 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
     }
   }, [apps, isHiding]);
 
+  // The one started last, for the case that it ends before its window: the start itself was answered well.
+  const starting = useRef<{ readonly id: string; was: DockCondition; readonly notOpened: () => void }>(undefined);
+  useEffect(() => {
+    const last = starting.current;
+    const is = last && apps?.find(({ id }) => id === last.id)?.condition;
+    if (last && is && is !== last.was) {
+      last.was = is;
+      if (NOT_OPENED.has(is)) {
+        last.notOpened();
+      }
+    }
+  }, [apps]);
+
   const onAsk = ({ state }: DockApp) => {
     if (state !== undefined) {
       ask(state);
     }
   };
 
-  const start = ({ id, state }: DockApp) => {
+  const start = ({ id, state, condition }: DockApp) => {
+    const notOpened = sayStarting();
+    starting.current = { id, was: condition, notOpened };
     // One with a window is only asked to come forward: with no bus name, a second copy would open.
     const started = startApp(id, { isAlreadyRunning: state !== undefined && state.windows > 0 });
     noteStart(id, started);
@@ -98,9 +116,16 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
       ({ kind }) => {
         if (kind !== "started" && kind !== "activated") {
           log(`[dock] an app did not open: ${kind}`);
+          // (One that did not answer in time may still open.)
+          if (kind !== "noAnswer") {
+            notOpened();
+          }
         }
       },
-      (error: Error) => log(`[dock] an app could not be started: ${error.message}`),
+      (error: Error) => {
+        log(`[dock] an app could not be started: ${error.message}`);
+        notOpened();
+      },
     );
   };
 

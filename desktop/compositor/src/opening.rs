@@ -50,8 +50,14 @@
 //!   nobody. A press on the bar or the dock is good for a menu all the same
 //!   (state.rs, `bar_keeps_press`). A surface that takes the keyboard
 //!   exclusively (a system prompt) ends it, and it is given back after.
-//! - **An app that does not open:** the shell may have its launcher back to say
-//!   so, as long as nothing was typed (launcher.rs, `launcher_asked`), for an
+//! - **What does not open:** the piece that started it says so, and the wait ends
+//!   at once, with the keyboard given back. Only the wait of its own press: not
+//!   one that another press started since. The dock says `{"starts":N}` at the
+//!   press and `{"unopened":N}` when nothing comes (dock.rs), N its own number,
+//!   and only of the last thing it started. Said before the token is asked for,
+//!   no wait starts.
+//! - **An app that does not open from the launcher:** it may have its panel back
+//!   to say so, as long as nothing was typed (launcher.rs, `launcher_asked`), for an
 //!   app that was started from the panel, and only for that one. Nobody has the
 //!   keyboard then, so it is taken from nobody.
 //! - The token is as good as before after `OPENING`, until its press's own end.
@@ -262,6 +268,15 @@ impl Comp {
     /// It ends, and whoever calls sees to the keyboard.
     pub fn opening_ends(&mut self) {
         self.opening_end();
+    }
+
+    /// Nothing comes of what was started with `press`: its wait ends, and a token that is only now
+    /// asked for starts none.
+    pub fn opening_unopened(&mut self, press: u64) {
+        if self.opening_is_of(press) {
+            self.opening_over("it did not open");
+        }
+        self.opening.press = self.opening.press.max(press);
     }
 
     /// It ends with no window: the keyboard is given back, if it was taken.
