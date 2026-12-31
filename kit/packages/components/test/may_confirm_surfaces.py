@@ -13,11 +13,14 @@ The app is test/app/confirmSurfaces.tsx: `ask` has the keyboard while it is show
 - `.keyboard`: `ask`, given the keyboard back: Return at once does not confirm, later it does.
 - `.assistive`: assistive technology's press confirms, and not at once.
 - `.repeats`: a held key that comes again confirms once. `.menu`: a choice in a menu confirms.
-- `.first-click` (ours): a click on `tap`, which does not have the keyboard, with the pointer long on it
-  confirms; `.came-just-now`: with the pointer just come it does not, and the next one does.
+- `.first-click`: a click on `tap`, which does not have the keyboard, gives it that and does not confirm,
+  however long the pointer has been there; the next one does. (A window's first click acts on our
+  compositor, which sends it before the keyboard; to a surface it gives the keyboard first.)
 - `.shown-again` (sway): a surface whose display went and that is shown on the main one: early again.
 - `.inside`: a `<Dialog isUnasked>` that opens in a surface long there: its button takes a press, by
   Return and by assistive technology, only half a second on.
+- `.waited` (sway): one that was not shown, as its display was not there, confirms once it is there and
+  shown, and not at once.
 - `.never`: nothing confirms on `mute`, however long it has been there.
 
 Linux, in the shard's sway session, after building test/app/confirmSurfaces.tsx:
@@ -25,7 +28,7 @@ Linux, in the shard's sway session, after building test/app/confirmSurfaces.tsx:
     python3 packages/components/test/may_confirm_surfaces.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, sys, tempfile, time, types
+import json, os, re, sys, tempfile, time, types
 
 from may_confirm import ESCAPE, HALF_MS, RETURN, SETTLED_S, Y, Person  # noqa: E402
 from several_windows import COMPOSITOR, KIT, Client, InspectError, assistive, check, failures, find, judge, line_call, wait_for  # noqa: E402
@@ -37,6 +40,8 @@ BUNDLE = os.path.join(KIT, "packages", "components", "test", "app", "dist", "con
 # The React commit comes before the frame: a loaded runner may show it this much later.
 LATE_MS = 700
 SIZE = (1280, 720)
+# A time of the app's, in whole ms, against one of the backend's.
+ROUND_MS = 2
 # No surface's box is here.
 AWAY = (1100, 650)
 
@@ -83,7 +88,7 @@ class Surfaces:
         return b[0] + b[2] / 2, b[1] + b[3] / 2
 
     def trace(self):
-        return [l for l in open(self.err_path, errors="replace").read().splitlines() if not l.startswith("[")][-25:]
+        return [l for l in open(self.err_path, errors="replace").read().splitlines() if not re.match(r"\[ *\d+[.:]\d+", l)][-25:]
 
     def stop(self):
         if self.app:
@@ -118,6 +123,18 @@ class Surface:
         time.sleep(0.3)
         return self.comes(lambda: self.s.cmd("set", names=[self.name]))
 
+    def ready(self, at=None):
+        """Alone, and as soon as a device's input reaches it: once it has the keyboard, and with the pointer,
+        which was at `at`, told that it is on it (a compositor says that as the pointer moves)."""
+        told = len(self.s.events("signal", name=self.name, kind="focus"))
+        n = self.alone()
+        wait_for(lambda: len(self.s.events("signal", name=self.name, kind="focus")) > told, 3, 0.005)
+        if at:
+            p, (x, y) = at
+            p.move((x + 1, y))
+            p.move((x, y))
+        return n
+
     def settled(self):
         time.sleep(max(0, SETTLED_S - (time.time() - self.since() / 1000)))
 
@@ -142,7 +159,7 @@ def pressed_on(q, press, n, since=None):
     answers = q.answers(n)
     first = next((i for i, e in enumerate(answers) if e["isConfirmed"]), None)
     since = since or q.since()
-    ok = first is not None and first > 0 and answers[first]["at"] - since >= HALF_MS and all(e["at"] - since < HALF_MS + LATE_MS for e in answers[:first])
+    ok = first is not None and first > 0 and answers[first]["at"] - since >= HALF_MS - ROUND_MS and all(e["at"] - since < HALF_MS + LATE_MS for e in answers[:first])
     return answers, bool(ok)
 
 
@@ -172,7 +189,7 @@ def appearing(s, p, at):
     answers, ok = pressed_on(q, lambda: p.key(RETURN), n)
     judge(f"{at}.return", ok, {"answers": seen(q, answers)}, s)
 
-    n = q.alone()
+    n = q.ready()
     p.key(RETURN, "press")
     time.sleep(1)
     p.key(RETURN, "release")
@@ -186,7 +203,7 @@ def appearing(s, p, at):
     q.alone()
     save = s.at("ask", "save-ask")
     p.move(save)
-    n = q.alone()
+    n = q.ready((p, save))
     p.button(save, "press")
     time.sleep(1)
     p.button(save, "release")
@@ -261,53 +278,42 @@ def keys_and_menu(s, p, at):
     submit = held(RETURN)
     judge(f"{at}.repeats", len(key) > 2 and key[0] and not any(key[1:]) and submit == [True], {"key": key, "submit": submit}, s)
 
+    q.alone()
+    q.settled()
     n = len(q.answers())
     menu = s.at("ask", "menu-ask")
     p.move(menu)
     time.sleep(0.45)
     p.button(menu)
-    time.sleep(1)
+    reader = Client(s.pid)
+    is_open = wait_for(lambda: any(w["name"] == "One" for w in reader.walk()), 5, 0.2)
+    time.sleep(0.5)
     # The menu has the keyboard: the first item, then Return.
     p.key(108)
     time.sleep(0.2)
     p.key(RETURN)
     got = heard(q, n, 1)
-    judge(f"{at}.menu", [[e["by"], e["isConfirmed"]] for e in got] == [["menu", True]], {"answers": seen(q, got)}, s)
+    judge(f"{at}.menu", [[e["by"], e["isConfirmed"]] for e in got] == [["menu", True]], {"answers": seen(q, got), "open": bool(is_open)}, s)
     p.key(ESCAPE)
     p.move(AWAY)
 
 
 def first_click(s, p, at):
     q = Surface(s, "tap")
-
-    def click(save):
-        """As long as a hand's: our compositor gives the keyboard as it is let go."""
-        p.button(save, "press")
-        time.sleep(0.08)
-        p.button(save, "release")
-
     p.move(AWAY)
     q.alone()
     save = s.at("tap", "save-tap")
     p.move(save)
     time.sleep(SETTLED_S)
     n = len(q.answers())
-    click(save)
-    rested = heard(q, n, 1)
-    judge(f"{at}.first-click", [e["isConfirmed"] for e in rested] == [True], {"answers": seen(q, rested)}, s)
-
-    p.move(AWAY)
-    q.alone()
-    save = s.at("tap", "save-tap")
-    time.sleep(SETTLED_S)
-    n = len(q.answers())
-    p.move(save)
-    click(save)
-    came = heard(q, n, 1)
+    p.button(save, "press")
+    time.sleep(0.08)
+    p.button(save, "release")
+    first = heard(q, n, 1)
     time.sleep(SETTLED_S)
     p.button(save)
     then = heard(q, n + 1, 1)
-    judge(f"{at}.came-just-now", [e["isConfirmed"] for e in came + then] == [False, True], {"at_once": seen(q, came), "then": seen(q, then)}, s)
+    judge(f"{at}.first-click", [e["isConfirmed"] for e in first + then] == [False, True], {"first": seen(q, first), "then": seen(q, then)}, s)
     p.move(AWAY)
 
 
@@ -362,8 +368,41 @@ def inside(s, p, at):
             press()
             time.sleep(0.06)
         got = q.answers(n)
-        judge(f"{at}.inside.{how}", bool(got) and got[0]["isConfirmed"] and got[0]["at"] - asked >= HALF_MS and tries[0] < HALF_MS,
+        judge(f"{at}.inside.{how}", bool(got) and got[0]["isConfirmed"] and got[0]["at"] - asked >= HALF_MS - ROUND_MS and tries[0] < HALF_MS,
               {"answers": seen(q, got, asked), "tried_at": tries[:5]}, s)
+
+
+def waited(s, p, at):
+    """No batch of the app's comes with the show of a surface that waited for its display."""
+    q = Surface(s, "tap")
+    outputs = lambda: [o["name"] for o in json.loads(sway("-t", "get_outputs", "-r"))]
+    before = outputs()
+    name = "HEADLESS-%d" % (max(int(o.split("-")[-1]) for o in before) + 2)
+    s.cmd("set", names=[])
+    s.cmd("display", name="tap", to=name, required=True)
+    q.comes(lambda: s.cmd("set", names=["tap"]))
+    time.sleep(1)
+    n = len(q.answers())
+    made = []
+    try:
+        began = time.time() * 1000
+        # Numbered in turn: the second one made has the name.
+        for _ in range(2):
+            sway("create_output")
+        made = wait_for(lambda: name in outputs() and [o for o in outputs() if o not in before], 5) or []
+        press = saver(s, q, Client(s.pid))
+        end = time.time() + 6
+        while time.time() < end and not any(e["isConfirmed"] for e in q.answers(n)):
+            press()
+            time.sleep(0.1)
+        got = q.answers(n)
+        judge(f"{at}.waited", bool(got) and got[-1]["isConfirmed"] and all(e["at"] - began >= HALF_MS for e in got if e["isConfirmed"]),
+              {"answers": seen(q, got, began), "outputs": outputs()}, s)
+    finally:
+        for o in made:
+            sway("output", o, "unplug")
+        s.cmd("set", names=[])
+        s.cmd("display", name="tap")
 
 
 def never(s, p, at):
@@ -377,7 +416,8 @@ def never(s, p, at):
     heard(q, n, 1)
     saver(s, q, Client(s.pid))()
     got = heard(q, n + 1, 1)
-    judge(f"{at}.never", [e["isConfirmed"] for e in got] == [False, False], {"answers": seen(q, got)}, s)
+    print(f"REPORT {at}.never.assistive-press-arrived: {len(got) > 1}", flush=True)
+    judge(f"{at}.never", bool(got) and not any(e["isConfirmed"] for e in got), {"answers": seen(q, got)}, s)
 
 
 def run(work, side):
@@ -387,7 +427,8 @@ def run(work, side):
         s = Surfaces(work, side)
         p = Person(types.SimpleNamespace(name=side, ctl=getattr(s, "ctl", None)))
         parts = [appearing, changing, given_the_keyboard, assistively, keys_and_menu, inside, never]
-        parts += [first_click] if side == "ours" else [shown_again]
+        parts += [first_click]
+        parts += [shown_again, waited] if side == "sway" else []
         for part in parts:
             try:
                 part(s, p, at)

@@ -822,6 +822,9 @@ const save = () => {
 on the screen, again when another element of its name takes it over, and again when it is shown anew after
 its display went. In a surface that never takes the keyboard (`never`, the default) the answer is always
 false.
+One difference: the first click on an `onPress` surface that does not have the keyboard gives it that and
+does not confirm, the next one does. Our compositor gives a surface the keyboard before it sends the click,
+and a window after it (D213). A surface that asks something that counts is `whileShown`.
 
 **A question that opens inside a window or a surface already in use** is a `<Dialog isUnasked>`. The rules
 above say nothing of it, as the window has been there and has had the keyboard: a key that was on its way

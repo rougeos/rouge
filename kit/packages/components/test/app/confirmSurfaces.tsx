@@ -5,7 +5,8 @@
 //   {"cmd":"blank","name":"ask"}         mounts it with nothing in it
 //   {"cmd":"fill","name":"ask"}          gives that one its content
 //   {"cmd":"swap","name":"ask"}          puts another element of the same name in its place
-//   {"cmd":"display","name":"tap","to":D}  puts it on the display D; without `to`, on the main one
+//   {"cmd":"display","name":"tap","to":D}  puts it on the display D; without `to`, on the main one;
+//                                        with "required", it is not shown while there is no D
 //   {"cmd":"inside"}                     opens a `<Dialog isUnasked>` in `ask`, which is long there
 //   {"cmd":"pid"}                        the app's process
 //
@@ -45,6 +46,7 @@ interface OneProps {
   readonly name: string;
   readonly isBlank: boolean;
   readonly display: string | undefined;
+  readonly isDisplayRequired: boolean;
   readonly isAsking: boolean;
 }
 
@@ -110,9 +112,9 @@ const Inside: FC<InsideProps> = props => {
 };
 
 const One: FC<OneProps> = props => {
-  const { name, isBlank, display, isAsking } = props;
+  const { name, isBlank, display, isDisplayRequired, isAsking } = props;
   return (
-    <ShellSurface name={name} level="aboveAll" keyboard={KEYBOARDS[name]} pointer="regions" display={display} onClose={() => note({ event: "closed", name })}>
+    <ShellSurface name={name} level="aboveAll" keyboard={KEYBOARDS[name]} pointer="regions" display={display} isDisplayRequired={isDisplayRequired} onClose={() => note({ event: "closed", name })}>
       {isBlank ? undefined : name === "thief" ? <Screen><Aside takesPointer /></Screen> : <Screen><Question name={name} />{isAsking ? <Inside name={name} /> : undefined}</Screen>}
     </ShellSurface>
   );
@@ -127,14 +129,15 @@ interface State {
   readonly swaps: Readonly<Record<string, number>>;
   readonly displays: Readonly<Record<string, string | undefined>>;
   readonly isAsking: boolean;
+  readonly required: readonly string[];
 }
 
 const App: FC = () => {
-  const [state, setState] = useState<State>({ names: [], blank: [], swaps: {}, displays: {}, isAsking: false });
+  const [state, setState] = useState<State>({ names: [], blank: [], swaps: {}, displays: {}, isAsking: false, required: [] });
   useEffect(() => {
     fromSocket.change = setState;
   }, []);
-  return state.names.map(name => <One key={`${name} ${state.swaps[name] ?? 0}`} name={name} isBlank={state.blank.includes(name)} display={state.displays[name]} isAsking={state.isAsking && name === "ask"} />);
+  return state.names.map(name => <One key={`${name} ${state.swaps[name] ?? 0}`} name={name} isBlank={state.blank.includes(name)} display={state.displays[name]} isDisplayRequired={state.required.includes(name)} isAsking={state.isAsking && name === "ask"} />);
 };
 
 if (SOCK) {
@@ -145,13 +148,13 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, name, names, to } = JSON.parse(buf.slice(0, nl));
+      const { cmd, name, names, to, required } = JSON.parse(buf.slice(0, nl));
       if (cmd === "set") fromSocket.change(now => ({ ...now, names, blank: [], isAsking: false }));
       else if (cmd === "blank") fromSocket.change(now => ({ ...now, names: [name], blank: [name] }));
       else if (cmd === "fill") fromSocket.change(now => ({ ...now, blank: [] }));
       else if (cmd === "inside") fromSocket.change(now => ({ ...now, isAsking: true }));
       else if (cmd === "swap") fromSocket.change(now => ({ ...now, swaps: { ...now.swaps, [name]: (now.swaps[name] ?? 0) + 1 } }));
-      else if (cmd === "display") fromSocket.change(now => ({ ...now, displays: { ...now.displays, [name]: to } }));
+      else if (cmd === "display") fromSocket.change(now => ({ ...now, displays: { ...now.displays, [name]: to }, required: required ? [name] : [] }));
       c.end(JSON.stringify({ pid: process.pid }) + "\n");
     });
   }).listen(SOCK);
