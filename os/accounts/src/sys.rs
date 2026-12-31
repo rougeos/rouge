@@ -63,8 +63,8 @@ pub enum Beneath {
 }
 
 /// openat2 beneath `dir`: no symbolic link followed, nothing outside `dir`.
-pub fn open_beneath(dir: RawFd, name: &str, flags: libc::c_int, how: Beneath) -> std::io::Result<OwnedFd> {
-    let n = CString::new(name).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+pub fn open_beneath(dir: RawFd, name: impl AsRef<[u8]>, flags: libc::c_int, how: Beneath) -> std::io::Result<OwnedFd> {
+    let n = CString::new(name.as_ref()).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
     let mut resolve = RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS | RESOLVE_BENEATH;
     if let Beneath::SameMount = how {
         resolve |= RESOLVE_NO_XDEV;

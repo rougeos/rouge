@@ -17,7 +17,7 @@ specs:
 
 A person's files and their Trash are two folders side by side on one encrypted volume. `~/user`, the folder that apps can be given, shows only the first. So no rule has to hide the Trash from an app: it is not in anything the app was given.
 
-**Status:** decided on 2026-12-24 by the coordinator of the base system, to carry out the owner's [D516](D516-private-home-trash.md). It comes in two versions of the system. The first opens both the old and the new arrangement and changes no account. The second, later, makes new accounts this way and moves the others.
+**Status:** decided on 2026-12-24 by the coordinator of the base system, to carry out the owner's [D516](D516-private-home-trash.md). It comes in two versions of the system. The first opens both the old and the new arrangement and changes no account. The second (2026-12-30) makes new accounts this way and moves the others.
 
 ## Context
 
@@ -48,6 +48,10 @@ A move to the Trash should take no time, however large the item is. That is a re
 ## Why two versions
 
 The system can go back to its previous version ([D185](D185-after-going-back-the-version-left-is-set-aside.md)). That version has to be able to open what the newer one made. So the version that only reads the new arrangement comes first, and accounts are moved when the version before is one that can read it.
+
+## How an old account is moved
+
+At a sign-in, before anything can see the folder, the system prepares a second copy of the volume that shares the data with the first (a snapshot), arranges that copy, and exchanges the two in one step. So a power cut leaves the account wholly old or wholly new, and the time does not grow with the number or size of files. Renaming everything in place was not taken: a cut or a full disk in the middle would leave half an account. When the move cannot be made, the person signs in as before, without a Trash, and it is tried again.
 
 ## Consequences accepted
 

@@ -2332,32 +2332,15 @@ def _while_leaving(user, what, stops=False):
 
 
 def _second_layout(user):
-    """USER's folder, open, made one of the second layout by hand (task T783;
-    os/tests/trash-guest.py says what it is), with a file in its Trash; then
-    signed out and in, so that the service opens it as such."""
-    uid, top = S["users"][user]["uid"], "/run/ag/top"
-    os.makedirs(top, mode=0o700, exist_ok=True)
-    subprocess.run(["mount", "-o", "nosuid,nodev", f"/dev/mapper/{mapped(user)[0]}", top], check=True)
-    try:
-        v = f"{top}/home/user"
-        names = os.listdir(v)
-        os.mkdir(f"{v}/.new")
-        for n in names:
-            os.rename(f"{v}/{n}", f"{v}/.new/{n}")
-        os.rename(f"{v}/.new", f"{v}/files")
-        for d in ("trash", "trash/files", "trash/info"):
-            os.mkdir(f"{v}/{d}")
-        data = os.urandom(1 << 20)
-        with open(f"{v}/trash/files/kept", "wb") as f:
-            f.write(data)
-        S["users"][user]["trash"] = hashlib.sha256(data).hexdigest()
-        for d in ("files", "trash", "trash/files", "trash/info", "trash/files/kept"):
-            os.chown(f"{v}/{d}", uid, uid)
-        os.chown(v, 0, uid)
-        os.chmod(v, 0o750)
-        os.setxattr(v, "trusted.rouge.layout", b"2")
-    finally:
-        subprocess.run(["umount", top], check=True)
+    """USER's folder, open, with a file in its Trash (task T783); then signed
+    out, and in again."""
+    uid = S["users"][user]["uid"]
+    data = os.urandom(1 << 20)
+    path = f"/home/.volume/{uid}/trash/files/kept"
+    with open(path, "wb") as f:
+        f.write(data)
+    os.chown(path, uid, uid)
+    S["users"][user]["trash"] = hashlib.sha256(data).hexdigest()
     _gb_signout(user)
     save()
     return _in(user, "GB-second")
