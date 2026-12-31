@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T03:11Z
+updated: 2026-12-31T03:17Z
 parent: T118
 priority: high
 ---
@@ -359,3 +359,9 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - The immutable offline install, lock check, Cosmos types, component structure, lint and all 54 Kit command tests passed. The new test passes vp check.
   - Default vp formatting already flags the browser and manifest on this revision. I kept existing formatting to avoid unrelated changes. Native key delivery is a separate check.
 - 2026-12-31T03:11Z Signed ff31cc42bf on kit/t503-quit over 8ae83a9a08. Only Cosmos and its three dependency references in yarn.lock changed. The branch is local for the coordinator to review and run.
+- 2026-12-31T03:11Z Prepared the hosted Cosmos trial at ff31cc42bf for Control and logo, each in the address field and a local page. Shell, Python and page script syntax passed.
+  - The event check ignores a modifier alone and detects Q on press or release. The job retains raw events and retries in the address field of the same window if the page keeps it open.
+  - Handed the command to Apps. This preparation ran no window or workflow.
+- 2026-12-31T03:12Z I reviewed and pushed ff31cc42bf. The hosted checks started at 03:12 UTC with local pages only. The app has to accept plain Q and honor Quit with both keyboard settings in the address field and on the page.
+  - The arm64 trial 52892017370 uses the module from 52888502060. Allow seven minutes plus ten. The x86_64 trial 52892034523 rebuilds the module. Allow fifteen minutes plus ten.
+- 2026-12-31T03:17Z Both hosted checks are outstanding at five minutes. Kit confirmed its desktop 83 x86_64 module was still queued when the checks began. The separate Files run spent 270 seconds on the two builds that runner needs. Keep the initial deadlines.

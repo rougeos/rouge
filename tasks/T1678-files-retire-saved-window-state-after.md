@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T03:08Z
+updated: 2026-12-31T03:13Z
+blocked: Waiting for the first TEST image with desktop 83 to check the restore keys in T2827. Group the Files change with the next Apps run after desktop 83 lands. The installed check still needs partial recovery, a refused save, Close, manual relaunch and expiry.
 parent: T1490
 ---
 
@@ -196,3 +197,7 @@ Lean: 1
 - 2026-12-31T03:03Z I checked that x86_64 run 52890245337 stopped at the same two missing exports. Both tests now use the real Kit run functions. Nothing in the app changed in the follow-up.
   - At 8495b2bee4, repeats 52890924951 on arm64 and 52890936009 on x86_64 started at 03:03 UTC. Allow around five and thirteen minutes respectively, with deadlines at 03:19 and 03:27 UTC.
 - 2026-12-31T03:08Z The arm64 repeat 52890924951 passed 908 tests with one macOS-only skip, plus types, the Files window checks and one- and two-window restores under the compositor. I read the older app’s update warning and the upgrade results. The selection survived the upgrade, the older row gained no invented owner, and starting version 7 again left the database and backup byte identical.
+- 2026-12-31T03:13Z The x86_64 repeat 52890936009 at 8495b2bee4 passed the same 908 tests with one skip, types, both window checks and the v7 upgrade and refusal. I checked the selected file in Work, the “Files Needs an Update” window and the saved rows. Closing Home left Work selected at first on both processors.
+  - Both trials preserved the new database and the version 7 backup byte for byte when the older app tried to reopen. This checks the migration and window ownership. It does not activate a crash offer or remove expired rows.
+  - The x86_64 command took 468 s including 123 s for the module and 147 s for the compositor. Arm64 used the existing builds and took 139 s. Kit’s desktop 83 x86_64 artifacts were still queued.
+- 2026-12-31T03:13Z blocked: Waiting for the first TEST image with desktop 83 to check the restore keys in T2827. Group the Files change with the next Apps run after desktop 83 lands. The installed check still needs partial recovery, a refused save, Close, manual relaunch and expiry.
