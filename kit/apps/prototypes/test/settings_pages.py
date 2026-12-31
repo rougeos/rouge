@@ -14,11 +14,13 @@ import time
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, centre, find, pointer, screenshot  # noqa: E402
+from kitapp import App, pointer, screenshot  # noqa: E402
 from driving import click  # noqa: E402
 
 FOLDER = os.path.join(KIT, "apps", "prototypes", "settings")
 OUT = os.environ.get("KIT_JOB_FILES", "/tmp")
+# The content panel's top edge in the window.
+PANE = 45
 AREAS = ["battery", "network", "look", "storage", "privacy", "battery", "you", "access", "agents", "screen"]
 
 
@@ -29,14 +31,11 @@ def walk(n):
 
 
 def stands(a):
-    """How far the page's content is scrolled: 0 at its top, from where its top edge is drawn."""
-    tree = a.tree()
-    scroll = find(tree, "settings-scroll")
-    page = find(tree, "settings-page") or find(tree, "settings-agent") or find(tree, "settings-app")
-    if scroll is None or page is None:
-        return None
-    room = 44 if find(tree, "settings-tabs") else 0
-    return round(scroll["bounds"][1] + room - page["bounds"][1])
+    """The top of what the page holds, in the window: the highest of its nodes. At its top it is under
+    the window's header (PANE points down); a scrolled page has nodes above that."""
+    ys = [n["bounds"][1] for n in walk(a.tree())
+          if n.get("id", "").startswith(("settings-page", "settings-agent-", "settings-app-", "settings-result"))]
+    return round(min(ys)) if ys else None
 
 
 def run(bundle, is_opened_scrolled):
@@ -48,7 +47,7 @@ def run(bundle, is_opened_scrolled):
         a.inspect.idle(5)
         time.sleep(0.8)
         print("FIRST", stands(a))
-        if (stands(a) or 0) > 0 and not is_opened_scrolled:
+        if (stands(a) or PANE) < PANE and not is_opened_scrolled:
             failed.append("the first page")
         ids = [n["id"] for n in walk(a.tree()) if n.get("id", "").startswith("settings-area-")]
         for k, area in enumerate(AREAS):
@@ -61,12 +60,10 @@ def run(bundle, is_opened_scrolled):
             at = stands(a)
             print("OPENED", area, "stands at", at)
             screenshot(a, os.path.join(OUT, "%s-%02d-%s.png" % (os.path.basename(bundle)[:-4], k, area)))
-            if at is None or at > 0:
+            if at is None or at < PANE:
                 failed.append("%s (%s)" % (area, at))
             # Leave it scrolled to its end, so that a place kept for the next page would show.
-            tree = a.tree()
-            x, y = centre(a, "settings-scroll")
-            pointer("move", int(x), int(y))
+            pointer("move", 600, 380)
             pointer("scroll", 4000)
             time.sleep(1.2)
     finally:
