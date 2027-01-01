@@ -18,14 +18,14 @@ mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
-  stdin: { contents: `export { Menu, MenuBar, MenuGroup } from "./src/index.ts"; export { native } from "@rouge-kit/react";`, resolveDir: pkg, loader: "ts" },
+  stdin: { contents: `export { Menu, MenuBar, MenuGroup, Pressable } from "./src/index.ts"; export { native } from "@rouge-kit/react";`, resolveDir: pkg, loader: "ts" },
   outfile: join(dir, "menuGroup.mjs"), bundle: true, platform: "node", format: "esm", jsx: "automatic", jsxImportSource: "@rouge-kit/react",
   define: { "process.env.NODE_ENV": '"development"' },
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "react-test-renderer", "bun:sqlite", "bun:jsc", "node:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   plugins: [styleCompilerEsbuild()], logLevel: "error",
 });
-const { Menu, MenuBar, MenuGroup, native } = await import(pathToFileURL(join(dir, "menuGroup.mjs")).href);
+const { Menu, MenuBar, MenuGroup, Pressable, native } = await import(pathToFileURL(join(dir, "menuGroup.mjs")).href);
 
 const ROWS = [{ value: "one", label: "One" }];
 const menu = (name, more) => h(Menu, { key: name, label: name, entries: ROWS, testID: name, trigger: h("view", null), onAction() {}, ...more });
@@ -83,4 +83,29 @@ test("a menu outside the group lays nothing over the bar", (t) => {
 test("titles that take no press are no part of the group", (t) => {
   const { areas } = drawn(t, { barMore: { isDisabled: true } });
   assert.deepEqual(areas(), ["system"]);
+});
+
+// One pointer is held from the first menu's trigger to a row of the second's: the second hears it.
+test("a press held from one menu of the group to another chooses a row there", (t) => {
+  t.mock.method(native, "hasSystemMenus", () => false);
+  t.mock.method(native, "reveal", () => {});
+  t.mock.method(native, "afterDrawn", (node, run) => run());
+  t.mock.method(native, "value", () => 0);
+  // The two triggers side by side, and under them the menu that is open with its one row.
+  const AT = { "system-at": [0, 0, 50, 24], "bar-file-at": [100, 0, 50, 24] };
+  t.mock.method(native, "rect", (node) => AT[node.testID] ?? [0, 100, 300, 24]);
+  const chosen = [];
+  const trigger = h(Pressable, { label: "system", onPress() {} });
+  const tree = h(MenuGroup, null,
+    h(Menu, { label: "system", entries: ROWS, testID: "system", trigger, onAction: (v) => chosen.push(`system ${v}`) }),
+    h(MenuBar, { menus: [{ title: "File", entries: ROWS }], testID: "bar", title: () => h("view", null), onAction: (v) => chosen.push(`File ${v}`) }));
+  let r;
+  act(() => { r = create(tree, { createNodeMock: (element) => ({ testID: element.props.testID }) }); });
+  const track = r.root.findAll((n) => typeof n.type === "string" && n.props.onTrack)[0].props.onTrack;
+  const move = (phase, x, y) => act(() => track({ phase, x: 10, y: 10, dx: x - 10, dy: y - 10, canceled: false }));
+  move("down", 10, 10);
+  move("move", 110, 10);
+  move("move", 110, 110);
+  move("up", 110, 110);
+  assert.deepEqual(chosen, ["File one"]);
 });

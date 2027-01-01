@@ -14,8 +14,7 @@ ours whose windows say what has run in them (packages/components/test/app/export
 - `.of-the-window-in-front`: with two windows the menus are of the one in front, and run in it.
 - `.follows` (T3007): with a menu of the bar's start open (the mark's, the name's, a title's), the pointer on
   another of the three opens that one, alone. `.follows-from-the-keys`: also where the keys opened it; a press
-  switches, and on the open one's title closes. `.follows-held`: a press held goes along them too, and chooses
-  a row where it is let go.
+  switches, and on the open one's title closes. `.follows-held`: a press held goes along them too.
 - `.another-in-front`: another window comes to the front while a menu is open: it closes, and nothing runs.
   `.where-its-row-was`: nor by a press on that place at once. `.window-went`: so too where the window itself goes.
 - `.none`: a window without menus has its app's name alone.
@@ -204,26 +203,22 @@ def follows(d, w):
     by_keys.append(d.is_shut("Window a"))
     check("app-menus.follows-from-the-keys", all(by_keys), {"from the keys, to Edit, to the mark, shut by the mark": by_keys, "open": left_open(d)})
 
-    # A press on the mark, held and dragged to a title, and released on a row of its menu: it runs. Or
-    # released on a title: that menu stays open.
     ran = len(w.ran())
+    # A press on the mark, held and dragged along the titles: each one's menu opens, and where it is let go on a
+    # title that menu stays. (A row chosen by the same press is not looked at here: on the bar no held press
+    # chooses a row, also among a MenuBar's own titles. The handle that the group's menus share for it:
+    # kit/packages/components/test/menuGroup.test.mjs.)
     x, y = middle(d, MARK)
     button(d, x, y, "press")
     said = [("mark", becomes(d, "mark"))]
     for what in ("name", "Edit", "Text"):
         point(d, *middle(d, left_id(d, what)))
         said.append((what, becomes(d, what)))
-    row = wait_for(lambda: d.row("Bold"), 3, 0.01)
-    if row:
-        bx, by, bw, bh = row["bounds"]
-        point(d, round(bx + bw / 2), round(by + bh / 2))
-        button(d, round(bx + bw / 2), round(by + bh / 2), "release")
-    else:
-        button(d, x, y, "release")
-    shut = d.is_shut("Window a")
-    wait_for(lambda: len(w.ran()) > ran, 3, 0.02)
+    button(d, *middle(d, left_id(d, "Text")), "release")
     time.sleep(QUIET_S)
-    chosen = w.ran()[ran:]
+    said.append(("Text, released", becomes(d, "Text")))
+    d.key(ESC)
+    shut = d.is_shut("Window a")
     # From a title to the mark, and released there.
     x, y = middle(d, left_id(d, "Edit"))
     button(d, x, y, "press")
@@ -242,8 +237,8 @@ def follows(d, w):
     point(d, 900, 600)
     button(d, 900, 600, "release")
     away = d.is_shut("Window a")
-    check("app-menus.follows-held", all(one[1] is None for one in said) and shut and chosen == ["a bold"] and stayed and away_from is None and away,
-          {"said": said, "row": bool(row), "shut": shut, "chosen": chosen, "stayed then shut": stayed, "let go on nothing": [away_from, away], "open": left_open(d)})
+    check("app-menus.follows-held", all(one[1] is None for one in said) and shut and stayed and away_from is None and away and len(w.ran()) == ran,
+          {"said": said, "shut": [shut, stayed], "let go on nothing": [away_from, away], "ran": w.ran()[ran:], "open": left_open(d)})
 
 
 def along_the_bar(d, first, *then):
