@@ -121,7 +121,7 @@ class Box:
             ws = json.loads(o.strip().splitlines()[-1])
         except (ValueError, IndexError):
             return []
-        return [w for w in ws if not app or ((w.get("sandbox") or {}).get("app") == app and w.get("mapped"))]
+        return [w for w in ws if not app or (((w.get("sandbox") or {}).get("app") == app or w.get("app_id") == app) and w.get("mapped"))]
 
     def frame(self, app=APP):
         w = self.windows(app)
@@ -288,7 +288,20 @@ class Box:
                             say("Settings says", (nodes().get("settings-development") or {}).get("texts"))
             if how.startswith("the Accounts"):
                 self.shot("settings-not-driven")
-                say("Settings could not be driven; opened", opened, sorted(nodes())[:30])
+                say("Settings could not be driven; opened", opened, sorted(nodes())[:30], "windows", [(w.get("app_id"), w.get("title")) for w in self.windows()])
+                # Without the inspection socket, as a person opens it: does it open at all?
+                self.chord("esc")
+                time.sleep(1)
+                self.chord("meta_l", "spc")
+                time.sleep(1.5)
+                self.type("settings")
+                time.sleep(1.5)
+                self.chord("ret")
+                time.sleep(15)
+                self.shot("settings-plain")
+                say("plain Settings: windows", [(w.get("app_id"), w.get("title")) for w in self.windows()],
+                    self.v.run(f"journalctl -b _UID={self.uid} -o cat --no-pager | grep -i settings | tail -8")[1][-1500:])
+                self.chord("esc")
             self.chord("ctrl", "shift", "w")
             time.sleep(3)
         if not self.records():
@@ -302,6 +315,8 @@ class Box:
                                  f"ls /home/{self.u}/config/environments/{self.env}")[1].replace("\n", " ")[:600])
 
     def launch(self, app, typed):
+        # The socket's folder first: an app that is not sandboxed may have none.
+        self.v.run(f"install -d -o {self.uid} -g {self.gid} -m 700 /run/user/{self.uid}/app /run/user/{self.uid}/app/{app}")
         self.v.run(f"{self.mgr} systemctl --user set-environment KIT_INSPECT={self.sock(app)}")
         self.chord("meta_l", "spc")
         time.sleep(1.5)
@@ -373,11 +388,11 @@ class Box:
 
     def look(self):
         n = self.nodes()
-        row = n.get("terminal-download-row") or {}
+        def said(prefix):
+            return [v for k, e in sorted(n.items()) if k.startswith(prefix) for v in (e.get("label"), e.get("value")) if v not in (None, "")]
         spin = n.get("terminal-download") or {}
-        env = n.get(f"terminal-environment-{self.env}") or {}
         err = n.get("terminal-error") or {}
-        return {"row": row.get("texts"), "ring": spin.get("value") if spin else "none", "env": env.get("texts"),
+        return {"row": said("terminal-download-row"), "ring": spin.get("value") if spin else "none", "env": said(f"terminal-environment-{self.env}"),
                 "notice": err.get("texts"), "screen": bool(self.screens_of(n)),
                 "window": bool(n)}
 
@@ -790,6 +805,7 @@ def new_tab(box, name, by):
 def tabs(box):
     drag_to(box, 800, 520)
     time.sleep(1)
+    box.measure()
     # Only the one tab's shell in front: start from where the part before left off.
     into_shell(box)
     box.line("m=ONE")
@@ -878,6 +894,7 @@ def font(box):
     drag_to(box, 800, 520)
     time.sleep(1)
     new_shell(box)
+    box.measure()
     box.script("u", TEXT)
     box.line(". ./u")
     time.sleep(2)
@@ -898,6 +915,7 @@ def font(box):
 
 def main_part(box):
     first_shell(box)
+    box.measure()
     for step in (tabs, font):
         try:
             step(box)
@@ -942,7 +960,7 @@ def main(argv):
         say("room for the machine taken", place.name.rsplit("/", 1)[1])
     out.mkdir(parents=True, exist_ok=True)
     # Short, for the sockets' sake; on the Mac in the machine's folder, on its disk's volume.
-    work = Path(tempfile.mkdtemp(prefix="w", dir="/tmp" if kind == "x86" else machine))
+    work = Path(tempfile.mkdtemp(prefix="w", dir="/tmp" if kind == "x86" else ROOT / "build"))
     lib.A = SimpleNamespace(work=str(work), out=str(out))
     for part in parts:
         qsock = str(work / "q.sock")
