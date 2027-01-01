@@ -34,6 +34,11 @@ fi
 cp "$here/storm.rs" "$work/src/storm.rs"
 cp "$here/Cargo.toml.in" "$work/Cargo.toml"
 [[ -n ${KIT_VT_PREFIX:-} ]] || eval "$(bash "$root/kit/tests/ci/terminal-engine.sh")"
+# The work folder is outside kit/, whose toolchain this is built with.
+if command -v rustup >/dev/null; then
+  RUSTUP_TOOLCHAIN=$(cd "$root/kit" && rustup show active-toolchain | cut -d' ' -f1)
+  export RUSTUP_TOOLCHAIN
+fi
 (cd "$work" && cargo build --release -q)
 # The holder's own tests, with what is proposed.
 if [[ $mode == proposed ]]; then (cd "$work" && cargo test --release -q --bin rouge-session 2>&1 | tail -15); fi
