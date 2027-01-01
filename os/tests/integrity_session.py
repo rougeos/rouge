@@ -535,7 +535,11 @@ def t_setup_walk():
         next_panel()
 
         panel("account-page")
-        judged("Full name has the keyboard", says("focused full") == "yes")
+        # With no key pressed; the panel's heading is there before its first field is.
+        until = time.time() + 5
+        while not (at := says("focused full") == "yes") and time.time() < until:
+            time.sleep(0.3)
+        judged("Full name has the keyboard", at)
         need("the keyboard reaches Full name", reaches("full"))
         need("announcements are counted", says("watch", 20) == "yes")
         type_text(words.FULL)

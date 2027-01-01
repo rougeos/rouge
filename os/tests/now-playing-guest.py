@@ -663,6 +663,9 @@ def the_web():
         root("openssl", "req", *key, "-subj", "/CN=covers", "-keyout", f"{WEB}/server.key", "-out", f"{WEB}/server.csr")
         root("openssl", "x509", "-req", "-in", f"{WEB}/server.csr", "-CA", f"{WEB}/ca.pem", "-CAkey", f"{WEB}/ca.key", "-CAcreateserial",
              "-days", "3650", "-extfile", f"{WEB}/server.ext", "-out", f"{WEB}/server.pem")
+        # `ip` leaves a mount at this folder, writable, also in the view of every
+        # service that has /run read-only, where G22 finds it.
+        undo.append(("umount", "/run/netns"))
         root("ip", "netns", "add", NET)
         undo.append(("ip", "netns", "del", NET))
         root("ip", "link", "add", VETH[0], "type", "veth", "peer", "name", VETH[1], "netns", NET)
@@ -1257,7 +1260,8 @@ def journal(them):
     runs_ = [says(l) for l in lines if NAME in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
     told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", "a song and a crash", *(f"{p.unique} {p.request().split()[1].decode()[:16]}" for p in them)))]
     everyone = subprocess.run(["journalctl", "--no-pager", "-o", "cat", f"--since={since}"], capture_output=True, text=True, errors="replace", timeout=60).stdout
-    named = [l[:200] for l in everyone.splitlines() if ZONE in l]
+    # But for what the resolver says of the test's own setting (the_web).
+    named = [l[:200] for l in everyone.splitlines() if ZONE in l and "set search domain list" not in l]
     CHECKS["no line of anybody's in the journal names a web address that a player said"] = not named
     SEEN["the journal, lines with a web address"] = named[:5]
     SEEN["the journal"] = {"lines": len(lines), "of the runs": sorted(set(runs_))[:20], "how many": len(runs_), "of a song": told[:5]}

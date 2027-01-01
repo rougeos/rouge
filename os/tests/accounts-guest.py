@@ -6815,7 +6815,7 @@ def folder_record(user):
 
 
 # What the area's copy of a record has alone.
-IN_THE_AREA = {"appDataChanges", "devMode", "public", "copy", "wayIn", "grant"}
+IN_THE_AREA = {"appDataChanges", "devMode", "public", "copy", "wayIn", "grant", "privacy", "personalSetup"}
 
 
 def ac13(say):
