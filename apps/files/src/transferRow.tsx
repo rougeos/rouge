@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { Button, Column, FileIcon, IconButton, ProgressBar, Row } from "@rouge-kit/components";
+import { Button, Column, FileIcon, FolderIcon, IconButton, ProgressBar, Row } from "@rouge-kit/components";
 import { folderSearch, x } from "@rouge-kit/icons";
 import { select, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -18,9 +18,13 @@ interface TransferRowProps {
   readonly transfer: QueuedTransfer | TransferEvidence;
   readonly isNew: boolean;
   readonly canRetry: boolean;
+  /** Show in Files was pressed and the folder this copy made was not found. */
+  readonly isLost: boolean;
+  /** This row says what could not be kept: one row says it for a whole paste. */
+  readonly isNotKeptSaid: boolean;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
-  readonly onShow: (destination: string, name: string) => void;
+  readonly onShow: (transfer: QueuedTransfer | TransferEvidence) => void;
 }
 
 //
@@ -157,7 +161,7 @@ function conflictText(row: QueuedTransfer, file: string, alternative: string | u
 //
 
 export const TransferRow: FC<TransferRowProps> = props => {
-  const { transfer, isNew, canRetry, onAction, onDismissNotice, onShow } = props;
+  const { transfer, isNew, canRetry, isLost, isNotKeptSaid, onAction, onDismissNotice, onShow } = props;
   const notice = "request" in transfer ? transfer : undefined;
   const row = "request" in transfer ? undefined : transfer;
   const { id, name, source, operation } = "request" in transfer ? transfer.request : transfer;
@@ -169,7 +173,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const alternative = conflict?.proposal && displayName(conflict.proposal.key);
   const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
-  const missing = missingText(result) ?? notKeptText(result);
+  const missing = missingText(result) ?? (isNotKeptSaid ? notKeptText(result) : undefined);
   // Red where something is not there that should be. A stop that the person asked for is not that.
   const isFailed = row?.phase === "failed" || !!result?.folder?.failures;
   const original = location(source);
@@ -188,7 +192,8 @@ export const TransferRow: FC<TransferRowProps> = props => {
 
   return (
     <Layout role="none" $enter={isNew} testID={`transfer-${id}`}>
-      <FileIcon kind={kind === "file" ? undefined : kind} size={40} testID={`item-${id}`} />
+      {isFolder ? <FolderIcon size={40} testID={`item-${id}`} />
+        : <FileIcon kind={kind === "file" ? undefined : kind} size={40} testID={`item-${id}`} />}
       <Content role="none">
         <Details role="none"><Name>{choice?.title ?? title}</Name></Details>
         {row && (!result || isConfirmed(result)) ? (
@@ -227,10 +232,10 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </Name>
               </Line>
               <Below role="none">
-                <Amount $proposal={!!alternative}>
+                <Amount $proposal={!!alternative} role={isLost ? "status" : undefined}>
                   {alternative ? keepBothLabel(alternative)
-                    : missing ?? (!isStopped ? t`From ${original}/${file}`
-                      : unchanged)}
+                    : isLost ? t`The copied folder couldn’t be located.`
+                      : missing ?? (!isStopped ? t`From ${original}/${file}` : unchanged)}
                 </Amount>
               </Below>
             </Texts>
@@ -261,7 +266,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
                       size="regular"
                       isRound
                       testID={`show-${id}`}
-                      onPress={() => onShow(shown.destination, shown.targetName)}
+                      onPress={() => onShow(transfer)}
                     />
                   )}
                   {/* A folder that was made stays: it is not copied over again. */}

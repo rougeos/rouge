@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:37Z
+updated: 2027-01-01T18:21Z
 parent: T2726
 ---
 
@@ -25,3 +25,5 @@ The dialog should say it in one short sentence, only when a linked app is open i
 ## Log
 
 - 2027-01-01T11:37Z From image 41 the system says for each environment whether something runs there with other folders than are set (T3015, being built). So Settings can show the note about reopening from that alone, and it goes away by itself. Apps uses it once Kit’s reader has the field.
+- 2027-01-01T17:28Z No change for this sentence is on T3016's branch: the Developer Mode dialog is still as it was.
+- 2027-01-01T18:21Z Checked kit/t3016-restart again: no change for this task is on it.

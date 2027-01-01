@@ -26,6 +26,8 @@ interface Progress {
   readonly completedBytes: number;
   readonly totalBytes?: number;
   readonly items?: { readonly copied: number; readonly total?: number };
+  /** The folder a folder copy made, in hex (`FolderCopyProgress.item`). */
+  readonly item?: string;
 }
 
 interface Row {

@@ -4,11 +4,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { statfsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { FolderCache } from "../src/folderCache.ts";
@@ -50,6 +51,17 @@ async function session(home, database) {
   const cache = new FolderCache(home, undefined, undefined, undefined,
     { setUnfinishedWork: work => { app.work = work; return true; }, quit: () => {} }, requests);
   return { db, requests, cache, queue: cache.transfers, app };
+}
+
+/** As a transfer's record holds it. */
+async function identityOf(folder, name) {
+  const handle = await open(folder, "r");
+  try {
+    const { entries: [item] } = await identifyEntries(handle, [name]);
+    return Buffer.from(item.identity).toString("hex");
+  } finally {
+    await handle.close();
+  }
 }
 
 async function paste(s, files, to = "To") {
@@ -319,9 +331,10 @@ test("a name at the length limit is shortened for its copy beside it", { skip },
 test("Show in Files is told which item is there now", { skip }, async t => {
   const s = await setup(t);
   await mkdir(join(s.to, "Trip"));
-  const item = await s.cache.shownItem("To", "Trip");
+  const identity = await identityOf(s.to, "Trip");
+  const item = await s.cache.shownItem("To", "Trip", identity);
   assert.equal(String(item.folder), "To");
   assert.equal(String(item.name), "Trip");
   assert.equal(item.was.item.identity.length > 0, true);
-  assert.equal(await s.cache.shownItem("To", "gone"), undefined);
+  assert.equal(await s.cache.shownItem("To", "gone", identity), undefined);
 });

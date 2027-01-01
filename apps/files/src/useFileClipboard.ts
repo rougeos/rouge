@@ -1,5 +1,5 @@
 import { join, relative, sep } from "node:path";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { copy as write, readClipboard, useClipboard } from "./clipboard.ts";
 import type { FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts";
@@ -8,6 +8,8 @@ import type { FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts"
 export interface ClipboardWriter {
   readonly home: string;
   readonly paste: FolderCache["paste"];
+  /** Given where a quick paste shows no window (pasteDelay.ts): what it arrived as is then selected. */
+  readonly whenCopied?: (ids: readonly string[]) => Promise<readonly string[]>;
 }
 
 type Answer = Awaited<ReturnType<FolderCache["paste"]>>;
@@ -25,10 +27,24 @@ export interface FileClipboardController {
 export const useFileClipboard = controller(function useFileClipboard(
   path: string, snapshot: FolderSnapshot | undefined, byName: ReadonlyMap<string, FolderEntry>,
   writer: ClipboardWriter | undefined, isDisabled: boolean,
+  selected: readonly string[], select: (keys: string[]) => void,
 ): FileClipboardController {
   const { hasFiles } = useClipboard();
   const visit = useMemo(() => Symbol(), [writer, path]);
   const [last, setLast] = useState<{ visit: symbol; problem: FileClipboardController["problem"] }>();
+  // What a paste brought, until the listing has it. A selection made since is the person's.
+  const [arrived, setArrived] = useState<{ visit: symbol; selected: readonly string[]; names: readonly string[] }>();
+  useEffect(() => {
+    if (!arrived) {
+      return;
+    }
+    if (arrived.visit !== visit || arrived.selected !== selected) {
+      setArrived(undefined);
+    } else if (arrived.names.every(name => byName.has(name))) {
+      setArrived(undefined);
+      select([...arrived.names]);
+    }
+  }, [arrived, visit, selected, byName, select]);
   const canUse = !isDisabled && !!writer && !!snapshot && !snapshot.error;
   // Files and folders. A link is copied only as part of a folder. A name that is not text has no
   // path to hand on.
@@ -66,6 +82,11 @@ export const useFileClipboard = controller(function useFileClipboard(
     }
     if (answer.kind !== "queued" && answer.kind !== "canceled") {
       setLast({ visit, problem: answer });
+    } else if (answer.kind === "queued" && writer!.whenCopied) {
+      const names = await writer!.whenCopied(answer.ids);
+      if (names.length) {
+        setArrived({ visit, selected, names });
+      }
     }
   };
   return {

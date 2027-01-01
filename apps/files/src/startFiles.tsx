@@ -25,7 +25,9 @@ import type { VisitHandler } from "./useNavigation.ts";
 import type { VolumeLocation } from "./useExternalDisks.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
+import { PASTE_WINDOW_DELAY } from "./pasteDelay.ts";
 import { Transfers } from "./transfers.tsx";
+import type { ShowCopied } from "./useShowCopied.ts";
 import { VisibleDetails } from "./visibleDetails.ts";
 import { FilesWindows, type SavedWindow } from "./windowState.ts";
 import { WindowStorageDialog } from "./windowStorageDialog.tsx";
@@ -213,7 +215,7 @@ export async function startFiles(
     // A visible start must claim Kit's initial window even if the first
     // request is refused before React has committed anything.
     // Show in Files from a transfer's row: set once items can be shown.
-    let showCopied = (_destination: string, _name: string) => {};
+    let showCopied: ShowCopied = async () => false;
     class FilesRoot extends Component<{ readonly children: ReactNode }> {
       componentDidMount() {
         if (this.props.children) { markClaimed(); }
@@ -231,7 +233,7 @@ export async function startFiles(
       render() {
         const open = Array.from(browsers).flatMap(browser => browser.frame && browser.active ? [browser.active] : []);
         return (
-          <Transfers queue={cache.transfers} browsers={open} onShow={(destination, name) => showCopied(destination, name)}>
+          <Transfers queue={cache.transfers} browsers={open} onShow={(destination, name, item) => showCopied(destination, name, item)}>
             {this.props.children}
             {choices && <FileDialogs requests={choices} cache={cache} />}
           </Transfers>
@@ -390,7 +392,11 @@ export async function startFiles(
         prepareForOpen: cache.prepareForOpen.bind(cache),
         putBack: cache.putBack.bind(cache),
       } : undefined,
-      clipboard: process.platform === "linux" ? { home, paste: cache.paste.bind(cache) } : undefined,
+      clipboard: process.platform === "linux" ? {
+        home,
+        paste: cache.paste.bind(cache),
+        ...(PASTE_WINDOW_DELAY > 0 && { whenCopied: (ids: readonly string[]) => cache.transfers.whenCopied(ids) }),
+      } : undefined,
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),
@@ -679,7 +685,7 @@ export async function startFiles(
       }
     };
     if (serve) { stopShowing = serve(showItem); }
-    showCopied = (destination, name) => {
+    showCopied = async (destination, name, identity) => {
       const turn: ShowTurn = {
         signal: new AbortController().signal,
         comeForward: window => {
@@ -687,10 +693,14 @@ export async function startFiles(
           return true;
         },
       };
-      // What is gone by now is not shown, and the row stays.
-      void cache.shownItem(destination, name)
-        .then(item => item && showItem(item, turn))
-        .catch(() => log("[Files] Unable to show a copied folder"));
+      try {
+        const item = await cache.shownItem(destination, name, identity);
+        // It can still be replaced between this look and the one that shows it.
+        return !!item && (await showItem(item, turn)).kind !== "changed";
+      } catch {
+        log("[Files] Unable to show a copied folder");
+        return false;
+      }
     };
 
     const visit = async (browser: Browser, request: Request, saved = request.paths ? undefined : browser.saved) => {

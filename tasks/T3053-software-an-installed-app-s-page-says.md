@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:41Z
+updated: 2027-01-01T18:21Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T851
@@ -61,3 +61,5 @@ Lean: 1
   - One thing to know: “It asks you first before it uses …” holds on an image that asks. Today’s test images do. A product image does not limit apps yet, and Software is not told which kind it runs on, so this has to be settled before a release.
   - The page before installing is unchanged. It says “When you open the app, you’ll be asked about …”, which is not exact for the microphone: that is asked when the app first records.
 - 2027-01-01T13:41Z asked: An installed app’s page in Software said that its permissions are unavailable. It can now show them, in a section called Permissions: - what the app has without asking, one line each (Network, Display, Audio, Graphics) - one sentence with what it asks you for first: “It asks you first before it uses: files in your folders, the microphone, notifications.” - where your answer about the microphone is: in Settings, under App Permissions - for an app that asks for nothing, only “This app has no access without asking you.” The technical names are under Show Permission Details. Open Preview shows three apps. Is this right? (1: Yes, as it is. The page before installing then gets the same words; 2: Yes, as it is, and leave the page before installing alone; 3: Not yet, I write in the thread what to change)
+- 2027-01-01T17:23Z For the same words on the page before an install: an editor’s request to run commands outside is shown as refused today, and a person could think that the editor won’t work with an environment. It does once it is linked (T2980).
+- 2027-01-01T18:21Z Merges cleanly into desktop 93 as it is; types and Software's tests pass on the Mac; stills identical to the preview. Its join with T2891 is kit/t2891-t3053-on93 (af3e2108ab). Nothing landed.

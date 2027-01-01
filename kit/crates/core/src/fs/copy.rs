@@ -1,6 +1,8 @@
 //! Copying a regular file into an open directory without ever replacing anything
 //! (packages/fs/README.md), with a count to show meanwhile and a way to stop.
 //!
+//! The attributes that people and apps attached, and the access list, come too (`attributes.rs`).
+//!
 //! Until the copy is whole there is nothing under its name: the data goes to a file without a name,
 //! is written to the disk, and then gets its name in one call that never replaces. The source is
 //! only ever read.
@@ -51,7 +53,11 @@ use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use super::{Item, OpenError, RenameError, Which, entry_name, identify_open, is_refused, open_regular_file, rename_without_replacing, stat_at};
+use super::attributes;
+use super::{Item, NotKept, OpenError, RenameError, Which, entry_name, identify_open, is_refused, open_regular_file, rename_without_replacing, stat_at};
+
+/// The least that a hole is made of: a block of the usual file systems.
+const BLOCK: usize = 4 << 10;
 
 /// What is read, written, waited for and counted at a time, with a look for a cancel each time. Only
 /// where the disk is slow to take a step does a cancel wait longer, for that step.
@@ -95,6 +101,8 @@ pub struct Copied {
     pub bytes: u64,
     /// The two files share their data on the disk, until one of them is changed.
     pub is_shared: bool,
+    /// What the file had that the copy does not.
+    pub not_kept: NotKept,
 }
 
 /// Why nothing was copied. There is nothing new at the destination in each case.
@@ -319,7 +327,8 @@ fn copy(
     // An empty file has nothing to share.
     let may_share = !way.is_never_shared && before.len() > 0;
     if may_share && sys::share_as(&source, to_directory, &name)? {
-        return Ok(Copied { bytes: 0, is_shared: true });
+        // The system's clone has every attribute already.
+        return Ok(Copied { bytes: 0, is_shared: true, not_kept: NotKept::default() });
     }
     let unfinished = Unfinished::new(to_directory, way.is_never_unnamed)?;
     let is_shared = may_share && sys::share(&source, &unfinished.file);
@@ -330,6 +339,9 @@ fn copy(
         let mut chunk = vec![0; CHUNK];
         let file = &unfinished.file;
         let can_wait = sys::can_wait(file);
+        // A file that takes less room than its size has holes: the copy is given them too, where the
+        // destination has them. Elsewhere what is skipped is filled at once, uncounted (FAT, exFAT).
+        let has_holes = before.blocks() * 512 < before.len() && sys::keeps_holes(to_directory);
         // Up to where the system was told to write, and up to where that is done and counted.
         let (mut begun, mut done) = (0, 0);
         let mut count = |end: u64| {
@@ -361,7 +373,11 @@ fn copy(
             if bytes + n as u64 > before.len() {
                 return Err(CopyError::SourceChanged);
             }
-            (&*file).write_all(&chunk[..n]).map_err(refused)?;
+            if has_holes {
+                write_around_holes(file, &chunk[..n], bytes).map_err(refused)?;
+            } else {
+                (&*file).write_all(&chunk[..n]).map_err(refused)?;
+            }
             bytes += n as u64;
             if !can_wait {
                 count(bytes)?;
@@ -377,6 +393,10 @@ fn copy(
             }
             at(CopyPhase::Copying);
         }
+        // A hole at the end has had nothing written.
+        if has_holes {
+            file.set_len(bytes).map_err(refused)?;
+        }
         if can_wait && bytes > begun {
             sys::write_out(file, begun, bytes - begun).map_err(refused)?;
         }
@@ -384,16 +404,31 @@ fn copy(
         control.enter(CopyPhase::Finalizing);
     }
     at(CopyPhase::Finalizing);
+    // While the copy can still be written: a mode that forbids it comes after.
+    let (not_kept, permissions) = attributes::carry(&source, &unfinished.file, &before);
     let after = facts(&source)?;
     let is_same = (after.len(), after.modified().ok()) == (before.len(), before.modified().ok());
     if !is_same || (!is_shared && bytes != before.len()) {
         return Err(CopyError::SourceChanged);
     }
-    keep(&unfinished.file, &before);
+    keep(&unfinished.file, permissions, &before);
     unfinished.file.sync_all().map_err(refused)?;
     control.go_on()?;
     unfinished.name(to, &name)?;
-    Ok(Copied { bytes, is_shared })
+    Ok(Copied { bytes, is_shared, not_kept })
+}
+
+/// Writes `chunk` at `at` into a new file, but for its blocks of zeros, which are left as holes.
+fn write_around_holes(file: &File, chunk: &[u8], at: u64) -> io::Result<()> {
+    // From where the bytes are to be written.
+    let mut from = 0;
+    for (i, block) in chunk.chunks(BLOCK).enumerate() {
+        if block == &[0; BLOCK][..block.len()] {
+            file.write_all_at(&chunk[from..i * BLOCK], at + from as u64)?;
+            from = i * BLOCK + block.len();
+        }
+    }
+    file.write_all_at(&chunk[from..], at + from as u64)
 }
 
 fn facts(source: &File) -> Result<Metadata, CopyError> {
@@ -412,9 +447,9 @@ fn refused(e: io::Error) -> CopyError {
 /// The permissions (never the bits that lend the owner's rights) and the modification time. A volume
 /// that cannot hold them, as FAT, refuses: the copy is then as private as it was made, for the
 /// person alone.
-fn keep(file: &File, source: &Metadata) {
-    let _ = file.set_permissions(Permissions::from_mode(source.permissions().mode() & 0o777));
-    if let Ok(modified) = source.modified() {
+fn keep(file: &File, permissions: u32, before: &Metadata) {
+    let _ = file.set_permissions(Permissions::from_mode(permissions));
+    if let Ok(modified) = before.modified() {
         let _ = file.set_times(FileTimes::new().set_modified(modified));
     }
 }
@@ -519,6 +554,13 @@ mod sys {
     use std::io;
     use std::os::fd::{AsRawFd, BorrowedFd};
 
+    /// Whether the file system of `directory` leaves what is not written without room: btrfs, ext4,
+    /// XFS, the memory file system, and a container's layers over one of them.
+    pub fn keeps_holes(directory: BorrowedFd<'_>) -> bool {
+        let found = super::super::sys::file_system(directory.as_raw_fd());
+        matches!(found, Ok(0x9123_683E | 0xEF53 | 0x5846_5342 | 0x0102_1994 | 0x794C_7630))
+    }
+
     /// `FICLONE`, from `<linux/fs.h>`: `_IOW(0x94, 9, int)`, one number on both architectures.
     const FICLONE: libc::c_ulong = 0x4004_9409;
 
@@ -581,7 +623,8 @@ mod sys {
 
 #[cfg(target_vendor = "apple")]
 mod sys {
-    use super::{CopyError, refused};
+    use super::{CopyError, Side, refused};
+    use std::os::unix::fs::MetadataExt;
     use std::ffi::CStr;
     use std::fs::File;
     use std::io;
@@ -590,6 +633,13 @@ mod sys {
     /// clonefile(2): the data shared, the name given only if it is free, in one call. It keeps every
     /// attribute of the file. False where the volume cannot, or the two are not one volume.
     pub fn share_as(source: &File, directory: BorrowedFd<'_>, name: &CStr) -> Result<bool, CopyError> {
+        // A new file takes its folder's group here. A clone has its mode and its name at once: where
+        // the group's rights and the others' differ and the group would be another, the copy is written.
+        let file = source.metadata().map_err(|e| CopyError::Other(Side::Source, e))?;
+        let folder = super::stat_at(directory.as_raw_fd(), c".").map_err(refused)?;
+        if file.gid() != folder.st_gid && file.mode() >> 3 & 7 != file.mode() & 7 {
+            return Ok(false);
+        }
         // SAFETY: the name is NUL-terminated and lives through the call; both descriptors are open.
         let r = unsafe { libc::fclonefileat(source.as_raw_fd(), directory.as_raw_fd(), name.as_ptr(), 0) };
         if r == 0 {
@@ -601,6 +651,11 @@ mod sys {
     }
 
     pub fn share(_source: &File, _to: &File) -> bool {
+        false
+    }
+
+    /// A gap that a write leaves is filled here.
+    pub fn keeps_holes(_directory: BorrowedFd<'_>) -> bool {
         false
     }
 
@@ -643,6 +698,11 @@ mod sys {
         false
     }
 
+    /// A gap that a write leaves is filled here.
+    pub fn keeps_holes(_directory: BorrowedFd<'_>) -> bool {
+        false
+    }
+
     pub fn unnamed(_directory: BorrowedFd<'_>) -> io::Result<Option<File>> {
         Ok(None)
     }
@@ -669,12 +729,14 @@ mod sys {
 #[cfg(test)]
 mod tests {
     use super::super::tests::Scratch;
+    #[cfg(target_os = "linux")]
+    use super::super::copy_attributes;
     use super::*;
     use std::fs;
     use std::os::fd::AsFd;
     use std::io::{Read, Seek};
     use std::os::unix::fs::symlink;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::{Duration, SystemTime};
 
     /// The ways a copy can go, whatever this volume would choose.
@@ -747,6 +809,275 @@ mod tests {
         }
     }
 
+    /// An access list as the system takes it: the owner's rights `owner`, one named person's
+    /// `person`, the owning group's `group`, the mask and the others'.
+    #[cfg(target_os = "linux")]
+    fn access_list(owner: u16, person: u16, group: u16, mask: u16, others: u16) -> Vec<u8> {
+        const NONE: u32 = u32::MAX;
+        let mut list = 2u32.to_le_bytes().to_vec();
+        for (tag, rights, number) in [(0x01u16, owner, NONE), (0x02, person, 4242), (0x04, group, NONE), (0x10, mask, NONE), (0x20, others, NONE)] {
+            list.extend(tag.to_le_bytes());
+            list.extend(rights.to_le_bytes());
+            list.extend(number.to_le_bytes());
+        }
+        list
+    }
+
+    fn c_path(path: &Path) -> CString {
+        CString::new(path.as_os_str().as_bytes()).unwrap()
+    }
+
+    fn try_set(path: &Path, name: &[u8], value: &[u8]) -> io::Result<()> {
+        let (path, name) = (c_path(path), CString::new(name).unwrap());
+        // SAFETY: both are NUL-terminated, and the value has the length given.
+        #[cfg(target_os = "linux")]
+        let r = unsafe { libc::setxattr(path.as_ptr(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0) };
+        // SAFETY: as above.
+        #[cfg(target_vendor = "apple")]
+        let r = unsafe { libc::setxattr(path.as_ptr(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0, 0) };
+        if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+
+    fn set(path: &Path, name: &[u8], value: &[u8]) {
+        try_set(path, name, value).unwrap_or_else(|e| panic!("{}: {e}", String::from_utf8_lossy(name)));
+    }
+
+    fn get(path: &Path, name: &[u8]) -> Option<Vec<u8>> {
+        let (path, name) = (c_path(path), CString::new(name).unwrap());
+        let mut value = vec![0u8; 1 << 16];
+        // SAFETY: both are NUL-terminated, and the buffer has the length given.
+        #[cfg(target_os = "linux")]
+        let n = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), value.as_mut_ptr().cast(), value.len()) };
+        // SAFETY: as above.
+        #[cfg(target_vendor = "apple")]
+        let n = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), value.as_mut_ptr().cast(), value.len(), 0, 0) };
+        value.truncate(usize::try_from(n).ok()?);
+        Some(value)
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    /// A name that is no text; macOS takes none.
+    const ODD_NAME: &[u8] = if cfg!(target_os = "linux") { b"user.\xff" } else { "user.\u{e9}".as_bytes() };
+
+    /// Names and values of a person's file; one value is empty.
+    const ATTRIBUTES: [(&[u8], &[u8]); 4] =
+        [(b"user.xdg.origin.url", b"https://example.org/film"), (ODD_NAME, b"\0\x01"), (b"user.xdg.tags", b""), (b"user.comment", &[7; 500])];
+
+    #[test]
+    fn a_copy_has_the_attributes_of_its_file() {
+        for way in WAYS {
+            for permissions in [0o600, 0o400] {
+                let (work, archive) = folders("attributes");
+                work.write(b"a", "mine");
+                ATTRIBUTES.iter().for_each(|(name, value)| set(&work.path(b"a"), name, value));
+                // Enough names that their list is a long one, and no more than ext4 has room for.
+                let many: Vec<String> = (0..30).map(|i| format!("user.a-name-that-takes-some-room-{i}")).collect();
+                many.iter().for_each(|name| set(&work.path(b"a"), name.as_bytes(), b"x"));
+                set(&work.path(b"a"), b"user.document-portal.host-path", b"/somewhere");
+                fs::set_permissions(work.path(b"a"), Permissions::from_mode(permissions)).unwrap();
+                let copied = go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
+                assert_eq!(copied.not_kept, NotKept::default(), "{way:?}");
+                let b = archive.path(b"b");
+                for (name, value) in ATTRIBUTES {
+                    assert_eq!(get(&b, name).as_deref(), Some(value), "{way:?}: {}", String::from_utf8_lossy(name));
+                }
+                many.iter().for_each(|name| assert_eq!(get(&b, name.as_bytes()).as_deref(), Some(&b"x"[..])));
+                assert_eq!(get(&b, b"user.document-portal.host-path").is_some(), cfg!(not(target_os = "linux")));
+                assert_eq!(mode(&b), permissions);
+            }
+        }
+    }
+
+    /// From the memory file system, which takes the largest values, to each volume at hand: what does
+    /// not go over is told. A move between two volumes is such a copy, and then the file is removed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_attribute_that_another_volume_does_not_take_is_told() {
+        for size in [3000, 16_000, 65_536] {
+            for volume in super::super::tests::volumes() {
+                let (from, to) = (Scratch::within(Path::new("/dev/shm"), "from"), Scratch::within(&volume, "to"));
+                from.write(b"a", "mine");
+                set(&from.path(b"a"), b"user.big", &vec![b'v'; size]);
+                set(&from.path(b"a"), b"user.small", b"s");
+                let copied = copy(any(&from.dir(), OsStr::new("a")), to.dir().as_fd(), OsStr::new("b"), &CopyControl::new(), Way::default(), |_| ()).unwrap();
+                fs::remove_file(from.path(b"a")).unwrap();
+                let is_there = get(&to.path(b"b"), b"user.big").is_some_and(|v| v == vec![b'v'; size]);
+                println!("{}: a value of {size}: {is_there}", volume.display());
+                assert_eq!(copied.not_kept, NotKept { attributes: !is_there, access_list: false }, "{size}");
+                assert_eq!(get(&to.path(b"b"), b"user.small").as_deref(), Some(&b"s"[..]));
+                assert_eq!(to.read(b"b").as_deref(), Some("mine"));
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn no_more_than_a_bound_is_read_from_a_file() {
+        let (from, to) = (Scratch::within(Path::new("/dev/shm"), "from"), Scratch::within(Path::new("/dev/shm"), "to"));
+        from.write(b"a", "mine");
+        let names: Vec<String> = (0..20).map(|i| format!("user.{i}")).collect();
+        names.iter().for_each(|name| set(&from.path(b"a"), name.as_bytes(), &[1; 60_000]));
+        let copied = copy(any(&from.dir(), OsStr::new("a")), to.dir().as_fd(), OsStr::new("b"), &CopyControl::new(), Way::default(), |_| ()).unwrap();
+        assert!(copied.not_kept.attributes);
+        let there: usize = names.iter().filter_map(|name| get(&to.path(b"b"), name.as_bytes())).map(|v| v.len()).sum();
+        assert_eq!(there, (1 << 20) / 60_000 * 60_000);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_has_the_access_list_of_its_file() {
+        for way in WAYS {
+            // One where the owner may not write: the attributes are set before the list.
+            for owner in [6, 4] {
+                let (work, archive) = folders("list");
+                work.write(b"a", "mine");
+                set(&work.path(b"a"), b"user.xdg.tags", b"red");
+                let list = access_list(owner, 6, 0, 6, 0);
+                set(&work.path(b"a"), b"system.posix_acl_access", &list);
+                let copied = go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
+                let b = archive.path(b"b");
+                assert_eq!(copied.not_kept, NotKept::default(), "{way:?}");
+                assert_eq!(get(&b, b"system.posix_acl_access"), Some(list));
+                assert_eq!(get(&b, b"user.xdg.tags").as_deref(), Some(&b"red"[..]));
+                assert_eq!(mode(&b), u32::from(owner) << 6 | 0o60);
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_is_given_what_the_first_one_has() {
+        let (work, archive) = folders("folder");
+        let (from, to) = (work.path(b"Trips"), archive.path(b"Trips"));
+        fs::create_dir(&from).unwrap();
+        fs::create_dir(&to).unwrap();
+        set(&from, b"user.xdg.tags", b"red");
+        // The mask is more than the owning group's: the mode alone would give the group that.
+        let (list, default) = (access_list(5, 7, 0, 7, 0), access_list(7, 5, 4, 5, 0));
+        set(&from, b"system.posix_acl_default", &default);
+        set(&from, b"system.posix_acl_access", &list);
+        fs::set_permissions(&to, Permissions::from_mode(0o2700)).unwrap();
+        let not_kept = copy_attributes(File::open(&from).unwrap().as_fd(), File::open(&to).unwrap().as_fd()).unwrap();
+        assert_eq!(not_kept, NotKept::default());
+        assert_eq!(get(&to, b"user.xdg.tags").as_deref(), Some(&b"red"[..]));
+        assert_eq!(get(&to, b"system.posix_acl_access"), Some(list));
+        assert_eq!(get(&to, b"system.posix_acl_default"), Some(default));
+        assert_eq!(fs::metadata(&to).unwrap().permissions().mode() & 0o7777, 0o2570);
+        // Without any: the permissions, and the sticky bit.
+        fs::create_dir(work.path(b"plain")).unwrap();
+        fs::set_permissions(work.path(b"plain"), Permissions::from_mode(0o1751)).unwrap();
+        fs::create_dir(archive.path(b"plain")).unwrap();
+        let open = |path: PathBuf| File::open(path).unwrap();
+        copy_attributes(open(work.path(b"plain")).as_fd(), open(archive.path(b"plain")).as_fd()).unwrap();
+        assert_eq!(fs::metadata(archive.path(b"plain")).unwrap().permissions().mode() & 0o7777, 0o1751);
+        // Neither a file's nor to a file.
+        work.write(b"a", "mine");
+        let refused = copy_attributes(open(work.path(b"a")).as_fd(), open(to.clone()).as_fd()).unwrap_err();
+        assert_eq!((refused.0, refused.1.raw_os_error()), (Side::Source, Some(libc::ENOTDIR)));
+        let refused = copy_attributes(open(from.clone()).as_fd(), open(work.path(b"a")).as_fd()).unwrap_err();
+        assert_eq!((refused.0, refused.1.raw_os_error()), (Side::Destination, Some(libc::ENOTDIR)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_a_volume_cannot_hold_of_a_folder_is_told() {
+        let Some(volume) = std::env::var_os("KIT_FS_PLAIN").map(PathBuf::from) else { return };
+        let (work, to) = (Scratch::new("plain-folder"), Scratch::within(&volume, "plain-folder"));
+        for (name, list) in [("access", "system.posix_acl_access"), ("default", "system.posix_acl_default")] {
+            fs::create_dir(work.path(name.as_bytes())).unwrap();
+            fs::create_dir(to.path(name.as_bytes())).unwrap();
+            fs::set_permissions(work.path(name.as_bytes()), Permissions::from_mode(0o755)).unwrap();
+            set(&work.path(name.as_bytes()), list.as_bytes(), &access_list(7, 7, 0, 7, 0));
+            let open = |path: PathBuf| File::open(path).unwrap();
+            let not_kept = copy_attributes(open(work.path(name.as_bytes())).as_fd(), open(to.path(name.as_bytes())).as_fd()).unwrap();
+            assert_eq!(not_kept, NotKept { attributes: false, access_list: true }, "{name}");
+        }
+        assert_eq!((mode(&to.path(b"access")), mode(&to.path(b"default"))), (0o700, 0o700));
+        println!("on a stick or a plain volume: folders told");
+    }
+
+    /// A group of the person's that new files do not get: tests/ci/fs-volumes.sh gives the suite one.
+    #[cfg(target_os = "linux")]
+    fn another_group() -> Option<u32> {
+        let mut groups = [0; 64];
+        // SAFETY: the buffer has room for the number given.
+        let n = unsafe { libc::getgroups(groups.len() as i32, groups.as_mut_ptr()) };
+        // SAFETY: the call takes nothing.
+        let own = unsafe { libc::getegid() };
+        groups[..usize::try_from(n).unwrap_or(0)].iter().copied().find(|&g| g != own)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_of_another_group_gives_no_group_more() {
+        let Some(group) = another_group() else {
+            assert!(std::env::var_os("KIT_FS_GROUP").is_none(), "no other group");
+            println!("skipped: no other group");
+            return;
+        };
+        let chgrp = |path: &Path| std::os::unix::fs::chown(path, None, Some(group)).unwrap();
+        for way in WAYS {
+            let (work, archive) = folders("group");
+            for (name, mode, is) in [("a", 0o640, 0o600), ("b", 0o664, 0o644), ("c", 0o604, 0o600)] {
+                work.write(name.as_bytes(), "mine");
+                fs::set_permissions(work.path(name.as_bytes()), Permissions::from_mode(mode)).unwrap();
+                chgrp(&work.path(name.as_bytes()));
+                go(&work, name.as_bytes(), &archive, name.as_bytes(), way, |_| ()).unwrap();
+                assert_eq!(self::mode(&archive.path(name.as_bytes())), is, "{way:?}: {mode:o}");
+            }
+            // With a list: the named entry stays, the owning group and the others are cut.
+            work.write(b"list", "mine");
+            set(&work.path(b"list"), b"system.posix_acl_access", &access_list(6, 6, 6, 6, 4));
+            chgrp(&work.path(b"list"));
+            let copied = go(&work, b"list", &archive, b"list", way, |_| ()).unwrap();
+            assert_eq!(copied.not_kept, NotKept::default());
+            assert_eq!(get(&archive.path(b"list"), b"system.posix_acl_access"), Some(access_list(6, 6, 4, 6, 4)));
+            // A folder too, and its default list.
+            fs::create_dir(work.path(b"folder")).unwrap();
+            fs::create_dir(archive.path(b"folder")).unwrap();
+            set(&work.path(b"folder"), b"system.posix_acl_default", &access_list(7, 7, 7, 7, 5));
+            fs::set_permissions(work.path(b"folder"), Permissions::from_mode(0o2750)).unwrap();
+            chgrp(&work.path(b"folder"));
+            let open = |path: PathBuf| File::open(path).unwrap();
+            copy_attributes(open(work.path(b"folder")).as_fd(), open(archive.path(b"folder")).as_fd()).unwrap();
+            assert_eq!(fs::metadata(archive.path(b"folder")).unwrap().permissions().mode() & 0o7777, 0o700);
+            assert_eq!(get(&archive.path(b"folder"), b"system.posix_acl_default"), Some(access_list(7, 7, 5, 7, 5)));
+        }
+    }
+
+    /// On a volume that keeps modes and nothing else (tests/ci/fs-volumes.sh), and on a stick.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_a_volume_cannot_hold_is_told_and_the_copy_is_made() {
+        // The named person's, the group's, the mask and the others'.
+        let cases = [(6, 0, 6, 0), (6, 6, 4, 0), (0, 6, 6, 4), (4, 6, 6, 6)];
+        let plain = std::env::var_os("KIT_FS_PLAIN").map(PathBuf::from);
+        for volume in plain.iter().cloned().chain(super::super::tests::sticks()) {
+            let to = Scratch::within(&volume, "plain");
+            let work = Scratch::new("plain-work");
+            work.write(b"none", "mine");
+            let copied = go(&work, b"none", &to, b"none", Way::default(), |_| ()).unwrap();
+            assert_eq!(copied.not_kept, NotKept::default(), "a file without any");
+            for (i, (person, group, mask, others)) in cases.into_iter().enumerate() {
+                let name = format!("{i}");
+                work.write(name.as_bytes(), "mine");
+                set(&work.path(name.as_bytes()), b"user.xdg.tags", b"red");
+                set(&work.path(name.as_bytes()), b"system.posix_acl_access", &access_list(6, person, group, mask, others));
+                let copied = go(&work, name.as_bytes(), &to, name.as_bytes(), Way::default(), |_| ()).unwrap();
+                assert_eq!(copied.not_kept, NotKept { attributes: true, access_list: true }, "{}", volume.display());
+                assert_eq!(to.read(name.as_bytes()).as_deref(), Some("mine"));
+                // A stick has its own modes.
+                if plain.as_ref() == Some(&volume) {
+                    assert_eq!(mode(&to.path(name.as_bytes())), 0o600, "{person} {group} {mask} {others}");
+                }
+                println!("on a stick or a plain volume: {} told", volume.display());
+            }
+        }
+    }
+
     #[test]
     fn nothing_has_the_name_and_the_count_grows_until_the_end() {
         for way in WRITING {
@@ -786,6 +1117,69 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_with_holes_takes_no_more_room_as_a_copy() {
+        const SIZE: u64 = 64 << 20;
+        for way in WRITING {
+            let (work, archive) = folders("holes");
+            // Data at two places, a hole before, between and after.
+            let file = File::create(work.path(b"a")).unwrap();
+            file.write_all_at(&content(), 5 << 20).unwrap();
+            file.write_all_at(b"end", 40 << 20).unwrap();
+            file.set_len(SIZE).unwrap();
+            file.sync_all().unwrap();
+            let room = |path: PathBuf| fs::metadata(path).unwrap().blocks() * 512;
+            let had = room(work.path(b"a"));
+            let copied = go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
+            assert_eq!(copied.bytes, SIZE);
+            assert!(fs::read(archive.path(b"b")).unwrap() == fs::read(work.path(b"a")).unwrap(), "another content");
+            // A file system without holes takes the whole size for both.
+            let has = room(archive.path(b"b"));
+            println!("holes: {had} bytes for the file, {has} for the copy");
+            assert!(has <= had + (1 << 20), "{has} for the copy, {had} for the file");
+        }
+    }
+
+    /// To a stick, a file with holes goes as every file does: counted, and canceled between steps.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_with_holes_goes_to_a_stick_step_by_step() {
+        for volume in super::super::tests::sticks() {
+            let (work, to) = (Scratch::new("holes-work"), Scratch::within(&volume, "holes"));
+            File::create(work.path(b"a")).unwrap().set_len(8 << 20).unwrap();
+            // Each step is in the file when it is taken, so that a cancel waits for one step alone.
+            let mut sizes = Vec::new();
+            let copied = go(&work, b"a", &to, b"b", Way::default(), |phase| {
+                if phase == CopyPhase::Copying {
+                    let there = to.names().first().map(|name| fs::metadata(to.path(name)).unwrap().len());
+                    sizes.extend(there);
+                }
+            })
+            .unwrap();
+            assert_eq!((copied.bytes, fs::metadata(to.path(b"b")).unwrap().len()), (8 << 20, 8 << 20));
+            assert_eq!(sizes[1], CHUNK as u64, "{sizes:?}");
+            println!("on a stick or a plain volume: a file with holes step by step");
+        }
+    }
+
+    /// Zeros that the file holds as data stay data: room set aside is not given back.
+    #[test]
+    fn a_file_without_holes_is_copied_without_any() {
+        for way in WRITING {
+            let (work, archive) = folders("zeros");
+            fs::write(work.path(b"a"), vec![0; 4 << 20]).unwrap();
+            File::open(work.path(b"a")).unwrap().sync_all().unwrap();
+            let blocks = |path: PathBuf| fs::metadata(path).unwrap().blocks();
+            // A volume that compresses keeps zeros in less room: nothing is said there.
+            if blocks(work.path(b"a")) * 512 < 4 << 20 {
+                continue;
+            }
+            go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
+            assert!(blocks(archive.path(b"b")) * 512 >= 4 << 20);
+        }
+    }
+
     #[test]
     fn a_step_is_what_the_disk_writes_in_a_moment() {
         const MIB: u64 = CHUNK as u64;
@@ -807,7 +1201,7 @@ mod tests {
         for way in WAYS {
             let (work, archive) = folders("empty");
             work.write(b"a", "");
-            assert_eq!(go(&work, b"a", &archive, b"a", way, |_| ()).unwrap(), Copied { bytes: 0, is_shared: false });
+            assert_eq!(go(&work, b"a", &archive, b"a", way, |_| ()).unwrap(), Copied { bytes: 0, is_shared: false, not_kept: NotKept::default() });
             assert_eq!(archive.read(b"a").as_deref(), Some(""));
         }
     }

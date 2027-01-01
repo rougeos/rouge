@@ -17,17 +17,14 @@ import { fsync, futimes, type BigIntStats } from "node:fs";
 import { lstat, lutimes, readdir, readlink, stat, symlink } from "node:fs/promises";
 import { promisify } from "node:util";
 import {
-  copyWithoutReplacing, createFolder, identifyEntries, openFolder, type Folder, type OpenDirectory,
+  copyAttributes, copyWithoutReplacing, createFolder, identifyEntries, openFolder, type Folder, type NotKept, type OpenDirectory,
 } from "@rouge-kit/fs";
 import { nameKey } from "./byteNames.ts";
-import { copyAttributes, type NotKept } from "./copyAttributes.ts";
 
 /** What the destination folder holds, once Files has made it (or may have). */
 export interface FolderCounts {
   /** Files and links that arrived. */
   readonly copied: number;
-  /** An earlier run was cut off before it could count: `copied` says nothing. */
-  readonly isUncounted?: true;
   /** Files, links and special files there were. Omitted where not all could be counted. */
   readonly total?: number;
   /** Sockets, pipes and devices, which are not copied. Among the failures. */
@@ -59,6 +56,9 @@ export interface FolderCopyProgress {
   readonly totalBytes?: number;
   /** Files and links. While discovering, the total grows. */
   readonly items: { readonly copied: number; readonly total?: number };
+  /** The identity of the folder made, in hex, as soon as there is one: a copy that is cut off
+   *  leaves nothing else to find it by. */
+  readonly item?: string;
 }
 
 export interface FolderCopyOptions {
@@ -100,6 +100,13 @@ class Halt {
   constructor(result: FolderCopyResult) {
     this.result = result;
   }
+}
+
+/** A folder that gets its attributes and permissions once the whole copy is there. */
+interface Later {
+  readonly path: readonly Buffer[];
+  readonly source: Uint8Array;
+  readonly made: Uint8Array;
 }
 
 interface Entry {
@@ -162,6 +169,8 @@ export function folderCopier(ops: typeof kit = kit) {
     let topIdentity: Uint8Array | undefined;
     let isFolderMade = false;
     let isMoved = false;
+    // Deepest first, as they are finished.
+    const later: Later[] = [];
 
     function report(force = false) {
       const now = performance.now();
@@ -176,6 +185,7 @@ export function folderCopier(ops: typeof kit = kit) {
           copied,
           total: isCountUnknown ? undefined : phase === "discovering" ? totalItems : Math.max(totalItems, copied),
         },
+        ...(topIdentity && { item: hex(topIdentity) }),
       });
     }
 
@@ -317,8 +327,7 @@ export function folderCopier(ops: typeof kit = kit) {
         case "sourceChanged": return lose(path, "changed");
         default: return lose(path, result.kind);
       }
-      // A copied file says the same of itself, once Kit does (T3079).
-      for (const lost of (result as { readonly notKept?: readonly NotKept[] }).notKept ?? []) notKept.add(lost);
+      for (const lost of result.notKept) notKept.add(lost);
       if (result.isShared) {
         isShared = true;
         totalBytes -= size;
@@ -397,11 +406,50 @@ export function folderCopier(ops: typeof kit = kit) {
       }));
     }
 
-    // Permissions and dates come last: a folder that may not be written is
-    // filled first, and what is put in it would change its date.
-    async function keepFacts(source: Folder, folder: Folder, facts: BigIntStats) {
-      for (const lost of (await ops.copyAttributes(source, folder)).notKept) notKept.add(lost);
+    async function keepAttributes(source: Folder, folder: Folder) {
+      const result = await ops.copyAttributes(source, folder);
+      const lost: readonly NotKept[] = result.kind === "copied" ? result.notKept : ["attributes", "accessList"];
+      for (const kind of lost) notKept.add(kind);
+    }
+
+    // Permissions and dates come last: a folder that may not be written is filled first, and what
+    // is put in it would change its date. One that would not let its owner do everything, a read-only
+    // one above all, waits until the whole copy is there: what a stop or a crash leaves behind must
+    // be something the person can open and delete.
+    async function keepFacts(source: Folder, folder: Folder, facts: BigIntStats, waiting: Later) {
+      if ((facts.mode & 0o700n) === 0o700n) await keepAttributes(source, folder);
+      else later.push(waiting);
       await changeTimes(folder.fd, seconds(facts.atimeNs), seconds(facts.mtimeNs)).catch(() => {});
+    }
+
+    // The folder at `path` below `top`, if it is still that one.
+    async function openAt(top: Folder, path: readonly Buffer[], identity: Uint8Array) {
+      let folder = top;
+      for (const [index, name] of path.entries()) {
+        const child = await openChild(folder, name, index === path.length - 1 ? identity : undefined);
+        if (folder !== top) await folder.close();
+        if (!child.folder) return undefined;
+        folder = child.folder;
+      }
+      return folder;
+    }
+
+    async function keepWaiting(source: Folder, target: Folder) {
+      for (const { path, source: from, made: identity } of later) {
+        const original = await openAt(source, path, from);
+        const folder = original && await openAt(target, path, identity);
+        try {
+          // Moved since it was copied.
+          if (!original || !folder) {
+            isMoved = true;
+            continue;
+          }
+          await keepAttributes(original, folder);
+          await keep(folder);
+        } finally {
+          if (path.length) await Promise.allSettled([original?.close(), folder?.close()]);
+        }
+      }
     }
 
     async function copyChild(source: Folder, target: Folder, entry: Entry, path: readonly Buffer[]) {
@@ -436,7 +484,7 @@ export function folderCopier(ops: typeof kit = kit) {
         try {
           const identity = await remember(folder);
           await fill(child.folder, folder, found, path);
-          await keepFacts(child.folder, folder, entry.facts!);
+          await keepFacts(child.folder, folder, entry.facts!, { path, source: child.identity, made: identity });
           await keep(folder);
           // Moved while it was being filled: what went into it went with it.
           const { entries: [there] } = await ops.identifyEntries(target, [entry.name]);
@@ -526,11 +574,13 @@ export function folderCopier(ops: typeof kit = kit) {
       topIdentity = await remember(target);
       report(true);
       await fill(source, target, found, []);
-      await keepFacts(source, target, facts);
+      await keepFacts(source, target, facts, { path: [], source: item, made: topIdentity });
 
       stopIfAsked();
       phase = "finalizing";
       report(true);
+      // An incomplete copy is left as its owner can delete it.
+      if (!failures) await keepWaiting(source, target);
       // The new folder's own entries, then its name in the folder it is in.
       await keep(target);
       await keep(to);

@@ -39,6 +39,7 @@ function controlled(host) {
   };
 }
 
+const turn = () => new Promise(resolve => setImmediate(resolve));
 const copied = completedBytes => ({ kind: "copied", completedBytes, isShared: false });
 
 test("a private group follows earlier admissions once, with independent proofs, or never after shutdown", async () => {
@@ -1333,3 +1334,44 @@ test("a tick between slow writes updates the combined rate without counting the 
   await calls[0].finish(copied(24 * mib));
   await calls[1].finish(copied(48 * mib));
 });
+
+test("what was pasted is told once everything has ended, and a taken name has not", async () => {
+  const { queue, calls, start, row } = controlled();
+  const quick = start("quick");
+  const taken = start("taken");
+  let told;
+  void queue.whenCopied([quick, taken]).then(names => { told = names; });
+  await calls[0].finish(copied(1));
+  await calls[1].finish({ kind: "exists" });
+  // The finished row is cleared while the other one still asks.
+  queue.clearFinished([row(quick)]);
+  await turn();
+  assert.equal(told, undefined);
+  queue.suggest(row(taken).conflict);
+  queue.keepBoth(row(taken).conflict);
+  await turn();
+  assert.equal(told, undefined);
+  await calls[2].finish(copied(1));
+  await turn();
+  assert.deepEqual(told, ["quick", "taken 2"]);
+});
+
+for (const [said, answer] of [
+  ["a failure", queue => queue.calls[0].finish({ kind: "failed" })],
+  ["Skip", async f => {
+    await f.calls[0].finish({ kind: "exists" });
+    f.queue.skip(f.queue.snapshot().transfers[0].conflict);
+  }],
+  ["Quit at a taken name", async f => {
+    await f.calls[0].finish({ kind: "exists" });
+    f.queue.end();
+  }],
+]) {
+  test(`after ${said} nothing is said to have been pasted`, async () => {
+    const f = controlled();
+    const id = f.start("a");
+    const told = f.queue.whenCopied([id]);
+    await answer(f);
+    assert.deepEqual(await told, []);
+  });
+}

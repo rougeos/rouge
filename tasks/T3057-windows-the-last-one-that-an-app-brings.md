@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T14:34Z
+updated: 2027-01-01T19:14Z
 parent: T3033
 ---
 
@@ -20,7 +20,7 @@ The last window that an app asks for is the one in front, in any app with severa
 ## Done when
 
 - [x] Two windows asked for one after the other end in that order, whichever had the keyboard, in a check that is red before
-- [ ] Files’ windows come back in their order, 40 times of 40 on each processor
+- [x] Files’ windows come back in their order, 40 times of 40 on each processor
 - [x] Asking for the window that is in front already still spends no press
 
 ## Log
@@ -40,3 +40,16 @@ The last window that an app asks for is the one in front, in any app with severa
 - 2027-01-01T14:25Z Last part: a hosted arm64 run traces every focus word by window title, one red and one green round after the desktop's Quit (gh-53151545309)
 - 2027-01-01T14:34Z Cause proven (gh-53151926121): during a reopening the title-Work window's keyboard gain is delivered after the compositor said it is not active, and Files records it as the last focus; the desktop's Quit then saves that order. Command-Q is right only because it runs first in the check, before any reopening. Repair: such a late gain is no focus
 - 2027-01-01T14:34Z The rest is proven (gh-53151926121): a window's older word that it has the keyboard arrives late and counts as new, so the app takes the wrong window as the one in front. It happens as the windows open again, and the next Quit saves it. Being repaired for 93
+- 2027-01-01T15:09Z Checks red before the repair: the told window is wrong in several rounds of twelve (gh-53154613716). Repair pushed to kit/focus-order; repeats of Files' quit and reopening on both processors next
+- 2027-01-01T15:19Z Files' quit and reopening: 40 of 40 on arm64 (gh-53156585922) and 40 of 40 on x86_64 (gh-53156595744), Command-Q and the desktop's Quit 20 each. Whole kit run started on kit/focus-order
+- 2027-01-01T15:19Z checked: Files’ windows come back in their order, 40 times of 40 on each processor
+- 2027-01-01T15:56Z The whole run showed the first repair dropped focus where the keyboard moves without the active word (our checks' test_focus). The gain is now old only where the keyboard has gone again too; repeats started again on both processors
+- 2027-01-01T16:14Z With the narrower rule: Files' quit and reopening 40 of 40 on arm64 (gh-53162087705) and 40 of 40 on x86_64 (gh-53162098891), the window checks green three times on each; with the rule taken out the told-window check is red (gh-53162165599). Whole run 53163922458 on kit/focus-order
+- 2027-01-01T16:49Z Whole kit run 53163922458 on kit/focus-order 708938216b passed, every job read: no FAIL; only UNJUDGED lines are an external-disk test and two Mac display-scale checks. Ready to be landed for desktop 93
+- 2027-01-01T16:52Z Read by the coordinator and joined into desktop 93 (b3ed318a56). The whole kit run 53163922458 has no failure on either processor; Files' quit and reopening is right 40 of 40 on each.
+  - The guard for a window closed while it is asked forward has a check that never went red without it, so it is not proven.
+  - Left: desktop 93 on main, and seen once on an image
+- 2027-01-01T17:25Z Image 42, x86_64 hosted (runs 53170914200, 53170918071): Open Folder after Quit in front 5 of 5; Files' front window stayed in front after Control-Q, both menu Quits of the bar and the dock's Quit.
+- 2027-01-01T17:31Z Seen on image 42: after Quit of Files with two windows, Open Folder on Downloads comes in front, 5 of 5. That is the part that desktop 92 brought. The order after the desktop's own Quit comes with desktop 93
+- 2027-01-01T18:45Z Seen once more on main with image 42 (53170749604, arm64, behaviour-7): the two Files windows come back in the other order. Main has the first half of the repair only; the second is in desktop 93
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed

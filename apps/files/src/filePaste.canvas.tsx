@@ -78,20 +78,11 @@ const folderRows = (transfers: readonly QueuedTransfer[]) =>
 
 // Whole, but on a disk that could not hold everything about it (T3079).
 const FOLDERS = folderRows([...ROWS, {
-  ...BASE, id: "plain", name: "Invoices", targetName: "Invoices", phase: "completed", completedBytes: 0,
+  ...BASE, id: "plain", name: "Invoices", targetName: "Invoices", isFolder: true, phase: "completed", completedBytes: 0,
   result: { kind: "copied", completedBytes: 0, isShared: false, notKept: ["accessList"] },
 }]);
 
 const MENU = { group: "Apps/Files", size: [460, 300], padding: 24, background: "sunken" } as const;
-
-// Sentences proposed for a refusal of the clipboard (T3076), for the owner's look. None is in the
-// app yet: until one is approved, a refusal is said in the words of a change that failed.
-const PROPOSED = [
-  ["Copy was refused", "Files couldn’t copy these items. Try again."],
-  ["More was copied than can be read", "Too much was copied to paste at once. Copy fewer items and try again."],
-  ["A copied name is not text", "One of the copied names can’t be read, so nothing was pasted."],
-  ["The app that copied did not answer", "The app you copied from didn’t answer. Copy again, then paste."],
-] as const;
 
 //
 // Style.
@@ -101,23 +92,6 @@ const Listing = tiwi(Column)`
   w-full
   h-full
   bg-surface
-`;
-
-const Proposal = tiwi(Column)`
-  gap-1
-`;
-
-const Case = tiwi.text`
-  text-sm
-  text-secondary
-`;
-
-const Sentence = tiwi.text`
-  text-primary
-`;
-
-const Sheet = tiwi(Column)`
-  gap-5
 `;
 
 const Dock = tiwi(Column)`
@@ -184,6 +158,8 @@ const Pasted: FC<{ readonly height?: number }> = props => {
               transfer={transfer}
               isNew={false}
               canRetry={transfer.phase === "failed"}
+              isLost={false}
+              isNotKeptSaid
               onAction={() => {}}
               onDismissNotice={() => {}}
               onShow={() => {}}
@@ -209,24 +185,11 @@ export const PasteWindow = entry("A paste in work, with a conflict and a failure
   </Preview>
 ), { group: "Apps/Files", size: [492, 394], padding: 32, background: "sunken" });
 
-export const ProposedSentences = entry("Proposed: when the clipboard refuses", () => (
-  <Preview>
-    <Sheet role="none">
-      {PROPOSED.map(([when, sentence]) => (
-        <Proposal key={when} role="none">
-          <Case>{when}</Case>
-          <Sentence>{sentence}</Sentence>
-        </Proposal>
-      ))}
-    </Sheet>
-  </Preview>
-), MENU);
-
 export const FolderRows = entry("A folder stopped, incomplete and out of space", () => (
   <Preview>
     <Fakes fakes={[FOLDERS]}><Pasted height={360} /></Fakes>
   </Preview>
-), { group: "Apps/Files", size: [492, 360], padding: 32, background: "sunken" });
+), { group: "Apps/Files", size: [492, 424], padding: 32, background: "sunken" });
 
 export const FolderSidebar = entry("The sidebar’s summary of a folder that is not whole", () => (
   <Preview>

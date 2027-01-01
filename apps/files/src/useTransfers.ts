@@ -58,16 +58,16 @@ function same<T>(before: readonly T[] | undefined, next: readonly T[]) {
   return before?.length === next.length && next.every((item, i) => before[i] === item);
 }
 
-// How a folder copy that was cut off is said: as a stopped one, with the count last saved and no
-// number where none was.
+// How a folder copy that was cut off is said: as a stopped one, with the count last saved. The
+// folder is made once the count is done, so one cut off before that has nothing to show.
 function cutOff(progress: SavedTransfer["progress"]): TransferResult {
-  const items = progress && progress.phase !== "discovering" ? progress.items : undefined;
+  if (!progress || progress.phase === "discovering") {
+    return { kind: "canceled" };
+  }
+  const { items, item } = progress;
   return {
     kind: "canceled",
-    folder: {
-      copied: items?.copied ?? 0, total: items?.total, special: 0, failures: 0, missing: [],
-      ...(!items && { isUncounted: true as const }),
-    },
+    folder: { copied: items?.copied ?? 0, total: items?.total, special: 0, failures: 0, missing: [], item },
   };
 }
 

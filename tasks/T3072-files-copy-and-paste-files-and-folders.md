@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T17:05Z
+updated: 2027-01-01T18:15Z
 ---
 
 ## Goal
@@ -44,3 +44,18 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
   - Extended attributes and access lists are not copied, as for single files today.
   - Before it goes to Kit, somebody who did not write it reads the whole for loss of data.
 - 2027-01-01T17:05Z What a copy loses until Kit’s T3079: extended attributes and access lists, for example where a download came from. The original always stays, as Files does not move between disks yet; that move (D548) waits for T3079 too.
+- 2027-01-01T17:18Z Joined the folder engine into kit/files-copy (69e7bc91a3): Paste takes folders. Hosted checks under way. Show in Files (D549) for a stopped folder is not done yet.
+- 2027-01-01T17:27Z Joined state at 69e7bc91a3 is checked on both processors: Files suite, transfer tests on btrfs and ext4, window check with real keys.
+  - Not done: Show in Files on a stopped folder, Kit's clipboard, an installed image.
+- 2027-01-01T17:27Z Copy and Paste take files, folders and both together (kit/files-copy, 69e7bc91a3). Files’ suite passes on both processors (53171750242, 53171764564), the copying with real files on btrfs and ext4 too (53171776591, 53171779105), and real keys in the window (53171757671, 53171772865).
+  - A reader who did not write it now looks for any way to lose data.
+  - The owner’s preview is being prepared: the menus, the window for transfers with its new sentences, and four sentences for when the clipboard refuses.
+- 2027-01-01T18:14Z Review of kit/files-copy at 69e7bc91a3: nothing found that replaces or removes a person's files.
+  - To settle before it ships: a half-copied folder left by sign-out or a crash is never reported; Finished comes before the last entries are on disk (199 of 200 after a simulated power cut).
+  - Also: pasting thousands of files takes time that grows with the square of the count; some Incomplete and Not copied words are untrue; a folder stopped early is called a file.
+  - Probes on kit/files-copy-review, runs 53173665178 and 53175598972.
+- 2027-01-01T18:15Z Read by somebody who did not write it, who tried to make it lose data. Nothing that exists is ever replaced, merged into or removed. Before it lands these are repaired:
+  - A folder whose copy was cut off by a crash or a sign-out says so when Files opens again. So far nobody said it, and the originals could be deleted in good faith.
+  - Finished is said only once everything is safely on the disk.
+  - Thousands of single files take far too long.
+  - Two sentences that are not true in rare cases.

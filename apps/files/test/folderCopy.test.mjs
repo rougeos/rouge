@@ -16,7 +16,6 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import * as fs from "@rouge-kit/fs";
 import { nameKey } from "../src/byteNames.ts";
-import { copyAttributes } from "../src/copyAttributes.ts";
 import { folderCopier, MAX_DEPTH } from "../src/folderCopy.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { numberedName } from "../src/transferQueue.ts";
@@ -59,7 +58,7 @@ await build({
 const { LiveDb, FilesWindows, transferReadings } = await import(pathToFileURL(bundle).href);
 
 const kit = {
-  copyAttributes, copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
+  copyAttributes: fs.copyAttributes, copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
   identifyEntries: fs.identifyEntries, openFolder: fs.openFolder,
 };
 const names = async folder => (await readdir(folder)).sort();
@@ -671,6 +670,22 @@ async function queued(t) {
   return { ...s, ...q, database };
 }
 
+// D549. Show in Files leads to the folder the record names, and to no other under its name.
+async function findsOnlyThatFolder(s, item) {
+  const show = identity => s.cache.shownItem("To", "A", identity);
+  const found = await show(item);
+  assert.equal(Buffer.from(found.was.item.identity).toString("hex"), item);
+  // A record from before the identity was saved.
+  assert.equal(await show(undefined), undefined);
+  await rename(join(s.to, "A"), join(s.to, "Renamed"));
+  assert.equal(await show(item), undefined);
+  await mkdir(join(s.to, "A"));
+  assert.equal(await show(item), undefined);
+  await rm(join(s.to, "A"), { recursive: true });
+  await rm(join(s.to, "Renamed"), { recursive: true });
+  assert.equal(await show(item), undefined);
+}
+
 /** What Paste will do once it takes folders. */
 async function enqueue(s, name, targetName = name) {
   const from = await open(s.from, "r");
@@ -752,6 +767,17 @@ test("Stop through the queue keeps the count", { skip }, async t => {
   const arrived = (await readdir(join(s.to, "A"))).length;
   assert.equal(row.result.folder.copied, arrived);
   assert.ok(arrived > 0 && arrived < 3000);
+  await findsOnlyThatFolder(s, row.result.folder.item);
+});
+
+test("a copy stopped before its folder was made has none to show", { skip }, async t => {
+  const s = await queued(t);
+  await tree(s.from, { "A/1": "one" });
+  await enqueue(s, "A");
+  s.queue.cancel(s.queue.snapshot().transfers[0]);
+  const [row] = await settle(s.queue);
+  assert.deepEqual(row.result, { kind: "canceled" });
+  assert.equal(s.requests.read()[0].progress, undefined);
 });
 
 if (isChild) {
@@ -793,44 +819,105 @@ if (isChild) {
     assert.deepEqual(others, []);
     assert.equal(record.isCutFolder, true);
     assert.equal(record.result.kind, "canceled");
-    assert.ok(record.result.folder.isUncounted || record.result.folder.copied <= left, JSON.stringify(record.result));
+    assert.ok(record.result.folder.copied <= left, JSON.stringify(record.result));
+    await findsOnlyThatFolder({ to: s.to, cache: next.cache }, record.result.folder.item);
     next.queue.forget(record.request);
     assert.deepEqual(next.requests.read(), []);
   });
 }
 
-// T3079. Until Kit's call is on our base, a copied folder has its owner's rights alone.
-test("a copied folder has its owner's rights, and keeps the group bit it was made with", { skip }, async t => {
+// T3079. Permissions, attributes and access lists arrive, on the files and on the folders.
+const mode = async path => (await stat(path)).mode & 0o7777;
+
+test("permissions arrive as they are", { skip }, async t => {
   const s = await setup(t);
   const source = join(s.from, "Shared");
   await tree(source, { "inner/a": "a" });
-  await chmod(source, 0o775);
-  await chmod(join(source, "inner"), 0o2751);
-  await chmod(s.to, 0o2775);
+  for (const [path, bits] of [["", 0o755], ["inner", 0o750], ["inner/a", 0o644]]) await chmod(join(source, path), bits);
   const result = await copy(s.from, "Shared", s.to);
   assert.equal(result.kind, "copied", JSON.stringify(result));
   assert.equal(result.notKept, undefined);
-  // Both were made in a folder that gives its group: the original's own bit does not matter.
-  assert.equal((await stat(join(s.to, "Shared"))).mode & 0o7777, 0o2700);
-  assert.equal((await stat(join(s.to, "Shared", "inner"))).mode & 0o7777, 0o2700);
+  const copied = join(s.to, "Shared");
+  assert.deepEqual([await mode(copied), await mode(join(copied, "inner")), await mode(join(copied, "inner/a"))], [0o755, 0o750, 0o644]);
+});
+
+const hasAttr = spawnSync("setfattr", ["--version"]).status === 0;
+const withoutAttr = skip || (!hasAttr && "setfattr is not there");
+const attribute = path => execFileSync("getfattr", ["--only-values", "-n", "user.origin", path]).toString();
+
+test("attributes arrive on files and folders", { skip: withoutAttr }, async t => {
+  const s = await setup(t);
+  await tree(join(s.from, "Tagged"), { "inner/a": "a" });
+  const paths = ["Tagged", "Tagged/inner", "Tagged/inner/a"];
+  for (const path of paths) execFileSync("setfattr", ["-n", "user.origin", "-v", path, join(s.from, path)]);
+  const result = await copy(s.from, "Tagged", s.to);
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.equal(result.notKept, undefined);
+  for (const path of paths) assert.equal(attribute(join(s.to, path)), path);
+});
+
+// ext4 holds about 4 kB of attributes for each item, btrfs 16 kB for each one.
+const { FILES_WIDE_ROOT: wide, FILES_NARROW_ROOT: narrow } = process.env;
+
+for (const kind of ["a file", "a folder"]) {
+  test(`what a volume cannot hold of ${kind} is said, and the rest arrives`, { skip: skip || (!(wide && narrow) && "needs two volumes") }, async t => {
+    const s = await setup(t, await mkdtemp(join(wide, "files-wide-")));
+    const there = await mkdtemp(join(narrow, "files-narrow-"));
+    t.after(() => rm(there, { recursive: true, force: true }));
+    await tree(join(s.from, "Big"), { "a": "a" });
+    execFileSync("setfattr", ["-n", "user.origin", "-v", "x".repeat(8000), join(s.from, kind === "a file" ? "Big/a" : "Big")]);
+    const result = await copy(s.from, "Big", there);
+    assert.equal(result.kind, "copied", JSON.stringify(result));
+    assert.deepEqual(result.notKept, ["attributes"]);
+    assert.equal(await readFile(join(there, "Big/a"), "utf8"), "a");
+  });
+}
+
+// What a stop leaves behind must be something the person can open and delete.
+test("a read-only folder is made so only once the whole copy is there", { skip }, async t => {
+  const s = await setup(t);
+  const source = join(s.from, "Kept");
+  await tree(source, Object.fromEntries([["a/locked/x", "x"], ...Array.from({ length: 2000 }, (_, i) => [`z/${i}`, "y"])]));
+  await chmod(join(source, "a/locked"), 0o555);
+  await chmod(join(source, "a"), 0o500);
+  await chmod(source, 0o555);
+  const controller = new AbortController();
+  const stopped = await copy(s.from, "Kept", s.to, {
+    signal: controller.signal,
+    onProgress: progress => {
+      if (progress.items.copied > 10) controller.abort();
+    },
+  });
+  assert.equal(stopped.kind, "canceled", JSON.stringify(stopped));
+  for (const path of ["Kept", "Kept/a", "Kept/a/locked"]) assert.equal(await mode(join(s.to, path)) & 0o700, 0o700, path);
+  await rm(join(s.to, "Kept"), { recursive: true });
+
+  const result = await copy(s.from, "Kept", s.to);
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.equal(result.folder.copied, 2001);
+  assert.equal(result.isFolderUnverified, undefined);
+  assert.deepEqual([await mode(join(s.to, "Kept")), await mode(join(s.to, "Kept/a")), await mode(join(s.to, "Kept/a/locked"))],
+    [0o555, 0o500, 0o555]);
 });
 
 const hasSetfacl = spawnSync("setfacl", ["--version"]).status === 0;
 const withoutAcl = skip || (!hasSetfacl && "setfacl is not there");
+const lists = path => execFileSync("getfacl", ["-cpn", path]).toString();
 
-test("a folder with entries for named users arrives with its owner's rights alone", { skip: withoutAcl }, async t => {
+test("access lists arrive on files and folders", { skip: withoutAcl }, async t => {
   const s = await setup(t);
   const source = join(s.from, "Named");
   await tree(source, { "allowed/a": "a", "refused/a": "a" });
-  for (const [path, entry] of [["", "u:65534:rwx"], ["allowed", "u:65534:rwx"], ["refused", "u:65534:---"]]) {
-    await chmod(join(source, path), 0o755);
+  const paths = ["", "allowed", "allowed/a", "refused", "refused/a"];
+  for (const [path, entry] of [["", "u:65534:rwx"], ["allowed", "u:65534:rwx"], ["allowed/a", "u:65534:rw"],
+    ["refused", "u:65534:---"], ["refused/a", "u:65534:---"]]) {
     execFileSync("setfacl", ["-m", entry, join(source, path)]);
   }
+  execFileSync("setfacl", ["-d", "-m", "u:65534:rx", source]);
   const result = await copy(s.from, "Named", s.to);
   assert.equal(result.kind, "copied", JSON.stringify(result));
-  for (const path of ["Named", "Named/allowed", "Named/refused"]) {
-    assert.equal((await stat(join(s.to, path))).mode & 0o077, 0, path);
-  }
+  assert.equal(result.notKept, undefined);
+  for (const path of paths) assert.equal(lists(join(s.to, "Named", path)), lists(join(source, path)), path);
 });
 
 test("a default list of the destination is left as it is", { skip: withoutAcl }, async t => {
@@ -847,7 +934,7 @@ test("a default list of the destination is left as it is", { skip: withoutAcl },
 test("what the destination could not hold is said once for the whole folder", { skip }, async t => {
   const s = await setup(t);
   await tree(join(s.from, "Kept"), { "inner/a": "a" });
-  const ops = { ...kit, copyAttributes: async () => ({ notKept: ["attributes"] }) };
+  const ops = { ...kit, copyAttributes: async () => ({ kind: "copied", notKept: ["attributes"] }) };
   const result = await copy(s.from, "Kept", s.to, { ops });
   assert.equal(result.kind, "copied", JSON.stringify(result));
   assert.deepEqual(result.notKept, ["attributes"]);

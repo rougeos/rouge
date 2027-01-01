@@ -72,6 +72,8 @@ export interface StoreInventoryController {
   /** Recheck local state that changed behind the page. A Look that the page
    *  asked for stays, pending or answered, while it still fits (T851). */
   readonly recheckLocal: () => void;
+  /** Reads again and asks the page's source anew, for what the person did on this page. */
+  readonly lookAgain: () => void;
   /** Explicitly reread the page, including the network Look if a source is selected. */
   readonly reload: () => void;
 }
@@ -243,11 +245,13 @@ export const useStoreInventory = controller(function useStoreInventory(
     if (!isAsked()) setLocalOnly(true);
     reread();
   }, [isAsked, reread]);
-  const reload = () => {
-    if (currentVisit.current !== visit) return;
+  const lookAgain = useCallback(() => {
     looked.current = undefined;
     setLocalOnly(false);
     reread();
+  }, [reread]);
+  const reload = () => {
+    if (currentVisit.current === visit) lookAgain();
   };
 
   const refresh = (source: string) => {
@@ -391,6 +395,6 @@ export const useStoreInventory = controller(function useStoreInventory(
   } : undefined;
   return {
     canManage: canManage && !isReadOnly, listOrder: order, permitsSource: shared?.permits, inventory, selectedId: id, restartCheckId,
-    isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, recheckLocal, reload,
+    isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, recheckLocal, lookAgain, reload,
   };
 });

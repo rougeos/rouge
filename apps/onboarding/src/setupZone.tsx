@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { globeClock } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { computer } from "@rouge-kit/system";
@@ -35,6 +35,7 @@ interface SetupZoneProps {
 export const SetupZone: FC<SetupZoneProps> = (props) => {
   const { settings, suggestion, choice, isLarge, isStrong, onChange, onBack, onSaved } = props;
   const { status, zones, saved, isSaving, failure, retry, save } = useSetupZone(settings);
+  const [isAwaitingPick, setAwaitingPick] = useState(false);
   const suggested = suggestion && zones.includes(suggestion) ? suggestion : undefined;
   const zone = saved ?? suggested;
   const value =
@@ -65,6 +66,8 @@ export const SetupZone: FC<SetupZoneProps> = (props) => {
       isStrong={isStrong}
       isBusy={isSaving}
       isAwaitingContent={status !== "ready"}
+      // Return in the search's results then picks the first of them (T3089).
+      hasNoDefault={isAwaitingPick}
       onBack={onBack}
       action={needsRetry ? t`Try Again` : undefined}
       onContinue={needsRetry ? retry : status === "ready" && value ? confirm : undefined}
@@ -76,6 +79,7 @@ export const SetupZone: FC<SetupZoneProps> = (props) => {
           zones={zones}
           isDisabled={isSaving}
           onChange={onChange}
+          onAwaitingPickChange={setAwaitingPick}
         />
       )}
     </SetupPanel>

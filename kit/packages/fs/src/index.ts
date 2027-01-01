@@ -1,4 +1,6 @@
 // @rouge-kit/fs: what Node's own calls cannot do safely with a person's files (D505).
+export { copyAttributes } from "./copyAttributes.ts";
+export type { CopyAttributesResult } from "./copyAttributes.ts";
 export { copyWithoutReplacing } from "./copyWithoutReplacing.ts";
 export type { CopyOptions, CopyProgress, CopyResult } from "./copyWithoutReplacing.ts";
 export { createFolder } from "./createFolder.ts";
@@ -16,6 +18,7 @@ export type { TrashedFrom, TrashResult } from "./moveToTrash.ts";
 export { moveWithoutReplacing } from "./moveWithoutReplacing.ts";
 export type { Entry, MoveResult } from "./moveWithoutReplacing.ts";
 export type { OpenFile } from "./openFile.ts";
+export type { NotKept } from "./notKept.ts";
 export { openFolder } from "./openFolder.ts";
 export type { OpenFolderOptions, OpenFolderResult } from "./openFolder.ts";
 export { openRegularFile } from "./openRegularFile.ts";

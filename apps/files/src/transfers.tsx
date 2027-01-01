@@ -1,9 +1,12 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FC, type ReactNode } from "react";
+import { PASTE_WINDOW_DELAY } from "./pasteDelay.ts";
 import { isConfirmed, type QueuedTransfer, type TransferQueue } from "./transferQueue.ts";
 import { TransferSidebar } from "./transferSidebar.tsx";
 import { notKeptText } from "./transferText.ts";
 import { TransferWindow } from "./transferWindow.tsx";
+import { useIsTransferWindowDue } from "./useIsTransferWindowDue.ts";
 import { useTransferWindow } from "./useTransferWindow.ts";
+import { useShowCopied, type ShowCopied } from "./useShowCopied.ts";
 import { useTransfers } from "./useTransfers.ts";
 import type { FilesWindows } from "./windowState.ts";
 
@@ -22,8 +25,7 @@ interface TransfersProps {
   readonly queue: TransferQueue;
   readonly browsers: readonly ReturnType<FilesWindows["open"]>[];
   readonly children: ReactNode;
-  /** Show in Files: the item of this name in this folder. */
-  readonly onShow: (destination: string, name: string) => void;
+  readonly onShow: ShowCopied;
 }
 
 //
@@ -40,6 +42,7 @@ export const Transfers: FC<TransfersProps> = props => {
     browsers.some(browser => browser.isOpen && !browser.sidebar.get().isCollapsed));
   const { reason, act, clearFinished, dismissNotice, answerQuit } = useTransferWindow(queue, canDock);
   const { transfers, evidence, bytesPerSecond, quit } = useTransfers(queue);
+  const { lost, showCopied } = useShowCopied(onShow);
   // Of an earlier run, only a folder left half copied is said (T3072). Nothing is replayed, and the
   // rest stays in the database, unseen, until its notice is designed (T1689).
   const notices = useMemo(() => evidence?.filter(record => record.isCutFolder) ?? [], [evidence]);
@@ -48,6 +51,8 @@ export const Transfers: FC<TransfersProps> = props => {
   const count = transfers.length + notices.length;
   const hasRows = count > 0 && quit?.phase !== "ended";
   const inSidebar = hasRows && canDock && isDocked && !quit;
+  const hasBrowser = browsers.some(browser => browser.isOpen);
+  const isDue = useIsTransferWindowDue(transfers, hasBrowser, !!quit || notices.length > 0, PASTE_WINDOW_DELAY);
   useLayoutEffect(() => {
     if (!inSidebar) setDocked(false);
   }, [inSidebar]);
@@ -105,11 +110,12 @@ export const Transfers: FC<TransfersProps> = props => {
       />
     ) : undefined}>
       {children}
-      {hasRows && !inSidebar && (
+      {hasRows && isDue && !inSidebar && (
         <TransferWindow
           key={revision}
           transfers={transfers}
           notices={notices}
+          lost={lost}
           bytesPerSecond={bytesPerSecond}
           quit={quit}
           canClose={!quit && (canDock || reason !== "work")}
@@ -117,7 +123,7 @@ export const Transfers: FC<TransfersProps> = props => {
           testID="files-transfer-window"
           onAction={act}
           onDismissNotice={dismissNotice}
-          onShow={onShow}
+          onShow={showCopied}
           onAnswerQuit={answerQuit}
           onClose={close}
         />

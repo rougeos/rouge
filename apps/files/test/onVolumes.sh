@@ -19,12 +19,13 @@ done
 # Mounted before the box starts, so that the box sees them.
 kit/tests/ci/box.sh start --rust
 # For the tests of folders with entries for named users.
-docker exec -u 0 "${KIT_BOX_NAME:-kit-box}" sh -c 'command -v setfacl >/dev/null || dnf -qy install acl >/dev/null'
+docker exec -u 0 "${KIT_BOX_NAME:-kit-box}" sh -c 'command -v setfacl >/dev/null && command -v setfattr >/dev/null || dnf -qy install acl attr >/dev/null'
 kit/tests/ci/box.sh run 'cd .. && tools/yarn install --immutable >/dev/null && cd kit && crates/node-host/build-addon.sh >/dev/null'
 failed=0
 for fs in btrfs ext4; do
   echo "== $fs"
   kit/tests/ci/box.sh run "cd ../apps/files && FILES_TEST_ROOT=/src/build/volumes/$fs FILES_SMALL_ROOT=/src/build/volumes/small-$fs \
+    FILES_WIDE_ROOT=/src/build/volumes/btrfs FILES_NARROW_ROOT=/src/build/volumes/ext4 \
     KIT_ADDON=/src/kit/target/addon/kit_node_host.node \
     node --test --test-reporter=spec --test-concurrency=1 test/transfer*.test.mjs test/useTransfers.test.mjs test/folderCopy.test.mjs" || failed=1
 done

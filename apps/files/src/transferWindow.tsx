@@ -9,7 +9,7 @@ import { tiwi } from "@rouge-kit/style";
 import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
 import type { QueuedTransfer, QueueSnapshot } from "./transferQueue.ts";
 import { TransferRow } from "./transferRow.tsx";
-import { formatRate, transferCount, transferTitle } from "./transferText.ts";
+import { formatRate, notKeptText, transferCount, transferTitle } from "./transferText.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import type { TransferAction, QuitChoice } from "./useTransferWindow.ts";
 
@@ -32,6 +32,8 @@ const DRAWN_ROWS = 50;
 interface TransferWindowProps {
   readonly transfers: readonly QueuedTransfer[];
   readonly notices: readonly TransferEvidence[];
+  /** Rows whose folder Show in Files did not find. */
+  readonly lost: ReadonlySet<string>;
   readonly bytesPerSecond: number | undefined;
   readonly quit: QueueSnapshot["quit"];
   readonly canClose: boolean;
@@ -39,7 +41,7 @@ interface TransferWindowProps {
   readonly testID: string;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
-  readonly onShow: (destination: string, name: string) => void;
+  readonly onShow: (transfer: QueuedTransfer | TransferEvidence) => void;
   readonly onAnswerQuit: (shown: NonNullable<QueueSnapshot["quit"]>, choice: QuitChoice) => void;
   readonly onClose: () => void;
 }
@@ -89,7 +91,7 @@ const rowID = (row: QueuedTransfer | TransferEvidence) => "request" in row ? row
 //
 
 export const TransferWindow: FC<TransferWindowProps> = props => {
-  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onShow, onAnswerQuit, onClose } = props;
+  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onShow, onAnswerQuit, onClose, lost } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const wasMinimizable = useRef(canMinimize);
   useLayoutEffect(() => {
@@ -99,6 +101,7 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
   }, [canMinimize]);
 
   const rows = [...transfers, ...notices];
+  const notKeptRow = transfers.findLast(row => notKeptText(row.result));
   const [initialIds] = useState(() => new Set(rows.map(rowID)));
   const count = rows.length;
   const jobs = transferCount(count);
@@ -115,6 +118,8 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
       transfer={transfer}
       isNew={isNew}
       canRetry={!quit}
+      isLost={lost.has(rowID(transfer))}
+      isNotKeptSaid={transfer === notKeptRow}
       onAction={onAction}
       onDismissNotice={onDismissNotice}
       onShow={onShow}
