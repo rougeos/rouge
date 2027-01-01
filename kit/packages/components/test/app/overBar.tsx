@@ -14,7 +14,15 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, List, Text, TextInput, Toolbar, ToolbarTitle, WindowFrame } from "../../src/index.ts";
+import {
+  Button,
+  List,
+  Text,
+  TextInput,
+  Toolbar,
+  ToolbarTitle,
+  WindowFrame,
+} from "../../src/index.ts";
 
 //
 // Constants.
@@ -130,8 +138,16 @@ const Status = tiwi.view`
 const App: FC = () => {
   const mode = process.env.OVER_BAR ?? "overlap";
   const [presses, setPresses] = useState(0);
-  const count = <Status><Text testID="count">{String(presses)}</Text></Status>;
-  const button = <Button testID="over-button" onPress={() => setPresses(n => n + 1)}>Press</Button>;
+  const count = (
+    <Status>
+      <Text testID="count">{String(presses)}</Text>
+    </Status>
+  );
+  const button = (
+    <Button testID="over-button" onPress={() => setPresses((n) => n + 1)}>
+      Press
+    </Button>
+  );
   if (mode === "behind") {
     return (
       <Root windowRadius={18}>
@@ -144,37 +160,61 @@ const App: FC = () => {
     );
   }
   const [isPulled, setIsPulled] = useState(false);
-  const rows = ROWS.map(row => <Button key={row.id}>{row.title}</Button>);
+  const rows = ROWS.map((row) => <Button key={row.id}>{row.title}</Button>);
   const list = <List label="Long list" testID="page" items={ROWS} />;
   const long = {
-    long: <LongPage testID="page"><LongContent>{rows}</LongContent></LongPage>,
-    "long-strip": <Page testID="page"><LongContent>{rows}</LongContent></Page>,
+    long: (
+      <LongPage testID="page">
+        <LongContent>{rows}</LongContent>
+      </LongPage>
+    ),
+    "long-strip": (
+      <Page testID="page">
+        <LongContent>{rows}</LongContent>
+      </Page>
+    ),
     list: <ListBox role="none">{list}</ListBox>,
     "list-strip": <StripBox role="none">{list}</StripBox>,
     pulled: (
       <LongPage testID="page" style={isPulled ? { mt: -8 } : undefined}>
-        <LongContent>{button}{rows.slice(0, 100)}</LongContent>
+        <LongContent>
+          {button}
+          {rows.slice(0, 100)}
+        </LongContent>
       </LongPage>
     ),
   }[mode];
   return (
-    <WindowFrame title="Over the bar" isAppWindow toolbar={
-      <Toolbar>
-        <ToolbarTitle>Over the bar</ToolbarTitle>
-        {mode === "pulled" && <Button testID="pull" onPress={() => setIsPulled(true)}>Pull up</Button>}
-      </Toolbar>
-    }>
-      {long ?? (mode === "overlap" ? (
-        <OverRow role="none" testID="over-row">
-          {button}
-          <FieldBox role="none"><TextInput testID="over-field" label="Field" /></FieldBox>
-          <Text testID="over-text" className="select-text">Selectable words</Text>
-        </OverRow>
-      ) : (
-        <Page testID="page" initialScroll={mode === "scrolled-down" ? { offset: 14 } : undefined}>
-          <PageContent>{button}</PageContent>
-        </Page>
-      ))}
+    <WindowFrame
+      title="Over the bar"
+      isAppWindow
+      toolbar={
+        <Toolbar>
+          <ToolbarTitle>Over the bar</ToolbarTitle>
+          {mode === "pulled" && (
+            <Button testID="pull" onPress={() => setIsPulled(true)}>
+              Pull up
+            </Button>
+          )}
+        </Toolbar>
+      }
+    >
+      {long ??
+        (mode === "overlap" ? (
+          <OverRow role="none" testID="over-row">
+            {button}
+            <FieldBox role="none">
+              <TextInput testID="over-field" label="Field" />
+            </FieldBox>
+            <Text testID="over-text" className="select-text">
+              Selectable words
+            </Text>
+          </OverRow>
+        ) : (
+          <Page testID="page" initialScroll={mode === "scrolled-down" ? { offset: 14 } : undefined}>
+            <PageContent>{button}</PageContent>
+          </Page>
+        ))}
       {count}
     </WindowFrame>
   );
