@@ -25,7 +25,7 @@
 //!   looked at on threads of their own, left behind past [`LOOK_WITHIN`], and counted apart ([`Disks`]):
 //!   a file on a dead disk keeps no other from its app, and neither does an app on one.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -36,6 +36,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::app_folders::{AppFolders, app_folders};
+use crate::app_kinds::AppKinds;
 use crate::drive_hold::{DriveHold, Word};
 use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
@@ -45,6 +46,8 @@ use crate::stuck::{Late, MAX_STUCK, Stuck};
 
 pub mod kinds;
 pub mod save;
+#[cfg(all(test, unix))]
+mod app_kinds_tests;
 
 /// The image's own files: no variable moves them.
 const IMAGE_SHARE: &str = "/usr/share";
@@ -782,11 +785,30 @@ struct Kinds {
     mime: MimeDb,
     /// The kinds that open as text.
     text: HashSet<String>,
+    places: Arc<Places>,
+    /// The kinds that apps define, asked for when first needed, and so once for all the files of a request.
+    apps: OnceCell<AppKinds>,
 }
 
 impl Kinds {
-    fn read(places: &Places) -> Kinds {
-        Kinds { mime: MimeDb::read(&places.mime).unwrap_or_default(), text: entries::read_kinds(&places.text_kinds) }
+    fn read(places: &Arc<Places>) -> Kinds {
+        let (mime, text) = (MimeDb::read(&places.mime).unwrap_or_default(), entries::read_kinds(&places.text_kinds));
+        Kinds { mime, text, places: Arc::clone(places), apps: OnceCell::new() }
+    }
+
+    fn apps(&self) -> &AppKinds {
+        self.apps.get_or_init(|| AppKinds::ask(&self.places, &self.mime))
+    }
+
+    /// The kinds of a regular file of this name: the system's, or else those that apps define.
+    fn of_name(&self, name: &str) -> Vec<String> {
+        if name.contains('.') && self.mime.kinds_of_name(name).is_empty() {
+            let found = self.apps().of_name(name);
+            if !found.is_empty() {
+                return found.to_vec();
+            }
+        }
+        self.mime.file_kinds(name)
     }
 
     /// The kinds of the file at `path`, which is a `what`: more than one when its name matches two equally.
@@ -795,7 +817,7 @@ impl Kinds {
             PathKind::Folder => vec![opens::FOLDER.to_string()],
             PathKind::Other(kind) => vec![kind.to_string()],
             // Only the matching of globs reads the name as text.
-            PathKind::File => self.mime.file_kinds(&path.file_name().unwrap_or_default().to_string_lossy()),
+            PathKind::File => self.of_name(&path.file_name().unwrap_or_default().to_string_lossy()),
         };
         names.into_iter().map(|name| self.kind(name)).collect()
     }

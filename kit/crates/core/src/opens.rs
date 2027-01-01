@@ -23,7 +23,9 @@
 //! the end, and `application/*` is not every file ([`counts_for_type`]). Kinds are compared without case, after the
 //! database's `aliases`.
 //!
-//! The database is always the image's, `/usr/share/mime`, whatever the environment says, read once, before
+//! The database of this check is always the image's, `/usr/share/mime`, whatever the environment says: the
+//! kinds that installed apps define (crate::app_kinds), which the opener and the file dialogs read
+//! too, are not read here. It is read once, before
 //! the first path of the first open is judged, and only for an app that declares a kind outside
 //! `inode/`: one that opens only folders (or other `inode/` kinds, taken as written) never reads
 //! it. So a request gets one decision whatever the order of its paths. A line of its files that
@@ -213,6 +215,15 @@ impl MimeDb {
     /// The kinds that a glob gives, past aliases. One can come more than once.
     pub fn kinds(&self) -> impl Iterator<Item = String> {
         self.kinds.iter().map(|kind| self.canonical(kind))
+    }
+
+    /// Whether the database has `kind` (lowercased) at all: by a glob, an alias or a subclass.
+    pub fn knows(&self, kind: &str) -> bool {
+        self.aliases.contains_key(kind)
+            || self.aliases.values().any(|k| &**k == kind)
+            || self.parents.contains_key(kind)
+            || self.parents.values().any(|all| all.iter().any(|k| &**k == kind))
+            || self.kinds.iter().any(|k| &**k == kind)
     }
 
     /// The file that describes `kind` (canonical, lowercased), in the database's folder.

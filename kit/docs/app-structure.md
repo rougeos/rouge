@@ -1612,6 +1612,9 @@ type Launch =
   `kit-react start --open` alike, whole when one of its paths is refused, and a refused open
   brings no window forward; an app that declares none refuses every open. A file's kind is read
   from its name by the MIME database's globs, never from its content; a folder's by `stat`. The
+  database here is the image's alone: a kind that an installed app defines for itself is read by the
+  opener and the file dialogs (T3138), not by this check, so an app of ours that has a kind of its own
+  cannot open it yet (T3141). The
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.

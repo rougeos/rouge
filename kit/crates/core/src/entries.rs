@@ -144,8 +144,13 @@ impl Locale {
         Locale::new(&set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG")).unwrap_or_default())
     }
 
+    /// The languages looked for, the best first.
+    pub(crate) fn tags(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
+    }
+
     /// How good a language is, 0 the best; None for one not looked for.
-    fn rank(&self, language: &str) -> Option<usize> {
+    pub(crate) fn rank(&self, language: &str) -> Option<usize> {
         self.0.iter().position(|l| l == language)
     }
 }
@@ -674,7 +679,7 @@ fn comment(xml: &str, locale: &Locale) -> Option<Text> {
 /// The BCP 47 tag of a language as a file writes it: `pt_BR` or `pt-BR`, `sr@latin`, `zh_TW`. Put together
 /// from checked parts only, so that what reads tags (JavaScript's `Intl`) takes every one of them. None for
 /// `C`, `POSIX` and anything that is not a language, a script and a region.
-fn language_tag(written: &str) -> Option<String> {
+pub(crate) fn language_tag(written: &str) -> Option<String> {
     let (rest, modifier) = written.split_once('@').map_or((written, None), |(r, m)| (r, Some(m)));
     let mut parts = rest.split('.').next()?.split(['_', '-']).peekable();
     let is_letters = |part: &str| part.bytes().all(|b| b.is_ascii_alphabetic());
