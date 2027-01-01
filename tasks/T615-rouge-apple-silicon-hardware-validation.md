@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-31T07:00Z
+updated: 2027-01-01T14:14Z
 ---
 
 ## Goal
@@ -54,3 +54,7 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
 - 2026-12-30T07:31Z Verified speaker-dsp-tuning live on the M1 laptop (1.20261229.9471, Phase 2 j313.json DSP at -30.00 dB ceiling, 0 daemon errors; owner confirmed clean sound). Updated j313.json and SUPPORT.md on main to 51/58 PASS (87.9%).
 - 2026-12-30T23:30Z Verified touchid-lid-disable (T2767) live on the M1 laptop running 1.20261230.10080: mid-scan lid close immediately aborted active capture with com.rougeos.Biometrics.Unavailable, new Verify/Enroll refused while closed, Status/ListEnrolled kept working, and normal scans resumed on reopen. Updated j313.json and SUPPORT.md on main to 52/58 PASS (89.7%, Security & SEP 6/6 = 100%).
 - 2026-12-31T07:00Z Updated M1 Air (j313, 16 KiB) via rouge-update (16s) to signed rouge-apple-dev:1.20261231.10477 (Image 34 / Desktop 82 + T2805, run 52912880619, sha256:bf54deebf050): 0 failed units, T2805 live boot order verified (fwextract-isp completed before fwextract-als with zero lock collision), apple_isp (/dev/video0) active, ane.ko cleanly blacklisted, and com.rougeos.Platform.Web commit (c71de6e7537e...) verified identical to 4 KiB arm64 VM for apps-coordinator (T503).
+- 2027-01-01T14:14Z Completed full bare-metal M1 Air (j313) automated hardware validation sweep on Image 40 (1.20270101.11050, One Home, Desktop 90, 7.4.0-rouge-apple):
+  - 43/49 automated probes PASS (52/58 = 89.7% total with verified manual checks), 0 regressions across Boot, GPU, Networking, Storage & I/O, Input, Power & Thermal (including live s2idle + logind systemctl suspend deep S2R), Security & SEP, Audio, and Camera.
+  - Fixed _probe_usb in hardware/apple/hil/rouge-hil.py (+ unit test in test_rouge_hil.py) to recognize bound idle/power-gated Apple DWC3 controllers under /sys/bus/platform/drivers/dwc3-apple/* when no USB-C data device is connected.
+  - Refreshed hardware/apple/hil/matrix/status/j313.json and SUPPORT.md to 1.20270101.11050 (56/56 HIL unit tests + validate-matrix + check-sources 55/55 pass).
