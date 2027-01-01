@@ -265,6 +265,7 @@ impl Comp {
 
     /// The bar's word, which counts with a press of the person's on it.
     pub fn hide_said(&mut self, i: usize, say: Say) {
+        tracing::debug!("the bar says: hide {:?}, window {:?}", say.hide, say.window);
         if !self.feed_is_pressed(i, "apps to hide") {
             return;
         }

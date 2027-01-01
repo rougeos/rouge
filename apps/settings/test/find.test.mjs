@@ -1,8 +1,9 @@
 // Command-F in the whole window (T3055): the keyboard goes to the search field with its words
 // selected, and not while a dialog is open. The services are faked; no native host.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { messageId } from "../../../kit/packages/intl/src/transform.mjs";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
@@ -28,7 +29,8 @@ await build({
       export { useSleepTimes } from "./useSleepTimes.ts";
       export { CommandWindow } from "@rouge-kit/commands";
       export { Dialog } from "@rouge-kit/components";
-      export { fake, Fakes, native } from "@rouge-kit/react";`,
+      export { fake, Fakes, native } from "@rouge-kit/react";
+      export { setLanguage } from "@rouge-kit/intl";`,
     resolveDir: join(app, "src"),
   },
   outfile: bundle,
@@ -43,7 +45,7 @@ await build({
 });
 const {
   Settings, useAccount, useBatteryStatus, useChangePassword, useDeveloperMode, useReopening, useSettingsWindow, useSleepTimes,
-  CommandWindow, Dialog, fake, Fakes, native,
+  CommandWindow, Dialog, fake, Fakes, native, setLanguage,
 } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -110,4 +112,27 @@ test("Find gives the search field the keyboard with its words selected, and is o
   assert.deepEqual(asked, []);
   await act(() => tree.update(screen("account", false)));
   assert.equal(await key(), true);
+});
+
+test("search finds an area's name whose accents are apart by typing it, and the other way round", async t => {
+  // Settings has no translations of its own yet: a made-up one gives two names accents.
+  const catalogs = join(dir, "catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "fr.json"), JSON.stringify({ language: "fr", isDeclared: true, messages: {
+    [messageId("Sound")]: "R\u00e9glages".normalize("NFD"),
+    [messageId("Keyboard")]: "\u00c9cran",
+  } }));
+  assert.equal(setLanguage("fr", catalogs), "fr");
+  t.after(() => setLanguage("en"));
+  t.mock.method(native, "publishCommands", nothing);
+  let tree;
+  t.after(async () => { await act(() => tree?.unmount()); });
+  await act(() => { tree = create(screen("general", false)); });
+  const found = async words => {
+    await act(() => tree.root.find(node => node.type === "input" && node.props.testID === "settings-search").props.onChangeText(words));
+    return tree.root.findAll(node => typeof node.type === "string" && /^settings-area-/.test(node.props.testID))
+      .map(node => node.props.testID.slice("settings-area-".length));
+  };
+  assert.deepEqual(await found("R\u00e9glages"), ["sound"]);
+  assert.deepEqual(await found("\u00e9cran".normalize("NFD")), ["keyboard"]);
 });

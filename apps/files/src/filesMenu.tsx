@@ -1,6 +1,6 @@
 import { useState, type FC, type ReactNode } from "react";
-import { useCommand, useCommandHandler } from "@rouge-kit/commands";
-import { ContextMenu, type MenuEntry } from "@rouge-kit/components";
+import { Copy, Paste, useCommand, useCommandHandler } from "@rouge-kit/commands";
+import { ContextMenu, type ContextMenuProps, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { MoveToTrash, Open, Rename } from "./commands.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
@@ -18,6 +18,14 @@ export interface TrashActions {
   readonly onMove: (keys?: readonly string[]) => void;
 }
 
+export interface ClipboardActions {
+  readonly selection: readonly string[];
+  readonly canPaste: boolean;
+  readonly canCopy: (keys: readonly string[]) => boolean;
+  readonly onCopy: (keys: readonly string[]) => void;
+  readonly onPaste: () => void;
+}
+
 //
 // Props.
 //
@@ -25,6 +33,7 @@ export interface TrashActions {
 interface FilesMenuProps {
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly trash?: TrashActions;
+  readonly clipboard?: ClipboardActions;
   readonly hasListFocus?: boolean;
   readonly dock?: {
     readonly parent: string;
@@ -39,6 +48,9 @@ interface FilesMenuProps {
   readonly children: ReactNode;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
   readonly onRenameSelection: (() => void) | undefined;
+  /** The menu already open, for a picture of it. */
+  readonly defaultAt?: ContextMenuProps["defaultAt"];
+  readonly defaultRows?: ContextMenuProps["defaultRows"];
 }
 
 //
@@ -46,7 +58,9 @@ interface FilesMenuProps {
 //
 
 export const FilesMenu: FC<FilesMenuProps> = props => {
-  const { byName, trash, hasListFocus, dock, open, testID, children, onRename, onRenameSelection } = props;
+  const {
+    byName, trash, clipboard, hasListFocus, dock, open, testID, children, onRename, onRenameSelection, defaultAt, defaultRows,
+  } = props;
   // Return belongs to the listing's focus scope. A menu can target a different row.
   useCommandHandler(Rename, () => onRenameSelection?.(), { isEnabled: !!onRenameSelection });
   const rename = useCommand(Rename);
@@ -59,10 +73,22 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
     isEnabled: !!hasListFocus && !opened && !!trash?.canMove,
   });
   const move = useCommand(MoveToTrash);
+  // A field with the keyboard keeps these keys for its own text, the search field and a name alike.
+  useCommandHandler(Copy, () => clipboard?.onCopy(clipboard.selection), {
+    isEnabled: !!hasListFocus && !opened && !!clipboard?.canCopy(clipboard.selection),
+  });
+  useCommandHandler(Paste, () => clipboard?.onPaste(), {
+    isEnabled: !!hasListFocus && !opened && !!clipboard?.canPaste,
+  });
+  const copyCommand = useCommand(Copy);
+  const pasteCommand = useCommand(Paste);
   const openCommand = useCommand(Open);
   const canOpen = (keys: readonly string[]) => isCurrent && !!open?.canOpen(keys);
   const canMove = (keys: readonly string[]) => isCurrent && (!opened || opened.selection === trash?.selection)
     && trash?.canMoveItems(keys);
+  const canCopy = (keys: readonly string[]) => isCurrent && !!clipboard?.canCopy(keys);
+  // Only beside the rows: on a folder's own row Paste would read as a paste into that folder.
+  const canPaste = (keys: readonly string[]) => keys.length === 0 && !!clipboard?.canPaste;
   const canRename = (keys: readonly string[]) =>
     !!onRename && isCurrent && !!renameTarget(byName, keys);
   const folderAction = (keys: readonly string[]) => {
@@ -89,6 +115,12 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
         if (canOpen(keys)) {
           entries.push({ value: "open", label: openCommand.title, shortcut: openCommand.shortcut });
         }
+        if (canCopy(keys)) {
+          entries.push({ value: "copy", label: copyCommand.title, shortcut: copyCommand.shortcut });
+        }
+        if (canPaste(keys)) {
+          entries.push({ value: "paste", label: pasteCommand.title, shortcut: pasteCommand.shortcut });
+        }
         if (canRename(keys)) {
           entries.push({ value: "rename", label: rename.title, shortcut: rename.shortcut });
         }
@@ -102,10 +134,20 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
         return entries;
       }}
       shouldFill
+      defaultAt={defaultAt}
+      defaultRows={defaultRows}
       testID={testID}
       onAction={(value, keys) => {
         if (value === "open") {
           if (canOpen(keys)) { open?.onOpen(keys); }
+          return;
+        }
+        if (value === "copy" && canCopy(keys)) {
+          clipboard?.onCopy(keys);
+          return;
+        }
+        if (value === "paste" && canPaste(keys)) {
+          clipboard?.onPaste();
           return;
         }
         if (value === "rename" && canRename(keys)) {
