@@ -58,7 +58,7 @@ export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
   if (isMeasuring) {
     return (
       <Layout role="none">
-        {page.kind === "overview" && <StorageNotice free={free} testID={`${testID}-notice`} />}
+        {page.kind === "overview" && <StorageNotice free={free} isMeasuring={isMeasuring} testID={`${testID}-notice`} />}
         <Layout role="status" aria-label={t`Measuring storage…`} testID={`${testID}-measuring`}>
           <Section>
             <SectionRow label={t`Measuring storage…`} detail={t`Checking how much space the system, files and apps use.`}
@@ -95,7 +95,7 @@ export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
     <Layout role="none" testID={testID}>
       {page.kind === "overview" && (
         <>
-          <StorageNotice free={free} testID={`${testID}-notice`} />
+          <StorageNotice free={free} isMeasuring={isMeasuring} testID={`${testID}-notice`} />
           <StorageCapacity report={report} testID={`${testID}-capacity`} />
           <Section title={t`System`} testID={`${testID}-system`}>
             <SectionRow label={t`Operating System`} value={system === undefined ? t`Unknown` : storageSize(system)}
