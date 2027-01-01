@@ -1223,6 +1223,9 @@ const LONG = "Walk\n" + EXCERPT + "\nThe end";
 
 async function typing(t, name, props = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  // The clock that only goes on, moved with the timers.
+  const passed = Date.now.bind(Date);
+  t.mock.method(performance, "now", () => passed());
   const db = await openFixture(join(dir, name));
   setDb(db);
   db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'b', 'Other'), (1, 'a', ?)", [LONG], ["notes"]);
@@ -1367,6 +1370,71 @@ test("a write that fails after a pause keeps the text on screen as a draft", asy
   assert.equal(app.editor().value, LONG + " typed");
   assert.equal(app.tree.root.findAllByType(Button).length, 1);
   assert.equal(app.work.at(-1).summary, "1 unsaved draft");
+});
+
+test("a refused write that the next key saves, before it is drawn, leaves nothing held", async t => {
+  const app = await typing(t, "refused-then-saved");
+  app.type("Walk\nA");
+  app.deny();
+  // One turn of the app: the pause ends, its write fails, and a key comes before that is drawn.
+  act(() => {
+    t.mock.timers.tick(400);
+    app.db.raw.exec("DROP TRIGGER deny");
+    app.editor().onChange("Walk\nAB");
+  });
+  assert.equal(app.saved(), "Walk\nAB");
+  assert.equal(app.editor().value, "Walk\nAB");
+  assert.equal(app.work.at(-1), undefined);
+  act(() => app.list().onSelectionChange(["b"]));
+  assert.equal(app.editor().value, "Other");
+  app.type("Other, typed in b");
+  assert.equal(app.editor().value, "Other, typed in b");
+  assert.equal(app.work.at(-1).summary, "1 unsaved draft");
+  app.wait(400);
+  assert.equal(app.saved("b"), "Other, typed in b");
+  assert.equal(app.saved(), "Walk\nAB");
+});
+
+test("a clock set back does not stop the two second limit while keys go on", async t => {
+  const app = await typing(t, "clock-back");
+  let back = 0;
+  const now = Date.now.bind(Date);
+  t.mock.method(Date, "now", () => now() - back);
+  let text = "Walk\n";
+  app.type(text);
+  back = 3_600_000;
+  for (let i = 0; i < 100; i++) {
+    app.wait(300);
+    app.type(text += "x");
+  }
+  // 30 s of keys with no pause long enough to write.
+  assert.ok(app.writes() >= 10, String(app.writes()));
+  assert.ok(text.length - app.saved().length <= 7, app.saved());
+});
+
+test("text refused as its editor closes does not stay over another editor's note", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const db = await openFixture(join(dir, "refused-closed"));
+  setDb(db);
+  const seen = {};
+  function Reader({ name }) {
+    seen[name] = useNotes(LOCAL_LIBRARY, false, undefined, () => () => {});
+    return null;
+  }
+  const readers = names => createElement("group", undefined,
+    ...names.map(name => createElement(Reader, { key: name, name })));
+  let tree;
+  act(() => { tree = create(readers(["staying", "closing"])); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  act(seen.staying.create);
+  act(() => seen.closing.change("Unwritten"));
+  assert.equal(seen.staying.note.document, "Unwritten");
+  db.raw.exec("CREATE TEMP TRIGGER deny BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+  act(() => tree.update(readers(["staying"])));
+  assert.equal(seen.staying.note.document, "");
 });
 
 for (const command of [CloseWindow, Quit]) {
