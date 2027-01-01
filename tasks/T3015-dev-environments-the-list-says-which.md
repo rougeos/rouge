@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T08:58Z
+updated: 2027-01-01T10:28Z
 parent: T2726
 ---
 
@@ -28,3 +28,5 @@ Settings will then show the note as long as it is true, with a way to restart fr
 - 2027-01-01T08:44Z Taken for an image after 39. It starts when T3010 is done, since both change the same service.
 - 2027-01-01T08:56Z From the design (T3016): it would help if List also said whether anything runs there beside the sessions, such as a server left in the background. Settings then can name it in the question before a stop. Without it, it says in general that programs will stop.
 - 2027-01-01T08:58Z From reading T2986: the note should be told only while the folders differ and the engine is still in use. If what ran has ended by itself, the next use has the new folders anyway, and a note would be stale.
+- 2027-01-01T10:28Z Seen on image 39, arm64: the note also stays when it is no longer true, after a session has the new folders already. What List says must end as soon as they are in force.
+- 2027-01-01T10:28Z From Apps, seen installed on image 39 (arm64): the note also stays when it is no longer true. A session had already got the new folders, and Settings still asked for a restart, as it knows only the answer to SetFolders. So List's word goes as soon as the new folders are in force, and not only after a stop.
