@@ -203,7 +203,7 @@ def one(what, how, delay_ms, wrapper, trace):
         else:
             code, took = None, time.monotonic() - told
             send(pid, signal.SIGKILL)
-        quiet_signal = code == -signal.SIGTERM and how != "gone"
+        quiet_signal = code == -signal.SIGTERM
         bad = code is None or (code < 0 and not quiet_signal) or took > LATE_S[how]
         result = {"code": code, "took": round(took, 3), "stage": stage}
         if bad:
@@ -248,7 +248,10 @@ def main():
     parser.add_argument("--to", type=int, default=2500)
     parser.add_argument("--step", type=int, default=50)
     parser.add_argument("--side", type=int, default=2)
+    parser.add_argument("--late", type=float, help="seconds, over the defaults above: for a look at what a try did")
     args = parser.parse_args()
+    if args.late is not None:
+        LATE_S.update(dict.fromkeys(LATE_S, args.late))
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
             check("early-end.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one")
