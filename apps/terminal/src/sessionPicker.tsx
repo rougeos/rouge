@@ -103,7 +103,7 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
             const isStopped = environment.state === "stopped";
             const isFetching = setup?.kind === "fetching";
             const detail = isFetching ? t`Downloading…`
-              : setup?.kind === "waiting" && setup.isMetered ? t`Downloads on first use, to save data on this connection.`
+              : setup?.kind === "waiting" && setup.isMetered ? t`To save data, waits for another network.`
               : environment.needsDownload ? t`The first shell needs a download.`
               : isStopped ? t`Stopped` : t`Running`;
             return (
