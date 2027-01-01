@@ -374,7 +374,9 @@ def late_zones(host):
     """The zones come after their panel. Welcome is left by Return alone, so that no key has moved the
     keyboard when the panel after it comes: its picture says whether a ring is drawn then."""
     for moved in (False, True):
-        s = Setup(host, zones={"kind": "unknown"})
+        # A run of our compositor is not used twice.
+        one = type(host)() if moved else host
+        s = Setup(one, zones={"kind": "unknown"})
         try:
             s.page("welcome")
             s.keys.key("Return")
@@ -406,6 +408,8 @@ def late_zones(host):
                 s.picture("zone-late")
         finally:
             s.stop()
+            if one is not host:
+                one.stop()
 
 
 def wifi_password(host):
