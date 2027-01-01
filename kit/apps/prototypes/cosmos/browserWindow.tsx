@@ -292,8 +292,9 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
         <Toolbar label={t`Cosmos`}>
           <Menu
             label={t`Profile`}
+            testID="cosmos-profile"
             entries={browser.profiles.map(item => ({ value: item.id, label: item.name, icon: item.icon, isChecked: item === profile }))}
-            trigger={<Button icon={profile.icon} label={t`Profile, ${profile.name}`} testID="cosmos-profile">{profile.name}</Button>}
+            trigger={<Button icon={profile.icon} label={t`Profile, ${profile.name}`}>{profile.name}</Button>}
             onAction={selectProfile}
           />
           <Pinned role="group" aria-label={t`Pinned Tabs`}>
