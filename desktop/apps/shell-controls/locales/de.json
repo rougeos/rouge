@@ -217,7 +217,7 @@
       "source": "Turned Off by a Switch",
       "where": [
         "src/bluetoothMenu.ts:78",
-        "src/wifiMenu.ts:40"
+        "src/wifiMenu.ts:44"
       ],
       "state": "draft",
       "translation": "Durch einen Schalter ausgeschaltet"
@@ -559,66 +559,10 @@
       "state": "draft",
       "translation": "Tonoptionen"
     },
-    "gG8SUVOC": {
-      "source": "Wi-Fi Settings…",
-      "where": [
-        "src/wifiMenu.ts:28"
-      ],
-      "state": "draft",
-      "translation": "WLAN-Einstellungen …"
-    },
-    "jHWpN5Ty": {
-      "source": "Ethernet",
-      "where": [
-        "src/wifiMenu.ts:31"
-      ],
-      "state": "draft",
-      "translation": "Ethernet"
-    },
-    "QHcLENFK": {
-      "source": "Connected",
-      "where": [
-        "src/wifiMenu.ts:33"
-      ],
-      "state": "draft",
-      "translation": "Verbunden"
-    },
-    "NtLnGEYq": {
-      "source": "Network Status Not Available",
-      "where": [
-        "src/wifiMenu.ts:36"
-      ],
-      "state": "draft",
-      "translation": "Netzwerkstatus nicht verfügbar"
-    },
-    "ZaDIp0z1": {
-      "source": "Couldn’t Join {$name}",
-      "where": [
-        "src/wifiMenu.ts:43"
-      ],
-      "state": "draft",
-      "translation": "Verbindung mit {$name} nicht möglich"
-    },
-    "DuOzhpvQ": {
-      "source": "Couldn’t Turn Wi-Fi On",
-      "where": [
-        "src/wifiMenu.ts:45"
-      ],
-      "state": "draft",
-      "translation": "WLAN konnte nicht eingeschaltet werden"
-    },
-    "8uMQpwAh": {
-      "source": "Couldn’t Turn Wi-Fi Off",
-      "where": [
-        "src/wifiMenu.ts:45"
-      ],
-      "state": "draft",
-      "translation": "WLAN konnte nicht ausgeschaltet werden"
-    },
     "1PjTeR8p": {
       "source": "No Internet Connection",
       "where": [
-        "src/wifiMenu.ts:48"
+        "src/wifiMenu.ts:26"
       ],
       "state": "draft",
       "translation": "Keine Internetverbindung"
@@ -626,16 +570,72 @@
     "9kh4cNLY": {
       "source": "Sign In Required",
       "where": [
-        "src/wifiMenu.ts:48",
+        "src/wifiMenu.ts:26",
         "src/wifiTile.tsx:46"
       ],
       "state": "draft",
       "translation": "Anmeldung erforderlich"
     },
+    "gG8SUVOC": {
+      "source": "Wi-Fi Settings…",
+      "where": [
+        "src/wifiMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "WLAN-Einstellungen …"
+    },
+    "jHWpN5Ty": {
+      "source": "Ethernet",
+      "where": [
+        "src/wifiMenu.ts:35"
+      ],
+      "state": "draft",
+      "translation": "Ethernet"
+    },
+    "QHcLENFK": {
+      "source": "Connected",
+      "where": [
+        "src/wifiMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "Verbunden"
+    },
+    "NtLnGEYq": {
+      "source": "Network Status Not Available",
+      "where": [
+        "src/wifiMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "Netzwerkstatus nicht verfügbar"
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/wifiMenu.ts:47"
+      ],
+      "state": "draft",
+      "translation": "Verbindung mit {$name} nicht möglich"
+    },
+    "DuOzhpvQ": {
+      "source": "Couldn’t Turn Wi-Fi On",
+      "where": [
+        "src/wifiMenu.ts:49"
+      ],
+      "state": "draft",
+      "translation": "WLAN konnte nicht eingeschaltet werden"
+    },
+    "8uMQpwAh": {
+      "source": "Couldn’t Turn Wi-Fi Off",
+      "where": [
+        "src/wifiMenu.ts:49"
+      ],
+      "state": "draft",
+      "translation": "WLAN konnte nicht ausgeschaltet werden"
+    },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/wifiMenu.ts:52",
+        "src/wifiMenu.ts:56",
         "src/wifiTile.tsx:52"
       ],
       "state": "draft",

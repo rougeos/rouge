@@ -120,7 +120,7 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
   fake(useNoticeList, () => ({ groups: [], open: () => undefined, clear: () => undefined })),
   fake(useWifi, () => ({
     shown: machine.network === undefined ? { kind: "absent" } : { kind: "joined", name: machine.network, bars: 3, internet: "usual" },
-    isOn: machine.network !== undefined, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
+    isOn: machine.network !== undefined, cable: undefined, isHeldOff: false, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
   })),
   // The computers that have Wi-Fi have Bluetooth.
   fake(useBluetooth, () => (machine.network === undefined ? NO_BLUETOOTH : bluetoothFixture([fixtureHeadphones]))),

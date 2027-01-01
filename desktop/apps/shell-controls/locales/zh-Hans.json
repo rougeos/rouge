@@ -217,7 +217,7 @@
       "source": "Turned Off by a Switch",
       "where": [
         "src/bluetoothMenu.ts:78",
-        "src/wifiMenu.ts:40"
+        "src/wifiMenu.ts:44"
       ],
       "state": "draft",
       "translation": "已由开关关闭"
@@ -558,66 +558,10 @@
       "state": "draft",
       "translation": "声音选项"
     },
-    "gG8SUVOC": {
-      "source": "Wi-Fi Settings…",
-      "where": [
-        "src/wifiMenu.ts:28"
-      ],
-      "state": "draft",
-      "translation": "Wi-Fi 设置…"
-    },
-    "jHWpN5Ty": {
-      "source": "Ethernet",
-      "where": [
-        "src/wifiMenu.ts:31"
-      ],
-      "state": "draft",
-      "translation": "以太网"
-    },
-    "QHcLENFK": {
-      "source": "Connected",
-      "where": [
-        "src/wifiMenu.ts:33"
-      ],
-      "state": "draft",
-      "translation": "已连接"
-    },
-    "NtLnGEYq": {
-      "source": "Network Status Not Available",
-      "where": [
-        "src/wifiMenu.ts:36"
-      ],
-      "state": "draft",
-      "translation": "无法获取网络状态"
-    },
-    "ZaDIp0z1": {
-      "source": "Couldn’t Join {$name}",
-      "where": [
-        "src/wifiMenu.ts:43"
-      ],
-      "state": "draft",
-      "translation": "无法加入 {$name}"
-    },
-    "DuOzhpvQ": {
-      "source": "Couldn’t Turn Wi-Fi On",
-      "where": [
-        "src/wifiMenu.ts:45"
-      ],
-      "state": "draft",
-      "translation": "无法开启 Wi-Fi"
-    },
-    "8uMQpwAh": {
-      "source": "Couldn’t Turn Wi-Fi Off",
-      "where": [
-        "src/wifiMenu.ts:45"
-      ],
-      "state": "draft",
-      "translation": "无法关闭 Wi-Fi"
-    },
     "1PjTeR8p": {
       "source": "No Internet Connection",
       "where": [
-        "src/wifiMenu.ts:48"
+        "src/wifiMenu.ts:26"
       ],
       "state": "draft",
       "translation": "无互联网连接"
@@ -625,16 +569,72 @@
     "9kh4cNLY": {
       "source": "Sign In Required",
       "where": [
-        "src/wifiMenu.ts:48",
+        "src/wifiMenu.ts:26",
         "src/wifiTile.tsx:46"
       ],
       "state": "draft",
       "translation": "需要登录"
     },
+    "gG8SUVOC": {
+      "source": "Wi-Fi Settings…",
+      "where": [
+        "src/wifiMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 设置…"
+    },
+    "jHWpN5Ty": {
+      "source": "Ethernet",
+      "where": [
+        "src/wifiMenu.ts:35"
+      ],
+      "state": "draft",
+      "translation": "以太网"
+    },
+    "QHcLENFK": {
+      "source": "Connected",
+      "where": [
+        "src/wifiMenu.ts:38"
+      ],
+      "state": "draft",
+      "translation": "已连接"
+    },
+    "NtLnGEYq": {
+      "source": "Network Status Not Available",
+      "where": [
+        "src/wifiMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "无法获取网络状态"
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/wifiMenu.ts:47"
+      ],
+      "state": "draft",
+      "translation": "无法加入 {$name}"
+    },
+    "DuOzhpvQ": {
+      "source": "Couldn’t Turn Wi-Fi On",
+      "where": [
+        "src/wifiMenu.ts:49"
+      ],
+      "state": "draft",
+      "translation": "无法开启 Wi-Fi"
+    },
+    "8uMQpwAh": {
+      "source": "Couldn’t Turn Wi-Fi Off",
+      "where": [
+        "src/wifiMenu.ts:49"
+      ],
+      "state": "draft",
+      "translation": "无法关闭 Wi-Fi"
+    },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/wifiMenu.ts:52",
+        "src/wifiMenu.ts:56",
         "src/wifiTile.tsx:52"
       ],
       "state": "draft",

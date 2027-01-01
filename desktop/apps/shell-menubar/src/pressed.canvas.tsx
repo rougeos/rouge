@@ -90,7 +90,7 @@ const fakesOf = (appCount: number, isPlaying: boolean): readonly Fake[] => {
     })),
     fake(useBattery, () => ({ battery: { percentage: 82, state: "discharging", timeToEmpty: undefined, timeToFull: undefined } })),
     fake(useWifi, () => ({
-      shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: [], isBusy: false,
+      shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, cable: undefined, isHeldOff: false, rows: [], isBusy: false,
       failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
     })),
     fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),

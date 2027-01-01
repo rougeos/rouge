@@ -29,7 +29,7 @@ const { wifiEntries, wifiPick } = await import(pathToFileURL(join(dir, "wifiMenu
 
 const NAME = "Zebra Crossing";
 const row = { key: NAME, name: { text: NAME, bytes: "WmVicmE=" }, security: "open", bars: 2, savedId: undefined, hasWrongPassword: false, isJoined: false, isGone: false };
-const controller = (more) => ({ shown: { kind: "notJoined" }, isOn: true, rows: [row], isBusy: false, failure: undefined, setOn: () => {}, join: () => {}, ...more });
+const controller = (more) => ({ shown: { kind: "notJoined" }, isOn: true, cable: undefined, isHeldOff: false, rows: [row], isBusy: false, failure: undefined, setOn: () => {}, join: () => {}, ...more });
 const none = { isOffered: false, open: () => {} };
 const offered = { isOffered: true, open: () => {} };
 const first = (more) => wifiEntries(controller(more), none)[0];
@@ -37,7 +37,7 @@ const first = (more) => wifiEntries(controller(more), none)[0];
 test("the switch is as Wi-Fi is, held by a switch of the computer's, or not there", () => {
   assert.deepEqual([first({}).isSwitchedOn, !!first({}).isDisabled], [true, false]);
   assert.deepEqual([first({ isOn: false, shown: { kind: "off" }, rows: [] }).isSwitchedOn], [false]);
-  const held = first({ isOn: false, shown: { kind: "heldOff" }, rows: [] });
+  const held = first({ isOn: false, isHeldOff: true, shown: { kind: "heldOff" }, rows: [] });
   assert.deepEqual([held.isSwitchedOn, held.isDisabled], [false, true]);
   const unknown = wifiEntries(controller({ isOn: undefined, shown: { kind: "unknown" }, rows: [] }), none);
   assert.ok(unknown.every((e) => e.isSwitchedOn === undefined));
@@ -69,8 +69,8 @@ test("no entry's value holds a network's name, and nothing of Wi-Fi writes a log
 });
 
 test("the way to Settings ends the menu in every state of it, and only where it is offered", () => {
-  const states = [{}, { isOn: false, shown: { kind: "off" }, rows: [] }, { isOn: false, shown: { kind: "heldOff" }, rows: [] },
-    { isOn: undefined, shown: { kind: "unknown" }, rows: [] }, { shown: { kind: "cable" } }, { shown: { kind: "joining", name: NAME }, isBusy: true }];
+  const states = [{}, { isOn: false, shown: { kind: "off" }, rows: [] }, { isOn: false, isHeldOff: true, shown: { kind: "heldOff" }, rows: [] },
+    { isOn: undefined, shown: { kind: "unknown" }, rows: [] }, { shown: { kind: "cable" }, cable: { internet: "none" } }, { shown: { kind: "joining", name: NAME }, isBusy: true }];
   for (const state of states) {
     const last = wifiEntries(controller(state), offered).slice(-2);
     assert.deepEqual([last[0].separator, last[1].value, String(last[1].label)], [true, "settings", "Wi-Fi Settings…"], JSON.stringify(state));
@@ -81,15 +81,41 @@ test("the way to Settings ends the menu in every state of it, and only where it 
   assert.deepEqual(asked, ["open"]);
 });
 
+const USUAL = { internet: "usual" };
+const alone = (more) => controller({ shown: { kind: "cable" }, cable: USUAL, ...more });
+const kinds = (entries) => entries.map((e) => (e.separator ? "-" : e.value));
+
 test("connected by cable, the first row says so, takes no press and comes before the switch", () => {
   const asked = [];
-  const cable = controller({ shown: { kind: "cable" }, setOn: () => asked.push("switch"), join: () => asked.push("join") });
-  const [way, line, sw, , network] = wifiEntries(cable, none);
-  assert.deepEqual([way.value, String(way.label), String(way.description), way.isChecked, way.isDisabled], ["connection", "Ethernet", "Connected", true, true]);
-  assert.deepEqual([line.separator, sw.value, network.value], [true, "switch", "join:0"]);
+  const cable = alone({ setOn: () => asked.push("switch"), join: () => asked.push("join") });
+  const entries = wifiEntries(cable, none);
+  const [way] = entries;
+  assert.deepEqual([String(way.label), String(way.description), way.isChecked, way.isDisabled], ["Ethernet", "Connected", true, true]);
+  assert.deepEqual(kinds(entries), ["connection", "-", "switch", "-", "join:0"]);
   wifiPick(cable, none)(way.value);
   assert.deepEqual(asked, []);
-  for (const shown of [{ kind: "notJoined" }, { kind: "off" }, { kind: "joined", name: NAME, bars: 2, internet: "usual" }]) {
-    assert.equal(first({ shown }).value, "switch", shown.kind);
+  assert.equal(first({}).value, "switch");
+});
+
+test("a cable beside a joined network: both rows are checked", () => {
+  const joined = { kind: "joined", name: NAME, bars: 2, internet: "none" };
+  const entries = wifiEntries(controller({ shown: joined, cable: { internet: "none" }, rows: [{ ...row, isJoined: true }] }), none);
+  assert.deepEqual(kinds(entries), ["connection", "-", "switch", "internet", "-", "join:0"]);
+  assert.deepEqual(entries.filter((e) => e.isChecked).map((e) => e.value), ["connection", "join:0"]);
+});
+
+test("a cable, and Wi-Fi held off by a switch of the computer's: the switch says so", () => {
+  const entries = wifiEntries(alone({ isOn: true, isHeldOff: true, rows: [] }), none);
+  assert.deepEqual(kinds(entries), ["connection", "-", "switch", "held-off"]);
+  assert.deepEqual([entries[2].isSwitchedOn, entries[2].isDisabled, String(entries[3].label)], [false, true, "Turned Off by a Switch"]);
+});
+
+test("the cable alone, with no internet or a sign-in asked: said under the Ethernet row", () => {
+  for (const [internet, words] of [["none", "No Internet Connection"], ["signIn", "Sign In Required"]]) {
+    for (const isOn of [true, false]) {
+      const entries = wifiEntries(alone({ isOn, cable: { internet }, rows: [] }), none);
+      assert.deepEqual(kinds(entries), ["connection", "internet", "-", "switch"]);
+      assert.equal(String(entries[1].label), words);
+    }
   }
 });

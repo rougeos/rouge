@@ -30,7 +30,7 @@ const row = (name: string, more: Partial<WifiRow> = {}): WifiRow => ({
 
 const wifiOf = (rows: readonly WifiRow[], isOn = true): WifiController => ({
   shown: !isOn ? { kind: "off" } : rows.some((one) => one.isJoined) ? { kind: "joined", name: rows[0]!.name.text, bars: 3, internet: "usual" } : { kind: "notJoined" },
-  isOn, rows, isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
+  isOn, cable: undefined, isHeldOff: false, rows, isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
 });
 
 const SETTINGS = { isOffered: true, open: () => undefined };

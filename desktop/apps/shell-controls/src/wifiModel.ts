@@ -5,6 +5,13 @@ import type { JoinedNetwork, NetworkBars, NetworkName, NetworkState, SeenNetwork
 /** At most this many networks in the menu. */
 const MAX_ROWS = 15;
 
+type ShownInternet = "usual" | "none" | "signIn";
+
+/** The cable the computer is connected by, whatever Wi-Fi does beside it. */
+export interface WifiCable {
+  readonly internet: ShownInternet;
+}
+
 export type WifiShown =
   /** No item and no tile: no service, no Wi-Fi device, or nothing read yet. */
   | { readonly kind: "absent" }
@@ -16,7 +23,19 @@ export type WifiShown =
   | { readonly kind: "off" }
   | { readonly kind: "notJoined" }
   | { readonly kind: "joining"; readonly name: string }
-  | { readonly kind: "joined"; readonly name: string; readonly bars: NetworkBars; readonly internet: "usual" | "none" | "signIn" };
+  | { readonly kind: "joined"; readonly name: string; readonly bars: NetworkBars; readonly internet: ShownInternet };
+
+const shownInternet = (internet: NetworkState["internet"]): ShownInternet =>
+  internet === "noInternet" ? "none" : internet === "signIn" ? "signIn" : "usual";
+
+export function wifiCable(read: SystemValue<NetworkState>): WifiCable | undefined {
+  return read.kind === "value" && read.value.cable === "joined" ? { internet: shownInternet(read.value.internet) } : undefined;
+}
+
+/** A switch in the computer's own hardware, or something else, holds Wi-Fi off: also beside a cable,
+ *  which is what is shown then. */
+export const isWifiHeldOff = (read: SystemValue<NetworkState>): boolean =>
+  read.kind === "value" && read.value.wifi?.heldOffBy !== undefined;
 
 export function wifiShown(read: SystemValue<NetworkState>, wasThere: boolean): WifiShown {
   if (read.kind === "unknown") return wasThere ? { kind: "unknown" } : { kind: "absent" };
@@ -27,7 +46,7 @@ export function wifiShown(read: SystemValue<NetworkState>, wasThere: boolean): W
   if (!wifi.isOn) return { kind: "off" };
   if (wifi.joined) {
     const { name, bars } = wifi.joined;
-    return { kind: "joined", name: name.text, bars, internet: internet === "noInternet" ? "none" : internet === "signIn" ? "signIn" : "usual" };
+    return { kind: "joined", name: name.text, bars, internet: shownInternet(internet) };
   }
   return wifi.joining ? { kind: "joining", name: wifi.joining.name.text } : { kind: "notJoined" };
 }

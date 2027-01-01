@@ -31,14 +31,14 @@ export const WifiTile: FC<WifiTileProps> = props => {
   const [isMenuOpen, setIsMenuOpen] = useState(!!isMenuInitiallyOpen);
   const controller = useWifi(isMenuOpen);
   const settings = useSettingsRow("wifi");
-  const { shown, isOn, isBusy, question, setOn } = controller;
+  const { shown, isOn, isHeldOff, isBusy, question, setOn } = controller;
   if (shown.kind === "absent") {
     return null;
   }
-  const isUnavailable = shown.kind === "unknown" || shown.kind === "heldOff";
+  const isUnavailable = shown.kind === "unknown" || isHeldOff;
   const state: QuickTileState = isUnavailable ? "unavailable" : isBusy ? "busy" : isOn ? "on" : "off";
   const status = shown.kind === "unknown" ? t`Not Available`
-    : shown.kind === "heldOff" ? t`Off by a Switch`
+    : isHeldOff ? t`Off by a Switch`
     : !isOn ? (isBusy ? t`Turning On…` : t`Off`)
     : shown.kind === "joining" ? t`Connecting…`
     : shown.kind !== "joined" ? t`Not Connected`

@@ -22,21 +22,25 @@ export function wifiGlyph(shown: WifiShown, isOn: boolean | undefined): FilledIc
   return isOn === false ? wifiOff : wifiZero;
 }
 
+const internetNote = (internet: "none" | "signIn") =>
+  menuNote("internet", internet === "none" ? t.string`No Internet Connection` : t.string`Sign In Required`);
+
 export function wifiEntries(controller: WifiController, settings: SettingsRowController): MenuEntry[] {
-  const { shown, isOn, rows, failure } = controller;
+  const { shown, isOn, cable, isHeldOff, rows, failure } = controller;
   // The way to Settings ends the menu in every state of it.
   const end: MenuEntry[] = settings.isOffered ? [{ separator: true }, { value: "settings", label: t`Wi-Fi Settings…` }] : [];
-  // The first row where the computer is connected by something else: what is so, not a command. It is
-  // drawn at full strength, as a warning's line is, so that it does not read as unavailable.
-  const other = shown.kind === "cable" ? { label: t`Ethernet`, icon: ethernetPort } : undefined;
+  // The first row where a cable connects the computer, with Wi-Fi joined beside it or not: what is so,
+  // not a command. It is drawn at full strength, as a warning's line is, so that it does not read as
+  // unavailable. With the cable alone, what is wrong with the internet is said under it.
+  const other = cable ? { label: t`Ethernet`, icon: ethernetPort } : undefined;
+  const otherNotes: MenuEntry[] = shown.kind === "cable" && cable && cable.internet !== "usual" ? [internetNote(cable.internet)] : [];
   const connection: MenuEntry[] = other
-    ? [{ value: "connection", ...other, description: t`Connected`, isChecked: true, isDisabled: true, isWarning: true }, { separator: true }]
+    ? [{ value: "connection", ...other, description: t`Connected`, isChecked: true, isDisabled: true, isWarning: true }, ...otherNotes, { separator: true }]
     : [];
   if (shown.kind === "unknown") {
     return [menuNote("unknown", t.string`Network Status Not Available`), ...end];
   }
   // A switch in the computer's own hardware holds Wi-Fi off, whatever was chosen here.
-  const isHeldOff = shown.kind === "heldOff";
   const notes: MenuEntry[] = isHeldOff ? [menuNote("held-off", t.string`Turned Off by a Switch`)] : [];
   if (failure?.kind === "join") {
     const { name } = failure;
@@ -45,7 +49,7 @@ export function wifiEntries(controller: WifiController, settings: SettingsRowCon
     notes.push(menuNote("failure", failure.isOn ? t.string`Couldn’t Turn Wi-Fi On` : t.string`Couldn’t Turn Wi-Fi Off`));
   }
   if (isOn && shown.kind === "joined" && shown.internet !== "usual") {
-    notes.push(menuNote("internet", shown.internet === "none" ? t.string`No Internet Connection` : t.string`Sign In Required`));
+    notes.push(internetNote(shown.internet));
   }
   return [
     ...connection,

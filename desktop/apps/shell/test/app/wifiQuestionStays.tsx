@@ -47,7 +47,7 @@ function useAsking(): WifiController {
 
   return {
     shown: isJoined ? { kind: "joined", name: NETWORK.name.text, bars: NETWORK.bars, internet: "usual" } : { kind: "notJoined" },
-    isOn: true, rows: [NETWORK], isBusy: false, failure: undefined, setOn: () => undefined,
+    isOn: true, cable: undefined, isHeldOff: false, rows: [NETWORK], isBusy: false, failure: undefined, setOn: () => undefined,
     join: process.env.WIFI_QUESTION_LATE ? askLate : ask,
     question: isAsked
       ? { opening, name: NETWORK.name.text, password, isJoining: false, refusal, join: answer, cancel: () => setIsAsked(false) }

@@ -58,7 +58,7 @@ const fakesOf = (apps: readonly StuckApp[]): readonly Fake[] => [
   fake(useDesktops, () => ({ row: { all: [1], inSight: 1 }, go: () => undefined })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: { percentage: 82, state: "discharging", timeToEmpty: undefined, timeToFull: undefined } })),
-  fake(useWifi, () => ({ shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined })),
+  fake(useWifi, () => ({ shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, cable: undefined, isHeldOff: false, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined })),
   fake(useAppStatusIcons, () => ({ icons: [] })),
   fake(useRecording, () => ({ state: "quiet", recorders: [], spoken: undefined })),
   fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),

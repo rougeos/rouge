@@ -32,7 +32,7 @@ function useAsking(): WifiController {
   };
 
   return {
-    shown: { kind: "notJoined" }, isOn: true, rows: [NETWORK], isBusy: false, failure: undefined, setOn: () => undefined, join,
+    shown: { kind: "notJoined" }, isOn: true, cable: undefined, isHeldOff: false, rows: [NETWORK], isBusy: false, failure: undefined, setOn: () => undefined, join,
     question: isAsked
       ? { opening, name: password.isEmpty ? NETWORK.name.text : "Typed", password, isJoining: false, refusal: undefined, join: () => undefined, cancel: () => setIsAsked(false) }
       : undefined,

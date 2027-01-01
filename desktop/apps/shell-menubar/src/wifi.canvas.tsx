@@ -31,7 +31,7 @@ const ROWS: readonly WifiRow[] = [
 ];
 
 const ON: WifiController = {
-  shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: ROWS,
+  shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, cable: undefined, isHeldOff: false, rows: ROWS,
   isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
 };
 
@@ -45,9 +45,8 @@ const NOT_JOINED: WifiController = { ...ON, shown: { kind: "notJoined" }, rows: 
 function useTurnable(given: WifiController): WifiController {
   const [isOn, setOn] = useState(given.isOn);
   if (isOn === given.isOn) return { ...given, setOn };
-  return isOn
-    ? { ...given, isOn, setOn, shown: { kind: "notJoined" }, rows: NOT_JOINED.rows }
-    : { ...given, isOn, setOn, shown: { kind: "off" }, rows: [] };
+  const without: WifiController["shown"] = given.cable ? { kind: "cable" } : { kind: isOn ? "notJoined" : "off" };
+  return { ...given, isOn, setOn, shown: without, rows: isOn ? NOT_JOINED.rows : [] };
 }
 
 //
@@ -153,9 +152,15 @@ export const Failed = entry("A join that failed", () => <Case controller={{ ...N
 
 export const Off = entry("Off", () => <Case controller={{ ...ON, shown: { kind: "off" }, isOn: false, rows: [] }} />, OPTIONS);
 
-export const HeldOff = entry("Off by a switch", () => <Case controller={{ ...ON, shown: { kind: "heldOff" }, isOn: false, rows: [] }} />, OPTIONS);
+export const HeldOff = entry("Off by a switch", () => <Case controller={{ ...ON, shown: { kind: "heldOff" }, isOn: false, isHeldOff: true, rows: [] }} />, OPTIONS);
 
-export const Cable = entry("Connected by cable", () => <Case controller={{ ...NOT_JOINED, shown: { kind: "cable" } }} />, OPTIONS);
+export const Cable = entry("Connected by cable", () => <Case controller={{ ...NOT_JOINED, shown: { kind: "cable" }, cable: { internet: "usual" } }} />, OPTIONS);
+
+export const CableAndWifi = entry("Cable and Wi-Fi", () => <Case controller={{ ...ON, cable: { internet: "usual" } }} />, OPTIONS);
+
+export const CableNoInternet = entry("Connected by cable, no internet", () => <Case controller={{ ...NOT_JOINED, shown: { kind: "cable" }, cable: { internet: "none" } }} />, OPTIONS);
+
+export const CableHeldOff = entry("Connected by cable, Wi-Fi off by a switch", () => <Case controller={{ ...ON, shown: { kind: "cable" }, cable: { internet: "usual" }, isOn: false, isHeldOff: true, rows: [] }} />, OPTIONS);
 
 export const Unknown = entry("Status not known, no item", () => <Case controller={{ ...ON, shown: { kind: "unknown" }, isOn: undefined, rows: [] }} />, OPTIONS);
 

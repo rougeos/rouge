@@ -1,7 +1,7 @@
 // What the Wi-Fi item, its tile and their menu show (src/wifiModel.ts). Made-up names.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canJoin, looksAround, needsPassword, wifiRows, wifiShown } from "../src/wifiModel.ts";
+import { canJoin, isWifiHeldOff, looksAround, needsPassword, wifiCable, wifiRows, wifiShown } from "../src/wifiModel.ts";
 
 const name = (text) => ({ text, bytes: Buffer.from(text).toString("base64") });
 const seen = (text, more = {}) => ({ name: name(text), security: "open", bars: 2, savedId: undefined, hasWrongPassword: false, ...more });
@@ -88,4 +88,13 @@ test("the computer looks around only for an open menu with Wi-Fi on", () => {
   assert.equal(looksAround(value(on({ heldOffBy: "switch" })), true), false);
   assert.equal(looksAround(value(undefined), true), false);
   assert.equal(looksAround({ kind: "unknown" }, true), false);
+});
+
+test("the cable and a switch that holds Wi-Fi off are told apart from what is shown", () => {
+  const both = value(on({ joined: joined("home") }), { cable: "joined", internet: "signIn" });
+  assert.deepEqual([wifiCable(both), wifiShown(both, true).kind], [{ internet: "signIn" }, "joined"]);
+  const held = value(on({ heldOffBy: "switch" }), { cable: "joined" });
+  assert.deepEqual([wifiCable(held), isWifiHeldOff(held), wifiShown(held, true).kind], [{ internet: "usual" }, true, "cable"]);
+  assert.deepEqual([wifiCable(value(on())), isWifiHeldOff(value(on()))], [undefined, false]);
+  assert.deepEqual([wifiCable({ kind: "unknown" }), isWifiHeldOff({ kind: "unknown" })], [undefined, false]);
 });

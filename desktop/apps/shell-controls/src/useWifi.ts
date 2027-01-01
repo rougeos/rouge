@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { controller, usePassword, type Password } from "@rouge-kit/react";
 import { tellJoinFailed } from "@rouge-kit/shell-notices";
 import { network, useNearbyNetworks, useSystemValue, type NotJoinedReason } from "@rouge-kit/system";
-import { looksAround, needsPassword, wifiRows, wifiShown, type WifiRow, type WifiShown } from "./wifiModel.ts";
+import { isWifiHeldOff, looksAround, needsPassword, wifiCable, wifiRows, wifiShown, type WifiCable, type WifiRow, type WifiShown } from "./wifiModel.ts";
 
 //
 // Types.
@@ -40,6 +40,10 @@ export interface WifiController {
   /** As last asked for while that is under way, so that a switch stays where it was put. Undefined
    *  while it is not known. */
   readonly isOn: boolean | undefined;
+  /** Undefined: not connected by a cable. */
+  readonly cable: WifiCable | undefined;
+  /** Wi-Fi cannot be turned on from here. */
+  readonly isHeldOff: boolean;
   /** Empty until the menu is open and something is known. */
   readonly rows: readonly WifiRow[];
   /** Wi-Fi is being turned on or off, or a network joined. */
@@ -161,6 +165,8 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
   return {
     shown: wifiShown(read, wasThere.current),
     isOn,
+    cable: wifiCable(read),
+    isHeldOff: isWifiHeldOff(read),
     rows: shownRows.current,
     isBusy: asked !== undefined || wifi?.joining !== undefined,
     failure,

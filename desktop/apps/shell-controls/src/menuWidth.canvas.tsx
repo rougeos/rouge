@@ -38,7 +38,7 @@ const Black = tiwi.view`
 export const TileMenu = entry("Control Center: Wi-Fi's menu from its tile (T2748)", () => (
   <Preview>
     <Fakes fakes={[
-      fake(useWifi, () => ({ shown: { kind: "notJoined" }, isOn: true, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined })),
+      fake(useWifi, () => ({ shown: { kind: "notJoined" }, isOn: true, cable: undefined, isHeldOff: false, rows: [], isBusy: false, failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined })),
       fake(useSettingsRow, () => ({ isOffered: true, open: () => undefined })),
     ]}>
       <Screen role="none">
