@@ -857,7 +857,8 @@ test("Remove sends only the app and the complete account set, even with unknown 
   await s.calls.at(-1).answer({ ...available, apps: [], image_apps: "not-known" });
   assert.equal(s.current.store.page.installed, undefined);
   assert.equal(s.current.install, undefined);
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Remove", "List"]);
+  // The person removed it here: the source is asked again (T3051).
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Remove", "List", "Look"]);
 });
 
 test("an image copy, repeated app or uncertain branch set cannot be removed", async t => {
@@ -988,7 +989,8 @@ test("a source-less no-change Remove still reconciles the acknowledged job and r
   assert.equal(s.current.store.page.access.value.commit, "shipped");
   assert.equal(s.current.remove, undefined);
   assert.equal(s.current.install, undefined);
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "Remove", "List", "Access"]);
+  // The person removed it here: the source is asked again (T3051).
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "Remove", "List", "Look", "Access"]);
 });
 
 const updatable = { ...account, update: true, update_missing: undefined };
