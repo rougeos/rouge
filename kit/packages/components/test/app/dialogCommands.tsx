@@ -123,7 +123,7 @@ const Content: FC = () => {
 const App: FC = () => {
   const registry = useCommandRegistry(KEYMAP, MENUS);
   return (
-    <Window id="main" title="Dialog commands" initialSize={{ width: 520, height: 420 }} onClose={() => console.error(JSON.stringify({ event: "closed" }))}>
+    <Window id="main" title="Dialog commands" initialSize={{ width: 520, height: 420 }} onClose={() => {}}>
       <CommandWindow registry={registry}>
         <Content />
       </CommandWindow>

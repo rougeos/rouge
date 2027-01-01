@@ -193,7 +193,7 @@ marks nothing and turns nothing off.
   nothing: render it inside.
 
 Checked by `dialog-commands.*` (`packages/components/test/dialog_commands.py`) and the registry's
-tests. A `Popover`, a menu and `QuickLook` take no commands by themselves.
+tests. A `Popover`, a menu and `QuickLook` are not modal scopes.
 
 ## Focus scopes
 

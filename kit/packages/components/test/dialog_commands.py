@@ -32,8 +32,8 @@ from reading import focused  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "dialogCommands.mjs")
 
 
-def said(a, event="state"):
-    lines = [l for l in open(a.err_path, errors="replace").read().split("\n")[:-1] if l.startswith('{"event":"%s"' % event)]
+def said(a):
+    lines = [l for l in open(a.err_path, errors="replace").read().split("\n")[:-1] if l.startswith('{"event":"state"')]
     return [json.loads(l) for l in lines]
 
 
@@ -96,7 +96,8 @@ def behind(a):
     choose(a, "window.close")
     press(a, "ctrl+w")
     time.sleep(0.5)
-    check("dialog-commands.behind.close", off is False and not said(a, "closed") and a.p.poll() is None, [off, len(said(a, "closed")), a.p.poll()])
+    # The app's only window: closed, the app ends.
+    check("dialog-commands.behind.close", off is False and a.p.poll() is None, [off, a.p.poll()])
     press(a, "ctrl+i")
     check("dialog-commands.inside", becomes(a, "inside", 1) == 1, state(a, "inside"))
 
@@ -200,8 +201,8 @@ def main():
                 check(f"dialog-commands.{step.__name__}.run", False, repr(e))
         # The window goes with it: nothing is left to ask.
         key("ctrl+w")
-        wait_for(lambda: said(a, "closed"))
-        check("dialog-commands.close", len(said(a, "closed")) == 1, len(said(a, "closed")))
+        wait_for(lambda: a.p.poll() is not None, 60)
+        check("dialog-commands.close", a.p.poll() == 0, a.p.poll())
     finally:
         a.stop()
     for name, env in (("own", {"DIALOG_COMMANDS_QUIT": "1"}), ("menu", None)):
