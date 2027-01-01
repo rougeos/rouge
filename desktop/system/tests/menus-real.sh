@@ -13,11 +13,15 @@ repo=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$repo"
 [ -n "${CI:-}" ] || { echo "menus-real: on a runner that is thrown away only: it installs packages" >&2; exit 2; }
 
-sudo add-apt-repository -y ppa:flatpak/stable >/dev/null
 os/tools/ci-apt-install --no-install-recommends flatpak xdg-dbus-proxy dbus-daemon python3-gi gir1.2-glib-2.0 \
   pkg-config build-essential clang perl libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev libxkbcommon-dev \
   libxkbcommon-x11-dev libpixman-1-dev libwayland-dev libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri mesa-vulkan-drivers \
   libvulkan1 libfontconfig-dev libfreetype-dev libssl-dev
+# Ubuntu's own Flatpak gives a sandbox the compositor's socket as it is. (ci-apt-install sets aside every
+# source that is not Ubuntu's, so the newer one comes after it.)
+sudo add-apt-repository -y ppa:flatpak/stable >/dev/null
+sudo apt-get update -q >/dev/null
+sudo timeout 300 apt-get install -y -q --no-install-recommends flatpak >/dev/null
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
 flatpak --version
 
