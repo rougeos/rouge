@@ -19,6 +19,11 @@ export interface FilesToolbarProps {
   readonly canGoForward: boolean;
   readonly hasParent: boolean;
   readonly diskAction?: { readonly label: Text; readonly onPress: () => void };
+  /** Present while the window shows Trash, in place of the folder's own actions. */
+  readonly trashActions?: {
+    readonly onPutBack: (() => void) | undefined;
+    readonly onEmpty: (() => void) | undefined;
+  };
   readonly actions?: {
     readonly view: FilesView;
     readonly isSidebarVisible: boolean;
@@ -55,7 +60,7 @@ const SearchBox = tiwi.view`
 
 export const FilesToolbar: FC<FilesToolbarProps> = props => {
   const {
-    title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, actions, canQuickLook, isQuickLookOpen, testID, canFind,
+    title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, trashActions, actions, canQuickLook, isQuickLookOpen, testID, canFind,
     onQuickLook, onSimplify, onStep, onParent, onSearch,
   } = props;
   useCommandHandler(ShowQuickLook, () => onQuickLook?.(), { isEnabled: !!canQuickLook, isChecked: isQuickLookOpen });
@@ -90,7 +95,16 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
           <Tr>Eject Disk</Tr>
         </Button>
       )}
-      {actions && (
+      {trashActions ? (
+        <>
+          <Button variant="light" isDisabled={!trashActions.onPutBack} testID={`${testID}-put-back`} onPress={trashActions.onPutBack}>
+            <Tr>Put Back</Tr>
+          </Button>
+          <Button variant="light" isDisabled={!trashActions.onEmpty} testID={`${testID}-empty-trash`} onPress={trashActions.onEmpty}>
+            <Tr>Empty Trash…</Tr>
+          </Button>
+        </>
+      ) : actions && (
         <>
           <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
           <SegmentedControl<FilesView>

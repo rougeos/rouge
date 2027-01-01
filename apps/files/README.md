@@ -56,9 +56,32 @@ Undo selects what it put back and scrolls to the first of them, when
 their folder is still shown and you haven’t selected something else
 since the move. Undo is off while items are still moving.
 
-Browsing Trash and emptying it are still unavailable.
+**Trash** under Locations in the sidebar lists what is there. Select an
+item and click **Put Back**, or choose it from the row's menu. A taken
+name offers to keep both. An item put back this way leaves the window's
+Undo. While Trash is shown, Move to Trash is off and Delete does nothing,
+and nothing is opened, copied or pasted there. Opening `~/trash` from
+elsewhere shows this view.
+
+**Delete Immediately** (the row's menu, or Option-Command-Delete) removes
+one item for good, and **Empty Trash** removes all of Trash, also what a
+search leaves out of the list. Both ask first, and neither can be undone.
+
+- Only what the question was about is removed. What arrives in Trash while
+  it is open stays, and so does an item that was replaced under the same
+  name.
+- What could not be removed is said afterwards, with whether part of it is
+  gone. Nothing is tried again by itself.
+- Move to Trash, Undo and Put Back are off in every window until the
+  removal ends.
+- Closing the window stops before the next file. What is left stays in
+  Trash, and a folder that was half removed is marked as one that may be
+  incomplete.
+
 An account without a private Trash gets an explanation. Files never
-deletes an item in place as a fallback.
+deletes an item in place as a fallback. The removal itself, and what it
+cannot promise, is described in
+[the proposal](../../kit/docs/proposals/trash-removal.md).
 
 ## Offline build
 
