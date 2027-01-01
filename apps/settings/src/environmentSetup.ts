@@ -25,6 +25,10 @@ export function downloadedSize(received: number | undefined, total: number | und
 export function setupSummary(setup: EnvironmentSetup) {
   if (setup.kind === "fetching") {
     const size = downloadedSize(setup.received, setup.total);
+    // No failure: it goes on by itself once there is a network.
+    if (setup.isWaitingForNetwork) {
+      return size === undefined ? t`Waiting for the network…` : t`Waiting for the network… ${size}`;
+    }
     return size === undefined ? t`Downloading…` : t`Downloading… ${size}`;
   }
   if (setup.kind === "failed") {

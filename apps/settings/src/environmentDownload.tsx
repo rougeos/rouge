@@ -33,11 +33,12 @@ export const EnvironmentDownload: FC<EnvironmentDownloadProps> = props => {
   const { name, setup, isDisabled, testID, onDownload } = props;
 
   if (setup.kind === "fetching") {
-    const { received, total } = setup;
+    const { received, total, isWaitingForNetwork } = setup;
     return (
       <Section testID={`${testID}-download`}>
-        <SectionRow label={t`Downloading…`} value={downloadedSize(received, total)} isStatus>
-          <Spinner size={20} tone="accent" label={t`Downloading ${name}`} isImmediate
+        <SectionRow label={isWaitingForNetwork ? t`Waiting for the network…` : t`Downloading…`}
+          value={downloadedSize(received, total)} isStatus>
+          <Spinner size={20} tone="accent" label={t`Downloading ${name}`} isImmediate isStill={isWaitingForNetwork}
             value={received !== undefined && total ? Math.min(1, received / total) : undefined} />
         </SectionRow>
       </Section>

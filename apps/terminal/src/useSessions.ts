@@ -17,7 +17,7 @@ export interface Service {
 
 /** The image that a press for a shell waits for, or why the wait ended without one. */
 export type Download = { readonly environment: string } & (
-  | { readonly state: "fetching"; readonly received?: number; readonly total?: number }
+  | { readonly state: "fetching"; readonly received?: number; readonly total?: number; readonly isWaitingForNetwork?: boolean }
   | { readonly state: "failed"; readonly reason: Failure }
 );
 
@@ -130,8 +130,11 @@ export const useSessions = controller(function useSessions(
 
   // Follows the download for the press that asked. Answers true when its shell can be asked for.
   async function waitForDownload(environment: string, signal: AbortSignal, known: EnvironmentSetup | undefined) {
-    const { received, total } = known?.kind === "fetching" ? known : {};
-    setDownload({ environment, state: "fetching", received, total });
+    const running = known?.kind === "fetching" ? known : undefined;
+    setDownload({
+      environment, state: "fetching", received: running?.received, total: running?.total,
+      isWaitingForNetwork: running?.isWaitingForNetwork,
+    });
     // The list is usable again: other shells can be chosen, typed in and closed.
     show(shown.current.environments);
     const end = await service!.waitForSetup(environment, {
@@ -142,7 +145,8 @@ export const useSessions = controller(function useSessions(
         }
         followed.record(environment, setup);
         if (setup.kind === "fetching") {
-          setDownload({ environment, state: "fetching", received: setup.received, total: setup.total });
+          const { received, total, isWaitingForNetwork } = setup;
+          setDownload({ environment, state: "fetching", received, total, isWaitingForNetwork });
         }
       },
     }).catch(() => ({ kind: "unavailable", reason: "failed" }) as const);

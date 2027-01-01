@@ -981,3 +981,76 @@ for (const [name, setup] of [["ready", { state: "ready" }], ["from a service tha
     assert.deepEqual(await ui.during(2500), []);
   });
 }
+
+const WAITING = "Waiting for the network…";
+const running = (received, isWaitingForNetwork) => ({ kind: "fetching", received, total: 320_000_000, isWaitingForNetwork });
+
+test("a running download that loses the network says so before a press, each time, and goes on by itself", async t => {
+  const ui = await early(t, running(96_000_000));
+  await until(() => ui.row()?.value, "the bytes");
+  for (const received of [96_000_000, 128_000_000]) {
+    ui.fake.setSetup(ID, running(received, true));
+    await until(() => String(ui.row().detail) === WAITING, "waiting for the network");
+    // The amount stays, and it is no failure: the line is told, the amount is not.
+    assert.match(String(ui.row().value), new RegExp(`${received / 1_000_000}\\sMB.* of about .*320\\sMB`));
+    assert.equal(ui.row().isStatus, true);
+    assert.equal(ui.row().isWarning, undefined);
+    ui.fake.setSetup(ID, running(received + 32_000_000));
+    await until(() => String(ui.row().detail) === "Downloading…", "back");
+  }
+  assert.equal(ui.count("NewSession"), 0);
+});
+
+test("one press while a download waits for the network asks for nothing until it is ready", async t => {
+  const ui = await early(t, running(96_000_000, true));
+  await until(() => String(ui.row()?.detail) === WAITING, "waiting for the network");
+  const start = ui.control(Button, `terminal-new-${ID}`).onPress;
+  await act(async () => { start(); start(); });
+  await act(async () => { start(); });
+  const spinner = () => ui.control(Spinner, "terminal-download");
+  for (const [isWaiting, detail] of [[true, WAITING], [undefined, "Downloading…"], [true, WAITING]]) {
+    ui.fake.setSetup(ID, running(96_000_000, isWaiting));
+    await until(() => String(downloadRow(ui).detail) === detail, detail);
+    // The ring keeps its share and stands where it is.
+    assert.equal(spinner().value, 0.3);
+    assert.equal(!!spinner().isStill, !!isWaiting);
+    assert.equal(downloadRow(ui).isWarning, false);
+    assert.equal(downloadRow(ui).isStatus, true);
+    assert.equal(ui.has("terminal-retry"), false);
+  }
+  assert.equal(ui.count("NewSession"), 0);
+  ui.fake.setSetup(ID, { kind: "ready" });
+  await until(() => ui.sessions.length === 1, "the shell");
+  assert.equal(ui.count("NewSession"), 1);
+});
+
+test("a download that waits for the network can still fail, or lose its environment", async t => {
+  for (const name of ["failed", "removed"]) {
+    await t.test(name, async t => {
+      const ui = await early(t, running(96_000_000));
+      await until(() => ui.row()?.value, "the bytes");
+      await press(ui);
+      ui.fake.setSetup(ID, running(96_000_000, true));
+      await until(() => String(downloadRow(ui).detail) === WAITING, "waiting for the network");
+      if (name === "failed") {
+        ui.fake.setSetup(ID, { kind: "failed", reason: "noNetwork" });
+        await until(() => ui.has("terminal-download") === false, "failed");
+        assert.match(String(downloadRow(ui).detail), /reach the download server/);
+        assert.equal(ui.has("terminal-retry"), true);
+      } else {
+        ui.fake.set({ environments: [] });
+        await until(() => !downloadRow(ui), "the row gone");
+        assert.match(String(ui.control("text", "terminal-error").children), /no longer available/);
+      }
+      assert.equal(ui.count("NewSession"), 0);
+    });
+  }
+});
+
+test("the menu says what the row says of a download that waits for the network", async t => {
+  const { ui } = await away(t);
+  await ui.waits[0].tell(running(96_000_000, true));
+  assert.equal(String(entry(ui, "download").label), WAITING);
+  await ui.waits[0].tell(running(128_000_000));
+  assert.equal(String(entry(ui, "download").label), "Downloading…");
+});
