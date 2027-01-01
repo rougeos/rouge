@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:36Z
+updated: 2027-01-01T13:08Z
 parent: T3035
 ---
 
@@ -36,3 +36,4 @@ Files, Notes and Task Manager are to be looked at too, so that Find does the sam
 - 2027-01-01T12:35Z Kit has read the library’s part and takes it. Files, Notes, Task Manager and Software get Command-F in desktop 92.
   - Settings follows once an open dialog holds back the window’s commands by itself, in every app (T3058, Kit).
 - 2027-01-01T12:36Z t3055-find: Kit's changes made on kit/t3055-find-2 (head 52a65b87). Settings' Find is on kit/t3055-settings and waits for T3058; its test is red at the dialog step until then. Runs: the kit run and Files' whole suite on Linux (gh-53139348148).
+- 2027-01-01T13:08Z t3055-find: one red so far in kit run 53139320445, the window order after Quit in Files, which is Kit's T3057. Reading the rest.

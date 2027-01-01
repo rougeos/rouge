@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:03Z
+updated: 2027-01-01T13:10Z
 parent: T3028
 ---
 
@@ -54,3 +54,4 @@ When the list arrives, the apps appear and the sentence goes away by itself.
 - 2027-01-01T12:01Z Software's tests were red on the joint branch for 91: two branches joined and ten tests did not mock the command publishing. Repair pushed alone on kit/t3037-test-mock, and merged into kit/t3037-icons.
 - 2027-01-01T12:03Z The repair of the pictures is in desktop 91 too, which is now cf15b0683c. So the rows and their pictures both stay while the list is read again.
   - Ten of Software’s tests were red when this change and the menus (T3035) came together. The cause was a test’s helper; it is repaired, and all 325 pass.
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.
