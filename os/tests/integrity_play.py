@@ -1391,6 +1391,8 @@ def t_play():
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
+            "Preview (T2995) is the default for JPEG, PNG and PDF; a picture and a PDF made for the test, opened as Files opens "
+            "them, are drawn, and from Preview's sandbox neither can be changed (G7-preview-*.png). "
             "Then Settings (T2387), typed in the launcher and later called by its name on the session bus, opens one window "
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
@@ -3656,9 +3658,11 @@ def t_play():
                           "python3 -I /run/g7/software-guest.py named", timeout=120, lines=3)
         said = re.search(r"^\{.*\}", o_m, re.M)
         names = json.loads(said.group(0)) if said else {}
-        checks34["the apps service names Cosmos \"Cosmos\", the store \"Software\", Notes \"Notes\" and Terminal \"Terminal\""] = (
+        checks34["the apps service names Cosmos \"Cosmos\", the store \"Software\", Notes \"Notes\", Terminal \"Terminal\" "
+                 "and Preview \"Preview\""] = (
             rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software"
-            and names.get("com.rougeos.Notes") == "Notes" and names.get("com.rougeos.Terminal") == "Terminal")
+            and names.get("com.rougeos.Notes") == "Notes" and names.get("com.rougeos.Terminal") == "Terminal"
+            and names.get("com.rougeos.Preview") == "Preview")
         ev34.append(f"--- the image's apps by name (rc {rc_m})\n{o_m}")
         # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
         # the architecture and branch from the entry's line. The sample's rights open no folder
@@ -4181,6 +4185,8 @@ def t_play():
         rc_x, o_x = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'ls -l "$HOME/apps/{notes}/data"; rm -rf "$HOME/apps/{notes}" "$HOME/.var/app/{notes}"'""", timeout=60, lines=10)
         ev.append(f"--- Notes's data folder, then removed (rc {rc_x})\n{o_x}\n--- Notes took {round(time.time() - t_notes)} s")
 
+        g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks, ev)
+
         g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,
                     rcrun, checks, ev)
 
@@ -4494,6 +4500,68 @@ G7_SHELL_KEYS = {" ": ("spc",), "'": ("apostrophe",), '"': ("shift", "apostrophe
                  "=": ("equal",), ">": ("shift", "dot")}
 # The shell's two answers, as colours that the typed lines do not have (Apps' trial of T507).
 G7_ANSWERED, G7_RESUMED = (183, 55, 155), (46, 167, 109)
+
+
+def g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks, ev):
+    """T2995: Preview, a Flatpak of the image's own installation, the default for pictures and PDFs.
+    A picture and a PDF made here are opened as Files opens them, seen on the screen by their
+    colour, and tried from Preview's own sandbox (os/tests/preview-guest.py)."""
+    t0 = time.time()
+    app = "com.rougeos.Preview"
+    folder = f"/home/{u}/files/g7-preview"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview-guest.py"), "/run/g7/preview-guest.py")
+    v.run("chmod 644 /run/g7/preview-guest.py")
+    units = []
+
+    def guest(*what):
+        # The opener is an app's code: it runs in a unit with an app's name, as in G12.
+        units.append(what)
+        _, o = v.run(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no --slice=app.slice "
+                     f"--unit=app-org.example.opener@preview{len(units)}.service "
+                     f"python3 -I /run/g7/preview-guest.py {' '.join(what)} 2>&1 | tail -1 | cut -c1-4000", timeout=180)
+        try:
+            return json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"error": o.strip()[-600:]}
+
+    def shown():
+        return [w for w in windows() if (w.get("sandbox") or {}).get("app") == app and w.get("mapped")]
+
+    def cells(name, rgb):
+        _, _, data = screendump(qsock, name)
+        return data.count(bytes(rgb) * 4)
+
+    made = guest("make", folder)
+    try:
+        said = guest("defaults")
+        _, tags = v.run(f"grep ^X-Flatpak-Tags= /usr/share/rouge/flatpak/core/exports/share/applications/{app}.desktop", timeout=60)
+        checks["Preview is the default for JPEG, PNG and PDF, and its installed entry says that it only shows files"] = (
+            said == {k: f"{app}.desktop" for k in ("image/jpeg", "image/png", "application/pdf")}
+            and "X-Flatpak-Tags=opens-read-only;" in tags)
+        ev.append(f"--- Preview: made {made}; defaults {said}; {tags.strip()!r}")
+        for kind, name, rgb in (("PNG picture", "picture.png", (0, 255, 255)), ("PDF document", "page.pdf", (255, 0, 255))):
+            path, shot = f"{folder}/{name}", f"G7-preview-{name.split('.')[0]}"
+            clear = app_gone(app) and cells(f"{shot}-before", rgb) < 25
+            answer = guest("open", path)
+            drawn = (clear and '"delivered"' in str(answer.get("answer"))
+                     and wait_for(lambda: shown() and cells(shot, rgb) >= 100, 90))
+            checks[f"a {kind} opened as Files opens it is drawn in a window of Preview's ({shot}.png)"] = drawn
+            tried = guest("probe", path)
+            can = tried.get("said", {})
+            checks[f"Preview is given the {kind} for reading only: its sandbox cannot write, shorten, replace or remove it, "
+                   "nor read the file beside it, and the file is as it was"] = (
+                tried.get("permissions") == "read" and tried.get("same") is True
+                and can == {"tools": "yes", "read": "yes", "write": "no", "truncate": "no", "replace": "no",
+                            "remove": "no", "beside": "no"})
+            ev.append(f"--- Preview, {name}: opened {answer}; windows {json.dumps(shown())[:600]}; in its sandbox {tried}")
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+            wait_for(lambda: app_gone(app), 30)
+    finally:
+        # Only what this made: the window, the three files and the app's folders.
+        if not app_gone(app):
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+        rc, _ = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'rm -rf "{folder}" "$HOME/apps/{app}" "$HOME/.var/app/{app}"'""", timeout=60, lines=3)
+        ev.append(f"--- Preview's files removed (rc {rc})\n--- Preview took {round(time.time() - t0)} s")
 
 
 def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,
