@@ -29,7 +29,7 @@ const ownIcon = (file: string): AppIconFile => ({ folder: "current-desktop", fil
 export const DESKTOP_APPS: readonly DesktopAppInfo[] = [
   { id: "files", name: "Files", icon: approvedIconFile("Files"), place: [56, 36], menus: ["File"] },
   { id: "software", name: "Software", icon: approvedIconFile("Store"), place: [208, 24], menus: ["File", "Edit"] },
-  { id: "notes", name: "Notes", icon: approvedIconFile("Notes"), place: [520, 184], menus: ["File", "Edit"] },
+  { id: "notes", name: "Notes", icon: approvedIconFile("Notes"), place: [560, 184], menus: ["File", "Edit"] },
   { id: "terminal", name: "Terminal", icon: approvedIconFile("Terminal"), place: [300, 120], menus: ["File", "Edit"] },
   { id: "preview", name: "Preview", icon: ownIcon("preview"), place: [280, 72], menus: ["File", "Edit"] },
   { id: "taskManager", name: "Task Manager", icon: ownIcon("task-manager"), place: [400, 160], menus: ["File", "Edit"] },

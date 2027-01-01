@@ -77,7 +77,7 @@ try {
 
   await check("rest.notes-in-front", async () => (await isFront("notes")) && (await isShown("window-files")));
   await check("focus.files", async () => { await click("window-files-cover"); return isFront("files"); });
-  await check("focus.notes", async () => { await click("window-notes-cover"); return isFront("notes"); });
+  await check("focus.notes", async () => { await click("dock-notes"); return isFront("notes"); });
 
   for (const id of ["files", "notes"]) {
     await check(`close.${id}`, async () => {
@@ -107,14 +107,14 @@ try {
     await picture("minimized");
     return !(await isShown("window-notes")) && (await isFront("files"));
   });
-  await check("restore", async () => { await click("dock-window-2"); return isFront("notes"); });
+  await check("restore", async () => { await click("dock-window-3"); return isFront("notes"); });
 
   await check("drag", async () => {
     const bar = await endingIn("window-notes", "-bar");
     const before = (await node("window-notes")).bounds;
     await call(sock, { op: "input", type: "down", id: bar.id });
     await sleep(100);
-    await call(sock, { op: "input", type: "move", id: "dock-files" });
+    await call(sock, { op: "input", type: "hover", id: "dock-files" });
     await sleep(100);
     await call(sock, { op: "input", type: "up", id: "dock-files" });
     await settle();
@@ -168,7 +168,7 @@ try {
   });
 
   // What somebody is likely to press while it is shown: nothing of it may break the entry.
-  const isWhole = async () => app.exitCode === null && (await isShown("current-desktop")) && (await isShown("menu-bar"));
+  const isWhole = async () => app.exitCode === null && (await isShown("menu-bar")) && (await isShown("dock"));
   const escape = async () => { await call(sock, { op: "input", type: "key", name: "Escape" }); await settle(); };
   const labelled = async (root, label) => within(root, (n) => n.id && n.label === label);
   const press = async (what, root, pred) => check(`press.${what}`, async () => {
@@ -214,7 +214,7 @@ try {
     const from = await call(sock, { op: "frames" });
     const t0 = Date.now();
     for (let i = 0; i < 240; i++) {
-      await call(sock, { op: "input", type: "move", id: i % 2 ? "dock-files" : "dock-notes" });
+      await call(sock, { op: "input", type: "hover", id: i % 2 ? "dock-files" : "dock-notes" });
       await sleep(8);
     }
     const ms = Date.now() - t0;

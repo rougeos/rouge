@@ -1,9 +1,9 @@
 // The desktop as it is today, on one 1440 by 900 screen: the menu bar, the wallpaper in its rounded area
 // under it, the apps' windows, the dock, and the launcher and the Control Center when they are open. Every
 // part is the real component over fake data; what a compositor does is stood in for, simply.
-import type { FC } from "react";
+import { useEffect, useRef, type FC } from "react";
 import { t } from "@rouge-kit/intl";
-import { Fakes } from "@rouge-kit/react";
+import { Fakes, native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { ControlColumn } from "../../../../desktop/apps/shell-controls/src/controlColumn.tsx";
 import { DockBar } from "../../../../desktop/apps/shell-dock/src/dockBar.tsx";
@@ -88,6 +88,15 @@ const Column = tiwi.view`
 export const CurrentDesktop: FC = () => {
   const desktop = useCurrentDesktop();
   const { windows, front, isLauncherOpen, isColumnOpen, appearance, open, close, minimize, move, setLauncherOpen, setColumnOpen } = desktop;
+  // The launcher has the keyboard as it opens, whatever window had it: on the desktop it is a surface of its
+  // own.
+  const launcher = useRef<HostNode>(null);
+  useEffect(() => {
+    if (isLauncherOpen) {
+      void native.focusFirst(launcher);
+    }
+  }, [isLauncherOpen]);
+
   // Drawn back to front, each window keeping its own key: its app stays mounted as the order changes.
   return (
     <Screen role="none" appearance={appearance} testID="current-desktop">
@@ -121,7 +130,7 @@ export const CurrentDesktop: FC = () => {
           {isLauncherOpen ? (
             <>
               <Away role="button" aria-label={t`Close the Launcher`} focusable={false} testID="launcher-away" onPress={() => setLauncherOpen(false)} />
-              <LauncherPlace role="none" takesPointer={false}>
+              <LauncherPlace ref={launcher} role="none">
                 <Fakes fakes={launcherFakes(desktop)}>
                   <LauncherPanel testID="launcher" onClose={() => setLauncherOpen(false)} />
                 </Fakes>

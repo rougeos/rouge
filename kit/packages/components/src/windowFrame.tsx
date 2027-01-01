@@ -290,8 +290,9 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
   const [isOver, setIsOver] = useState(false);
   const chrome = useContext(WindowChromeContext);
   const isActive = isGivenActive ?? chrome.isActive ?? true;
-  const onClose = onGivenClose ?? chrome.onClose;
-  const onMinimize = onGivenMinimize ?? chrome.onMinimize;
+  // The desktop's own win: an app may give its frame a close of its own, for a window alone in a preview.
+  const onClose = chrome.onClose ?? onGivenClose;
+  const onMinimize = chrome.onMinimize ?? onGivenMinimize;
   const material = layout === "unified" && !chromePreview ? chrome.material : undefined;
   const hasGlyphs = isOver || !!shouldShowGlyphs;
   const bar = barMetrics(useMetrics(toolbarSize).height);
