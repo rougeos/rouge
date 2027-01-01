@@ -1,11 +1,11 @@
 ---
 id: T2969
 title: Dev environments: after Start Again the linked app comes back behind another window
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T19:58Z
+updated: 2027-01-01T11:59Z
 parent: T2357
 ---
 
@@ -17,7 +17,7 @@ The person pressed Start Again, so its new window should come in front.
 
 ## Done when
 
-- [ ] After Start Again the app's window is in front and has the keyboard
+- [x] After Start Again the app's window is in front and has the keyboard
 
 ## Log
 
@@ -29,3 +29,7 @@ The person pressed Start Again, so its new window should come in front.
   - Left: Start Again with the real linked app on an image. An app that takes more than ten seconds to close still comes back behind.
 - 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
   - Left: a real app linked from the dialog, on image 38. An app that takes more than 10 s to close still comes back behind.
+- 2027-01-01T11:57Z Tried on the test PC with image 39 and VS Code from Flathub, unlinked and then asked for a terminal inside it: Link took the first press, Start Again ended it and started it anew, and its new window was in front with the keyboard within two seconds, over Settings and Tasks.
+- 2027-01-01T11:59Z checked: After Start Again the app's window is in front and has the keyboard
+- 2027-01-01T11:59Z Closed by the coordinator: seen working on the test PC with image 39 by the base system's coordinator, with the real programs.
+- 2027-01-01T11:59Z done
