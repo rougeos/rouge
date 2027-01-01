@@ -11,7 +11,9 @@ test/app/defaultReturn.tsx, with real keys:
 - `.dialog-plain`: a control in a dialog with no default button never presses the window's;
 - `.dialog-default`: it presses the dialog's;
 - `.popover-plain`, `.popover-default`: in a popover, whose surface has no window-level keys, the same,
-  and the window's own listeners hear nothing of it.
+  and the window's own listeners hear nothing of it;
+- `.over-*`: with a popover of text, a menu of the bar or a context menu open over a control that had
+  the keyboard, nothing lit: Return picks no row behind.
 
 Linux, in the headless session (tests/lib/session.sh), after building test/app/defaultReturn.tsx.
 Exit status: the number of failures."""
@@ -27,7 +29,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
-from kitapp import App  # noqa: E402
+from kitapp import App, centre, find, pointer  # noqa: E402
 from press_hold import held_for, record  # noqa: E402
 from reading import focused  # noqa: E402
 
@@ -106,6 +108,30 @@ def held(a, kind, case):
           {**got, "focused": focused(a)})
 
 
+def over(a, kind, case):
+    """What is opened over the control takes the keys: Return there picks nothing behind it."""
+    show(a, kind, case)
+    if case == "over-text":
+        a.inspect.act("open-over")
+        opened = "over"
+    elif case == "over-menu":
+        click(a, "bar-file")
+        opened = "bar-file-menu"
+    else:
+        x, y = centre(a, "control")
+        pointer("move", int(x), int(y) + 60)
+        pointer("rclick")
+        opened = "context-menu"
+    settle(a)
+    is_open = find(a.tree(), opened) is not None
+    key("Return")
+    settle(a)
+    got = said(a)
+    check(f"default-return.{kind}.{case}.nothing-picked-behind", is_open and got["chosen"] == "", {**got, "open": is_open})
+    key("Escape")
+    settle(a)
+
+
 def control(a, kind):
     name = f"default-return.{kind}"
     show(a, kind, "on")
@@ -137,6 +163,8 @@ def control(a, kind):
     show(a, kind, "popover-default")
     then(a, f"{name}.popover-default.return-confirms", "Return", {"confirms": "1"})
     key("Escape")
+    for case in ("over-text", "over-menu", "over-context"):
+        over(a, kind, case)
 
 
 def main():

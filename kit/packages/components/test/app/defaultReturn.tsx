@@ -2,18 +2,20 @@
 // T3071): beside a default button that can be pressed, one that cannot, and none; with no rows; and
 // in a dialog over a window and in a popover; what came of it goes to the log, with the keys that
 // came to the window's own listeners. The field before the control brings the keyboard to it on Return, for a
-// key that is held down.
+// key that is held down. The "over" cases open what takes the keys over a control that has the keyboard:
+// a popover of text, a menu of the bar and a context menu, nothing lit in either.
 import { useEffect, useRef, useState, type FC } from "react";
 import { addKeyListener, native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Dialog, List, Popover, Row, Sidebar, Table, TextInput, type TableColumn } from "../../src/index.ts";
+import { Button, Column, ContextMenu, Dialog, List, MenuBar, Popover, Row, Sidebar, Table, TextInput, type TableColumn } from "../../src/index.ts";
 
 //
 // Constants.
 //
 
 const KINDS = ["list", "table", "side"] as const;
-const CASES = ["on", "off", "none", "later", "empty", "arriving", "dialog-plain", "dialog-default", "popover-plain", "popover-default"] as const;
+const CASES = ["on", "off", "none", "later", "empty", "arriving", "dialog-plain", "dialog-default", "popover-plain", "popover-default", "over-text", "over-menu", "over-context"] as const;
+const ENTRIES = [{ value: "new", label: "New" }, { value: "close", label: "Close" }];
 const IDS = ["r0", "r1", "r2"];
 const ITEMS = IDS.map(id => ({ id, title: id }));
 const ROWS = IDS.map(id => ({ id }));
@@ -102,6 +104,7 @@ const App: FC = () => {
   const [confirms, setConfirms] = useState(0);
   const [isFilled, setFilled] = useState(false);
   const [heard, setHeard] = useState(0);
+  const [isOver, setOver] = useState(false);
   const box = useRef<HostNode>(null);
   useEffect(() => addKeyListener(key => {
     if (key.key === "Enter") setHeard(count => count + 1);
@@ -115,6 +118,7 @@ const App: FC = () => {
     setConfirms(0);
     setFilled(false);
     setHeard(0);
+    setOver(false);
   };
   const isInDialog = at === "dialog-plain" || at === "dialog-default";
   const isInPopover = at === "popover-plain" || at === "popover-default";
@@ -129,8 +133,14 @@ const App: FC = () => {
         )))}
       </Picks>
       <TextInput testID="before" label="Before" onSubmit={() => { void native.focusFirst(box); }} />
-      {isInDialog || isInPopover ? <Button testID="behind" isDefault onPress={() => setSaves(count => count + 1)}>Behind</Button> : control}
-      {!isInDialog && !isInPopover && at !== "none" && at !== "arriving" && <Later key={turn} isInitiallyDisabled={at === "off" || at === "later"} onPress={() => setSaves(count => count + 1)} />}
+      {isInDialog || isInPopover ? <Button testID="behind" isDefault onPress={() => setSaves(count => count + 1)}>Behind</Button>
+        : at === "over-context" ? <ContextMenu label="Rows" testID="context" entries={ENTRIES} onAction={() => {}}>{control}</ContextMenu> : control}
+      {at === "over-text" && <Button testID="open-over" onPress={() => setOver(true)}>Open</Button>}
+      {isOver && (
+        <Popover label="Note" anchor="open-over" testID="over" onClose={() => setOver(false)}>Nothing here to press</Popover>
+      )}
+      {at === "over-menu" && <MenuBar testID="bar" menus={[{ title: "File", entries: ENTRIES }]} title={menu => <Button>{menu.title}</Button>} onAction={() => {}} />}
+      {!isInDialog && !isInPopover && !at.startsWith("over") && at !== "none" && at !== "arriving" && <Later key={turn} isInitiallyDisabled={at === "off" || at === "later"} onPress={() => setSaves(count => count + 1)} />}
       {at === "arriving" && <Button testID="fill" onPress={() => setFilled(true)}>Fill</Button>}
       {isInPopover && (
         <Popover label="Pick" anchor="behind" testID="popover" onClose={() => show(kind, "on")}>
