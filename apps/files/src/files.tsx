@@ -13,6 +13,8 @@ import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
+import { useTrashPlace } from "./useTrashPlace.ts";
+import { useTrashRemoval } from "./useTrashRemoval.ts";
 
 //
 // Types.
@@ -67,6 +69,8 @@ export const Files: FC<FilesProps> = props => {
   const { destinations, hints } = useStandardFolders();
   const { snapshot } = useFolder("", hints);
   const { action } = useDockFolders();
+  const hasTrash = useTrashPlace();
+  const removal = useTrashRemoval();
   const external = useExternalDisks(!sidebar.isCollapsed, disks, initialVolume);
   const locations = external?.disks;
   const active = external?.active;
@@ -138,6 +142,8 @@ export const Files: FC<FilesProps> = props => {
         sections={sections}
         favorites={favorites}
         homeListing={snapshot}
+        hasTrash={hasTrash}
+        removal={removal}
         dockAction={action}
         actions={actions}
         sidebarWidth={sidebar.width}
