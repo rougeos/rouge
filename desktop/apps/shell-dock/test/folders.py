@@ -9,6 +9,8 @@
 - on a low screen it is as high as there is room, its title in sight;
 - a file that comes, is renamed or goes does so in the open card;
 - one that is still being written has its kind's icon, with no flicker, and its picture once it is whole;
+- the card opened with the pointer has the keyboard: Return and Space on Open Folder press it, Tab shows the ring,
+  Escape and a press elsewhere give the window the keyboard back (T3048);
 - a press on an item opens that file and no other, also one with an odd name, in the app for its kind; Open
   Folder opens the folder; the card is away at once. One that no app opens is left to Files;
 - a file whose app ends before it has a window leaves the mark for that on the app's tile;
@@ -101,6 +103,10 @@ class Folders(Dock):
         """At a point of the first line. Only the rows down to it are read: all take a second."""
         x, y = point
         return pixel(png_rows(data or ask(self.ctl, {"cmd": "picture"})["png"], y + 1), x, y)
+
+    def click(self, x, y):
+        for state in ("press", "release"):
+            ask(self.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
 
     def open_card(self):
         self.press(FOLDER)
@@ -409,6 +415,71 @@ def with_an_app_that_fails():
         manager.stop()
 
 
+ESC, TAB, ENTER, SHIFT, SPACE = 1, 15, 28, 42, 57
+OTHER_APP = "org.example.Settings"
+
+
+def by_the_pointer():
+    """The card opened with the pointer has the keyboard as long as it is open (T3048), with real keys."""
+    d = Folders(lambda path: [write(os.path.join(path, name)) for name in ("first.txt", "second.txt")])
+    button = f"{CARD}-files"
+
+    def focused():
+        return [node.get("id") for node in within(d.tree() or {}) if "focused" in (node.get("states") or []) and str(node.get("id", "")).startswith(CARD)]
+
+    def ring():
+        """Whether the button has a ring: the accent somewhere in its edges."""
+        x, y = d.place(button)
+        w, h = d.node(button)["bounds"][2:]
+        rows = png_rows(ask(d.ctl, {"cmd": "picture"})["png"], round(y + h / 2 + 5))
+        pixels = [pixel(rows, px, py)[:3] for px in range(round(x - w / 2 - 4), round(x + w / 2 + 4)) for py in (round(y - h / 2 - 2), round(y - h / 2 - 1), round(y - h / 2), round(y), round(y + h / 2), round(y + h / 2 + 1), round(y + h / 2 + 2))]
+        return sum(max(p) - min(p) > 60 for p in pixels) > 8
+
+    def opened_by_pointer():
+        d.press(FOLDER)
+        there = bool(wait_for(lambda: focused() == [button], 5, 0.02))
+        time.sleep(0.6)
+        return there
+
+    try:
+        d.is_there()
+        wait_for(d.folder, 10)
+        wait_for(lambda: d.row() == KEPT, 10)
+        window = d.open(OTHER_APP)
+        wait_for(lambda: d.front() == OTHER_APP, 5)
+        time.sleep(1)
+        there = opened_by_pointer()
+        print("MEASURE folders-keys:", {"input": ask(d.ctl, {"cmd": "input"}), "info": ask(d.ctl, {"cmd": "info"})["grabs"], "focused": focused(), "front": d.front()}, flush=True)
+        check("folders-keys.pointer-has-the-keyboard", there and d.front() is None and not ring(), {"focused": focused(), "front": d.front(), "ring": ring()})
+        d.key(TAB)
+        d.key(SHIFT, "press")
+        d.key(TAB)
+        d.key(SHIFT, "release")
+        on = bool(wait_for(lambda: focused() == [button] and ring(), 3, 0.05))
+        check("folders-keys.a-key-shows-the-ring", on, {"focused": focused(), "ring": ring()})
+        d.key(ESC)
+        gone = bool(wait_for(lambda: d.card() is None, 2, 0.02))
+        check("folders-keys.escape-gives-it-back", gone and bool(wait_for(lambda: d.front() == OTHER_APP, 3, 0.02)), {"gone": gone, "front": d.front()})
+        for name, code in (("return", ENTER), ("space", SPACE)):
+            there = opened_by_pointer()
+            d.key(code)
+            given = d.opened(FILES, 10)
+            gone = bool(wait_for(lambda: d.card() is None, 2, 0.02))
+            check(f"folders-keys.{name}-opens-the-folder", there and given == d.downloads().encode() and gone, {"focused": there, "given": given, "card_away": gone, "front": d.front()})
+            if not gone:
+                d.key(ESC)
+                wait_for(lambda: d.card() is None, 2, 0.02)
+            wait_for(lambda: d.said(FILES) is None, 5, 0.05)
+            wait_for(lambda: d.front() == OTHER_APP, 5, 0.02)
+        opened_by_pointer()
+        d.click(600, 200)
+        gone = bool(wait_for(lambda: d.card() is None, 2, 0.02))
+        check("folders-keys.a-press-elsewhere-closes-it", gone and bool(wait_for(lambda: d.front() == OTHER_APP, 3, 0.02)), {"gone": gone, "front": d.front()})
+        window.close()
+    finally:
+        d.stop("folders-keys")
+
+
 def copy_of(desktop):
     """The desktop's file, from a copy: the program has the file for itself."""
     folder = desktop.at("copy")
@@ -428,7 +499,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} folders: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_a_card, as_a_list, with_an_app_that_fails):
+    for part in (by_the_pointer, as_a_card, as_a_list, with_an_app_that_fails):
         part()
     return len(failures)
 
