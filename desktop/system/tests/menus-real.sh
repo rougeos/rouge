@@ -52,7 +52,7 @@ flatpak install --user --noninteractive flathub org.freedesktop.Platform//25.08 
 # The reader knows a process behind a connection by the descriptor that the bus gives (dbus 1.15 and later),
 # which Ubuntu 24.04's bus does not: the checks' buses are a newer one, built from its release's tag.
 git clone -q --depth 1 --branch dbus-1.16.2 https://gitlab.freedesktop.org/dbus/dbus.git build/menus-real/dbus
-meson setup -Dsystemd=disabled -Dmodular_tests=disabled -Ddoxygen_docs=disabled -Dxml_docs=disabled \
+meson setup --default-library=static -Dsystemd=disabled -Dmodular_tests=disabled -Ddoxygen_docs=disabled -Dxml_docs=disabled \
   --prefix="$repo/build/menus-real/bus" build/menus-real/dbus/_build build/menus-real/dbus >/dev/null
 meson install -C build/menus-real/dbus/_build >/dev/null
 export PATH=$repo/build/menus-real/bus/bin:$PATH
