@@ -49,6 +49,12 @@ def h2():
     p.dock("com.rougeos.Terminal")
     time.sleep(25)
     p.shot("terminal-open")
+    p.ui()
+    n = next(n for n in p.nodes("Terminal") if n[2] == "New Shell")
+    say("the Terminal's button:", n)
+    p.d.click(*p.point(p.window("com.rougeos.Terminal"), n))
+    time.sleep(15)
+    p.shot("terminal-shell")
     p.type("pwd > pwd.txt\n")
     time.sleep(10)
     p.shot("terminal-pwd")
@@ -179,7 +185,6 @@ def h5():
 
 
 def h6():
-    p.sh("pkill -f com.rougeos.Terminal || true", check=False)
     p.sh("systemd-run --user --quiet --unit=i40-install --property=RemainAfterExit=yes flatpak install --user -y --noninteractive flathub com.visualstudio.code")
     end = time.monotonic() + 600
     while time.monotonic() < end:
