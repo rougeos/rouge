@@ -49,8 +49,10 @@ NoNewPrivileges=yes
 # SYS_RESOURCE); a thread that takes the user's file identity (setfsuid,
 # setfsgid) to make the subvolumes in the user's config (SETUID, SETGID;
 # src/session.rs); the kernel's messages of a folder that does not mount
-# (SYSLOG; kernel.dmesg_restrict=1; src/folder.rs, task T1621).
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_SETUID CAP_SETGID CAP_SYSLOG
+# (SYSLOG; kernel.dmesg_restrict=1; src/folder.rs, task T1621); the immutable
+# attribute on the top of a person's folder and on its Trash (LINUX_IMMUTABLE;
+# src/home.rs, D577).
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_LINUX_IMMUTABLE CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_SETUID CAP_SETGID CAP_SYSLOG
 # Its own sockets, device-mapper's uevents, the kernel's crypto interface.
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG
 SystemCallArchitectures=native

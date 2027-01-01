@@ -38,7 +38,7 @@ use crate::store::Area;
 #[cfg(test)]
 use crate::store::Note;
 use crate::userdb::{self, Snapshot};
-use crate::volume;
+use crate::home;
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -546,6 +546,8 @@ fn answer_of(r: &Res<()>) -> Answer {
         Answer::Unavailable("memory")
     } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) || is(space::IMAGE_UNSAFE) {
         Answer::Unavailable("image")
+    } else if is(home::OLD) {
+        Answer::Unavailable("old_layout")
     } else if is(steps::NEEDS_REPAIR) {
         Answer::Unavailable("repair")
     } else if e == ask::CHANGED {
@@ -816,6 +818,11 @@ impl Secret for signin::Password {
 /// The sign-in itself. `noted`: whether it is this person's sign-in from now
 /// on; the sign-in screen notes its own when the session has been shown.
 fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&UnixStream>) -> R {
+    // Before anything is recovered, looked at or opened: such an account is left
+    // as it is.
+    if is_old_layout(name) {
+        return Err(home::OLD.to_string());
+    }
     with_password_user(name, true, caller, move || {
         let t0 = Instant::now();
         let rec = record(name)?;
@@ -829,7 +836,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             let by_key = note_key_used(&rec, slot)?;
             note_public(&rec, &vk);
             drop(vk);
-            folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
+            home::ensure(&home, Some((rec.uid, rec.gid)))?;
             if area_key::holds_a_key(&rec) {
                 area_key_in_open_folder(name);
             }
@@ -899,12 +906,6 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             if sized.is_ok() {
                 keep_area_key(&top, name);
-                // A folder from before the Trash is given it here, before
-                // anything of the person's can see it (volume.rs).
-                let at = top.to_string_lossy();
-                slow::timed("giving the folder its Trash", || {
-                    volume::move_old(&at, name, rec.uid, rec.gid, plan.failed.as_deref(), &|step| HOOK.at("move", name, step))
-                });
             }
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
@@ -1589,6 +1590,11 @@ pub(crate) fn screen_locked(name: &str, f: impl FnOnce()) -> bool {
     held.map(|_held| f()).is_some()
 }
 
+/// An account of an earlier layout, which this version does not open.
+pub(crate) fn is_old_layout(name: &str) -> bool {
+    record(name).is_ok_and(|r| r.is_old_layout())
+}
+
 /// Open and not closing. The caller holds the account's lock.
 pub(crate) fn screen_stands(name: &str) -> bool {
     mounts::is_mounted(&folder::home_of(name)) && folder::is_closing(name) == Ok(false)
@@ -1917,7 +1923,7 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
         Err(e) => {
             use std::os::unix::fs::MetadataExt;
             rouge_peer::log!("{name}: signing out without a readable record ({e})");
-            std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
+            std::fs::symlink_metadata(format!("{}/files", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
     // Before anything is asked of their programs: what the memory guard
@@ -2305,7 +2311,7 @@ fn op_status(req: &Value) -> R {
                 Ok(b) => json!(b),
                 Err(e) => json!(format!("unknown: {e}")),
             },
-            json!(mounts::locked(&home)),
+            json!(home::locked(&home)),
             if mounts::is_mounted(&home) { json!(mounts::root_entries(&home)) } else { json!(null) },
         ),
         Err(_) => (Value::Null, Value::Null, Value::Null),
@@ -2327,7 +2333,7 @@ fn op_list(_req: &Value) -> R {
         .map(|r| {
             let note = svc().area.read_note(&r.user_name);
             json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
-                   "real_name": r.real_name, "provisional": r.provisional,
+                   "real_name": r.real_name, "provisional": r.provisional, "old_layout": r.is_old_layout(),
                    "last_signin": note.signin, "unsaved": note.unsaved, "area_key": note.area_key})
         })
         .collect();
@@ -2456,9 +2462,9 @@ fn reconcile() -> R {
             Err(e) => return done.push(format!("{name}: could not close a device left open: {e}")),
         }
         let home = folder::home_of(name);
-        if mounts::is_mounted(&home) && !mounts::locked(&home) {
+        if mounts::is_mounted(&home) && !home::locked(&home) {
             let person = record(name).ok().map(|r| (r.uid, r.gid));
-            match folder::ensure_locked(&home, person) {
+            match home::ensure(&home, person) {
                 Ok(()) => done.push(format!("{name}: locked")),
                 Err(e) => return done.push(format!("{name}: could not lock: {e}")),
             }
@@ -3221,6 +3227,7 @@ pub(crate) mod tests {
             (format!("{}: the image shares its blocks with another file", space::IMAGE_UNSAFE), Unavailable("image")),
             ("an exclusive operation (balance) is under way on the folder's file system".to_string(), Busy),
             ("ann: no such account".to_string(), Unavailable("account")),
+            (home::OLD.to_string(), Unavailable("old_layout")),
             ("open ann.home: Input/output error".to_string(), Unavailable("error")),
         ] {
             assert_eq!(answer_of(&Err(error.clone())), want, "{error}");
