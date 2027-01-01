@@ -261,6 +261,15 @@ export const AppStore: FC<AppStoreProps> = props => {
     }
   }
   const selected = live ? live.selected : apps?.find(app => app.id === item);
+  // A page with no chosen source is one of an app that was installed and is not now. It takes
+  // the source that a press on the app's tile would take.
+  const offering = live?.store.page;
+  const unchosen = offering?.choices?.status === "choose" && !offering.selection.offer ? offering.choices : undefined;
+  useLayoutEffect(() => {
+    const row = unchosen?.available[0];
+    const selection = row && unchosen.choose(row);
+    if (selection && selection.id === item) setTrail(old => [...old.slice(0, -1), { ...old.at(-1)!, selection }]);
+  }, [unchosen, item]);
   const selectedJob = jobs.find(job => job.id === selected?.id && job.source === selected?.source);
   const [category, view] = section.split("/");
   const subject = categories.findIndex(c => c.id === category);
@@ -475,7 +484,10 @@ export const AppStore: FC<AppStoreProps> = props => {
                         <Button variant="primary" onPress={() => request(available, "start")}><Tr>Update All</Tr></Button>
                       )}
                     </Header>
-                    {live && section === "updates" && <JobNotice controller={live.updates} isStillOpen={false} />}
+                    {live && section === "updates" && (
+                      <JobNotice controller={live.updates} isStillOpen={false}
+                        isUpToDate={live.canCheckUpdates && !available && !live.hasActiveUpdate && !group} />
+                    )}
                     {live && isCatalog && live.hasMissing && <Subhead role="status">{missingHint ?? t`Some app sources are unavailable.`}</Subhead>}
                     {live && section === "library" && live.store.inventory?.imageApps !== "known" &&
                       <Subhead role="status"><Tr>Some system apps may be missing.</Tr></Subhead>}
