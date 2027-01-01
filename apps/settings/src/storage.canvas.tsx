@@ -1,11 +1,12 @@
 // The Storage pane at the width of T372's page, without a second Settings window.
 // All measurements and names are invented. Nothing reads a disk or launches Files.
+import { resolve } from "node:path";
 import { useRef, useState, type FC } from "react";
 import { entry, useKnobs } from "@rouge-kit/canvas";
 import { Column, IconButton, Row } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
-import { fake, Fakes } from "@rouge-kit/react";
+import { fake, Fakes, Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { StorageBreakdown, type StoragePage } from "./storageBreakdown.tsx";
 import { useStorage, type StorageReport } from "./useStorage.ts";
@@ -237,3 +238,7 @@ export const Partial = sample("Storage with missing figures", { kind: "overview"
 export const Unavailable = sample("Storage unavailable", { kind: "overview" }, undefined, 260);
 export const SpaceLow = entry("Storage when space is low", () => <Low />, { group: "Apps/Settings", size: [620, 785], padding: 0 });
 export const SpaceOut = sample("Storage when the disk is almost full", { kind: "overview" }, ALMOST_FULL, 785);
+// This round only: a picture of the desktop's own notification, from its branch (T3118). The canvas runs in kit/.
+export const Notification = entry("The notification when space is low", () => (
+  <Image source={{ path: resolve("../apps/settings/preview/lowSpaceNotification.png") }} label="The notification, light and dark" style={{ w: 856, h: 288 }} />
+), { group: "Apps/Settings", size: [856, 288], padding: 0 });

@@ -52,7 +52,8 @@ export interface StorageReport {
 export interface StorageController {
   readonly report: StorageReport | undefined;
   readonly isMeasuring: boolean;
-  // The account's own free space. It can be known before the report is.
+  // What the person can still use, `free` and `shared` of their space file together: the figure the
+  // desktop's notification goes by (T3118). It can be known before the report is.
   readonly free: number | undefined;
 }
 
