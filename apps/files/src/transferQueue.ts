@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { UnfinishedWork } from "@rouge-kit/react";
 import { byteNames, isNameKey, nameBytes, nameKey } from "./byteNames.ts";
+import type { FolderCopyProgress, FolderCounts } from "./folderCopy.ts";
 import { ClaimBlocked, type TransferRequests } from "./transferRequests.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
@@ -41,14 +42,20 @@ export interface TransferAttempt extends TransferRequest {
 
 // Keep the queue independent of the native producer. A move requests
 // only a rename. An otherVolume result never triggers a copy.
-export type TransferResult =
+// `folder` is there once a folder copy has made its folder at the destination,
+// which then stays as it is: such a result is never retried.
+export type TransferResult = { readonly folder?: FolderCounts } & (
   | {
       readonly kind: "copied";
       readonly completedBytes: number;
       readonly isShared: boolean;
       readonly isFolderUnverified?: true;
     }
-  | { readonly kind: "exists"; readonly sizes?: { readonly incoming: number; readonly existing: number } }
+  | {
+      readonly kind: "exists";
+      readonly sizes?: { readonly incoming: number; readonly existing: number };
+      readonly isFolder?: true;
+    }
   // The rename committed even when a later look cannot confirm the
   // selected item at the new name. Never offer a retry for that result.
   | { readonly kind: "moved"; readonly destinationStatus: "confirmed" | "changed" | "unverified" }
@@ -57,7 +64,8 @@ export type TransferResult =
   | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
-  | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
+  | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" }
+);
 
 export function isConfirmed(result: TransferResult | undefined) {
   return (result?.kind === "copied" && !result.isFolderUnverified)
@@ -72,11 +80,12 @@ export type TransferProducer = (request: TransferAttempt, options: {
   readonly binding: TransferBinding;
   readonly signal: AbortSignal;
   // Cumulative writes for the whole operation. Child sizes and finalization
-  // belong to the child alone.
+  // belong to the child alone. A folder also counts its items, first alone.
   readonly onProgress: (progress: {
-    readonly phase: "copying" | "finalizing";
+    readonly phase: "discovering" | "copying" | "finalizing";
     readonly completedBytes: number;
     readonly totalBytes?: number;
+    readonly items?: FolderCopyProgress["items"];
   }) => void;
 }) => Promise<AttemptResult>;
 
@@ -103,6 +112,8 @@ function conflictFor({ id, targetName }: TransferAttempt, key?: string): Transfe
 }
 
 export interface QueuedTransfer extends TransferProgress, TransferAttempt {
+  /** Files and links of a folder copy that runs. */
+  readonly items?: FolderCopyProgress["items"];
   readonly isQueued: boolean;
   readonly isCanceling: boolean;
   readonly result: TransferResult | undefined;
@@ -135,13 +146,15 @@ interface Job {
   result?: TransferResult;
   conflict?: TransferConflict;
   nextSuffix?: number;
+  items?: FolderCopyProgress["items"];
   row?: QueuedTransfer;
 }
 
-/** The name with a number before its ending, as Keep Both gives it: "note 2.txt". */
-export function numberedName(name: string, number: number) {
+/** The name with a number before its ending, as Keep Both gives it: "note 2.txt".
+ *  A folder has no ending: "Photos.2024 2". */
+export function numberedName(name: string, number: number, isFolder = false) {
   const bytes = name.startsWith("\0") ? nameBytes(name) : Buffer.from(name);
-  const dot = bytes.lastIndexOf(46);
+  const dot = isFolder ? -1 : bytes.lastIndexOf(46);
   const end = dot > 0 && dot < bytes.length - 1 ? dot : bytes.length;
   return nameKey(Buffer.concat([bytes.subarray(0, end), Buffer.from(` ${number}`), bytes.subarray(end)]));
 }
@@ -153,7 +166,7 @@ function suggestName(job: Job, taken: ReadonlySet<string>) {
   let suffix = job.nextSuffix ?? attempt + 1;
   let key: string;
   do {
-    key = numberedName(name, suffix++);
+    key = numberedName(name, suffix++, job.result?.kind === "exists" && job.result.isFolder);
   } while (taken.has(key));
   job.nextSuffix = suffix;
   job.conflict = conflictFor(job.request, key);
@@ -300,6 +313,7 @@ export class TransferQueue {
         phase: progress?.phase ?? (result ? resultPhase(result) : "discovering"),
         completedBytes: progress?.completedBytes ?? job.committedBytes ?? 0,
         totalBytes: progress?.totalBytes,
+        items: job.items,
         fraction: progress?.fraction,
         bytesPerSecond: progress?.bytesPerSecond,
         isQueued: !controller && !result,
@@ -595,7 +609,7 @@ export class TransferQueue {
   retry(shown: QueuedTransfer) {
     if (!this.canEnqueue) return;
     const job = this.current(shown);
-    if (job?.result && resultPhase(job.result) === "failed") {
+    if (job?.result && !job.result.folder && resultPhase(job.result) === "failed") {
       this.restart(job, job.request.targetName);
     }
   }
@@ -769,7 +783,7 @@ export class TransferQueue {
       result = await this.produce({ ...job.request }, {
         binding: copyBinding(job.binding!),
         signal: controller.signal,
-        onProgress: ({ phase, completedBytes, totalBytes }) => {
+        onProgress: ({ phase, completedBytes, totalBytes, items }) => {
           if (job.controller !== controller || controller.signal.aborted || operation !== "copy") {
             return;
           }
@@ -779,7 +793,7 @@ export class TransferQueue {
           if (this.requests) {
             this.isSavingSample = true;
             try {
-              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes })) return;
+              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes, items })) return;
             } catch {
               // Skip a missed sample without interrupting the copy. The next
               // committed count is cumulative and will catch up the meter.
@@ -788,6 +802,7 @@ export class TransferQueue {
               this.isSavingSample = false;
             }
           }
+          job.items = items;
           this.meter.observe({ id, phase, completedBytes, totalBytes }, this.now());
           this.notify();
         },
@@ -806,7 +821,7 @@ export class TransferQueue {
     // A producer can report a cancellation, never a user's Skip. A late
     // commit still wins over Stop, but a late conflict cannot open a prompt.
     if (result.kind === "canceled" || (controller.signal.aborted && result.kind === "exists")) {
-      result = { kind: "canceled" };
+      result = result.folder ? { kind: "canceled", folder: result.folder } : { kind: "canceled" };
     }
     job.controller = undefined;
     this.running--;

@@ -3,6 +3,7 @@
 import type { FileHandle } from "node:fs/promises";
 import { copyWithoutReplacing, identifyEntries, moveWithoutReplacing, type Entry } from "@rouge-kit/fs";
 import { nameBytes } from "./byteNames.ts";
+import { folderCopier } from "./folderCopy.ts";
 import type { TransferProducer, TransferResult } from "./transferQueue.ts";
 
 // One per Files session. Reserve the entry, so separate hard links remain
@@ -27,6 +28,7 @@ export function transferProducer(
   moveSource: ReturnType<typeof sourceMoves>,
   currentStamp: (path: string, pinned: FileHandle) => Promise<string | undefined>,
 ): TransferProducer {
+  const copyFolder = folderCopier();
   return async (request, { binding, signal, onProgress }) => {
     if ((request.operation !== "copy" && request.operation !== "move") || !binding.item.length) return { kind: "unsupported" };
     if (signal.aborted) return { kind: "canceled" };
@@ -68,7 +70,15 @@ export function transferProducer(
         result = { kind: "moved", destinationStatus: await movedItem(targetEntry, item) };
       } else {
         result = await copyWithoutReplacing(originEntry, targetEntry, { item, signal, onProgress });
-        if (result.kind !== "copied") return result;
+        // A folder is the one item that is not a regular file and can be copied.
+        if (result.kind === "notRegular") {
+          result = await copyFolder(from, originEntry.name, to, targetEntry.name, { item, signal, onProgress });
+        }
+        if (result.kind !== "copied") {
+          // What a stopped or incomplete folder copy made is there to be seen.
+          if ("folder" in result) void refresh(destination, undefined, destination, targetName).catch(() => {});
+          return result;
+        }
       }
       // The pin follows a relocated folder. For a copy we can check the
       // folder alone, since Kit does not return the new file's identity.
