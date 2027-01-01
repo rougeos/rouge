@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T08:37Z
+updated: 2027-01-01T15:07Z
 waiting: the owner
 parent: T644
 preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
@@ -88,3 +88,21 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
   - Joined with the Trash view: kit/t2885-t2992-join at 6d53f9461d, 1048 tests, 58 and 181 checks on each (53110607986, 53110621068). Nothing opens from Trash, and its question comes before those of opening. Whichever of the two lands second, lands from there.
   - The sideways wheel works in Columns, with a wheel and a touchpad. The earlier remark was the test’s own mistake.
   - Not seen on an installed image.
+- 2027-01-01T12:47Z The lead coordinator approved landing this in desktop 92 with the messages as they are (#21678, 2027-01-01). This is the lead’s approval, not the owner’s word on the messages.
+  - Why now: with Preview in the image since 40, a double click on a picture does nothing and says nothing.
+  - The owner’s look at the nine messages stays open here. Changes of words follow as a small piece.
+  - The previews stay as they are.
+- 2027-01-01T12:48Z t2992-on92: merged onto desktop 92 as kit/t2992-on92. Four Files view conflicts resolved, keeping both opening and Undo's selection. Types and the Files suite pass on the Mac (956 pass, 104 Linux ones skipped). Hosted runs next.
+- 2027-01-01T13:24Z Green on desktop 92 with Kit’s repair of the window order, both processors (53142947034, 53142958037): 1060 tests of Files, 58 opening checks, 225 window checks, none failed. A second round runs with the newest state of 92, which has Command-F in it.
+- 2027-01-01T13:28Z Correction: the green check of the window order in the first round was chance; that repair is not finished (T3057). It does not touch the opening of files. Kit takes this piece once it knows whether its repair stays as it is.
+- 2027-01-01T13:35Z t2992-on92: head for Kit is kit/t2992-on92 at ff4c64c183, with desktop 92 at 2db3c50f0a merged in.
+  - Green on both processors (53144922731, 53144931637): Files suite 1062 pass, 1 skipped; opening 58 pass. Types and the Mac suite pass (958, 104 Linux ones skipped).
+  - Earlier head cc690fe517 also passed the Files window part with Undo and Quit: 225 pass on each (53142947034, 53142958037).
+  - Not seen: an installed image. A PDF double-click is not exercised by any hosted check. The Trash join branch now needs merging again.
+- 2027-01-01T13:35Z Done on desktop 92 and handed to Kit: kit/t2992-on92, ff4c64c183, read by the coordinator. 1062 tests of Files and 58 opening checks on each processor (53144922731, 53144931637), no words changed.
+  - Seen in hosted checks: a picture goes to the desktop by double click, Return, File > Open and the row’s menu, in all three views, to a stand-in app.
+  - Left for an installed image from 42 on: that Preview opens a PNG, a JPEG and a PDF by itself.
+  - The owner’s look at the nine messages stays open.
+- 2027-01-01T13:40Z Read to the end by kit's coordinator and joined into desktop 92 (84422ebaa5): opening documents from Files
+- 2027-01-01T13:40Z Kit has read it to the end and joined it into desktop 92 (kit/joint-92, 613f0049c5), unchanged.
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.

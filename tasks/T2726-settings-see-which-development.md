@@ -1,12 +1,11 @@
 ---
 id: T2726
 title: Settings — Create development environments and choose folders and apps for each one
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T11:09Z
-blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
+updated: 2027-01-01T14:03Z
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -83,7 +82,7 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 
 - [x] Review the Add row and New Environment dialog, renaming, adding and removing folders, and switching an editor on or off for one of two environments.
 - [x] Read the image choices, eligible apps, environments and links. Create with the chosen image and folders. Change folders and show when the change takes effect. Keep a refusal distinct from a failed read. Refresh after a change elsewhere.
-- [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
+- [x] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 
 ## Log
 
@@ -300,3 +299,19 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2027-01-01T10:28Z arm64 on image 39, half way: areas, folders, the folders at the next session and the editors' install are done. A new environment that downloads says nothing about it on its page yet; that comes with T2987. Left: link and unlink, the system's question, a terminal that hangs up, Developer Mode off and on. Paused while OS uses the room for its own checks of image 39.
 - 2027-01-01T11:09Z The arm64 half on image 39 goes on: OS is through with its checks and image 39 is cleared for the Air.
 - 2027-01-01T11:09Z i38-settings: back in the Mac VM room for the rest of arm64 on image 39.
+- 2027-01-01T11:41Z i38-settings: Mac VM stopped at 11:40Z, the room is free. arm64 on image 39 is done; writing the report.
+- 2027-01-01T11:41Z i38-settings: report in build/apps/image38-settings.md (x86_64 on image 38, arm64 on image 39).
+  - No file lost. The last Done when item holds on both processors and can be ticked by the coordinator.
+  - Open: T3023 (first press on Link), T3013 (Back), T3015 and T3016 (restart note and control).
+- 2027-01-01T11:42Z checked: Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
+- 2027-01-01T11:42Z done
+- 2027-01-01T14:03Z Seen on the M1 Air with image 40: an environment’s page has the section of linked editors. A linked editor that runs there was not part of this batch.
+
+## Result
+
+Creating development environments, choosing their folders and linking editors in Settings works on an installed system, on x86_64 (image 38) and arm64 (image 39). With VS Code running, removing one of its two links left the other working, and folder access changed after reopening. No file was lost or changed.
+  - Back on an environment’s page ignored the pointer: repaired in desktop 90 (T3013), to be seen on image 40.
+  - The first press on Link could do nothing: the cause is found, repaired for desktop 91 (T3023).
+  - The note about the old folders could stay or vanish wrongly: T3040.
+  - Stopping an environment is with the owner (T3016). Removing one is T3041.
+  - Not checked: Zed on arm64, and Don’t Link on the card.

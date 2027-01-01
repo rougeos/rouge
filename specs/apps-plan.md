@@ -2,35 +2,50 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 1).** Image 39 is on main at `523e09fb31`, with desktop 89 and its small build after it. Desktop 90 is judged and waits for OS’s trial with the new folders. Nothing goes on the Air or the test PC without the owner’s word.
+**Now (January 1, 15:00 UTC).** Image 40, with desktop 90, runs on the M1 Air and the test PC. Image 41, with desktop 91, is being built. Desktop 92 is on main at `466f14c760` and comes with image 42. The Air is a test machine: nothing waits for a word from the owner before an image goes on it.
 
 **In place, and seen on an installed image:**
 
-- Files moves a whole selection to Trash with one Undo (T2885, image 38, both processors).
-- Terminal follows the first download and opens the shell. Its lines keep their place when the window changes size (T2872, T2916, image 38, both processors).
-- Settings makes, names, colors and removes environments and sets their folders. With VS Code linked, commands run where Settings says. Developer Mode turned off leaves no way into an environment (T2726, image 38, x86_64).
+- **On the M1 Air, image 40 (T3028).** 112 of 118 checks passed in one run through every app, with a deep sleep in the middle. After a sleep made by the login service the screen was locked, and everything was as before. On the test PC 90 of 97 passed. No crash on either.
+- The personal folder is `~/files`, called Files, and Home is the account folder above it (T2985).
+- Files moves a whole selection to Trash with one Undo, and goes on when an item is gone from Trash (T2885). Each window comes back at its own size after signing out (T2769). A folder opens from the dock by pointer (T2760).
+- Preview is an app of the image and opens pictures and PDFs that the system hands it (T103, T2995).
+- Terminal follows the first download and opens the shell, or joins a download already begun (T2872, T2986). A press on a tab leaves the keyboard in the shell (T507). Its menus are in the bar (T2981).
+- Notes is finished (T496).
+- Software installs with one press, says when there is no room, and removes (T851). A person’s own press on Update is not shown yet.
+- Settings makes, names, colors and removes environments, sets their folders and links editors, on both processors (T2726). Back takes one press (T3013). Developer Mode makes the first environment, and its download starts by itself.
+- Setup goes from the first panel to the desktop by keyboard alone (T2999), but for the search field of the time zone.
 
-**Being checked on image 39.** x86_64 runs in hosted jobs, arm64 on the Mac, one machine at a time after OS’s own checks.
+**In desktop 91, to be seen on image 41:**
 
-- Terminal: a press on the tab in front, or the X of a tab behind, leaves the keyboard in the shell (T507). Its menus are in the bar (T2981). Opened during the early download, it joins it (T2986).
-- Notes: a reopened note takes typing with no click (T496).
-- Software: the Install button, and the words when there is no room (T851).
-- Files: each window comes back at its own size (T2769). A folder opens from the dock (T2760).
-- Settings on arm64: links, the system’s question about a link, Developer Mode.
+- Files: its windows come back after Quit (T3033), with the front one behind until desktop 92 (T3057, Kit). Undo selects what came back (T3017).
+- Software: menus and the usual keys (T3035). A source that still loads is not called unavailable, and pictures stay (T3037).
+- Settings: the note that an environment needs a restart (T3040), which the system then says itself (T3015).
+- From Kit: the first press on Link works (T3023).
 
-**Desktop 90 (`kit/joint-90` at `72fe67ec1c`).** The personal folder is `~/files`, called Files, and Home is the account folder above it (T2985, OS T2983, Kit T2984). Preview is an app of the image (T103, T2995). Setup keeps the keyboard (T2999). Undo in Files goes on when an item is gone from Trash (T2885). Back on an environment’s page takes a click (T3013). Kit lands it once OS has read its trial. Then check each of these on an installed image.
+**In desktop 92, to be seen on image 42:**
 
-**Ready, each waiting for the owner’s answer.** They are built on desktop 90 and land in this order:
+- Files opens documents (T2992), with its messages as they are. The lead coordinator approved this; the owner’s look at the messages stays open. Projects stands in the sidebar (T3060). The order of its windows after Quit is right when the person quits, and not always when the desktop does (T3057).
+- Software: Install after Remove (T3051), a press that is never lost in a list (T3063).
+- Terminal with no environment says how to add one (T3044).
+- Command-F in every app with a search field (T3055). Command-Q in Preview (T3061).
+- From Kit: an open dialog holds the commands of its window (T3058), the keyboard in the dock’s card (T3048), a full battery says 100% (T3050).
+
+**For desktop 93, in work:**
+
+- Joined: an app picked just after its start stays picked in Task Manager (T3067); Files reads all its places ahead (T3065).
+- In their last runs: an editor installed while Settings is open (T3064), the keyboard in Setup’s time zone panel (T2999).
+- A sweep on image 40 through the older tasks that only wait to be seen installed, Files and the other apps.
+
+**Ready, each waiting for the owner’s answer.** They land in this order:
 
 1. What Terminal and Settings say while an environment downloads, also with no network (T2987, `kit/t2987-offline`). It needs Kit’s T3011 and OS’s T3010.
-2. Opening a document from Files (T2992, `kit/t2992-on90`).
-3. The Trash view with Put Back (T2885, `kit/t2885-on90`). Whichever of 2 and 3 lands second comes from `kit/t2885-t2992-join`. Undo then selects what came back (T3017, `kit/t3017-undo`).
-4. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
-5. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`). It needs OS’s T3015. The sentence on open apps in the Developer Mode dialog comes with it (T3024).
+2. The Trash view with Put Back (T2885, from `kit/t2885-t2992-join`).
+3. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
+4. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`), with removing one (T3041, `kit/t3041-remove`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
+5. Open in Software, looking for updates, and a page that stays while it is read again (T3034, T3039, `kit/t3034-t3039-join`). OS then allows Software to start an app (T3036).
 
-Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
-
-**Known faults with others.** The first press on Link in the system’s question does nothing (T3023, Kit). A control drawn over the bar that moves a window loses its press (T3014, Kit).
+The icon of Preview (T3062) waits for a choice, and so does what an installed app may use, on its page in Software (T3053). Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
 
 **Still off.** Keep the setup stand-in and leave the new sign-in entry off until the installed trial of first setup passes (T497, T2944).
 

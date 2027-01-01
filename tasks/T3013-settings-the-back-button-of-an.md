@@ -1,11 +1,11 @@
 ---
 id: T3013
 title: Settings: the Back button of an environment's page takes no click
-status: queued
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:15Z
+updated: 2027-01-01T14:03Z
 parent: T2726
 ---
 
@@ -21,7 +21,7 @@ Repair in Settings: its header is the part of the bar that a person sees, so it 
 
 - [x] A click on Back goes back, in a real window of our desktop, on both processors; the check fails without the repair
 - [x] Dragging the header beside the button still moves the window
-- [ ] Seen on an installed image
+- [x] Seen on an installed image
 
 ## Log
 
@@ -38,3 +38,15 @@ Repair in Settings: its header is the part of the bar that a person sees, so it 
 - 2027-01-01T09:21Z Kit has taken 57ff80bd50 whole, with the part that runs the check, into desktop 90's last tree. It lands with 90. Then it is looked at on an installed image.
 - 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
 - 2027-01-01T11:15Z On main with desktop 90 (411d25c039). What is left is to see it on an installed image, which is image 40.
+- 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T11:46Z i40-settings: looking at Back on installed image 40 (x86_64, run 53133960197).
+- 2027-01-01T12:44Z To tidy with the next piece in Settings for desktop 92 (Command-F, T3055): movesWindow on the header is no longer needed, as a control over the bar now keeps its own press (T3014, Kit). Its check stays; it passed 24 of 24 without it, on both processors.
+- 2027-01-01T12:47Z i40-settings, installed image 40, x86_64 (hosted run 53138229042): one press on Back goes back at the centre and at all four edges, after the window was moved, and from the page of an environment that is gone; a drag beside the button still moves the window. The environment page is the only page of Settings with Back.
+- 2027-01-01T13:29Z Seen on image 40, x86_64: one press on Back works in the middle and at all four edges, also after the window has moved, and a drag beside it still moves the window. arm64 follows on the M1 Air.
+- 2027-01-01T14:03Z Seen on the M1 Air with image 40: one press on Back goes back. With x86_64 it is seen on both processors.
+- 2027-01-01T14:03Z checked: Seen on an installed image
+- 2027-01-01T14:03Z done
+
+## Result
+
+Back on an environment's page in Settings takes one press anywhere on it. Seen on image 40 on both processors, on the M1 Air too; a drag beside it still moves the window.

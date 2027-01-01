@@ -58,10 +58,11 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          import { createContext, createElement, useContext, useLayoutEffect, useRef } from "react";
+          import { createContext, createElement, useContext, useEffect, useLayoutEffect, useRef } from "react";
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
+          import { FilesWindowDialog } from "./src/filesWindow.tsx";
           export { currentRun, crashedRun, forgetCrashedWindow } from "@rouge-kit/react";
           const Surface = createContext(undefined);
           export const host = {
@@ -82,15 +83,23 @@ await build({
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
           export const useViewSize = () => host.shownSize;
-          export const Window = ({ id, children, isRestorable = true, initialSize, onResizeEnd, onClose, isShown = true }) => {
+          // The ids as Files raises them: the last one is in front.
+          export const bringForward = id => { (host.raised ??= []).push(id); return true; };
+          export const Window = ({ id, children, isRestorable = true, initialSize, onShown, onResizeEnd, onClose, isShown = true }) => {
             const surface = useRef({}).current;
+            useEffect(() => {
+              if (!children || surface.isOnScreen) return;
+              surface.isOnScreen = true;
+              onShown?.();
+            });
             useLayoutEffect(() => {
               if (!isShown) return;
               host.windows.set(id, surface);
               return () => { host.windows.delete(id); };
             }, [id, isShown]);
             useLayoutEffect(() => {
-              const controls = { isRestorable, initialSize, resize: onResizeEnd, close: onClose };
+              const close = (reason = "closed") => onClose(reason);
+              const controls = { isRestorable, initialSize, resize: onResizeEnd, close };
               Object.assign(surface, controls, { id });
               Object.assign(host, controls, { isShown, window: surface, browserId: id });
             });
@@ -115,7 +124,8 @@ await build({
               host.onNavigation?.(navigation, onVisit, snapshot);
             });
             useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
-            return null;
+            // The browser draws the window's question.
+            return useContext(FilesWindowDialog) ?? null;
           }
         `,
       }));
@@ -1593,7 +1603,7 @@ async function nativeHome(t) {
   assert.fail("UNJUDGED: no generated Home volume supplied identities");
 }
 
-test("Linux main saves native proof but only a supplied key can restore it", { skip, timeout: 10000 }, async t => {
+test("Linux main saves native proof, and a window back after Quit or by its key selects only what it proves", { skip, timeout: 10000 }, async t => {
   const home = await nativeHome(t);
   const user = join(home, "files");
   const names = ["same", "replaced", "gone"];
@@ -1633,9 +1643,11 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   await fs.rename(join(user, "replaced"), join(home, "original"));
   await writeFile(join(user, "replaced"), "replaced");
   await fs.unlink(join(user, "gone"));
+  // Each visit ends with Quit, which keeps its window for the next (T3033).
   await visit(home, {}, async window => {
-    assert.notEqual(window.key, key);
-    assert.deepEqual(window.get(), { path: "", direction: "ascending", selected: [] });
+    assert.equal(window.key, key);
+    await act(() => window.restored);
+    assert.deepEqual(window.get(), { path: "", direction: "descending", selected: ["same"] });
   });
   await visit(home, { key }, async window => {
     await act(() => window.restored);
@@ -1818,7 +1830,7 @@ async function windowlessSession(t, identify, serve) {
     await act(() => renderer.unmount());
     host.finish("ended");
   });
-  return { session, windows, user };
+  return { db, session, windows, user };
 }
 
 test("a restart restores both folders and verified selections in the offered order", { timeout: 5000 }, async t => {
@@ -3723,4 +3735,251 @@ test("a changed draft retires the exact failed check and superseded replies stay
   dialog.cancel();
   assert.deepEqual(await result, { kind: "canceled" });
   assert.deepEqual(released, []);
+});
+
+// Kit says why a window closes. "quit" is not the person closing that window.
+async function quitSession(t, options = { windowless: true }) {
+  const session = await sizeSession(t, { retired: true, ...options });
+  const { user, shown } = session;
+  await mkdir(join(user, "Other"), { recursive: true });
+  await act(async () => { host.launch(activate); await shown; });
+  const first = [...host.windows.values()][0];
+  const second = await newWindow(first);
+  await act(() => second.window.update({ path: "Work" }));
+  await act(() => second.window.view.set("icons"));
+  await act(() => second.resize({ width: 759, height: 509 }));
+  await act(() => first.resize({ width: 819, height: 549 }));
+  // Work is in front, Home behind it.
+  await act(() => { first.window.activate(); second.window.activate(); });
+  return { ...session, first, second };
+}
+
+// As the desktop does it: one window at a time, the next one taking the focus.
+async function quitAll(...surfaces) {
+  for (const [index, surface] of surfaces.entries()) {
+    await act(() => surface.close("quit"));
+    await act(() => { surfaces[index + 1]?.window?.activate(); });
+  }
+}
+
+// A request beside kept windows takes a few turns, each flushed by act.
+async function settle(count) {
+  const isThere = () => host.windows.size === count
+    && [...host.windows.values()].every(surface => surface.window);
+  for (let i = 0; !isThere() && i < 200; i++) {
+    await act(() => delay(5));
+  }
+  assert.ok(isThere(), `${host.windows.size} windows instead of ${count}`);
+}
+
+// An opening that brings windows back, and the answer the desktop raises.
+async function reopen(launch, count) {
+  let reply;
+  await act(() => { reply = host.launch(launch); });
+  await settle(count);
+  return reply;
+}
+
+const state = surface => [surface.id, surface.window.get().path, surface.window.view.get(), surface.initialSize];
+const expected = ({ first, second }) => [
+  [second.id, "Work", "icons", { width: 759, height: 509 }],
+  [first.id, "", "list", { width: 819, height: 549 }],
+];
+
+for (const frontFirst of [true, false]) {
+  test(`Quit keeps every open window for the next opening, and no closed one, front closed first ${frontFirst}`,
+    { timeout: 5000 }, async t => {
+      const session = await quitSession(t);
+      const { windows, first, second } = session;
+      const third = await newWindow(second);
+      await act(() => third.close("closed"));
+      await act(() => second.window.activate());
+      const want = expected(session);
+      await quitAll(...frontFirst ? [second, first] : [first, second]);
+      assert.equal(host.windows.size, 0);
+      assert.equal(windows.keys().length, 2);
+
+      host.raised = [];
+      assert.equal(await reopen(activate, 2), second.id);
+      assert.deepEqual([...host.windows.values()].map(state), want);
+      assert.deepEqual(host.raised.slice(-2), [first.id, second.id]);
+
+      // Nothing is left over for a later opening, and a close is a close again.
+      const [front, behind] = [...host.windows.values()];
+      await act(() => front.close("closed"));
+      await act(() => behind.close("closed"));
+      assert.deepEqual(windows.keys(), []);
+      await reopen(activate, 1);
+      assert.deepEqual([...host.windows.values()].map(surface => surface.window.get().path), [""]);
+    });
+}
+
+test("a second Quit keeps the windows again", { timeout: 5000 }, async t => {
+  const session = await quitSession(t);
+  const want = expected(session);
+  await quitAll(session.second, session.first);
+  await reopen(activate, 2);
+  await quitAll(...host.windows.values());
+  await reopen(activate, 2);
+  assert.deepEqual([...host.windows.values()].map(state), want);
+});
+
+for (const end of ["closed by Quit", "the app's own quit"]) {
+  test("kept windows come back to a new process after " + end, { timeout: 5000 }, async t => {
+    const session = await quitSession(t);
+    const { db, user, first, second } = session;
+    const want = expected(session);
+    if (end === "closed by Quit") {
+      await quitAll(second, first);
+    } else {
+      await act(() => host.finish("quit"));
+    }
+    // A sign-out in between. The desktop forgot the windows at the Quit.
+    await act(() => host.render(null));
+    host.finish("ended");
+    assert.equal(db.raw.isOpen ?? false, false);
+    const again = await openFilesDb();
+    await act(() => startFiles(user, again));
+    await reopen(activate, 2);
+    assert.deepEqual([...host.windows.values()].map(state), want);
+  });
+}
+
+for (const isInNewWindow of [true, false]) {
+  test(`a folder asked for after Quit comes first, with the kept windows beside it, new window ${isInNewWindow}`,
+    { timeout: 5000 }, async t => {
+      const session = await quitSession(t);
+      const { windows, user, first, second } = session;
+      await quitAll(second, first);
+      host.raised = [];
+      const reply = reopen({ kind: "open", paths: [join(user, "Other")], isInNewWindow }, 3);
+      await reply;
+      const [asked, ...kept] = [...host.windows.values()];
+      assert.equal(await reply, asked.id);
+      assert.equal(asked.window.get().path, "Other");
+      assert.deepEqual(kept.map(state), expected(session));
+      assert.equal(windows.keys().length, 3);
+      assert.deepEqual(host.raised.slice(-3), [first.id, second.id, asked.id]);
+    });
+}
+
+test("a missing folder asked for after Quit still brings the kept windows back", { timeout: 5000 }, async t => {
+  const session = await quitSession(t);
+  await quitAll(session.second, session.first);
+  await reopen({ kind: "open", paths: [join(session.user, "missing")] }, 2);
+  assert.deepEqual([...host.windows.values()].map(state), expected(session));
+});
+
+test("another app's file dialog after Quit opens alone, and the next opening brings the windows back",
+  { timeout: 5000 }, async t => {
+    const session = await quitSession(t);
+    await quitAll(session.second, session.first);
+    const caller = new AbortController();
+    const chooser = session.session.requestDialog({ kind: "open" }, caller.signal);
+    await act(() => listed(chooser));
+    assert.equal(host.windows.size, 0);
+    caller.abort();
+    await reopen(activate, 2);
+    assert.deepEqual([...host.windows.values()].map(state), expected(session));
+  });
+
+test("Show in Files after Quit shows the item first, with the kept windows beside it", { timeout: 5000 }, async t => {
+  let show;
+  const identify = async (_, names) => ({
+    directory: identified(1), entries: names.map(name => identified(name === "note" ? 2 : 3)),
+  });
+  const session = await windowlessSession(t, identify, serve => { show = serve; return () => {}; });
+  const { user } = session;
+  await act(() => session.session.open());
+  const first = [...host.windows.values()][0];
+  const second = await newWindow(first);
+  await act(() => second.window.update({ path: "Work" }));
+  await act(() => { second.window.activate(); });
+  await quitAll(second, first);
+  let reply;
+  await act(() => {
+    const entry = { kind: "identified", identity: Uint8Array.of(1) };
+    const item = { kind: "identified", identity: Uint8Array.of(2) };
+    reply = show({ folder: "", name: "note", was: { folder: entry, item } },
+      { signal: new AbortController().signal, comeForward: () => true });
+  });
+  // The test renderer cannot acknowledge a native frame.
+  assert.deepEqual(await reply, { kind: "unconfirmed", reason: "noAnswer" });
+  await settle(3);
+  const [asked, ...kept] = [...host.windows.values()];
+  assert.deepEqual(asked.window.get().selected, ["note"]);
+  assert.deepEqual(kept.map(surface => surface.id), [second.id, first.id]);
+  assert.deepEqual(host.raised.slice(-3), [first.id, second.id, asked.id]);
+});
+
+test("Quit while a kept window is still loading keeps it", { timeout: 5000 }, async t => {
+  const session = await quitSession(t);
+  const { windows, first, second } = session;
+  await quitAll(second, first);
+  const release = holdRead(t, session.session, "prepareForOpen");
+  await act(async () => { host.launch(activate); });
+  const loading = [...host.windows.values()];
+  assert.deepEqual(loading.map(surface => surface.id), [second.id, first.id]);
+  for (const surface of loading) {
+    await act(() => surface.close("quit"));
+  }
+  await act(async () => { release(); });
+  assert.equal(host.windows.size, 0);
+  assert.equal(windows.keys().length, 2);
+  await reopen(activate, 2);
+  assert.deepEqual([...host.windows.values()].map(state), expected(session));
+});
+
+test("a Quit drops a temporary window", { timeout: 5000 }, async t => {
+  const { db, session, windows, key, show } = await transferSession(t);
+  await show();
+  await act(() => session.open(key));
+  const original = host.windows.get(key);
+  original.window.activate();
+  const peer = await openPeer(db);
+  t.after(() => peer.raw.close());
+  db.raw.exec("PRAGMA busy_timeout = 0");
+  peer.raw.exec("BEGIN IMMEDIATE");
+  await act(() => original.onNewWindow());
+  const ready = nextDraw(2);
+  await act(async () => { original.dialog.alternate.onPress(); await ready; });
+  const temporary = host.window;
+  assert.equal(temporary.isRestorable, false);
+  peer.raw.exec("ROLLBACK");
+  await quitAll(temporary, original);
+  assert.equal(host.windows.size, 0);
+  await reopen(activate, 1);
+  assert.deepEqual([...host.windows.keys()], [key]);
+  assert.deepEqual(windows.keys(), [key]);
+});
+
+test("kept windows come back though the run that kept them crashed later", { timeout: 5000 }, async t => {
+  const folder = await mkdtemp(join(dir, "runs-"));
+  const before = globalThis.__kitRun;
+  globalThis.__kitRun = { is: { folder, run: "current", written: "[]", isClosing: false } };
+  t.after(() => { globalThis.__kitRun = before; });
+  assert.ok(writeRecord(folder, "crash.json", "prior", ["another"]));
+  const { db, windows } = await sizeSession(t, { windowless: true, retired: true });
+  const prior = new FilesWindows(db, "prior");
+  const work = prior.create("Work");
+  prior.keepForQuit(work, 0);
+  await reopen(activate, 1);
+  assert.deepEqual([...host.windows.values()].map(surface => surface.window.get().path), ["Work"]);
+  assert.deepEqual(windows.keys(), [work]);
+});
+
+test("a Quit canceled for an unfinished copy loses no window, and a later close is a close", { timeout: 5000 }, async t => {
+  const work = [];
+  t.mock.method(host, "setUnfinishedWork", value => { work.push(value); return true; });
+  const { session, windows, queue, start, show } = await transferSession(t);
+  await show();
+  await act(() => session.open());
+  await act(() => { start("private"); });
+  await act(() => work.at(-1).onQuitRequest());
+  await act(() => queue.answerQuit(queue.snapshot().quit, "cancel"));
+  const before = windows.keys();
+  assert.equal(before.length, 2);
+  assert.equal(host.windows.size, 1);
+  await act(() => host.close("closed"));
+  assert.equal(windows.keys().length, 1);
 });

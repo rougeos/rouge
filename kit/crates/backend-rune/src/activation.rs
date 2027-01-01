@@ -14,7 +14,30 @@
 //! Held keys and the caret follow the keyboard, in the renderer, whatever is said here.
 
 use crate::Host;
+use crate::host::Slot;
 use rune::Tx;
+use std::cell::RefCell;
+use std::collections::HashSet;
+
+thread_local! {
+    /// The windows with `Host::window_in_use`, for one that asks about a window not its own.
+    static IN_USE: RefCell<HashSet<Slot>> = RefCell::default();
+}
+
+pub(crate) fn is_in_use(slot: Slot) -> bool {
+    IN_USE.with_borrow(|windows| windows.contains(&slot))
+}
+
+/// A window is gone, with its state: another may be given its slot.
+pub(crate) fn forget(slot: Slot) {
+    IN_USE.with_borrow_mut(|windows| windows.remove(&slot));
+}
+
+/// Sets `Host::window_in_use`, and says what it was.
+fn set_in_use(h: &mut Host, is_in_use: bool) -> bool {
+    IN_USE.with_borrow_mut(|windows| if is_in_use { windows.insert(h.slot) } else { windows.remove(&h.slot) });
+    std::mem::replace(&mut h.window_in_use, is_in_use)
+}
 
 /// The display server says that the window became the active one, or stopped being it. A window
 /// that opens behind the others hears `false` once its first frame has been shown, and one that
@@ -24,9 +47,11 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     h.window_activated = Some(active);
     crate::front::set(h.slot, active);
     if active {
-        h.window_in_use = true;
+        crate::launches::heard_keyboard(h.slot);
+        set_in_use(h, true);
         crate::windows::note_used(h.slot);
     } else {
+        crate::launches::heard_behind(h.slot);
         left(h);
     }
     crate::signals::focus(h);
@@ -41,8 +66,9 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     #[cfg(not(feature = "overlay-surfaces"))]
     let to_popup = false;
     if focused {
+        crate::launches::heard_keyboard(h.slot);
         h.focus_moved(tx);
-        h.window_in_use = true;
+        set_in_use(h, true);
         if !crate::shell::active() {
             crate::windows::note_used(h.slot);
         }
@@ -72,7 +98,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn left_from_popup(h: &mut Host) {
     crate::front::set(h.slot, false);
-    h.window_in_use = false;
+    set_in_use(h, false);
     h.window_inactive = !crate::shell::active();
     crate::terminal::window_left(h);
     crate::overlay::window_left(h);
@@ -85,7 +111,7 @@ pub(crate) fn left_from_popup(h: &mut Host) {
 pub(crate) fn opened(h: &mut Host) {
     crate::front::set(h.slot, false);
     h.window_activated = None;
-    h.window_in_use = false;
+    set_in_use(h, false);
     h.window_inactive = false;
     crate::signals::focus(h);
 }
@@ -93,7 +119,7 @@ pub(crate) fn opened(h: &mut Host) {
 /// The window was left: what a press outside closes is asked to close, in popups and in the
 /// window alike, once for each time it was in use.
 fn left(h: &mut Host) {
-    if std::mem::take(&mut h.window_in_use) {
+    if set_in_use(h, false) {
         crate::terminal::window_left(h);
         crate::overlay::window_left(h);
     }

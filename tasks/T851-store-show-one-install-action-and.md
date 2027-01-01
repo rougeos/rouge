@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T10:35Z
+updated: 2027-01-01T12:16Z
 blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
 parent: T508
 ---
@@ -414,3 +414,7 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Software sources there match dfc3e6305f. It lands with 89; then check the button and the two sentences on image 39.
 - 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Software says when there is no room, beside its one Install action. Next is the check on an image that has it, image 39.
 - 2027-01-01T10:35Z i39-files, TEST image 39 x86_64 (runs 53123348756, 53124700067, 53123351472): one press on Install installs; with too little room both sentences show, twice, Install stays and nothing is installed. Software has no Open for the installed app (page or Library); it starts from the launcher after the first-start question. arm64 not run yet.
+- 2027-01-01T12:12Z Seen on the M1 Air with image 39: an app from Flathub is found, installed with one press in 15 seconds, opened, and removed again.
+- 2027-01-01T12:16Z i39-files, TEST image 39 arm64: Install and both no-room sentences pass. From Flathub: install and Remove work. An older build put back was updated by the automatic update both times, so a person's press on Update is not shown.
+  - After Remove the page opened from Library offers no Install until it is opened again (twice).
+  - The installed page says permission information is unavailable for every app: by reading, the service tells Software nothing of the person's answers and Software then drops the defaults too. Report: build/apps/image39-software.md.

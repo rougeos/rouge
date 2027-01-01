@@ -1,12 +1,11 @@
 ---
 id: T496
 title: Notes — Edit and reopen a note in a local library
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T10:39Z
-blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
+updated: 2027-01-01T12:12Z
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -84,7 +83,7 @@ Start with durable notes in one local library. Preserve library identity so a se
 ## Done when
 
 - [x] An edit appears in the same render cycle and survives a restart. The same note ID in a second library resolves independently.
-- [ ] Check the running app from a clean installation on main.
+- [x] Check the running app from a clean installation on main.
 
 ## Log
 
@@ -377,3 +376,12 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Notes sources there match 29451a185d. Check typing after reopening on image 39.
 - 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Notes opens with the keyboard in its note. Next is the check on an image that has it, image 39.
 - 2027-01-01T10:39Z Image 39, x86_64: typing with no click reaches the note after close and reopen, after sign-out and sign-in with Notes open, and after Control-W then sign-out and sign-in; text kept after a kill (gh-53124970987, gh-53123179581). arm64 not checked yet.
+- 2027-01-01T12:12Z checked: Check the running app from a clean installation on main.
+- 2027-01-01T12:12Z done
+
+## Result
+
+Notes works on an installed system, image 39, on both processors.
+  - On x86_64 the whole list passed: writing, reopening, search, and the notes after a restart of the app (53123179581, 53124970987).
+  - On the M1 Air a new note and a reopened one take typing with no press, and the text is kept.
+  - Left to others: the app’s name stands twice in the menu bar (T3029), repaired in desktop 91.

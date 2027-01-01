@@ -7,9 +7,9 @@ import { isDiskFull, LiveDb } from "@rouge-kit/live-query";
 import type { keepInDock } from "@rouge-kit/system/dock-folders";
 import type { Disks } from "@rouge-kit/system/disks";
 import {
-  crashedRun, currentRun, forgetCrashedWindow, isWindowlessStart, log, onClosing, onLaunch, quit,
+  bringForward, crashedRun, currentRun, forgetCrashedWindow, isWindowlessStart, log, onClosing, onLaunch, quit,
   render, setUnfinishedWork, Window,
-  type ClosingReason, type WindowSize,
+  type ClosingReason, type CloseReason, type WindowSize,
 } from "@rouge-kit/react";
 import { destinationName } from "./byteNames.ts";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
@@ -31,7 +31,8 @@ import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 import { isBusy, requireFilesVersion } from "./writeFilesDb.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
-// browser retires its key. A dialog or transfer never answers for it.
+// browser retires its key. A Quit keeps it, and the next opening brings it
+// back. A dialog or transfer never answers for it.
 export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
@@ -67,11 +68,13 @@ export async function startFiles(
     active?: Controller;
     source?: ContextType<typeof FolderCacheContext>;
     focused: number;
+    isOnScreen?: boolean;
     frame?: ReactElement<ComponentProps<typeof FilesWindow>>;
     question?: ReactElement;
     requests: Request[];
     // A cold Open gets its own placement. Later offers wait for its result.
-    offers: { rows: SavedWindow[]; answer: Answer }[];
+    // Kept windows go behind the window whose request they wait for.
+    offers: { rows: SavedWindow[]; answer: Answer; above?: readonly Browser[] }[];
     pending?: {
       pin: AbortController;
       opening?: VisibleDetails;
@@ -82,6 +85,19 @@ export async function startFiles(
   const browsers = new Set<Browser>();
   let instance = 0;
   let focus = 0;
+  // Front to back as it was when a Quit began. Closing one window can
+  // focus the next, which must not change the order being kept.
+  let quitOrder: readonly Browser[] | undefined;
+  // Front to back, while the windows of a reopening appear.
+  let stack: readonly Browser[] = [];
+  // Each folder loads on its own, so raise them again as each window shows.
+  const raise = (shown: Browser) => {
+    shown.isOnScreen = true;
+    if (!stack.includes(shown)) return;
+    for (const browser of stack.toReversed()) {
+      if (browser.isOnScreen && browsers.has(browser)) { bringForward(browser.id); }
+    }
+  };
   const target = () => {
     let last: Browser | undefined;
     for (const browser of browsers) {
@@ -125,11 +141,29 @@ export async function startFiles(
     browser.pending?.pin.abort();
     browser.pending = undefined;
   };
+  const orderAtQuit = () => {
+    quitOrder ??= Array.from(browsers).sort((a, b) => b.focused - a.focused);
+    return quitOrder;
+  };
+  // A window still loading has its row. One offered to a busy window has too.
+  const keep = (browser: Browser) => {
+    const position = orderAtQuit().indexOf(browser);
+    const own = browser.memory ? undefined : browser.active?.key ?? browser.saved;
+    const offered = browser.offers.flatMap(offer => offer.rows.map(row => row.key));
+    for (const key of own === undefined ? offered : [own, ...offered]) {
+      try {
+        browser.store.keepForQuit(key, position);
+      } catch {
+        log("[Files] Unable to keep a window for the next opening");
+      }
+    }
+  };
   const finish = (reason: ClosingReason) => {
     if (finished) {
       return;
     }
     finished = true;
+    if (reason === "quit") { browsers.forEach(keep); }
     // Stop admission before canceling visits or disposing dialogs can call back.
     cache.transfers.end();
     showing?.pin.abort();
@@ -219,6 +253,7 @@ export async function startFiles(
         focused: 0,
       };
       browsers.add(browser);
+      quitOrder = undefined;
       return browser;
     };
     const draw = () => {
@@ -247,10 +282,13 @@ export async function startFiles(
         log("[Files] Unable to remove the saved window");
       }
     };
-    const close = (browser: Browser, instance: number) => {
+    const close = (browser: Browser, instance: number, reason: CloseReason) => {
       if (finished || browser.instance !== instance) {
         return;
       }
+      const isQuit = reason === "quit";
+      // Before the window leaves the list that gives its place in the order.
+      if (isQuit && browsers.has(browser)) { keep(browser); }
       // A refused Open's temporary window is still visible until the saved
       // offer is ready. Closing it cancels the reads without retiring any row.
       if (browser === provisional) {
@@ -265,6 +303,8 @@ export async function startFiles(
         if (browser.memory) {
           browser.active?.finish("ended");
           browser.memory.raw.close();
+        } else if (isQuit) {
+          browser.active?.finish("ended");
         } else {
           const key = browser.active?.key ?? browser.saved;
           const saved = key === undefined ? undefined : browser.restored ?? { key, id: browser.id, run: run ?? null };
@@ -307,7 +347,7 @@ export async function startFiles(
             provisional = browser;
           }
         }
-        browser.offers.splice(0).forEach(({ rows, answer }) => restore(rows, answer));
+        browser.offers.splice(0).forEach(({ rows, answer, above }) => restore(rows, answer, above));
       }
     };
     const release = (browser: Browser, answer: string | false = false) => {
@@ -322,6 +362,7 @@ export async function startFiles(
     // even when another browser is looking at the same folder.
     const source = (browser: Browser) => ({
       keepInDock: keepFolder,
+      home,
       get opening() { return browser.pending?.opening; },
       edits: process.platform === "linux" ? {
         prepareCreateFolder: cache.prepareCreateFolder.bind(cache),
@@ -402,7 +443,8 @@ export async function startFiles(
               keepSize(browser, size);
             }
           }}
-          onClose={() => close(browser, instance)}
+          onShown={() => { if (current()) { raise(browser); } }}
+          onClose={reason => close(browser, instance, reason)}
         >
           {active && (
             <FilesWindowContext.Provider value={active}>
@@ -546,6 +588,7 @@ export async function startFiles(
       if (!identify) { return { kind: "unconfirmed", reason: "noProof" }; }
       const pin = new AbortController();
       showing = { pin, owner };
+      let isNew = false;
       const signal = AbortSignal.any([pin.signal, turn.signal]);
       let resolve!: (answer: ShowAnswer) => void;
       const promise = new Promise<ShowAnswer>(answer => { resolve = answer; });
@@ -560,7 +603,7 @@ export async function startFiles(
         const current = () => !signal.aborted && cache.get(path) === listing;
         if (!current() || owner?.active?.visit !== before) { return noAnswer; }
 
-        const isNew = !owner;
+        isNew = !owner;
         if (!owner) {
           if (!turn.comeForward()) { return noAnswer; }
           const created = windows.create(path);
@@ -616,6 +659,8 @@ export async function startFiles(
         stop?.();
         showing = undefined;
         pin.abort();
+        // After a Quit the kept windows come back beside the one asked for.
+        if (isNew && owner && browsers.has(owner)) { restoreKept(owner); }
       }
     };
     if (serve) { stopShowing = serve(showItem); }
@@ -772,8 +817,11 @@ export async function startFiles(
     };
     // Reserve the whole desktop offer in stacking order. The first commit
     // names every placement, then each folder can finish independently.
-    const restore = (rows: SavedWindow[], answer: Answer) => {
+    // `above` is given for windows kept by a Quit: the desktop has no record
+    // of their order, so Files raises them, these ones in front.
+    const restore = (rows: SavedWindow[], answer: Answer, above?: readonly Browser[]) => {
       const added = rows.map(reserveSaved).filter(browser => browser !== undefined);
+      if (above) { stack = [...above, ...added]; }
       if (!added.length) {
         hideInitial();
         if (provisional && !browsers.size) {
@@ -794,6 +842,18 @@ export async function startFiles(
       void Promise.all(results).then(ids => {
         answer(ids.find((id, i) => id && added[i].active?.isOpen) || false);
       });
+    };
+    const takeKept = () => {
+      try {
+        return windows.takeKept();
+      } catch {
+        log("[Files] Unable to read the saved windows");
+        return [];
+      }
+    };
+    const restoreKept = (asked: Browser) => {
+      const rows = takeKept();
+      if (rows.length) { restore(rows, () => {}, [asked]); }
     };
     const start = (saved?: string) => {
       let browser = target();
@@ -852,6 +912,15 @@ export async function startFiles(
       const isInNewWindow = launch.kind === "open" && launch.isInNewWindow === true;
       const front = isInNewWindow && target();
       const size = front ? currentSize(front) : undefined;
+      // With no window after a Quit, this opening brings the kept ones back.
+      const isAlone = !browsers.size;
+      if (isAlone && launch.kind === "activate") {
+        const rows = takeKept();
+        if (rows.length) {
+          key = undefined;
+          return new Promise<string | false>(answer => restore(rows, answer, []));
+        }
+      }
       const browser = front ? reserve() : start(key);
       key = undefined;
       if (finished || !browser || !browsers.has(browser)) {
@@ -859,6 +928,10 @@ export async function startFiles(
       }
       if (front) { browser.earlySize = size; }
       if (launch.kind === "open") {
+        // What was asked for comes first, in its own window. The kept ones
+        // wait for it, as a desktop offer does.
+        const rows = isAlone ? takeKept() : [];
+        if (rows.length) { browser.offers.push({ rows, answer: () => {}, above: [browser] }); }
         return new Promise<string | false>(answer => {
           browser.requests.push({ paths: launch.paths, answer });
           advance(browser);

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:58Z
+updated: 2027-01-01T14:50Z
 ---
 
 ## Goal
@@ -48,3 +48,6 @@ How to see it: call OpenFile of the FileChooser portal with an empty parent wind
 - 2027-01-01T10:00Z Read by the coordinator: c91eb7a9eb on kit/t3005-dialog-front is good and joins build 91. The desktop run 53120645397 is green in every job on both processors.
   - What is left is a look on an image that has it: a program that names no window opens a file dialog, and it comes in front of that program's window. With the landing, OS moves one version number in its table of what the compositor offers.
 - 2027-01-01T10:58Z assigned: kit-coordinator
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41
+- 2027-01-01T14:50Z On main since desktop 91. Nobody works on it now: it waits for image 41, to be seen once there, and is then closed
+- 2027-01-01T14:50Z assigned: kit-coordinator

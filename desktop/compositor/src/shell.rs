@@ -45,11 +45,11 @@ use std::{
 
 use smithay::reexports::{
     calloop::{
-        Interest, Mode, PostAction, RegistrationToken,
+        Dispatcher, Interest, Mode, PostAction, RegistrationToken,
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::{Client, Resource, backend::ClientId},
+    wayland_server::{Client, Display, Resource, backend::ClientId},
 };
 
 use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
@@ -802,12 +802,48 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
     data.shell.filter(|&i| state.shell[i].is_running() && state.shell[i].generation == data.shell_run)
 }
 
+/// The event loop's source of what the programs ask of us.
+pub type Clients = Dispatcher<'static, Generic<Display<Comp>>, Comp>;
+
+/// Answers what the programs that are there ask, once something has come or
+/// `within` has passed, and does nothing else that a turn of the loop does: no
+/// device is read, no new program is taken, no timer runs and nothing is drawn.
+fn serve(clients: &Clients, state: &mut Comp, within: Duration) {
+    let mut display = clients.as_source_mut();
+    // SAFETY: the display is not dropped here.
+    let display = unsafe { display.get_mut() };
+    let mut fds = [libc::pollfd { fd: display.backend().poll_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+    // SAFETY: one descriptor, open as long as the display is.
+    unsafe { libc::poll(fds.as_mut_ptr(), 1, within.as_millis() as libc::c_int) };
+    if let Err(e) = display.dispatch_clients(state) {
+        tracing::warn!("answering the programs while leaving: {e}");
+        std::thread::sleep(within);
+    }
+    let _ = state.dh.flush_clients();
+}
+
 /// On the compositor's clean exit: SIGTERM to each shell process, then
 /// SIGKILL to those still there after `GRACE`.
-pub fn stop_all(state: &mut Comp) {
+///
+/// The programs that are there are answered meanwhile, and no more (`serve`):
+/// a piece told to end may be in a round trip to us, as it is while it makes
+/// its surfaces, and it hears nothing of its signal until that is answered
+/// (T3004: without this it was killed at `GRACE`, and the sign-out waited for
+/// it). No window has the keyboard from here on, so a key that is held does not
+/// repeat there.
+///
+/// `listener`, our socket, is closed, so that who connects now is refused at
+/// once. One whom nobody takes waits for an answer that never comes, as a piece
+/// does that opens a second connection while it starts.
+pub fn stop_all(state: &mut Comp, clients: &Clients, listener: Option<RegistrationToken>) {
+    if let Some(token) = listener {
+        state.handle.remove(token);
+    }
     state.personal_setup_leaves();
     state.feed_detach_all();
     state.lock_program_gone();
+    state.release_input(&[], None);
+    state.keyboard_to_nobody();
     let mut children: Vec<Child> = Vec::new();
     for p in state.shell.iter_mut() {
         p.stopped = true;
@@ -842,7 +878,7 @@ pub fn stop_all(state: &mut Comp) {
             }
             break;
         }
-        std::thread::sleep(Duration::from_millis(10));
+        serve(clients, state, Duration::from_millis(10));
     }
 }
 

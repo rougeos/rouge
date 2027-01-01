@@ -1082,7 +1082,10 @@ shares no build with the renderer.
     namespace (kit's `ShellSurface` name: "menu-bar", "dock", ...) is back with an exclusive
     zone, or when the process is left stopped (then windows are laid out again, once). A surface
     its process destroys on purpose takes its zone with it at once.
-  - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
+  - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s. What the programs
+    that are there ask is answered meanwhile, as a piece may be in a round trip when it is told
+    (T3004). Nothing else is done: no device is read, a new program that connects is refused, no
+    window has the keyboard, no timer runs and nothing is drawn. The screen keeps its last picture.
 - **The shell's pieces from folders** (task T253; spec 02, "How the compositor learns its shell
   pieces"). Which shell processes to start is declared one file a piece, in two folders read at
   start, lowest first, both root's:
@@ -1528,7 +1531,10 @@ shares no build with the renderer.
   T812): the painter is asked for the window's shadow, line, buttons and bar in that appearance,
   and what is made in code in their place follows it. It also says which buttons are drawn disabled
   (version 3, T858), and that the window shows by itself that its app does not answer (version 4,
-  T662): both in [docs/window-frames.md](docs/window-frames.md). All apply at the toplevel's commit, relative to
+  T662): both in [docs/window-frames.md](docs/window-frames.md). Since version 5 the compositor speaks
+  too: `closes_for_quit`, just before an `xdg_toplevel.close` that is for a quit of the app or for the
+  session's end (closing.rs), so that the app knows it is not the person's close of that window
+  (T3032). All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
   region intersected with it, the controls' block, 52 by 12 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
@@ -2448,6 +2454,9 @@ What a client can and cannot do today:
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
     one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
     system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
+    A window brought so brings the older window that its program has on another connection right beneath it, the
+    one used last, so that a toolkit's dialog with no parent does not come alone; any window of a second
+    connection does, as such a dialog cannot be told from an ordinary window (T2968).
   - By the same rules it may write `{"move":12}` (T2456, D202, `src/dock_move.rs`): that window comes forward and is
     moved, with no button held. It asks nothing of the app, so it works for one that has stopped answering. Not
     for a window that is minimized or full screen: that one has `"fullscreen":true` in the line.
@@ -3018,6 +3027,10 @@ What a client can and cannot do today:
   press is ended for the client (a dialog that holds the window, a drag, a move or resize, the
   take-out, the lock), however the menu ends: while nothing of the client is under the pointer, the events go to the surface it
   was pressed on, the release with them, so that a menu pressed open and dragged away hears it let go (`held_menu`).
+  A press with the left button on a shell piece's own surface stays with that surface also over the piece's
+  popups, as the Mac's does (T3019): the piece follows the press itself, and a menu of the bar, a surface of its
+  own, chooses the row the press is let go on (`bar_menus`). An app keeps what xdg-shell has: over its popup,
+  the popup hears the pointer and the release, as other toolkits expect.
   A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
   nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client
   gets it or its release, nothing is activated or raised, and the keyboard is on the menus' own

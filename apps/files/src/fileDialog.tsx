@@ -3,7 +3,6 @@ import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/comm
 import {
   Button, Checkbox, Column, Dialog, QuickLook, Row, SCALE, Select, Sidebar, TITLE_BAR_HEIGHT, WindowContent, WindowFrame, type SidebarSection,
 } from "@rouge-kit/components";
-import { download, fileText, folder as folderIcon, folderCode } from "@rouge-kit/icons";
 import { plural, t, Tr, type Text } from "@rouge-kit/intl";
 import { native, type HostNode, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -13,6 +12,7 @@ import { isFolderChoice, type DialogState } from "./dialogRequest.ts";
 import { DialogTable } from "./dialogTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { folderIndex } from "./folderRows.ts";
+import { placesOf } from "./places.ts";
 import { invalidName } from "./rename.ts";
 import { SaveActions } from "./saveActions.tsx";
 import { SaveFields } from "./saveFields.tsx";
@@ -22,8 +22,6 @@ import { useStandardFolders } from "./useStandardFolders.ts";
 //
 // Constants.
 //
-
-const PLACE_ICONS = { documents: fileText, downloads: download, projects: folderCode };
 
 // The 38 pt title bar leaves 11 pt below its text. The form adds 9 to
 // reach 20, with 12 between fields and 20 above and below the buttons.
@@ -212,9 +210,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const { destinations } = useStandardFolders();
   const { folder, places, sections, fullPath, needsPath } = useMemo(() => {
     const root = t.string`Files`;
-    const placeNames = destinations.map(({ kind, path }) => ({
-      kind, path, label: kind === "documents" ? t.string`Documents` : kind === "downloads" ? t.string`Downloads` : t.string`Projects`,
-    }));
+    const [top, ...placeNames] = placesOf(destinations);
     const short = (key: string) => {
       const role = placeNames.find(place => place.path === key);
       return role?.label ?? displayPath(key.split("/").slice(-2).join("/"));
@@ -232,10 +228,8 @@ export const FileDialog: FC<FileDialogProps> = props => {
       return { ...place, label: t`${place.label} (${location})` };
     });
     const sections: SidebarSection[] = [{
-      id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: root, icon: folderIcon },
-        ...places.map(place => ({ id: place.path, label: place.label, icon: PLACE_ICONS[place.kind] })),
-      ],
+      id: "favorites", title: t`Favorites`,
+      items: [top, ...places].map(({ path: id, label, icon }) => ({ id, label, icon })),
     }];
     const fullPath = path ? t`${root} / ${destination}` : root;
     const needsPath = !!path && (path.includes("/") || path.length > 16 || (label !== path && label !== displayPath(path)));
@@ -428,6 +422,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
           <FilesToolbar
             title={folder}
             search={search}
+            canFind
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             hasParent={hasParent}

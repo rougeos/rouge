@@ -1,11 +1,11 @@
 ---
 id: T3004
 title: Shell: told to end while it is still starting, it crashes and holds up the sign-out by five seconds
-status: in-progress
+status: done
 owner: t3004-early-end
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:09Z
+updated: 2027-01-01T13:10Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Seen once; the same test was green in the runs before and after. The stack could
 
 ## Done when
 
-- [ ] The shell, and any app, ends quietly when it is told to end at any moment of its start, shown by a check that tries many moments
+- [x] The shell, and any app, ends quietly when it is told to end at any moment of its start, shown by a check that tries many moments
 
 ## Log
 
@@ -47,3 +47,20 @@ Seen once; the same test was green in the runs before and after. The stack could
   - Compositor leaving: the shell ends within 0.29 s, none killed (before the first piece's repair: 1.5 s, killed).
   - The compositor's steps for leaving, lock and pieces passed too (53125964962, 53125976214).
 - 2027-01-01T11:09Z Desktop run 53127085805 on c066cdda5c: all jobs green on both processors, no FAIL line; the only UNJUDGED lines are the two portal dialog halves that job never runs. The kit run 53127166569 is still going.
+- 2027-01-01T11:23Z Second piece done on kit/t3004-early-end (head c066cdda5c), for the coordinator to look at.
+  - While it leaves, the compositor closes its socket, takes the keyboard from windows, answers only what the programs there ask (their pieces' frames too), and reads no device, runs no timer and draws nothing.
+  - Desktop run 53127085805: green on arm64 and x86_64, no FAIL.
+  - Kit run 53127166569 (arm64): green but behaviour-7's known password-call line (T3012), so its x86_64 jobs did not run; early_end.py ran on x86_64 as a hosted job. Part early-end takes 121 s now.
+- 2027-01-01T11:39Z Answering the pieces' frames turned out not to be needed: without it early_end.py gives the same on both processors (runs 53131508501, 53131523849: all pass, leaving at most 0.29 s, none killed), so it is taken out again. The only starts over 1.5 s left are the first cold drawing of a first frame, as before. The whole runs are started again on the smaller repair.
+- 2027-01-01T11:55Z Read whole by the coordinator, accepted and joined into desktop 91 (a625ad0d43). Left: 91's whole runs on both processors.
+- 2027-01-01T12:16Z Final head 6b7418f432, both whole runs read.
+  - Desktop run 53133142814: every job green on arm64 and x86_64, no FAIL.
+  - Kit run 53133145554 (arm64): two known reds, the password-call line (T3012) and the Terminal panels first frame (T3043); its x86_64 test jobs therefore did not run. Part early-end passed there (122 s).
+- 2027-01-01T13:10Z checked: The shell, and any app, ends quietly when it is told to end at any moment of its start, shown by a check that tries many moments
+- 2027-01-01T13:10Z done
+
+## Result
+
+The desktop’s programs end at once when they are told to while starting: 612 starts on each processor, each told to end at another moment, none killed.
+What is left is rare: the very first drawing on a new computer can take about 2.3 seconds, and a program told to end during it is still stopped at 1.5.
+On main with desktop 91 (761176395b).

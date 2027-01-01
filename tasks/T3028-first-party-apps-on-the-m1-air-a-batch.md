@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:17Z
+updated: 2027-01-01T14:50Z
 ---
 
 ## Goal
@@ -54,3 +54,57 @@ It never touches the account or the files of the person whose computer it is, pl
   - Part B, 18 of 18: the environment downloads by itself in 15 seconds, and a shell is there 2.3 seconds after one press.
   - The coordinator looked at four of the pictures: sharp and whole. Software says there that some app sources are unavailable; that is being looked into.
 - 2027-01-01T11:17Z The sentence in Software is explained: Flathub’s list was still being fetched and came seconds later. Software calls that unavailable. Repair: T3037.
+- 2027-01-01T11:36Z Command-key rehearsal of all parts (run 53129667693): the three stop cases passed. Open: Software ignores Quit by keys; a reopened Files shows one window of two (to be repeated with two folders).
+- 2027-01-01T11:36Z All parts ran in a virtual machine with Command as the shortcut key, and the three stop cases passed again (53129667693).
+  - Both faults of the product it found are known and repaired for desktop 91: Command-Q in Software (T3035), and Files’ windows lost at Quit (T3033).
+  - Three faults were the script’s own. They are repaired and in rehearsal. The second turn on the Air follows when that has passed and has been read.
+- 2027-01-01T11:56Z Head e6d1100169 sent for C to F (G not ready). Rehearsal of f5f730a5b6 (run 53132875174): F and E pass, B passes, C and D with the failures known or traced to the script; e6d1100169 in rehearsal (run 53134963183).
+- 2027-01-01T11:56Z Parts C to F are read by the coordinator at e6d1100169 and may run on the Air when their last rehearsal has passed (53134963183). They touch only what the test account made itself. The part around a sleep follows on image 40.
+- 2027-01-01T11:58Z The batch also runs on the physical x86_64 test PC, on image 40. The OS coordinator prepares the account, reads the program and starts it. A version for the new folders of image 40 is being made, with a page that says how to run and stop it.
+- 2027-01-01T12:06Z C and D passed on e6d1100169 (run 53134963183). Next: one commit for image 40 on kit/t3028-air-40.
+- 2027-01-01T12:07Z Turn 2 on the Air has started: parts F, C, D and E on image 39, at e6d1100169, which passed its rehearsal (53134963183).
+- 2027-01-01T12:08Z Image 40 head f02ee962cc on kit/t3028-air-40 (paths, Back, SKIPs, trials/air/README.md); rehearsing on run 53119802786 as 53136253708 (Control key, stops) and 53136257090 (Command key, G).
+- 2027-01-01T12:12Z Turn 2 on the Air is over, image 39: 34 checks passed, 1 failed as known, 2 skipped, in under five minutes. Nothing is left but the test account.
+  - Right on the real computer: Task Manager’s figures, Quit and Force Quit; the Trash and Undo, byte for byte; Notes; installing, opening and removing an app; battery, Wi-Fi, Bluetooth and sound in Settings.
+  - Known: Files’ windows after Quit (T3033), repaired in desktop 91.
+  - New: Return on Open Folder in the dock’s card does nothing (T3048). The pointer works.
+  - Both turns together: 88 passed, 2 failed, both repaired in desktop 91. The part around a sleep follows on image 40.
+- 2027-01-01T12:12Z Both turns on the M1 Air with image 39 are over: 88 checks pass, the 2 that fail are repaired in desktop 91. Next on both computers is image 40.
+- 2027-01-01T12:12Z Counted again from both logs: turn 1 passed 55 of 56 checks, turn 2 34 of 35, so 89 of 91 together. The entries before say one too few.
+- 2027-01-01T12:49Z Image 40 is clear for the M1 Air: every check in a virtual Mac with its page size passes. The Mac's coordinator puts it on as soon as its signed build is ready; the batch of tests on 40 follows there. On the test PC it waits for main's run.
+- 2027-01-01T12:51Z The program for image 40 is read by the coordinator: 822fd3a3ba on kit/t3028-air-40. It touches only what it made itself in the test account, and no line holds the name of a network.
+  - Rehearsed on x86_64, image 40: all parts, each at least once (53136253708, 53136257090, 53138504153). The last run with the final repairs is going (53140913063); it goes on the Air after that and after the Mac coordinator’s word.
+  - The sleep part follows on its own: our apps open, the Mac coordinator puts the computer to sleep for 8 seconds, then our checks go on.
+  - Found in rehearsal: no Install after Remove (T3051, repaired), and a press on a search result that was lost twice (T3063).
+- 2027-01-01T12:51Z For image 40: head 822fd3a3ba sent for the Air without G (in rehearsal, run 53140913063); the sleep check that waits for Mac's sleep is on the branch, in rehearsal.
+- 2027-01-01T13:27Z Image 40: head a06efab021 on kit/t3028-air-40; B, C, D (run 53140913063) and the sleep halves (run 53143698130) rehearsed as expected; a last run of all parts and the sleep at the head is on.
+- 2027-01-01T13:28Z The sleep part is ready and read by the coordinator: a06efab021. Rehearsed with the screen locked in the middle, 14 of 14 (53143698130).
+  - Our program opens Terminal with a running command, Files and Notes, and waits. The Mac coordinator puts the computer to sleep and wakes it. Then ours checks windows, the command, the note, Files, typing, the network and the clock.
+  - It opens only the test account’s own lock, and only when that session is in front.
+  - It waits for image 40 on the Air.
+- 2027-01-01T13:37Z Image 40's run on main is green, 84 jobs. The test PC is being updated to it; its old account is backed up and checked. The batch of tests follows there.
+- 2027-01-01T13:38Z Image 40 is whole and checked on main (53133603452). The OS coordinator runs this batch on the test PC now, without the sleep part.
+- 2027-01-01T13:46Z Head a06efab021 (kit/t3028-air-40) rehearsed whole on full run 53119802786, x86_64 (run 53145035338): all parts, then the sleep halves in the same account; failures only T3035, T3033 and T2760. Ready for the Air and the test PC.
+- 2027-01-01T13:47Z The last rehearsal of everything in one go, the sleep part with it, is green but for the three known faults (53145035338, a06efab021): 99 checks passed, 3 failed as expected (T3035, T3033, T2760), 5 skipped.
+  - The three faults are repaired in later images or have their tasks.
+  - Only the Air itself can show a real sleep, the network’s return, Wi-Fi, Bluetooth and the battery.
+- 2027-01-01T13:48Z The batch on the test PC with image 40: 90 checks pass, 4 fail, 3 are skipped; no crash, and nothing is left behind.
+  - Three of the failures are known and repaired in desktop 91 or 92. The fourth is a question: the Sound page shows the output in use and offers no choice of another.
+- 2027-01-01T13:48Z Run on the test PC with image 40 by the OS coordinator (x86_64, Nvidia, 2560 x 1440): 90 passed, 4 failed, 3 skipped, no crash, nothing left behind.
+  - Three of the four are known (T3035, T3033, T2760). The fourth is the check’s own: it asked for every sound output on the Sound page, which shows the current one; the choice is T2899.
+  - First windows: Files, Notes and Software after 0.2 s, Terminal after 0.7 s.
+  - Memory 10 s after the start: Notes 72 MB, Terminal 75, Software 146, Settings 147, Files 150, Task Manager 203.
+  - Two checks are being corrected, the one of the sound and the press on Open Folder.
+- 2027-01-01T13:50Z Image 40 stands on the M1 Air, and the whole batch runs there now, as the test account.
+- 2027-01-01T14:03Z Run on the M1 Air with image 40, every part and a real deep sleep: 112 checks passed, 4 failed, 2 skipped, no crash, nothing left but the test account. Pictures looked at by the coordinator.
+  - Three of the four are known: Software’s Quit by keys (T3035) and Files’ windows after Quit (T3033), both in image 41, and Return on Open Folder (T2760, T3048).
+  - The fourth is open: once, Task Manager’s Force Quit brought no question, on Notes that had just started. The part is repeated with pictures.
+  - After the sleep, 13 of 13: clock, network, the running command, the note, the windows with their sizes and places, Files, and typing. The sleep was started directly, so this says nothing about the lock after a wake.
+  - The press on Open Folder missed: the card of an empty folder is shorter than the batch reckons.
+  - Developer Mode’s download: 0.9 GB in 16 s, started with no app open.
+- 2027-01-01T14:07Z Second turn on the M1 Air, image 40: a sleep made by the login service, as the menu makes it. The screen was locked after the wake, the account’s password opened it, and 14 of 14 checks passed after it.
+  - Force Quit in Task Manager brought no question again, at the same step: 2 of 2 on the Air, never in a virtual machine or on the test PC. Being looked into under T2895.
+- 2027-01-01T14:22Z Part f with Force Quit's story is green (head 0d328a2c27, run 53149437049), sent for the Air; the --sleep-by login check is in rehearsal.
+- 2027-01-01T14:26Z Third turn on the M1 Air, image 40, Task Manager alone: the missing question is explained. An app picked in its first 2 to 3 seconds does not stay picked. 10 of 10 later tries asked, and Force Quit ends the app.
+- 2027-01-01T14:49Z Head 26e8ad3723 rehearsed (run 53151753693): part f and the sleep halves with --sleep-by login pass; the dropped selection is named as T3067. The batch's work is done until the Air runs again.
+- 2027-01-01T14:50Z The batch’s last head for now, 26e8ad3723, rehearsed for the parts that changed (53151753693). Next on the Air with image 41, then with the first image that has desktop 93.

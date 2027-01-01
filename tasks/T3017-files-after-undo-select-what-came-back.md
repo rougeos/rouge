@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T09:34Z
+updated: 2027-01-01T13:10Z
 parent: T2885
 ---
 
@@ -42,3 +42,11 @@ Select what Undo brought back where the folder is still shown, and bring it into
   - Open: a test with a search active, and a look on an installed image.
 - 2027-01-01T09:34Z Added tests for a search active during Undo, and for one arriving while Undo runs (at the controller: the toolbar ignores typing while Undo runs). Each fails with the search condition removed. No fault found and nothing under src changed. Types and the Files suite pass (972 passed, 105 skipped). Head 093fd50996.
 - 2027-01-01T09:34Z The two tests for a search during Undo are in, at 093fd50996. Only tests changed since the hosted runs. Ready to land after the Trash view and opening documents.
+- 2027-01-01T11:26Z To get it into desktop 91, the change is being brought onto main by itself, without the Trash view and without opening documents, which wait for the owner.
+- 2027-01-01T11:28Z Brought onto main by itself, without the Trash view or opening documents: 3320fd1b64 on kit/t3017-on-main. Types and the Files suite pass (889, 104 skipped); the new view tests fail without the change. A trial merge with kit/t3033-quit is clean, types and suite passing on the result. Hosted runs on both processors started: gh-53131975563, gh-53131980985.
+- 2027-01-01T11:33Z Read and accepted by the coordinator, on main’s base: kit/t3017-on-main, 3320fd1b64. Handed to Kit for desktop 91.
+  - Green on both processors with a real window: 53131975563 and 53131980985.
+  - It merges cleanly with the windows that come back after Quit (T3033), and the joined tree passes Files’ tests.
+  - Left: an installed image.
+- 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.

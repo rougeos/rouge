@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T01:35Z
+updated: 2027-01-01T13:29Z
 parent: T2353
 ---
 
@@ -65,3 +65,6 @@ Without it a person who opens Terminal on the M1 laptop finds nothing to open. I
 - 2027-01-01T01:35Z checked: Turning on development mode makes the first environment, once: turned off and on again, or removed by the person, it does not come back by itself
 - 2027-01-01T01:35Z The states by name are green in main's run of the environments test (53044526399): no network, a download that breaks off and a full disk each give a reason of their own, and a slow download tells its bytes. Left: Settings' page against these calls, and the same walk by hand on arm64.
 - 2027-01-01T01:35Z checked: What a person sees with no network, a full disk or a slow download of the image is a state that the interface names
+- 2027-01-01T11:46Z i40-settings: looking at environments in the new Home on installed image 40 (x86_64, run 53133960197).
+- 2027-01-01T13:08Z i40-settings, installed image 40, x86_64 (hosted): Developer Mode on makes Development with ~/files/Projects and its image download starts by itself (seen in the journal, no Terminal open). A new environment's shell opens in its chosen folder and holds nothing else of the person's. The folder dialog starts in Files and offers neither config nor apps; a link that leads out of Files is greyed.
+- 2027-01-01T13:29Z i40-settings, installed image 40: a linked VS Code sees only the chosen folder and its terminal runs in the environment. Fault: with Settings already running, an editor installed by command is not offered on an environment's page (the page says no installed app asks) until Settings is started again.

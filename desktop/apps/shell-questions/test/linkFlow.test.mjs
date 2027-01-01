@@ -5,7 +5,8 @@
 //     node --test ../desktop/apps/shell-questions/test/linkFlow.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IN_SIGHT, linkFlow } from "../src/linkFlow.ts";
+import { IN_SIGHT, JUDGE_WAIT, linkFlow } from "../src/linkFlow.ts";
+import { nextPress } from "../src/pressNumber.ts";
 
 const EDITOR = "org.example.Editor";
 const WORK = { id: "0123456789ab", name: "work" };
@@ -14,7 +15,7 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 /** A dialog in sight, and what it asked of its surroundings. */
 async function asking(environments) {
-  const d = { calls: [], quits: [], said: [], clock: 1000 };
+  const d = { calls: [], quits: [], said: [], logged: [], clock: 1000 };
   let tell;
   let feed;
   const done = (call) => (d.calls.push(call), Promise.resolve({ kind: "done" }));
@@ -34,9 +35,9 @@ async function asking(environments) {
     quit: (app) => d.quits.push(app),
     watchQuit: () => {},
     start: () => {},
-    after: (ms, then) => (ms === IN_SIGHT && (d.arm = then), () => {}),
+    after: (ms, then) => ((ms === IN_SIGHT ? (d.arm = then) : ms === JUDGE_WAIT && (d.giveUp = then)), () => {}),
     now: () => d.clock,
-    log: () => {},
+    log: (text) => d.logged.push(text),
   });
   d.tell = async (told) => (tell({ apps: [EDITOR], environments: told }), await settled());
   /** The card is drawn and in sight long enough, and `button` pressed. The compositor has not said
@@ -50,7 +51,7 @@ async function asking(environments) {
     return d.said.findLast((line) => line.question === "answered")?.press;
   };
   /** The compositor says that the press counts. */
-  d.counts = async (press) => (feed({ mayShow: true, hidden: 0, up: d.number, judged: { press, counts: true } }), await settled());
+  d.counts = async (press, counts = true) => (feed({ mayShow: true, hidden: 0, up: d.number, judged: { press, counts } }), await settled());
   d.shows = async () => ((d.number = d.said.findLast((line) => line.question === "up").number), feed({ mayShow: true, hidden: 0, up: d.number }), await settled());
   await d.tell(environments);
   await d.shows();
@@ -93,4 +94,26 @@ test("on the linked card, a rename before the compositor's word drops the press"
   await d.counts(press);
   assert.deepEqual(d.quits, []);
   assert.equal(d.flow.view().stage, "linked");
+});
+
+test("a press that is not taken, and one that does not count, each write a line with the reason and no name", async () => {
+  const d = await asking([WORK]);
+  d.flow.link({ at: d.clock, isRepeat: false });
+  assert.deepEqual(d.logged, ["[links] a press was not taken: the card is not drawn yet"]);
+  // The compositor says no.
+  const first = await d.press("link");
+  await d.counts(first, false);
+  assert.equal(d.logged.at(-1), "[links] a press did not count: the compositor says that it does not count");
+  // It says nothing.
+  await d.press("link");
+  d.giveUp();
+  assert.equal(d.logged.at(-1), "[links] a press did not count: no word of the compositor on it in time");
+  assert.equal(d.logged.length, 3);
+  assert.deepEqual(d.calls, []);
+});
+
+test("the press is asked about by a number of the count that all the questions share", async () => {
+  const d = await asking([WORK]);
+  const press = await d.press("link");
+  assert.equal(press, nextPress() - 1);
 });

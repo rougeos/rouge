@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T11:36Z
+updated: 2027-01-01T14:18Z
 parent: T2872
 ---
 
@@ -43,3 +43,5 @@ Steps: a fresh account, Developer Mode on, open Terminal, New Shell, unplug the 
   - One begun on an ordinary line does not go on by itself on a metered one.
   - The engine suite passes (55, one skipped for want of an installed image), each repair was seen red without it.
   - Not seen yet: a real network that goes away, on an installed image. Left with T3015: on a metered line List should say that the line is metered, not that there is no network.
+- 2027-01-01T14:18Z assigned: os-coordinator
+- 2027-01-01T14:18Z Finished and read; it is in image 41, whose full run is under way. The task closes when 41 is on main.

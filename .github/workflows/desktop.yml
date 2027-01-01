@@ -629,6 +629,10 @@ jobs:
     # Its steps run side by side: 2 min 15 s, as long as the longest, which leaves a dialog open.
     - name: The check of the file dialogs, with a stand-in for Files (T935)
       run: |
+        # A bus as the image's, which shows the process behind a connection (T3005). About a minute.
+        sudo apt-get install -y -q --no-install-recommends meson ninja-build libexpat1-dev pkg-config
+        PATH=$(sh test/newer-bus.sh ../../build/newer-bus)/bin:$PATH
+        dbus-daemon --version
         python3 -I test/dialogs.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-dialogs.log
         exit "${PIPESTATUS[0]}"
     # Its last step makes a sandbox as the person, which this runner's system keeps programs from.

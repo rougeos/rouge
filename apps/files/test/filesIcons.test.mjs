@@ -79,7 +79,7 @@ async function mount(t, cache) {
           rows, byName: new Map(rows.map(entry => [entry.name, entry])), selected, isBusy,
           path: "Pictures", contentKey: "/2/Pictures", title: "Pictures", emptyContent: undefined,
           snapshot: { entries: rows }, sort: { column: "size", direction: "descending" }, testID: "icons",
-          onOpen: name => opened.push(name), onSelect: keys => selections.push(keys),
+          hasFileOpening: false, canOpenSelection: false, onOpen: keys => opened.push(...keys), onSelect: keys => selections.push(keys),
         }))))));
     return tree.root.findByType(IconGrid).props;
   };

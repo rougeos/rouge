@@ -5,7 +5,9 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:48Z
+updated: 2027-01-01T12:32Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T385
 ---
 
@@ -19,11 +21,27 @@ Owner (2027-01-01): "Other thing to look into again: whether it's going to be ti
 - Dry-run replaying our current rougeos/rune patched commits (and any pending patches in kit/patches/rune/proposed/) onto upstream HEAD in a throwaway clone to measure real conflict/compile cost (nothing pushed, pin does not move).
 - Check whether any D215 fork-for-good tripwires were crossed, and post a clear go/wait recommendation for T385 to the owner.
 
+## Choice
+
+You asked whether it is time to move to the renderer's newest version. Not yet for the switch itself; but the work for it can begin on 4 January.
+
+What is good: upstream has cleared its long list of faults, and its new core has been nearly quiet since 29 December. We would gain menus that work by press, drag and release, and smoother text fields.
+
+What is not: switching between two long lists is still 15 to 35% slower than today. We measured it ourselves, on both processors. That is less than a thousandth of a second each time, so you would hardly see it, but it is the wrong direction.
+
+What it costs: of our 197 changes, 108 fit untouched, 68 need small work and 14 must be written anew. That is about 60 to 90 hours of agents, beside the other work. Every week we wait adds to it.
+
+My pick: do the work from 4 January on a side branch, and switch only once long lists are as fast as today in our own apps, and all checks are green. If they are still slower on 18 January, I come back to you with the figures.
+
+1. Begin on 4 January; switch only when lists are as fast as today (my pick)
+2. Begin on 4 January; switch when the checks are green, even if lists are a little slower
+3. Wait, and look again on 18 January
+
 ## Done when
 
-- [ ] Fresh reading kit/docs/renderer-upstream/2027-01-01.md written covering the 1,095 commits since fe9b5cfd5 (stability of #11520, #12344, security fixes, and benefits/risks)
-- [ ] Dry-run cherry-pick / conflict & compile assessment of our fork patches against upstream HEAD completed (read-only, no pin move)
-- [ ] Clear recommendation on timing (rebase on Jan 4 vs wait vs permanent fork considerations) posted for the owner on T385 / this task
+- [x] Fresh reading kit/docs/renderer-upstream/2027-01-01.md written covering the 1,095 commits since fe9b5cfd5 (stability of #11520, #12344, security fixes, and benefits/risks)
+- [x] Dry-run cherry-pick / conflict & compile assessment of our fork patches against upstream HEAD completed (read-only, no pin move)
+- [x] Clear recommendation on timing (rebase on Jan 4 vs wait vs permanent fork considerations) posted for the owner on T385 / this task
 
 ## Log
 
@@ -42,3 +60,15 @@ Owner (2027-01-01): "Other thing to look into again: whether it's going to be ti
   - Long lists, the last open condition, are measured next, on the plain old and new versions.
 - 2027-01-01T10:45Z t3025-measure: begun. Read the upstream report; writing a small headless program of our own to time switching between long lists on 3df762515, fe9b5cfd5 and d76f10546, on hosted arm64 and x86_64.
 - 2027-01-01T10:48Z t3025-measure: program written (build/rune-measure-0101); first trial started on hosted arm64 (gh-53127732159) and x86_64.
+- 2027-01-01T11:23Z t3025-measure: first arm64 run (gh-53128578219) builds and runs all three versions; two gaps in the program (no typing, no second layout pass on a switch), fixed; full runs started on arm64 (gh-53131456466) and x86_64.
+- 2027-01-01T12:10Z t3025-measure: switching and page figures are in for arm64 (gh-53133999609) and x86_64 (gh-53134005315); the typing case is being rerun after a fault in the program (gh: arm64 and x86_64 started).
+- 2027-01-01T12:31Z t3025-measure: done. A small headless program of our own, without our patches, 8 rounds a version on hosted arm64 and x86_64: switching between two long lists is slower on 1 January's head than on our base.
+  - The frame of the switch: +15% (arm64) and +19% (x86_64); with a layout read and a focus move on switch, +29% and +35%. With the two frames after it: +21% to +34%.
+  - A plain page of 300 elements swapped: +19% and +23%. Typing one letter beside a full list: no difference.
+  - The 27 December repair took little off the switch's frame (2 to 4%); paint costs more on 1 January than on 27 December.
+  - Rounds of one version differ by 3% at most. Runs: switch gh-53133999609, gh-53134005315; typing gh-53136502796, gh-53136508631.
+- 2027-01-01T12:32Z checked: Fresh reading kit/docs/renderer-upstream/2027-01-01.md written covering the 1,095 commits since fe9b5cfd5 (stability of #11520, #12344, security fixes, and benefits/risks)
+- 2027-01-01T12:32Z checked: Dry-run cherry-pick / conflict & compile assessment of our fork patches against upstream HEAD completed (read-only, no pin move)
+- 2027-01-01T12:32Z asked: You asked whether it is time to move to the renderer's newest version. Not yet for the switch itself; but the work for it can begin on 4 January. What is good: upstream has cleared its long list of faults, and its new core has been nearly quiet since 29 December. We would gain menus that work by press, drag and release, and smoother text fields. What is not: switching between two long lists is still 15 to 35% slower than today. We measured it ourselves, on both processors. That is less than a thousandth of a second each time, so you would hardly see it, but it is the wrong direction. What it costs: of our 197 changes, 108 fit untouched, 68 need small work and 14 must be written anew. That is about 60 to 90 hours of agents, beside the other work. Every week we wait adds to it. My pick: do the work from 4 January on a side branch, and switch only once long lists are as fast as today in our own apps, and all checks are green. If they are still slower on 18 January, I come back to you with the figures. (1: Begin on 4 January; switch only when lists are as fast as today (my pick); 2: Begin on 4 January; switch when the checks are green, even if lists are a little slower; 3: Wait, and look again on 18 January)
+- 2027-01-01T12:32Z checked: Clear recommendation on timing (rebase on Jan 4 vs wait vs permanent fork considerations) posted for the owner on T385 / this task
+- 2027-01-01T12:32Z The recommendation is with the owner: begin the port on 4 January on a branch, move the pin only once long lists are as fast as today. The reading holds the measurement and the trial's figures (kit/upstream-reading-0101, 9284261871) and lands with desktop 92

@@ -2,13 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startFailFlow, JUDGE_WAIT } from "../src/startFailFlow.ts";
+import { nextPress } from "../src/pressNumber.ts";
 
 const PHOTOS = { appId: "org.example.Photos", start: "a" };
 const NOTES = { appId: "org.example.Notes", start: "b" };
 
 /** The flow over a compositor and a list of this test's. */
 function desk() {
-  const d = { lines: [], started: [], dismissed: [], held: false, clock: 1000, timers: [], hidden: 0 };
+  const d = { lines: [], started: [], dismissed: [], held: false, clock: 1000, timers: [], hidden: 0, logged: [] };
   let tellFeed, tellFailed, tellHeld;
   const flow = startFailFlow({
     watchFailed: (listener) => (tellFailed = listener),
@@ -27,6 +28,7 @@ function desk() {
       return () => d.timers.splice(d.timers.indexOf(timer), 1).length;
     },
     now: () => d.clock,
+    log: (text) => d.logged.push(text),
   });
   d.flow = flow;
   d.failed = (...list) => tellFailed(list);
@@ -157,4 +159,23 @@ test("a button or a key that was down before the half second was over does nothi
   d.flow.close({ at: d.clock - 400, isRepeat: false });
   d.flow.close({ at: d.clock + 1, isRepeat: true });
   assert.deepEqual(d.lines.filter((line) => line.question === "answered"), []);
+});
+
+test("the press is asked about by a number of the count that all the questions share", () => {
+  const d = desk();
+  d.failed(PHOTOS);
+  d.settle();
+  d.press("close");
+  assert.equal(d.lines.findLast((line) => line.question === "answered").press, nextPress() - 1);
+});
+
+test("a press that is not taken, and one that does not count, each write a line with the reason", () => {
+  const d = desk();
+  d.failed(PHOTOS);
+  d.feed();
+  d.press("close");
+  assert.deepEqual(d.logged, ["[start-failed] a press was not taken: the card is not drawn yet"]);
+  d.settle();
+  d.press("close", false);
+  assert.equal(d.logged.at(-1), "[start-failed] a press did not count: the compositor says that it does not count");
 });

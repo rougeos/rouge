@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T10:11Z
+updated: 2027-01-01T11:37Z
 parent: T2726
 ---
 
@@ -21,3 +21,7 @@ The dialog should say it in one short sentence, only when a linked app is open i
 
 - [ ] The owner has seen the sentence
 - [ ] The dialog says it where it is true
+
+## Log
+
+- 2027-01-01T11:37Z From image 41 the system says for each environment whether something runs there with other folders than are set (T3015, being built). So Settings can show the note about reopening from that alone, and it goes away by itself. Apps uses it once Kit’s reader has the field.

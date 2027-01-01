@@ -2,6 +2,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import { entry } from "@rouge-kit/canvas";
 import { Dialog, Preview } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import type { OpenWithFile } from "@rouge-kit/open-with/asked";
+import { OpenWithDialog } from "@rouge-kit/open-with/dialog";
 import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isInDock, type DockFolder } from "@rouge-kit/system/dock-folders";
@@ -9,12 +11,14 @@ import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
 import { useDockFolders } from "./useDockFolders.ts";
+import { useFileOpening, type OpenProblem } from "./useFileOpening.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
+import { useStandardFolders } from "./useStandardFolders.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
@@ -96,6 +100,25 @@ function readings(snapshot: FolderSnapshot | undefined) {
     });
   });
   return result;
+}
+
+// What is opened is made up, and so is each answer: nothing is started and no file is read.
+const OPENABLE = new Map(FOLDERS);
+OPENABLE.set("", [...(FOLDERS.get("") ?? []), ...entries(["Field recorder.AppImage"])]);
+
+function openingFake(
+  initial: OpenProblem | undefined, onOpen: (name: string) => void,
+): Fake {
+  return fake(useFileOpening, function usePreviewOpening(_view, _snapshot, byName) {
+    const [problem, setProblem] = useState(initial);
+    return {
+      hasFileOpening: true, canOpenSelection: false, problem,
+      question: undefined, isOpening: false, chosen: () => {}, done: () => {},
+      open: keys => onOpen(byName.get(keys[0])?.label ?? keys[0]),
+      openSelection: () => {},
+      dismiss: () => setProblem(undefined),
+    };
+  });
 }
 
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
@@ -228,6 +251,12 @@ interface WindowPreviewProps {
   readonly reason: "noRoom" | "inUse";
 }
 
+interface OpenPreviewProps {
+  /** The answer that is on screen. None: the folder, where a double press "opens" a file. */
+  readonly problem?: OpenProblem;
+  readonly selected: string;
+}
+
 interface EjectPreviewProps {
   /** Travel has already failed to eject, and fails again at each try. */
   readonly isFailing?: boolean;
@@ -271,6 +300,12 @@ const SampleFiles: FC<SampleFilesProps> = props => {
     locations ?? fake(useExternalDisks, () => undefined),
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
+    })),
+    fake(useStandardFolders, () => ({
+      destinations: (["documents", "downloads", "projects"] as const)
+        .map(kind => ({ kind, path: STANDARD[kind], displayPath: STANDARD[kind] })),
+      isPending: false,
+      hints: undefined,
     })),
     fake(useSidebar, function usePreviewSidebar() {
       const [width, resize] = useState(200);
@@ -573,6 +608,35 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
   );
 };
 
+const OpenPreview: FC<OpenPreviewProps> = props => {
+  const { problem, selected } = props;
+  const [opened, setOpened] = useState<string>();
+  const [fakes] = useState(() => [openingFake(problem, setOpened)]);
+  const files = (
+    <Fakes fakes={fakes}>
+      <SampleFiles initial={{ ...HOME, selected: [selected] }} folders={OPENABLE} />
+    </Fakes>
+  );
+
+  return (
+    <Scene role="none">
+      {problem ? <Preview>{files}</Preview> : files}
+      {opened !== undefined ? (
+        <WindowOverlay role="none">
+          <Preview>
+            <Dialog
+              title={t`Sample`}
+              description={t`Preview would open “${opened}” here. This sample opens nothing.`}
+              testID="sample-opened"
+              onConfirm={() => setOpened(undefined)}
+            />
+          </Preview>
+        </WindowOverlay>
+      ) : undefined}
+    </Scene>
+  );
+};
+
 //
 // Entries.
 //
@@ -610,7 +674,7 @@ const STOPPED: readonly Fake[] = [
       batch: { isRestore: false, done: 2, total: 3, name: "Lake at dusk.jpg", isStillInTrash: false },
     });
     return {
-      canMove: false, canUndo: true, isPending: false, answer, canMoveItems: () => false,
+      canMove: false, canUndo: true, isPending: false, answer, returned: undefined, canMoveItems: () => false,
       move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
     };
   }),
@@ -683,3 +747,80 @@ export const EjectFails = entry("Eject fails", () => <EjectPreview isFailing />,
 export const Browse = entry("Browse and eject", () => <DiskPreview initial="ready" />, DISK_STAGE);
 export const Busy = entry("Disk in use", () => <DiskPreview initial="busy" />, DISK_STAGE);
 export const Matching = entry("Matching disks", () => <DiskPreview initial="matching" />, DISK_STAGE);
+
+const OPENING = { ...WINDOW, group: "Apps/Files/Opening documents" } as const;
+const SAMPLE_APP = { id: "sample.preview", name: "Preview" } as const;
+
+export const OpenPicture = entry("Open a picture", () => <OpenPreview selected="Lake at dusk.jpg" />, OPENING);
+
+export const OpenNoApp = entry("Open: no app for this kind", () => (
+  <OpenPreview
+    selected="Recordings.zip"
+    problem={{ kind: "file", name: "Recordings.zip", failure: { kind: "noApp", fileKind: "application/zip", reason: "noDefault" } }}
+  />
+), OPENING);
+
+export const OpenProgram = entry("Open: a program", () => (
+  <OpenPreview
+    selected="Field recorder.AppImage"
+    problem={{
+      kind: "file", name: "Field recorder.AppImage",
+      failure: { kind: "noApp", fileKind: "application/vnd.appimage", reason: "noDefault" },
+    }}
+  />
+), OPENING);
+
+// The desktop's own dialog, as Files draws it over its window. Nothing is opened or kept.
+const ASKED: OpenWithFile = {
+  kind: "file", fileName: "Lake at dusk.jpg", fileCount: 1, fileType: "JPEG image",
+  suggested: [{ id: "sample.preview", name: "Preview", icon: undefined }, { id: "sample.paint", name: "Paint", icon: undefined }],
+  others: [], defaultId: undefined, defaultFrom: undefined, isDefaultGone: false, isUnreadable: false,
+};
+
+const OpenWithPreview: FC = () => {
+  const [isAsking, setAsking] = useState(true);
+
+  return (
+    <Scene role="none">
+      <OpenPreview selected="Lake at dusk.jpg" />
+      {isAsking ? (
+        <WindowOverlay role="none">
+          <Preview>
+            <OpenWithDialog asked={ASKED} isInWindow onOpen={() => setAsking(false)} onCancel={() => setAsking(false)} />
+          </Preview>
+        </WindowOverlay>
+      ) : undefined}
+    </Scene>
+  );
+};
+
+export const OpenNoDefault = entry("Open: no default app", () => <OpenWithPreview />, OPENING);
+
+export const OpenSeveralKinds = entry("Open: files of several kinds", () => (
+  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "severalKinds" }} />
+), OPENING);
+
+export const OpenNotKept = entry("Open: the default was not saved", () => (
+  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "notKept" }} />
+), OPENING);
+
+export const OpenNoAnswer = entry("Open: the app does not answer", () => (
+  <OpenPreview
+    selected="Garden plan.pdf"
+    problem={{ kind: "file", name: "Garden plan.pdf", failure: { kind: "noAnswer", app: SAMPLE_APP } }}
+  />
+), OPENING);
+
+export const OpenGone = entry("Open: the file is gone", () => (
+  <OpenPreview
+    selected="Book list.txt"
+    problem={{ kind: "file", name: "Book list.txt", failure: { kind: "fileMissing" } }}
+  />
+), OPENING);
+
+export const OpenDenied = entry("Open: no permission to read", () => (
+  <OpenPreview
+    selected="Weekend notes.md"
+    problem={{ kind: "file", name: "Weekend notes.md", failure: { kind: "fileUnreadable", code: "EACCES" } }}
+  />
+), OPENING);
