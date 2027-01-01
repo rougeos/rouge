@@ -168,8 +168,8 @@ def exercise(home):
         buttons(app, "group", True)
         capture(app, "selected")
         warning(app, "group", "Studio", "2 processes")
-        key("Return")  # Cancel is the default for a destructive action.
-        check("task-manager.cancel", wait_for(lambda: not node(app, DIALOG)), "Return")
+        key("Escape")  # Return is Force Quit's: the person asked for it by name.
+        check("task-manager.cancel", wait_for(lambda: not node(app, DIALOG)), "Escape")
         writes(home, "cancel")
         buttons(app, "cancel", True)
 

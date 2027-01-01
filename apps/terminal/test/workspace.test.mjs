@@ -234,12 +234,13 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
   assert.deepEqual(ui.screens(), ["terminal-screen-new1", "terminal-screen-new2"]);
 });
 
-test("a paste waits for explicit confirmation, with Cancel as the default even for a final Return", async t => {
+test("a paste waits for explicit confirmation, with no button for a Return still coming", async t => {
   const ui = await mount(t, [host("web", ["one"])]);
   await ui.tell(1, { is: "confirmPaste", ticket: 1, lines: 1 });
   assert.deepEqual(ui.answers, []);
   assert.equal(String(ui.props(Dialog).description), "Pasting 1 line with a final line break may run the command right away.");
-  assert.equal(ui.control(Button, "terminal-paste-cancel").isDefault, true);
+  assert.equal(ui.props(Dialog).loss, "warned");
+  assert.equal(!!ui.control(Button, "terminal-paste-cancel").isDefault, false);
   assert.equal(ui.control(Button, "terminal-paste-confirm").isDefault, false);
   await ui.press("terminal-paste-cancel");
   assert.equal(ui.has("terminal-paste"), false);

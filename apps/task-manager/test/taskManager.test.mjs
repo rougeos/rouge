@@ -258,7 +258,7 @@ test("the canvas clears a collapsed child and quits only the selected sample pro
   assert.deepEqual(labels(), ["Quit", "Force Quit…"]);
   await act(() => ui.button("force").onPress());
   assert.match(String(ui.props(Dialog).description), /3 processes.*Horizon/);
-  assert.equal(ui.props(Dialog).isDestructive, true);
+  assert.equal(ui.props(Dialog).loss, "chosen");
   await act(() => ui.props(Dialog).onConfirm());
   assert.equal(ui.rows().some(row => row.key === "browser"), false);
   assert.equal(native.focusFirst.mock.callCount(), 2);
@@ -659,7 +659,7 @@ test("Force Quit requires a current warning and includes only the chosen copy’
   await ui.press("force");
   assert.deepEqual(ui.forced(), []);
   const firstWarning = ui.props(Dialog);
-  assert.equal(firstWarning.isDestructive, true);
+  assert.equal(firstWarning.loss, "chosen");
   assert.match(String(firstWarning.description), /Studio.*2:00 PM.*Unsaved work/);
   await act(firstWarning.onCancel);
   assert.deepEqual(ui.props(Table).selected, ["studio/one"]);
