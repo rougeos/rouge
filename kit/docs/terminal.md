@@ -304,7 +304,8 @@ Put `CommandContextMenu` or `ContextMenu` around the view:
 
 A right press (a two-finger click on a touchpad) that the terminal hands to a program that asked for
 the mouse opens no menu: the program alone gets it. The menu opens with Shift, and the program hears
-nothing of that press; with the menu key, Shift-F10 and a screen reader's "show menu", always; and once
+nothing of that press; with the menu key and a screen reader's "show menu", always
+(Shift-F10 is a key the program gets, as F10 is); and once
 the way to the program is over (`onInput` answered `"over"`), although it had asked for the mouse.
 A finger held on a terminal opens no menu, whatever the program asked.
 
