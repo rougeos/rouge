@@ -1,6 +1,6 @@
 """G. The two halves of a sleep (T2274): `before` leaves Terminal running a command, Files and Notes
 open, and writes what is there; `after`, once the computer woke, compares. Neither makes it sleep.
-After a wake the screen is locked: `after` then reads only, and gives no input."""
+A screen the wake left locked, the test account's own, is opened with its password."""
 import json
 import time
 
@@ -8,9 +8,11 @@ import environments as envs
 import measure
 import part_b
 import part_c
-from front import Stop
-from report import check, fact, skip
-from session import STATE, App, Desk, until
+import part_d
+from front import Front, Stop, exchange
+from front import run as command
+from report import check, fact, hide, say, skip
+from session import STATE, App, Desk, control_socket, password, until
 from uinput import Devices
 
 APPS = ["com.rougeos.Terminal", "com.rougeos.Files", "com.rougeos.Notes"]
@@ -28,7 +30,56 @@ def beat(person):
 
 
 def seen(desk, app):
-    return sorted((w["width"], w["height"], w.get("title")) for w in desk.windows(app))
+    return sorted((w["width"], w["height"], w.get("title"), w["x"], w["y"]) for w in desk.windows(app))
+
+
+def route():
+    return bool(command("ip", "route", "show", "default").stdout.strip() or command("ip", "-6", "route", "show", "default").stdout.strip())
+
+
+def suspends():
+    try:
+        with open("/sys/power/suspend_stats/success") as f:
+            return int(f.read())
+    except (OSError, ValueError):
+        return None
+
+
+def unlock(person):
+    """After a wake the account's own lock may stand: its password, by the keyboard, once."""
+    path = control_socket(person)
+    stage = lambda: exchange(path, {"cmd": "lock_state"}, timeout=5)["lock"].get("stage")
+    if stage() == "open":
+        say("the screen is not locked after the wake")
+        return
+    say(f"the screen is locked after the wake ({stage()}): the test account's own lock is opened with its password")
+    front = Front(person.name, path)
+    until(lambda: stage() == "locked", 15, 0.5)
+    secret = password()
+    hide(secret)
+    keys = Devices(front.check_own_lock)
+    try:
+        keys.move(0.5, 0.5)
+        time.sleep(1.5)
+        keys.type(secret + "\n")
+        check("G.after: the account's own lock opens with its password", until(lambda: stage() == "open", 20), stage())
+    finally:
+        keys.close()
+
+
+def files_current(box):
+    """A file made after the wake shows in the window Files had open."""
+    desk, person = box.desk, box.person
+    files = App(desk, APPS[1], "files")
+    win = desk.window(APPS[1])
+    if not win:
+        return
+    title = win.get("title")
+    folder = person.user if title == "Files" else person.user / title
+    person.run("sh", "-c", 'echo awake >"$1/air-after-sleep.txt"', "sh", str(folder))
+    if not check("G.after: Files lists what came after the wake", until(lambda: part_c.row(files, "air-after-sleep.txt"), 20, 1), title):
+        desk.shot("G-files")
+    person.run("rm", "-f", str(folder / "air-after-sleep.txt"))
 
 
 def before(box):
@@ -54,7 +105,7 @@ def before(box):
     desk.type("air sleep note")
     time.sleep(3)
     got = {"beat": beat(person), "at": time.time(), "windows": {a: seen(desk, a) for a in APPS},
-           "processes": {a: measure.processes(App(desk, a, "")) for a in APPS}}
+           "processes": {a: measure.processes(App(desk, a, "")) for a in APPS}, "route": route(), "suspends": suspends()}
     AT.write_text(json.dumps(got))
     desk.shot("G-before")
     fact("G.before: left open, sleep may follow", got["windows"])
@@ -67,14 +118,19 @@ def after(box):
     except OSError:
         check("G.after: `before` ran", False)
         return
+    fact("G.after: suspends counted by the kernel", {"before": was["suspends"], "now": suspends()})
+    if was["route"]:
+        check("G.after: the network is back", until(route, 45, 1))
     now = beat(person)
     time.sleep(3)
     check("G.after: the command in Terminal still runs", now and beat(person) and beat(person) > now and beat(person) > was["beat"],
-          {"seconds since before": round(time.time() - was["at"])})
+          {"seconds since before": round(time.time() - was["at"]), "its time behind the clock, s": round(time.time() - (beat(person) or 0))})
+    check("G.after: the note typed before the sleep is there", part_d.notes_hold(person, "air sleep note"))
     for a in APPS:
         pids = measure.processes(App(Reads(person), a, ""))
         check(f"G.after: {a.rsplit('.', 1)[1]} runs as before", set(was["processes"][a]) & set(pids), {"before": len(was["processes"][a]), "now": len(pids)})
     try:
+        unlock(person)
         desk = Desk(person, Devices)
     except Stop as e:
         skip("G.after: windows, typing", f"no input: {e}")
@@ -85,6 +141,7 @@ def after(box):
             check(f"G.after: {a.rsplit('.', 1)[1]}'s windows are as before", [list(x) for x in seen(desk, a)] == was["windows"][a],
                   {"before": was["windows"][a], "now": seen(desk, a)})
         desk.shot("G-after")
+        files_current(box)
         term = part_b.Terminal(desk)
         press = term.place(f"terminal-screen-{(term.screens() or [''])[0]}")
         if press:

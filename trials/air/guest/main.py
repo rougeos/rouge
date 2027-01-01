@@ -127,6 +127,7 @@ def main():
     p.add_argument("--account", required=True)
     p.add_argument("--only", default="", help="of part a, these apps alone")
     p.add_argument("--heartbeat", action="store_true", help="stop when standard input ends or falls silent")
+    p.add_argument("--now", type=float, help="the caller's clock, for g-after")
     p.add_argument("part", choices=sorted(LIMITS))
     a = p.parse_args()
     stopper = Stopper(a.heartbeat)
@@ -147,6 +148,9 @@ def main():
             if a.part == "clean":
                 importlib.import_module("clean").run(Box(person, None, ()))
             elif a.part == "g-after":
+                if a.now:
+                    check("G.after: the clock is right, within 10 s of the caller's", abs(time.time() - a.now) < 10,
+                          {"seconds off": round(time.time() - a.now, 1)})
                 importlib.import_module("part_g").after(Box(person, None, ()))
             else:
                 desk = Desk(person, Devices)

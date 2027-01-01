@@ -71,6 +71,22 @@ class Front:
         except Exception as e:  # noqa: BLE001
             raise Stop(f"cannot tell who else is signed in ({type(e).__name__})") from None
 
+    def check_own_lock(self):
+        """The one case where a locked screen takes keys: the test account's own lock, its session in
+        front and no other account's session with a screen. For typing its password, after a sleep."""
+        try:
+            with open("/sys/class/tty/tty0/active") as f:
+                active = f.read().strip()
+            if active != self.tty:
+                raise Stop("another session is in front")
+            lock = exchange(self.control, {"cmd": "lock_state"})["lock"]
+            if lock.get("stage") != "locked" or lock.get("in_front") is not True:
+                raise Stop(f"not the test session's own lock (stage {lock.get('stage')!r})")
+        except Stop:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise Stop(f"cannot tell whose lock this is ({type(e).__name__})") from None
+
     def check(self):
         try:
             with open("/sys/class/tty/tty0/active") as f:

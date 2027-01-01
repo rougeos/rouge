@@ -7,13 +7,15 @@ Host, user, key and port come from the options or from AIR_HOST, AIR_USER, AIR_K
 from a file in the tree, and are not printed. The system has root's marker of the test account
 (/run/rouge-apps-test-account) and its password (/run/rouge-apps-test-password, 0600); neither is
 brought back. PART: account-open a b c d e f g-before g-after clean account-close, or `all`
-(account-open a b f c d e clean: the most first). A part that stops (another session in front, the
+(account-open a b f c d e clean: the most first). `sleep` is g-before, a wait
+for a sleep and a wake that someone else makes, and g-after. A part that stops (another session in front, the
 screen locked, interrupted) ends the run; `clean`, which gives no input, still runs. Pictures and the
 log come to DIR (default build/air/<time>/)."""
 import argparse
 import io
 import os
 import re
+import select
 import signal
 import subprocess
 import sys
@@ -25,7 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # What gives the most first, should the turn be cut short.
 ALL = ["account-open", "a", "b", "f", "c", "d", "e", "clean"]
-PARTS = ALL + ["g-before", "g-after", "account-close"]
+PARTS = ALL + ["g-before", "g-after", "sleep", "account-close"]
 REMOTE = "/run/rouge-air"
 
 
@@ -127,6 +129,30 @@ def fetch(target, out):
         print(f"note: the pictures did not come ({type(e).__name__})", flush=True)
 
 
+def wait_for_wake(target, go):
+    """Says READY FOR SLEEP and waits, ten minutes at most, for the file GO or a Return here; then for
+    the system to answer. Nothing is connected meanwhile, and nothing here makes it sleep."""
+    go.unlink(missing_ok=True)
+    print(f"READY FOR SLEEP: when the system has slept and woken, make the file {go} or press Return", flush=True)
+    end = time.monotonic() + 600
+    while not go.exists():
+        if target.interrupted.is_set() or time.monotonic() > end:
+            return False
+        if sys.stdin.isatty() and select.select([sys.stdin], [], [], 1)[0]:
+            sys.stdin.readline()
+            break
+        time.sleep(1)
+    end = time.monotonic() + 180
+    while time.monotonic() < end and not target.interrupted.is_set():
+        try:
+            if target.run("true", timeout=30)[0] == 0:
+                return True
+        except subprocess.TimeoutExpired:
+            pass
+        time.sleep(3)
+    return False
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--account", required=True)
@@ -136,6 +162,7 @@ def main():
     p.add_argument("--port", default=os.environ.get("AIR_PORT", "22"))
     p.add_argument("--out", type=Path, default=HERE.parents[1] / "build/air" / time.strftime("%Y%m%d-%H%M%S"))
     p.add_argument("--no-pictures", action="store_true", help="leave them on the system (a hosted job's files are public)")
+    p.add_argument("--go", type=Path, help="of `sleep`: the file that says the system woke (default DIR/awake)")
     p.add_argument("--only", default="", help="of part a, these apps alone (comma list)")
     p.add_argument("parts", nargs="+", choices=PARTS + ["all"])
     a = p.parse_args()
@@ -152,12 +179,22 @@ def main():
     interrupted = target.interrupted
     signal.signal(signal.SIGINT, lambda *_: interrupted.set())
     with open(a.out / "run.log", "a") as log:
-        for part in [x for one in a.parts for x in (ALL if one == "all" else [one])]:
+        todo = [x for one in a.parts for x in (ALL if one == "all" else ["g-before", "wait", "g-after"] if one == "sleep" else [one])]
+        for part in todo:
             if stopped and part != "clean":
                 continue
             if interrupted.is_set():
                 break
+            if part == "wait":
+                awake = bool(results) and results[-1][:2] == ("g-before", 0) and wait_for_wake(target, a.go or a.out / "awake")
+                if not awake:
+                    print("note: no second half: the first did not pass, or nothing said within ten minutes that the system woke")
+                    results.append(("sleep", 1, 0))
+                continue
+            if part == "g-after" and results and results[-1][0] == "sleep":
+                continue
             print(f"######## {part}", flush=True)
+            now = f"--now {time.time():.1f}" if part == "g-after" else ""
             only = f"--only {a.only}" if a.only else ""
             began = time.time()
             ended = threading.Event()
@@ -171,7 +208,7 @@ def main():
             if not a.no_pictures:
                 taking.start()
             try:
-                rc = target.stream(f"python3 -IBu {REMOTE}/code/main.py --account {a.account} --heartbeat {only} {part}", log, 960)
+                rc = target.stream(f"python3 -IBu {REMOTE}/code/main.py --account {a.account} --heartbeat {only} {now} {part}", log, 960)
             finally:
                 ended.set()
                 if taking.is_alive():

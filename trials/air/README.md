@@ -51,12 +51,14 @@ No line holds the name of a network or of a Bluetooth device; pictures can show 
 
 ### Sleep
 
-`g-before` leaves Terminal running a command, and Files and Notes open. Then put the computer to
-sleep and wake it, and run `g-after`: it reads only while the screen is locked, and checks windows
-and typing where the session is unlocked. Run `clean` afterwards.
+    python3 -B trials/air/run.py --account qa account-open sleep clean
 
-    python3 -B trials/air/run.py --account qa account-open g-before
-    python3 -B trials/air/run.py --account qa g-after clean
+`sleep` leaves Terminal running a command, and Files and Notes open, and prints `READY FOR SLEEP`.
+Nothing here makes the computer sleep: whoever owns it does, wakes it, and then makes the file the
+line names (`--go FILE` to choose it) or presses Return, within ten minutes. The second half waits
+for the computer to answer, opens the test account's own lock with its password where the wake left
+it (no other account's: it stops there), and checks the windows with their sizes and places, the
+command and its time, the note's words, Files, typing, the network and the clock.
 
 ## Stopping it by hand
 

@@ -93,6 +93,27 @@ LOCK = ("python3 -I -c 'import glob,socket; s=socket.socket(socket.AF_UNIX); "
         "s.connect(glob.glob(\"/run/user/*/wayland-*.control\")[0]); s.sendall(b\"{\\\"cmd\\\":\\\"lock\\\"}\\n\"); print(s.recv(999))'")
 
 
+def sleep_wait():
+    """`sleep` as the computer's owner runs it: at READY FOR SLEEP the screen locks, as a wake leaves
+    it, and the file is made."""
+    batch(["account-open"])
+    go = tmp / "awake"
+    p = subprocess.Popen(run_py("sleep") + ["--go", str(go)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    lines, deadline = [], threading.Timer(900, p.kill)
+    deadline.start()
+    for line in p.stdout:
+        print(line, end="", flush=True)
+        lines.append(line)
+        if line.startswith("READY FOR SLEEP"):
+            guest(LOCK)
+            time.sleep(5)
+            go.touch()
+    p.wait()
+    deadline.cancel()
+    verdict("sleep: both halves in one run, with the screen locked between", p.returncode == 0, {"status": p.returncode})
+    batch(["clean"])
+
+
 def stops():
     batch(["account-open"])
     # 1. Interrupted: the caller gets Control-C, as a person's terminal gives it to it and its ssh.
@@ -127,6 +148,8 @@ try:
     for what in whats:
         if what == "stops":
             stops()
+        elif what == "sleep-wait":
+            sleep_wait()
         elif what == "sleep":
             # The first half, then the screen locked as after a wake, then the second.
             batch(["g-before"])
