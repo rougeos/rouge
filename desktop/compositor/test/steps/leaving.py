@@ -10,7 +10,7 @@ import socket
 import struct
 import time
 
-SECONDS = (4, 4)  # pixman and gles on a hosted runner
+SECONDS = (4, 4)  # pixman and gles on a hosted runner: two compositors, each held for its whole grace
 
 # The window that is there, and the one that maps while the compositor leaves.
 OLD, NEW = (0x33, 0xAA, 0x55), (0xC0, 0x30, 0x90)
