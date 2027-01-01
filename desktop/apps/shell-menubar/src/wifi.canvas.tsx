@@ -71,7 +71,7 @@ const Page = tiwi.view`
   flex
   flex-row
   items-start
-  gap-4
+  gap-20
 `;
 
 // The bar's black, with the item at its end, where the menu has its room below.
@@ -135,7 +135,7 @@ const Asked: FC<AskedProps> = props => {
 // Entries.
 //
 
-const OPTIONS = { group: "Desktop/Wi-Fi", size: [820, 480] as [number, number], padding: 24, background: "sunken" as const };
+const OPTIONS = { group: "Desktop/Wi-Fi", size: [884, 480] as [number, number], padding: 24, background: "sunken" as const };
 
 export const Joined = entry("Joined", () => <Case controller={ON} />, OPTIONS);
 
