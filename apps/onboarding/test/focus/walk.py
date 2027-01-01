@@ -9,7 +9,7 @@ is the number of failures.
         --out dist/focus/app.mjs                                 # in apps/onboarding
     python3 apps/onboarding/test/focus/walk.py                        # in a headless session
 """
-import json, os, subprocess, sys, tempfile, time
+import json, os, socket, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -129,7 +129,8 @@ class Setup:
             host.start(dict(env, KIT_INSPECT=insp, KIT_SHELL="1", DO_NOT_TRACK="1", RUNE_CPU_FIRST="only"))
             self.a, self.inspect = None, Inspect(insp)
             if not wait(lambda: self.has_page(), 60):
-                raise RuntimeError("the setup drew no panel: " + open(host.log_path, errors="replace").read()[-2500:])
+                said = [line for line in open(host.log_path, errors="replace") if "rouge_compositor::shell" not in line]
+                raise RuntimeError("the setup drew no panel: " + "".join(said[:60])[:3000])
         else:
             self.a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=APP, env=dict(env, **host.env()))
             self.a.wait_first_frame(60)
@@ -180,8 +181,26 @@ class Setup:
     def picture(self, name):
         """A panel as it comes, among the job's files. Only for panels that hold nothing secret."""
         folder = os.environ.get("KIT_JOB_FILES")
-        if folder:
-            self.inspect.snapshot(os.path.join(folder, f"{self.host.name}-{name}.png"), surface="setup")
+        if not folder:
+            return
+        self.inspect.idle(5, surface="setup")
+        time.sleep(0.5)
+        path = os.path.join(folder, f"{self.host.name}-{name}.png")
+        if self.host.name == "sway":
+            subprocess.run(["grim", path], check=True, timeout=10)
+            return
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(10)
+            s.connect(self.host.ctl)
+            s.sendall(b'{"cmd":"picture"}\n')
+            got = b""
+            while b"\n" not in got:
+                got += s.recv(65536)
+            header, data = got.split(b"\n", 1)
+            while len(data) < json.loads(header)["bytes"]:
+                data += s.recv(65536)
+        with open(path, "wb") as f:
+            f.write(data)
 
     def page(self, name, then=0.9):
         """Waits for a panel, and past the half second in which nothing on it confirms."""
