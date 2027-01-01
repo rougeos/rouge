@@ -967,8 +967,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   address, another owner of the name or another window in front is another binding. What the shell says of an older
   one is not done, and a press is answered `refused`: the same item's number may mean another command there.
 - **Two connections, two names.** Menus are read and pressed on the connection that has `com.rougeos.Menus`, from the start of the
-  program. Our own apps answer its owner alone. It refuses every call, from whomever: only Flatpak's proxy keeps a sandboxed app from
-  calling it, by the rights in that app's manifest. The registrar has the other connection, so that
+  program. Our own apps answer its owner alone. It refuses every call, from whomever: Flatpak's proxy keeps a sandboxed app from
+  calling it, and our apps in a sandbox have the right to see the name, and no more. The registrar has the other connection, so that
   a program which calls it without end holds up no menu.
 - **The registrar** (`menus/src/registrar.rs`), `com.canonical.AppMenu.Registrar`, by which Qt 5 and Electron say that
   they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows.

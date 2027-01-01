@@ -3749,6 +3749,8 @@ pub struct ClientState {
     /// The log says that it has as many windows' handles as it may
     /// (foreign.rs).
     pub foreign_told: AtomicBool,
+    /// Its objects that give an address of menus (app_menus.rs).
+    pub menu_objects: Arc<std::sync::atomic::AtomicUsize>,
     /// The log says that many commits of its wait for unfinished pictures
     /// (ready.rs).
     pub holding_told: AtomicBool,

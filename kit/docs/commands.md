@@ -433,7 +433,8 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   window, and draws `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the
   window's own menu row all come from that app's `commands.ts`. For the real shell, each
   window's menus are on the session bus, which answers the desktop's own menu bar and launcher and nobody else
-  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that.
+  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that, and one in a sandbox
+  neither: its package asks to see the desktop's reader of menus (D489, T2981).
   The launcher finds the commands in them (T741). An app made with Qt or Electron keeps its menus in its own window for
   now, so the launcher finds that app and none of its commands.
 - **The person's choice on our desktop** (D257): Command, which is the default, or Control, said by

@@ -1747,10 +1747,12 @@ impl Comp {
         main.next() == Some(window) && main.next().is_none()
     }
 
-    /// Where the menus of this window are is another place, or none (app_menus.rs).
+    /// Where the menus of this window are is another place, or none (app_menus.rs). By the titles' rule: at
+    /// once, and after that `LIST_EVERY` at most, whatever an app says, since each change has the menus looked up
+    /// and read again.
     pub fn feed_menus_changed(&mut self, surface: &WlSurface) {
         if self.feed.focus.as_ref() == Some(surface) {
-            self.feed_update();
+            self.feed_titled(0);
         }
     }
 
