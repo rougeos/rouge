@@ -87,6 +87,9 @@ try:
                     if c and c.get_process_id() == a.p.pid), None)
         pump(0.3)
     client = Client(a.p.pid)
+    # libatspi keeps nothing for a script that does not run its main loop unless it is asked to;
+    # Orca keeps. The tick at the end shows that it does here: old names until the signals are read.
+    app.set_cache_mask(Atspi.Cache.ALL if os.environ.get("MASK") == "all" else Atspi.Cache.DEFAULT)
     pump(1.0)
     holders = {label: find(app, label) for label in ("Turned table", "Turned list")}
     kept = {label: rows(h) for label, h in holders.items()}
