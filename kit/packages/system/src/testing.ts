@@ -588,7 +588,7 @@ export async function startFakeEnvironments(
 }
 
 const FAKE_DEVELOPMENT: DevelopmentEnvironment = {
-  id: "0123456789ab", name: "Development", color: "blue", folders: ["/home/ada/user/Projects"], state: "stopped", sessions: [], ended: [],
+  id: "0123456789ab", name: "Development", color: "blue", folders: ["/home/ada/files/Projects"], state: "stopped", sessions: [], ended: [],
   image: "registry.example/development:1", setup: { kind: "ready" },
 };
 const FAKE_SERVER: DevelopmentEnvironment = { ...FAKE_DEVELOPMENT, id: "ba9876543210", name: "home-server", color: "orange" };

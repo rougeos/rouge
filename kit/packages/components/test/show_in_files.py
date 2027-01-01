@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """"Show in Files" (T1041; docs/proposals/show-in-files.md), in the shard's sway session and its
 session bus: the real asker (show_asker.mjs, `showInFiles`) and a stand-in for Files
-(app/showFiles.tsx, `serveShowRequests`) over a made-up Home in memory.
+(app/showFiles.tsx, `serveShowRequests`) over a made-up Files in memory.
 
 - **not-running**: a call to the name has the bus start Files with no window (`--from-bus`); a
-  changed item and a folder that leads out of Home open none; the item then asked for opens it, with
+  changed item and a folder that leads out of Files open none; the item then asked for opens it, with
   the caller's press.
 - **shown**: with a window open whose filter hides every row: two items with one label, one of them
-  not text, each by its exact bytes; an item directly in Home; one edited in place.
+  not text, each by its exact bytes; an item directly in Files; one edited in place.
 - **changed**: gone, replaced under the same name and size, a hard link to it in a replaced folder:
   the window's place is as it was, and nothing comes forward.
-- **refused**: a folder that is a link out of Home, before Files' code hears of it; a second request
+- **refused**: a folder that is a link out of Files, before Files' code hears of it; a second request
   meanwhile (`busy`), the first still answered; a caller in a sandbox.
 - **unconfirmed**: no proof; a handler that fails, or settles late, whose `comeForward` moves
   nothing; no handler; Files stopped (which does nothing once it runs again), or gone.
@@ -56,8 +56,8 @@ class World:
         self.root = tempfile.mkdtemp(prefix="kit-show-", dir="/dev/shm")
         self.home = os.path.join(self.root, "account")
         self.said = []
-        for folder in ("user/kitshow-folder", "user/kitshow-old", "outside", "image/applications", "units"):
-            os.makedirs(os.path.join(self.home if folder.startswith("user") else self.root, folder))
+        for folder in ("files/kitshow-folder", "files/kitshow-old", "outside", "image/applications", "units"):
+            os.makedirs(os.path.join(self.home if folder.startswith("files") else self.root, folder))
         with open(os.path.join(self.root, "image", "applications", ID + ".desktop"), "w") as f:
             f.write("[Desktop Entry]\nType=Application\nName=Files\nExec=/bin/false\nDBusActivatable=true\n")
         open(os.path.join(self.root, "units", f"app-{ID}.service"), "w").close()
@@ -67,7 +67,7 @@ class World:
                        KIT_TEST_IMAGE_UNITS=os.path.join(self.root, "units"), KIT_TEST_OWNER_UNCHECKED="1", KIT_TEST_PRESS_TOKEN=TOKEN)
 
     def path(self, folder, name=None):
-        parts = [os.fsencode(self.home), b"user", folder] + ([name] if name is not None else [])
+        parts = [os.fsencode(self.home), b"files", folder] + ([name] if name is not None else [])
         return b"/".join(p for p in parts if p)
 
     def write(self, folder, name, text=b"eight by"):
@@ -450,7 +450,7 @@ def main():
         files.stop()
 
         # Looks that hang, on a folder that never answers, keep no launch from being judged.
-        slow = os.path.join(world.home, "user", "kit-slow-kitshow")
+        slow = os.path.join(world.home, "files", "kit-slow-kitshow")
         os.makedirs(slow)
         files = Files(world, "stuck", extra={"KIT_TEST_SLOW_STAT_MS": "60000"}).start()
         apps.append(files)
@@ -459,7 +459,7 @@ def main():
             time.sleep(5.2 if n else 0)
             answers.append(call(world, [b"kit-slow-kitshow", *wire(one)[1:]]))
         opened = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", ID, "--object-path", PATH, "--method",
-                                 "org.freedesktop.Application.Open", f"['file://{world.home}/user/kitshow-folder']", "{}"], capture_output=True, text=True, timeout=20)
+                                 "org.freedesktop.Application.Open", f"['file://{world.home}/files/kitshow-folder']", "{}"], capture_output=True, text=True, timeout=20)
         check("show-in-files.stuck", all("'unconfirmed', 'noProof'" in a for a in answers) and opened.returncode == 0,
               {"answers": [a[-80:] for a in answers], "open": opened.returncode, "said": opened.stderr[-200:]})
         files.stop()

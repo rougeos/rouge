@@ -352,7 +352,7 @@ pub struct Dialogs {
     /// One more for each that is being read.
     entries_read: Arc<()>,
     /// What the person sees as Home: one folder in the account's own (D25).
-    home: PathBuf,
+    files_folder: PathBuf,
     /// What was said a moment ago, and of which app.
     said: HashMap<(&'static str, String), Instant>,
     /// The turns of the lookups of windows (parent.rs).
@@ -387,7 +387,7 @@ impl Dialogs {
             looks: HashMap::new(),
             entries: entry::folders(),
             entries_read: Arc::new(()),
-            home: entry::account().join("user"),
+            files_folder: entry::account().join(kit_core::opens::FILES_FOLDER),
             said: HashMap::new(),
             lookups: Arc::new(Semaphore::new(parent::LOOKUPS)),
             disks,
@@ -525,10 +525,10 @@ impl Dialogs {
                 continue;
             }
             open.about = About::BeingRead;
-            let (tell, folders, home, under_way, app) = (self.tell.clone(), self.entries.clone(), self.home.clone(), self.entries_read.clone(), open.request.app.clone());
+            let (tell, folders, files, under_way, app) = (self.tell.clone(), self.entries.clone(), self.files_folder.clone(), self.entries_read.clone(), open.request.app.clone());
             let until = after(open.started, UNTIL_ENTRY);
             let begun = thread("entry").spawn(move || {
-                let entry = entry::read(&app, &folders, &home, until);
+                let entry = entry::read(&app, &folders, &files, until);
                 drop(under_way);
                 let _ = tell.blocking_send(Event::Entry(id, entry));
             });
@@ -823,7 +823,7 @@ impl Dialogs {
             let Some(Open { stage: Stage::Looking { choice: slot, .. }, .. }) = self.requests.get_mut(&id) else { continue };
             let Some(choice) = slot.take_if(|choice| self.looks.len() < MAX_LOOKS && !self.looks.values().any(|look| look.mount == choice.mount)) else { continue };
             let look = Look { mount: choice.mount, progress: Arc::default(), done: 0, since: now };
-            match look_at(id, choice, look.progress.clone(), self.home.clone(), self.tell.clone()) {
+            match look_at(id, choice, look.progress.clone(), self.files_folder.clone(), self.tell.clone()) {
                 Ok(()) => drop(self.looks.insert(id, look)),
                 Err(_) => self.drop_with(id, "there is no thread for the look", now)?,
             }
@@ -1091,9 +1091,9 @@ fn thread(name: &str) -> std::thread::Builder {
     std::thread::Builder::new().name(name.into()).stack_size(256 * 1024)
 }
 
-fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, home: PathBuf, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
+fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, files: PathBuf, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
     thread("look").spawn(move || {
-        let found = choice.look(&progress, &home);
+        let found = choice.look(&progress, &files);
         let _ = tell.blocking_send(Event::Looked(id, found));
     })?;
     Ok(())

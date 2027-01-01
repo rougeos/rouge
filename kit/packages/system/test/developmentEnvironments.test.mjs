@@ -8,7 +8,7 @@ import { environmentsAt } from "../src/environments.ts";
 import { startFakeEnvironments } from "../src/testing.ts";
 
 const ID = "0123456789ab";
-const ONE = { id: ID, name: "Development", folders: ["/home/ada/user/Projects"] };
+const ONE = { id: ID, name: "Development", folders: ["/home/ada/files/Projects"] };
 const SIZE = { rows: 24, columns: 80 };
 const FAILURES = ["noNetwork", "diskFull", "notFound", "broken", "failed"];
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -275,7 +275,7 @@ test("an environment is made, renamed, given folders, fetched, stopped and remov
   const list = followed(t, fake.developmentEnvironments.list);
   await until(() => list.now().kind === "value", "a value");
   const now = () => list.now().value.environments;
-  const made = await service.create("Web", ["/home/ada/user/Web"]);
+  const made = await service.create("Web", ["/home/ada/files/Web"]);
   assert.equal(made.kind, "done");
   const id = made.environment;
   assert.deepEqual(now().map(({ name, setup }) => [name, setup.kind]), [["Web", "waiting"]]);
@@ -284,10 +284,10 @@ test("an environment is made, renamed, given folders, fetched, stopped and remov
   assert.deepEqual(await service.fetch(id), { kind: "done" });
   assert.equal(now()[0].setup.kind, "fetching");
   fake.setSetup(id, { kind: "ready" });
-  assert.deepEqual(await service.setFolders(id, ["/home/ada/user/A"]), { kind: "done", isRestartNeeded: false });
+  assert.deepEqual(await service.setFolders(id, ["/home/ada/files/A"]), { kind: "done", isRestartNeeded: false });
   await service.newSession(id, SIZE);
-  assert.deepEqual(await service.setFolders(id, ["/home/ada/user/B"]), { kind: "done", isRestartNeeded: true });
-  assert.deepEqual(now()[0].folders, ["/home/ada/user/B"]);
+  assert.deepEqual(await service.setFolders(id, ["/home/ada/files/B"]), { kind: "done", isRestartNeeded: true });
+  assert.deepEqual(now()[0].folders, ["/home/ada/files/B"]);
   assert.deepEqual(await service.stop(id), { kind: "done" });
   assert.deepEqual([now()[0].state, now()[0].sessions], ["stopped", []]);
   assert.deepEqual(await service.remove(id), { kind: "done" });
@@ -297,7 +297,7 @@ test("an environment is made, renamed, given folders, fetched, stopped and remov
 test("each change's refusals are typed, and a refused folder is named", async (t) => {
   const { state, service } = await started(t, [ONE], { refusedFolders: ["/etc"] });
   const folder = { kind: "refused", reason: "folder", folder: "/etc" };
-  assert.deepEqual(await service.create("Web", ["/home/ada/user/Web", "/etc"]), folder);
+  assert.deepEqual(await service.create("Web", ["/home/ada/files/Web", "/etc"]), folder);
   assert.deepEqual(await service.setFolders(ID, ["/etc"]), folder);
   assert.deepEqual(await service.setFolders(ID, []), { kind: "refused", reason: "folder" });
   assert.deepEqual(await service.create("", ["/a"]), { kind: "refused", reason: "name" });

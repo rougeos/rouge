@@ -137,7 +137,7 @@ class Dock(Desktop):
                 os.makedirs(desktop.downloads())
                 more["env"].update(XDG_CONFIG_HOME=desktop.at("home", "config"))
                 with open(desktop.at("home", "config", "user-dirs.dirs"), "w") as f:
-                    f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+                    f.write('XDG_DOWNLOAD_DIR="$HOME/files/Downloads"\n')
                 downloads(desktop)
             if file is not None:
                 with open(desktop.file(), "wb") as f:
@@ -162,7 +162,7 @@ class Dock(Desktop):
         return self.at("home", "config", "desktop", "desktop.db")
 
     def downloads(self):
-        return self.at("home", "user", "Downloads")
+        return self.at("home", "files", "Downloads")
 
     def kept_file(self):
         """What the desktop's file holds now, from a copy: the program has the file for itself."""

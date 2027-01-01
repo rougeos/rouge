@@ -434,7 +434,7 @@ def files_itself(d):
     sys.path[:0] = [os.path.join(FILES, "test")]
     from check import MANIFEST, launch_env
     root = Path(tempfile.mkdtemp(prefix="files-", dir=d.stand))
-    home = root / "user"
+    home = root / "files"
     for name in ("Letters", "Plans"):
         (home / name).mkdir(parents=True)
         (home / name / "first.txt").touch()

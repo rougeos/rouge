@@ -90,7 +90,7 @@ Not the list. Read in our sources and Flatpak's, not tried on a running image.
   helper of its own runs it inside its own sandbox.
 - **The entries** are not in its files. It has its own `/app` and the Platform's `/usr`; Flatpak hides the person's
   Flatpak folder, and the ceiling ([flatpak-ceiling.md](../../../os/docs/flatpak-ceiling.md)) gives no folder but
-  `~/user`.
+  `~/files`.
 - **The apps service's socket** is under the person's runtime folder, where an app sees nothing without a grant.
 - **`startApp` answers `sandboxed`,** as opening a file does.
 
