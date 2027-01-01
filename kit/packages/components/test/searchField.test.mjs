@@ -68,9 +68,9 @@ test("Find gives the field the keyboard and selects what is in it", async t => {
   assert.deepEqual(asked, [["focus", "search"], ["selectAll", "search"]]);
 });
 
-test("Find is off for a field that is disabled, or that says so", async t => {
+test("Find is off for a field that is disabled, or that is given no command", async t => {
   const { asked, find, show } = await open(t);
-  for (const props of [{ isDisabled: true }, { isFindDisabled: true }]) {
+  for (const props of [{ isDisabled: true }, { findCommand: undefined }]) {
     await show(props);
     assert.equal(await find(), false);
   }

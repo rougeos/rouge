@@ -165,7 +165,9 @@ file.newFolder"): `file.newFolder`, `go.enclosingFolder`, `edit.selectAll`, `win
   command reaches it or its descendants) or modal (while it is mounted and active, only it and
   what is under it are reached; the latest modal scope wins).
 - **A search field.** `SearchField findCommand={Find}` handles the app's Find: the keyboard goes to
-  the field with its words selected. `isFindDisabled` turns it off where the field cannot be used.
+  the field with its words selected. It is off while the field is not drawn or is disabled; give no
+  `findCommand` where it must not run for now. An app that hides its field handles Find itself and
+  shows the field first.
 - **A panel.** `CommandScope isFocusScope` marks a panel of a window with several, each of which
   can have the focus (a sidebar and a list, two lists side by side). Below.
 - **A window that is not the key window.** Its registry keeps its handlers and keeps publishing its

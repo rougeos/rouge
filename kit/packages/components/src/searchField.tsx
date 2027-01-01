@@ -30,10 +30,10 @@ export interface SearchFieldProps {
   readonly forceState?: ("focus")[];
   readonly testID?: string;
   /** The command that brings the keyboard here, with the words selected. The field handles it
-   *  while it is drawn and not disabled: it then needs a `CommandWindow` around it. */
+   *  while it is drawn and not disabled: it then needs a `CommandWindow` around it. Give none
+   *  where it must not run for now. An app that hides its field handles Find itself and shows
+   *  the field first. */
   readonly findCommand?: Command;
-  /** `findCommand` cannot run now, though the field looks as ever. */
-  readonly isFindDisabled?: boolean;
   /** Every change, the clear button's and Escape's included. */
   readonly onChange?: (text: string) => void;
   /** Return in the field. */
@@ -45,7 +45,7 @@ export interface SearchFieldProps {
 //
 
 export const SearchField: FC<SearchFieldProps> = props => {
-  const { value, defaultValue, label = t`Search`, placeholder, variant, size, isDisabled, forceState, testID, findCommand, isFindDisabled, onChange, onSubmit } = props;
+  const { value, defaultValue, label = t`Search`, placeholder, variant, size, isDisabled, forceState, testID, findCommand, onChange, onSubmit } = props;
   const field = useRef<HostNode>(null);
   return (
     <>
@@ -70,7 +70,7 @@ export const SearchField: FC<SearchFieldProps> = props => {
         forceState={forceState}
         testID={testID}
       />
-      {findCommand ? <SearchFieldCommand command={findCommand} field={field} isEnabled={!isDisabled && !isFindDisabled} /> : undefined}
+      {findCommand ? <SearchFieldCommand command={findCommand} field={field} isEnabled={!isDisabled} /> : undefined}
     </>
   );
 };
