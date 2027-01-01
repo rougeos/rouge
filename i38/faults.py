@@ -192,7 +192,7 @@ def at_once():
     folder = ready("now", 50)
     for trial, gap in enumerate((0.0, 0.0, 0.03, 0.1, 0.25)):
         if trial:
-            p.folder("now", STAYS[0])
+            p.folder("now", STAYS[trial])
         single = STAYS[trial]
         first = d.disk()
         p.pick(p.win(), single)
@@ -243,6 +243,13 @@ def row_outside():
     back = undo(before)
     verdict("row menu outside the selection: Undo", not diff(before, back, folder))
 
+
+if ONLY == ["now"]:
+    try:
+        part(p, "now", at_once)
+    finally:
+        summary()
+    sys.exit(0)
 
 try:
     occupied("occ-mid", 5, ODD, "file")

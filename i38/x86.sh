@@ -15,6 +15,6 @@ sudo SEAL_OUT="$w/sealed" os/tools/seal-image "$w/tools" localhost/rouge-test:un
 sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:sealed "$w/test.raw" 24G 1G >"$w/install.log" 2>&1
 st=0
 for s in "$@"; do
-  sudo env PATH="$PATH" I38_WHICH="${I38_WHICH:-dock sizes}" I38_VIEWS="${I38_VIEWS:-list icons columns}" I38_COUNTS="${I38_COUNTS:-2 5 50}" timeout 30m python3 -Bu i38/x86.py "$w" "$OS_JOB_FILES" "$s" || st=$?
+  sudo env PATH="$PATH" I38_WHICH="${I38_WHICH:-dock sizes}" I38_VIEWS="${I38_VIEWS:-list icons columns}" I38_COUNTS="${I38_COUNTS:-2 5 50}" I38_CASES="${I38_CASES:-}" timeout 30m python3 -Bu i38/x86.py "$w" "$OS_JOB_FILES" "$s" || st=$?
 done
 exit $st

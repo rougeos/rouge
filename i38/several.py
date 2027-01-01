@@ -55,8 +55,13 @@ def scrolled(view):
     p.open_files()
     p.folder("Long", "f-00.txt", view)
     before = d.disk()
+    def over(w):
+        """A point of the window over the long folder's own list (in Columns, its column)."""
+        n = next(n for n in w["nodes"] if (row_name(n) or "").startswith("f-") and n[3])
+        return n[3][0] + min(60, n[3][2] / 2), w["height"] // 2
+
     w = p.win()
-    p.wheel(w, 6 if view == "icons" else 5)
+    p.wheel(w, 6 if view == "icons" else 5, *over(w))
     w = p.win()
     top = p.stands(w)
     names = [row_name(n) for n in w["nodes"] if row_name(n) and row_name(n).startswith("f-") and 60 < n[3][1] < w["height"] - 60]
@@ -69,7 +74,7 @@ def scrolled(view):
         n = p.row(w, last)
         if n and n[3] and 60 < n[3][1] and n[3][1] + n[3][3] < w["height"] - 10:
             break
-        p.wheel(w, 2)
+        p.wheel(w, 2, *over(w))
     p.pick(p.win(), last, hold="shift")
     w = p.win()
     want = LONG[start_:LONG.index(last) + 1]
