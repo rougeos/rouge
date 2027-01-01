@@ -323,7 +323,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
   };
 
   const notice = problem === "unavailable" ? t`Couldn’t load development environments. Try refreshing the list.`
-    : problem === "developerMode" ? t`You need an administrator account. Turn on Developer Mode for your account in Settings → General.`
+    : problem === "developerMode" ? t`You need an administrator account. Turn on Developer Mode for your account in Settings → Account.`
     : problem === "failed" ? t`Couldn’t start a shell in this environment.`
     : problem === "uncertain" ? t`The shell may have started. Check the running sessions before starting another.`
     : problem === "uncertainUnavailable" ? t`The shell may have started. Refresh to see which sessions are running.`
