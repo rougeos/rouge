@@ -23,7 +23,7 @@ export type Dialog = {
 );
 
 // Reject malformed requests before acquiring a listing. A well-formed
-// absolute hint can still be unavailable or outside Home.
+// absolute hint can still be unavailable or outside the Files folder.
 function isPath(value: unknown) {
   if (value === undefined) return true;
   if (typeof value !== "string" && !(value instanceof Uint8Array)) return false;
@@ -185,7 +185,7 @@ export function dialogRequest(
 
   function choiceKind({ path, selected, visible }: DialogState) {
     if (!visible || visible.error) return;
-    // Kit checks the actual folder. Here only the first name under Home
+    // Kit checks the actual folder. Here only the first name under the Files folder
     // matters, so Work/.git is eligible but .hidden/Work is not.
     if (allowsCurrentFolder) {
       const top = path ? path.split("/", 1) : selected;

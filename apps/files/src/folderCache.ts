@@ -797,8 +797,8 @@ export class VolumeFolders extends FolderListings {
   }
 }
 
-// One cache per Files process. Home is a trusted absolute directory. Only canonical
-// Home-relative keys enter the cache. Never traverse a link for a navigation hint.
+// One cache per Files process. The root is a trusted absolute directory. Only canonical
+// Files-relative keys enter the cache. Never traverse a link for a navigation hint.
 export class FolderCache extends FolderListings {
   private readonly home: string;
   private readonly identify: typeof identifyEntries;
@@ -825,7 +825,7 @@ export class FolderCache extends FolderListings {
     this.home = resolve(home);
     this.identify = identify;
     this.openFile = openFile;
-    // Only the account's Home persists across openings. Give each other
+    // Only the account's Files folder persists across openings. Give each other
     // root a fresh cache and key, even if the path and all file facts repeat.
     this.thumbnailOpening = thumbnails?.isHome ? "home" : randomUUID();
     this.thumbnails = thumbnails?.store;
@@ -1566,7 +1566,7 @@ export class FolderCache extends FolderListings {
       if (result.kind !== "restored") return result;
 
       // Undo is spent. The pin still names the original folder even if it
-      // moved, so a matching item there alone cannot confirm the Home path.
+      // moved, so a matching item there alone cannot confirm the path in Files.
       await this.refreshEdit(path, name, path, name).catch(() => {});
       const status = await movedItem(to, item, trash.fs.identifyEntries);
       const here = await this.currentStamp(path, destination).catch(() => undefined);
@@ -1766,7 +1766,7 @@ export class FolderCache extends FolderListings {
     return { file, facts, recheck };
   }
 
-  // A confirmed chooser location belongs to this cache's Home. Keep each
+  // A confirmed chooser location belongs to this cache's folder. Keep each
   // Linux component in its original bytes, even when its label is ambiguous.
   folderBytes(path: string): Buffer {
     if (!path) return Buffer.from(this.home);
@@ -1782,7 +1782,7 @@ export class FolderCache extends FolderListings {
     return this.prepareFolderHint(paths[0], signal);
   }
 
-  // Test Home before splitting components. Never resolve away a parent step,
+  // Test the root before splitting components. Never resolve away a parent step,
   // decode a display label, or accept an internal byte key from a caller.
   // Abort on cancellation or once the real listing subscription takes over.
   async prepareFolderHint(target: FilePath, signal: AbortSignal): Promise<string | undefined> {

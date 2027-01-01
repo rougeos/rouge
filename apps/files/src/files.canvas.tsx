@@ -255,7 +255,7 @@ const WindowOverlay = tiwi.view`
 // Component.
 //
 
-// Each preview owns a tree shared by Home and the current folder. All
+// Each preview owns a tree shared by the Files folder and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
 const SampleFiles: FC<SampleFilesProps> = props => {
   const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations } = props;
