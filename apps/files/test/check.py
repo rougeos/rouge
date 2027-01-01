@@ -467,6 +467,63 @@ def copied_and_pasted(account, bundle):
         account.chmod(0o755)
 
 
+def closed_and_quit(account, bundle):
+    """T3072. The last window closed, then Quit, each while a folder is being copied."""
+    home = account / "files"
+    folder = home / "Big"
+    folder.mkdir(parents=True)
+    for number in range(12000):
+        (folder / f"item-{number:05}").write_bytes(b"x" * 4096)
+    env = account_folder(account)
+
+    def there(name):
+        return len(os.listdir(home / name)) if (home / name).is_dir() else 0
+
+    def pasting(name):
+        app = App(bundle=bundle, cwd=APP, size=None, env={**env, "KIT_LANG": "en"})
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        account.chmod(0o555)
+        click(app, "files-table-Big")
+        key("ctrl+c")
+        key("ctrl+v")
+        wait_for(lambda: there(name) > 0)
+        return app
+
+    app = None
+    try:
+        app = pasting("Big 2")
+        # As the window's own close button asks. The transfer window has another title.
+        subprocess.run(["swaymsg", '[title="^Files$"] kill'], capture_output=True, timeout=5)
+        gone = wait_for(lambda: not node(app, "files-table-list"))
+        during = there("Big 2")
+        check("files-home.close-during-copy", gone and during < 12000 and bool(node(app, "files-transfer-window")),
+              [bool(gone), during])
+        check("files-home.close-copy-ends", wait_for(lambda: there("Big 2") == 12000, 600) and app.p.poll() is None,
+              [there("Big 2"), app.p.poll()])
+        app.stop()
+        app = None
+        shutil.rmtree(home / "Big 2")
+
+        app = pasting("Big 2")
+        key("ctrl+q")
+        asked = wait_for(lambda: node(app, "stop-quit"))
+        capture(app, "quit-during-copy")
+        check("files-home.quit-asks", bool(asked) and app.p.poll() is None, [there("Big 2"), focused(app)])
+        app.action("stop-quit")
+        check("files-home.quit-stops", wait_for(lambda: app.p.poll() is not None, 200), app.p.poll())
+        arrived = there("Big 2")
+        time.sleep(2)
+        check("files-home.quit-keeps", 0 < arrived < 12000 and there("Big 2") == arrived and there("Big") == 12000,
+              [arrived, there("Big 2")])
+    finally:
+        if app:
+            app.stop()
+        # So that the temporary folder can be removed.
+        account.chmod(0o755)
+
+
 def trash_back(account, bundle):
     """T3017. In a long list, what Undo puts back is selected and scrolled into view again."""
     home, trash = account / "files", account / "trash" / "files"
@@ -954,6 +1011,12 @@ def main():
     # A Mac-backed Linux mount can transcode undecodable filenames.
     output = Path(os.environ.get("FILES_TEST_ROOT", KIT.parent / "build"))
     output.mkdir(exist_ok=True)
+    # Copy and Paste have a run of their own (T3072): `check.py copy`.
+    if sys.argv[1:] == ["copy"]:
+        for prefix, scene in (("files-copy-", copied_and_pasted), ("files-quit-", closed_and_quit)):
+            with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
+                scene(Path(root).resolve(), bundle)
+        return
     with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
         account = Path(root).resolve()
         home = account / "files"
@@ -985,8 +1048,6 @@ def main():
             account.chmod(0o755)
             if (account / "trash").exists():
                 (account / "trash").chmod(0o755)
-    with tempfile.TemporaryDirectory(dir=output, prefix="files-copy-") as root:
-        copied_and_pasted(Path(root).resolve(), bundle)
     show_item(bundle)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-back-") as root:
         trash_back(Path(root).resolve(), bundle)
