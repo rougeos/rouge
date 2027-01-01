@@ -1,4 +1,5 @@
-// Each segment and its label represent the same part of the disk, in order.
+// Each segment and its label represent the same part of the disk, in order. Pointing at either
+// lights both.
 import { useState, type FC } from "react";
 import { Column, Row } from "@rouge-kit/components";
 import { t, Tr, type Text } from "@rouge-kit/intl";
@@ -143,6 +144,9 @@ export const StorageChart: FC<StorageChartProps> = props => {
     parts.push({ id: "unknown", label: t`Unclassified`, bytes: unknown, tone: "unknown" });
   }
   parts.push({ id: "free", label: t`Free for You`, bytes: account.free, tone: "free" });
+  // Leaving one part may be told after entering the next: it only clears its own light.
+  const pointAt = (id: string) => (isOver: boolean) =>
+    setHighlight(previous => isOver ? id : previous === id ? undefined : previous);
 
   return (
     <Chart role="none">
@@ -151,7 +155,7 @@ export const StorageChart: FC<StorageChartProps> = props => {
           {parts.map(part => (
             <Segment key={part.id} role="none" $tone={part.tone} $highlighted={highlight === part.id}
               $muted={highlight !== undefined && highlight !== part.id} style={{ w: `${100 * part.bytes / total}%` }}
-              onHoverChange={isOver => setHighlight(previous => isOver ? part.id : previous === part.id ? undefined : previous)} />
+              onHoverChange={pointAt(part.id)} />
           ))}
         </Bar>
       )}
@@ -159,7 +163,7 @@ export const StorageChart: FC<StorageChartProps> = props => {
         {parts.map(({ id, label, bytes, tone }) => {
           const size = storageSize(bytes);
           return (
-            <KeyItem key={id} role="none" $highlighted={highlight === id}>
+            <KeyItem key={id} role="none" $highlighted={highlight === id} onHoverChange={pointAt(id)}>
               <Segment role="none" $tone={tone} $dot />
               <Caption $highlighted={highlight === id}><Tr>{label} · {size}</Tr></Caption>
             </KeyItem>

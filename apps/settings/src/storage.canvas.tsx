@@ -112,14 +112,14 @@ const lowReport = (base: StorageReport, free: number, folders: readonly [number,
 const ALONE = [150 * GB, 121_600_000_000, 49 * GB] as const;
 const SHARING = [130 * GB, 110 * GB, 47 * GB] as const;
 const LOW = lowReport(SINGLE, 7_400_000_000, ALONE);
-const ALMOST_FULL = lowReport(SINGLE, 1_200_000_000, ALONE);
+const ALMOST_FULL = lowReport(SINGLE, 1_300_000_000, ALONE);
 
 const REPORTS = {
   one: { much: SINGLE, low: LOW, full: ALMOST_FULL },
   several: {
     much: INDIVIDUAL,
     low: lowReport(INDIVIDUAL, 7_400_000_000, SHARING),
-    full: lowReport(INDIVIDUAL, 1_200_000_000, SHARING),
+    full: lowReport(INDIVIDUAL, 1_300_000_000, SHARING),
   },
 } as const;
 
@@ -181,7 +181,7 @@ const TryIt: FC = () => {
     <StorageWindow report={report} free={report.account.free} area="network">
       <Controls role="none">
         <SegmentedControl label="Free space" value={space} testID="try-space" onChange={setSpace}
-          options={[{ value: "much", label: "Plenty Free" }, { value: "low", label: "7.4 GB Free" }, { value: "full", label: "1.2 GB Free" }]} />
+          options={[{ value: "much", label: "Plenty Free" }, { value: "low", label: "7.4 GB Free" }, { value: "full", label: "1.3 GB Free" }]} />
         <SegmentedControl label="People on this computer" value={people} testID="try-people" onChange={setPeople}
           options={[{ value: "one", label: "One Person" }, { value: "several", label: "Several People" }]} />
       </Controls>

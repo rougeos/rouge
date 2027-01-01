@@ -214,7 +214,8 @@ export const Settings: FC<SettingsProps> = props => {
   const places = useMemo(() => searchThings(query).map((t) => ({
     ...t,
     title: t.id === "battery" && !hasBattery ? strings.noBattery : t.title,
-    summary: summaryOf(t, battery, system),
+    // Storage's own figure is on its page; the card's older one is not repeated here (T802).
+    summary: t.id === "storage" ? undefined : summaryOf(t, battery, system),
   })), [query, battery, system, hasBattery]);
   const isSearching = query.trim() !== "";
 

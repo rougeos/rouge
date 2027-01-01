@@ -1,4 +1,4 @@
 {
   "extends": "../../kit/tsconfig.json",
-  "include": ["src", "test/password.tsx", "test/header.tsx"]
+  "include": ["src", "test/password.tsx", "test/header.tsx", "test/storageBar.tsx"]
 }
