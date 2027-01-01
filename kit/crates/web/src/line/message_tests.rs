@@ -361,6 +361,22 @@ fn a_pointers_picture_comes_whole_or_not_at_all() {
     assert!(CursorPicture::new(2, 2, [0, 0], 1.0, vec![0; 15]).is_none(), "not as long as it says");
 }
 
+#[test]
+fn an_unfinished_pointers_picture_is_given_up_for_a_new_one() {
+    let picture = |side: u32| CursorPicture::new(side, side, [0, 0], 2.0, vec![7; (side * side * 4) as usize]).unwrap();
+    let (long, short): (Vec<ToApp>, Vec<ToApp>) = (cursor_parts(3, &picture(200)).collect(), cursor_parts(3, &picture(2)).collect());
+    let mut gathered = CursorParts::default();
+    assert!(gathered.take(&long[0]).is_none());
+    assert_eq!(gathered.take(&short[0]), Some(picture(2)));
+    assert!(long[1..].iter().all(|part| gathered.take(part).is_none()), "nothing is left of the first");
+    // Also for a new one that is none.
+    let mut none = short[0].clone();
+    let ToApp::CursorPicture { width, .. } = &mut none else { unreachable!() };
+    *width = 0;
+    assert!(gathered.take(&long[0]).is_none() && gathered.take(&none).is_none());
+    assert!(long[1..].iter().all(|part| gathered.take(part).is_none()), "nor of one that a broken one came after");
+}
+
 /// Runs a test that is ignored, in a process of its own.
 pub fn alone(test: &str) {
     alone_with(test, &[]);

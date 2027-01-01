@@ -343,6 +343,10 @@ impl CursorParts {
             return None;
         };
         let (width, height, hot, scale) = (*width, *height, *hot, *scale);
+        // A new one: what there was of another is given up, whatever this one turns out to be.
+        if *from == 0 {
+            self.0 = None;
+        }
         let all = CursorPicture::bytes(width, height, scale)?;
         if *from == 0 {
             self.0 = Some(Gathering { width, height, hot, scale, bytes: Vec::with_capacity(all) });

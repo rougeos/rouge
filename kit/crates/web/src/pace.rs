@@ -48,6 +48,11 @@ impl Pace {
         Some(self.says(picture, now))
     }
 
+    /// When the one that waits is to be said.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.waits.as_ref().and(self.at).map(|at| at + PICTURE_EVERY)
+    }
+
     /// The app shows no picture of this page any more: none waits, and the next is said, equal or not.
     pub fn forget(&mut self) {
         (self.said, self.waits) = (None, None);

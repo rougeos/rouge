@@ -14,6 +14,8 @@ use kit_core::surface::{Cursor, Lent, Mods, Part, WheelPhase};
 
 use super::*;
 use crate::line::closing::let_go;
+use crate::line::message::cursor_parts;
+use crate::pace::PICTURE_EVERY;
 use crate::line::message::{Cause, Ended, Want};
 use crate::line::{Way, pair};
 use crate::line::message::tests::{Chance, alone};
@@ -105,6 +107,9 @@ impl SurfaceHold for NotedHold {
             run();
         }
         self.0.note(self.1, if rect.is_none() { "no popup" } else { "popup" });
+    }
+    fn cursor_picture(&self, picture: CursorPicture) {
+        self.0.note(self.1, &format!("picture {}", picture.bgra()[0]));
     }
     fn cursor(&self, cursor: Cursor) {
         self.0.note(self.1, if cursor == Cursor::Default { "no cursor" } else { "cursor" });
@@ -1492,6 +1497,50 @@ fn a_page_that_comes_back_is_watched_again() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     assert!(both.done.drain(..).any(|m| m == ToEngine::Watch { page }));
+}
+
+/// An engine that says pictures of the pointer as fast as it likes. The app takes the first, then the newest
+/// once the time between two is over, which the thread that minds the program sees to.
+#[test]
+fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions { url: "a:1".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    surface.said();
+    let say = |shade: u8| {
+        for part in cursor_parts(page, &CursorPicture::new(1, 1, [0, 0], 1.0, vec![shade; 4]).unwrap()) {
+            assert!(both.engine.say(part, vec![]));
+        }
+        both.app_reads().unwrap();
+    };
+    say(1);
+    say(2);
+    say(3);
+    assert_eq!(surface.said(), ["1 picture 1"]);
+    let app = both.app.0.clone();
+    let (number, line) = app.lock().run.as_ref().map(|run| (run.number, run.line.clone())).unwrap();
+    let (_way, theirs) = way().unwrap();
+    // Its program is not there, so it starts none; it is for the minding of the run that it is here.
+    let mut said = vec![];
+    std::thread::scope(|scope| {
+        scope.spawn(|| app.mind(number, &line, theirs, None));
+        until("the one that waited", || {
+            said.extend(surface.said());
+            !said.is_empty()
+        });
+        assert_eq!(said, ["1 picture 3"], "the newest, and never the one before it");
+        // One that waits is dropped by a cursor of ours that comes after it.
+        say(4);
+        assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
+        both.app_reads().unwrap();
+        std::thread::sleep(PICTURE_EVERY * 3);
+        let since = surface.said();
+        assert_eq!(since.last().map(String::as_str), Some("1 cursor"), "{since:?}");
+        app.lock().run = None;
+        app.minder.notify_all();
+    });
 }
 
 /// What an engine says of a page's list, cursor, caret and picture.

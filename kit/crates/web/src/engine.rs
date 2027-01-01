@@ -30,6 +30,7 @@ use kit_core::surface::{Alpha, Caret, Cursor, CursorPicture, Edit, Frame, FrameH
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
+use crate::pace::{Pace, Step};
 use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written, CursorParts};
 use crate::line::closing::is_held_up;
 use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
@@ -180,6 +181,8 @@ struct Shared {
     state: Mutex<State>,
     /// Wakes the thread that minds the program.
     minder: Condvar,
+    /// Held while a surface is told of the pointer, so that the two threads that do tell it in order.
+    pointer: Mutex<()>,
     /// Wakes the drawing thread, which waits for the answer about a stroke.
     answered: Condvar,
 }
@@ -306,6 +309,8 @@ struct Slot {
     has_picture: bool,
     /// Of the pointer picture that the page says in parts.
     cursor_parts: CursorParts,
+    /// The whole ones: the app takes no more of them than this lets it, whatever the engine sends.
+    cursor_pace: Pace,
     /// Its page went with an engine that is started once more: the view asks for it again when it is heard.
     is_to_return: bool,
     heard: VecDeque<Event>,
@@ -444,7 +449,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), answered: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), pointer: Mutex::default(), answered: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -747,7 +752,7 @@ impl View {
         let hold = self.shared.with(|s, _| {
             let slot = s.views.get_mut(&self.id).filter(|slot| slot.is_shown != on)?;
             slot.is_shown = on;
-            slot.cursor_parts = CursorParts::default();
+            slot.forget_pointer();
             let had_focus = !on && replace(&mut slot.has_focus, false);
             let (page, hold) = (slot.page?, slot.hold.clone());
             if had_focus {
@@ -1012,6 +1017,7 @@ impl Slot {
             opened: Instant::now(),
             has_picture: false,
             cursor_parts: CursorParts::default(),
+            cursor_pace: Pace::default(),
             is_to_return: false,
             heard: VecDeque::new(),
             unheard: 0,
@@ -1041,9 +1047,15 @@ impl Slot {
     /// Its page is gone, and with it its hold on the surface, what the engine counts and whatever could be
     /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
     /// the web.
+    /// Nothing of the page's pointer picture is to come any more.
+    fn forget_pointer(&mut self) {
+        self.cursor_parts = CursorParts::default();
+        self.cursor_pace.forget();
+    }
+
     fn leave(&mut self, after: &mut After) {
         (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
-        self.cursor_parts = CursorParts::default();
+        self.forget_pointer();
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
@@ -1349,7 +1361,14 @@ impl Shared {
                 s = self.fall_silent(s);
                 continue;
             }
-            s = self.sleep(s, [answer, silence, idle].into_iter().flatten().min());
+            let picture = s.views.values().filter_map(|slot| slot.cursor_pace.deadline()).min();
+            if picture.is_some_and(|t| t <= now) {
+                drop(s);
+                self.give_due(number);
+                s = self.lock();
+                continue;
+            }
+            s = self.sleep(s, [answer, silence, idle, picture].into_iter().flatten().min());
         }
         let until = Instant::now() + GRACE;
         while line.ended().is_none() && Instant::now() < until {
@@ -1455,6 +1474,36 @@ impl Shared {
         });
     }
 
+    fn give_picture(&self, number: u64, page: u32, surface: &dyn SurfaceHold, picture: &CursorPicture) {
+        // As every word to a surface: not to one whose page is shown to nobody by now.
+        if self.lock().shown(number, page).is_none() {
+            return;
+        }
+        surface.cursor_picture(picture.clone());
+        if self.lock().shown(number, page).is_none() {
+            clear(surface);
+        }
+    }
+
+    /// The pictures that waited and whose time has come. In order with what the thread that reads says of the
+    /// pointer: a named cursor that came meanwhile has taken its picture away, or comes after it.
+    fn give_due(&self, number: u64) {
+        let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut due = vec![];
+        {
+            let s = &mut *self.lock();
+            let Some(run) = s.run.as_ref().filter(|run| run.number == number) else { return };
+            let now = Instant::now();
+            for (page, id) in &run.shown_by {
+                let Some(slot) = s.views.get_mut(id).filter(|slot| slot.cursor_pace.deadline().is_some_and(|at| at <= now)) else { continue };
+                due.extend(slot.cursor_pace.due(now).zip(slot.hold.clone()).map(|(picture, surface)| (*page, surface, picture)));
+            }
+        }
+        for (page, surface, picture) in due {
+            self.give_picture(number, page, &*surface, &picture);
+        }
+    }
+
     /// Takes one message. An error ends the line.
     fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
@@ -1462,14 +1511,8 @@ impl Shared {
             None => return Ok(()),
             Some(ForSurface::Say(surface, message)) => (surface, message),
             Some(ForSurface::Picture(surface, page, picture)) => {
-                // As every word to a surface below: not to one whose page is shown to nobody by now.
-                if self.lock().shown(number, page).is_none() {
-                    return Ok(());
-                }
-                surface.cursor_picture(picture);
-                if self.lock().shown(number, page).is_none() {
-                    clear(&*surface);
-                }
+                let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+                self.give_picture(number, page, &*surface, &picture);
                 return Ok(());
             }
             Some(ForSurface::Copy { surface, text, cut }) => {
@@ -1497,7 +1540,10 @@ impl Shared {
         match message {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
             ToApp::Popup { place, .. } => surface.popup(place),
-            ToApp::Cursor { cursor, .. } => surface.cursor(cursor),
+            ToApp::Cursor { cursor, .. } => {
+                let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+                surface.cursor(cursor)
+            }
             ToApp::Caret { place, is_secret, .. } => surface.caret(place.map(|place| Caret { place, is_secret })),
             ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
@@ -1614,7 +1660,7 @@ impl State {
                         slot.state.standing = Standing::Silent;
                     }
                     if slot.state.standing == Standing::Stopped {
-                        slot.cursor_parts = CursorParts::default();
+                        slot.forget_pointer();
                         after.emptied.extend(slot.hold.clone());
                     }
                     slot.tell(Event::State(slot.state.clone()), after);
@@ -1744,13 +1790,23 @@ impl State {
             }
             ToApp::CursorPicture { .. } => {
                 let Some(slot) = slot.filter(|slot| slot.is_shown) else { return Ok(None) };
-                let picture = slot.cursor_parts.take(&message);
-                return Ok(picture.zip(slot.hold.clone()).map(|(picture, surface)| ForSurface::Picture(surface, page, picture)));
+                let Some(picture) = slot.cursor_parts.take(&message) else { return Ok(None) };
+                let picture = match slot.cursor_pace.offer(Arc::new(picture), Instant::now()) {
+                    Step::Say(picture) => picture,
+                    // The minder gives it when its time comes.
+                    Step::Later(_) | Step::Nothing => {
+                        if slot.cursor_pace.deadline().is_some_and(|due| self.sleeps_until.is_none_or(|until| until > due)) {
+                            shared.minder.notify_all();
+                        }
+                        return Ok(None);
+                    }
+                };
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Picture(surface, page, picture)));
             }
             _ => {
                 let Some(slot) = slot else { return Ok(None) };
                 if let ToApp::Cursor { .. } = message {
-                    slot.cursor_parts = CursorParts::default();
+                    slot.forget_pointer();
                 }
                 if let ToApp::Caret { is_secret, .. } = message {
                     slot.is_secret = is_secret;
