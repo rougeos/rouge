@@ -3,7 +3,7 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, List, Row, Table, type TableColumn } from "../../src/index.ts";
+import { Button, Column, Dialog, List, Row, Table, type TableColumn } from "../../src/index.ts";
 
 //
 // Types.
@@ -58,6 +58,7 @@ const App: FC = () => {
   const [order, setOrder] = useState(NAMES);
   const [ticks, setTicks] = useState(0);
   const [busy, setBusy] = useState(0);
+  const [isAsking, setIsAsking] = useState(false);
   // A row's record changes only with `tick` (all of them) and `swap` (one of the two that change places).
   const rows = order.map((name) => ({ id: name.toLowerCase(), name, load: ticks * 10 + NAMES.indexOf(name) + (name === "Charlie" ? busy : 0) }));
   const turn = () => setOrder(([first, ...rest]) => [...rest, first!]);
@@ -68,6 +69,7 @@ const App: FC = () => {
     <Layout>
       <Buttons>
         <Button testID="turn" onPress={turn}>turn</Button>
+        <Button testID="ask" onPress={() => { setIsAsking(true); setTimeout(swap, 700); }}>ask</Button>
         <Button testID="tick" onPress={tick}>tick</Button>
         <Button testID="swap" onPress={swap}>swap</Button>
         <Button testID="busy" onPress={() => { swap(); setBusy((n) => n + 100); }}>busy</Button>
@@ -77,6 +79,7 @@ const App: FC = () => {
         <Half><Table testID="table" label="Turned table" rows={rows} rowKey={(r) => r.id} columns={COLUMNS} className="grow" /></Half>
         <Half><List testID="list" label="Turned list" items={rows.map((r) => ({ id: r.id, title: r.name, subtitle: `${r.load}` }))} /></Half>
       </Both>
+      {isAsking ? <Dialog title="Sure?" testID="question" confirmLabel="Yes" onConfirm={() => setIsAsking(false)} onCancel={() => setIsAsking(false)} /> : undefined}
     </Layout>
   );
 };

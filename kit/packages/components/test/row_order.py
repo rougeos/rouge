@@ -105,7 +105,38 @@ def run(listens, presses):
         a.stop()
 
 
+def asked(listens):
+    """The rows change places while a question is open over them."""
+    mode = "listening" if listens else "afterwards"
+    a = App(bundle=os.path.join(HERE, "app", "dist", "rowOrder.mjs"), size="700x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid) if listens else None
+        time.sleep(1.0)
+        want = list(NAMES)
+        for i in range(3):
+            a.action("ask")
+            time.sleep(2.0)
+            want = [want[0], want[2], want[1]]
+            a.inspect.snapshot(os.path.join(OUT, f"roworder-{mode}.asked{i}-open.png"))
+            print(f"SEEN {mode}.asked{i} open: ours={json.dumps(own(a.tree(), []))}", flush=True)
+            a.action("question-cancel")
+            a.inspect.idle(5)
+            time.sleep(1.5)
+            a.inspect.snapshot(os.path.join(OUT, f"roworder-{mode}.asked{i}-closed.png"))
+            if not c:
+                c = Client(a.p.pid)
+                time.sleep(1.0)
+            judge(f"{mode}.asked{i}", read(a, c, f"{mode}.asked{i}"), want)
+    finally:
+        a.stop()
+
+
 os.makedirs(OUT, exist_ok=True)
+for listens in (True, False):
+    asked(listens)
 for listens in (True, False):
     for presses in (["turn"], ["swap"], ["swap", "swap", "swap"], ["busy", "busy"], ["turn", "turn"], ["both", "both"]):
         print(f"== {listens} {presses}", flush=True)
