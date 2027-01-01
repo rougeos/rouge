@@ -12,7 +12,7 @@ BTN_LEFT, BTN_RIGHT = 0x110, 0x111
 REL_X, REL_Y, REL_WHEEL = 0, 1, 8
 MOST = 32767
 
-NAMES = {"esc": 1, "ret": 28, "tab": 15, "spc": 57, "backspace": 14, "delete": 111, "home": 102, "end": 107,
+NAMES = {"esc": 1, "ret": 28, "tab": 15, "spc": 57, "backspace": 14, "delete": 111, "home": 102, "end": 107, "pgup": 104, "pgdn": 109,
          "up": 103, "down": 108, "left": 105, "right": 106, "ctrl": 29, "shift": 42, "alt": 56, "meta": 125}
 for first, row in ((2, "1234567890-="), (16, "qwertyuiop[]"), (30, "asdfghjkl;'`"), (43, "\\zxcvbnm,./")):
     NAMES.update({c: first + i for i, c in enumerate(row)})

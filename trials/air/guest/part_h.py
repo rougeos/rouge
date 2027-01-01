@@ -244,12 +244,12 @@ def preview_checks(box):
 
 
 def said_at(app, ident):
-    n = app.ids().get(ident) or {}
-    return str(n.get("value") or n.get("label") or "")
+    n = app.ids().get(ident)
+    return " ".join(dict.fromkeys(part_f.words(n))) if n else ""
 
 
 def titled(app, word, seconds=30):
-    return until(lambda: word in (said_at(app, "cosmos-title") or said_at(app, "cosmos-tab")), seconds, 0.5)
+    return until(lambda: word in f'{said_at(app, "cosmos-title")} {said_at(app, "cosmos-tab")}', seconds, 0.5)
 
 
 def engine(person):
@@ -311,8 +311,13 @@ def cosmos_pages(box, cosmos, local):
     refused = until(lambda: [t for t in cosmos.texts() if "Enter an HTTP or HTTPS address" in t], 8)
     check("H.cosmos: an address without http is refused with a sentence and stays", refused and "first.html" in said_at(cosmos, "cosmos-address"),
           {"field": said_at(cosmos, "cosmos-address")[-60:]})
+    # As a person corrects it: a press in the field, to its start, and what was missing.
+    cosmos.press("cosmos-address")
     desk.key("home")
-    desk.type("http://", enter=True)
+    desk.type("http://")
+    time.sleep(0.5)
+    fact("H.cosmos: the corrected field", said_at(cosmos, "cosmos-address")[-60:])
+    desk.key("ret")
     came = titled(cosmos, "air article one")
     time.sleep(1)
     seen = colour_in_window(box, "H-cosmos-one", GREEN)
