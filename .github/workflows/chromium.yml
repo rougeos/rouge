@@ -174,7 +174,7 @@ jobs:
       if: always()
       run: |
         python3 -I tools/chromium/table.py "$WORK" "$PRICE" "$TARGET" | tee -a "$GITHUB_STEP_SUMMARY"
-    # The times of every step of ninja. The object folder (tens of GB) is not
+    # The times of every step of ninja. The object folder (11 to 14 GB) is not
     # kept: it is over the cache's 10 GB, and a new version would reuse little.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
