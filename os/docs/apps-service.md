@@ -155,7 +155,7 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 **`has_data`**, of an installed and of a kept app, is about its folder `~/apps/<id>` alone:
 
-- `yes`: something is in it besides the record, the kept picture, `cache`, `tmp`, folders with no file beneath them, and the empty folders `apps`, `config` and `user` in the app's home. An empty folder of its own in that home counts.
+- `yes`: something is in it besides the record, the kept picture, `cache`, `tmp`, folders with no file beneath them, and the empty folders `apps`, `config` and `files` in the app's home. An empty folder of its own in that home counts.
 - `no`: nothing of that, or there is no folder.
 - `not-known`: it could not be read, the folder is a link, the walk came to its end (2,000 entries an app, 32 folders deep, 2 seconds for one answer), or `rouge-apps-place` was busy putting an app in place. Never take it for `no`.
 
@@ -582,7 +582,7 @@ For a link of an app's own kind the desktop does this, in this order, and hands 
     {"what": {"kind": "share", "name": "network"}, "from": "app", "asked": true},
     {"what": {"kind": "socket", "name": "wayland"}, "from": "app", "asked": true},
     {"what": {"kind": "device", "name": "dri"}, "from": "app", "asked": true},
-    {"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": false}
+    {"what": {"kind": "folder", "name": "~/files", "level": "write"}, "from": "image", "asked": false}
   ],
   "refused": [
     {"what": {"kind": "device", "name": "all"}, "part": [{"kind": "device", "name": "dri"}]}
@@ -594,7 +594,7 @@ For a link of an app's own kind the desktop does this, in this order, and hands 
 - **`from`** says why it has it: `app` (it asks for it), `image` (the system gives it to every app) or `account` (a setting of this account).
 - **`asked`** is false for something the app did not ask for. The app asks for nothing at all when `refused` is empty and nothing in `gets` is asked.
 - **`refused`** is each thing as the app asks for it. `part` is what it gets of it all the same, also in `gets`. An empty `part` is "nothing of it".
-  - It is what the app has now. While its first start is still to come, what belongs to a word in `asks` is in here too: for `files` that is `home`, `host`, `~/user` and the person's other folders. Do not show that as refused, but as what the person will be asked. A disk that an app names is refused whatever the person answers, and a build that names nothing else of theirs has no `files` in `asks`.
+  - It is what the app has now. While its first start is still to come, what belongs to a word in `asks` is in here too: for `files` that is `home`, `host`, `~/files` and the person's other folders. Do not show that as refused, but as what the person will be asked. A disk that an app names is refused whatever the person answers, and a build that names nothing else of theirs has no `files` in `asks`.
 - `what` has a `kind`, a `name`, for some kinds a `level`, and sometimes `only_if`. The interface file lists them. Names are Flatpak's: show one you do not know as it is.
 
 Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](../tests/flatpak-would-get/README.md). The image test holds the service to them. Whole answers of every call, its errors too, are in [`os/tests/apps-service-answers/`](../tests/apps-service-answers/README.md); the image test compares the names and types of their fields.

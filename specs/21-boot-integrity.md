@@ -531,7 +531,7 @@ This is not an open question. The owner accepted these limits in D103: physical 
   - No host terminal (pillar 6) and a small set of host services reduce the openings.
 - **What persistence remains.** The attacker can still persist through *data*:
   - shared config;
-  - users' `config` (and `apps` and `user`);
+  - users' `config` (and `apps` and `files`);
   - code in a user's own Flatpak installation and container images, which live in their folder (D34).
 
   Flatpak checks signatures when it installs, not on each launch (**from memory, unverified**). Closing that would mean verifying apps on read too, which is Q58's fs-verity idea. It is out of D102's scope, and the owner should know this boundary.
