@@ -71,3 +71,10 @@ usr/share/licenses/rouge-avd-fw-apple/LICENSE
 usr/lib/rouge/variants/apple/esp/manifest.toml
 usr/lib/rouge/variants/apple/esp/bundle.bin
 usr/share/licenses/rouge-esp-bundle-apple/**
+
+# Our VA-API driver for the decoder (os/video-translator, T2078), dev image
+# only: for the image's own libva, and for apps as an unmanaged extension of
+# their runtime's graphics extension point.
+usr/lib/aarch64-linux-gnu/dri/asahi_drv_video.so
+usr/share/rouge/flatpak/core/extension/org.freedesktop.Platform.GL.host/aarch64/1.4/lib/dri/asahi_drv_video.so
+usr/share/licenses/rouge-video-translator/**

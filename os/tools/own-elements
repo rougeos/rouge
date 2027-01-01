@@ -336,6 +336,9 @@ END
     # the cache.
     test/btvirt.bst
 
+    # The Mac's VA-API driver, in the dev image for Macs alone (T2078).
+    variants/apple/video-driver.bst
+
     # The service skeleton with its tests, and two test elements of the TEST
     # image's stack: missing from this list until the review of 2026-12-21
     # (T411), so built again in every run (`check` below now says so).
