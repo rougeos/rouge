@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
     Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, OpenError, OpenFolderError,
-    Reason, RecordError, Removal, RemoveControl, RemoveError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which,
+    Reason, RecordError, Removal, RemoveControl, RemoveError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which, node_number,
 };
 use napi::bindgen_prelude::*;
 use napi::{Env, JsDeferred, Task};
@@ -194,10 +194,13 @@ pub struct OpenRefusal {
     pub errno: Option<i32>,
 }
 
-/// What the file was when it was opened, under the names Node's `fstat` gives with `bigint`.
+/// What the file was when it was opened, under the names and with the values Node's `fstat` gives
+/// with `bigint`.
 #[napi(object)]
 pub struct FileFacts {
+    /// Signed, as Node's: negative for a number from 2^63 up (`kit_core::fs::node_number`).
     pub dev: BigInt,
+    /// Signed, as `dev`.
     pub ino: BigInt,
     pub size: BigInt,
     pub mtime_ns: BigInt,
@@ -228,8 +231,8 @@ impl OpenedFile {
     pub fn facts(&self) -> FileFacts {
         let ns = |seconds: i64, rest: i64| BigInt::from(i128::from(seconds) * 1_000_000_000 + i128::from(rest));
         FileFacts {
-            dev: self.facts.dev().into(),
-            ino: self.facts.ino().into(),
+            dev: node_number(self.facts.dev()).into(),
+            ino: node_number(self.facts.ino()).into(),
             size: self.facts.size().into(),
             mtime_ns: ns(self.facts.mtime(), self.facts.mtime_nsec()),
             ctime_ns: ns(self.facts.ctime(), self.facts.ctime_nsec()),
