@@ -65,12 +65,20 @@ export const useCurrentDesktop = controller(function useCurrentDesktop(): Curren
   const change = (id: DesktopAppId, part: Partial<OpenWindow>) => setWindows(all => all.map(window => (window.id === id ? { ...window, ...part } : window)));
 
   return {
-    windows, front, isLauncherOpen, isColumnOpen, appearance, setLauncherOpen, setColumnOpen, setAppearance,
+    windows, front, isLauncherOpen, isColumnOpen, appearance, setLauncherOpen, setAppearance,
+    // The launcher does not stay over the Control Center.
+    setColumnOpen: isOpen => {
+      setColumnOpen(isOpen);
+      if (isOpen) {
+        setLauncherOpen(false);
+      }
+    },
     open: id => setWindows(all => [...all.filter(window => window.id !== id), { ...(all.find(window => window.id === id) ?? opened(id)), isMinimized: false }]),
     close: id => setWindows(all => all.filter(window => window.id !== id)),
     minimize: id => change(id, { isMinimized: true }),
     hideOthers: () => setWindows(all => all.map(window => (window.id === front ? window : { ...window, isMinimized: true }))),
     showAll: () => setWindows(all => all.map(window => ({ ...window, isMinimized: false }))),
-    move: (id, place) => change(id, { place }),
+    // A window is not left where its title bar cannot be reached: under the dock, or off a side.
+    move: (id, [x, y]) => change(id, { place: [Math.min(Math.max(x, -400), 1300), Math.min(y, 740)] }),
   };
 });

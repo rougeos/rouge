@@ -109,6 +109,16 @@ try {
   });
   await check("restore", async () => { await click("dock-window-3"); return isFront("notes"); });
 
+  await check("type.notes", async () => {
+    await click("dock-notes");
+    const field = await within("window-notes", (n) => saying(n, n.value) && n.value?.startsWith("Saturday by the sea"));
+    await click(field.id);
+    for (const key of "typed") await call(sock, { op: "input", type: "key", name: key });
+    await settle();
+    await picture("typed");
+    return (await within("window-notes", (n) => n.value?.includes("typed"))) !== undefined;
+  });
+
   await check("drag", async () => {
     const bar = await endingIn("window-notes", "-bar");
     const before = (await node("window-notes")).bounds;
@@ -124,16 +134,6 @@ try {
     return Math.abs(after[0] - before[0]) + Math.abs(after[1] - before[1]) > 50;
   });
 
-  await check("type.notes", async () => {
-    await click("dock-notes");
-    const field = await within("window-notes", (n) => saying(n, n.value) && n.value?.startsWith("Saturday by the sea"));
-    await click(field.id);
-    for (const key of "typed") await call(sock, { op: "input", type: "key", name: key });
-    await settle();
-    await picture("typed");
-    return (await within("window-notes", (n) => n.value?.includes("typed"))) !== undefined;
-  });
-
   await check("launcher.open", async () => { await click("dock-launcher"); await picture("launcher"); writeFileSync(join(out, "tree-launcher.json"), JSON.stringify(await node("launcher"), null, 1)); return isShown("launcher"); });
   await check("launcher.press-beside", async () => { await click("dock-launcher"); return !(await node("launcher")); });
   await check("launcher.escape", async () => {
@@ -144,8 +144,7 @@ try {
   });
   await check("launcher.starts", async () => {
     await click("dock-launcher");
-    const tile = await within("launcher", (n) => n.id && n.label === "Terminal");
-    await click(tile.id);
+    await click("launcher-terminal");
     return !(await node("launcher")) && (await isFront("terminal"));
   });
 
@@ -203,25 +202,29 @@ try {
     await picture("files-open");
     return isWhole();
   });
-  for (const label of ["New Folder", "Icons", "Columns", "List", "Documents", "Projects"]) await press(`files-${label.replace(" ", "-")}`, "window-files", (n) => n.label === label);
+  for (const label of ["New Folder", "Large Icons", "Columns", "List", "Documents", "Projects"]) await press(`files-${label.replace(" ", "-")}`, "window-files", (n) => n.label === label);
   writeFileSync(join(out, "tree-files-after.json"), JSON.stringify(await node("window-files"), null, 1));
 
-  // How a drag goes: one press, many moves, and what the renderer says of the delay from each to its frame.
+  // How a drag goes: one press and many moves, each followed by the frame that shows it. The time of one is
+  // from the move sent to its frame drawn, with the tool's own two requests in it.
   await check("drag.frames", async () => {
     await click("dock-notes");
     const handle = await endingIn("window-notes", "-bar");
+    await call(sock, { op: "clock", advance: 0 });
     await call(sock, { op: "input", type: "down", id: handle.id });
-    const from = await call(sock, { op: "frames" });
-    const t0 = Date.now();
-    for (let i = 0; i < 240; i++) {
-      await call(sock, { op: "input", type: "hover", id: i % 2 ? "dock-files" : "dock-notes" });
-      await sleep(8);
+    const times = [];
+    for (let i = 0; i < 120; i++) {
+      const t0 = performance.now();
+      await call(sock, { op: "input", type: "hover", id: i % 2 ? "dock-files" : "dock-taskManager" });
+      await call(sock, { op: "clock", advance: 1000 / 60 });
+      times.push(performance.now() - t0);
     }
-    const ms = Date.now() - t0;
-    const to = await call(sock, { op: "frames" });
-    await call(sock, { op: "input", type: "up", id: "dock-notes" });
+    await call(sock, { op: "input", type: "up", id: "dock-files" });
+    await call(sock, { op: "clock" });
     await settle();
-    console.log(`drag frames: ${to - from} in ${ms} ms; drags: ${JSON.stringify(await call(sock, { op: "drags" }))}`);
+    const sorted = times.toSorted((a, b) => a - b);
+    const at = (share) => sorted[Math.floor(share * (sorted.length - 1))].toFixed(1);
+    console.log(`drag of a window, ms from a move to its frame, 120 moves at 1440x900: median ${at(0.5)}, 95% ${at(0.95)}, worst ${at(1)}`);
     return isWhole();
   });
 
