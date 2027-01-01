@@ -95,8 +95,8 @@ def store_node(test, seconds=20):
 def store_open(name, term):
     if not wins(p, STORE):
         launch(p, "software", STORE, settle=8)
+        p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
     front(STORE)
-    p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
     tap(p, STORE, bytext("Discover"), "discover")
     n = find(p, STORE, lambda n: (n[0] or "").endswith("-search") or n[1] in ("searchbox", "textbox", "textinput"))
     d.click(*at(p, STORE, n))
