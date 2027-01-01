@@ -158,7 +158,12 @@ struct Both {
 
 impl Both {
     fn new() -> Both {
-        let app = Engine::new(PathBuf::new(), Box::new(|| None));
+        Both::with_program(PathBuf::new())
+    }
+
+    /// With this as the engine's program, for a check that lets it be started.
+    fn with_program(program: PathBuf) -> Both {
+        let app = Engine::new(program, Box::new(|| None));
         let mut both = Both { app, engine: Served::new(Line::new(Way::new(pair().unwrap().0).unwrap())), pages: BTreeSet::new(), on_offer: BTreeSet::new(), questions: 0, offered: 0, done: vec![] };
         both.starts();
         both
@@ -1503,7 +1508,8 @@ fn a_page_that_comes_back_is_watched_again() {
 /// once the time between two is over, which the thread that minds the program sees to.
 #[test]
 fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
-    let mut both = Both::new();
+    // A program that says nothing and is over at once: the thread that minds it goes on until its run is gone.
+    let mut both = Both::with_program(PathBuf::from("/bin/true"));
     let surface = Noted::new(&both.app);
     let view = both.app.open(surface.clone(), ViewOptions { url: "a:1".into(), ..ViewOptions::default() }, Arc::new(|| {}));
     both.engine_reads();
@@ -1522,25 +1528,26 @@ fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
     let app = both.app.0.clone();
     let (number, line) = app.lock().run.as_ref().map(|run| (run.number, run.line.clone())).unwrap();
     let (_way, theirs) = way().unwrap();
-    // Its program is not there, so it starts none; it is for the minding of the run that it is here.
+    let minder = {
+        let app = app.clone();
+        std::thread::spawn(move || app.mind(number, &line, theirs, None))
+    };
     let mut said = vec![];
-    std::thread::scope(|scope| {
-        scope.spawn(|| app.mind(number, &line, theirs, None));
-        until("the one that waited", || {
-            said.extend(surface.said());
-            !said.is_empty()
-        });
-        assert_eq!(said, ["1 picture 3"], "the newest, and never the one before it");
-        // One that waits is dropped by a cursor of ours that comes after it.
-        say(4);
-        assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
-        both.app_reads().unwrap();
-        std::thread::sleep(PICTURE_EVERY * 3);
-        let since = surface.said();
-        assert_eq!(since.last().map(String::as_str), Some("1 cursor"), "{since:?}");
-        app.lock().run = None;
-        app.minder.notify_all();
+    until("the one that waited", || {
+        said.extend(surface.said());
+        !said.is_empty()
     });
+    assert_eq!(said, ["1 picture 3"], "the newest, and never the one before it");
+    // One that waits is dropped by a cursor of ours that comes after it.
+    say(4);
+    assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
+    both.app_reads().unwrap();
+    std::thread::sleep(PICTURE_EVERY * 3);
+    let since = surface.said();
+    assert_eq!(since.last().map(String::as_str), Some("1 cursor"), "{since:?}");
+    app.lock().run = None;
+    app.minder.notify_all();
+    minder.join().unwrap();
 }
 
 /// What an engine says of a page's list, cursor, caret and picture.
