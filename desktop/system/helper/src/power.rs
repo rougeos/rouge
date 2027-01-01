@@ -365,7 +365,9 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
     };
     Some(json!({
         "isPresent": true,
-        "percentage": r.percentage.filter(|p| (0.0..=100.0).contains(p)),
+        // Full and within a few points of it is 100: the service works the level out again from the energy
+        // and gets 99.06 of a battery it calls full (T3050). One held lower on purpose keeps its number.
+        "percentage": r.percentage.filter(|p| (0.0..=100.0).contains(p)).map(|p| if state == "full" && p >= 95.0 { 100.0 } else { p }),
         "state": state,
         "timeToEmpty": positive(r.time_to_empty).map(whole_minutes),
         "timeToFull": positive(r.time_to_full).map(whole_minutes),
@@ -440,6 +442,15 @@ mod tests {
             let v = value(&Reading { warning: Some(level), ..on_battery() });
             assert_eq!(v["warning"], word, "{level}");
         }
+    }
+
+    #[test]
+    fn a_full_battery_near_the_top_is_at_100() {
+        let level = |percentage: f64, state: f64| value(&Reading { percentage: Some(percentage), state: Some(state), ..on_battery() })["percentage"].clone();
+        assert_eq!(level(99.06, 4.0), json!(100.0));
+        assert_eq!(level(95.0, 4.0), json!(100.0));
+        assert_eq!(level(80.0, 4.0), json!(80.0));
+        assert_eq!(level(99.06, 2.0), json!(99.06));
     }
 
     #[test]

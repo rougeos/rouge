@@ -248,7 +248,7 @@ a try a minute in the end; once the state is read no clock runs.
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
 battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
-`notCharging`), `timeToEmpty` and `timeToFull` (seconds, to the whole minute below), `health` (the battery's capacity now
+`notCharging`; a `full` battery at 95 or more is told as 100), `timeToEmpty` and `timeToFull` (seconds, to the whole minute below), `health` (the battery's capacity now
 against its design, 0 to 100), `chargeCycles` and `warning` (UPower's `WarningLevel`: `none`, `low`,
 `critical` or `action`, by the service's own settings). Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
