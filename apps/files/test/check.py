@@ -17,6 +17,7 @@ KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from kitapp import App, CLI, NODE, centre, find, pointer, window_rect
 from checks import check, failures
+from compositor import COMPOSITOR
 from driving import click, key, modclick, typed, wait_for
 from reading import focused, in_view, node, walk
 
@@ -1336,6 +1337,225 @@ def disk_scenes(root):
         app.stop()
 
 
+def read_from(path, mark):
+    with open(path, errors="replace") as f:
+        f.seek(mark)
+        return f.read()
+
+
+def drag_out_of_files(root, bundle):
+    """T3143. Files and folders dragged out of Files by a real pointer, under our compositor, into an
+    app of ours and a GTK 4 window (DRAG_TOOLKITS, as Kit's drag_out.py). Nothing is moved."""
+    sys.path.insert(0, str(KIT / "packages/components/test"))
+    import drag_out
+
+    account = root / "account"
+    home = account / "files"
+    home.mkdir(parents=True)
+    (home / "Things").mkdir()
+    (home / "Things" / "inside.txt").write_bytes(b"inside")
+    for name in ("a.txt", "b c.txt", "d.txt"):
+        (home / name).write_bytes(name.encode())
+    (home / "link.txt").symlink_to("a.txt")
+    (home / os.fsdecode(b"odd\xff.txt")).write_bytes(b"odd")
+    (home / os.fsdecode(b"odd\xfe")).mkdir()
+    (home / os.fsdecode(b"odd\xfe") / "plain.txt").write_bytes(b"plain")
+    env = account_folder(account)
+    make_trash(account)
+    work = root / "session"
+    work.mkdir(mode=0o700)
+    desk = drag_out.Desk(str(work))
+
+    def kept():
+        return {os.fsencode(path.relative_to(home)): path.read_bytes() if path.is_file() else None
+                for path in sorted(home.rglob("*"))}
+
+    original = kept()
+
+    def path(*names):
+        return [str(home / name) for name in names]
+
+    def files_window():
+        before = desk.windows()
+        desk.count += 1
+        app = App(bundle=bundle, cwd=APP, size="700x440", n=desk.count,
+                  env={**env, **desk.environment(), "KIT_LANG": "en", "WAYLAND_DEBUG": "client"})
+        desk.apps.append(app)
+        app.wait_first_frame(30)
+        app.wait_sockets()
+        app.inspect.idle(5)
+        return app, desk.opened(before)
+
+    def point(source, id):
+        app, window = source
+        x, y, wide, high = find(app.tree(), id)["bounds"]
+        return int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2)
+
+    def press(source, id):
+        # Apart from the last press: two close together open the item (T2992).
+        time.sleep(0.6)
+        desk.click(source, id)
+
+    def also(source, id):
+        desk.ok(cmd="test_key", code=29, state="press")
+        press(source, id)
+        desk.ok(cmd="test_key", code=29, state="release")
+
+    def selected(source, id):
+        return "selected" in node(source[0], id).get("states", [])
+
+    def ours():
+        target, taking = desk.app("dropTarget", "900x600")
+        source = files_window()
+        app, window = source
+        at = drag_out.aim(taking, window)
+
+        def got():
+            return [d.get("files", []) for d in drag_out.said_after(target, "got", "got")]
+
+        def dropped(name, row, want):
+            before = len(got())
+            began = desk.drag(source, row, at)
+            wait_for(lambda: len(got()) > before)
+            now = got()[before:]
+            check("files-drag." + name, began and now == [want] and kept() == original,
+                  {"began": began, "got": now, "want": want, "original_stays": kept() == original})
+
+        def nothing(name, id):
+            before, mark = len(got()), os.path.getsize(app.err_path)
+            start, began = desk.begin(source, id)
+            desk.move(at)
+            desk.move((at[0] + 1, at[1]))
+            time.sleep(0.5)
+            desk.button(at, "release")
+            time.sleep(0.5)
+            check("files-drag." + name, not began and len(got()) == before and kept() == original
+                  and "start_drag(" not in drag_out.said(app, mark), {"began": began, "got": got()[before:]})
+
+        for view, prefix in (("list", "files-table-"), ("icons", "files-icons-")):
+            if view != "list":
+                press(source, "files-toolbar-view-" + view)
+                wait_for(lambda: node(app, prefix + "a.txt"))
+            names = [name.removeprefix(prefix) for name in (item["id"] for item in walk(node(app, prefix + "list"))
+                     if item.get("id", "").startswith(prefix))]
+            dropped(view + ".file", prefix + "a.txt", path("a.txt"))
+            dropped(view + ".folder", prefix + "Things", path("Things"))
+            press(source, prefix + "a.txt")
+            also(source, prefix + "b c.txt")
+            also(source, prefix + "Things")
+            chosen = [name for name in names if name in ("a.txt", "b c.txt", "Things")]
+            check(f"files-drag.{view}.several-chosen", len(chosen) == 3 and wait_for(
+                lambda: all(selected(source, prefix + name) for name in chosen)), [names, chosen])
+            dropped(view + ".several", prefix + "a.txt", path(*chosen))
+            # One that is not selected goes alone.
+            dropped(view + ".unselected", prefix + "d.txt", path("d.txt"))
+            nothing(view + ".link", prefix + "link.txt")
+            odd = [name for name in names if name.startswith("\0")]
+            check(view + ".odd-listed", len(odd) == 2, names)
+            for index, name in enumerate(odd):
+                nothing(f"{view}.not-text-{index}", prefix + name)
+            # A selection that holds a link carries the rest of it, where Copy refuses the whole.
+            press(source, prefix + "a.txt")
+            also(source, prefix + "link.txt")
+            dropped(view + ".with-link", prefix + "a.txt", path("a.txt"))
+            before = len(got())
+            began = desk.drag(source, prefix + "link.txt", at)
+            time.sleep(1)
+            print(f"NOTE files-drag.{view}.from-a-selected-link: began {began}, got {got()[before:]}", flush=True)
+            if view == "list":
+                # A folder whose name is not text: nothing in it is given.
+                press(source, prefix + next(name for name in odd if (home / os.fsdecode(bytes.fromhex(name[1:]))).is_dir()))
+                desk.ok(cmd="test_key", code=29, state="press")
+                desk.ok(cmd="test_key", code=24)  # O
+                desk.ok(cmd="test_key", code=29, state="release")
+                wait_for(lambda: node(app, prefix + "plain.txt"))
+                nothing("list.in-a-folder-not-text", prefix + "plain.txt")
+                press(source, "files-toolbar-back")
+                wait_for(lambda: node(app, prefix + "a.txt"))
+                # A row that is being renamed: a drag in its field selects text, and nothing is offered.
+                press(source, prefix + "d.txt")
+                desk.ok(cmd="test_key", code=28)
+                check("files-drag.list.renaming", wait_for(lambda: node(app, "files-table-edit")), focused(app))
+                nothing("list.rename-field", "files-table-edit")
+                desk.ok(cmd="test_key", code=1)
+                wait_for(lambda: not node(app, "files-table-edit"))
+
+        # Trash offers nothing. The item goes there by the key, and back by Undo.
+        press(source, "files-toolbar-view-list")
+        wait_for(lambda: node(app, "files-table-d.txt"))
+        press(source, "files-table-d.txt")
+        desk.ok(cmd="test_key", code=111)
+        wait_for(lambda: not (home / "d.txt").exists())
+        press(source, "files-sidebar-/trash")
+        listed = lambda: [item["id"] for item in walk(node(app, "files-trash-list")) if item.get("role") == "row"]
+        check("files-drag.trash-listed", bool(wait_for(listed)), focused(app))
+        row = next(iter(listed()), "files-trash-none")
+        held = sorted(p.name for p in (account / "trash" / "files").iterdir())
+        before, mark = len(got()), os.path.getsize(app.err_path)
+        start, began = desk.begin(source, row)
+        desk.move(at)
+        desk.move((at[0] + 1, at[1]))
+        time.sleep(0.5)
+        desk.button(at, "release")
+        time.sleep(0.5)
+        check("files-drag.trash.nothing", not began and len(got()) == before
+              and "start_drag(" not in drag_out.said(app, mark)
+              and sorted(p.name for p in (account / "trash" / "files").iterdir()) == held == ["d.txt"],
+              {"began": began, "got": got()[before:], "held": held})
+        press(source, "files-sidebar-/")
+        desk.ok(cmd="test_key", code=29, state="press")
+        desk.ok(cmd="test_key", code=44)  # Z
+        desk.ok(cmd="test_key", code=29, state="release")
+        check("files-drag.trash.undone", wait_for(lambda: kept() == original), sorted(kept()))
+        desk.close()
+
+    def gtk(gtk_root):
+        heard = desk.work + "/gtk.txt"
+        target, taking = drag_out.gtk_window(desk, gtk_root, heard)
+        try:
+            source = files_window()
+            at = drag_out.aim(taking, source[1])
+
+            def carried(name, row, want):
+                mark = os.path.getsize(heard)
+                began = desk.drag(source, row, at)
+                got = lambda: sorted(line[5:] for line in read_from(heard, mark).splitlines()
+                                     if line.startswith("file "))
+                wait_for(lambda: got() == sorted(want))
+                check("files-drag.gtk." + name, began and got() == sorted(want) and kept() == original,
+                      {"began": began, "got": got(), "want": want})
+
+            carried("file", "files-table-a.txt", path("a.txt"))
+            carried("folder", "files-table-Things", path("Things"))
+            press(source, "files-table-a.txt")
+            also(source, "files-table-b c.txt")
+            carried("several", "files-table-a.txt", path("a.txt", "b c.txt"))
+            press(source, "files-toolbar-view-icons")
+            wait_for(lambda: node(source[0], "files-icons-a.txt"))
+            carried("icons", "files-icons-a.txt", path("a.txt", "b c.txt"))
+        finally:
+            target.terminate()
+            target.wait(10)
+            desk.close()
+
+    try:
+        ours()
+        gtk_root = os.environ.get("DRAG_TOOLKITS")
+        if gtk_root:
+            gtk(os.path.join(os.path.abspath(gtk_root), "root"))
+        elif os.environ.get("GITHUB_ACTIONS"):
+            check("files-drag.gtk", False, "no GTK (DRAG_TOOLKITS), and a run on GitHub must have it")
+        else:
+            print("UNJUDGED files-drag.gtk: SKIPPED, no GTK (DRAG_TOOLKITS)", flush=True)
+    finally:
+        if failures and os.path.exists(desk.log_path):
+            print(open(desk.log_path, errors="replace").read()[-4000:], flush=True)
+        desk.stop()
+        # So that the temporary folder can be removed.
+        account.chmod(0o755)
+        (account / "trash").chmod(0o755)
+
+
 def main():
     kit = MANIFEST["kit"]
     scripts = MANIFEST["scripts"]
@@ -1353,6 +1573,16 @@ def main():
         for prefix, scene in (("files-copy-", copied_and_pasted), ("files-quit-", closed_during_copy)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
+        return
+    # Dragging out of the window has its own, under our compositor (T3143): `check.py drag`.
+    if sys.argv[1:] == ["drag"]:
+        if os.access(COMPOSITOR, os.X_OK):
+            with tempfile.TemporaryDirectory(dir=output, prefix="files-drag-") as root:
+                drag_out_of_files(Path(root).resolve(), bundle)
+        elif (KIT / "target/compositor/required").exists():
+            check("files-drag.compositor", False, "no compositor, and this run must have one")
+        else:
+            print("UNJUDGED files-drag: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return
     # So has the Trash view (T2885): `check.py trash`.
     if sys.argv[1:] == ["trash"]:

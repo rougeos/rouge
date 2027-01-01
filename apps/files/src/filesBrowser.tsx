@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
 import { trash as trashIcon } from "@rouge-kit/icons";
@@ -7,6 +7,7 @@ import { OpenWithFiles } from "@rouge-kit/open-with";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
+import { dragOffer } from "./dragOffer.ts";
 import { FilesColumns } from "./filesColumns.tsx";
 import { FilesIcons } from "./filesIcons.tsx";
 import { FilesMenu } from "./filesMenu.tsx";
@@ -218,6 +219,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const pasteWriter = !volume && cache && !("volumeOpening" in cache) ? cache.clipboard : undefined;
   // Trash has no listing here, so nothing is copied from it or pasted into it.
   const clipboard = useFileClipboard(path, listed, byName, pasteWriter, isTrashDisabled, state.selected, select);
+  // A drag out of the window copies what Copy copies: Trash and a disk offer nothing. Kept, so that a
+  // long folder is not asked again at every render.
+  const accountHome = pasteWriter?.home;
+  const offer = useMemo(() => accountHome ? dragOffer(accountHome, path) : undefined, [accountHome, path]);
   // A refusal is said in the words a change of this folder already has.
   const pasteFailure = clipboard.problem && pasteProblem(clipboard.problem);
   // Move to Trash, Undo, Put Back and removal for good wait for each other, in every window.
@@ -520,6 +525,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   isBusy={holdEdit}
                   hasFileOpening={hasFileOpening}
                   canOpenSelection={opening.canOpenSelection}
+                  offer={offer}
                   emptyContent={emptyContent}
                   testID={listingID}
                   onSelect={selectRows}
@@ -592,6 +598,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   isBusy={holdEdit}
                   hasFileOpening={hasFileOpening}
                   canOpenSelection={opening.canOpenSelection}
+                  offer={offer}
                   emptyContent={emptyContent}
                   testID={listingID}
                   onSelect={selectRows}

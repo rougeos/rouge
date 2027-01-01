@@ -439,12 +439,12 @@ def panel(work):
         desk.stop()
 
 
-def gtk(desk, root, file):
-    """The same row on a GTK 4 window."""
+def gtk_window(desk, root, heard):
+    """A GTK 4 window that takes files and text and writes what it got into `heard`, with the GTK
+    unpacked in `root` (desktop/compositor/test/toolkits/fetch.sh). The process and its window."""
     lib = os.path.join(root, "usr/lib64")
     with open(os.path.join(root, "libdirs")) as f:
         more = f.read().split()
-    heard = os.path.join(desk.work, "gtk.txt")
     before = desk.windows()
     env = dict(os.environ, **desk.environment(), GDK_BACKEND="wayland", GSK_RENDERER="cairo", GTK_A11Y="none", NO_AT_BRIDGE="1",
                LD_LIBRARY_PATH=":".join([lib] + more), PYTHONPATH=":".join(glob.glob(os.path.join(root, "usr/lib*/python3*/site-packages"))),
@@ -452,8 +452,14 @@ def gtk(desk, root, file):
                GSETTINGS_SCHEMA_DIR=os.path.join(root, "usr/share/glib-2.0/schemas"), HOME=desk.work)
     with open(heard, "w") as out:
         target = subprocess.Popen(["python3", os.path.join(HERE, "drag_target_gtk.py")], env=env, stdout=out, stderr=subprocess.STDOUT)
+    return target, desk.opened(before)
+
+
+def gtk(desk, root, file):
+    """The same row on a GTK 4 window."""
+    heard = os.path.join(desk.work, "gtk.txt")
+    target, taking = gtk_window(desk, root, heard)
     try:
-        taking = desk.opened(before)
         source = desk.app("dragOut", "360x640")
         began = desk.drag(source, "things-file", aim(taking, source[1]))
         wait_for(lambda: f"file {file}\n" in open(heard).read(), 5)
