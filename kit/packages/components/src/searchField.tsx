@@ -1,9 +1,14 @@
 // The search field: a text input with the magnifier before the text and a clear button after it
 // while there is text. Escape clears it (as AppKit's search field does) and stays in the field;
 // Return reports the search. The caret, the selection and the focus ring are a text input's.
+// With `findCommand` (an app's Find), the command moves the keyboard to the field and selects
+// what is in it, so that typing replaces it.
 import { search } from "@rouge-kit/icons";
-import type { FC } from "react";
+import { useRef, type FC } from "react";
+import type { Command } from "@rouge-kit/commands";
+import type { HostNode } from "@rouge-kit/react";
 import type { ControlSize } from "./scale.ts";
+import { SearchFieldCommand } from "./searchFieldCommand.tsx";
 import { TextInput } from "./textInput.tsx";
 import { t, type Text } from "@rouge-kit/intl";
 
@@ -24,6 +29,11 @@ export interface SearchFieldProps {
   /** Previews only: show the field focused. */
   readonly forceState?: ("focus")[];
   readonly testID?: string;
+  /** The command that brings the keyboard here, with the words selected. The field handles it
+   *  while it is drawn and not disabled: it then needs a `CommandWindow` around it. Give none
+   *  where it must not run for now. An app that hides its field handles Find itself and shows
+   *  the field first. */
+  readonly findCommand?: Command;
   /** Every change, the clear button's and Escape's included. */
   readonly onChange?: (text: string) => void;
   /** Return in the field. */
@@ -35,27 +45,32 @@ export interface SearchFieldProps {
 //
 
 export const SearchField: FC<SearchFieldProps> = props => {
-  const { value, defaultValue, label = t`Search`, placeholder, variant, size, isDisabled, forceState, testID, onChange, onSubmit } = props;
+  const { value, defaultValue, label = t`Search`, placeholder, variant, size, isDisabled, forceState, testID, findCommand, onChange, onSubmit } = props;
+  const field = useRef<HostNode>(null);
   return (
-    <TextInput
-      label={label}
-      placeholder={placeholder ?? label}
-      value={value}
-      defaultValue={defaultValue}
-      onChange={onChange}
-      onSubmit={onSubmit}
-      // Escape clears: the field takes the key whether or not it has text, so an empty search
-      // field does not pass Escape on to a dialog's Cancel by surprise.
-      shouldClearOnCancel
-      leading={search}
-      isClearable
-      // A query is names and fragments: never marked or corrected (D216).
-      spelling="off"
-      variant={variant}
-      size={size}
-      isDisabled={isDisabled}
-      forceState={forceState}
-      testID={testID}
-    />
+    <>
+      <TextInput
+        ref={field}
+        label={label}
+        placeholder={placeholder ?? label}
+        value={value}
+        defaultValue={defaultValue}
+        onChange={onChange}
+        onSubmit={onSubmit}
+        // Escape clears: the field takes the key whether or not it has text, so an empty search
+        // field does not pass Escape on to a dialog's Cancel by surprise.
+        shouldClearOnCancel
+        leading={search}
+        isClearable
+        // A query is names and fragments: never marked or corrected (D216).
+        spelling="off"
+        variant={variant}
+        size={size}
+        isDisabled={isDisabled}
+        forceState={forceState}
+        testID={testID}
+      />
+      {findCommand ? <SearchFieldCommand command={findCommand} field={field} isEnabled={!isDisabled} /> : undefined}
+    </>
   );
 };

@@ -428,6 +428,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
           <FilesToolbar
             title={folder}
             search={search}
+            canFind
             canGoBack={canGoBack}
             canGoForward={canGoForward}
             hasParent={hasParent}

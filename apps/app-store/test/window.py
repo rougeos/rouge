@@ -1,4 +1,5 @@
 """Software's keys in a window, pressed for real (T3035): Find puts the keyboard in the search field,
+with its words selected (T3055),
 Back goes back with the field in use and without, and Close Window and Quit end the app from both. Then the same on our desktop, under our
 compositor, where the key is Command (T1796): UNJUDGED without its binary (KIT_COMPOSITOR)."""
 import os
@@ -42,6 +43,11 @@ def searching(app):
     return "focused" in ((find(app.tree(), SEARCH) or {}).get("states") or [])
 
 
+def words(app):
+    app.inspect.idle(3)
+    return (find(app.tree(), SEARCH) or {}).get("value")
+
+
 def focused(app):
     app.inspect.idle(3)
     return [(n.get("id"), n.get("role"), n.get("label")) for n in nodes(app.tree()) if "focused" in (n.get("states") or [])]
@@ -78,6 +84,15 @@ def keys(app):
     check("software.keys.field-takes-text", bool(results), page(app))
     key("ctrl+f")
     check("software.keys.find-in-field", searching(app), "the keyboard left the field")
+    # The words there are selected (T3055): from the field, and from outside it.
+    typed("b")
+    check("software.keys.find-replaces-in-field", wait_for(lambda: words(app) == "b"), words(app))
+    key("tab")
+    check("software.keys.tab-leaves-field", wait_for(lambda: not searching(app)), focused(app))
+    key("ctrl+f")
+    check("software.keys.find-from-outside", wait_for(lambda: searching(app)), focused(app))
+    typed("c")
+    check("software.keys.find-replaces-from-outside", wait_for(lambda: words(app) == "c"), words(app))
     key("ctrl+bracketleft")
     check("software.keys.back-in-field", wait_for(lambda: page(app) == before), page(app))
 
