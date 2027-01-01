@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -432,7 +433,7 @@ test("a late Put Back checks the original byte name on its borrowed handle after
   assert.equal(destination.fd, -1);
 });
 
-test("an absent private mount has no fallback", async t => {
+test("an account folder without a Trash has no fallback", async t => {
   const cache = new FolderCache(build);
   const attempts = [];
   const probe = t.mock.method(fs.promises, "open", async path => {
@@ -442,7 +443,7 @@ test("an absent private mount has no fallback", async t => {
   syncBuiltinESMExports();
   try {
     assert.equal(await cache.openHomeTrash(), undefined);
-    assert.deepEqual(attempts, process.platform === "linux" ? [`/home/.volume/${process.getuid()}`] : []);
+    assert.deepEqual(attempts, process.platform === "linux" ? [homedir()] : []);
   } finally {
     probe.mock.restore();
     syncBuiltinESMExports();
@@ -832,8 +833,11 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
       return;
     }
     assert.equal(directory.kind, "identified");
+    const { ino } = await stat(note);
     const first = await cache.moveToTrash(trash, "Work", listing, "note");
     assert.equal(first.kind, "trashed");
+    // One rename from files/ to trash/, never a copy.
+    assert.equal((await stat(join(volume, files, first.undo.key))).ino, ino);
     await writeFile(note, "second", { flag: "wx" });
     await cache.preload("Work");
     const second = await cache.moveToTrash(trash, "Work", cache.get("Work"), "note");

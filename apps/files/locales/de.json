@@ -196,18 +196,20 @@
         "other": "„{$first}“, „{$second}“ und {$more} weitere Objekte sind nicht lesbar. Prüfe die Zugriffsrechte und versuche es erneut."
       }
     },
-    "i0qMbrOo": {
-      "source": "Home",
+    "sER-bsx1": {
+      "source": "Files",
       "where": [
         "src/fileDialog.tsx:214",
         "src/files.tsx:91",
         "src/filesBrowser.tsx:37",
+        "src/filesBrowser.tsx:401",
         "src/filesNeighbor.tsx:36",
+        "src/main.tsx:35",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:465"
       ],
       "state": "draft",
-      "translation": "Persönlicher Ordner"
+      "translation": "Dateien"
     },
     "E_muDO-t": {
       "source": "Documents",
@@ -233,14 +235,14 @@
       "state": "draft",
       "translation": "Projekte"
     },
-    "hxFuirtG": {
-      "source": "{$home} / {$destination}",
+    "GIOlCPYx": {
+      "source": "{$root} / {$destination}",
       "where": [
         "src/fileDialog.tsx:226",
         "src/fileDialog.tsx:240"
       ],
       "state": "draft",
-      "translation": "{$home} / {$destination}"
+      "translation": "{$root} / {$destination}"
     },
     "ndvY0CRX": {
       "source": "{$label} ({$location})",
@@ -997,15 +999,6 @@
       "state": "draft",
       "translation": "Seitenleiste"
     },
-    "sER-bsx1": {
-      "source": "Files",
-      "where": [
-        "src/filesBrowser.tsx:401",
-        "src/main.tsx:36"
-      ],
-      "state": "draft",
-      "translation": "Dateien"
-    },
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
@@ -1464,7 +1457,7 @@
     "1zGUzrJ8": {
       "source": "Not Enough Disk Space",
       "where": [
-        "src/main.tsx:38"
+        "src/main.tsx:37"
       ],
       "state": "draft",
       "translation": "Nicht genug Speicherplatz"
@@ -1472,7 +1465,7 @@
     "94n8304U": {
       "source": "Files Needs an Update",
       "where": [
-        "src/main.tsx:38"
+        "src/main.tsx:37"
       ],
       "state": "draft",
       "translation": "„Dateien“ muss aktualisiert werden"
@@ -1480,7 +1473,7 @@
     "z4aIYliS": {
       "source": "Free up space, then reopen Files so it can back up your saved windows and transfer history.",
       "where": [
-        "src/main.tsx:40"
+        "src/main.tsx:39"
       ],
       "state": "draft",
       "translation": "Gib Speicherplatz frei und öffne „Dateien“ erneut, damit deine gespeicherten Fenster und dein Übertragungsverlauf gesichert werden können."
@@ -1488,7 +1481,7 @@
     "aW7gWqX4": {
       "source": "Update Files to read the windows and transfer history saved by a newer version.",
       "where": [
-        "src/main.tsx:41"
+        "src/main.tsx:40"
       ],
       "state": "draft",
       "translation": "Aktualisiere „Dateien“, um die Fenster und den Übertragungsverlauf zu lesen, die mit einer neueren Version gespeichert wurden."
@@ -1496,7 +1489,7 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/main.tsx:44"
+        "src/main.tsx:43"
       ],
       "state": "draft",
       "translation": "Beenden"

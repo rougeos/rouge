@@ -50,7 +50,11 @@ const { useProjectsFolder, useEnvironmentFolders, render } = await import(
 
 async function fixture(t, hasProjects = true) {
   const home = await mkdtemp(join(dir, "account-"));
-  const user = join(home, "user");
+  const user = join(home, "files");
+  // Kit still looks for the person's folder as `user` (T2984). This generated link, and nothing
+  // an account has, lets the test read it until Kit does not.
+  await mkdir(user);
+  await symlink("files", join(home, "user"));
   const projects = join(user, "Work", "Projects");
   const downloads = join(user, "Downloads");
   await mkdir(projects, { recursive: true });
@@ -59,8 +63,8 @@ async function fixture(t, hasProjects = true) {
   await writeFile(
     join(home, "user-dirs.dirs"),
     [
-      'XDG_DOWNLOAD_DIR="$HOME/user/Downloads"',
-      hasProjects ? 'XDG_PROJECTS_DIR="$HOME/user/Projects"' : "",
+      'XDG_DOWNLOAD_DIR="$HOME/files/Downloads"',
+      hasProjects ? 'XDG_PROJECTS_DIR="$HOME/files/Projects"' : "",
     ].join("\n"),
   );
   const oldHome = process.env.HOME;

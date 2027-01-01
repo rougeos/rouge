@@ -113,7 +113,7 @@ function permissionName({ kind, name }: AppPermission) {
   }
   if (kind === "folder") {
     switch (name) {
-      case "home": return t`Home folder`;
+      case "home": return t`Files folder`;
       case "host": return t`Host files`;
       case "xdg-pictures": return t`Pictures folder`;
     }

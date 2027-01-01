@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
-import { download, eject, fileText, hardDrive, house, lock, monitor } from "@rouge-kit/icons";
+import { download, eject, fileText, folder, hardDrive, lock, monitor } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
@@ -74,7 +74,7 @@ export const Files: FC<FilesProps> = props => {
   const locations = external?.disks;
   const active = external?.active;
 
-  // A desktop reveal always names something in Home. Let its original
+  // A desktop reveal always names something in the Files folder. Let its original
   // browser handle it, even if a disk request is still pending.
   const lastVisit = useRef(onVisit);
   useLayoutEffect(() => {
@@ -88,7 +88,7 @@ export const Files: FC<FilesProps> = props => {
   const { sections, targets, actions } = useMemo(() => {
     const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: t`Home`, icon: house, actions: [] },
+        { id: "/", label: t`Files`, icon: folder, actions: [] },
         ...Array.from(FAVORITES).filter(([key]) => favorites.has(key)).map(([key, icon]) => ({ id: key, label: key, icon, actions: [] })),
       ],
     }];

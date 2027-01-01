@@ -24,7 +24,7 @@ export interface ExternalDisk {
 }
 
 // Only a live New Window command carries this. The saved window row
-// always describes a location in Home.
+// always describes a location in the Files folder.
 export interface VolumeLocation {
   readonly volume: string;
   readonly path: string;

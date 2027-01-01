@@ -92,7 +92,7 @@ def two_windows(root, desk, app):
 
     def apart():
         windows = desk.mapped()
-        return ([w["id"] for w in windows] == ids and [w["title"] for w in windows] == ["Home", "Work"]
+        return ([w["id"] for w in windows] == ids and [w["title"] for w in windows] == ["Files", "Work"]
                 and opened(root, with_proof=True) == [(first, "Work", '["first"]'), (second, "", '["Work"]')]
                 and contents(app, first, "first", True) and contents(app, second, "Work", True))
 
@@ -102,7 +102,7 @@ def two_windows(root, desk, app):
 
 
 def run(root, multiple):
-    work = root / "user/Work"
+    work = root / "files/Work"
     work.mkdir(parents=True)
     (work / "first").touch()
     (root / "entries").mkdir()

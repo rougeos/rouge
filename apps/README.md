@@ -21,7 +21,7 @@ from `kit/`. Set `KIT_ADDON_FEATURES=test-hooks` when building the module.
 ## Files windows and the installed image
 
 `(cd kit && bash packages/components/test/behaviour.sh --only files-home)`
-runs Kit’s Linux checks for browsing a generated Home, reopening in the same
+runs Kit’s Linux checks for browsing a generated account, reopening in the same
 process and restoring after restart. For restore, point `KIT_COMPOSITOR` at the
 [compositor built with test hooks](../desktop/compositor/README.md#build).
 An `UNJUDGED` restore leaves that case untested.
