@@ -10,6 +10,8 @@ import type { StoreUpdatesController } from "./useStoreUpdates.ts";
 
 interface JobNoticeProps {
   readonly controller: StoreActionsController | StoreUpdatesController;
+  /** The service says that the removed app is still open. */
+  readonly isStillOpen: boolean;
 }
 
 //
@@ -28,7 +30,7 @@ const Message = tiwi.text`
 //
 
 export const JobNotice: FC<JobNoticeProps> = props => {
-  const { controller } = props;
+  const { controller, isStillOpen } = props;
   const { request, job } = controller;
   const reply = request?.reply.kind;
   const cancellation = request?.cancelReply?.kind;
@@ -38,7 +40,8 @@ export const JobNotice: FC<JobNoticeProps> = props => {
     : job.error === "NoRoom" ? t`There isn’t enough space on the disk. Free up space, then try again.`
     : t`Software couldn’t finish the operation.`
     : job?.step === "cancelled" ? t`Canceled.`
-    : job?.step === "done" ? job.kind === "remove" ? t`App removed.` : undefined
+    : job?.step === "done" ? job.kind !== "remove" ? undefined
+    : isStillOpen ? t`App removed. It’s still open and goes away when you close it.` : t`App removed.`
     : cancellation === "sending" || cancellation === "done" ? t`Canceling…`
     : cancellation ? t`Software couldn’t confirm cancellation. The job may continue.`
     : reply === "unknown" ? t`Software couldn’t confirm the result. Reload to check before trying again.`

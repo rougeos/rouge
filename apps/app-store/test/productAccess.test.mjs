@@ -263,7 +263,17 @@ test("unavailable or deferred permission reports never become an empty list", as
 test("T851 an install or update that found no room says so", async t => {
   const controller = { request: { reply: { kind: "done" } }, job: { step: "failed", error: "NoRoom" } };
   let tree;
-  await act(async () => { tree = create(createElement(JobNotice, { controller })); });
+  await act(async () => { tree = create(createElement(JobNotice, { controller, isStillOpen: false })); });
   t.after(() => act(() => tree.unmount()));
   assert.match(JSON.stringify(tree.toJSON()), /There isn’t enough space on the disk\. Free up space, then try again\./);
+});
+
+test("T851 a removal says that the app is still open only when it is", async t => {
+  const controller = { request: { reply: { kind: "done" } }, job: { step: "done", kind: "remove" } };
+  let tree;
+  await act(async () => { tree = create(createElement(JobNotice, { controller, isStillOpen: true })); });
+  t.after(() => act(() => tree.unmount()));
+  assert.match(JSON.stringify(tree.toJSON()), /App removed\. It’s still open and goes away when you close it\./);
+  await act(() => tree.update(createElement(JobNotice, { controller, isStillOpen: false })));
+  assert.match(JSON.stringify(tree.toJSON()), /"App removed\."/);
 });
