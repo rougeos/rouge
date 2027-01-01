@@ -664,6 +664,12 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
                 None => {}
             },
             rune::Phase::Up => {
+                // The press went to the program: no menu around the terminal is its too (T2989).
+                if let Some((Button::Right, ..)) = held
+                    && t.hears_input()
+                {
+                    crate::signals::take_secondary(d.window);
+                }
                 if held.is_some() {
                     kept.lock().unwrap().held = None;
                     t.mouse(event(Pointer::Release));
@@ -928,6 +934,71 @@ mod tests {
         w.rt.update(move |h, _tx| h.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops));
         w.draw();
         w.draw();
+    }
+
+    /// A context menu around the terminal, as an element that listens for one: a secondary press
+    /// that went to the program is not told to it, and every other way to ask for the menu is.
+    #[test]
+    fn a_press_that_the_program_got_opens_no_menu_around_the_terminal() {
+        rune::credentials::scoped_headless(|| {
+            let (menus, asked) = channel();
+            let menus = Mutex::new(menus);
+            *crate::SINK.lock().unwrap() = Some(Arc::new(move |e| {
+                if let kit_core::protocol::Event::Context { id: 1, .. } = e {
+                    _ = menus.lock().unwrap().send(());
+                }
+            }));
+            let mut w = Window::open("menus");
+            patch(&mut w, r#"["u",1,{"ev":2048}]"#);
+            let press = |w: &mut Window| {
+                w.rt.secondary_down(40.0, 20.0);
+                w.draw();
+                w.rt.secondary_up(40.0, 20.0);
+                w.draw();
+                asked.try_iter().count()
+            };
+            let around = |w: &mut Window| w.rt.state.tree().nodes[&1].key.clone();
+            assert_eq!(press(&mut w), 1, "the program asked for nothing");
+            w.quiet();
+            w.shows("\x1b[?1000h\x1b[?1006hasking", "asking");
+            assert_eq!(press(&mut w), 0, "the program got the press");
+            let sent = String::from_utf8(w.sent()).unwrap();
+            assert!(sent.starts_with("\x1b[<2;") && sent.ends_with('M'), "{sent:?}");
+            let released = String::from_utf8(w.sent()).unwrap();
+            assert!(released.starts_with("\x1b[<2;") && released.ends_with('m'), "{released:?}");
+            let shift = Mods { shift: true, ..Mods::default() };
+            w.rt.physical_observation(rune::PhysicalInput::Modifiers(shift));
+            assert_eq!(press(&mut w), 1, "Shift keeps the press the person's");
+            w.quiet();
+            w.rt.physical_observation(rune::PhysicalInput::Modifiers(Mods::default()));
+            w.key(Key::ContextMenu, Mods::default());
+            assert_eq!(asked.try_iter().count(), 1, "the menu key");
+            let key = around(&mut w);
+            assert!(w.rt.accessibility_action(&key, rune::a11y::Action::ShowContextMenu, None));
+            w.draw();
+            assert_eq!(asked.try_iter().count(), 1, "assistive technology");
+            // A finger held still: the runtime times no hold on an element that drags.
+            w.at += 1.0;
+            w.rt.touch(1, rune::TouchPhase::Start, 40.0, 20.0, w.at);
+            w.draw();
+            w.at += 2.0;
+            w.draw();
+            w.rt.touch(1, rune::TouchPhase::End, 40.0, 20.0, w.at);
+            w.draw();
+            assert_eq!(asked.try_iter().count(), 0, "press and hold");
+            // The program is gone: a press is the person's again.
+            w.terminal.write(b"x".to_vec());
+            w.terminal.text("y");
+            loop {
+                let news = w.heard.recv_timeout(Duration::from_secs(10)).expect("a call");
+                if let News::Call { ticket, call: Call::Input(_) } = news {
+                    w.terminal.answered(ticket, Took::Over);
+                    break;
+                }
+            }
+            assert_eq!(press(&mut w), 1, "nothing reaches the program any more");
+            *crate::SINK.lock().unwrap() = None;
+        });
     }
 
     #[test]

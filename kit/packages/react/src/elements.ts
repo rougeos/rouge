@@ -410,6 +410,9 @@ export interface PressEvent {
   /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
    *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
   count: number;
+  /** An arrow key, Home or End moved to this element in a group whose choice follows the focus (tabs,
+   *  radio buttons). `false` for the pointer, Return, Space and assistive technology. */
+  isByArrow: boolean;
   /** The pointer's press that brought its window forward. It acts as any other, except on text
    *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
    *  on a shell surface. */

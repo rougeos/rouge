@@ -425,3 +425,29 @@ test("a reset and a view that goes before its layout leave the wait, and the nex
   await turn();
   assert.deepEqual(size, { isDone: true, value: big });
 });
+
+test("whether something is selected is told as it changes, and a reset and the end take it away", () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t", () => ({}));
+  const end = session.hold();
+  session.handle.goLive();
+  const heard = [];
+  const stop = session.handle.onSelectionChange(() => heard.push(session.handle.hasSelection()));
+  assert.equal(session.handle.hasSelection(), false);
+  // Told twice, one change.
+  native.tell({ is: "selection", isSelected: true });
+  native.tell({ is: "selection", isSelected: true });
+  native.tell({ is: "selection", isSelected: false });
+  native.tell({ is: "selection", isSelected: true });
+  session.handle.reset();
+  // One of before the reset, which arrives after it.
+  native.tell({ is: "selection", isSelected: true, reset: 0 });
+  assert.deepEqual(heard, [true, false, true, false]);
+  native.tell({ is: "selection", isSelected: true });
+  stop();
+  native.tell({ is: "selection", isSelected: false });
+  assert.deepEqual(heard, [true, false, true, false, true]);
+  native.tell({ is: "selection", isSelected: true });
+  end();
+  return turn().then(() => assert.equal(session.handle.hasSelection(), false));
+});

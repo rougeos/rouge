@@ -451,7 +451,9 @@ export async function startFakeEnvironments(
       ? { state: setup.kind, reason: WIRE_FAILURES[setup.reason] }
       : setup.kind === "fetching"
         ? { state: setup.kind, received: setup.received, total: setup.total }
-        : { state: setup.kind },
+        : setup.kind === "waiting" && setup.isMetered
+          ? { state: setup.kind, reason: "metered" }
+          : { state: setup.kind },
   });
   const serve = (call: FakeCall) => {
     const { app = "", environment, name, folders, image, color } = call.parameters as
