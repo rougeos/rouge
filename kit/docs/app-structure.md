@@ -1565,7 +1565,7 @@ type Launch =
     (`kit-react start --uris URI-OR-PATH...`; T1315).
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
-  is in the person's Files (`$HOME/files`; `~/trash` itself is opened too). A path outside, or one that a link leads out of it, is
+  is in the person's Files (`$HOME/files`; `~/trash` is outside it too). A path outside, or one that a link leads out of it, is
   refused before any of the app's code runs, and brings no window forward. The caller gets
   `com.rougeos.Launch.NotInHome`, "this app opens only what is in Files", which names no path. The app
   keeps its own checks: what a path leads to may change after this one.
