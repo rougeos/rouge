@@ -599,7 +599,7 @@ test("columns: the strip is no narrower until the next navigation", async t => {
   host(t);
   const b = await browser(t, "columns", { within });
   const c = columns(b);
-  const trail = () => b.ui.all("view").find(node => node.props.style?.minW !== undefined)?.props.style.minW;
+  const trail = () => b.ui.host("files-columns-trail").style?.w;
   await c.press(0, folder.name);
   await b.command();
   await c.press(1, within[0].name);

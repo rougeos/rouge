@@ -229,7 +229,7 @@ def in_columns(app, home, log):
     before = where()
     point(app, "files-columns-2-Z12.txt")
     time.sleep(0.6)
-    point(app, "files-columns-1-" + PICTURE)
+    point(app, "files-columns-1-Albums")
     time.sleep(0.8)
     check("files-open.columns-scroll-kept", before and where() == before, [before, where()])
     for dark in (True, False):
@@ -256,10 +256,10 @@ def in_columns(app, home, log):
     double(app, "files-columns-2-Live")
     got = after(log, count, 20)
     there = node(app, "files-columns-2-Live").get("bounds")
-    under = node(app, "files-columns-3-Deep.png").get("bounds")
-    x, y = before[0] + before[2] / 2, before[1] + before[3] / 2
-    landed = under and under[0] <= x <= under[0] + under[2] and under[1] <= y <= under[1] + under[3]
-    check("files-open.columns-second-press-elsewhere", landed and got == [], [got, before, there, under])
+    # The second press chose the row it landed on, in the column the first one showed.
+    landed = selected(app, "files-columns-3", "Deep.png")
+    check("files-open.columns-second-press-elsewhere", there != before and landed and got == [],
+          [got, before, there, landed])
 
 
 def several(app, home, log):
