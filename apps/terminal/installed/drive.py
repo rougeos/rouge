@@ -302,8 +302,9 @@ class Box:
                 say("plain Settings: windows", [(w.get("app_id"), w.get("title")) for w in self.windows()],
                     self.v.run(f"journalctl -b _UID={self.uid} -o cat --no-pager | grep -i settings | tail -8")[1][-1500:])
                 self.chord("esc")
-            self.chord("ctrl", "shift", "w")
+            self.v.run(f"{self.mgr} flatpak kill {SETTINGS} 2>&1")
             time.sleep(3)
+            say("windows after Settings", [w.get("app_id") for w in self.windows()])
         if not self.records():
             self.guest("dev-on", f"--setenv=PW='{self.password}'")
         got = wait_for(lambda: self.records(), 30, 2)
@@ -598,10 +599,8 @@ def close_midway(box):
     press = f"terminal-new-{box.env}"
     if not check("close: Terminal offers the first shell", opened and wait_for(lambda: press in box.nodes(), 60, 1), sorted(box.nodes())):
         return
-    box.slow(16)
     box.press_node(press)
-    seen, shown = box.follow("close-before", 60, until=lambda g: g["row"] and "downloaded" in str(g["row"]))
-    time.sleep(6)
+    seen, shown = box.follow("close-before", 60, until=lambda g: g["screen"] or "of about" in str(g["row"]), service=False)
     say("at the close: window", box.look(), "service", box.setup_state())
     box.shot("close-at-close")
     closed = box.close()
@@ -629,16 +628,14 @@ def cut(box):
     press = f"terminal-new-{box.env}"
     if not check("cut: Terminal offers the first shell", opened and wait_for(lambda: press in box.nodes(), 60, 1), sorted(box.nodes())):
         return
-    box.slow(16)
     box.press_node(press)
-    box.follow("cut-before", 60, until=lambda g: g["row"] and "downloaded" in str(g["row"]))
-    time.sleep(8)
+    box.follow("cut-before", 60, until=lambda g: g["screen"] or "of about" in str(g["row"]), service=False)
     box.cable(False)
-    seen, failed = box.follow("cut-away", 150, until=lambda g: g["row"] and re.search("reach|failed|interrupted", str(g["row"])))
+    seen, failed = box.follow("cut-away", 240, until=lambda g: g["row"] and re.search("reach|failed|interrupted", str(g["row"])))
     say("cut: network away, a failure was said:", failed, "after", seen[-1][0] if seen else None)
     box.shot("cut-away-end")
     box.cable(True)
-    seen, came = box.follow("cut-back", 300, until=lambda g: g["screen"] or (g["row"] and re.search("Retry", str(g["row"]))))
+    seen, came = box.follow("cut-back", 120 if failed else 420, until=lambda g: g["screen"] or (not failed and re.search("reach|failed|interrupted", str(g["row"]))))
     if came and seen[-1][1]["screen"]:
         check("cut: with the network back the shell opens by itself, no second press", True, seen[-1][0])
     else:
@@ -662,7 +659,7 @@ def offline(box):
         return
     box.shot("offline-before")
     box.press_node(press)
-    seen, failed = box.follow("offline", 180, until=lambda g: g["screen"] or (g["row"] and "Retry" in str(g["row"])) or g["notice"])
+    seen, failed = box.follow("offline", 180, until=lambda g: g["screen"] or "reach" in str(g["row"]) or g["notice"])
     check("offline: a press with no network says why", failed and "internet" in str(seen[-1][1]), seen[-1:])
     box.cable(True)
     time.sleep(5)
@@ -926,7 +923,33 @@ def main_part(box):
             box.shot(f"failed-{step.__name__}")
 
 
-PARTS = {"main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
+def joined_part(box):
+    """Fault 4 of image 37: rows copied after a close, a reopen and resizes, with a program waiting."""
+    box.start_terminal()
+    box.measure()
+    session = box.screens()
+    box.script("g", 'stty -echo; cat >"$1"; stty echo\n')
+    box.script("f", "echo earlier-mark; echo waiting-mark; cat >c4; echo finished-$?\n")
+    box.line("PS1='p> ';clear")
+    box.line("echo one; echo two")
+    box.line(". ./f")
+    time.sleep(1)
+    closed = box.close()
+    again = closed and box.launch(APP, "terminal") and wait_for(lambda: box.screens() == session, 60, 1)
+    time.sleep(4)
+    box.line("resume")
+    box.end_input()
+    check("front program: closed while cat waits and reopened, the typed line reaches it", again and box.read("c4") == b"resume\n", box.read("c4"))
+    for n, (w, h) in enumerate(((900, 520), (500, 380), (760, 470))):
+        drag_to(box, w, h)
+        box.line(f"echo size-{n}")
+    lines = box.history("joined")
+    box.shot("joined")
+    check("fault 4: copied rows are not joined", not joined(lines) and "earlier-mark" in [l.rstrip() for l in lines]
+          and "waiting-mark" in [l.rstrip() for l in lines], joined(lines) or lines[:12])
+
+
+PARTS = {"joined": joined_part, "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
 
 
 class Scrub:
@@ -960,7 +983,9 @@ def main(argv):
         say("room for the machine taken", place.name.rsplit("/", 1)[1])
     out.mkdir(parents=True, exist_ok=True)
     # Short, for the sockets' sake; on the Mac in the machine's folder, on its disk's volume.
-    work = Path(tempfile.mkdtemp(prefix="w", dir="/tmp" if kind == "x86" else ROOT / "build"))
+    short = None if kind == "x86" else Path(os.environ["MAIN_CHECKOUT"]) / "build/i38t"
+    if short: short.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="w", dir="/tmp" if kind == "x86" else short))
     lib.A = SimpleNamespace(work=str(work), out=str(out))
     for part in parts:
         qsock = str(work / "q.sock")
