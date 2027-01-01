@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T05:01Z
+updated: 2027-01-01T06:17Z
 waiting: the owner
 parent: T644
 preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
@@ -31,7 +31,7 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
 
 ## Done when
 
-- [ ] A double click, Return where it opens folders today, File > Open and the row's menu open a document in the default app, in all three views.
+- [x] A double click, Return where it opens folders today, File > Open and the row's menu open a document in the default app, in all three views.
 - [x] Where several apps could and nobody chose, the desktop's Open With dialog asks. Cancel changes nothing and the file stays selected.
 - [x] A file that no app opens, a program, and an app that does not answer are each told in one plain sentence. The file is never changed.
 - [ ] The owner has seen the messages.
@@ -60,3 +60,15 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
 - 2027-01-01T05:01Z Two message changes on c4c2aced00: no message when other defaults changed with a saved choice; No Answer is now two sentences, one file or several.
   - Nine preview entries remain, each rendered by its exact title in light and dark (gh-53091511478). Types, Files tests (897 pass, 104 Linux ones skipped) and translation check pass on the Mac.
 - 2027-01-01T05:01Z Correction: files-show.first-window is not a fault of T2985. My runs had Kit's old folder name; the coordinator says it passes with the stand-in, which I did not run.
+- 2027-01-01T05:12Z Kit repaired the repeated opening (T2998), in the small build after desktop 89: a run of quick presses opens a file once. Two double clicks with a pause between them open it twice, as they should. The double click for Columns (T2997) is written and being checked.
+  - Left for Files, once both are on a branch to build on: use the List's onOpen in Columns, and make the window check fail when quick presses open a file more than once. Today it only writes the count down.
+- 2027-01-01T05:14Z Kit's Open With is finished and in the small build after desktop 89 (T2994, fd1ac63902). This branch already has that version. The rare case of a failure after an app was chosen is told too, by the same message as any file that did not open.
+- 2027-01-01T05:23Z Kit's List opens on a double click (T2997). Files takes it in Columns on a branch of its own for landing, kit/t2992-land, so that the owner's preview on kit/t2992-open stays as it is.
+- 2027-01-01T05:26Z Columns double click wired on kit/t2992-land (kit/list-open merged). 909 node tests pass, 104 Linux ones skipped here. Hosted window runs started on both processors.
+- 2027-01-01T06:04Z Columns on kit/t2992-land at 22a7b28bb9: the list pressed in another column now stays for half a second, so a double press there opens the file. Hosted runs on both processors under way.
+- 2027-01-01T06:16Z checked: A double click, Return where it opens folders today, File > Open and the row's menu open a document in the default app, in all three views.
+- 2027-01-01T06:16Z Head 22a7b28bb9 on kit/t2992-land: window checks pass on both processors (gh-53098198838 arm64, gh-53098208092 x86_64): opening 53 pass, 0 fail; check.py 153 pass, 0 fail; Files suite 1016 pass, 1 skipped.
+  - Ticked item 1 as checked on the branch, not yet landed.
+- 2027-01-01T06:17Z A double click opens in Columns too, on kit/t2992-land at 22a7b28bb9, with 53 window checks passed on each processor. I do not take it as it is. It keeps a column still for half a second, with no menu and no rename in that time, because Files builds a column anew when it becomes the current folder.
+  - It is being done again with one component for every column, so that nothing is built anew and no timer is needed. The checks stay.
+  - The owner's preview is not touched.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T04:44Z
+updated: 2027-01-01T06:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2983
@@ -96,3 +96,15 @@ Lean: 1
   - Each has 209 window checks passed and none failed. Files 961 tests passed and 1 skipped, Settings 159, Software 294.
   - They ran with a stand-in for Kit's half of the folder change. The real halves meet on the joint branch for desktop 90, and it must be checked there again.
   - Step 2, Home in the Go menu, waits for the owner's answer.
+- 2027-01-01T05:53Z Our half now stands on Kit's real half: kit/apps-90 at 19f24fd003, from kit/joint-90k (33869c726e), with Preview's product code (T103) too. The stand-in is gone.
+  - Files takes the folder's name from Kit now. One test of Files still made an account with the old folder; it makes one as it is now.
+  - On the Mac the types and tests of Files, Settings, Software, Terminal, Notes, Preview and Setup pass.
+  - Window checks with Kit's real half: 53097100183 (x86_64) and 53097109977 (arm64), going.
+- 2027-01-01T05:58Z Spec 16 now says it: the person's own folder is Files, and Home is one level up. It is on kit/apps-90 at 3e0521e72b, text only on top of 19f24fd003. Home in the Go menu stands there as in review, and changes inside Apps and Config as open, both for the owner.
+- 2027-01-01T06:06Z The first runs with Kit's real half are red in one check, on both processors: 53097100183 and 53097109977. The refusal of a folder outside works. Our check still expected the old sentence, “only what is in Home”. Kit's says Files now.
+  - All tests of the seven apps pass there. The script stopped at that check, so the ten checks of restoring windows after it did not run.
+  - Repaired in the check alone, kit/apps-90 at 0b44733022. Both run again: 53098387879 (x86_64) and 53098397256 (arm64).
+- 2027-01-01T06:07Z Kit's repair of the same old sentence (9823dbb1e5) is merged: kit/apps-90 at 405f57ecd9 is the head for the joint branch of desktop 90. Against 0b44733022, which is being checked, it changes one check and comments of Kit only.
+- 2027-01-01T06:18Z Step 1 is green with Kit's real half, on both processors: 53098387879 (x86_64) and 53098397256 (arm64), at 0b44733022. 209 window checks each, none failed, the ten of restoring windows included. All tests of the seven apps pass.
+  - The head for desktop 90 is kit/apps-90 at 7c06c93ecd. Since those runs it has one check and comments of Kit, and Setup's keyboard (T2999), which has its own green runs.
+  - Left for step 1: an installed image with the real account service.
