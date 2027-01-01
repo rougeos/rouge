@@ -32,7 +32,7 @@ interface SystemMenuProps {
 
 export const SystemMenu: FC<SystemMenuProps> = props => {
   const { isInitiallyOpen, openRequest } = props;
-  const { personName, offered, asked, choose } = useSystemMenu();
+  const { personName, offered, asked, choose, isReady, follow } = useSystemMenu();
   const groups: readonly (readonly { readonly value: SystemMenuRow; readonly label: Text; readonly shortcut?: string }[])[] = [
     [
       { value: "about", label: t`About This Computer` },
@@ -59,6 +59,8 @@ export const SystemMenu: FC<SystemMenuProps> = props => {
       entries={entries}
       isInitiallyOpen={isInitiallyOpen}
       openRequest={openRequest}
+      isReady={isReady}
+      onOpenChange={follow}
       testID="menu-bar-system"
       anchor="menu-bar-system-shape"
       trigger={
