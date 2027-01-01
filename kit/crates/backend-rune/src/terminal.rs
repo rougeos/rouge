@@ -1064,6 +1064,75 @@ mod tests {
         });
     }
 
+    /// Whether a screen reader finds `text` in the window.
+    fn reads(w: &Window, text: &str) -> bool {
+        w.rt.accessibility_tree().nodes.iter().any(|(_, n)| n.value().or_else(|| n.label()).is_some_and(|v| v.contains(text)))
+    }
+
+    /// A tab that closes: the terminal is closed a moment before its element is removed, and a
+    /// frame may come between the two (T3043).
+    #[test]
+    fn a_closed_terminal_keeps_its_text_until_its_element_goes() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("closing");
+            w.shows("kept text", "kept text");
+            assert!(reads(&w, "kept text"));
+            w.quiet();
+            kit_core::terminal::close("closing", &w.terminal);
+            // Anything that builds the element again.
+            let rebuilt = |w: &mut Window| {
+                window_changed();
+                w.draw();
+            };
+            rebuilt(&mut w);
+            assert!(reads(&w, "kept text"), "the first frame after the close");
+            rebuilt(&mut w);
+            assert!(reads(&w, "kept text"), "and the one after");
+            w.key(Key::Text("a".into()), Mods::default());
+            w.quiet();
+            let m = metrics(SCALE, None);
+            let y = inset(SCALE) + m.height / 2.0;
+            w.rt.pointer_down(inset(SCALE) + 1.0, y);
+            w.draw();
+            w.rt.pointer_move(inset(SCALE) + 4.0 * m.width, y);
+            w.draw();
+            w.rt.pointer_up(inset(SCALE) + 4.0 * m.width, y);
+            w.draw();
+            assert!(!w.terminal.has_selection());
+            // Another source that never was there shows nothing, and the text does not come back.
+            patch(&mut w, r#"["u",2,{"source":"never there"}]"#);
+            assert!(!reads(&w, "kept text"));
+            patch(&mut w, r#"["u",2,{"source":"closing"}]"#);
+            assert!(!reads(&w, "kept text"));
+            patch(&mut w, r#"["d",1,2]"#);
+            DRAWN.with_borrow(|all| assert!(!all.contains_key(&2)));
+        });
+    }
+
+    #[test]
+    fn a_new_terminal_of_the_same_name_replaces_a_closed_one_at_once() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("again");
+            w.shows("old text", "old text");
+            kit_core::terminal::close("again", &w.terminal);
+            window_changed();
+            w.draw();
+            let (second, _heard) = other("again");
+            window_changed();
+            w.draw();
+            assert!(!reads(&w, "old text"));
+            second.write(b"new text".to_vec());
+            let began = Instant::now();
+            while !second.screen_text().ends_with("new text") {
+                assert!(began.elapsed() < Duration::from_secs(10), "{:?}", second.screen_text());
+                std::thread::yield_now();
+            }
+            window_changed();
+            w.draw();
+            assert!(reads(&w, "new text"));
+        });
+    }
+
     #[test]
     fn shift_insert_pastes() {
         rune::credentials::scoped_headless(|| {
