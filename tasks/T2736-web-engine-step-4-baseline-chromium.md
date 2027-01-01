@@ -1,11 +1,11 @@
 ---
 id: T2736
 title: Web engine Step 4: baseline Chromium Stable Linux builds (x86_64 + arm64) on 32-core GitHub runner
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2027-01-01T05:00Z
+updated: 2027-01-01T05:56Z
 parent: T1656
 priority: high
 ---
@@ -37,9 +37,9 @@ In Actions, Runner groups, the machine's group: give it the repository rougeos/r
 
 ## Done when
 
-- [ ] Manual workflow_dispatch Chromium Step 4 build workflow and scripts are ready and reviewed (strictly never runs on the owner's Mac or untrusted fork PRs)
-- [ ] Stock Chromium Stable builds cleanly for Linux x86_64 and cross-compiled Linux arm64 on the 32-core GitHub runner
-- [ ] Measured and logged: build time, dollar cost, bit-for-bit reproducibility across two builds, and 1-line patch incremental rebuild time
+- [x] Manual workflow_dispatch Chromium Step 4 build workflow and scripts are ready and reviewed (strictly never runs on the owner's Mac or untrusted fork PRs)
+- [x] Stock Chromium Stable builds cleanly for Linux x86_64 and cross-compiled Linux arm64 on the 32-core GitHub runner
+- [x] Measured and logged: build time, dollar cost, bit-for-bit reproducibility across two builds, and 1-line patch incremental rebuild time
 
 ## Log
 
@@ -116,3 +116,29 @@ In Actions, Runner groups, the machine's group: give it the repository rougeos/r
 - 2027-01-01T04:54Z Coordinator: the second x64 build is read and accepted (52 minutes, 8.42 dollars; 35.47 in all). All 4,867 files are the same, bit for bit (comparison 53090930220). Go given for the second arm64 build alone, about 9 dollars.
 - 2027-01-01T04:56Z Coordinator's go: arm64 second build alone, run 53091175155 on 0c5a53dd87, which differs from the first arm64 build's commit c4bd3d0e21 in tools/chromium/README.md only (checked). Billed before it: $35.47; cancelled past about $13.
 - 2027-01-01T05:00Z The two x64 archives differ by 635 bytes because of times only: same 5,202 entries, order, owners, modes and sizes (compare run 53091297606). Packed again with fixed order, times and owners they have one SHA-256 (run 53091472416). The packing step changes after the paid run ends.
+- 2027-01-01T05:44Z arm64 second build passed, run 53091175155, 04:55:23Z to 05:44:12Z: 49 billed minutes, $7.94. Billed sum of step 4: $43.41. Starting the free comparison with run 53078572047.
+- 2027-01-01T05:47Z checked: Manual workflow_dispatch Chromium Step 4 build workflow and scripts are ready and reviewed (strictly never runs on the owner's Mac or untrusted fork PRs)
+- 2027-01-01T05:47Z checked: Stock Chromium Stable builds cleanly for Linux x86_64 and cross-compiled Linux arm64 on the 32-core GitHub runner
+- 2027-01-01T05:47Z checked: Measured and logged: build time, dollar cost, bit-for-bit reproducibility across two builds, and 1-line patch incremental rebuild time
+- 2027-01-01T05:49Z arm64: two builds from nothing are the same bit for bit: all 4,867 files of runs 53078572047 and 53091175155 (comparison run 53096224368). Step 4's three Done-when items are ticked.
+  - Billed sum of step 4, final: $43.41 (five paid runs, one failed).
+  - Head 0415d5d373: the packing step now gives the same archive for the same files (shown by repacking; no paid build has run with it). Free compare with it: run 53096488061 green.
+  - Not done: the built browser was never started; the branch is not on main. No paid run is left; waiting for the coordinator.
+- 2027-01-01T05:50Z Coordinator: last free piece, starting the built browser from the kept packages (x64 and arm64 on free runners). No paid run. Billed sum stays $43.41.
+- 2027-01-01T05:55Z The built browser starts on free runners: x86_64 (run 53096812683) and arm64 (run 53096814985), both Chromium 159.0.8154.112, no library missing.
+  - Page with text, picture, script and a VP9 video drawn headless and on a virtual display in software; pictures looked at. Plays VP8, VP9, AV1, MP3, Opus, Vorbis, FLAC, WAV; not H.264, HEVC, AAC, Theora.
+  - Own sandbox on (no --no-sandbox); it needed the runner's Ubuntu bar on unprivileged user namespaces lifted. Renderers ran under seccomp in separate namespaces.
+  - No paid run. Billed sum stays $43.41. Figures and notes in tools/chromium/README.md on the branch.
+- 2027-01-01T05:56Z done
+
+## Result
+
+Stock Chromium 159.0.8154.112 builds from its pinned sources for x86_64 and, cross-compiled, for arm64, in about 50 minutes each on the paid runner.
+
+- Two builds of each target are the same bit for bit: 4,867 files.
+- One changed line: 2 to 4 minutes for a source file, 7 to 11 for a header that much includes, in the same job. A later job starts from nothing.
+- Five paid runs, $43.41 in all, one of them failed ($5.83).
+- The built browser starts on free runners of both processors, with its own sandbox on, and draws a page with a picture, a script and a VP9 video.
+- Not tried: a real graphics card, Wayland, sound, our own system. It has no H.264 or AAC, which is an open question of the owner's.
+
+On main as 9a4c77e96b.
