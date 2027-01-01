@@ -129,7 +129,7 @@ test("the list follows changes and focus without reloading the image choices", a
   assert.equal(state.page.status, "ready");
   assert.equal(state.page.imagesStatus, "ready");
   assert.deepEqual(state.page.images, images);
-  assert.deepEqual(state.page.environments, [tools]);
+  assert.deepEqual(state.page.environments, [{ ...tools, isRestartNeeded: false }]);
   const { clearProblem } = state.page;
   await act(async () => state.list({ ...tools, name: "Website" }));
   assert.equal(state.page.environments[0].name, "Website");
@@ -147,7 +147,7 @@ test("a failed read keeps the last list read-only, a refusal or missing service 
   const state = await open(t);
   await act(async () => state.failed());
   assert.equal(state.page.status, "failed");
-  assert.deepEqual(state.page.environments, [tools]);
+  assert.deepEqual(state.page.environments, [{ ...tools, isRestartNeeded: false }]);
   await act(async () => state.page.setFolders(tools, ["/user/New"]));
   assert.deepEqual(state.writes, []);
   await act(async () => state.refuse());
@@ -228,27 +228,27 @@ test("a refused path is preserved, and a folder change needing a restart follows
   await act(async () => state.page.setFolders(tools, ["/outside"]));
   assert.equal(state.page.problem, "folder");
   assert.equal(state.page.refusedFolder, "/outside");
-  assert.deepEqual(state.page.restartNeeded, []);
+  assert.equal(state.page.environments[0].isRestartNeeded, false);
   await act(async () => state.page.clearProblem());
   assert.equal(state.page.refusedFolder, undefined);
   state.result = { kind: "done", isRestartNeeded: true };
   await act(async () => state.page.setFolders(tools, ["/user/New"]));
   assert.deepEqual(state.writes[1], ["setFolders", "a", ["/user/New"]]);
-  assert.deepEqual(state.page.restartNeeded, ["a"]);
+  assert.equal(state.page.environments[0].isRestartNeeded, true);
   await act(async () => state.list({ ...tools, folders: ["/user/New"] }));
   await act(async () => state.page.setColor({ ...tools, folders: ["/user/New"] }, "red"));
   assert.deepEqual(state.writes[2], ["setColor", "a", "red"]);
-  assert.deepEqual(state.page.restartNeeded, ["a"]);
+  assert.equal(state.page.environments[0].isRestartNeeded, true);
   await act(async () => state.list({ ...tools, folders: ["/user/New"], state: "stopped" }));
-  assert.deepEqual(state.page.restartNeeded, []);
+  assert.equal(state.page.environments[0].isRestartNeeded, false);
 });
 
 test("a list that says which need a restart gives the note to a page opened anew, and takes it away", async (t) => {
   const state = await open(t);
   await act(async () => state.list({ ...tools, isRestartNeeded: true }));
-  assert.deepEqual(state.page.restartNeeded, ["a"]);
+  assert.equal(state.page.environments[0].isRestartNeeded, true);
   await act(async () => state.list({ ...tools, isRestartNeeded: false }));
-  assert.deepEqual(state.page.restartNeeded, []);
+  assert.equal(state.page.environments[0].isRestartNeeded, false);
 });
 
 test("where the list says it, an earlier answer to a folder change does not keep the note", async (t) => {
@@ -259,7 +259,7 @@ test("where the list says it, an earlier answer to a folder change does not keep
     state.list({ ...tools, folders: ["/user/New"], isRestartNeeded: false }),
   );
   assert.equal(state.writes.length, 1);
-  assert.deepEqual(state.page.restartNeeded, []);
+  assert.equal(state.page.environments[0].isRestartNeeded, false);
 });
 
 test("a missing reply reads again without retrying or claiming it was saved", async (t) => {
@@ -358,7 +358,7 @@ test("a lost or refused download is said, never shown as done or asked again by 
     assert.equal(state.page.problem, problem);
     // The list is read again and is what says how it stands.
     assert.equal(state.reads, reads + 1);
-    assert.deepEqual(state.page.environments, [failed]);
+    assert.deepEqual(state.page.environments, [{ ...failed, isRestartNeeded: false }]);
     await act(async () => sleep(1100));
     assert.deepEqual(state.writes, [["fetch", "a"]]);
     await act(async () => state.page.clearProblem());
