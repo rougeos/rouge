@@ -1,5 +1,5 @@
 diff --git a/crates/rune-a11y/src/linux/wrapper.rs b/crates/rune-a11y/src/linux/wrapper.rs
-index dc4477fa4a..61347f6fc3 100644
+index dc4477fa4a..03ef307ef9 100644
 --- a/crates/rune-a11y/src/linux/wrapper.rs
 +++ b/crates/rune-a11y/src/linux/wrapper.rs
 @@ -702,6 +702,16 @@ impl NodeWrapper<'_> {
@@ -19,7 +19,7 @@ index dc4477fa4a..61347f6fc3 100644
          if old_mid.is_empty()
              || new_mid.is_empty()
              || (old_mid.len() <= LINEAR_DIFF_LIMIT && new_mid.len() <= LINEAR_DIFF_LIMIT)
-@@ -716,20 +726,142 @@ impl NodeWrapper<'_> {
+@@ -716,20 +726,146 @@ impl NodeWrapper<'_> {
                      adapter.emit_object_event(id, ObjectEvent::ChildRemoved(child));
                  }
              }
@@ -38,11 +38,7 @@ index dc4477fa4a..61347f6fc3 100644
 +                    adapter.emit_object_event(id, ObjectEvent::ChildRemoved(child));
 +                }
 +            }
-         }
--        let old_set: FxHashSet<NodeId> = old_mid.iter().copied().collect();
--        for (offset, &child) in new_mid.iter().enumerate() {
--            if !old_set.contains(&child) {
--                adapter.emit_object_event(id, ObjectEvent::ChildAdded(prefix + offset, child));
++        }
 +        // An index of -1 says that the place is not known: a reader drops the list of children that
 +        // it keeps and asks again (libatspi, cache_process_children_changed).
 +        if let Some(child) = told_anew {
@@ -66,15 +62,23 @@ index dc4477fa4a..61347f6fc3 100644
 +    ) -> NewOrder {
 +        /// Above this many moves, one word that has the reader ask again is cheaper.
 +        const MOVE_LIMIT: usize = 64;
-+        fn holds_focus(node: &NodeRef<'_>) -> bool {
-+            node.is_focused_in_tree() || node.filtered_children(&filter).any(|child| holds_focus(&child))
-+        }
++        // The child that the focus is at or in, found from the focused node up.
 +        let mut focused = None;
++        let mut node = self.0.focused_node_in_tree();
++        while let Some(current) = node {
++            let parent = current.filtered_parent(&filter);
++            if parent.as_ref().is_some_and(|parent| parent.id() == self.id()) {
++                focused = Some(current.id());
++                break;
++            }
++            node = parent;
+         }
+-        let old_set: FxHashSet<NodeId> = old_mid.iter().copied().collect();
+-        for (offset, &child) in new_mid.iter().enumerate() {
+-            if !old_set.contains(&child) {
+-                adapter.emit_object_event(id, ObjectEvent::ChildAdded(prefix + offset, child));
 +        let mut chosen = FxHashSet::default();
 +        for child in self.0.filtered_children(&filter).skip(prefix).take(new_mid.len()) {
-+            if focused.is_none() && holds_focus(&child) {
-+                focused = Some(child.id());
-+            }
 +            if child.is_selected() == Some(true) {
 +                chosen.insert(child.id());
              }
@@ -169,3 +173,20 @@ index dc4477fa4a..61347f6fc3 100644
      }
 +    stays
  }
+diff --git a/crates/rune-a11y/src/tree/node_ref.rs b/crates/rune-a11y/src/tree/node_ref.rs
+index 83ae1f411b..27d05ae822 100644
+--- a/crates/rune-a11y/src/tree/node_ref.rs
++++ b/crates/rune-a11y/src/tree/node_ref.rs
+@@ -60,6 +60,12 @@ impl<'a> NodeRef<'a> {
+         self.tree.resolved_focus_id_ignoring_host() == Some(self.id)
+     }
+ 
++    /// The node of this tree that has the focus, whether or not the host has it.
++    #[inline]
++    pub fn focused_node_in_tree(&self) -> Option<NodeRef<'a>> {
++        self.tree.resolved_focus_id_ignoring_host().and_then(|id| self.tree.node_by_id(id))
++    }
++
+     #[inline]
+     pub fn is_focused(&self) -> bool {
+         self.tree.resolved_focus_id() == Some(self.id)
