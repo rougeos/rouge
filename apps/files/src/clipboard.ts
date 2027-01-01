@@ -18,11 +18,15 @@ function subscribe(notify: () => void) {
   return () => { listeners.delete(notify); };
 }
 
-export async function copy({ files }: Pick<ClipboardFiles, "files">): Promise<void> {
+/** False when the system refuses. It rejects only for a mistake of the caller. */
+export async function copy({ files }: Pick<ClipboardFiles, "files">): Promise<boolean> {
   copied = [...files];
   listeners.forEach(notify => notify());
+  return true;
 }
 
+/** Only for a press, a key or a command being handled: call it before anything is awaited. It
+ *  rejects when the clipboard cannot be read (too large, a name that is not text, no answer). */
 export async function readClipboard(): Promise<ClipboardFiles> {
   return { files: copied, text: undefined };
 }

@@ -38,9 +38,8 @@ export const useFileClipboard = controller(function useFileClipboard(
       return;
     }
     setLast(undefined);
-    try {
-      await write({ files: keys.map(key => join(writer!.home, path, key)) });
-    } catch {
+    const isTaken = await write({ files: keys.map(key => join(writer!.home, path, key)) }).catch(() => false);
+    if (!isTaken) {
       setLast({ visit, problem: { kind: "failed", code: "EIO" } });
     }
   };
@@ -51,7 +50,12 @@ export const useFileClipboard = controller(function useFileClipboard(
     setLast(undefined);
     let answer: Answer;
     try {
+      // Nothing is awaited before this: Kit reads only for the press being handled.
       const { files } = await readClipboard();
+      // Something that is no file was copied since.
+      if (!files.length) {
+        return;
+      }
       const names = files.map(file => relative(writer!.home, file).split(sep).join("/"));
       answer = await writer!.paste(names, { path, listing: snapshot! });
     } catch {
