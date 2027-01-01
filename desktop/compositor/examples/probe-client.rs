@@ -278,7 +278,7 @@
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
 //!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
 //!   press-goes-to TOKEN ID                       rouge_press_v1: goes_to
-//!   parent-ask ID | parent-drop                  rouge_parent_v1: "parent HANDLE" or "none", the answer's
+//!   parent-ask ID [PID] | parent-drop            rouge_parent_v1: "parent HANDLE" or "none", the answer's
 //!                                                object kept; every one destroyed
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
 //!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
@@ -4186,9 +4186,14 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
-            ["parent-ask", app] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 1..=1, ()) {
+            ["parent-ask", app, process @ ..] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 2..=2, ()) {
                 Ok(m) => {
-                    parents.push(m.ask(app.to_string(), &cx.qh, ()));
+                    // "-": no id. With a number, the caller's process too.
+                    let app = if *app == "-" { String::new() } else { app.to_string() };
+                    parents.push(match process {
+                        [p] => m.ask_caller(app, p.parse().unwrap(), &cx.qh, ()),
+                        _ => m.ask(app, &cx.qh, ()),
+                    });
                     cx.roundtrip();
                     m.destroy();
                     cx.state.parent_answer.take().unwrap_or_else(|| "no answer".into())
