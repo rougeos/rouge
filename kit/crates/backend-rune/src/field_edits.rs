@@ -315,6 +315,10 @@ mod tests {
         rt.window_focus(true);
         arrive(&mut rt, r#"[["f",3]]"#);
         draw(&mut rt, 0.1);
+        for e in rt.elements() { eprintln!("DBG {:?} {:?} focusable {} focused {}", e.key, e.rect, e.focusable, e.focused); }
+        eprintln!("DBG root {:?} draws {:?} has_focus {}", rt.state.node(), focused(&mut rt), rt.has_focus());
+        draw(&mut rt, 0.2);
+        eprintln!("DBG again {:?}", focused(&mut rt));
         assert_eq!(focused(&mut rt), "next");
         rt
     }
