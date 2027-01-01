@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T13:48Z
+updated: 2027-01-01T15:39Z
 blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
 parent: T118
 preview: canvas kit/t498-reached: Settings: Devices on your network
@@ -470,3 +470,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-31T12:54Z Kit accepted the computer name interface for desktop 87 (T2947). Settings will show the name to everyone. Only administrators can edit it.
   - T2960 asks who may change the time zone and sign-in language and keyboard. Keep those permissions together, handle a refusal without prompting for a password and leave personal choices separate.
 - 2027-01-01T13:48Z Nothing of the output’s choice is missing a task: T2899 has it (seen on the test PC, 2027-01-01).
+- 2027-01-01T15:39Z Image 40 has no incoming-connections switch in Settings yet, so the approved screen was not looked at.

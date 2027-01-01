@@ -498,7 +498,7 @@ def t_delivery():
                 "~/files is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
                 ".local/state, sandbox, cache, tmp, reserved: T756, T2062) are each a mount of its own, where its variables lead, and take a "
                 "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
-                "same seven and still reads and writes ~/user. Files, given a program that crashes before it has the app's name, "
+                "same seven and still reads and writes ~/files. Files, given a program that crashes before it has the app's name, "
                 "answers a launch of it within 10 s with an error whose message is its id (DidNotStart's), and starts again once it has its own program "
                 "(T714). The TEST app, open, refuses as not a copy of it a launch from the ordinary app's sandbox, which the bus "
                 "proxy lets through (T661). A text file given to the TEST app "

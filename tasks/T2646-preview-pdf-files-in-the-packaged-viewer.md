@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-31T00:36Z
+updated: 2027-01-01T15:39Z
 blocked: The packaged read, cancellation and next document passed on both processors. Opening installed Preview from Files and changing pages with the original read-only grant waits for T844.
 ---
 
@@ -64,3 +64,4 @@ The way a confined helper gets one file is settled and seen (T701). For PDF the 
   - These were trials inside TestSample using the framework from image 33 and the app’s own data folder. Opening an installed Preview window from Files with a read-only grant still needs T844.
 - 2026-12-31T00:36Z I read both logs and checked the twelve scan pairs. Each pair produced two different native images of the same size. The second read took 220 to 237 ms on x86_64 and 245 to 263 ms on the arm64 hosted runner. Kit opened T2830 to reuse the first picture. Neither run timed a window.
 - 2026-12-31T00:36Z blocked: The packaged read, cancellation and next document passed on both processors. Opening installed Preview from Files and changing pages with the original read-only grant waits for T844.
+- 2027-01-01T15:39Z Image 40, x86_64: the read-only grant and the opening are shown by the full run 53133603452, changing pages by 53137634990 (from the Downloads card). Opening from Files itself waits for desktop 92; arm64 not seen.

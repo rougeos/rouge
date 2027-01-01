@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:46Z
+updated: 2027-01-01T15:31Z
 parent: T2944
 ---
 
@@ -46,3 +46,6 @@ The field already asks for the keyboard as it appears, so the cause is not known
 - 2027-01-01T13:29Z Seen on image 40, x86_64: Setup goes from the first panel to a signed-in desktop by keyboard alone, with and without a network. One panel is still wrong: on the time zone’s the search field does not get the keyboard, which stays on Back; three Tabs reach the cities. Likely the list of zones loads after the panel has placed the keyboard. Being repaired for desktop 92.
 - 2027-01-01T13:36Z i38-settings: repair on kit/t2999-zone (a8a2feb44a): the panel gives the keyboard to the search field when the zones come later, unless the person moved it off the buttons (test failed before; 89 tests and types pass). Hosted: kit run 53145721363, and the real-program keyboard walk with late zones on x86_64 53145760925 and aarch64 53145772159. The Language menu's missing ring: to be settled from the walk's picture.
 - 2027-01-01T13:46Z i38-settings: the Language menu's ring is the library's rule, nothing changed in Setup. Reached by Tab and Space it draws the ring; left from Welcome by Return alone, no key has moved the keyboard yet and no ring is drawn (pictures from run 53145760925, our compositor). The late-zones cases passed in it on both compositors; its one failure was my walk reusing a compositor, repaired (3f693e4770).
+- 2027-01-01T14:03Z Setup itself was not part of the batch on the M1 Air.
+- 2027-01-01T15:30Z i38-settings: kit/t2999-zone (3f693e4770) is green on both processors (same tree in run 53154298630; real-program keyboard walk 53147112783 and 53147117530). The only red is T3057.
+- 2027-01-01T15:31Z Read and accepted for desktop 93: 3f693e4770, the time zone’s search field has the keyboard when the zones come late. Both processors are green but for T3057 (53154298630); the walk by keyboard too (53147112783, 53147117530).

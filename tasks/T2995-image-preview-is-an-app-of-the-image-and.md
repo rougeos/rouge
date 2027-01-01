@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T12:46Z
+updated: 2027-01-01T13:52Z
 parent: T103
 ---
 
@@ -41,3 +41,5 @@ The app is on kit/t103-land at 212fc81559, for desktop 90. Files opens documents
 - 2027-01-01T11:43Z On main with image 40 (4699e2b22a). G7 is green: a picture and a PDF open in Preview as Files opens them, its menus are in the bar while it is in front, and its sandbox can only read the document. Left: a real double click in Files, seen on the test PC with image 40.
 - 2027-01-01T12:46Z On TEST image 40 (x86_64) a double click in Files opens nothing, because opening documents (T2992) is not in desktop 90. Preview does open a picture and a PDF from the dock's Downloads card, and changes no file. The last item stays open.
 - 2027-01-01T12:46Z Correction: desktop 90 has Preview itself, but not opening from Files. That is T2992, which waits for the owner. On image 40 a document opens by hand only from the Downloads card in the dock.
+- 2027-01-01T13:52Z On the test PC with image 40, Preview opens a picture and a PDF when they are opened with the system's default app. A double click in Files still opens folders only: that comes with desktop 92 (T2992), and item 3 waits for it.
+  - That the file cannot be changed is not true yet for every way of opening: T3003.

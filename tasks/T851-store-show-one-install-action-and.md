@@ -1,12 +1,11 @@
 ---
 id: T851
 title: Store — Show one Install action and distinguish staged updates
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T12:16Z
-blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
+updated: 2027-01-01T16:12Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Show when an update is installed while the earlier version is still running. Kee
 ## Done when
 
 - [x] Review the app page, pending and refused installs, removal with data retained and an update ready on the next start. No Install button in a search result.
-- [ ] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
+- [x] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
 
 ## Log
 
@@ -418,3 +417,10 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2027-01-01T12:16Z i39-files, TEST image 39 arm64: Install and both no-room sentences pass. From Flathub: install and Remove work. An older build put back was updated by the automatic update both times, so a person's press on Update is not shown.
   - After Remove the page opened from Library offers no Install until it is opened again (twice).
   - The installed page says permission information is unavailable for every app: by reading, the service tells Software nothing of the person's answers and Software then drops the defaults too. Report: build/apps/image39-software.md.
+- 2027-01-01T15:39Z checked: Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
+- 2027-01-01T15:39Z Image 40, x86_64, the image's Software and a signed test source (runs 53154810766, 53157290511): one press makes one install job and no second Install is offered; an unanswered request ends in 'couldn't confirm', Reload offers Install again; a killed install says so; update of a running app says 'Ready on next launch' and the next start is the new build; removal keeps the document; a Flatport app shows its report. Cancel appears partly where Install was, so a second press 0.8 s later cancels (twice of two).
+- 2027-01-01T16:12Z done
+
+## Result
+
+Software installs, updates and removes apps from the signed package on an installed system. Seen on image 40: on x86_64 with a lost reply, a running app’s update, a refused and a canceled install; on the M1 Air an install, the first start and a removal. A second press that cancels an install is T3074.
