@@ -101,22 +101,15 @@ def opens(app, home, log, view):
     got = after(log, count)
     check(f"files-open.{view}-menu", got == [["Viewer", path, "picture"]], got)
 
-    # Kit's plain list has no double press: Columns has none until it does.
-    if view != "columns":
+    # A run of presses is one Open (T2998).
+    for route, presses in (("double-press", 2), ("three-presses", 3), ("four-presses", 4)):
         time.sleep(0.6)
         count = len(received(log))
         point(app, f"{pane}-{PICTURE}")
-        pointer("click")
-        got = after(log, count)
-        check(f"files-open.{view}-double-press", got == [["Viewer", path, "picture"]], got)
-        # Two double presses in a row: Kit's controls call Open at every press from the second
-        # (T2998), and an app that starts at once is no longer on its way. Recorded, not judged.
-        time.sleep(0.6)
-        count = len(received(log))
-        point(app, f"{pane}-{PICTURE}")
-        for _ in range(3):
+        for _ in range(presses - 1):
             pointer("click")
-        print(f"NOTE {view}: four presses handed the file over {len(after(log, count))} times", flush=True)
+        got = after(log, count)
+        check(f"files-open.{view}-{route}", got == [["Viewer", path, "picture"]], got)
 
     time.sleep(0.6)
     count = len(received(log))
@@ -135,6 +128,53 @@ def opens(app, home, log, view):
     key("ctrl+o")
     got = after(log, count, 6)
     check(f"files-open.{view}-link", got == [] and dialog(app) is None, got)
+
+
+def double(app, ident):
+    time.sleep(0.6)
+    point(app, ident)
+    pointer("click")
+
+
+def columns(app, home, log):
+    """A first press can move the panes: a left column becomes the current one, and the preview of a
+    deep folder scrolls the strip. Nothing but what was pressed may open."""
+    click(app, "files-toolbar-view-columns")
+    wait_for(lambda: node(app, "files-columns-0-Music"))
+    count = len(received(log))
+    double(app, "files-columns-0-Music")
+    moved = wait_for(lambda: focused(app) == ["files-columns-1"])
+    check("files-open.columns-folder-double-press", moved and after(log, count, 4) == []
+          and node(app, "files-columns-1-Albums") and not node(app, "files-columns-2"), focused(app))
+    # A left column: its own folder's file, not the current folder's of the same name.
+    time.sleep(0.6)
+    count = len(received(log))
+    double(app, "files-columns-0-" + PICTURE)
+    got = after(log, count)
+    check("files-open.columns-left-column", got == [["Viewer", str(home / PICTURE), "picture"]], got)
+    # Deep enough for the strip to scroll as the preview comes in.
+    double(app, "files-columns-0-Music")
+    wait_for(lambda: node(app, "files-columns-1-Albums"))
+    double(app, "files-columns-1-Albums")
+    wait_for(lambda: node(app, "files-columns-2-Live"))
+    double(app, "files-columns-2-Live")
+    wait_for(lambda: node(app, "files-columns-3-Deep.png"))
+    time.sleep(0.6)
+    before = node(app, "files-columns-3-Deep.png").get("bounds")
+    count = len(received(log))
+    double(app, "files-columns-3-Deep.png")
+    got = after(log, count)
+    deep = str(home / "Music" / "Albums" / "Live" / "Deep.png")
+    check("files-open.columns-deep-double-press", got == [["Viewer", deep, "deep"]],
+          [got, before, node(app, "files-columns-3-Deep.png").get("bounds")])
+    # The same from a left column of a scrolled strip.
+    time.sleep(0.6)
+    count = len(received(log))
+    double(app, "files-columns-2-Side.png")
+    got = after(log, count)
+    side = str(home / "Music" / "Albums" / "Side.png")
+    check("files-open.columns-deep-left-column", got == [["Viewer", side, "side"]],
+          [got, node(app, "files-columns-2-Side.png").get("bounds")])
 
 
 def several(app, home, log):
@@ -245,7 +285,10 @@ def main():
         root = Path(temporary).resolve()
         account = root / "account"
         home = account / "files"
-        (home / "Music").mkdir(parents=True)
+        (home / "Music" / "Albums" / "Live").mkdir(parents=True)
+        (home / "Music" / PICTURE).write_text("the other picture")
+        (home / "Music" / "Albums" / "Side.png").write_text("side")
+        (home / "Music" / "Albums" / "Live" / "Deep.png").write_text("deep")
         for name, text in ((PICTURE, "picture"), (ODD, "words"), ("Sound.zip", "sound"), ("Table.csv", "a,b"),
                            ("Tool.AppImage", "#!/bin/sh\ntouch ran\n"), ("Secret.txt", "secret")):
             (home / name).write_text(text)
@@ -267,6 +310,7 @@ def main():
             replaced(app, home, log)
             messages(app, home, log)
             open_with(app, home, log, account)
+            columns(app, home, log)
         finally:
             app.stop()
             account.chmod(0o755)

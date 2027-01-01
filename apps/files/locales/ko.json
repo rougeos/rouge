@@ -202,7 +202,7 @@
         "src/files.tsx:91",
         "src/filesBrowser.tsx:40",
         "src/filesBrowser.tsx:423",
-        "src/filesNeighbor.tsx:36",
+        "src/filesNeighbor.tsx:39",
         "src/main.tsx:35",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:466"
@@ -297,7 +297,7 @@
       "where": [
         "src/fileDialog.tsx:258",
         "src/fileDialog.tsx:477",
-        "src/filesNeighbor.tsx:38"
+        "src/filesNeighbor.tsx:41"
       ],
       "state": "draft",
       "translation": "이 폴더를 열 수 없음"
@@ -431,7 +431,7 @@
       "source": "Opening folder…",
       "where": [
         "src/fileDialog.tsx:477",
-        "src/filesNeighbor.tsx:38"
+        "src/filesNeighbor.tsx:41"
       ],
       "state": "draft",
       "translation": "폴더 여는 중…"
@@ -456,7 +456,7 @@
       "source": "This folder is empty",
       "where": [
         "src/fileDialog.tsx:479",
-        "src/filesNeighbor.tsx:38"
+        "src/filesNeighbor.tsx:41"
       ],
       "state": "draft",
       "translation": "빈 폴더"
@@ -996,7 +996,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/filesBrowser.tsx:586"
+        "src/filesBrowser.tsx:587"
       ],
       "state": "draft",
       "translation": "파일 확장자를 변경하시겠습니까?"
@@ -1004,7 +1004,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/filesBrowser.tsx:586"
+        "src/filesBrowser.tsx:587"
       ],
       "state": "draft",
       "translation": "파일 확장자를 제거하시겠습니까?"
@@ -1012,7 +1012,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:588"
+        "src/filesBrowser.tsx:589"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’ 또는 ‘{$both}’ 중 무엇으로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -1020,7 +1020,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:589"
+        "src/filesBrowser.tsx:590"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -1028,7 +1028,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/filesBrowser.tsx:590"
+        "src/filesBrowser.tsx:591"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? ‘{$previousExtension}’ 확장자가 없으면 앱에서 파일을 인식하지 못할 수 있습니다."
@@ -1036,7 +1036,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/filesBrowser.tsx:591"
+        "src/filesBrowser.tsx:592"
       ],
       "state": "draft",
       "translation": "확장자 제거"
@@ -1044,7 +1044,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/filesBrowser.tsx:592"
+        "src/filesBrowser.tsx:593"
       ],
       "state": "draft",
       "translation": "새 확장자 사용"
@@ -1052,7 +1052,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/filesBrowser.tsx:592"
+        "src/filesBrowser.tsx:593"
       ],
       "state": "draft",
       "translation": "‘{$nextExtension}’ 사용"
@@ -1060,7 +1060,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/filesBrowser.tsx:595"
+        "src/filesBrowser.tsx:596"
       ],
       "state": "draft",
       "translation": "‘{$bothExtensions}’ 유지"
@@ -1068,7 +1068,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/filesBrowser.tsx:595"
+        "src/filesBrowser.tsx:596"
       ],
       "state": "draft",
       "translation": "두 확장자 모두 유지"
@@ -1076,7 +1076,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:614"
+        "src/filesBrowser.tsx:615"
       ],
       "state": "draft",
       "translation": "‘{$proposed}’ 이름이 이미 사용 중입니다."
@@ -1084,7 +1084,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:615"
+        "src/filesBrowser.tsx:616"
       ],
       "state": "draft",
       "translation": "‘{$both}’ 이름이 이미 사용 중입니다."
@@ -1092,7 +1092,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/filesBrowser.tsx:636"
+        "src/filesBrowser.tsx:637"
       ],
       "state": "draft",
       "translation": "변경 완료"
@@ -1100,7 +1100,7 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/filesBrowser.tsx:636"
+        "src/filesBrowser.tsx:637"
       ],
       "state": "draft",
       "translation": "변경할 수 없음"
@@ -1108,7 +1108,7 @@
     "p5eAqLz4": {
       "source": "Trash Unavailable",
       "where": [
-        "src/filesBrowser.tsx:646"
+        "src/filesBrowser.tsx:647"
       ],
       "state": "draft",
       "translation": "휴지통을 사용할 수 없음"
@@ -1116,7 +1116,7 @@
     "GQ3O425M": {
       "source": "Trash",
       "where": [
-        "src/filesBrowser.tsx:646"
+        "src/filesBrowser.tsx:647"
       ],
       "state": "draft",
       "translation": "휴지통"

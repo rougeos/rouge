@@ -457,6 +457,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               </FilesMenu>
             ) : view === "columns" ? (
               <FilesColumns
+                hasFileOpening={hasFileOpening}
                 path={path}
                 contentKey={contentKey}
                 title={folder}

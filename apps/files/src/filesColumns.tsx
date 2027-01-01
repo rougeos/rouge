@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Column, Icon, Row, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import { useLocale, type Text } from "@rouge-kit/intl";
@@ -21,6 +21,9 @@ import { useVisiblePictures } from "./useVisiblePictures.ts";
 // The width of Pane and Details. Two fit beside the sidebar at minimum size.
 const PANE_WIDTH = 235;
 
+// A run of presses that the renderer counts as a double press ends within this.
+const RUN_MS = 500;
+
 //
 // Props.
 //
@@ -37,6 +40,7 @@ export interface FilesColumnsProps {
   readonly sort: TableSort;
   readonly edit: ItemEdit | undefined;
   readonly isBusy?: boolean;
+  readonly hasFileOpening: boolean;
   readonly emptyContent: ReactNode;
   readonly activePaneRef: RefObject<HostNode | null>;
   readonly trash?: TrashActions;
@@ -104,7 +108,7 @@ const Name = tiwi.text`
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy,
-    emptyContent,
+    emptyContent, hasFileOpening,
     activePaneRef, trash, testID, onSelect, canOpen, onOpen, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
@@ -170,6 +174,29 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       onOpen(keys);
     }
   };
+  // A first press can move the panes under the pointer: a left column becomes
+  // the current one, and a preview scrolls the strip. The second press must
+  // not open whatever it then lands on.
+  const presses = useRef<{ place: string; key: string; at: number }[]>([]);
+  const press = (place: string, keys: readonly string[]) => {
+    presses.current = [...presses.current.slice(-1), { place, key: keys.join("/"), at: Date.now() }];
+  };
+  const isStray = (place: string, keys: readonly string[]) => {
+    const [before] = presses.current.length > 1 ? presses.current : [];
+    return !!before && Date.now() - before.at < RUN_MS && (before.place !== place || before.key !== keys.join("/"));
+  };
+  // Open in another column visits it first, then opens in the current one.
+  const [wanted, setWanted] = useState<{ place: string; keys: readonly string[] }>();
+  // After the visit is committed, the browser's Open included: not a layout effect.
+  useEffect(() => {
+    if (!wanted) {
+      return;
+    }
+    setWanted(undefined);
+    if (wanted.place === path && selected.join("/") === wanted.keys.join("/")) {
+      openRows(wanted.keys);
+    }
+  }, [wanted]);
   useCommandHandler(Open, () => openRows(selected), { isEnabled: canAct && canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(row => row.name)), { isEnabled: canAct && rows.length > 0 });
 
@@ -239,7 +266,16 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                     shouldAutoFocus
                     emptyContent={emptyContent}
                     testID={`${testID}-${index}`}
-                    onSelect={isBusy ? undefined : onSelect}
+                    isOpenable={key => canOpen([key])}
+                    onOpen={keys => {
+                      if (canAct && !isStray(place, keys)) {
+                        openRows(keys);
+                      }
+                    }}
+                    onSelect={isBusy ? undefined : keys => {
+                      press(place, keys);
+                      onSelect(keys);
+                    }}
                   />
                 </FilesMenu>
               ) : (
@@ -256,7 +292,14 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                   child={parts[index]}
                   sort={sort}
                   testID={`${testID}-${index}`}
+                  hasFileOpening={hasFileOpening}
                   onVisit={visit}
+                  onPress={keys => press(place, keys)}
+                  onOpen={keys => {
+                    if (canAct && !isStray(place, keys)) {
+                      setWanted({ place, keys });
+                    }
+                  }}
                 />
               )}
             </Pane>
