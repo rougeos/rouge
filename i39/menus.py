@@ -80,8 +80,8 @@ def another_in_front():
     time.sleep(3)
     other = titles()
     d.shot("bar-settings")
-    w = p.wins()[0]
-    d.click(w["at"][0] + 12 + 200, w["at"][1] + 12)
+    d.click(*p.dock_point(p.shell_named(lambda n: n[0] == FILES)))
+    p.until("Files in front", lambda u: any(w["app_id"] == APP and w["focused"] for w in u["windows"]), 20)
     time.sleep(2)
     again = titles()
     d.shot("bar-files-again")
@@ -89,6 +89,7 @@ def another_in_front():
 
 
 def launcher():
+    print("in front at the launcher:", [w["app_id"] for w in p.ui()["windows"] if w["focused"]], titles(), flush=True)
     d.key("meta_l+spc")
     time.sleep(1.5)
     d.type("new folder")

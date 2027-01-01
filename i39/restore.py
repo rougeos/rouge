@@ -71,17 +71,20 @@ def new_window_takes_last_used(step):
     time.sleep(2)
 
 
-def quit_and_open():
+def quit_and_open(how="Ctrl+Q"):
     before = two_windows((-220, -90), (60, 40))
-    d.key("ctrl+q")
+    if how == "Ctrl+Q":
+        d.key("ctrl+q")
+    else:
+        p.menu("Files", "Quit Files")
     p.until("no Files window", lambda u: not [w for w in u["windows"] if w["app_id"] == APP], 30)
     time.sleep(3)
     print("after Quit rows", p.rows(), "process", d.call("root", "pgrep -u g38 -af apps/files | head -3")["out"], flush=True)
     u = p.until("dock", lambda u: p.shell_node(FILES))
     d.click(*p.dock_point(p.shell_node(FILES)))
     p.until("a window", lambda u: [w for w in u["windows"] if w["app_id"] == APP], 40)
-    compare("quit Ctrl+Q, then the dock", before, 10)
-    new_window_takes_last_used("quit")
+    compare(f"quit {how}, then the dock", before, 10)
+    new_window_takes_last_used(f"quit {how}")
     p.close_all()
 
 
@@ -141,10 +144,14 @@ def sign_out_and_in(number, shrink, grow):
     part(p, f"sign-out {number}", run)
 
 
+MODE = os.environ.get("I39_RESTORE", "all")
 try:
     part(p, "quit", quit_and_open)
-    sign_out_and_in(1, (-200, -80), (80, 50))
-    sign_out_and_in(2, (-260, -110), (20, 20))
+    part(p, "quit menu", lambda: quit_and_open("from the Files menu"))
+    if MODE == "all":
+        sign_out_and_in(1, (-200, -80), (80, 50))
+        sign_out_and_in(2, (-260, -110), (20, 20))
+    part(p, "quit again", quit_and_open)
     part(p, "stop", stopped_and_open)
 finally:
     summary()

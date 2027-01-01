@@ -128,8 +128,6 @@ def normal():
     if opener:
         press(opener, 5)
         verdict("8G: Open in Software starts it", bool(wait(lambda: window(KEEPER), 30)))
-    d.key("ctrl+w")
-    p.until("Software closed", lambda u: not any(w["app_id"] == STORE for w in u["windows"]), 30)
     d.key("meta_l+spc")
     time.sleep(1.5)
     d.type("aardvark")
