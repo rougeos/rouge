@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:45Z
+updated: 2027-01-01T20:20Z
 ---
 
 ## Goal
@@ -27,7 +27,7 @@ Design & implementation requirements:
 
 ## Done when
 
-- [ ] Notes debounces SQLite writes for body edits past the title/excerpt (and for keepPlace), avoiding per-keystroke SQLite writes and unnecessary sidebar list re-renders while keeping title/excerpt updates responsive
+- [x] Notes debounces SQLite writes for body edits past the title/excerpt (and for keepPlace), avoiding per-keystroke SQLite writes and unnecessary sidebar list re-renders while keeping title/excerpt updates responsive
 - [ ] Pending debounced saves flush cleanly on note switch, create, blur, and Quit/onClosing with existing conflict detection, Retry, and unfinished-work guarantees intact (covered by automated tests)
 - [ ] Keystroke SQLite write count and render cost measured before vs after, and the debounced-save pattern documented in specs/10-reactive-data.md / kit/docs/app-structure.md
 
@@ -50,3 +50,13 @@ Design & implementation requirements:
   - One write for every key before; now one for 20 to 50 keys. A key in the body draws the list no more.
   - After a crash at most the last two seconds are missing.
   - Left: one more run of the window’s check on both processors, a second window and an input method in the real app, a test that Retry and Save a Copy write held text first, and a reader who looks for lost text.
+- 2027-01-01T19:54Z Carried on by two fresh agents at f8e07c1fbd: one finishes the window's check on both processors and the two open tests, the other did not write the change and looks for any way to lose text.
+- 2027-01-01T19:54Z Read runs 53189875808 (arm64) and 53189883094 (x86_64): 63 of 63 tests and 17 of 18 window checks on both; only the undo check is BAD, from the faulty edit of the script. The corrected script is running again on f8e07c1fbd.
+- 2027-01-01T19:59Z Independent review of f8e07c1fbd: not yet to land. A write refused once and saved by the next key, before the refusal is drawn, leaves old text over every note and later typing is silently not written; the two second limit also fails if the clock is set back. Probes are on kit/t3099-review.
+- 2027-01-01T20:05Z On f8e07c1fbd the corrected window check passed 18 of 18 on arm64 and x86_64 (runs 53191022137, 53191029140). Added tests for Retry and Save a Copy with another editor's held text (25aba04eca).
+- 2027-01-01T20:05Z A reading found a loss of text: a refused write followed by a good one before it was drawn left old text over every note. Repaired in 7e0d7461ac, with the two seconds now measured on a clock that is not set back. 68 of 68 tests; the three new ones fail without the repair. Window checks are running on both processors.
+- 2027-01-01T20:20Z On the repaired head 7e0d7461ac the window check passed 44 of 44 on arm64 and x86_64 (runs 53192321723, 53192331906): a refused write with Close and Quit, and fast typing with writes refused.
+- 2027-01-01T20:20Z The same check with the app before the repair lost text in a real window on x86_64 (run 53193124883): of 1501 typed keys the library held 555 and the other note did not open. On arm64 it did not happen in three tries (run 53193117474).
+- 2027-01-01T20:20Z checked: Notes debounces SQLite writes for body edits past the title/excerpt (and for keepPlace), avoiding per-keystroke SQLite writes and unnecessary sidebar list re-renders while keeping title/excerpt updates responsive
+- 2027-01-01T20:20Z The loss that the reader found is repaired (7e0d7461ac), and it was real: without the repair, one of three tries in a window on x86_64 kept 555 of 1,501 typed keys. With it the window's check passes 44 of 44 on both processors, and 68 tests (53192321723, 53192331906).
+  - As the fault comes only now and then, the passing runs alone do not prove it gone; a test that makes the order happen each time does. The same reader goes over the repair before it goes to Kit.
