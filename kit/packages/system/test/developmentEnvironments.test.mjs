@@ -85,6 +85,28 @@ test("a download that waits for a connection that is not metered is told, and no
   assert.deepEqual((await only(service)).setup, { kind: "ready" });
 });
 
+test("a download without a network is told as one that goes on, and no other reason is", async (t) => {
+  const { fake, state, service } = await started(t);
+  const told = [];
+  fake.setSetup(ID, { kind: "fetching", received: 5, total: 9, isWaitingForNetwork: true });
+  const wait = service.waitForSetup(ID, { onSetup: (setup) => told.push(setup) });
+  await until(() => told.length === 1, "no network");
+  fake.setSetup(ID, { kind: "fetching", received: 5, total: 9 });
+  await until(() => told.length === 2, "the network is back");
+  fake.setSetup(ID, { kind: "ready" });
+  assert.deepEqual(await wait, { kind: "ready" });
+  assert.deepEqual(told, [
+    { kind: "fetching", received: 5, total: 9, isWaitingForNetwork: true },
+    { kind: "fetching", received: 5, total: 9 },
+    { kind: "ready" },
+  ]);
+  const answer = (setup) => (call) => call.answer({ environments: [{ ...ONE, state: "stopped", sessions: [], ended: [], setup }] });
+  for (const reason of [undefined, null, "a_word_to_come", "metered"]) {
+    state.end = answer({ state: "fetching", received: 5, total: 9, reason });
+    assert.deepEqual((await only(service)).setup, { kind: "fetching", received: 5, total: 9 });
+  }
+});
+
 // As in the Terminal's sandbox too, which does not see the service's file.
 for (const [where, isFileThere] of [["beside the file", true], ["without the file", false]]) {
   test(`while an image is fetched the followed list keeps its bytes, and stops asking after (${where})`, async (t) => {
