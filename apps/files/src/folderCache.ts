@@ -1028,7 +1028,8 @@ export class FolderCache extends FolderListings {
               const rights = await access(`/proc/self/fd/${file.fd}`, constants.W_OK).then(
                 () => "save" as const,
                 (error: NodeJS.ErrnoException) => {
-                  if (error.code === "EACCES" || error.code === "EROFS") {
+                  // EPERM: the file carries the immutable attribute.
+                  if (error.code === "EACCES" || error.code === "EROFS" || error.code === "EPERM") {
                     return "read" as const;
                   }
                 },
