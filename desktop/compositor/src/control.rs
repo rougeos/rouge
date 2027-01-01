@@ -1882,12 +1882,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
-        Request::Close { id, quit: _ } => {
+        Request::Close { id, quit } => {
             let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
             match w {
                 Some(w) => {
                     state.ping_window(&w);
-                    state.send_close(&w);
+                    if quit {
+                        state.send_quit_close(&w);
+                    } else {
+                        state.send_close(&w);
+                    }
                     json!({"ok": true})
                 }
                 None => json!({"ok": false, "error": "no such window"}),

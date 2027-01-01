@@ -70,6 +70,9 @@ static TAKES_MENUS: AtomicBool = AtomicBool::new(false);
 /// drawn busy, or dark. From then on a window with the compositor's own frame has a shape object too, for these
 /// alone.
 static HAS_WORD: AtomicBool = AtomicBool::new(false);
+/// The compositor says when a window's close is for a quit ([`closes_for_quit`]). Then every window has
+/// a shape object, also one with the compositor's own frame that says nothing through it.
+static HEARS_QUIT: AtomicBool = AtomicBool::new(false);
 
 /// What a drawn node is to the shape.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -152,10 +155,10 @@ pub(crate) fn takes_menus() -> bool {
 }
 
 /// Before the window opens: whether the compositor offers the shape protocol, for a window opened
-/// without its title bar. Never for a shell app (it opens no window) or a process the shell
+/// without its title bar (`is_hidden`), and whether it says when a close is for a quit, for any. Never for a shell app (it opens no window) or a process the shell
 /// started with its end of a socket (`WAYLAND_SOCKET`: the painter), and not off Wayland. Asked once,
 /// for every window the app opens ([`active`]).
-pub(crate) fn probe(shell: bool) {
+pub(crate) fn probe(shell: bool, is_hidden: bool) {
     if shell || std::env::var_os("WAYLAND_SOCKET").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_none() {
         return;
     }
@@ -164,9 +167,12 @@ pub(crate) fn probe(shell: bool) {
         let t0 = std::time::Instant::now();
         let found = match wl::probe(PROBE_BOUND) {
             Ok(probe) => {
-                CAN_RESTORE.store(probe.can_restore, Ordering::Relaxed);
-                TAKES_MENUS.store(probe.takes_menus, Ordering::Relaxed);
-                probe.found
+                HEARS_QUIT.store(probe.version.min(wl::newest()) >= wl::HEARS_QUIT_SINCE, Ordering::Relaxed);
+                if is_hidden {
+                    CAN_RESTORE.store(probe.can_restore, Ordering::Relaxed);
+                    TAKES_MENUS.store(probe.takes_menus, Ordering::Relaxed);
+                }
+                probe.found && is_hidden
             }
             Err(wl::ProbeError::TimedOut) => {
                 eprintln!(
@@ -399,6 +405,10 @@ pub(crate) fn frame_ready(slot: Slot) {
 /// when anything was told, whose commit carries it if this frame had none.
 pub(crate) fn frame_drawn(slot: Slot) {
     if !is_told() {
+        #[cfg(target_os = "linux")]
+        if HEARS_QUIT.load(Ordering::Relaxed) {
+            wl::listen(slot);
+        }
         return;
     }
     #[cfg(target_os = "linux")]
@@ -407,6 +417,18 @@ pub(crate) fn frame_drawn(slot: Slot) {
     }
     #[cfg(not(target_os = "linux"))]
     let _ = slot;
+}
+
+/// Whether the compositor said, just before the close of this window that is now being answered, that
+/// it is for a quit or for the session's end. The word goes with that one close: asked once, it is gone.
+pub(crate) fn closes_for_quit(slot: Slot) -> bool {
+    #[cfg(target_os = "linux")]
+    return wl::closes_for_quit(slot);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = slot;
+        false
+    }
 }
 
 /// The window is about to be destroyed: our object for it goes first (`windows::released`).
@@ -526,6 +548,8 @@ pub(crate) mod wl {
     #[derive(Default)]
     pub(super) struct Probe {
         pub found: bool,
+        /// The manager's version.
+        pub version: u32,
         pub can_restore: bool,
         pub takes_menus: bool,
         done: bool,
@@ -533,8 +557,11 @@ pub(crate) mod wl {
 
     impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
         fn event(s: &mut Self, _: &wl_registry::WlRegistry, e: wl_registry::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-            if let wl_registry::Event::Global { interface, .. } = e {
+            if let wl_registry::Event::Global { interface, version, .. } = e {
                 s.found |= interface == MANAGER;
+                if interface == MANAGER {
+                    s.version = version;
+                }
                 s.can_restore |= interface == crate::restore::MANAGER;
                 s.takes_menus |= interface == crate::menu_address::MANAGER;
             }
@@ -616,7 +643,9 @@ pub(crate) mod wl {
     /// Our objects on the window's own connection.
     struct Shaped {
         conn: Connection,
-        _queue: EventQueue<Objects>,
+        /// Read only for [`closes_for_quit`]: the renderer reads the socket, which fills it.
+        queue: EventQueue<Objects>,
+        heard: Objects,
         qh: QueueHandle<Objects>,
         compositor: WlCompositor,
         manager: RougeWindowShapeManagerV1,
@@ -626,11 +655,22 @@ pub(crate) mod wl {
         told: Option<Declared>,
     }
 
-    struct Objects;
+    #[derive(Default)]
+    struct Objects {
+        /// `closes_for_quit` was heard and no close has been answered since.
+        is_for_quit: bool,
+    }
+
+    impl Dispatch<RougeWindowShapeV1, ()> for Objects {
+        fn event(s: &mut Self, _: &RougeWindowShapeV1, e: proto::rouge_window_shape_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            let proto::rouge_window_shape_v1::Event::ClosesForQuit = e;
+            s.is_for_quit = true;
+        }
+    }
+
     delegate_noop!(Objects: ignore WlCompositor);
     delegate_noop!(Objects: ignore WlRegion);
     delegate_noop!(Objects: ignore RougeWindowShapeManagerV1);
-    delegate_noop!(Objects: ignore RougeWindowShapeV1);
 
     impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Objects {
         fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
@@ -674,7 +714,9 @@ pub(crate) mod wl {
             let id = unsafe { ObjectId::from_ptr(XdgToplevel::interface(), toplevel_ptr.as_ptr().cast()) }.ok()?;
             let toplevel = XdgToplevel::from_id(&conn, id).ok()?;
             let shape = manager.get_window_shape(&toplevel, &qh, ());
-            Some(Shaped { conn, _queue: queue, qh, compositor, manager, toplevel_ptr, toplevel, shape, told: None })
+            // Sent at once: a window that only listens tells nothing more.
+            let _ = conn.flush();
+            Some(Shaped { conn, queue, heard: Objects::default(), qh, compositor, manager, toplevel_ptr, toplevel, shape, told: None })
         }
 
         /// Tells what differs from what was told; whether anything was.
@@ -768,13 +810,16 @@ pub(crate) mod wl {
 
     /// The newest version of the protocol we speak. In the behaviour checks' build only,
     /// KIT_TEST_SHAPE_VERSION is an older one, as an older compositor offers.
-    fn newest() -> u32 {
+    pub(super) fn newest() -> u32 {
         #[cfg(feature = "test-hooks")]
         if let Some(older) = std::env::var("KIT_TEST_SHAPE_VERSION").ok().and_then(|v| v.parse().ok()) {
             return older;
         }
-        4
+        HEARS_QUIT_SINCE
     }
+
+    /// The version from which the compositor says that a close is for a quit.
+    pub(super) const HEARS_QUIT_SINCE: u32 = 5;
 
     /// In the behaviour checks' build only: with KIT_TEST_SHAPE_FAILS, the objects of the process's
     /// first window cannot be made. Said in a trace line.
@@ -807,17 +852,16 @@ pub(crate) mod wl {
         of(slot).shaped.borrow_mut().take();
     }
 
-    /// The window's shape now (`current`), told if it changed; whether it was. The objects are made
-    /// for its toplevel the first time.
-    pub(super) fn declare(slot: Slot) -> bool {
+    /// The objects of the window, made for its toplevel the first time; none where it has none, or
+    /// they could not be made.
+    fn with_shaped<T>(slot: Slot, f: impl FnOnce(&mut Shaped) -> T) -> Option<T> {
         use rune_window::platform::wayland::WindowExtWayland;
         let ours = of(slot);
         if ours.gave_up.get() {
-            return false;
+            return None;
         }
         // None once it is released: its toplevel, and our shape with it, are gone.
-        let at = super::windows::native(slot).and_then(|w| Some((w.wayland_display_ptr()?, w.xdg_toplevel()?)));
-        let Some((display, toplevel)) = at else { return false };
+        let (display, toplevel) = super::windows::native(slot).and_then(|w| Some((w.wayland_display_ptr()?, w.xdg_toplevel()?)))?;
         let mut shaped = ours.shaped.borrow_mut();
         if shaped.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
             *shaped = None;
@@ -831,17 +875,40 @@ pub(crate) mod wl {
             if super::active() {
                 eprintln!("kit: the window's shape could not be told to the compositor; it keeps no frame of the compositor's");
             }
-            return false;
+            return None;
         };
-        let mut d = super::current(slot, shaped.told.as_ref());
-        // A compositor from before a request draws light's whatever the window is drawn in, and the
-        // buttons live: nothing to tell it, and nothing to report as told.
-        let version = shaped.shape.version();
-        d.dark &= version >= 2;
-        d.is_close_off &= version >= 3;
-        d.is_minimize_off &= version >= 3;
-        d.is_busy &= version >= 4;
-        shaped.tell(d)
+        Some(f(shaped))
+    }
+
+    /// The window's objects are there, to hear what the compositor says of it.
+    pub(super) fn listen(slot: Slot) {
+        with_shaped(slot, |_| ());
+    }
+
+    /// Whether `closes_for_quit` came for the window's close that is being answered. The renderer has
+    /// read the socket to get that close, and the word was before it: it waits in our queue.
+    pub(super) fn closes_for_quit(slot: Slot) -> bool {
+        let ours = of(slot);
+        let mut shaped = ours.shaped.borrow_mut();
+        let Some(shaped) = shaped.as_mut() else { return false };
+        let _ = shaped.queue.dispatch_pending(&mut shaped.heard);
+        std::mem::take(&mut shaped.heard.is_for_quit)
+    }
+
+    /// The window's shape now (`current`), told if it changed; whether it was.
+    pub(super) fn declare(slot: Slot) -> bool {
+        with_shaped(slot, |shaped| {
+            let mut d = super::current(slot, shaped.told.as_ref());
+            // A compositor from before a request draws light's whatever the window is drawn in, and the
+            // buttons live: nothing to tell it, and nothing to report as told.
+            let version = shaped.shape.version();
+            d.dark &= version >= 2;
+            d.is_close_off &= version >= 3;
+            d.is_minimize_off &= version >= 3;
+            d.is_busy &= version >= 4;
+            shaped.tell(d)
+        })
+        .unwrap_or(false)
     }
 
     /// What was last told.

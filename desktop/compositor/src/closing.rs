@@ -38,6 +38,10 @@
 //! the lock and the feed going drop it. An order that is not taken is answered
 //! with the line `{"end":"refused"}`.
 //!
+//! **Each window that is asked here is told so** (T3032): these closes are for a quit or for the
+//! session's end, never the person's close of that window, and an app that keeps its windows has to
+//! know which (shape.rs, `says_quit`). An app whose client asked for no shape is closed as ever.
+//!
 //! **Quitting apps** (T111). The piece whose file says `apps = yes` says
 //! `{"apps":"quit","by":"disk","ids":["org.example.Draw"]}`, with a press of the
 //! person's on it: every window of those apps is asked to close, by the rules
@@ -519,7 +523,7 @@ impl Comp {
                 }
                 Some(_) => {}
                 None if !*is_asked => {
-                    self.send_close(w);
+                    self.send_quit_close(w);
                     *is_asked = true;
                     asked.waiting.push((w.clone(), None));
                 }

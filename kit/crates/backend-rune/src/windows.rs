@@ -716,23 +716,23 @@ pub(crate) fn ask_close(root: Option<NodeId>) {
         None => used_last().map(|(slot, _)| slot),
     };
     if let Some(slot) = slot {
-        press_close(slot);
+        press_close(slot, false);
     }
 }
 
 /// The person's Quit in an app that runs without a window (`Request::Quit`): each of its windows
-/// closes as if they had asked for that one, and the process stays. One that may not close stays, one
+/// closes as if they had asked for that one, but is told that it is a quit's, and the process stays. One that may not close stays, one
 /// with work under way asks the app as at any close, and a dialog of another program's window is not
 /// answered for them.
 pub(crate) fn ask_close_all() {
     let own: Vec<Slot> = table().windows.iter().filter(|w| w.is_open && !w.is_others_dialog).map(|w| w.slot).collect();
-    own.into_iter().for_each(press_close);
+    own.into_iter().for_each(|slot| press_close(slot, true));
 }
 
-fn press_close(slot: Slot) {
+fn press_close(slot: Slot, is_quit: bool) {
     let Some(handle) = of_slot(slot) else { return };
     handle.update_if(move |h: &mut Host, tx: &mut Tx| {
-        if is_open(slot) && matches!(crate::closing::close_requested(h, tx), rune::CloseResponse::Close) {
+        if is_open(slot) && matches!(crate::closing::close_asked(h, tx, is_quit), rune::CloseResponse::Close) {
             close(slot);
         }
         false

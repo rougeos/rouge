@@ -1528,7 +1528,10 @@ shares no build with the renderer.
   T812): the painter is asked for the window's shadow, line, buttons and bar in that appearance,
   and what is made in code in their place follows it. It also says which buttons are drawn disabled
   (version 3, T858), and that the window shows by itself that its app does not answer (version 4,
-  T662): both in [docs/window-frames.md](docs/window-frames.md). All apply at the toplevel's commit, relative to
+  T662): both in [docs/window-frames.md](docs/window-frames.md). Since version 5 the compositor speaks
+  too: `closes_for_quit`, just before an `xdg_toplevel.close` that is for a quit of the app or for the
+  session's end (closing.rs), so that the app knows it is not the person's close of that window
+  (T3032). All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
   region intersected with it, the controls' block, 52 by 12 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where

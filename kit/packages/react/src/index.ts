@@ -1,5 +1,5 @@
 export { render, native, request, stats, notifyOnNextCommit, presentedIn, surfacesHanded, HostNode, addKeyListener, addNavigateListener, addMenuItemListener, addWindowSignalListener, bringForward, passKey, instantly, atRest, recordInputs } from "./reconciler.ts";
-export type { InputTiming } from "./reconciler.ts";
+export type { CloseReason, InputTiming } from "./reconciler.ts";
 export type { KeyPress, NavigateTo, WindowSignal } from "./reconciler.ts";
 export type { SystemMenu, SystemMenuEntry } from "./reconciler.ts";
 export { VirtualList } from "./virtualList.tsx";
