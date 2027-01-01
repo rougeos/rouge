@@ -60,7 +60,7 @@ export const useFileClipboard = controller(function useFileClipboard(
         return;
       }
       const names = files.map(file => relative(writer!.home, file).split(sep).join("/"));
-      answer = await writer!.paste(names, { path, listing: snapshot! });
+      answer = await writer!.paste(names, path);
     } catch {
       answer = { kind: "failed", code: "EIO" };
     }

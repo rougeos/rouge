@@ -53,8 +53,7 @@ async function session(home, database) {
 }
 
 async function paste(s, files, to = "To") {
-  await s.cache.preload(to);
-  return s.cache.paste(files, { path: to, listing: s.cache.get(to) });
+  return s.cache.paste(files, to);
 }
 
 async function settle(queue) {
@@ -123,7 +122,6 @@ if (process.argv[2] === "child") {
     await writeFile(join(s.from, "note.txt"), "text");
     await writeFile(join(s.from, "note 2.txt"), "mine");
     for (let i = 0; i < 2; i++) {
-      await s.cache.prepareForOpen("From");
       await paste(s, ["From/note.txt"], "From");
       await settle(s.queue);
     }
@@ -196,9 +194,7 @@ if (process.argv[2] === "child") {
     const s = await setup(t);
     await tree(join(s.from, "folder"), 40);
     await writeFile(join(s.from, "note"), "text");
-    await s.cache.preload("From");
-    const listing = { path: "From", listing: s.cache.get("From") };
-    const answers = await Promise.all([1, 2].map(() => s.cache.paste(["From/folder", "From/note"], listing)));
+    const answers = await Promise.all([1, 2].map(() => paste(s, ["From/folder", "From/note"], "From")));
     assert.deepEqual(answers.map(answer => answer.kind), ["queued", "queued"]);
     assert.deepEqual(kinds(await settle(s.queue)), ["copied", "copied", "copied", "copied"]);
     assert.deepEqual(await names(s.from), ["folder", "folder 2", "folder 3", "note", "note 2", "note 3"]);
