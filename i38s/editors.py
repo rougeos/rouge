@@ -76,7 +76,8 @@ def launch(app, folder=None):
     if app == CODE and not S.get("welcomed") and editor_window(app):
         # Its own welcome at the first start: closed, as its cross.
         p.shot("code-welcome")
-        p.d.click(1090, 219)
+        w = editor_window(app)
+        p.d.click(w["x"] + w["width"] / 2 + 450, w["y"] + w["height"] / 2 - 254)
         time.sleep(5)
         p.shot("code-after-welcome")
         S["welcomed"] = True

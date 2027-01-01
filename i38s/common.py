@@ -287,7 +287,7 @@ class Person:
 
 def start(d):
     p = Person(d)
-    d.call("setup", timeout=900)
+    d.call("setup", getattr(d, "account_size", "24G"), timeout=900)
     f = d.call("facts")
     verdict("the image is image 38 (desktop 88, kit ab0611d25c)", f["pin"].startswith("ab0611d25c"), **f)
     p.sh("mkdir -p Projects Alpha Beta Gamma Beside && echo project-file > Projects/projects.txt && echo alpha-file > Alpha/alpha.txt "

@@ -21,7 +21,7 @@ APPS = ("com.rougeos.Settings", "com.rougeos.Files")
 RE = "/usr/libexec/rouge-environments/rouge-env"
 
 
-def setup():
+def setup(size="24G"):
     os.umask(0o022)
     g["no_other_apps"]()
     for app in APPS:
@@ -32,8 +32,10 @@ def setup():
         f.write_text(f"[Service]\nEnvironment=KIT_INSPECT=%t/observe-{app.split('.')[-1]}.sock\n")
         f.chmod(0o644)
     pw = Path(f"{HERE}/pw").read_text()
+    if subprocess.run(["id", USER], capture_output=True).returncode == 0:
+        return  # a second scenario on the same machine
     # Its output is never shown: it can hold a recovery key.
-    r = subprocess.run(["rouge-accounts", "create", USER, "--admin", "--size", "24G"], env={**os.environ, "NEWPASSWORD": pw},
+    r = subprocess.run(["rouge-accounts", "create", USER, "--admin", "--size", size], env={**os.environ, "NEWPASSWORD": pw},
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600)
     if r.returncode:
         sys.exit(f"create: {r.returncode}")
@@ -121,7 +123,7 @@ def hashes(*folders):
 def main():
     what, *rest = sys.argv[1:]
     if what == "setup":
-        setup()
+        setup(*rest)
         out = "ok"
     elif what == "facts":
         out = facts()
