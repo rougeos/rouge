@@ -197,7 +197,7 @@ const App: FC = () => {
       isAppWindow
       toolbar={
         <Toolbar>
-          <ToolbarTitle>Over the bar</ToolbarTitle>
+          <ToolbarTitle title="Over the bar" />
           {mode === "pulled" && (
             <Button testID="pull" onPress={() => setIsPulled(true)}>
               Pull up
