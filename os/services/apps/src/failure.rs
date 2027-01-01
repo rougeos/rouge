@@ -44,12 +44,17 @@ pub fn reason(e: &Error, is_offline: impl FnOnce() -> bool) -> Reason {
         ("g-io-error-quark", _) if e.message.contains("Server returned ") => Reason::SourceDown,
         // What came was not published under the name that the source has
         // (its collection): both libraries say it in these words only.
-        ("flatpak-error-quark", 11) | ("g-io-error-quark", 0) if e.message.contains("collection ID ") => Reason::BadSignature,
+        ("flatpak-error-quark", 11) | ("g-io-error-quark", 0) if is_of_collection(&e.message) => Reason::BadSignature,
         ("g-io-error-quark", code) if is_of_network(code, &e.message) => of_network(is_offline),
         // No list where the source should have one.
         ("g-io-error-quark", NOT_FOUND) if e.message.contains("no summary found") => Reason::SourceDown,
         _ => Reason::Failed,
     }
+}
+
+/// A build, or a list, that was not published for the source's collection.
+fn is_of_collection(message: &str) -> bool {
+    message.contains("collection ID ") && (message.contains("binding") || message.contains("in summary"))
 }
 
 /// GIO's own codes for a connection, or the words with which Flatpak and
@@ -104,9 +109,11 @@ mod tests {
             ("g-io-error-quark", 0, "While pulling x: Commit a: Commit has collection ID \u{2018}\u{2019} in collection binding metadata"),
             ("g-io-error-quark", 0, "Commit a: Expected commit metadata to have collection ID binding information, found none"),
             ("flatpak-error-quark", 11, "Configured collection ID \u{2018}a.b\u{2019} not in binding metadata"),
+            ("flatpak-error-quark", 11, "Configured collection ID \u{2018}a.b\u{2019} not in summary file"),
         ] {
             assert_eq!(of(&e(domain, code, message), false), Reason::BadSignature, "{message}");
         }
+        assert_eq!(of(&e("g-io-error-quark", 0, "Invalid collection ID a b"), false), Reason::Failed);
         assert_eq!(of(&e("g-io-error-quark", 0, "Server returned status 503: no collection ID here"), false), Reason::SourceDown);
         assert_eq!(of(&e("flatpak-error-quark", 11, "Summary has invalid or corrupted data"), false), Reason::Failed);
         assert_eq!(of(&e("flatpak-error-quark", 1, "x"), true), Reason::Failed);
