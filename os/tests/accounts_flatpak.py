@@ -195,6 +195,10 @@ def judge_links(ln):
         and heard("shell_terminal")[-3].endswith("/files/f33-extra")
         and heard("shell_terminal")[-2:] == ["<a  b><><$(id)>", "status=7"]
         and "in-the-environment" in str(ln.get("shell_typed", "")) and heard("shell_typed")[-1:] == ["status=5"],
+        "shell_says_the_link_ended": all(
+            word in str(ln.get("shell_ended", "")) for word in (
+                "dev environment has ended. You can link it again in Settings", "first=137",
+                "is not linked to a dev environment. You can link it in Settings", "second=1")),
         "shell_without_a_terminal": rc("shell_piped") == 0 and lines("shell_piped")[-1] == "in-the-app",
         "shell_without_bash": heard("shell_plain")[-4:] == ["no-bash", "uses=/bin/sh", "in-the-environment", "status=0"],
         "unlinked": refused("unlinked") and no_folder("unlinked_folder"),
