@@ -34,7 +34,8 @@ test("List opens with the first details and gives a stalled read only a short he
     stdin: {
       contents: `export { startFiles } from "./src/startFiles.tsx";
         export { FilesWindows } from "./src/windowState.ts";
-        export { LiveDb } from "@rouge-kit/live-query";`,
+        export { LiveDb } from "@rouge-kit/live-query";
+        export { folders } from "@rouge-kit/system";`,
       resolveDir: app,
     },
     outfile: bundle,
@@ -47,21 +48,21 @@ test("List opens with the first details and gives a stalled read only a short he
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
     plugins: [styleCompilerEsbuild()],
   });
-  const { startFiles, FilesWindows, LiveDb } = await import(pathToFileURL(bundle).href);
+  const { startFiles, FilesWindows, LiveDb, folders } = await import(pathToFileURL(bundle).href);
+  // The account's standard folders are read and watched apart from the listing this test counts and holds.
+  t.mock.method(folders.standard, "observe", () => () => {});
   await mkdir(home);
   const names = Array.from({ length: 80 }, (_, i) => "File-" + i);
   for (const name of [".first", ...names]) await writeFile(join(home, name), "a");
-  t.mock.method(fs, "watch", (path, options, notify) => {
-    // The listing's watch, not the one on the account's standard folders.
-    if (String(path).startsWith(home)) changed = notify;
+  t.mock.method(fs, "watch", (_, options, notify) => {
+    changed = notify;
     return { close() {}, on() {} };
   });
   const lstat = promises.lstat;
   let reads = 0;
   t.mock.method(promises, "lstat", async (path, options) => {
     const info = await lstat(path, options);
-    // Only the rows' readings: the window also watches the account's standard folders.
-    if (Buffer.isBuffer(path) && path.toString().startsWith(home)) {
+    if (Buffer.isBuffer(path)) {
       reads++;
       if (gate) {
         stalled = true;
