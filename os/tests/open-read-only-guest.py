@@ -43,7 +43,7 @@ def read(path):
 def give(app, seen):
     """A fresh file beside another, opened with APP: what the app said, and what is there afterwards."""
     stem = f"{KINDS[app]}-{os.urandom(4).hex()}"
-    folder = f"{HOME}/user/g12-{stem}"
+    folder = f"{HOME}/files/g12-{stem}"
     path, beside = f"{folder}/{stem}.png", f"{folder}/beside"
     report = f"{HOME}/apps/{app}/data/{stem}"
     os.makedirs(folder)

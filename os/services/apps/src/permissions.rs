@@ -260,7 +260,7 @@ mod tests {
     use std::cell::Cell;
 
     /// The image's override: a reset, and the person's folder for every app.
-    const EVERY: &[u8] = b"[Context]\nfilesystems=!host:reset;!host;~/user;\n";
+    const EVERY: &[u8] = b"[Context]\nfilesystems=!host:reset;!host;~/files;\n";
 
     /// Stands in for the library, with rules of its own: names an app may
     /// have (`KIND NAME`, a bus's name with the most it may do), `dri` for an
@@ -299,7 +299,7 @@ mod tests {
     }
 
     const RULES: &[&str] = &["shared network", "sockets wayland", "sockets pulseaudio", "devices dri", "org.example.Talk talk"];
-    const ALWAYS: &str = "[Context]\nfilesystems=~/user;\n";
+    const ALWAYS: &str = "[Context]\nfilesystems=~/files;\n";
 
     fn said(asks: &str, rules: &[&str], always: &str) -> Value {
         serde_json::to_value(of(asks.as_bytes(), EVERY, &here(rules, always)).unwrap()).unwrap()
@@ -311,7 +311,7 @@ mod tests {
     fn the_four_examples() {
         let all = said("[Application]\nname=x\nruntime=r/x/1\n[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n", RULES, ALWAYS);
         let from_app = |kind: &str, name: &str| json!({"what": {"kind": kind, "name": name}, "from": "app", "asked": true});
-        let user = |asked: bool| json!({"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": asked});
+        let user = |asked: bool| json!({"what": {"kind": "folder", "name": "~/files", "level": "write"}, "from": "image", "asked": asked});
         let (network, wayland, dri) = (from_app("share", "network"), from_app("socket", "wayland"), from_app("device", "dri"));
         assert_eq!(all, json!({"gets": [network, from_app("socket", "pulseaudio"), wayland, dri, user(false)], "refused": []}));
 
@@ -332,8 +332,8 @@ mod tests {
                 {"what": {"kind": "session_name", "name": "org.freedesktop.Flatpak", "level": "talk"}, "part": []}]})
         );
         // It asks for what every app has, for less of it, or for nothing.
-        for (asks, asked) in [("[Context]\nfilesystems=~/user;\n", true), ("[Context]\nfilesystems=home//user/:ro;\n", true), ("", false), ("[Context]\nfilesystems=~/user;!~/none;\n", true)] {
-            let refuses_none = |asked: &KeyFile| here(&["filesystems ~/user", "filesystems home//user/:ro", "filesystems !~/none"], ALWAYS)(asked).map(|_| (KeyFile::read(ALWAYS.as_bytes()).unwrap(), KeyFile::new()));
+        for (asks, asked) in [("[Context]\nfilesystems=~/files;\n", true), ("[Context]\nfilesystems=home//files/:ro;\n", true), ("", false), ("[Context]\nfilesystems=~/files;!~/none;\n", true)] {
+            let refuses_none = |asked: &KeyFile| here(&["filesystems ~/files", "filesystems home//files/:ro", "filesystems !~/none"], ALWAYS)(asked).map(|_| (KeyFile::read(ALWAYS.as_bytes()).unwrap(), KeyFile::new()));
             let all = of(asks.as_bytes(), EVERY, &refuses_none).unwrap();
             assert_eq!(serde_json::to_value(all).unwrap(), json!({"gets": [user(asked)], "refused": []}), "{asks}");
         }
@@ -343,7 +343,7 @@ mod tests {
     // gives, and what this service does not know: all said, none skipped.
     #[test]
     fn everything_is_passed_on() {
-        let always = "[Context]\nfilesystems=~/user;\nshared=ipc;\nnewer=a;b;\n[Newer Policy]\nx.y=z\n[Environment]\nA=1\n";
+        let always = "[Context]\nfilesystems=~/files;\nshared=ipc;\nnewer=a;b;\n[Newer Policy]\nx.y=z\n[Environment]\nA=1\n";
         let asks = "[Context]\nshared=ipc;\nsockets=wayland;if:wayland:has-wayland;x11;if:x11:!has-wayland;if:x11:true;\npersistent=.x;\nnewer=c;\n\
                     [Session Bus Policy]\norg.example.Talk=own\norg.example.None=none\n[USB Devices]\nenumerable-devices=vnd:1+dev:2;\nhidden-devices=vnd:3;\n";
         let all = of(asks.as_bytes(), EVERY, &here(RULES, always)).unwrap();
@@ -354,7 +354,7 @@ mod tests {
             [
                 "Account true Share ipc - ",
                 "App true Socket wayland - has-wayland",
-                "Image false Folder ~/user write ",
+                "Image false Folder ~/files write ",
                 "App true SessionName org.example.Talk talk ",
                 "Account false Unknown Context/newer a;b; ",
                 "Account false Unknown Newer Policy/x.y z ",
@@ -406,9 +406,9 @@ mod tests {
         }
         // So the image is not said to give it; and the app did ask for the
         // folder that the image gives.
-        let asks = "[Context]\nfilesystems=~/user:later;\n";
+        let asks = "[Context]\nfilesystems=~/files:later;\n";
         let here = |asked: &KeyFile| {
-            let gets = if asked.keys()?.is_empty() { ALWAYS } else { "[Context]\nfilesystems=~/user;~/user:later;\n" };
+            let gets = if asked.keys()?.is_empty() { ALWAYS } else { "[Context]\nfilesystems=~/files;~/files:later;\n" };
             Ok((KeyFile::read(gets.as_bytes())?, KeyFile::new()))
         };
         let all = of(asks.as_bytes(), EVERY, &here).unwrap();

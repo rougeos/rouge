@@ -1,11 +1,11 @@
 ---
 id: T3015
 title: Dev environments: the list says which environment still has its old folders
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T10:28Z
+updated: 2027-01-01T11:38Z
 parent: T2726
 ---
 
@@ -30,3 +30,5 @@ Settings will then show the note as long as it is true, with a way to restart fr
 - 2027-01-01T08:58Z From reading T2986: the note should be told only while the folders differ and the engine is still in use. If what ran has ended by itself, the next use has the new folders anyway, and a note would be stale.
 - 2027-01-01T10:28Z Seen on image 39, arm64: the note also stays when it is no longer true, after a session has the new folders already. What List says must end as soon as they are in force.
 - 2027-01-01T10:28Z From Apps, seen installed on image 39 (arm64): the note also stays when it is no longer true. A session had already got the new folders, and Settings still asked for a restart, as it knows only the answer to SetFolders. So List's word goes as soon as the new folders are in force, and not only after a stop.
+- 2027-01-01T11:36Z One more point for this piece, as it is the same answer of the same service: a download that is still wanted, on a metered line, is said as waiting with the reason metered, and not as failed with no_network (from T3010).
+- 2027-01-01T11:38Z started

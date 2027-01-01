@@ -262,7 +262,7 @@ fn add_source(apps: &Apps, name: &str, address: &str) {
 /// The other end of the question of what an app gets, as its unit runs it.
 fn rules(dir: &Path) -> PathBuf {
     let (socket, every) = (dir.join("rules"), dir.join("every"));
-    std::fs::write(&every, "[Context]\nfilesystems=~/user;\n").unwrap();
+    std::fs::write(&every, "[Context]\nfilesystems=~/files;\n").unwrap();
     let listener = UnixListener::bind(&socket).unwrap();
     std::thread::spawn(move || {
         for mut s in listener.incoming().flatten() {
@@ -5382,15 +5382,15 @@ fn what_counts_as_an_apps_data() {
     let at = home.join("apps/a.b.C");
     assert_eq!(data_of(&home, "a.b.C"), Has::NoFolder);
     // As an app's folder is after a start in which it saved nothing.
-    sh(&home, "mkdir -p apps/a.b.C/{data,config,.local/state,sandbox,reserved,cache,tmp,home/apps,home/config,home/user}; cd apps/a.b.C; echo r > app.toml; echo i > icon.svg; echo c > cache/c; echo t > tmp/t; mkdir data/empty");
+    sh(&home, "mkdir -p apps/a.b.C/{data,config,.local/state,sandbox,reserved,cache,tmp,home/apps,home/config,home/files}; cd apps/a.b.C; echo r > app.toml; echo i > icon.svg; echo c > cache/c; echo t > tmp/t; mkdir data/empty");
     assert_eq!(data_of(&home, "a.b.C"), Has::No);
-    for file in ["data/d", "config/c", ".local/state/s", "home/notes", "home/apps/x", "home/config/x", "reserved/r", "data.set-aside", "home/user.set-aside/f"] {
+    for file in ["data/d", "config/c", ".local/state/s", "home/notes", "home/apps/x", "home/config/x", "reserved/r", "data.set-aside", "home/files.set-aside/f"] {
         sh(&at, &format!("mkdir -p $(dirname {file}); echo x > {file}"));
         assert_eq!(data_of(&home, "a.b.C"), Has::Yes, "{file}");
         std::fs::remove_file(at.join(file)).unwrap();
     }
     // A folder of its own in its home counts, though empty.
-    std::fs::remove_dir(at.join("home/user.set-aside")).unwrap();
+    std::fs::remove_dir(at.join("home/files.set-aside")).unwrap();
     assert_eq!(data_of(&home, "a.b.C"), Has::No);
     std::fs::create_dir(at.join("home/Documents")).unwrap();
     assert_eq!(data_of(&home, "a.b.C"), Has::Yes);
@@ -5633,14 +5633,14 @@ fn the_folders_that_an_install_would_ask_about() {
     };
     let files = || vec!["files".to_string()];
     assert_eq!(
-        look("folders-named", "~/user/Projects:ro;xdg-download;xdg-documents/Zoom:create;/media;~/Games"),
-        (files(), Some(vec![folder("xdg-download", Write), folder("~/user/Projects", Read), folder("xdg-documents/Zoom", Write)])),
+        look("folders-named", "~/files/Projects:ro;xdg-download;xdg-documents/Zoom:create;/media;~/Games"),
+        (files(), Some(vec![folder("xdg-download", Write), folder("~/files/Projects", Read), folder("xdg-documents/Zoom", Write)])),
     );
-    assert_eq!(look("folders-read", "home:ro"), (files(), Some(vec![folder("user", Read)])));
+    assert_eq!(look("folders-read", "home:ro"), (files(), Some(vec![folder("files", Read)])));
     // All of them: no list.
     assert_eq!(look("folders-all", "home;xdg-download"), (files(), None));
     // Eight of nine, the last by name left out, as at a start.
-    let nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(|n| format!("~/user/{n}")).join(";");
+    let nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(|n| format!("~/files/{n}")).join(";");
     let (asks, folders) = look("folders-nine", &nine);
     assert_eq!((asks, folders.unwrap().len()), (files(), 8));
     // Only what no yes gives: the start asks nothing of it.
@@ -5665,11 +5665,11 @@ fn which_of_the_folders_are_not_there() {
     const HOME: &str = "ROUGE_APPS_TEST_HOME";
     if std::env::var_os(HOME).is_none() {
         let home = fresh("folders-home");
-        for there in ["user/Downloads", "user/Elsewhere", "user/Music"] {
+        for there in ["files/Downloads", "files/Elsewhere", "files/Music"] {
             std::fs::create_dir_all(home.join(there)).unwrap();
         }
-        std::fs::write(home.join("user/Pictures"), "").unwrap();
-        std::os::unix::fs::symlink("Elsewhere", home.join("user/Videos")).unwrap();
+        std::fs::write(home.join("files/Pictures"), "").unwrap();
+        std::os::unix::fs::symlink("Elsewhere", home.join("files/Videos")).unwrap();
         let result = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "tests::which_of_the_folders_are_not_there", "--nocapture"])
             .env("HOME", &home)
@@ -5695,7 +5695,7 @@ fn which_of_the_folders_are_not_there() {
     assert_eq!(apps.access(id, true).unwrap().folders, shown(&[]));
     // No folder of the person's, or something else in its place: none is there.
     let all = shown(&["documents", "download", "pictures", "music", "videos"]);
-    let user = PathBuf::from(std::env::var_os("HOME").unwrap()).join("user");
+    let user = PathBuf::from(std::env::var_os("HOME").unwrap()).join("files");
     std::fs::remove_dir_all(&user).unwrap();
     assert_eq!(apps.access(id, false).unwrap().folders, all);
     std::fs::write(&user, "").unwrap();
@@ -5713,7 +5713,7 @@ fn access_has_what_the_overrides_leave() {
     if std::env::var_os(HOME).is_none() {
         let home = fresh("overrides-home");
         std::fs::create_dir_all(home.join("flatpak/overrides")).unwrap();
-        std::fs::write(home.join("flatpak/overrides/global"), "[Context]\nfilesystems=~/user;\n").unwrap();
+        std::fs::write(home.join("flatpak/overrides/global"), "[Context]\nfilesystems=~/files;\n").unwrap();
         std::fs::write(home.join("flatpak/overrides/org.example.Folders"), "[Context]\nfilesystems=!xdg-download;xdg-documents:ro;\n").unwrap();
         let result = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "tests::access_has_what_the_overrides_leave", "--nocapture"])
@@ -5738,9 +5738,9 @@ fn access_has_what_the_overrides_leave() {
         return;
     }
     let permissions = permissions.unwrap();
-    let folders: Vec<_> = permissions.gets.iter().filter(|g| g.what.name.starts_with("~/user/")).map(|g| (g.what.name.as_str(), g.what.level.as_deref())).collect();
+    let folders: Vec<_> = permissions.gets.iter().filter(|g| g.what.name.starts_with("~/files/")).map(|g| (g.what.name.as_str(), g.what.level.as_deref())).collect();
     // Documents is not there in this home: it is said by the words all the same.
-    assert_eq!(folders, [("~/user/Documents", Some("read"))], "{permissions:?}");
+    assert_eq!(folders, [("~/files/Documents", Some("read"))], "{permissions:?}");
     assert!(permissions.refused.iter().any(|r| r.what.name == "xdg-download"), "{permissions:?}");
 }
 
@@ -5751,7 +5751,7 @@ fn the_longest_answers_reach_access() {
     let a = Asked::new();
     let words: Vec<String> = (0..rouge_peer::folder::KEPT_MAX)
         .map(|n| {
-            let name = format!("~/user/{n:02}");
+            let name = format!("~/files/{n:02}");
             format!("folder:rw:{name}{}", "\u{1f600}".repeat(rouge_peer::folder::NAME_MAX - name.len()))
         })
         .collect();

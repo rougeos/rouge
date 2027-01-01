@@ -9,8 +9,8 @@ that is asked about any folder, and to no other. One list of a
 build's folders, cut and in the order shown, is what is asked and what is
 given (flatpak-folders.c).
 
-A folder is opened beneath ~/user through no link, after the ceiling and
-the person's overrides, held, and mounted by that, in an empty ~/user
+A folder is opened beneath ~/files through no link, after the ceiling and
+the person's overrides, held, and mounted by that, in an empty ~/files
 that cannot be written. It is never made. .flatpak-info and "flatpak
 info" name the folders, so that the documents portal knows the app sees
 them; the sandbox is not made from those lines. Against Flatpak 1.18.6,
@@ -310,7 +310,7 @@ index df81676..d61a60f 100644
 +  g_autofree char *path = tidy_persist_path (persist);
 +
 +  return context->folders != NULL && context->folders->len > 0 && path != NULL &&
-+         strncmp (path, "user", 4) == 0 && (path[4] == '\0' || path[4] == '/');
++         strncmp (path, "files", 5) == 0 && (path[5] == '\0' || path[5] == '/');
 +}
 +
  /* With FLATPAK_APP_DATA_DIR an app's home is a directory of its own, "home"
@@ -359,8 +359,8 @@ index df81676..d61a60f 100644
 +                                        0700, error);
 +      if (data_fd < 0)
 +        return glnx_prefix_error (error, "Unable to open the app's home");
-+      if (fstatat (data_fd, "user", &stbuf, AT_SYMLINK_NOFOLLOW) == 0 && !S_ISDIR (stbuf.st_mode))
-+        return set_aside_in_home (data_fd, "user", error);
++      if (fstatat (data_fd, "files", &stbuf, AT_SYMLINK_NOFOLLOW) == 0 && !S_ISDIR (stbuf.st_mode))
++        return set_aside_in_home (data_fd, "files", error);
 +      return TRUE;
 +    }
 +
@@ -375,9 +375,9 @@ index df81676..d61a60f 100644
 +   * that would hide what the app has there. */
 +  if (context->folders != NULL && context->folders->len > 0)
 +    {
-+      g_hash_table_add (persistent_names, g_strdup ("user"));
-+      if (!g_hash_table_contains (places, "user") &&
-+          !clear_home_place (home_fd, "user", FLATPAK_EXPORT_PLACE_DIRECTORY, per_app_dir_lock_fd, error))
++      g_hash_table_add (persistent_names, g_strdup ("files"));
++      if (!g_hash_table_contains (places, "files") &&
++          !clear_home_place (home_fd, "files", FLATPAK_EXPORT_PLACE_DIRECTORY, per_app_dir_lock_fd, error))
 +        return FALSE;
 +    }
 +
@@ -401,7 +401,7 @@ index df81676..d61a60f 100644
     * in the exports */
 +  {
 +    g_autofree char *home = realpath (g_get_home_dir (), NULL);
-+    g_autofree char *user = home != NULL ? g_build_filename (home, "user", NULL) : NULL;
++    g_autofree char *user = home != NULL ? g_build_filename (home, "files", NULL) : NULL;
 +
 +    /* Closed by flatpak_context_append_bwrap_folders. */
 +    if (has_empty_around (context, exports, user))
@@ -415,8 +415,8 @@ index df81676..d61a60f 100644
     * Else it takes them to be folders of its own home, which is lost when it
     * ends. context is what is left after the overrides and the ceiling. */
    gboolean person_folder =
--    GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/user")) != FLATPAK_FILESYSTEM_MODE_NONE &&
-+    (GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/user")) != FLATPAK_FILESYSTEM_MODE_NONE ||
+-    GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/files")) != FLATPAK_FILESYSTEM_MODE_NONE &&
++    (GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/files")) != FLATPAK_FILESYSTEM_MODE_NONE ||
 +     (context->folders != NULL && context->folders->len > 0)) &&
      g_file_test (user_dirs, G_FILE_TEST_EXISTS);
  
@@ -457,7 +457,7 @@ index df81676..d61a60f 100644
    GHashTableIter iter;
    gpointer key, value;
 +  /* What the layers offer of the person's folder, before the cap. */
-+  FlatpakFilesystemMode offered = GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/user"));
++  FlatpakFilesystemMode offered = GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/files"));
 +
 +  /* Folder by folder: only where all of it was on offer (the image's override,
 +   * which the person can take back), and no higher than that. */
@@ -502,7 +502,7 @@ index df81676..d61a60f 100644
 +  g_autofree char *standard = flatpak_folder_standard_path (entry);
  
 +  if (standard != NULL)
-+    return g_build_filename (home, "user", standard, NULL);
++    return g_build_filename (home, "files", standard, NULL);
    if (strcmp (entry, "home") == 0)
      path = g_strdup (home);
    else if (g_str_has_prefix (entry, "~/"))
@@ -624,7 +624,7 @@ index df81676..d61a60f 100644
 +flatpak_context_apply_said (FlatpakContext *context, FlatpakContext *person)
 +{
 +  g_autofree char *home = realpath (g_get_home_dir (), NULL);
-+  g_autofree char *user = home != NULL ? g_build_filename (home, "user", NULL) : NULL;
++  g_autofree char *user = home != NULL ? g_build_filename (home, "files", NULL) : NULL;
 +
 +  for (guint i = 0; user != NULL && context->folders != NULL && i < context->folders->len; )
 +    {
@@ -658,7 +658,7 @@ index df81676..d61a60f 100644
 +  flatpak_context_apply_said (context, person);
 +  if (home != NULL)
 +    {
-+      user = g_build_filename (home, "user", NULL);
++      user = g_build_filename (home, "files", NULL);
 +      user_fd = link_openat (AT_FDCWD, user, 0);
 +    }
 +
@@ -710,7 +710,7 @@ index df81676..d61a60f 100644
 +
 +  if (home != NULL)
 +    {
-+      g_autofree char *user = g_build_filename (home, "user", NULL);
++      g_autofree char *user = g_build_filename (home, "files", NULL);
 +
 +      user_fd = link_openat (AT_FDCWD, user, 0);
 +      /* No folder of the person's, or something else in its place: none of
@@ -779,7 +779,7 @@ index df81676..d61a60f 100644
 +  for (guint i = 0; context->folders != NULL && i < context->folders->len; i++)
 +    {
 +      const FlatpakFolder *folder = context->folders->pdata[i];
-+      g_autofree char *entry = *folder->path == '\0' ? g_strdup ("~/user") : g_strconcat ("~/user/", folder->path, NULL);
++      g_autofree char *entry = *folder->path == '\0' ? g_strdup ("~/files") : g_strconcat ("~/files/", folder->path, NULL);
 +      int mode = folder->is_write ? FLATPAK_FILESYSTEM_MODE_READ_WRITE : FLATPAK_FILESYSTEM_MODE_READ_ONLY;
 +      g_autofree char *path = home != NULL ? said_path_of (entry, home) : NULL;
 +      g_autoptr(GPtrArray) less = g_ptr_array_new_with_free_func (g_free);
@@ -845,7 +845,7 @@ index df81676..d61a60f 100644
 +flatpak_context_append_bwrap_folders (FlatpakContext *context, FlatpakBwrap *bwrap, FlatpakExports *exports)
 +{
 +  g_autofree char *home = realpath (g_get_home_dir (), NULL);
-+  g_autofree char *user = home != NULL ? g_build_filename (home, "user", NULL) : NULL;
++  g_autofree char *user = home != NULL ? g_build_filename (home, "files", NULL) : NULL;
 +  gboolean has_around = has_empty_around (context, exports, user);
 +
 +  for (guint i = 0; user != NULL && context->folders != NULL && i < context->folders->len; i++)
@@ -900,11 +900,11 @@ index 0000000..24c93d4
 +
 +#include <glib.h>
 +
-+/* A folder of the person's, at or below ~/user. */
++/* A folder of the person's, at or below ~/files. */
 +typedef struct
 +{
-+  char    *name;     /* as it is asked: "user", "xdg-download/x", "~/user/Projects" */
-+  char    *path;     /* below ~/user: "", "Downloads/x" */
++  char    *name;     /* as it is asked: "files", "xdg-download/x", "~/files/Projects" */
++  char    *path;     /* below ~/files: "", "Downloads/x" */
 +  gboolean is_write;
 +  int      fd;       /* held open once it was looked at; else -1 */
 +} FlatpakFolder;
@@ -930,7 +930,7 @@ index 0000000..24c93d4
 +FlatpakFolder *flatpak_folder_of (const char *entry,
 +                                  gboolean    is_write);
 +
-+/* Where below ~/user a standard folder's word leads ("xdg-download/x"), by
++/* Where below ~/files a standard folder's word leads ("xdg-download/x"), by
 + * the table and never by user-dirs.dirs; NULL for another entry. Any name. */
 +char *flatpak_folder_standard_path (const char *entry);
 +
@@ -984,7 +984,7 @@ index 0000000..0f4bec6
 +#define FOLDERS_MAX 8
 +#define NAME_MAX_CHARS 64
 +
-+#define OWN_PREFIX "~/user/"
++#define OWN_PREFIX "~/files/"
 +
 +static const struct { const char *word; const char *disk; } standard[] = {
 +  { "xdg-documents", "Documents" },
@@ -997,7 +997,7 @@ index 0000000..0f4bec6
 +
 +/* The order in which they are shown; all others follow by name. */
 +static const char *shown_first[] = {
-+  "user", "xdg-documents", "xdg-download", OWN_PREFIX "Projects",
++  "files", "xdg-documents", "xdg-download", OWN_PREFIX "Projects",
 +  "xdg-pictures", "xdg-music", "xdg-videos", "xdg-desktop",
 +};
 +
@@ -1090,10 +1090,10 @@ index 0000000..0f4bec6
 +{
 +  g_autofree char *name = NULL;
 +  g_autofree char *path = NULL;
-+  const char *own = below_of (entry, "~/user");
++  const char *own = below_of (entry, "~/files");
 +
 +  if (own != NULL && *own == '\0')
-+    return folder_new (g_strdup ("user"), g_strdup (""), is_write);
++    return folder_new (g_strdup ("files"), g_strdup (""), is_write);
 +
 +  for (gsize i = 0; i < G_N_ELEMENTS (standard); i++)
 +    {
@@ -1126,7 +1126,7 @@ index 0000000..0f4bec6
 +static gboolean
 +is_all (const char *entry)
 +{
-+  const char *own = below_of (entry, "~/user");
++  const char *own = below_of (entry, "~/files");
 +
 +  return strcmp (entry, "host") == 0 || strcmp (entry, "host-root") == 0 ||
 +         strcmp (entry, "home") == 0 || (own != NULL && *own == '\0') ||
@@ -1213,7 +1213,7 @@ index 0000000..0f4bec6
 +  if (is_all_written)
 +    g_ptr_array_set_size (folders, 0);
 +  if (is_all_written || is_all_read)
-+    g_ptr_array_add (folders, folder_new (g_strdup ("user"), g_strdup (""), is_all_written));
++    g_ptr_array_add (folders, folder_new (g_strdup ("files"), g_strdup (""), is_all_written));
 +  g_ptr_array_sort (folders, compare_shown);
 +  return g_steal_pointer (&folders);
 +}
@@ -1254,7 +1254,7 @@ index 0000000..0f4bec6
 +      FlatpakFolder *folder = folders->pdata[i];
 +
 +      /* All of them, to change them, is the word "files" and no other. */
-+      if (folder->is_write && strcmp (folder->name, "user") == 0)
++      if (folder->is_write && strcmp (folder->name, "files") == 0)
 +        continue;
 +      g_ptr_array_add (words, word_of (folder, folder->is_write));
 +    }
@@ -1272,8 +1272,8 @@ index 0000000..0f4bec6
 +  if (!is_write && !g_str_has_prefix (word, "folder:ro:"))
 +    return NULL;
 +  word += strlen ("folder:rw:");
-+  if (strcmp (word, "user") == 0)
-+    return is_write ? NULL : folder_new (g_strdup ("user"), g_strdup (""), FALSE);
++  if (strcmp (word, "files") == 0)
++    return is_write ? NULL : folder_new (g_strdup ("files"), g_strdup (""), FALSE);
 +  folder = flatpak_folder_of (word, is_write);
 +  /* Only the one way of writing it. */
 +  if (folder != NULL && strcmp (folder->name, word) != 0)

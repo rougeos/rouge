@@ -17,7 +17,7 @@ interface com.rougeos.Permissions
 type Kind (first, update, alone)
 
 # A folder of the person's that an app names. name: Flatpak's (xdg-download,
-# xdg-documents/Zoom), ~/user/... for one of the person's own, or user for all
+# xdg-documents/Zoom), ~/files/... for one of the person's own, or files for all
 # of them, which is only asked to read.
 type Folder (
   name: string,

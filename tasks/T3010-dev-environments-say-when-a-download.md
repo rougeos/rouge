@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T09:21Z
+updated: 2027-01-01T11:36Z
 parent: T2872
 ---
 
@@ -37,3 +37,9 @@ Steps: a fresh account, Developer Mode on, open Terminal, New Shell, unplug the 
 - 2027-01-01T08:31Z Building the remedy as a second commit: drop a silent pull after 2 min, retry after an outage, retry a failed one on a later List
 - 2027-01-01T09:21Z The second half is read: after two silent minutes the connection is made anew, and after a lost network the download tries again by itself for ten minutes.
   - One point went back before the commit: a download begun on an ordinary line must not go on by itself on a metered one, such as a phone's hotspot.
+- 2027-01-01T11:36Z Second commit on local base/env-quiet: a download goes on by itself after an outage; none begun unmetered asks anew on a metered line. Unit tests, clippy, check-sources, whole engine suite pass (EE39 skipped)
+- 2027-01-01T11:36Z Read and accepted (0f4e8d7578, local base/env-quiet); it goes into image 41.
+  - A download whose connection is silent for two minutes is asked for anew. One that lost its network is tried again for ten minutes, and after that whenever somebody asks for the list.
+  - One begun on an ordinary line does not go on by itself on a metered one.
+  - The engine suite passes (55, one skipped for want of an installed image), each repair was seen red without it.
+  - Not seen yet: a real network that goes away, on an installed image. Left with T3015: on a metered line List should say that the line is metered, not that there is no network.

@@ -244,7 +244,7 @@ type Brought (
 type Permission (
   # share: network, ipc. socket: wayland, pulseaudio, session-bus (the whole
   # bus) and the like. device: dri, all and the like. feature: bluetooth and
-  # the like. folder: ~/user, host, xdg-download/x and the like. The three
+  # the like. folder: ~/files, host, xdg-download/x and the like. The three
   # names: a name on that bus. policy: SUBSYSTEM.KEY. usb: which devices.
   # unknown: a kind this service does not know, with GROUP/KEY as the name.
   kind: (share, socket, device, feature, folder, session_name, system_name, accessibility_name, policy, usb, unknown),
@@ -301,7 +301,7 @@ type Permissions (
 # A folder of the person's that an app is asked about by itself. name: `user`
 # (all of them, to read only), `xdg-documents`, `xdg-download`, `xdg-pictures`,
 # `xdg-music`, `xdg-videos` or `xdg-desktop`, alone or with a path below, or
-# `~/user/NAME` for one of the person's own. The app chose what follows the
+# `~/files/NAME` for one of the person's own. The app chose what follows the
 # first part: show it as the app's words.
 type Folder (
   name: string,

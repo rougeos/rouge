@@ -5,7 +5,7 @@ status: done
 owner: agent-startup-mount
 area: os
 created: 2027-01-01
-updated: 2027-01-01T10:02Z
+updated: 2027-01-01T11:11Z
 ---
 
 ## Goal
@@ -50,6 +50,7 @@ Find the cause by starting the image until it happens again with the reason reco
 - 2027-01-01T08:20Z checked: The reason is known from a failed start's own journal, or it is said how many starts did not show it
 - 2027-01-01T08:20Z checked: The tests print the journal of every unit that failed at a start
 - 2027-01-01T10:02Z done
+- 2027-01-01T11:11Z Image 39 runs on the M1 Air since 11:10Z: started in 20.9 s, no failed unit, both parts of the data disk mounted; image 36 is kept as the way back.
 
 ## Result
 
