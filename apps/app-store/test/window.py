@@ -117,8 +117,8 @@ def spot(app, node):
 def twice(app):
     """A press that follows Install at once, where Cancel has come, does not cancel (T3074)."""
     key("ctrl+f")
-    typed("Waveform")
-    tile = wait_for(lambda: next((n for n in nodes(app.tree()) if n.get("label") == "Waveform"
+    typed("Fresco")
+    tile = wait_for(lambda: next((n for n in nodes(app.tree()) if n.get("label") == "Fresco"
                                   and n.get("role") == "button"), None))
     press_at(app, tile)
     install = wait_for(lambda: button(app, "Install"))
