@@ -40,9 +40,10 @@ def app_sees(app):
 
 
 def plain_command(app, mark):
-    """A command the running app sends to the computer with no terminal, from inside its sandbox."""
+    """A command the running app sends to the computer with no terminal: in the sandbox's files, as the person."""
     pid = flatpak_pid(app)
-    r = p.d.call("root", f"timeout 60 flatpak enter {pid} /usr/bin/env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus "
+    r = p.d.call("root", f"timeout 60 nsenter -t {pid} -m -S $(id -u g38) -G $(id -g g38) "
+                         f"/usr/bin/env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus "
                          f"/usr/bin/flatpak-spawn --host sh -c 'cat /var/tmp/envname' 2>&1; echo rc=$?")
     say(f"plain command {mark}:", r["out"][-600:])
     return r["out"]
@@ -81,6 +82,15 @@ def launch(app, folder=None):
         time.sleep(5)
         p.shot("code-after-welcome")
         S["welcomed"] = True
+    w = editor_window(app)
+    if app == ZED and w:
+        # No graphics card here: Zed's own dialog, Skip; then its own question of trust, Enter.
+        p.shot("zed-first")
+        p.d.click(w["x"] + w["width"] / 2, w["y"] + w["height"] / 2 + 106)
+        time.sleep(3)
+        p.d.key("ret")
+        time.sleep(3)
+        p.shot("zed-ready")
     p.ui()
     say("windows:", [(w["box"] or w["app_id"], w["title"], w["focused"]) for w in p.u["windows"]])
     if not flatpak_pid(app):
@@ -103,7 +113,12 @@ def terminal_run(app, tag, words="sh w", new=True):
     focus(app)
     p.sh("rm -f Alpha/ran.txt Beta/ran.txt", check=False)
     p.d.key("ctrl+shift+grave_accent" if new and app == CODE else "ctrl+grave_accent")
-    time.sleep(25)
+    time.sleep(12)
+    if app == CODE and not S.get("trusted"):
+        p.shot(f"{tag}-trust")
+        p.d.key("ret")  # the editor's own "Trust Folder & Continue"
+        S["trusted"] = True
+    time.sleep(20)
     p.shot(f"{tag}-terminal")
     p.type(words + "\n")
     end = time.monotonic() + 40
@@ -287,6 +302,8 @@ def b5():
     def tap(nid):
         n = next(n for n in card() if n[0] == nid)
         x, y, w, h = n[3]
+        p.d.events([p.d.pointer(x + w / 2, y + h / 2)], 0.12)  # the pointer comes to rest on it first
+        time.sleep(2)
         p.d.click(x + w / 2, y + h / 2)
         time.sleep(3)
 
@@ -302,6 +319,7 @@ def b5():
         say(f"{attempt} press on Link; card:", [(n[0], n[2]) for n in card() if n[2]], "record:", saved()[-200:])
         if not any(n[0] == "link-confirm" for n in card()):
             break
+        say("the shell's words:", p.sh("journalctl --user -o cat --since=-2min | grep -F '[links]' | tail -5", check=False))
     verdict("7 one press on Link in the question links the app", attempt == "first" and any(n[0] == "link-start-again" for n in card()), attempt=attempt)
     before = flatpak_pid(CODE)
     if not verdict("7 it offers Start Again", any(n[0] == "link-start-again" for n in card())):
@@ -393,6 +411,14 @@ def b7():
             after == [] and "written-after-off" not in got, said=said, before=seen, after=after, reads_new_file=got[:100])
     out = plain_command(CODE, "developer mode off")
     verdict("7 Developer Mode off: its commands are refused", "rc=0" not in out, out=out[-300:])
+    got = terminal_run(CODE, "code-off")
+    verdict("7 Developer Mode off: a new terminal of the running editor runs nowhere", got == "", got=got)
+    quit_app(CODE)
+    launch(CODE)
+    p.shot("code-off-reopened")
+    seen = app_sees(CODE)
+    verdict("7 Developer Mode off, editor opened again: no environment folder", seen == [], sees=seen,
+            record=p.d.call("root", f"cat /home/g38/apps/{CODE}/rouge-link 2>&1 || true")["out"][-300:])
 
 
 for name, fn in (("b1 environments", b1), ("b2 editors installed", b2), ("b3 link both", b3), ("b4 unlink one", b4),
