@@ -443,6 +443,7 @@ dependencies = [
 name = "rouge-menus"
 version = "0.0.1"
 dependencies = [
+ "async-trait",
  "futures-lite",
  "kit-artwork",
  "kit-system",

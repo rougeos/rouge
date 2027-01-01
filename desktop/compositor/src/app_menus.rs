@@ -97,7 +97,8 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 /// The bus's own bound for a name, and ours for a path, which it has none for.
 const LONGEST: usize = 255;
 /// The objects that give an address which one connection has at once: a window has one, and a
-/// second for a moment.
+/// second for a moment. (All of an app's objects and connections are limited together, whatever
+/// their kind: shares.rs, clients.rs.)
 const OBJECTS: usize = 256;
 /// How long an app has to answer once an item was chosen.
 const WITHIN: Duration = Duration::from_secs(1);

@@ -62,6 +62,12 @@ impl Process {
         self.sandbox_and_facts(group_of).map(|(app, instance, _)| (app, instance))
     }
 
+    /// Whether its control group is one of a sandbox's instance, whether or not that is confirmed: one that is
+    /// and is not known by `sandbox` is nobody's, and never a program in no sandbox.
+    pub fn is_in_a_sandboxs_group(&self, group_of: fn(i32) -> Option<String>) -> bool {
+        self.known_by(group_of, |group| Some(names_a_sandbox(group))).unwrap_or(false)
+    }
+
     /// `sandbox`, with the instance's facts as they were read to know it: they are read once.
     fn sandbox_and_facts(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String, String)> {
         self.known_by(group_of, |group| {
@@ -136,6 +142,10 @@ fn is_running(process: &OwnedFd) -> bool {
 pub fn app_files(app: &str, instance: &str) -> Option<PathBuf> {
     let info = small(folder::instance(instance)?.info)?;
     (name_in(&info)? == app).then(|| said(&info, "[Instance]", "app-path").map(PathBuf::from))?
+}
+
+fn names_a_sandbox(group: &str) -> bool {
+    group.split('/').any(|name| name.starts_with("app-flatpak-"))
 }
 
 /// `…/app-flatpak-<app id>-<instance>.scope`, the last of the group's names: the app and the number
@@ -230,6 +240,16 @@ mod tests {
             "/app-flatpak-org.a\\b-7.scope", "/app-flatpak-org.a.b-123456789012345678901.scope", "/flatpak-org.a.b-7.scope", "/app-flatpak-org.a.b-7.service",
         ] {
             assert_eq!(scope(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn a_group_of_a_sandbox_confirmed_or_not() {
+        for yes in ["/app.slice/app-flatpak-org.a.b-7.scope", "/app-flatpak-org.a.b-7.scope/inner", "/app-flatpak-org.a.b.scope"] {
+            assert!(names_a_sandbox(yes), "{yes}");
+        }
+        for no in ["", "/user.slice/user-1000.slice/session-2.scope", "/app.slice/app-org.a.b.service", "/flatpak-org.a.b-7.scope"] {
+            assert!(!names_a_sandbox(no), "{no}");
         }
     }
 

@@ -50,8 +50,7 @@ impl Item {
     /// Whether whoever has read this menu would read it otherwise now: other items or in another order, or one
     /// of them says something else. (Of a menu in it: only what that says itself.)
     pub fn is_read_otherwise(&self, new: &Item) -> bool {
-        let read = |menu: &Item| menu.items.iter().map(|item| (item.id, item.says.clone())).collect::<Vec<_>>();
-        read(self) != read(new)
+        !self.items.iter().map(|item| (item.id, &item.says)).eq(new.items.iter().map(|item| (item.id, &item.says)))
     }
 
     /// The item with this number, itself or in it.

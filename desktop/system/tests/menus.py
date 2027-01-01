@@ -70,7 +70,7 @@ apps = []
 class Bus:
     """A private bus, with the limits that a session's has. `limits`: others."""
 
-    LIMITS = {"max_incoming_bytes": 10**9, "max_outgoing_bytes": 10**9, "max_completed_connections": 10**5, "max_connections_per_user": 10**5,
+    LIMITS = {"max_message_size": 128 << 20, "max_incoming_bytes": 10**9, "max_outgoing_bytes": 10**9, "max_completed_connections": 10**5, "max_connections_per_user": 10**5,
               "max_names_per_connection": 50000, "max_match_rules_per_connection": 50000, "max_replies_per_connection": 50000}
 
     def __init__(self, name, limits=None):
@@ -95,6 +95,8 @@ class Relay:
     def __init__(self, on, name):
         self.bus, self.env = on.address, dict(on.env, DBUS_SESSION_BUS_ADDRESS=f"unix:path={state}/{name}")
         self.gates, self.words = {}, {}
+        # All that the bus has said to its programs.
+        self.said = bytearray()
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(f"{state}/{name}")
         self.listener.listen()
@@ -116,6 +118,8 @@ class Relay:
                 if way in self.words and self.words[way] in got[0]:
                     self.gates[way].clear()
                 self.gates[way].wait()
+                if way >= 0:
+                    self.said += got[0]
                 socket.send_fds(sink, [got[0]], got[1])
                 [os.close(fd) for fd in got[1]]
             sink.shutdown(socket.SHUT_WR)
@@ -317,7 +321,7 @@ def whose_menu(desk, a, b, boxed, twin, bare):
     calls = a.calls(), b.calls()
     a.tell({"take": "org.example.Mine"})
     back = desk.until(lambda l: is_top(l, 15) and state_of(l) == "ready")
-    report(state_of(got) == "none" and calls == ([], []) and titles(back) == TOP, "a-name-that-goes-to-another", f"{got}, {calls}, {back}")
+    report(state_of(got) == "none" and calls == (["Event 0 closed"], []) and titles(back) == TOP, "a-name-that-goes-to-another", f"{got}, {calls}, {back}")
     # A name that nobody has yet, and that is given back.
     got = desk.front(16, is_process(a), "org.example.Later")
     a.tell({"take": "org.example.Later"})
@@ -354,7 +358,8 @@ def whose_menu(desk, a, b, boxed, twin, bare):
         got = desk.front(31 + i, client, app.name)
         desk.ask(31 + i, press=1)
         calls = app.calls()
-        report(state_of(got) == "none" and calls == [], case, f"{got}, it was called {calls}")
+        # (The one in front before may be closed in the app meanwhile: nothing else is said to it.)
+        report(state_of(got) == "none" and set(calls) <= {"Event 0 closed"}, case, f"{got}, it was called {calls}")
 
 
 def a_press(desk, a):
@@ -449,7 +454,7 @@ def an_open_menu(desk, a, b, twin):
     desk.front(52, is_process(twin), None)
     a.tell({"menu": [item(1, "Unseen")], "isSaid": True})
     got, calls = desk.rest(), a.calls()
-    report(calls == ["Event 1 closed"] and got == [], "open-as-its-window-leaves", f"{calls}, {got}")
+    report(calls == ["Event 1 closed", "Event 0 closed"] and got == [], "open-as-its-window-leaves", f"{calls}, {got}")
     a.tell({"menu": MENU})
     desk.front(50, is_process(a), a.name)
 
@@ -734,7 +739,9 @@ def too_much(desk, a, twin):
     report(state_of(got) == "none", "too-long-an-answer", str(got)[:200])
     a.tell({"menu": [item(i, "x") for i in range(1, 2501)], "isSaid": True})
     got = desk.top(50, 4)
-    report(len(titles(got)) == 2000, "too-many-items", len(titles(got)))
+    desk.ask(50, all=90)
+    whole = desk.until(lambda l: l.get("all") == 90)
+    report((len(titles(got)), len(titles(whole))) == (64, 2000), "too-many-items", f"{len(titles(got))} titles, {len(titles(whole))} in the whole menu")
     a.tell({"menu": MENU})
 
     # An app whose menu comes after its window, and says nothing of it.
@@ -744,7 +751,7 @@ def too_much(desk, a, twin):
     got = desk.front(53, is_process(a), a.name)
     then = desk.top(53, 6)
     took, calls = time.monotonic() - at, a.calls()
-    report(state_of(got) == "none" and titles(then) == TOP and 2 < took < 5 and calls == ["GetLayout 0 1"] * 3, "a-menu-that-is-late", f"{got}, {then} after {took:.1f} s, {calls}")
+    report(state_of(got) == "none" and titles(then) == TOP and 2 < took < 5 and [c for c in calls if c != "Event 0 closed"] == ["GetLayout 0 1"] * 3, "a-menu-that-is-late", f"{got}, {then} after {took:.1f} s, {calls}")
 
     # An app that does not answer, and another beside it.
     os.kill(twin.pid, signal.SIGSTOP)
@@ -767,6 +774,80 @@ def too_much(desk, a, twin):
     os.kill(bus.pid, signal.SIGCONT)
     got = desk.top(62)
     report(titles(got) == TOP, "a-bus-that-is-late", got)
+
+
+def what_an_app_may_answer():
+    """An app's window has what the app says within bounds, and no more: the rest of the desktop goes on."""
+    relay = Relay(bus, "bounds")
+    desk = Program(on=relay)
+    a, b, boxed, bare = App(MENU), App([item(1, "Other")]), App(MENU), App(MENU)
+    put_in(91, boxed), put_in(92, bare, facts=False)
+
+    # A window of a program in no sandbox is not a sandboxed connection's, whatever its number, and neither is one
+    # that is in an instance's control group and cannot be confirmed to be in one.
+    got = desk.front(300, is_process(boxed), boxed.name), desk.front(301, is_process(bare), bare.name)
+    calls = boxed.calls(), bare.calls()
+    report([state_of(g) for g in got] == ["none"] * 2 and calls == ([], []), "a-sandbox-is-never-a-plain-program", f"{got}, {calls}")
+
+    # Names that are not the one in front's come and go.
+    desk.front(302, is_process(a), a.name)
+    desk.rest()
+    b.tell({"flaps": 300, "name": "org.example.Flap"})
+    time.sleep(0.5)
+    heard = bytes(relay.said).count(b"org.example.Flap")
+    report(heard == 0, "only-the-watched-name-is-heard", f"{heard} times")
+
+    # What was read is closed as another window comes to the front.
+    a.calls()
+    desk.front(303, is_process(b), b.name)
+    calls = a.calls()
+    report(calls == ["Event 0 closed"], "a-menu-that-is-left-is-closed", calls)
+
+    # Longer than the program's whole memory.
+    huge = App([item(1, "Small")])
+    huge.tell({"menu": [item(1, "x" * 70_000_000)]})
+    got = desk.front(304, is_process(huge), huge.name)
+    alive = desk.proc.poll() is None
+    then = desk.front(305, is_process(a), a.name) if alive else None
+    report(alive and state_of(got) in ("none", "silent") and titles(then) == TOP, "an-answer-longer-than-its-memory",
+           f"ended with {desk.proc.poll()}, {str(got)[:100]}, {then}")
+    huge.end()
+    if not alive:
+        desk = Program(on=relay)
+        desk.front(305, is_process(a), a.name)
+    a.tell({"bigSignal": 70_000_000})
+    time.sleep(1.5)
+    alive = desk.proc.poll() is None
+    then = None
+    if alive:
+        a.tell({"menu": [item(1, "Still")], "isSaid": True})
+        then = desk.until(lambda l: titles(l) == ["Still"])
+    report(alive and then is not None, "a-signal-longer-than-its-memory", f"ended with {desk.proc.poll()}, {then}")
+    if not alive:
+        desk = Program(on=relay)
+    a.tell({"menu": MENU})
+
+    # The bar's titles: fewer and shorter than a menu's rows.
+    a.tell({"menu": [item(i, '"' * 255) for i in range(1, 65)]})
+    got = desk.front(306, is_process(a), a.name)
+    size = len(json.dumps((got or {}).get("items", []), separators=(",", ":")).encode())
+    report(state_of(got) == "ready" and 0 < len(titles(got)) < 64 and size <= 32 << 10, "the-bars-titles-are-short", f"{len(titles(got))} titles, {size} bytes")
+
+    # Titles that change without end are told less and less often, and the last ones still come.
+    a.tell({"menu": [item(1, "Start")]})
+    desk.front(307, is_process(a), a.name)
+    desk.rest()
+    start, n, told = time.monotonic(), 0, []
+    while time.monotonic() - start < 12:
+        n += 1
+        a.tell({"menu": [item(1, f"T{n}")], "isSaid": True})
+        while (line := desk.line(0.1)) is not None:
+            told.append(titles(line)[0])
+    last = desk.until(lambda l: titles(l) == [f"T{n}"], 6)
+    report(len(told) <= 20 and (last is not None or told[-1] == f"T{n}"), "titles-without-end-are-told-less-often", f"{len(told)} in 12 s of {n}, then {last}")
+    desk.end()
+    for app in (a, b, boxed, bare):
+        app.end()
 
 
 def the_registrar(desk, a, b, boxed):
@@ -793,7 +874,7 @@ def the_registrar(desk, a, b, boxed):
     a.tell({"unregister": 1})
     desk.ask(75, before, press=5)
     got, calls = desk.rest(), a.calls()
-    report([l["state"] for l in got if "state" in l] == ["none", "refused"] and calls == [], "taken-back", f"{got}, {calls}")
+    report([l["state"] for l in got if "state" in l] == ["none", "refused"] and calls == ["Event 0 closed"], "taken-back", f"{got}, {calls}")
     a.tell({"register": [1, "/menu/1"]})
     got = desk.front(71, is_process(b))
     report(state_of(got) == "none", "another-programs-registered-menu", got)
@@ -1353,6 +1434,7 @@ try:
     the_whole_menu(desk, a)
     an_app_that_is_slow(desk, a)
     too_much(desk, a, twin)
+    what_an_app_may_answer()
     the_registrar(desk, a, b, boxed)
 
     # A program that registers without end keeps nobody out, and the shell hears of it now and then.
@@ -1485,7 +1567,7 @@ try:
     a.calls()
     at = time.monotonic()
     code, took, calls = desk.end(), time.monotonic() - at, a.calls()
-    report(code == 0 and state_of(got) == "ready" and calls == ["Event 1 closed"] and took < 1, "ends-with-its-input", f"exit {code} after {took:.2f} s, {calls}")
+    report(code == 0 and state_of(got) == "ready" and calls == ["Event 1 closed", "Event 0 closed"] and took < 1, "ends-with-its-input", f"exit {code} after {took:.2f} s, {calls}")
     os.kill(bus.pid, signal.SIGTERM)
 finally:
     for app in list(apps):

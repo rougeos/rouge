@@ -16,6 +16,7 @@ programs of the check's stand for the desktop (the one that has its name) and fo
   window, a gray one and a menu run nothing.
 - `.closed-menu`: what changes in a menu that is not open is not told. `.open-menu`: in an open one it is, by a
   signal to everyone that holds two numbers and no word. `.closed-again`: and no more once it is closed.
+  `.left`: nor of a window whose bar the desktop has closed, until it reads it again.
   `.opened-late`: what changed after a menu was read and before it is open is told as it opens. `.next-desktop`:
   another desktop has none open.
 - `.boxed`: the app itself behind Flatpak's bus filter, with the one right that its package asks for (it may see the
@@ -298,6 +299,10 @@ def exported(work, env, address):
         app.set({"key": "a", "canErase": True}, {"key": "b"}, rest)
         time.sleep(QUIET_S)
         judge("closed-again", desk.signals[since:] == [], {"told": desk.signals[since:]}, app)
+        # (Read anew, as the desktop does: one that was closed counts as not read.)
+        of[a].layout(texts[a][0], 1)
+        app.set({"key": "a", "canErase": True, "isBold": True}, {"key": "b"}, rest)
+        time.sleep(QUIET_S)
         before = of[a].about(texts[a][0])
         of[a].event(texts[a][0], "opened")
         wait_for(lambda: desk.signals[since:], 5, 0.02)
@@ -326,6 +331,21 @@ def exported(work, env, address):
         time.sleep(QUIET_S)
         seen = {"is desktop": is_next, "old": desk.signals[since:], "new": other.signals[theirs:], "reads": refusal(lambda: Of(other, shown[a]).layout(0, 1))}
         judge("next-desktop", seen == {"is desktop": True, "old": [], "new": [], "reads": None}, seen, app)
+
+        # The bar is closed as the desktop goes to another window: of this one nothing more is said.
+        of_next = Of(other, shown[a])
+        of_next.titles()
+        of_next.event(0, "closed")
+        since = len(other.signals)
+        app.set({"key": "a", "hasCommands": False}, {"key": "b"}, rest)
+        time.sleep(QUIET_S)
+        left = other.signals[since:]
+        # (Read again, it is told of again.)
+        of_next.titles()
+        since = len(other.signals)
+        app.set({"key": "a", "isBold": True}, {"key": "b"}, rest)
+        wait_for(lambda: other.signals[since:], 5, 0.02)
+        judge("left", left == [] and 0 in changes(other, since, shown[a][1]), {"told after it was left": left, "told after it was read again": other.signals[since:]}, app)
 
         before = app.thread()
         time.sleep(2)

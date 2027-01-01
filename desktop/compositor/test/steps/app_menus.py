@@ -137,6 +137,23 @@ def step(hc, renderer, target, work):
         c("app-menus give :1.9 /" + "p" * 255)
         time.sleep(0.4)
         say(menus() is None, f"a path of 256 characters is no address: {menus()} (T2981)")
+        # One that it takes back is told at once, though the one before was told only just now.
+        c("app-menus give :1.9 /Taken/0")
+        becomes((":1.9", "/Taken/0"))
+        c("app-menus give :1.9 /Taken/1")
+        becomes((":1.9", "/Taken/1"))
+        taken = []
+        for i in range(2, 7):
+            c(f"app-menus give :1.9 /Taken/{i}")
+            becomes((":1.9", f"/Taken/{i}"))
+            start = time.monotonic()
+            c("app-menus drop 3")
+            hc.wait_for(lambda: menus() is None, 3)
+            taken.append(time.monotonic() - start)
+        say(menus() is None and max(taken) < 0.15, f"an address taken back is told at once: after {[round(t, 2) for t in taken]} s (T2981)")
+        # (Its other objects go too.)
+        for _ in range(2):
+            c("app-menus drop 1")
         # An address that it changes without end is told as a title is.
         c("app-menus give :1.9 /Boxed/1")
         becomes((":1.9", "/Boxed/1"))

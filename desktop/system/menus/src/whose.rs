@@ -21,8 +21,9 @@ impl Who {
     pub async fn behind(conn: &Connection, name: &str, group_of: GroupOf) -> zbus::Result<Who> {
         let process = Process::behind(conn, name).await?;
         let who = Who { number: process.number(), sandbox: process.sandbox(group_of) };
+        let is_untold = who.sandbox.is_none() && process.is_in_a_sandboxs_group(group_of);
         // (One that ended between the two would be in no sandbox.)
-        Ok(if process.number() == who.number { who } else { Who { number: None, sandbox: None } })
+        Ok(if !is_untold && process.number() == who.number { who } else { Who { number: None, sandbox: None } })
     }
 
     /// Whether both are of one program, by which limits are counted: the same app, in whichever
@@ -61,7 +62,7 @@ impl Client {
     /// running instance that holds it, which is in the instance's own control group, as the app is.
     pub fn is(&self, who: &Who) -> bool {
         match self {
-            Client::Process(number) => who.number == Some(*number),
+            Client::Process(number) => who.sandbox.is_none() && who.number == Some(*number),
             Client::Sandbox { app, instance } => who.sandbox.as_ref().is_some_and(|(a, i)| a == app && i == instance),
         }
     }
@@ -82,6 +83,13 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_plain_program_is_never_a_sandboxs_connection() {
+        let who = |sandbox| Who { number: Some(12), sandbox };
+        assert!(Client::Process(12).is(&who(None)));
+        assert!(!Client::Process(12).is(&who(Some(("org.a.B".into(), "7".into())))));
+    }
 
     #[test]
     fn a_client_is_known_by_its_process_or_its_running_instance() {
