@@ -64,7 +64,59 @@ gh workflow run chromium.yml --ref $R -f stage=compare -f target=x64 -f first=RU
 
 **Guards** ([guard.py](guard.py), on a free runner before the paid one is asked for): this repository only, started by hand, on a branch, never `main`, a label that is in the list, and a job whose time limit costs $30 at most (180 minutes, $29.16). Whoever may push a branch may change the list on it: the guards stop mistakes, not a person with that right. One paid build runs at a time unless `alongside` is set. GitHub keeps only one run waiting in such a group, and a third cancels it.
 
-**A job that is killed** leaves its table, if it got as far as that step, and ninja's times. It leaves no objects and no compiler cache: the object folder is 11 GB for x86_64 and 14 GB for arm64, and the repository's cache holds 10 GB before GitHub bills for more. So a build that stops at its limit is paid for and lost. The package (about 0.2 GB compressed) is kept 3 days, a few cents at most.
+**A `build` that is killed** leaves its table, if it got as far as that step, and ninja's times: it is paid for and lost. A `keep` that fails or runs out of its build step's time still keeps its build folder. The package (about 0.2 GB compressed) is kept 3 days.
+
+## A build kept, and gone on from (T3001)
+
+A try of a change need not start from nothing: a job keeps its build folder, and a later one takes it up and compiles what changed.
+
+| Stage | Runner | What |
+| --- | --- | --- |
+| `keep` | paid for the browser | builds from nothing and keeps the build folder |
+| `go-on` | paid for the browser | takes up the kept folder, applies the branch's patches, builds, packages the browser; keeps the new state only when `keep` is on |
+| `plan` | free | takes up the kept folder and says what ninja would run, and why. Builds nothing |
+
+`what=d8` does `keep` and `go-on` with V8's shell on a free runner, to try the way itself. `change` makes one of [change.py](change.py)'s one-line changes. Changes of ours are `patches/*.patch` (none yet), applied with `patch -p1`.
+
+```sh
+gh workflow run chromium.yml --ref $R -f stage=keep -f what=browser -f target=x64 -f runner=rouge-large-x64
+# Write the run's id and the digest it printed into kept.toml, commit, push.
+gh workflow run chromium.yml --ref $R -f stage=plan -f what=browser -f target=x64                      # free
+gh workflow run chromium.yml --ref $R -f stage=go-on -f what=browser -f target=x64 -f change=source -f most=100 -f runner=rouge-large-x64
+```
+
+**What makes ninja compile only what changed** ([keep.py](keep.py)). ninja goes by the files' times.
+
+- The sources come out of the pinned archive with the same times in every job. The one file `unpack.py` writes (clang's stamp) gets a fixed time.
+- The build folder is packed in tar's `posix` format, which keeps times to the nanosecond.
+- A file that a patch or `change.py` changes gets back the time it had in the kept build when its bytes are the same, and the time of now when they are not. That covers a change taken away: the file's time from the archive is old, and ninja alone would keep the object built from the changed file.
+- The build runs in the same folder (`/work`) in every job.
+- A kept build is refused when `pins.toml` or the target's settings changed since.
+
+**Trust.** [kept.toml](kept.toml) names the run that kept a build and the SHA-256 that run printed; it is written by hand. The guard asks GitHub and refuses a run that is not this workflow, on `kit/t2736-chromium-build`, in this repository, started by hand. The job refuses an archive with another digest, before unpacking it. A release is built by `build`, which takes up nothing.
+
+**A go-on job stops before building** when ninja would run more than `most` steps: a kept build that went stale costs the few minutes up to there, not a whole build.
+
+**Kept where:** as the run's artifact, 7 days for the browser, 2 for d8. It needs no permission to write anything in the repository, cannot be changed once uploaded, and belongs to its run. The others compared, from GitHub's pages (read 2027-01-01):
+
+| Where | Limits | Price for a public repository | Why not |
+| --- | --- | --- | --- |
+| [Artifact](https://docs.github.com/en/billing/concepts/product-billing/github-actions) | up to 90 days | $0.25 per GB and month past the plan's allowance; the page does not say that public repositories are free of it | taken |
+| [Release file](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases) | under 2 GiB a file, so in parts | no limit on size or traffic | the job needs `contents: write`; shows among the project's releases |
+| [Container registry](https://docs.github.com/en/billing/concepts/product-billing/github-packages) | 10 GB a layer, 10 minutes an upload | free "currently" | the job needs `packages: write`, which also reaches our images |
+
+At the worst price, 3 GB for 7 days is under $0.20. The Actions cache is not used: it is shared and full.
+
+**Measured on free runners** (2027-01-01), made-up bytes that do not compress, as one artifact: 11 GB up in 100 s and down in 86 s, unpacked in 46 s (run 53203673927); 14 GB up in 93 s, down in 146 s, unpacked in 32 s (run 53204897337). The real folder packs small: d8's 1.9 GB became 0.40 GB.
+
+**Tried with d8** (free runners, 2027-01-01). Kept: 3,933 steps, 37.7 minutes (run 53203670818). Then, in later jobs:
+
+| Change since the kept build | Steps ninja ran | Building | Run |
+| --- | ---: | ---: | --- |
+| none | 0 | 4 s | 53209567526 |
+| one line in `d8.cc` | 2 (that file, the link) | 38 s | 53209570281 |
+| the same line taken away again (from the state kept by the run above) | 2 | 21 s | 53210957643 |
+HEADERROW
 
 ## Price
 

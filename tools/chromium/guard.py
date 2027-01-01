@@ -20,7 +20,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPOSITORY = "rougeos/rouge"
-FREE = ("check", "speed", "compare", "start")
+FREE = ("check", "plan", "speed", "compare", "start")
 PAID = ("build", "build-and-rebuild")
 # These two are free for the small target (WHAT=d8) and paid for the browser.
 TRIES = ("keep", "go-on")
@@ -119,7 +119,7 @@ def main(path=os.path.join(HERE, "runners.toml")):
     with open(os.path.join(HERE, "spent.md")) as f:
         ledger = f.read()
     why, price = judge(os.environ, runners, ledger, datetime.datetime.now(datetime.timezone.utc).date())
-    if not why and os.environ.get("STAGE") == "go-on":
+    if not why and os.environ.get("STAGE") in ("go-on", "plan"):
         with open(os.path.join(HERE, "kept.toml"), "rb") as f:
             entries = tomllib.load(f)
         why, entry = kept(entries, f"{os.environ['WHAT']}-{os.environ['TARGET']}", ask_github)

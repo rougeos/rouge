@@ -11,21 +11,21 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: check, speed, compare, start (free); build, build-and-rebuild (paid); keep, go-on (paid for the browser)
+        description: check, plan, speed, compare, start (free); build, build-and-rebuild (paid); keep, go-on (paid for the browser)
         type: choice
-        options: [check, build, build-and-rebuild, keep, go-on, speed, compare, start]
+        options: [check, build, build-and-rebuild, keep, go-on, plan, speed, compare, start]
         default: check
       target:
         type: choice
         options: [x64, arm64]
         default: x64
       what:
-        description: keep and go-on, the browser (paid runner) or V8's shell d8 (free runner)
+        description: keep, go-on and plan, the browser (keep and go-on on the paid runner) or V8's shell d8 (free)
         type: choice
         options: [d8, browser]
         default: d8
       change:
-        description: keep and go-on, a one-line change made besides the branch's patches
+        description: keep, go-on and plan, a one-line change made besides the branch's patches
         type: choice
         options: [none, source, header, d8-source, d8-header]
         default: none
@@ -215,19 +215,21 @@ jobs:
         if-no-files-found: warn
 
   # A build kept, and a later job going on from it (keep.py). The browser on the
-  # paid runner; d8 on a free one, to try the way itself.
+  # paid runner; d8 on a free one, to try the way itself. `plan` builds nothing:
+  # it takes up a kept build on a free runner and says what ninja would run.
   tries:
-    name: ${{ inputs.stage }} ${{ inputs.what }} ${{ inputs.target }}${{ inputs.what == 'browser' && ' (paid)' || '' }}
+    name: ${{ inputs.stage }} ${{ inputs.what }} ${{ inputs.target }}
     needs: guard
     if: >-
-      ${{ (inputs.stage == 'keep' || inputs.stage == 'go-on') && (inputs.what == 'd8' || inputs.runner != '') &&
+      ${{ (inputs.stage == 'plan' || ((inputs.stage == 'keep' || inputs.stage == 'go-on') &&
+          (inputs.what == 'd8' || inputs.runner != ''))) &&
           github.repository == 'rougeos/rouge' && github.ref == 'refs/heads/kit/t2736-chromium-build' }}
-    runs-on: ${{ inputs.what == 'd8' && 'ubuntu-24.04' || inputs.runner }}
+    runs-on: ${{ (inputs.what == 'd8' || inputs.stage == 'plan') && 'ubuntu-24.04' || inputs.runner }}
     # For the browser: $29.16 at most to keep, $9.72 to go on; the guard job's
     # MINUTES is the same. d8 runs on 4 processors, for nothing.
-    timeout-minutes: ${{ inputs.what == 'd8' && 150 || inputs.stage == 'go-on' && 60 || 180 }}
+    timeout-minutes: ${{ (inputs.what == 'd8' || inputs.stage == 'plan') && 150 || inputs.stage == 'go-on' && 60 || 180 }}
     concurrency:
-      group: ${{ inputs.what == 'browser' && 'chromium-paid' || format('chromium-tries-{0}', github.run_id) }}
+      group: ${{ inputs.what == 'browser' && inputs.stage != 'plan' && 'chromium-paid' || format('chromium-tries-{0}', github.run_id) }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -238,6 +240,7 @@ jobs:
       PRICE: ${{ needs.guard.outputs.price || 0 }}
       TARGETS: ${{ inputs.what == 'd8' && 'd8' || '' }}
       GN_LABEL: ${{ inputs.what == 'd8' && '//v8:d8' || '' }}
+      FREE: ${{ inputs.what == 'd8' || inputs.stage == 'plan' }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -245,13 +248,13 @@ jobs:
     - name: The machine
       timeout-minutes: 10
       run: |
-        [ "$WHAT" != d8 ] || sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache
+        [ "$FREE" != true ] || sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache
         mkdir -p "$WORK"; nproc; free -g; df -h "$WORK"
         command -v zstd
-        [ "$WHAT" = d8 ] || [ "$(df -BG --output=avail "$WORK" | tail -1 | tr -dc 0-9)" -ge 200 ] || { echo "::error::under 200 GB free"; exit 1; }
+        [ "$FREE" = true ] || [ "$(df -BG --output=avail "$WORK" | tail -1 | tr -dc 0-9)" -ge 200 ] || { echo "::error::under 200 GB free"; exit 1; }
         python3 -I tools/chromium/measure.py "$WORK" machine -- tools/chromium/box "$WORK" make
     - name: The kept build
-      if: inputs.stage == 'go-on'
+      if: inputs.stage != 'keep'
       timeout-minutes: 15
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
@@ -270,7 +273,7 @@ jobs:
         m fetch -- python3 -I tools/chromium/fetch.py "$WORK"
         m unpack -- python3 -I tools/chromium/unpack.py "$WORK" --remove-downloads
         python3 -I tools/chromium/keep.py apply "$WORK" "$CHANGE"
-        if [ "$STAGE" = go-on ]; then
+        if [ "$STAGE" != keep ]; then
           m restore -- python3 -I tools/chromium/keep.py restore "$WORK" "$TARGET" "$SHA256" "$WORK/kept-$TARGET.tar.zst"
         fi
         m configure -- tools/chromium/box "$WORK" /scripts/configure.sh "$TARGET"
@@ -289,11 +292,13 @@ jobs:
         [ "$STAGE" != go-on ] || [ "$steps" -le "$MOST" ] || { echo "::error::more than $MOST steps: nothing is built"; exit 1; }
     - name: Build, with no network
       id: build
+      if: inputs.stage != 'plan'
       timeout-minutes: ${{ inputs.what == 'd8' && 100 || inputs.stage == 'go-on' && 35 || 140 }}
       run: |
         python3 -I tools/chromium/measure.py "$WORK" "build $TARGET" -- tools/chromium/box "$WORK" /scripts/build.sh "$TARGET" | tee "$WORK/build.log"
         echo "ninja ran: $(grep -c '^\[' "$WORK/build.log" || true) lines of steps; last: $(grep '^\[' "$WORK/build.log" | tail -1 | cut -c1-60)" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: A second look finds nothing to do
+      if: inputs.stage != 'plan'
       run: |
         goals=${TARGETS:-chrome chrome_sandbox chrome_crashpad_handler}
         # shellcheck disable=SC2086
@@ -301,14 +306,14 @@ jobs:
         grep -m10 '^ninja explain' "$WORK/again.txt" || true
         grep -E '^ninja: no work|^\[' "$WORK/again.txt" | head -3 | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Package the browser, never a release
-      if: inputs.what == 'browser'
+      if: inputs.what == 'browser' && inputs.stage != 'plan'
       timeout-minutes: 10
       run: |
         m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
         m package -- tools/chromium/box "$WORK" python3 -I /scripts/package.py "$TARGET"
         m compress -- tar -C "$WORK/result" -I 'zstd -T0 -6' -cf "$WORK/tried-$TARGET.tar.zst" "$TARGET"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: inputs.what == 'browser'
+      if: inputs.what == 'browser' && inputs.stage != 'plan'
       with:
         name: chromium-tried-${{ inputs.target }}
         path: ${{ env.WORK }}/tried-${{ inputs.target }}.tar.zst
