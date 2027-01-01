@@ -212,6 +212,8 @@ def one(what, how, delay_ms, wrapper, trace):
         limit = LATE_S[how] if stage == "first frame" else max(LATE_S[how], LATE_BEFORE_FRAME_S)
         bad = code is None or (code < 0 and not quiet_signal) or took > limit
         result = {"code": code, "took": round(took, 3), "stage": stage}
+        # (What the compositor killed is not the program but what records its end: counted apart.)
+        result["killed"] = how == "leave" and "did not leave on SIGTERM" in read_file(log_path)
         if bad:
             result["red"] = "did not end" if code is None else f"signal {-code}" if code < 0 and not quiet_signal else "late"
             # Without the helper's lines, which say nothing of the start or the end.
@@ -286,7 +288,7 @@ def main():
                 took = sorted(r["took"] for _, r in results if "took" in r)
                 check(f"early-end.{what}.{how}", not reds and stages["starting"] and stages["first frame"],
                       {"tries": len(results), "red": len(reds), "by": dict(collections.Counter(r["red"] for _, r in reds)),
-                       "told_while": dict(stages), "over_1s_before_first_frame": sum(r.get("took", 0) > 1 for _, r in results if r.get("stage") != "first frame"), "codes": dict(codes), "took_s": took and [took[len(took) // 2], took[-1]],
+                       "told_while": dict(stages), "over_1s_before_first_frame": sum(r.get("took", 0) > 1 for _, r in results if r.get("stage") != "first frame"), "codes": dict(codes), "killed_by_compositor": sum(bool(r.get("killed")) for _, r in results), "took_s": took and [took[len(took) // 2], took[-1]],
                        "red_at_ms": sorted(d for d, _ in reds)[:40]})
                 shown = set()
                 for d, r in reds:

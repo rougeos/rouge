@@ -24,8 +24,7 @@
 //! (`EX_UNAVAILABLE`) means "do not start me again" (a kit app that asked
 //! for a shell surface where none can be had): it is left stopped at once.
 //! The compositor, the windows and the other shell processes go on at every
-//! step. On the compositor's clean exit, shell processes get SIGTERM and are
-//! served until they have ended, then
+//! step. On the compositor's clean exit, shell processes get SIGTERM, then
 //! SIGKILL after `GRACE`. One that writes its core is not killed (`dumping`).
 //!
 //! While a shell process is away, the exclusive zones of its layer surfaces
@@ -46,12 +45,11 @@ use std::{
 
 use smithay::reexports::{
     calloop::{
-        EventLoop,
-        Interest, Mode, PostAction, RegistrationToken,
+        Dispatcher, Interest, Mode, PostAction, RegistrationToken,
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::{Client, Resource, backend::ClientId},
+    wayland_server::{Client, Display, Resource, backend::ClientId},
 };
 
 use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
@@ -804,17 +802,41 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
     data.shell.filter(|&i| state.shell[i].is_running() && state.shell[i].generation == data.shell_run)
 }
 
+/// The event loop's source of what the programs ask of us.
+pub type Clients = Dispatcher<'static, Generic<Display<Comp>>, Comp>;
+
+/// Answers what the programs that are there ask, once something has come or
+/// `within` has passed, and does nothing else that a turn of the loop does: no
+/// device is read, no new program is taken, no timer runs and nothing is drawn.
+fn serve(clients: &Clients, state: &mut Comp, within: Duration) {
+    let mut display = clients.as_source_mut();
+    // SAFETY: the display is not dropped here.
+    let display = unsafe { display.get_mut() };
+    let mut fds = [libc::pollfd { fd: display.backend().poll_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+    // SAFETY: one descriptor, open as long as the display is.
+    unsafe { libc::poll(fds.as_mut_ptr(), 1, within.as_millis() as libc::c_int) };
+    if let Err(e) = display.dispatch_clients(state) {
+        tracing::warn!("answering the programs while leaving: {e}");
+        std::thread::sleep(within);
+    }
+    let _ = state.dh.flush_clients();
+}
+
 /// On the compositor's clean exit: SIGTERM to each shell process, then
 /// SIGKILL to those still there after `GRACE`.
 ///
-/// Its clients are served meanwhile: a piece told to end may be in a round
-/// trip to us, as it is while it makes its surfaces, and it hears nothing of
-/// its signal until that is answered (T3004: without this it was killed at
-/// `GRACE`, and the sign-out waited for it).
-pub fn stop_all(event_loop: &mut EventLoop<'static, Comp>, state: &mut Comp) {
+/// The programs that are there are answered meanwhile, and no more (`serve`):
+/// a piece told to end may be in a round trip to us, as it is while it makes
+/// its surfaces, and it hears nothing of its signal until that is answered
+/// (T3004: without this it was killed at `GRACE`, and the sign-out waited for
+/// it). No window has the keyboard from here on, so a key that is held does not
+/// repeat there.
+pub fn stop_all(state: &mut Comp, clients: &Clients) {
     state.personal_setup_leaves();
     state.feed_detach_all();
     state.lock_program_gone();
+    state.release_input(&[], None);
+    state.keyboard_to_nobody();
     let mut children: Vec<Child> = Vec::new();
     for p in state.shell.iter_mut() {
         p.stopped = true;
@@ -849,11 +871,7 @@ pub fn stop_all(event_loop: &mut EventLoop<'static, Comp>, state: &mut Comp) {
             }
             break;
         }
-        if let Err(e) = event_loop.dispatch(Duration::from_millis(10), state) {
-            tracing::warn!("serving the clients while leaving: {e}");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let _ = state.dh.flush_clients();
+        serve(clients, state, Duration::from_millis(10));
     }
 }
 

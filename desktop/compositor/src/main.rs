@@ -189,7 +189,7 @@ use std::{
 use smithay::{
     output::Mode,
     reexports::{
-        calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic, ping},
+        calloop::{Dispatcher, EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic, ping},
         wayland_server::{Display, ListeningSocket},
     },
 };
@@ -544,30 +544,30 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
         name
     };
-    handle
-        .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
-            // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
-            // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
-            let until = Instant::now() + CLIENTS_TURN;
-            loop {
-                // SAFETY: the display is not dropped while the loop runs.
-                match unsafe { display.get_mut().dispatch_clients(state) } {
-                    Ok(0) => break,
-                    Ok(_) if Instant::now() < until => {}
-                    Ok(_) => break,
-                    Err(e) => {
-                        tracing::warn!("dispatching clients: {e}");
-                        break;
-                    }
+    // Kept here too: while we leave, it alone is served (shell.rs, `stop_all`).
+    let clients = Dispatcher::new(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state: &mut Comp| {
+        // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
+        // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
+        let until = Instant::now() + CLIENTS_TURN;
+        loop {
+            // SAFETY: the display is not dropped while the loop runs.
+            match unsafe { display.get_mut().dispatch_clients(state) } {
+                Ok(0) => break,
+                Ok(_) if Instant::now() < until => {}
+                Ok(_) => break,
+                Err(e) => {
+                    tracing::warn!("dispatching clients: {e}");
+                    break;
                 }
             }
-            state.look_at_all();
-            state.weigh();
-            // After these: what one that they ended was holding goes in this turn too.
-            state.clients_left();
-            Ok(PostAction::Continue)
-        })
-        .map_err(|e| e.to_string())?;
+        }
+        state.look_at_all();
+        state.weigh();
+        // After these: what one that they ended was holding goes in this turn too.
+        state.clients_left();
+        Ok::<_, std::io::Error>(PostAction::Continue)
+    });
+    handle.register_dispatcher(clients.clone()).map_err(|e| e.to_string())?;
 
     // Its file goes with this guard, on every way out of `run`.
     let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
@@ -976,10 +976,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Before the shell's pieces go, and the room they keep with them.
     let is_asked = state.failure.is_none() && ran.is_ok();
     state.restore_ends(is_asked);
-    shell::stop_all(&mut event_loop, &mut state);
+    shell::stop_all(&mut state, &clients);
     let failure = state.failure.take();
     drop(state);
     drop(event_loop);
+    drop(clients);
     ran?;
     failure.map_or(Ok(()), |f| Err(f.into()))
 }
