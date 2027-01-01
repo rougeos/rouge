@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -10,6 +11,8 @@ import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
+import { STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
+import { StoreCommands } from "./storeCommands.tsx";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
 
 //
@@ -191,6 +194,8 @@ export const AppStore: FC<AppStoreProps> = props => {
   const { query, section, item, publisher, limit, top } = current;
   const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
   const body = useRef<HostNode>(null);
+  const searchBox = useRef<HostNode>(null);
+  const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
   const measured = useViewSize(body, { when: "settled" });
   function stateOf(app: Listing) {
     return live ? live.stateOf(app.id, app.source) : state[app.id];
@@ -227,6 +232,9 @@ export const AppStore: FC<AppStoreProps> = props => {
     returnToPage.current = true;
     if (isBrowsing) setBrowsing(false);
     else setTrail(old => old.length > 1 ? old.slice(0, -1) : old);
+  }
+  function find() {
+    if (searchBox.current) void native.focusFirst(searchBox.current);
   }
   function browse(id: string) {
     if (id === "discover") {
@@ -358,6 +366,9 @@ export const AppStore: FC<AppStoreProps> = props => {
       setConfirmation(undefined);
     }
   }, [live, confirmation]);
+  const canGoBack = trail.length > 1 || isBrowsing;
+  // A dialog over the window takes it: nothing behind it is searched or left.
+  const isCovered = !!confirmation || shot !== undefined;
   const name = confirmation?.app.name;
   const isRemoving = confirmation?.action === "remove";
   const sidebar = (
@@ -394,12 +405,12 @@ export const AppStore: FC<AppStoreProps> = props => {
             <IconButton label={isBrowsing ? t`Hide Sidebar` : t`Show Sidebar`} icon={panelLeft}
               isChecked={isBrowsing} onPress={toggleBrowse} />
           )}
-          <IconButton label={t`Back`} icon={chevronLeft} isDisabled={trail.length === 1 && !isBrowsing} onPress={back} />
+          <IconButton label={t`Back`} icon={chevronLeft} isDisabled={!canGoBack} onPress={back} />
           <ToolbarTitle title={t`Software`} />
           <ToolbarSpace />
           {live && <IconButton label={t`Reload`} icon={refreshCw}
             isDisabled={live.store.isLoading} onPress={live.store.reload} />}
-          <SearchBox>
+          <SearchBox ref={searchBox}>
             <SearchField isDisabled={isEmpty} value={query} label={t`Search apps`} variant="light"
               testID={`${testID}-search`} onChange={search} />
           </SearchBox>
@@ -581,6 +592,10 @@ export const AppStore: FC<AppStoreProps> = props => {
           onCancel={() => setConfirmation(undefined)}
         />
       )}
+      {/* A child, not a wrapper: nothing else reads a command, and the window is drawn as before. */}
+      <CommandWindow registry={registry}>
+        <StoreCommands canGoBack={canGoBack && !isCovered} canFind={!isEmpty && !isCovered} onBack={back} onFind={find} />
+      </CommandWindow>
     </WindowFrame>
   );
 };
