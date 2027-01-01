@@ -3,7 +3,7 @@ import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/comm
 import {
   Button, Checkbox, Column, Dialog, QuickLook, Row, SCALE, Select, Sidebar, TITLE_BAR_HEIGHT, WindowContent, WindowFrame, type SidebarSection,
 } from "@rouge-kit/components";
-import { download, fileText, folderCode, house } from "@rouge-kit/icons";
+import { download, fileText, folder as folderIcon, folderCode } from "@rouge-kit/icons";
 import { plural, t, Tr, type Text } from "@rouge-kit/intl";
 import { native, type HostNode, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -233,7 +233,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
     });
     const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: root, icon: house },
+        { id: "/", label: root, icon: folderIcon },
         ...places.map(place => ({ id: place.path, label: place.label, icon: PLACE_ICONS[place.kind] })),
       ],
     }];
