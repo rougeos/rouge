@@ -950,6 +950,10 @@ pub enum Event {
         root: Option<NodeId>,
         #[serde(skip_serializing_if = "Option::is_none")]
         hold: Option<Hold>,
+        /// It closes because the app was asked to quit (or the session is ending), not by the
+        /// person's close of this window (`onClose`'s `quit`; T3032).
+        #[serde(rename = "isQuit", skip_serializing_if = "std::ops::Not::not")]
+        is_quit: bool,
     },
     /// The person asked the app to quit, and it has work under way ([`Request::Unfinished`]): it
     /// goes on, and quits when it says so itself ([`Request::Quit`]).

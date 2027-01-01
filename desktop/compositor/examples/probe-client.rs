@@ -244,6 +244,9 @@
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
 //!                                                keymap since the last `typed` ("-": nothing)
 //!   pings                                        "pings N closes C": pings and close requests seen
+//!   words                                        "words W before C": closes_for_quit heard, and the closes
+//!                                                that one came just before (T3032)
+//!   shape ear                                    the shape object and nothing said through it
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
 //!                                                has stopped answering) / read it again
 //!   pid                                          "pid N"
@@ -760,6 +763,10 @@ struct State {
     log_axis: LogAxis,
     pings: u32,
     closes: u32,
+    /// `closes_for_quit` heard, the closes it came before, and whether one waits for its close.
+    words: u32,
+    worded: u32,
+    is_worded: bool,
     presented: u32,
     /// When each presented frame was, in ms of the monotonic clock.
     shown: Vec<f64>,
@@ -2784,7 +2791,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=5, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -2849,6 +2856,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
+                    ["ear"] => {}
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -4957,6 +4965,7 @@ fn main() {
                 None => "no window".into(),
             },
             ["pings"] => format!("pings {} closes {}", cx.state.pings, cx.state.closes),
+            ["words"] => format!("words {} before {}", cx.state.words, cx.state.worded),
             ["freeze"] => {
                 frozen = true;
                 "frozen".into()
@@ -5853,7 +5862,10 @@ impl Dispatch<XdgToplevel, ()> for State {
                     st.note(if has(4) { "active" } else { "inactive" });
                 }
             }
-            xdg_toplevel::Event::Close => st.closes += 1,
+            xdg_toplevel::Event::Close => {
+                st.closes += 1;
+                st.worded += u32::from(std::mem::take(&mut st.is_worded));
+            }
             xdg_toplevel::Event::ConfigureBounds { width, height } => st.bounds = Some((width, height)),
             // xdg_toplevel.wm_capabilities: minimize 4.
             xdg_toplevel::Event::WmCapabilities { capabilities } => st.can_minimize = capabilities.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == 4),
@@ -5909,7 +5921,13 @@ impl Dispatch<RougeMaterialManagerV1, ()> for State {
         st.material_drawn = Some(drawn);
     }
 }
-delegate_noop!(State: RougeWindowShapeV1);
+impl Dispatch<RougeWindowShapeV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeWindowShapeV1, ev: shape_proto::rouge_window_shape_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let shape_proto::rouge_window_shape_v1::Event::ClosesForQuit = ev;
+        st.words += 1;
+        st.is_worded = true;
+    }
+}
 delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
 
