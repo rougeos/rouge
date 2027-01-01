@@ -52,6 +52,10 @@ both items are kept and the rest stays in Trash. Rename the new file and
 try Undo again. Closing the window or switching to an external
 drive clears Undo.
 
+Undo selects what it put back and scrolls to the first of them, when
+their folder is still shown and you haven’t selected something else
+since the move. Undo is off while items are still moving.
+
 **Trash** under Locations in the sidebar lists what is there. Select an
 item and click **Put Back**, or choose it from the row's menu. A taken
 name offers to keep both. An item put back this way leaves the window's

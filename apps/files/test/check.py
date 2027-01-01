@@ -583,6 +583,62 @@ def several(env, bundle, home, trash):
         app.stop()
 
 
+def trash_back(account, bundle):
+    """T3017. In a long list, what Undo puts back is selected and scrolled into view again."""
+    with trash_account(account) as env:
+        home, trash = account / "files", account / "trash" / "files"
+        names = [f"item-{number:03}.txt" for number in range(300)]
+        for name in names:
+            (home / name).write_bytes(name.encode())
+        app = App(bundle=bundle, cwd=APP, size=None, env=env)
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            for view, prefix in (("list", "files-table"), ("icons", "files-icons"), ("columns", "files-columns-0")):
+                if view != "list":
+                    click(app, f"files-toolbar-view-{view}")
+                back_into_view(app, home, trash, view, prefix, [f"{prefix}-{names[-3]}", f"{prefix}-{names[-1]}"],
+                               [names[-3], names[-1]])
+        finally:
+            app.stop()
+
+
+def back_into_view(app, home, trash, view, prefix, ids, names):
+    listing = prefix + "-list"
+
+    def scroll(distance):
+        x, y = centre(app, listing)
+        pointer("move", int(x), int(y))
+        pointer("scroll", distance)
+        app.inspect.idle(5)
+
+    def chosen():
+        return all("selected" in node(app, item).get("states", []) for item in ids)
+
+    wait_for(lambda: node(app, listing))
+    scroll(20000)
+    wait_for(lambda: node(app, ids[0]) and node(app, ids[1]))
+    click(app, ids[0])
+    modclick(app, ids[1], "ctrl")
+    check(f"files-home.trash-back-{view}-chosen", wait_for(chosen), focused(app))
+    key("Delete")
+    check(f"files-home.trash-back-{view}-moved", wait_for(
+        lambda: sorted(path.name for path in trash.iterdir()) == names), [path.name for path in trash.iterdir()])
+    app.inspect.idle(5)
+    scroll(-20000)
+    # The far end is out of sight, so that only Undo can bring it back.
+    check(f"files-home.trash-back-{view}-away", not node(app, ids[0]) or not in_view(app, listing, ids[0])[0],
+          node(app, ids[0]).get("bounds"))
+    key("ctrl+z")
+    check(f"files-home.trash-back-{view}-selected", wait_for(lambda: all((home / name).is_file() for name in names)
+          and chosen()), [names, [node(app, item).get("states") for item in ids], focused(app)])
+    app.inspect.idle(5)
+    shown = in_view(app, listing, ids[0])
+    check(f"files-home.trash-back-{view}-in-view", shown[0], shown[1])
+    capture(app, f"trash-back-{view}")
+
+
 def rename_from_menu(app, view, pane, previous, original):
     """T2536. The menu belongs to the file under the pointer, even with another file selected."""
     def states(item):
@@ -1043,6 +1099,8 @@ def main():
         trash_view(Path(root).resolve(), bundle)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-many-") as root:
         trash_many(Path(root).resolve(), bundle)
+    with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-back-") as root:
+        trash_back(Path(root).resolve(), bundle)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-disks-") as root:
         disk_scenes(Path(root).resolve())
 

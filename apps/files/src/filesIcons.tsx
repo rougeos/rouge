@@ -32,6 +32,8 @@ export interface FilesIconsProps {
   readonly rows: readonly FolderEntry[];
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
+  /** The row to bring into view when several are selected. */
+  readonly reveal?: string;
   readonly sort: TableSort;
   readonly edit: ItemEdit | undefined;
   readonly isBusy: boolean;
@@ -49,7 +51,7 @@ export interface FilesIconsProps {
 
 export const FilesIcons: FC<FilesIconsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, sort, edit, isBusy, hasFileOpening, canOpenSelection,
+    path, contentKey, title, snapshot, rows, byName, selected, reveal, sort, edit, isBusy, hasFileOpening, canOpenSelection,
     emptyContent, testID, onSelect, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
@@ -78,7 +80,7 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       selected={selected}
       emptyContent={emptyContent}
       shouldAutoFocus
-      reveal={selected.length === 1 ? selected[0] : undefined}
+      reveal={reveal ?? (selected.length === 1 ? selected[0] : undefined)}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
       edit={edit}
       testID={testID}

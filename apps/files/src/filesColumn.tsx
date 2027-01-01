@@ -19,6 +19,7 @@ export interface CurrentColumn {
   readonly rows: readonly FolderEntry[];
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
+  readonly reveal?: string;
   readonly edit: ItemEdit | undefined;
   readonly emptyContent: ReactNode;
   readonly trash?: TrashActions;
@@ -99,7 +100,7 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
         selectionMode="multiple"
         selected={selected}
         titleCut="middle"
-        reveal={selected.length === 1 ? selected[0] : undefined}
+        reveal={current?.reveal ?? (selected.length === 1 ? selected[0] : undefined)}
         contentKey={`${sort.column}/${sort.direction}/${path}/${asked.count}`}
         emptyText={emptyText}
         emptyContent={current?.emptyContent}

@@ -101,6 +101,8 @@ export interface FilesTableProps {
   readonly details: ReadonlyMap<string, EntryDetails | undefined> | undefined;
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
+  /** The row to bring into view when several are selected. */
+  readonly reveal?: string;
   readonly sort: TableSort;
   readonly edit?: TableEdit;
   readonly isBusy?: boolean;
@@ -119,7 +121,7 @@ export interface FilesTableProps {
 
 export const FilesTable: FC<FilesTableProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, details, byName, selected, sort, edit, isBusy,
+    path, contentKey, title, snapshot, rows, details, byName, selected, reveal, sort, edit, isBusy,
     hasFileOpening, canOpenSelection, emptyContent, testID, onSelect, onSort, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
@@ -169,7 +171,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       emptyContent={emptyContent}
       shouldBounce
       shouldAutoFocus
-      reveal={selected.length === 1 ? selected[0] : undefined}
+      reveal={reveal ?? (selected.length === 1 ? selected[0] : undefined)}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
       testID={testID}
       onRowsInView={keys => {
