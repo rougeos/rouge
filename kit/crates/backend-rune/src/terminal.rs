@@ -1134,7 +1134,10 @@ mod tests {
             assert!(!reads(&w, "kept text"));
             patch(&mut w, r#"["u",2,{"source":"closing"}]"#);
             assert!(!reads(&w, "kept text"));
-            patch(&mut w, r#"["d",1,2]"#);
+            // The batch as the app's own is applied, which lets the tables by node go.
+            let batch = kit_core::protocol::decode_batch(r#"{"ops":[["d",1,2]]}"#).unwrap();
+            w.rt.update(move |h, tx| _ = h.apply_batch(batch, &Rc::new(crate::host::Landing { input: None, batch: 0 }), tx));
+            w.draw();
             DRAWN.with_borrow(|all| assert!(!all.contains_key(&2)));
         });
     }
