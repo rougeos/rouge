@@ -7,6 +7,11 @@
 # SupplementaryGroups=rouge-accel, GID 846) may open the accelerator device.
 
 ACTION=="remove", GOTO="rouge_apple_accel_end"
+
+# The driver is loaded on the plain M1 only (T3091); 50-rouge-apple.conf keeps it
+# from loading by itself on the other chips it knows.
+ACTION=="add", SUBSYSTEM=="platform", ENV{OF_COMPATIBLE_0}=="apple,t8103-ane", RUN+="/usr/bin/modprobe ane"
+
 SUBSYSTEM!="accel", GOTO="rouge_apple_accel_end"
 
 SUBSYSTEMS=="platform", DRIVERS=="ane", KERNEL=="accel*", OWNER:="root", GROUP:="rouge-accel", MODE:="0660", TAG-="uaccess", SYMLINK+="accel/apple-ane"

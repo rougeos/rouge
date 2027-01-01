@@ -1291,13 +1291,15 @@ def home_again():
 def nothing_refused(check):
     """Nothing that it tried was refused, in its log since the start: what a
     missing right makes it say. A thing that failed to open is not that by
-    itself: a card that the test has just taken away says the same. The line
-    with the reason is printed, and judged by its words."""
+    itself: a card that the test has just taken away says the same, and so does
+    its switch ("Cannot get wiphy information"); that the helper holds the
+    switches open is asked for by itself. The line with the reason is printed,
+    and judged by its words."""
     log = must("journalctl", "-b", "-q", "-o", "cat", "-u", HELPER)
     lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|not open|can(not|'t)|fail|error|l2_packet|not supported by protocol", x)})
     print("helper: its log's lines about something that failed:", *(lines or ["none"]), sep="\n  ", flush=True)
     check("nothing that it tried was refused",
-          log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill|address family not supported", x)])
+          log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill(?!: cannot get wiphy information)|address family not supported", x)])
 
 
 def helper_on_the_bus(check):
