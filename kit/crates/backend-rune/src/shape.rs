@@ -28,7 +28,8 @@
 //!
 //! What a node costs: its drawn rectangle, which the renderer writes on each frame. The nodes in
 //! a scroll area that lies over no mover are not asked for theirs (`Made::pruned`), so a long list
-//! under a bar costs what it did.
+//! under a bar costs what it did. An area is not known to lie over none until it has been drawn:
+//! one with many nodes in it has its window built once more then (`Made::unsure`, [`MANY`]).
 //!
 //! The line just inside the window's edge is ours to draw ([`rim`]): the compositor draws the one
 //! just outside, with the window's shadow. We tell it whether the window is drawn light or dark
@@ -74,6 +75,9 @@ pub(crate) const PROBE_BOUND: Duration = Duration::from_secs(5);
 /// The protocol's bounds: a radius up to 32 points, a region of up to 64 rectangles.
 const RADIUS_MAX: f32 = 32.0;
 const RECTS_MAX: usize = 64;
+/// More nodes than this asked for their rectangles in a scroll area that lies over no mover are
+/// worth one more build of the window, which leaves them out.
+const MANY: usize = 64;
 
 /// The windows are opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -121,6 +125,10 @@ struct Piece {
 struct Made {
     /// The nodes that make it.
     parts: RefCell<HashMap<NodeId, Piece>>,
+    /// Which of them move the window.
+    movers: RefCell<HashSet<NodeId>>,
+    /// Scroll areas not yet drawn when a node inside one was asked for its rectangle.
+    unsure: RefCell<HashSet<NodeId>>,
     /// The tree's revision their places in it were last taken at.
     placed: Cell<u64>,
     /// Scroll areas that lay over no mover when a node inside one was built, which was not asked
@@ -262,6 +270,11 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId, st: &Style, bar: Op
         Part::Mover | Part::Overlay | Part::Controls(_) => true,
     };
     let mut parts = made.parts.borrow_mut();
+    if is_needed && part == Part::Mover {
+        made.movers.borrow_mut().insert(id);
+    } else {
+        made.movers.borrow_mut().remove(&id);
+    }
     if !is_needed {
         parts.remove(&id);
         return e;
@@ -324,12 +337,17 @@ fn is_out_of_reach(h: &Host, n: &Node, made: &Made) -> bool {
         if up.props.overlay.is_some() {
             return true;
         }
-        if matches!(up.kind, Kind::Scroll | Kind::VList | Kind::TList)
-            && let Some(area) = parts.get(&at).map(|piece| piece.drawn.get()).filter(shown)
-            && is_over_no_mover(&parts, &area)
-        {
-            made.pruned.borrow_mut().insert(at);
-            return true;
+        if matches!(up.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+            match parts.get(&at).map(|piece| piece.drawn.get()).filter(shown) {
+                Some(area) if is_over_no_mover(made, &parts, &area) => {
+                    made.pruned.borrow_mut().insert(at);
+                    return true;
+                }
+                Some(_) => {}
+                None => {
+                    made.unsure.borrow_mut().insert(at);
+                }
+            }
         }
         if up.parent == at {
             return false;
@@ -348,24 +366,34 @@ fn meets(a: &[f32; 4], b: &[f32; 4]) -> bool {
 }
 
 /// Whether the movers are known and none of them is met by `area`.
-fn is_over_no_mover(parts: &HashMap<NodeId, Piece>, area: &[f32; 4]) -> bool {
-    let mut movers = parts.values().filter(|p| p.part == Part::Mover).map(|p| p.drawn.get()).filter(shown).peekable();
+fn is_over_no_mover(made: &Made, parts: &HashMap<NodeId, Piece>, area: &[f32; 4]) -> bool {
+    let ids = made.movers.borrow();
+    let mut movers = ids.iter().filter_map(|id| parts.get(id)).map(|p| p.drawn.get()).filter(shown).peekable();
     movers.peek().is_some() && !movers.any(|m| meets(&m, area))
 }
 
-/// After a frame: whether a scroll area whose nodes were left out lies over a mover now. Then they
-/// are to be built again.
-fn is_reached(slot: Slot) -> bool {
+/// After a frame: whether the window is to be built again, as a scroll area whose nodes were left
+/// out lies over a mover now, or one that many were kept in has been drawn over none.
+fn is_to_rebuild(slot: Slot) -> bool {
     let made = of(slot);
-    let is_reached = {
-        let (parts, pruned) = (made.parts.borrow(), made.pruned.borrow());
-        pruned.iter().any(|id| parts.get(id).map(|p| p.drawn.get()).filter(shown).is_some_and(|area| !is_over_no_mover(&parts, &area)))
+    let is_to = {
+        let parts = made.parts.borrow();
+        let area = |id: &NodeId| parts.get(id).map(|p| p.drawn.get()).filter(shown);
+        let is_reached = made.pruned.borrow().iter().any(|id| area(id).is_some_and(|a| !is_over_no_mover(&made, &parts, &a)));
+        let mut unsure = made.unsure.borrow_mut();
+        let mut has_many = false;
+        unsure.retain(|id| {
+            let Some(a) = area(id) else { return parts.contains_key(id) };
+            has_many |= is_over_no_mover(&made, &parts, &a) && parts.values().filter(|p| p.around.contains(id)).nth(MANY).is_some();
+            false
+        });
+        is_reached || has_many
     };
-    if is_reached {
+    if is_to {
         made.pruned.borrow_mut().clear();
         made.generation.set(made.generation.get() + 1);
     }
-    is_reached
+    is_to
 }
 
 /// Changes when what was left out of the shape is to be built again.
@@ -414,6 +442,7 @@ pub(crate) fn after_build(h: &Host) {
     let mut parts = made.parts.borrow_mut();
     parts.retain(|id, _| is_in_it(*id));
     made.pruned.borrow_mut().retain(|id| parts.contains_key(id));
+    made.movers.borrow_mut().retain(|id| parts.contains_key(id));
     // An element built before its place in the tree changed, and not built again: its place.
     if made.placed.replace(tree.root_ver) != tree.root_ver {
         for (id, piece) in parts.iter_mut() {
@@ -455,7 +484,15 @@ fn current(slot: Slot, last: Option<&Declared>) -> Declared {
         return Declared { dark, is_close_off, is_minimize_off, is_busy, ..Declared::default() };
     }
     let parts = made.parts.borrow();
-    let mut in_order: Vec<&Piece> = parts.values().collect();
+    // Only what can be in the shape: what meets a mover as drawn, before anything cuts it.
+    let movers: Vec<[f32; 4]> = made.movers.borrow().iter().filter_map(|id| parts.get(id)).map(|p| p.drawn.get()).filter(shown).collect();
+    let mut in_order: Vec<&Piece> = parts
+        .values()
+        .filter(|p| matches!(p.part, Part::Mover | Part::Overlay | Part::Controls(_)) || {
+            let r = p.drawn.get();
+            (p.part == Part::Press || p.bar.is_some()) && movers.iter().any(|m| meets(m, &r))
+        })
+        .collect();
     in_order.sort_unstable_by(|a, b| a.order.cmp(&b.order));
     // A node's rectangle as it is on the screen: cut by the boxes around it.
     let on_screen = |p: &Piece| {
@@ -582,7 +619,7 @@ pub(crate) fn frame_drawn(slot: Slot) {
         return;
     }
     #[cfg(target_os = "linux")]
-    if wl::declare(slot) | of(slot).is_told.replace(false) | is_reached(slot) {
+    if wl::declare(slot) | of(slot).is_told.replace(false) | is_to_rebuild(slot) {
         crate::drawers::draw_anyway(slot);
     }
     #[cfg(not(target_os = "linux"))]
