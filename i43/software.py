@@ -27,7 +27,7 @@ def buttons():
 def page(name, term):
     if not wins(p, STORE):
         launch(p, "software", STORE, settle=8)
-    p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
+        p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
     tap(p, STORE, bytext("Discover"), "discover")
     n = find(p, STORE, lambda n: (n[0] or "").endswith("-search") or n[1] in ("searchbox", "textbox", "textinput"))
     d.click(*at(p, STORE, n))
@@ -96,6 +96,8 @@ def t3074():
             got = [n for n in nodes(p, STORE) if n[1] == "button" and str(n[2]) in ("Remove", "Remove App")]
             d.click(*at(p, STORE, got[-1]))
             time.sleep(10)
+            # Desktop 93 offers Install again only after the page is opened anew (T3051).
+            page(name, term)
     # Cancel by keys.
     n = node(bytext("Install", "button"), 40)
     d.click(*at(p, STORE, n))
@@ -151,9 +153,9 @@ def order():
 def library_open(tag):
     if not wins(p, STORE):
         launch(p, "software", STORE, settle=8)
+        p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
     elif not wins(p, STORE)[-1]["focused"]:
         p.dock(STORE)
-    p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
     tap(p, STORE, bytext("Library"), "library")
     time.sleep(5)
     p.shot(tag + "-library")
