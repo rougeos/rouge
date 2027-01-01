@@ -1,7 +1,7 @@
 // T3041. What removing an environment takes, as far as Settings can tell. The service stops it,
 // deletes its store (what was installed and saved inside it), and takes it out of every link. The
 // folders are the person's and are not touched. README.md says what the question leaves out.
-import type { SettingsEnvironment } from "./useEnvironments.ts";
+import type { DevelopmentEnvironment } from "@rouge-kit/system/environments";
 import type { EnvironmentLinksController } from "./useEnvironmentLinks.ts";
 
 export interface Removal {
@@ -14,7 +14,7 @@ export interface Removal {
 }
 
 export function whatRemoves(
-  environment: SettingsEnvironment,
+  environment: DevelopmentEnvironment,
   status: EnvironmentLinksController["status"],
   apps: EnvironmentLinksController["apps"],
 ): Removal {

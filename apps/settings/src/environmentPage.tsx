@@ -9,6 +9,7 @@ import {
   SectionRow,
 } from "@rouge-kit/components";
 import { plural, t, Tr } from "@rouge-kit/intl";
+import { mayConfirm } from "@rouge-kit/react";
 import { cleaned, isolated } from "@rouge-kit/system";
 import type {
   DevelopmentEnvironment,
