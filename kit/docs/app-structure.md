@@ -45,6 +45,13 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
 | | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
+A controller that asks again after a failure takes its pauses from
+[`@rouge-kit/system/retry`](../packages/system/src/retry.ts) (`retries`, `pause`), and one that runs
+at most so many things at once takes places from
+[`@rouge-kit/system/at-most`](../packages/system/src/atMost.ts) (`atMost`): no timer that doubles and
+no count of its own. Both end by an `AbortSignal`, and `testClock` of `@rouge-kit/system/testing`
+moves the pauses in a test.
+
 A file is opened in another app through [`@rouge-kit/apps`](../packages/apps/README.md), in a
 controller: never by starting a program or by a call on the bus of the app's own.
 
