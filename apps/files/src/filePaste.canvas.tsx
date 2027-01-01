@@ -226,7 +226,7 @@ export const FolderRows = entry("A folder stopped, incomplete and out of space",
   <Preview>
     <Fakes fakes={[FOLDERS]}><Pasted height={360} /></Fakes>
   </Preview>
-), { group: "Apps/Files", size: [492, 324], padding: 32, background: "sunken" });
+), { group: "Apps/Files", size: [492, 360], padding: 32, background: "sunken" });
 
 export const FolderSidebar = entry("The sidebar’s summary of a folder that is not whole", () => (
   <Preview>
