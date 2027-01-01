@@ -78,6 +78,29 @@ struct Drawn {
     terminal: Weak<Terminal>,
     screen: Screen<Rc<GridRow>>,
     place: Arc<Mutex<Place>>,
+    /// The last picture of the terminal, drawn again if it is closed under this element.
+    last: Option<Picture>,
+}
+
+/// One drawing of a terminal's screen: rows that are built, and nothing of the terminal itself.
+struct Picture {
+    source: String,
+    size: Size,
+    rows: Vec<Rc<GridRow>>,
+    m: Metrics,
+    is_dark: bool,
+}
+
+impl Picture {
+    fn cells(&self) -> El {
+        grid(self.size.columns, self.m.width, self.m.height, self.rows.clone()).color(color(palette::text(self.is_dark)))
+    }
+
+    /// `cells` in their place in the element.
+    fn placed(&self, cells: El) -> El {
+        let inset = inset(self.m.scale);
+        el().pin(Some(inset), Some(inset), None, None).child(cells)
+    }
 }
 
 thread_local! {
@@ -561,7 +584,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
                 rebuild(&name);
             }
         }));
-        let Some(terminal) = terminal else { return outer };
+        let Some(terminal) = terminal else {
+            // A terminal that was closed under its element, as a tab goes: what it drew last, until
+            // the element goes too. No keys, no pointer and no caret.
+            drawn.last.take_if(|l| l.source != source);
+            let Some(last) = &drawn.last else { return outer };
+            return outer.fill(color(palette::background(last.is_dark))).child(last.placed(last.cells()));
+        };
         if is_another {
             drawn.terminal = Arc::downgrade(&terminal);
             let name = source.to_owned();
@@ -581,12 +610,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
         (is_dark, m.width.to_bits(), m.height.to_bits(), m.text.size.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
         let shown = drawn.screen.draw(&terminal, hasher.finish(), |r, cursor| row(r, cursor, m, is_dark, place.has_keyboard));
         outer = input(outer, &terminal, &drawn.place, source, m, shown.size);
-        let mut cells = grid(shown.size.columns, m.width, m.height, shown.rows).color(color(palette::text(is_dark)));
+        let picture = drawn.last.insert(Picture { source: source.to_owned(), size: shown.size, rows: shown.rows, m, is_dark });
+        let mut cells = picture.cells();
         if let Some(c) = shown.cursor {
             cells = cells.grid_caret(c.column, c.row);
         }
         let inset = inset(place.scale);
-        outer = outer.child(el().pin(Some(inset), Some(inset), None, None).child(cells));
+        outer = outer.child(picture.placed(cells));
         // The typing method's list opens at the cursor, and what it composes is shown there.
         if place.has_keyboard {
             let at = shown.cursor.unwrap_or_default();
