@@ -1,4 +1,5 @@
 // One Files queue for all views of the same operations (T814).
+import type { NotKept } from "./copyAttributes.ts";
 import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { UnfinishedWork } from "@rouge-kit/react";
@@ -50,6 +51,8 @@ export type TransferResult = { readonly folder?: FolderCounts } & (
       readonly completedBytes: number;
       readonly isShared: boolean;
       readonly isFolderUnverified?: true;
+      /** What the destination could not hold of the permissions and the like. */
+      readonly notKept?: readonly NotKept[];
     }
   | {
       readonly kind: "exists";
@@ -68,7 +71,7 @@ export type TransferResult = { readonly folder?: FolderCounts } & (
 );
 
 export function isConfirmed(result: TransferResult | undefined) {
-  return (result?.kind === "copied" && !result.isFolderUnverified)
+  return (result?.kind === "copied" && !result.isFolderUnverified && !result.notKept?.length)
     || (result?.kind === "moved" && result.destinationStatus === "confirmed");
 }
 
@@ -284,7 +287,7 @@ export class TransferQueue {
       if (isUnfinished(job)) return "work";
       const { result } = job;
       if (result && (resultPhase(result) === "failed"
-        || (result.kind === "copied" && result.isFolderUnverified)
+        || (result.kind === "copied" && !isConfirmed(result))
         || (result.kind === "moved" && result.destinationStatus !== "confirmed"))) {
         reason = "result";
       }

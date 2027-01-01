@@ -8,7 +8,7 @@ import { fileKind } from "./fileIcon.ts";
 import type { TransferAction } from "./useTransferWindow.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import { isConfirmed, type QueuedTransfer } from "./transferQueue.ts";
-import { activeTransferTitle, displayName, formatRate, location, missingText, outcome, transferred, transferTitle } from "./transferText.ts";
+import { activeTransferTitle, displayName, formatRate, location, missingText, notKeptText, outcome, transferred, transferTitle } from "./transferText.ts";
 
 //
 // Props.
@@ -168,7 +168,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const alternative = conflict?.proposal && displayName(conflict.proposal.key);
   const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
-  const missing = missingText(result);
+  const missing = missingText(result) ?? notKeptText(result);
   // Red where something is not there that should be. A stop that the person asked for is not that.
   const isFailed = row?.phase === "failed" || !!result?.folder?.failures;
   const original = location(source);

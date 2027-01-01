@@ -13,13 +13,14 @@
 // What does not count: an item added to the source after its folder was read,
 // one removed or edited after it was copied, and anything that someone else
 // puts into the destination beside the copies.
-import { fchmod, futimes, type BigIntStats } from "node:fs";
+import { futimes, type BigIntStats } from "node:fs";
 import { lstat, lutimes, readdir, readlink, stat, symlink } from "node:fs/promises";
 import { promisify } from "node:util";
 import {
   copyWithoutReplacing, createFolder, identifyEntries, openFolder, type Folder, type OpenDirectory,
 } from "@rouge-kit/fs";
 import { nameKey } from "./byteNames.ts";
+import { copyAttributes, type NotKept } from "./copyAttributes.ts";
 
 /** What the destination folder holds, once Files has made it (or may have). */
 export interface FolderCounts {
@@ -41,7 +42,7 @@ export interface FolderCounts {
 // `copied` means the whole walk was verified. Every other answer with
 // `folder` leaves a folder at the destination that is not complete.
 export type FolderCopyResult = { readonly folder?: FolderCounts; readonly committedBytes?: number } & (
-  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean; readonly isFolderUnverified?: true }
+  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean; readonly isFolderUnverified?: true; readonly notKept?: readonly NotKept[] }
   | { readonly kind: "exists"; readonly isFolder: true }
   | { readonly kind: "canceled" | "missing" | "notRegular" | "otherItem" | "intoItself" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
@@ -65,7 +66,7 @@ export interface FolderCopyOptions {
   readonly onProgress?: (progress: FolderCopyProgress) => void;
 }
 
-const kit = { copyWithoutReplacing, createFolder, identifyEntries, openFolder };
+const kit = { copyAttributes, copyWithoutReplacing, createFolder, identifyEntries, openFolder };
 
 // Two folders stay open for each level. The queue runs two transfers at once,
 // so folder copies hold 768 descriptors at most, below the usual limit of
@@ -77,7 +78,6 @@ const PROGRESS_MS = 100;
 // The destination cannot take anything more: going on would only repeat it.
 const ENDS_THE_COPY = new Set(["EROFS", "ENOENT", "EIO"]);
 
-const changeMode = promisify(fchmod);
 const changeTimes = promisify(futimes);
 
 class Halt {
@@ -131,6 +131,7 @@ export function folderCopier(ops: typeof kit = kit) {
     const arrived = new Map<string, Buffer>();
     const missing: { path: string; reason: string }[] = [];
     let failures = 0;
+    const notKept = new Set<NotKept>();
     let special = 0;
     let copied = 0;
     let isShared = false;
@@ -297,6 +298,8 @@ export function folderCopier(ops: typeof kit = kit) {
         case "sourceChanged": return lose(path, "changed");
         default: return lose(path, result.kind);
       }
+      // A copied file says the same of itself, once Kit does (T3079).
+      for (const lost of (result as { readonly notKept?: readonly NotKept[] }).notKept ?? []) notKept.add(lost);
       if (result.isShared) {
         isShared = true;
         totalBytes -= size;
@@ -383,9 +386,8 @@ export function folderCopier(ops: typeof kit = kit) {
 
     // Permissions and dates come last: a folder that may not be written is
     // filled first, and what is put in it would change its date.
-    async function keepFacts(folder: Folder, facts: BigIntStats) {
-      // A volume that cannot hold them leaves the copy as private as it was made.
-      await changeMode(folder.fd, Number(facts.mode & 0o7777n)).catch(() => {});
+    async function keepFacts(source: Folder, folder: Folder, facts: BigIntStats) {
+      for (const lost of (await ops.copyAttributes(source, folder)).notKept) notKept.add(lost);
       await changeTimes(folder.fd, seconds(facts.atimeNs), seconds(facts.mtimeNs)).catch(() => {});
     }
 
@@ -421,7 +423,7 @@ export function folderCopier(ops: typeof kit = kit) {
         try {
           const identity = await remember(folder);
           await fill(child.folder, folder, found, path);
-          await keepFacts(folder, entry.facts!);
+          await keepFacts(child.folder, folder, entry.facts!);
           return identity;
         } finally {
           await folder.close();
@@ -531,7 +533,7 @@ export function folderCopier(ops: typeof kit = kit) {
       topIdentity = await remember(target);
       report(true);
       await fill(source, target, found, []);
-      await keepFacts(target, facts);
+      await keepFacts(source, target, facts);
 
       stopIfAsked();
       phase = "finalizing";
@@ -547,6 +549,7 @@ export function folderCopier(ops: typeof kit = kit) {
         completedBytes: writtenBytes,
         isShared: isShared && !writtenBytes,
         ...(!isThere && { isFolderUnverified: true }),
+        ...(notKept.size && { notKept: Array.from(notKept) }),
         folder: counts(),
       };
     } catch (error) {

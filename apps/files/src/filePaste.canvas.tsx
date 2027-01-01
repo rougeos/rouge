@@ -76,7 +76,11 @@ const ROWS: readonly QueuedTransfer[] = [
 const folderRows = (transfers: readonly QueuedTransfer[]) =>
   fake(useTransfers, () => ({ transfers, bytesPerSecond: undefined, isMeasuring: false, quit: undefined }));
 
-const FOLDERS = folderRows(ROWS);
+// Whole, but on a disk that could not hold everything about it (T3079).
+const FOLDERS = folderRows([...ROWS, {
+  ...BASE, id: "plain", name: "Invoices", targetName: "Invoices", phase: "completed", completedBytes: 0,
+  result: { kind: "copied", completedBytes: 0, isShared: false, notKept: ["accessList"] },
+}]);
 
 const MENU = { group: "Apps/Files", size: [460, 300], padding: 24, background: "sunken" } as const;
 
@@ -219,7 +223,7 @@ export const ProposedSentences = entry("Proposed: when the clipboard refuses", (
 
 export const FolderRows = entry("A folder stopped, incomplete and out of space", () => (
   <Preview>
-    <Fakes fakes={[FOLDERS]}><Pasted height={260} /></Fakes>
+    <Fakes fakes={[FOLDERS]}><Pasted height={334} /></Fakes>
   </Preview>
 ), { group: "Apps/Files", size: [492, 324], padding: 32, background: "sunken" });
 

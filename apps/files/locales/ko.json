@@ -1779,7 +1779,7 @@
         "other": "Saving {$count} changes"
       },
       "where": [
-        "src/transferQueue.ts:431"
+        "src/transferQueue.ts:434"
       ],
       "state": "draft",
       "translation": {
@@ -1798,7 +1798,7 @@
         "other": "Copying {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:432"
+        "src/transferQueue.ts:435"
       ],
       "state": "draft",
       "translation": {
@@ -1817,7 +1817,7 @@
         "other": "Moving {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:433"
+        "src/transferQueue.ts:436"
       ],
       "state": "draft",
       "translation": {
@@ -1836,7 +1836,7 @@
         "other": "Transferring {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:434"
+        "src/transferQueue.ts:437"
       ],
       "state": "draft",
       "translation": {
@@ -2046,8 +2046,8 @@
       "source": "Finished",
       "where": [
         "src/transferSidebar.tsx:101",
-        "src/transferText.ts:73",
-        "src/transferText.ts:75"
+        "src/transferText.ts:78",
+        "src/transferText.ts:80"
       ],
       "state": "draft",
       "translation": "완료"
@@ -2088,7 +2088,7 @@
       "source": "Invalid name",
       "where": [
         "src/transferText.ts:12",
-        "src/transferText.ts:85"
+        "src/transferText.ts:90"
       ],
       "state": "draft",
       "translation": "잘못된 이름"
@@ -2185,7 +2185,7 @@
       "source": "Stopped",
       "where": [
         "src/transferText.ts:56",
-        "src/transferText.ts:77"
+        "src/transferText.ts:82"
       ],
       "state": "draft",
       "translation": "중단됨"
@@ -2194,7 +2194,7 @@
       "source": "Not enough space",
       "where": [
         "src/transferText.ts:56",
-        "src/transferText.ts:78"
+        "src/transferText.ts:83"
       ],
       "state": "draft",
       "translation": "저장 공간 부족"
@@ -2207,6 +2207,14 @@
       "state": "draft",
       "translation": "일부만 복사됨"
     },
+    "ZsV7oKhA": {
+      "source": "Not all permissions and details were kept",
+      "where": [
+        "src/transferText.ts:61"
+      ],
+      "state": "draft",
+      "translation": "일부 권한과 정보는 유지되지 않음"
+    },
     "G4ejw1aT": {
       "source": {
         "match": [
@@ -2216,7 +2224,7 @@
         "other": "Not copied: {$path} and {$more} more"
       },
       "where": [
-        "src/transferText.ts:66"
+        "src/transferText.ts:71"
       ],
       "state": "draft",
       "translation": {
@@ -2229,7 +2237,7 @@
     "L6hDQJbJ": {
       "source": "Not copied: {$path}",
       "where": [
-        "src/transferText.ts:67"
+        "src/transferText.ts:72"
       ],
       "state": "draft",
       "translation": "복사하지 못함: {$path}"
@@ -2237,7 +2245,7 @@
     "aSRD_y8m": {
       "source": "Copied. Check the destination folder.",
       "where": [
-        "src/transferText.ts:73"
+        "src/transferText.ts:78"
       ],
       "state": "draft",
       "translation": "복사했습니다. 대상 폴더를 확인하십시오."
@@ -2245,7 +2253,7 @@
     "QLcuV-qy": {
       "source": "Moved. The destination changed.",
       "where": [
-        "src/transferText.ts:74"
+        "src/transferText.ts:79"
       ],
       "state": "draft",
       "translation": "이동했습니다. 대상이 변경되었습니다."
@@ -2253,7 +2261,7 @@
     "p6EWAMpI": {
       "source": "Moved. Check the destination.",
       "where": [
-        "src/transferText.ts:75"
+        "src/transferText.ts:80"
       ],
       "state": "draft",
       "translation": "이동했습니다. 대상을 확인하십시오."
@@ -2261,7 +2269,7 @@
     "ck9Gdt1m": {
       "source": "Name in use",
       "where": [
-        "src/transferText.ts:76"
+        "src/transferText.ts:81"
       ],
       "state": "draft",
       "translation": "이미 사용 중인 이름"
@@ -2269,7 +2277,7 @@
     "9NyAH99Q": {
       "source": "Skipped",
       "where": [
-        "src/transferText.ts:77"
+        "src/transferText.ts:82"
       ],
       "state": "draft",
       "translation": "건너뜀"
@@ -2277,7 +2285,7 @@
     "v41fCmyf": {
       "source": "File not found",
       "where": [
-        "src/transferText.ts:79"
+        "src/transferText.ts:84"
       ],
       "state": "draft",
       "translation": "파일을 찾을 수 없음"
@@ -2285,7 +2293,7 @@
     "Wnsl_Vn1": {
       "source": "Not a regular file",
       "where": [
-        "src/transferText.ts:80"
+        "src/transferText.ts:85"
       ],
       "state": "draft",
       "translation": "일반 파일이 아님"
@@ -2293,7 +2301,7 @@
     "mKIRkfun": {
       "source": "The selected file was replaced.",
       "where": [
-        "src/transferText.ts:81"
+        "src/transferText.ts:86"
       ],
       "state": "draft",
       "translation": "선택한 파일이 대치되었습니다."
@@ -2301,7 +2309,7 @@
     "NVhKjxiX": {
       "source": "The source file changed.",
       "where": [
-        "src/transferText.ts:82"
+        "src/transferText.ts:87"
       ],
       "state": "draft",
       "translation": "원본 파일이 변경되었습니다."
@@ -2309,7 +2317,7 @@
     "SYfRc9qM": {
       "source": "Can’t move between disks",
       "where": [
-        "src/transferText.ts:83"
+        "src/transferText.ts:88"
       ],
       "state": "draft",
       "translation": "다른 디스크로 이동할 수 없음"
@@ -2317,7 +2325,7 @@
     "c8FlZy_D": {
       "source": "Can’t move into itself",
       "where": [
-        "src/transferText.ts:84"
+        "src/transferText.ts:89"
       ],
       "state": "draft",
       "translation": "자기 자신 안으로 이동할 수 없음"
@@ -2325,7 +2333,7 @@
     "ymIhEbFI": {
       "source": "Can’t copy into itself",
       "where": [
-        "src/transferText.ts:84"
+        "src/transferText.ts:89"
       ],
       "state": "draft",
       "translation": "폴더를 그 안으로 복사할 수 없음"
@@ -2333,7 +2341,7 @@
     "FJNzrtPi": {
       "source": "Transfer not supported",
       "where": [
-        "src/transferText.ts:86"
+        "src/transferText.ts:91"
       ],
       "state": "draft",
       "translation": "지원하지 않는 전송"
@@ -2341,7 +2349,7 @@
     "cJzJWamF": {
       "source": "Transfer failed",
       "where": [
-        "src/transferText.ts:87"
+        "src/transferText.ts:92"
       ],
       "state": "draft",
       "translation": "전송 실패"
@@ -2355,7 +2363,7 @@
         "other": "{$count} transfers"
       },
       "where": [
-        "src/transferText.ts:92"
+        "src/transferText.ts:97"
       ],
       "state": "draft",
       "translation": {
@@ -2368,7 +2376,7 @@
     "lkmgh7vQ": {
       "source": "{$written} of {$size}",
       "where": [
-        "src/transferText.ts:99"
+        "src/transferText.ts:104"
       ],
       "state": "draft",
       "translation": "{$size} 중 {$written}"

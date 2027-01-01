@@ -56,6 +56,11 @@ export function briefOutcome(result: TransferResult, operation: QueuedTransfer["
   return result.kind === "canceled" ? t`Stopped` : result.kind === "noSpace" ? t`Not enough space` : t`Incomplete`;
 }
 
+/** For a copy that is whole but for its permissions and the like. */
+export function notKeptText(result: TransferResult | undefined) {
+  return result?.kind === "copied" && result.notKept?.length ? t`Not all permissions and details were kept` : undefined;
+}
+
 /** The first thing a folder copy could not put there, and how many more. */
 export function missingText(result: TransferResult | undefined) {
   const first = result?.folder?.missing[0];

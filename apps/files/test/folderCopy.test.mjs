@@ -2,7 +2,7 @@
 // (T3072). Linux only. FILES_TEST_ROOT names the volume to work on (onVolumes.sh runs these on
 // btrfs and on ext4), FILES_SMALL_ROOT one that a copy fills.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawnSync, spawn } from "node:child_process";
 import { readdirSync, statfsSync } from "node:fs";
 import {
   chmod, link, lstat, mkdir, mkdtemp, open, readdir, readFile, readlink, rename, rm, stat, symlink, utimes, writeFile,
@@ -16,6 +16,7 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import * as fs from "@rouge-kit/fs";
 import { nameKey } from "../src/byteNames.ts";
+import { copyAttributes } from "../src/copyAttributes.ts";
 import { folderCopier, MAX_DEPTH } from "../src/folderCopy.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { numberedName } from "../src/transferQueue.ts";
@@ -57,7 +58,7 @@ await build({
 const { LiveDb, FilesWindows } = await import(pathToFileURL(bundle).href);
 
 const kit = {
-  copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
+  copyAttributes, copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
   identifyEntries: fs.identifyEntries, openFolder: fs.openFolder,
 };
 const names = async folder => (await readdir(folder)).sort();
@@ -747,3 +748,49 @@ if (isChild) {
     assert.equal(next.requests.read()[0].state, "claimed");
   });
 }
+
+// T3079. The group of a copied folder has no more than the group of a new one.
+test("a copied folder's group rights are no wider than a new folder's", { skip }, async t => {
+  const s = await setup(t);
+  const source = join(s.from, "Shared");
+  await tree(source, { "inner/a": "a" });
+  const before = process.umask(0o022);
+  t.after(() => process.umask(before));
+  await chmod(source, 0o770);
+  await chmod(join(source, "inner"), 0o2771);
+  const result = await copy(s.from, "Shared", s.to);
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.equal(result.notKept, undefined);
+  assert.equal((await stat(join(s.to, "Shared"))).mode & 0o7777, 0o750);
+  assert.equal((await stat(join(s.to, "Shared", "inner"))).mode & 0o7777, 0o2751);
+});
+
+const hasSetfacl = spawnSync("setfacl", ["--version"]).status === 0;
+
+test("a folder with entries for named users arrives with no wider group rights",
+  { skip: skip || (!hasSetfacl && "setfacl is not there") }, async t => {
+    const s = await setup(t);
+    const source = join(s.from, "Named");
+    await tree(source, { "inner/a": "a" });
+    const before = process.umask(0o022);
+    t.after(() => process.umask(before));
+    for (const path of [source, join(source, "inner")]) {
+      await chmod(path, 0o700);
+      execFileSync("setfacl", ["-m", "u:65534:rwx", path]);
+      assert.equal((await stat(path)).mode & 0o070, 0o070);
+    }
+    const result = await copy(s.from, "Named", s.to);
+    assert.equal(result.kind, "copied", JSON.stringify(result));
+    for (const path of ["Named", "Named/inner"]) {
+      assert.equal((await stat(join(s.to, path))).mode & 0o070, 0o050);
+    }
+  });
+
+test("what the destination could not hold is said once for the whole folder", { skip }, async t => {
+  const s = await setup(t);
+  await tree(join(s.from, "Kept"), { "inner/a": "a" });
+  const ops = { ...kit, copyAttributes: async () => ({ notKept: ["attributes"] }) };
+  const result = await copy(s.from, "Kept", s.to, { ops });
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.deepEqual(result.notKept, ["attributes"]);
+});
