@@ -21066,12 +21066,12 @@ def bar_menus(renderer, target, work):
             r = bar(f"popup-of bar {MENU} {W} {H} 22aa22 grab last")
             n = int(bar("pointer").split()[3])
             ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
-            heard = bar("pointer").split()[5:]
+            at_pointer = bar("pointer").split()[5:]
             ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "button": code, "state": "release"})
             got, there = int(bar("pointer").split()[3]) - n, bar("pointer").split()[5:]
             bar("popup-destroy")
-            check(r == "ok done 0" and heard == [str(want[0]), str(want[1])] and got == 1 and there == [str(v) for v in (20, 20)] and grabs() == free,
-                  f"{renderer}: the {name} button held from the bar over its menu: heard at {heard}, want {list(want)}; let go there ({got} of 1 "
+            check(r == "ok done 0" and at_pointer == [str(want[0]), str(want[1])] and got == 1 and there == [str(v) for v in (20, 20)] and grabs() == free,
+                  f"{renderer}: the {name} button held from the bar over its menu: heard at {at_pointer}, want {list(want)}; let go there ({got} of 1 "
                   f"button event), and the pointer is then the menu's, at {there}; grabs {grabs()} (T3019)")
         said()
 
