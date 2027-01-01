@@ -89,20 +89,44 @@ def software(box):
         if not check("D.software: the app is found in the catalog", found, wanted):
             desk.shot("D-software-search")
             return
-        def open_page(wanted_button):
-            """How many presses on the result it took to reach the page with that button; 0: never."""
-            for n in range(1, 4):
-                node = until(result, 30, 2)
-                if node:
-                    press_node(box, app, node)
-                if until(lambda: button(app, wanted_button), 30, 2):
-                    return n
-            return 0
+        def look():
+            """The result's row as it is now, and whether the list is still being drawn."""
+            nodes = app.nodes()
+            row = next((n for n in nodes if n.get("label") == wanted and n.get("bounds") and n.get("role") == "button"), None)
+            busy = [str(n.get("label") or n.get("role")) for n in nodes
+                    if n.get("role") in ("progressbar", "spinner") or "busy" in (n.get("states") or [])]
+            return row, {"row": row and [row.get("id"), *(round(v) for v in row["bounds"])], "nodes": len(nodes), "busy": busy[:3]}
 
-        presses = open_page("Install")
-        fact("D.software: presses on the result until its page showed", presses)
+        def open_page(wanted_button):
+            """Presses the result until the page with that button shows: how many presses, 0 for never,
+            and what was seen round the first."""
+            seen = {}
+            for n in range(1, 4):
+                if not until(result, 30, 2):
+                    return 0, seen
+                node, now = look()
+                if not node:
+                    continue
+                began = time.monotonic()
+                press_node(box, app, node)
+                if n == 1:
+                    desk.shot(f"D-software-just-pressed-{wanted_button.split('…')[0]}")
+                    after = look()[1]
+                    seen = {"at the press": now, "after it": after}
+                if until(lambda: button(app, wanted_button), 30, 2):
+                    return n, seen
+                if n == 1:
+                    seen["30 s later"] = look()[1]
+                    seen["waited"] = round(time.monotonic() - began)
+            return 0, seen
+
+        first = look()[1]
+        time.sleep(0.05)
+        presses, seen = open_page("Install")
+        if not check("D.software: one press on a search result opens its page", presses == 1, {"presses": presses, "when found": first, **seen}):
+            desk.shot("D-software-one-press")
         install = button(app, "Install")
-        if not check("D.software: its page offers Install", install, "" if install else app.texts()[:40]):
+        if not check("D.software: its page offers Install", install, "" if install else app.texts()[:30]):
             desk.shot("D-software-page")
             return
         press_node(box, app, install)
@@ -149,7 +173,9 @@ def software(box):
         if not until(lambda: button(app, "Remove…"), 8, 1):
             app.press("software-search")
             desk.type(wanted)
-            open_page("Remove…")
+            presses, seen = open_page("Remove…")
+            if presses != 1:
+                check("D.software: one press on a search result opens its page (installed app)", False, {"presses": presses, **seen})
         remove = until(lambda: button(app, "Remove…"), 20, 1)
         if not remove:
             check("D.software: its page offers Remove", False, app.texts()[:40])
