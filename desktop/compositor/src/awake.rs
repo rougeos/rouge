@@ -733,6 +733,21 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_names_an_app_only_where_the_image_has_its_entry() {
+        let entries = std::env::temp_dir().join(format!("rouge-entries-{}", std::process::id()));
+        let places = Places { entries: entries.clone(), ..Places::default() };
+        std::fs::create_dir_all(&entries).unwrap();
+        std::fs::write(entries.join("org.example.App.desktop"), "").unwrap();
+        for unit in ["app-org.example.App@63d8cdf2.service", "app-org.example.App@autostart.service"] {
+            assert_eq!(app_by_unit(&format!("{SLICE}/{unit}"), &places).as_deref(), Some("org.example.App"), "{unit}");
+        }
+        for unit in ["app-org.example.Bare@63d8cdf2.service", "app-org.example.Bare@autostart.service"] {
+            assert_eq!(app_by_unit(&format!("{SLICE}/{unit}"), &places), None, "{unit}");
+        }
+        std::fs::remove_dir_all(entries).unwrap();
+    }
+
+    #[test]
     fn an_app_is_named_by_its_unit() {
         for (unit, id) in [
             ("app-com.rougeos.Files.service", "com.rougeos.Files"),
