@@ -283,7 +283,7 @@ def dock_folder():
         if not switch:
             p.sidebar("Documents")
             p.pick(p.front(p.ui()), "keep.txt")
-        p.pick(p.front(p.ui()), "trials")
+        p.pick(p.front(p.ui()), "trials-natural")
         count = len(p.ui()["wins"])
         open_downloads("refused")
         if switch:

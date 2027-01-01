@@ -36,3 +36,8 @@ def push():
 
 os.makedirs(f"{TREE}/build/shots", exist_ok=True)
 D = Desk(guest, f"{VM}/qmp.sock", f"{TREE}/build/shots")
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "run":
+    import runpy
+    push()
+    runpy.run_path(f"{HERE}/{sys.argv[2]}", init_globals={"D": D}, run_name="scenario")
