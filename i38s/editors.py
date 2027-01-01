@@ -335,6 +335,11 @@ def held(nid, tag):
     p.shot(f"card-{tag}")
     say(f"{tag}: pressed {nid} at {at:.3f}; card after:", [n[2] for n in card() if n[2]])
     words(at, tag)
+    r = p.d.call("root", f"journalctl -o short-precise --since=@{at - 2:.3f} --no-pager | grep -v -E 'systemd-run|probe.py|sshd|sudo' "
+                         "| grep -E 'does not count' | cut -c1-260 | head -5")
+    unit = p.d.call("root", f"journalctl -o json --since=@{at - 2:.3f} --no-pager | grep -F 'does not count' | grep -v probe.py | head -3 "
+                            "| python3 -c 'import sys,json; [print(j.get(\"_SYSTEMD_USER_UNIT\"), j.get(\"SYSLOG_IDENTIFIER\"), j.get(\"PRIORITY\")) for j in map(json.loads, sys.stdin)]'")
+    say(f"{tag}: the compositor's 'does not count':", r["out"].strip() or "no such line", unit["out"].strip())
 
 
 def saved():
