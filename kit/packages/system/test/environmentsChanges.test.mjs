@@ -159,3 +159,15 @@ test("no service at the first try is not tried on a timer, and is asked once a r
   fake.set({ environments: [{ id: ID, name: "play" }] });
   await until(() => current(at.developmentEnvironments.list).value?.environments[0]?.name === "play", "the new name");
 });
+
+test("the list says whether Developer Mode is on, and a change of it is seen (T3047)", async (t) => {
+  const { fake, follow, at } = await sandboxed(t);
+  const list = follow(at.developmentEnvironments.list);
+  const value = () => current(at.developmentEnvironments.list).value;
+  await until(() => list.name() === "work", "the first reading");
+  assert.ok(!("isDeveloperModeOn" in value()), "not told: left out, which is not off");
+  for (const isDeveloperModeOn of [true, false]) {
+    fake.set({ isDeveloperModeOn });
+    await until(() => value().isDeveloperModeOn === isDeveloperModeOn, `Developer Mode ${isDeveloperModeOn}`);
+  }
+});
