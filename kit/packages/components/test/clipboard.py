@@ -137,7 +137,10 @@ class Desk:
             proc = subprocess.Popen([sys.executable, PEER, mode, *args], env={**os.environ, **self.side.env}, stdout=log, stderr=subprocess.STDOUT)
         self.procs.append(proc)
         proc.said = lambda: open(said).read().split("\n")
-        proc.window = self.new_window(before)
+        try:
+            proc.window = self.new_window(before)
+        except AssertionError:
+            raise AssertionError(f"the program showed no window: {proc.said()}") from None
         self.focus(proc.window)
         if mode == "offer":
             assert until(lambda: "copied" in proc.said(), True), proc.said()

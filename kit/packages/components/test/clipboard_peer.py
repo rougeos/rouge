@@ -82,9 +82,11 @@ def main(mode, args):
 
     compositor, shm, wm = bind("wl_compositor", 4), bind("wl_shm", 1), bind("xdg_wm_base", 1)
     seat, manager = bind("wl_seat", 5), bind("wl_data_device_manager", 3)
-    keyboard, device = wire.new(), wire.new()
-    wire.send(manager, 1, device, seat)
+    # A new object's number is the next one: each is taken as it is first sent.
+    keyboard = wire.new()
     wire.send(seat, 1, keyboard)
+    device = wire.new()
+    wire.send(manager, 1, device, seat)
     surface, xdg, top = wire.new(), wire.new(), wire.new()
     wire.send(compositor, 0, surface)
     wire.send(wm, 2, xdg, surface)
@@ -103,6 +105,8 @@ def main(mode, args):
     source, selection, kinds, held, is_mapped = None, 0, {}, [], False
     while True:
         for obj, op, body in wire.read():
+            if obj == DISPLAY and op == 0:
+                sys.exit(f"error on object {word(body)}: {string(body, 8)[0]}")
             if obj == wm and op == 0:
                 wire.send(wm, 3, word(body))
             elif obj == xdg and op == 0:
