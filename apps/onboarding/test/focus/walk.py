@@ -114,13 +114,12 @@ class Keys:
 
 
 class Setup:
-    def __init__(self, host, mode="computer"):
+    def __init__(self, host, mode="computer", zones=None):
         self.host, self.keys = host, Keys(host)
         self.work = tempfile.mkdtemp(prefix="setup-walk-")
-        plan = os.path.join(self.work, "plan.json")
-        with open(plan, "w") as f:
-            json.dump({"turn": 0, "told": [], "timeZones": {"kind": "listed", "zones": ZONES},
-                       "name": {"inForce": "", "defaultName": "sample-pc", "kept": {"kind": "unanswered"}}}, f)
+        plan = self.plan = os.path.join(self.work, "plan.json")
+        self.turn = 0
+        self.tell(zones or {"kind": "listed", "zones": ZONES})
         env = {"KIT_SYSTEM_HELPER": os.path.join(KIT, "packages", "system", "src", "fakeSetupHelper.mjs"),
                "KIT_FAKE_COMPUTER_PLAN": plan, "KIT_APP_ID": "com.rougeos.Onboarding", "SETUP_WALK": mode,
                "SETUP_DISPLAY": "HEADLESS-1", "SETUP_WALLPAPERS": os.path.join(APP, "wallpapers"), "LANG": "en_US.UTF-8",
@@ -137,6 +136,14 @@ class Setup:
             self.a.wait_first_frame(60)
             self.a.wait_sockets()
             self.inspect = self.a.inspect
+
+    def tell(self, zones):
+        """What the computer's stand-in says of time zones from now on."""
+        with open(self.plan + ".new", "w") as f:
+            json.dump({"turn": self.turn, "told": ["timeZones"], "timeZones": zones,
+                       "name": {"inForce": "", "defaultName": "sample-pc", "kept": {"kind": "unanswered"}}}, f)
+        os.replace(self.plan + ".new", self.plan)
+        self.turn += 1
 
     def stop(self):
         if self.a:
@@ -363,6 +370,44 @@ def computer(host):
         s.stop()
 
 
+def late_zones(host):
+    """The zones come after their panel. Welcome is left by Return alone, so that no key has moved the
+    keyboard when the panel after it comes: its picture says whether a ring is drawn then."""
+    for moved in (False, True):
+        s = Setup(host, zones={"kind": "unknown"})
+        try:
+            s.page("welcome")
+            s.keys.key("Return")
+            s.page("language")
+            s.starts("language", "language-after-return", "setup-language")
+            if not moved:
+                s.picture("language-after-return")
+            s.tab_to("setup-next")
+            s.keys.key("Return")
+            s.page("network")
+            s.tab_to("setup-next")
+            s.keys.key("Return")
+            s.page("zone")
+            name = "zones-late-moved" if moved else "zones-late"
+            s.starts("zone", name + "-before", "setup-back")
+            if moved:
+                s.keys.key("Tab")
+                time.sleep(0.5)
+            before = s.at()
+            s.tell({"kind": "listed", "zones": ZONES})
+            if not wait(lambda: s.node("setup-city"), 8):
+                raise RuntimeError("no search field")
+            time.sleep(0.9)
+            s.say(f"{name}: the zones came")
+            want = before if moved else ["setup-city"]
+            check(f"setup-focus.{host.name}.{name}", bool(want) and s.at() == want,
+                  {"before": before, "keyboard": s.focused()})
+            if not moved:
+                s.picture("zone-late")
+        finally:
+            s.stop()
+
+
 def wifi_password(host):
     s = Setup(host)
     try:
@@ -410,7 +455,7 @@ def main():
     else:
         print("UNJUDGED setup-focus.ours: no compositor binary", flush=True)
     for make in hosts:
-        for walk in (computer, wifi_password, *((personal,) if make is host_of.Sway else ())):
+        for walk in (computer, late_zones, wifi_password, *((personal,) if make is host_of.Sway else ())):
             host = make()
             try:
                 walk(host)
