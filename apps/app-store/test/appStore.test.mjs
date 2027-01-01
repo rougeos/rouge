@@ -68,6 +68,8 @@ async function said(t, reason, apps) {
   };
   const market = fake(useMarket, () => ({ apps, state: {}, jobs: [], recent: [], live }));
   let screen;
+  // No window behind a test's renderer to publish the commands to.
+  t.mock.method(native, "publishCommands", () => {});
   await act(() => {
     screen = create(createElement(Fakes, { fakes: [market] }, createElement(AppStore, { testID: "software" })));
   });
