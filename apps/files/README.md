@@ -292,6 +292,7 @@ for that request. Files shows
 one transfer window for all of them, or its summary at the foot of the sidebar (D550, T797).
 Not done yet: work that an earlier run of Files did not finish stays recorded here and is not
 shown, until the notice for it is approved (T1689).
+Not done yet: Show in Files on the row of a folder copy that stopped (D549).
 
 ## Session activation
 
