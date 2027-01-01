@@ -1423,12 +1423,6 @@ except (ValueError, KeyError, TypeError):
         checks["the sound servers are not started before a session"] = early.split() == ["inactive", "inactive"]
         ev.append(f"--- pipewire, pipewire-pulse before the session: {early.split()}")
 
-        # Without the play set's two windows (kit/play.bst): the clients below
-        # are started by nobody's press, and beside a window that has the
-        # keyboard such a one opens under it (T511), its pixels covered. The
-        # same when the session's target starts again after a crash (G5).
-        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
-              f"{mgr} systemctl --user daemon-reload", check=True)
         # A permission to open (G5 (j)): root's, as the sign-in screen's helper
         # will write it (T1306).
         v.run(f"mkdir -p /run/rouge-session && chmod 755 /run/rouge-session && "
@@ -2876,12 +2870,6 @@ def t_session_anvil():
             rc != 0 and f.get("unit") != "active" and f.get("dropin") == "none")
         ev.append(f"--- --software without --compositor anvil (rc {rc})\n{out}")
 
-        # The play set's windows open late and anvil places each at random:
-        # one covered half the client (run 51389495544). They are held back
-        # until the client is measured; G7 is their test.
-        v.run("mkdir -p /run/systemd/user && ln -sf /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
-        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
-
         # No --software: the tool sees a virtio card without virgl (T237).
         rc, out = rcrun(f"rouge-session start {u} --compositor anvil", timeout=150, lines=30)
         f = state()
@@ -2926,9 +2914,6 @@ def t_session_anvil():
                           "2>&1 | cut -c1-240 | tail -40; loginctl list-sessions --no-legend; "
                           "cat /sys/class/tty/tty0/active", timeout=60)
             ev.append(f"--- anvil's own journal, the sessions and the active terminal (the client's check failed)\n{aj}")
-
-        v.run("rm /run/systemd/user/rouge-dev-apps.service", check=True)
-        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
 
         # A kill is a restart, in the same session, still anvil.
         pid = f.get("anvil_pid")

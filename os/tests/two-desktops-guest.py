@@ -129,9 +129,6 @@ def setup(*people):
         with open(f"/usr/lib/systemd/system/{unit}") as f:
             real = [x.strip() for x in f if x.startswith("ExecStart=")]
         g.drop_in(unit, "90-g45", f"[Service]\nExecStart=\n{real[0]} --control\n")
-    # The TEST image opens its dev apps in every new session, late on a slow machine and over
-    # the window by which a desktop is known here. A product image has no such unit.
-    p.sh("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service")
     g.drop_in("rouge-accounts.service", "g45", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
     # Nobody is signed in: a planned stop of the service signs everybody out.
     p.sh("systemctl restart rouge-accounts")

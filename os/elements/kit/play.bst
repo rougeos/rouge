@@ -17,8 +17,8 @@
 #                                            (reserves = yes; T351). Not in shell.d, so no session
 #                                            starts it (T2744): a copy in /etc/rouge/shell.d/ brings
 #                                            it back on one computer, as G7 does
-#   /usr/lib/systemd/user/rouge-dev-apps.service
-#                                            Tasks and the demo at the start of a graphical session
+#
+# Nothing opens an app of the set at the start of a session (T3105).
 #
 # The set's Files is the real one (com.rougeos.Files), apps/files.bst's, which
 # the image starts at sign-in with no window: the opener's start hands it
@@ -120,8 +120,8 @@ config:
     cat ../../../dev-strip.shell
     # Where the strip is brought back, it keeps its space from windows, and
     # says so: the compositor holds the session's READY=1 until that space
-    # counts, so that Tasks and the demo, opened at READY, are placed above
-    # the strip (T351).
+    # counts, so that a window opened at READY is placed above the strip
+    # (T351).
     grep -qx 'reserves = yes' ../../../dev-strip.shell
 
   install-commands:
@@ -149,12 +149,6 @@ config:
       [ -f "$f" ] && install -m644 "$f" "%{install-root}%{datadir}/rouge/dev/tasks-sample/"
     done
   - install -Dm644 dev-strip.shell "%{install-root}%{datadir}/rouge/dev/dev-strip.shell"
-  - |
-    set -eu
-    u="%{install-root}%{prefix}/lib/systemd/user"
-    install -Dm644 os-play/rouge-dev-apps.service "$u/rouge-dev-apps.service"
-    install -d "$u/graphical-session.target.wants"
-    ln -s ../rouge-dev-apps.service "$u/graphical-session.target.wants/rouge-dev-apps.service"
   # The apps' bundles hold Lucide's icons (kit/packages/icons) beside what the
   # background's does. kit/launcher.bst installs those licences, Lucide's
   # among them since the desktop program's bundle holds its icons too (T430, T809).

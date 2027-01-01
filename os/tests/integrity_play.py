@@ -1281,8 +1281,8 @@ def g7_scale_and_back(windows, scale, checks, ev):
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
-    session opens one window of Tasks and one of the demo by itself
-    (rouge-dev-apps.service); the development strip and the painter are
+    session opens no window of Tasks or of the demo by itself (T3105), and
+    the opener opens one of each; the development strip and the painter are
     pieces of the shell, started by ours; the opener the strip uses opens
     the Messages prototype and GTK's dialog, each as
     app-<id>@<random>.service in app.slice, and Files, the image's app,
@@ -1310,13 +1310,12 @@ def t_play():
     shows the desktop again, not the console (T443; sleep is not covered).
     G9, from the same session (T571): the framework's helper for system
     values, kit-system, beside the native module with no privilege, linking
-    glibc only, and answering for power and sound as the user. Then the
-    opener made to fail:
-    the session starts all the same and the unit is failed. Moving,
+    glibc only, and answering for power and sound as the user. Then a second
+    session of the account, for G8 and what follows. Moving,
     resizing, maximizing and fullscreen are looked at by hand (T299's log),
     not here."""
     import random
-    title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
+    title = "The play set of the dev/TEST image: no window of it opens by itself, and its windows open from the strip's opener, framed by the painter"
     crit = ("Software, typed in the launcher, opens from the image's own installation, shows an app of a fetched catalogue with "
             "its icon read from the screen, and has no right of its own to install (task T2397). "
             "Cosmos, typed in the launcher, opens from the image and loads a page that the test serves: its title on the tab and its "
@@ -1327,9 +1326,10 @@ def t_play():
             "are up, a change of scale to 1.5 moves or resizes what no longer fits, and back at the screen's own scale every "
             "window is where and as large as it was (T361). The development strip, which the image does not start (T2744), is brought "
             "back by a copy of /usr/share/rouge/dev/dev-strip.shell in /etc/rouge/shell.d, made before the session. "
-            "`rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
-            "one of com.rougeos.Demo, each with its picture and run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
-            "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
+            "`rouge-session start USER` succeeds; for 30 s after it our control socket, answering, lists no window of com.rougeos.Tasks or "
+            "com.rougeos.Demo, and the user's manager has no unit app-<either id>@* (T3105); then, each opened as the user by "
+            "/usr/libexec/rouge-dev/rouge-dev-app (tasks, demo), which exits 0, within 120 s the socket lists a window of com.rougeos.Tasks and "
+            "one of com.rougeos.Demo, each with its picture and run by an app-<its id>@<hex>.service of the user's manager in app.slice; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
             "(a part of the desktop's one program, kit-react start --app /usr/lib/rouge/apps/shell, T430, T809) runs as the user, ours' child; in G7-play.png the "
@@ -1376,8 +1376,8 @@ def t_play():
             "strip's row: mean difference of RGB at most 4, at most 2% of the pixels differing by more than 24 in a channel); "
             "QEMU's screendump of the scanout (G7-return.png) matches G7-opened.png in the same areas by the same measure, "
             "with under half of their pixels near black (the console's text screen is); and ours' journal has 'session "
-            "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. With the opener replaced by one that fails, `rouge-session start` "
-            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed. In that session "
+            "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. A second session of the account then starts: `rouge-session start` "
+            "succeeds, and ours and graphical-session.target are active. In that session "
             "the launcher (T972): its panel is kept off the screen with a picture; Command-Space on the VM's keyboard puts it on the "
             "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
             "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
@@ -1388,7 +1388,7 @@ def t_play():
             "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); "
             "the shell's piece file has a `questions = ` line, for the system's questions (T1734); stop "
             "and sign-out exit 0. Before that sign-out Files is closed, the tests' Flatpak app started and in sight, then Files opened and pressed; after it the person "
-            "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
+            "signs in again and the session is started: within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
             "Preview (T2995) is the default for JPEG, PNG and PDF; a picture and a PDF made for the test, opened as Files opens "
@@ -1439,7 +1439,7 @@ def t_play():
              "same single process keeps the unit and the name. "
              "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. Its window is pressed, so that it has the "
              "keyboard. After `rouge-session stop`, within 15 s no Files process runs and its unit is neither active nor failed. In the next session "
-             "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
+             "(the account's second), once Files' unit is active, running and its main process owns the "
              "name (within 60 s): the window that was open at the first session's end is back within 60 s (T426), the only one of "
              "com.rougeos.Files, with the same row in Files' database and the keyboard; a press on its close button "
              "closes it, its row goes, and the same process goes on. Then a new folder $HOME/files/g8-open-<hex> made as the user; a checked reading lists no "
@@ -1482,8 +1482,8 @@ def t_play():
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
              "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. "
-             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
-             "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
+             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted "
+             "for this step: the compositor killed four times within a minute, Files stops and is back each time, "
              "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
              "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same; that "
              "kill is made with a window open, and Files, which nothing then stops, ends by itself with status 1 and its "
@@ -1959,10 +1959,29 @@ def t_play():
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
 
-        # The two windows the session opens by itself. Where each stood, in
-        # the order seen: read every half second from the start until both
-        # are in, then while the strip's zone is waited for, so that a window
-        # placed again when the zone comes (T351) shows its two places.
+        # No window is there by itself (T3105): for 30 s after the session is
+        # ready, which is far longer than an image that opened them at READY
+        # took to start their units, no window of Tasks or of the demo is
+        # listed and no unit of theirs is there. A reading that failed proves
+        # nothing, so each of the two has to have answered.
+        end, alone, answered = time.time() + 30, [], [False, False]
+        while time.time() < end and not alone:
+            ok, cur, _ = windows_checked()
+            rc_l, units = v.run(f"{mgr} systemctl --user list-units --all --plain --no-legend "
+                                "'app-com.rougeos.Tasks@*' 'app-com.rougeos.Demo@*' 2>&1", timeout=60)
+            answered = [answered[0] or ok, answered[1] or rc_l == 0]
+            alone = ([w.get("app_id") for w in cur if w.get("app_id") in ("com.rougeos.Tasks", "com.rougeos.Demo")]
+                     + [line.split()[0] for line in units.splitlines() if line.startswith("app-com.rougeos.")])
+            time.sleep(2)
+        checks["no window of Tasks or the demo opens by itself at the session's start"] = all(answered) and not alone
+        ev.append(f"--- Tasks and the demo, 30 s from the session's start: there by itself {alone}; "
+                  f"the windows and the units were read {answered}")
+
+        # The session's two first windows, opened as the person would from a
+        # terminal. Where each stood, in the order seen: read every half
+        # second from their start until both are in, then while the strip's
+        # zone is waited for, so that a window placed again when the zone
+        # comes (T351) shows its two places.
         places = {}
 
         def note_places(ws):
@@ -1973,6 +1992,10 @@ def t_play():
                     seen_p = places.setdefault(w["app_id"], [])
                     if not seen_p or seen_p[-1] != p:
                         seen_p.append(p)
+        first_rcs = {}
+        for name in ("tasks", "demo"):
+            first_rcs[name], o = rcrun(f"{mgr} {opener} {name}", timeout=60, lines=3)
+            ev.append(f"--- {opener} {name} (rc {first_rcs[name]})\n{o}")
         # A window is in once it has its picture: it is listed before that,
         # with no place yet, and one whose app ends there never gets one.
         opened = {"tasks": lambda w: w.get("app_id") == "com.rougeos.Tasks" and w.get("mapped"),
@@ -1985,11 +2008,10 @@ def t_play():
                 break
             time.sleep(0.5)
         found, ws = wait_windows(opened)
-        _, ds = v.run(f"{mgr} systemctl --user show -P ActiveState -P Result rouge-dev-apps.service | tr '\\n' ' '")
-        checks["Tasks and the demo open by themselves"] = (
-            found["tasks"] and found["demo"] and unit_ok("com.rougeos.Tasks") and unit_ok("com.rougeos.Demo")
-            and ds.split()[:2] == ["inactive", "success"])
-        ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
+        checks["Tasks and the demo open from the opener"] = (
+            all(r == 0 for r in first_rcs.values()) and found["tasks"] and found["demo"]
+            and unit_ok("com.rougeos.Tasks") and unit_ok("com.rougeos.Demo"))
+        ev.append(f"--- the first windows: {ws}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
         # One that is missing, now or once the desktop is still: why (T863).
         told = set()
@@ -3001,9 +3023,7 @@ def t_play():
             rc == 0 and not f_end.get("procs", "").strip() and f_end.get("state") not in ("active", "deactivating", "failed"))
         ev8.append(f"--- after rouge-session stop (rc {rc}): {f_end}")
 
-        # The opener failing neither ends nor holds the session.
-        v.run(f"printf '#!/bin/sh\\necho g7: the opener fails >&2\\nexit 1\\n' > /run/g7/fail && chmod 755 /run/g7/fail && "
-              f"mount --bind /run/g7/fail {opener}", check=True)
+        # A second session of the account, for G8 and what follows.
         # G18's piece of the shell, before any other that asks (T1119).
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "awake-guest.py"), "/run/g7/awake-guest.py")
         v.run("printf 'command = /usr/bin/python3 -I /run/g7/awake-guest.py piece\\norder = 1\\nfeed = yes\\nawake = yes\\n' "
@@ -3011,19 +3031,17 @@ def t_play():
         rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
         end = time.time() + 30
         while time.time() < end:
-            _, st = v.run(f"echo dev=$({mgr} systemctl --user show -P ActiveState rouge-dev-apps.service); "
-                          f"echo comp=$({comp_show(mgr, u, '-P ActiveState')}); "
+            _, st = v.run(f"echo comp=$({comp_show(mgr, u, '-P ActiveState')}); "
                           f"echo target=$({mgr} systemctl --user is-active graphical-session.target)")
             f = dict(re.findall(r"^(\w+)=(.*)$", st, re.M))
-            if f.get("dev") == "failed":
+            if f.get("comp") == "active" and f.get("target") == "active":
                 break
             time.sleep(2)
-        v.run(f"umount {opener}")
         f_again = files_state()
         ev8.append(f"--- the next session (recorded): {f_again}")
-        checks["the opener failing neither ends nor holds the session"] = (
-            rc == 0 and f.get("dev") == "failed" and f.get("comp") == "active" and f.get("target") == "active")
-        ev.append(f"--- start with the opener failing (rc {rc})\n{out}\n{f}")
+        checks["a second session of the account starts"] = (
+            rc == 0 and f.get("comp") == "active" and f.get("target") == "active")
+        ev.append(f"--- the second session's start (rc {rc})\n{out}\n{f}")
 
         # G8, an open that reaches Files (apps T557, T576), in this second
         # session, once the window that came back is closed. A
@@ -3421,17 +3439,14 @@ def t_play():
 
         # G8, the session's compositor killed four times (T1032, kit T574). Its
         # unit's own limit, three starts in 180 s, would end the session at the
-        # fourth (G5), and each return would open the play set's windows
-        # again: both are kept out for this step. It stands by itself: it waits
+        # fourth (G5): it is lifted for this step. It stands by itself: it waits
         # for the session to be in front with its compositor up, and leaves it
         # so, whatever comes before it or after it.
         t_fo = time.time()
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
                   "/run/g7/follows-session-guest.py")
         v.run("d=/run/systemd/system/rouge-session@.service.d; mkdir -p $d && "
-              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/90-g8-no-limit.conf && systemctl daemon-reload && "
-              f"mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
-              f"{mgr} systemctl --user daemon-reload", check=True)
+              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/90-g8-no-limit.conf && systemctl daemon-reload", check=True)
         _, o = v.run(f"{mgr} python3 -I /run/g7/follows-session-guest.py /run/g7/windows.py 2>&1 | tail -1", timeout=400)
         try:
             fo = json.loads(o.strip().splitlines()[-1])
@@ -3459,8 +3474,7 @@ def t_play():
         ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
         if dumps.strip():
             ev8.append(f"--- the crash:\n{last_words(v, files_unit)}")
-        v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
-              f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
+        v.run("rm -rf /run/systemd/system/rouge-session@.service.d; systemctl daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the two lines ({round(time.time() - t_fo)} s): "
                    f"{json.dumps(fo)}")
 
@@ -3563,8 +3577,6 @@ def t_play():
         checks["sign-out"] = rc2 == 0
         ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
 
-        # No dev apps at this sign-in: Tasks and the demo would take the keyboard first.
-        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
         t_again = time.time()
         rc_in, o_in = rcrun(f"PASSWORD='{password}' rouge-accounts signin {u}", timeout=300, lines=3)
         rc_s, o_s = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
