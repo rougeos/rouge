@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:01Z
 parent: T3035
 ---
 
@@ -56,6 +56,9 @@ Files, Notes and Task Manager are to be looked at too, so that Find does the sam
 - 2027-01-01T15:07Z checked: In each of our apps with a search field, Command-F selects what is in it, and typing replaces it
 - 2027-01-01T15:07Z checked: A test in each app, seen to fail where it was not so
 - 2027-01-01T15:07Z done
+- 2027-01-01T17:46Z Image 42, x86_64 hosted (runs 53171716428, 53173215669): in Files, Notes and Task Manager, Control-F selects what is in the field and typing replaces it. Settings and Software in further runs.
+- 2027-01-01T18:01Z Image 42, x86_64 hosted (runs 53173105239, 53175569636): Software and Settings too: Control-F selects the field's words and typing replaces them. Right in all five apps.
+- 2027-01-01T18:01Z checked: In each of our apps with a search field, Command-F selects what is in it, and typing replaces it
 
 ## Result
 

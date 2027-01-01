@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T17:01Z
+updated: 2027-01-01T19:12Z
 ---
 
 ## Goal
@@ -114,3 +114,13 @@ It never touches the account or the files of the person whose computer it is, pl
   - Left out: an editor linked and running there, as it needs a large download.
   - Right since 41: Software quits by its key, and Files’ windows come back after Quit.
   - After the wake the screen was locked, the password opened it, and 15 of 15 were as before. No crash and no failed unit.
+- 2027-01-01T17:23Z For a part after Preview and Cosmos: an editor for arm64 (Zed or Cursor, from Software), linked to an environment on the M1 Air, its terminal and a file saved. The OS coordinator asks for it; the large download was the only reason it was left out.
+- 2027-01-01T17:25Z Test PC, image 41 (26e8ad3723), run by the OS coordinator: 95 passed, 1 failed, 2 left out, no crash. The one failure is the same as on the M1 Air: Return on Open Folder, repaired in desktop 92. So image 41 is checked on both real machines.
+- 2027-01-01T17:28Z Part h is rehearsed green on image 42's x86_64 TEST image (run 53171203405, head ee23f1695d): h 44 pass in 275 s, c 13 pass, f 9 pass. The whole batch and the sleep halves are being rehearsed on the same code for the other parts.
+- 2027-01-01T17:54Z The batch for image 42 is ready: kit/t3028-air-42, 84fc89a54d, with a part for Preview, Cosmos, Task Manager and turning Developer Mode off. Its rehearsal in a virtual machine passed but for the known T3067 and two lines of its own about Software’s page, which are repaired and being rehearsed again (53173267963, 53176395303).
+- 2027-01-01T18:15Z Put right: the two failures about Software’s page in the rehearsal came from the batch, which pressed a tile of the front page before the search’s list had replaced it. It waits for the list now (c0b85b339a) and that part is being rehearsed again (53178997602).
+- 2027-01-01T18:51Z Head for the Air on image 42: kit/t3028-air-42, 86c25d6544.
+  - Rehearsed on image 42's x86_64 TEST image: whole batch and sleep halves (gh-53173267963), h 44 of 44, part d 10 of 10 after its search race was fixed (gh-53181268881).
+  - Seen once in the VM: Task Manager's silent drop (T3067, known until desktop 93).
+- 2027-01-01T18:51Z The batch for image 42 is rehearsed and ready: kit/t3028-air-42, 86c25d6544. In a virtual machine every part passed, the new one with 44 of 44. Open: once the catalog did not show an app within 90 seconds, cause not known; the check keeps what Software shows if it happens again.
+- 2027-01-01T19:12Z Image 42 on the M1 Air: started at 19:06 UTC and stopped after two minutes, because somebody was using the laptop by hand in the same account. Not a result. It starts again once the laptop is free.

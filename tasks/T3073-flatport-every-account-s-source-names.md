@@ -1,11 +1,11 @@
 ---
 id: T3073
 title: Flatport: every account's source names its collection
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: agent-collection
 area: os
 created: 2027-01-01
-updated: 2027-01-01T15:59Z
+updated: 2027-01-01T18:01Z
 parent: T2890
 ---
 
@@ -26,3 +26,5 @@ Flatpak may treat the signature of the list otherwise once a source has such a n
 ## Log
 
 - 2027-01-01T15:59Z The Flatport side tried it with Flatpak 1.18.1: a source added with the name keeps both signatures required, the apps' and the list's. Our service's check can stay as it is; to be shown again with our own Flatpak.
+- 2027-01-01T18:00Z assigned: agent-collection
+- 2027-01-01T18:01Z started

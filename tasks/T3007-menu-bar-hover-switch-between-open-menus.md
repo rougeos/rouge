@@ -1,11 +1,11 @@
 ---
 id: T3007
 title: Menu bar: hover-switch between open menus on the left strip only
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T14:50Z
+updated: 2027-01-01T17:34Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ Owner (2026-12-31): "Menu bar feedback: when I open a menu from the left strip, 
 
 - [x] With any left-strip menu open in the top menu bar, moving the pointer onto another left-strip item immediately closes the current menu and opens the hovered item's menu without clicking
 - [x] Moving over right-side status icons while a left-strip menu is open (or moving across items while a right-side status icon menu is open) does not switch menus on hover
-- [ ] Covered by an automated desktop/menu-bar check and verified on a live session
+- [x] Covered by an automated desktop/menu-bar check and verified on a live session
 
 ## Log
 
@@ -50,3 +50,11 @@ Owner (2026-12-31): "Menu bar feedback: when I open a menu from the left strip, 
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41
 - 2027-01-01T14:50Z On main since desktop 91. Nobody works on it now: it waits for image 41, to be seen once there, and is then closed
 - 2027-01-01T14:50Z assigned: kit-coordinator
+- 2027-01-01T15:36Z Seen on image 41, x86_64 hosted (run 53157634097), real pointer: right. From an open left menu each other left menu opens in its turn, the icons on the right open nothing by hovering, and with a right card open or no menu open nothing switches.
+- 2027-01-01T16:33Z checked: Covered by an automated desktop/menu-bar check and verified on a live session
+- 2027-01-01T16:33Z done
+- 2027-01-01T17:34Z Image 42, x86_64 hosted (run 53171655252): the same hover checks, all right again.
+
+## Result
+
+Seen on image 41 with a real pointer: with a menu open, moving over the left side opens each menu in its turn, both ways, and nothing opens from there to the icons on the right.

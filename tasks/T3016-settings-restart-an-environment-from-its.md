@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:37Z
+updated: 2027-01-01T18:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2726
@@ -62,3 +62,6 @@ Lean: 1
 - 2027-01-01T08:58Z asked: Is it clear how to make changed folders take effect? In Open Preview, open “Folder changes waiting” and press Stop…, then Stop Environment. The system can stop an environment, and it starts again when you next use it. So the button says Stop. (1: Yes, with Stop; 2: I want a Restart button that starts it again at once)
 - 2027-01-01T10:28Z Image 39 shows the other half of the fault: the note stays after the new folders are in force. Both halves need T3015.
 - 2027-01-01T11:37Z From image 41 the system says for each environment whether something runs there with other folders than are set (T3015, being built). So Settings can show the note about reopening from that alone, and it goes away by itself. Apps uses it once Kit’s reader has the field.
+- 2027-01-01T17:28Z Made ready, nothing landed: kit/t3016-restart-on93 (903904d1f9) is this design alone on desktop 93, without T2987 which waits for its own answer; it includes the list's restart note of T3040. Hosted runs and pictures follow.
+- 2027-01-01T18:21Z kit/t3016-restart-on93 (903904d1f9): types, tests and window checks pass on both processors (53173154467, 53173176918, 53176102943, 53176113803). Stills match the preview but for spinner positions. Nothing landed.
+- 2027-01-01T18:23Z Ready to land the day it is answered: kit/t3016-restart-on93 (903904d1f9), on desktop 93, the same as the preview. Tests pass on both processors. With T3041 or T2987 answered too, the joins are prepared.
