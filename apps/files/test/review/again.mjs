@@ -87,6 +87,7 @@ await one("root-lacks", { "f": "f" }, [""], { sockets: ["s"] });
     let answer;
     try { answer = (await cache.moveToTrash(trash, at, cache.get(at), item)); } catch (error) { answer = { threw: error.code ?? error.message }; }
     say("trash", label, "| copy", r.kind, "| answer", JSON.stringify({ kind: answer.kind, code: answer.code, threw: answer.threw }));
+    await trash?.directory.close();
     cache.close();
   }
 }

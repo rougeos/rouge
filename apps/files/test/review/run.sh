@@ -24,6 +24,10 @@ probe() { # fs, script, args...
   echo "-- $fs $* ended $?"
   sudo rm -rf build/volumes/"$fs"/review-* 2>/dev/null
 }
+if [ "${1:-all}" = again ]; then
+  for fs in btrfs ext4; do echo "== $fs"; probe $fs again.mjs; done
+  exit 0
+fi
 if [ "${1:-all}" = new ]; then
   for fs in btrfs ext4; do echo "== $fs"; probe $fs perms.mjs; probe $fs again.mjs; done
   # The window's own test host, with one more case after it.
