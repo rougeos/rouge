@@ -143,6 +143,11 @@ pub(crate) fn take_secondary(at: [f32; 2]) {
     TAKEN.set(Some(at));
 }
 
+/// Forgets a press that was taken and then told to nobody, as the next one goes down.
+pub(crate) fn forget_secondary() {
+    TAKEN.set(None);
+}
+
 /// Whether the secondary press being told, which came up at `at`, was taken. Never one by the menu
 /// key or by assistive technology, which are no press of a button.
 pub(crate) fn is_secondary_taken(tx: &Tx, at: [f32; 2]) -> bool {

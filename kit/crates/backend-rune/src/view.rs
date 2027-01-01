@@ -55,8 +55,6 @@ pub(crate) fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     kit_core::motion::own_curve(p, &st)
 }
 
-/// What is told of a press beside its element: the keys held with it, its place in a run of quick presses
-/// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
 /// Whether the press being told is the one that a group whose choice follows the focus makes as an
 /// arrow key, Home or End moves in it.
 fn is_by_arrow(tx: &Tx) -> bool {
@@ -64,6 +62,8 @@ fn is_by_arrow(tx: &Tx) -> bool {
     matches!(tx.physical_key(), Some(Code::ArrowLeft | Code::ArrowRight | Code::ArrowUp | Code::ArrowDown | Code::Home | Code::End))
 }
 
+/// What is told of a press beside its element: the keys held with it, its place in a run of quick presses
+/// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
 pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
     // A shell surface is no window that a press brings forward.

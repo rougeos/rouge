@@ -630,6 +630,7 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
                 if crate::signals::is_activating(tx) && !crate::shell::active() {
                     return;
                 }
+                crate::signals::forget_secondary();
                 let is_heard = t.hears_input();
                 if t.mouse(event(Pointer::Press)) {
                     let mut place = kept.lock().unwrap();
