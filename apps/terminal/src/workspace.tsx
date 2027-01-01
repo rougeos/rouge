@@ -144,7 +144,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
   // The shell whose context menu is open.
   const menuPane = useRef<string | undefined>(undefined);
   const metrics = useMetrics("large");
-  const { environments, download, problem, isBusy, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
+  const { environments, download, problem, isBusy, isDeveloperModeOn, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
     const previous = latest.current;
     const next = reconcile(previous, hosts, canSelectFirst);
     const old = previous.sessions.find(item => item.id === previous.selected);
@@ -514,7 +514,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
         ) : (
           <WindowContent isAlone>
             <SessionPicker environments={environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
-              hasSessions={!!sessions.length} onRefresh={refresh} onStart={start} />
+              hasSessions={!!sessions.length} isDeveloperModeOn={isDeveloperModeOn} onRefresh={refresh} onStart={start} />
           </WindowContent>
         )}
       </WindowFrame>
