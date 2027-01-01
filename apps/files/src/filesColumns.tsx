@@ -42,7 +42,8 @@ export interface FilesColumnsProps {
   readonly trash?: TrashActions;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
-  readonly onOpen: (name: string) => void;
+  readonly canOpen: (keys: readonly string[]) => boolean;
+  readonly onOpen: (keys: readonly string[]) => void;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
   readonly onRenameSelection: (() => void) | undefined;
   readonly onVisit: NavigationController["go"];
@@ -102,8 +103,9 @@ const Name = tiwi.text`
 
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy, emptyContent,
-    activePaneRef, trash, testID, onSelect, onOpen, onRename, onRenameSelection, onVisit,
+    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy,
+    emptyContent,
+    activePaneRef, trash, testID, onSelect, canOpen, onOpen, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -155,12 +157,20 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       }
     } else if (index > parts.length && folder) {
       setFocus(target);
-      onOpen(folder);
+      onOpen([folder]);
     } else {
       neighbors.get(target)?.();
     }
   };
-  useCommandHandler(Open, () => move(parts.length + 1), { isEnabled: canAct && !!folder });
+  // A folder shows its pane on selection, and Open moves into it. Files go to their apps.
+  const openRows = (keys: readonly string[]) => {
+    if (keys.length === 1 && keys[0] === folder) {
+      move(parts.length + 1);
+    } else {
+      onOpen(keys);
+    }
+  };
+  useCommandHandler(Open, () => openRows(selected), { isEnabled: canAct && canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(row => row.name)), { isEnabled: canAct && rows.length > 0 });
 
   // A selection reveals the next pane without taking focus. Only an
@@ -213,6 +223,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
               {place === path ? (
                 <FilesMenu
                   byName={byName}
+                  open={{ canOpen, onOpen: openRows }}
                   trash={trash}
                   hasListFocus={focusedPane === path}
                   testID={`${testID}-${index}-context`}

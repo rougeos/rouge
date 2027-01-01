@@ -1,0 +1,410 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { after, beforeEach, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
+import { build } from "esbuild";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+import { installIconHost } from "./iconHost.mjs";
+
+installIconHost();
+
+// Open on the real browser and its controllers, through @rouge-kit/apps to a host that records.
+const app = fileURLToPath(new URL("..", import.meta.url));
+const root = join(app, "../../build");
+await mkdir(root, { recursive: true });
+const dir = await mkdtemp(join(root, "files-open-browser-"));
+after(() => rm(dir, { recursive: true, force: true }));
+const bundle = join(dir, "open.mjs");
+await build({
+  stdin: {
+    contents: `export { Files } from "./src/files.tsx";
+      export { FilesWindowContext } from "./src/useWindowState.ts";
+      export { FolderCacheContext } from "./src/useFolder.ts";
+      export { FilesWindows } from "./src/windowState.ts";
+      export { BROWSER_MENUS, Open } from "./src/commands.ts";
+      export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesToolbar } from "./src/filesToolbar.tsx";
+      export { CommandWindow } from "@rouge-kit/commands";
+      export { native } from "@rouge-kit/react";
+      export { Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table } from "@rouge-kit/components";`,
+    resolveDir: app,
+  },
+  outfile: bundle,
+  platform: "node",
+  format: "esm",
+  jsx: "automatic",
+  jsxImportSource: "@rouge-kit/react",
+  bundle: true,
+  external: ["react", "react/*", "bun:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [styleCompilerEsbuild()],
+});
+const {
+  Files, FilesWindowContext, FilesWindows, FolderCacheContext, BROWSER_MENUS, Open, LiveDb,
+  FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
+} = await import(pathToFileURL(bundle).href);
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// The host the icons are drawn by. Each test adds what records.
+const drawing = globalThis.__kitHost;
+after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
+beforeEach(t => {
+  t.mock.method(native, "publishCommands", () => {});
+  t.mock.method(native, "reveal", () => {});
+  t.mock.method(native, "focus", () => {});
+  t.mock.method(native, "focusFirst", async () => true);
+  t.mock.method(native, "hasSystemMenus", () => false);
+});
+
+async function preview(t, screen = Actions.render()) {
+  let tree;
+  t.after(async () => {
+    await act(() => tree?.unmount());
+  });
+  await act(() => {
+    tree = create(screen, {
+      createNodeMock: node => /^files-((table|icons|columns-\d+)(-edit|-pane)?|name-control)$/.test(node.props.testID)
+        ? { id: node.props.testID } : null,
+    });
+  });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const focusPane = name => {
+    const pane = tree.root.findByProps({ name, isFocusScope: true });
+    const scope = pane.find(node => typeof node.type === "string" && node.props.onFocusWithin);
+    return act(() => scope.props.onFocusWithin(true));
+  };
+  await focusPane("table");
+  const key = async (key, mod = false) => {
+    let ran;
+    await act(() => {
+      ran = registry.key({ key, cmd: mod, ctrl: mod && registry.platform === "other", alt: false, shift: mod });
+    });
+    return ran;
+  };
+  const host = testID => tree.root.find(node => typeof node.type === "string" && node.props.testID === testID).props;
+  const field = () => tree.root.find(node => typeof node.type === "string" && node.props.testID?.endsWith("-edit")).props;
+  const table = () => tree.root.findByType(Table).props;
+  const focusedFirst = () => native.focusFirst.mock.calls.map(call => call.arguments[0].id);
+  return {
+    table, field, host, focus: native.focus, registry, focusPane,
+    sidebar: () => tree.root.findByType(Sidebar).props,
+    menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
+    sidebarMenu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID === "files-sidebar-folder-menu").props,
+    hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
+    recoveryActions: () => tree.root.findAllByType(EmptyState)
+      .flatMap(state => state.findAllByType(Button).map(button => button.props.testID)),
+    pressRecovery: id => act(() => {
+      const button = host(id);
+      button.onFocus();
+      button.onPress();
+    }),
+    toggleSidebar: () => act(() => host("files-toolbar-sidebar").onPress()),
+    switchTo: view => act(() => host(`files-toolbar-view-${view}`).onPress()),
+    icons: () => tree.root.findByType(IconGrid).props,
+    column: index => tree.root.findAllByType(List).find(node => node.props.testID === `files-columns-${index}`).props,
+    focusedPanes: () => focusedFirst().filter(id => !id?.endsWith("-edit")),
+    /** How often a field in its row took the focus: as it opened, and each time it was given it back. */
+    fieldFocuses: () => focusedFirst().filter(id => id?.endsWith("-edit")).length,
+    dialog: () => tree.root.findByType(Dialog).props,
+    dialogs: () => tree.root.findAllByType(Dialog),
+    toolbar: () => tree.root.findByType(FilesToolbar).props,
+    select: (...keys) => act(() => table().onSelectionChange(keys)),
+    rename: () => key("Enter"),
+    createFolder: () => key("n", true),
+    type: text => act(() => field().onChangeText(text)),
+    submit: () => act(() => field().onSubmit(field().defaultValue)),
+    escape: () => act(() => field().onKeyDown({ key: "Escape" })),
+  };
+}
+
+async function browserPreview(t, cache, path, disks, isAppWindow = false) {
+  const db = await LiveDb.open(":memory:");
+  const windows = new FilesWindows(db);
+  const browser = windows.open();
+  browser.activate();
+  browser.update({ path });
+  const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", disks, isAppWindow }))));
+  t.after(() => {
+    browser.finish("ended");
+    db.raw.close();
+  });
+  return { windows, browser, ui };
+}
+
+
+const HOME = "/sample/files";
+const viewer = Object.freeze({ id: "sample.view", name: "Preview" });
+const picture = { name: "Lake.jpg", kind: "file" };
+const bytes = { name: "\0ff2e6a7067", label: "\\xFF.jpg", kind: "file" };
+const other = { name: "Über “notes” $(x) %f.txt", kind: "file" };
+const folder = { name: "Music", kind: "directory" };
+const link = { name: "Latest", kind: "symlink" };
+const ROWS = [folder, picture, bytes, link, other];
+const path = name => Buffer.from(`${HOME}/${name}`);
+const delivered = { kind: "delivered", app: viewer };
+
+// What the native module is asked, and what it answers.
+function host(t, answer = () => delivered) {
+  const sent = [];
+  let presses = 0;
+  globalThis.__kitHost = {
+    ...drawing,
+    takePress: () => ({ press: ++presses }),
+    OpenRequest: class {
+      press(value) { this.kept = value; }
+      giveUp() { return [{ kind: "canceled" }]; }
+    },
+    async openFiles(paths, appId, request) {
+      sent.push({ paths, appId, press: request.kept });
+      const result = await answer(paths, sent.length);
+      return Array.isArray(result) ? result : paths.map(() => result);
+    },
+  };
+  t.after(() => { globalThis.__kitHost = drawing; });
+  return sent;
+}
+
+async function browser(t, view = "list", { rows = ROWS, home = HOME } = {}) {
+  let listing = { entries: rows };
+  const inner = { entries: [] };
+  const listeners = new Set();
+  const cache = {
+    home: home ?? undefined,
+    get: where => where === "" ? listing : inner,
+    subscribe(where, notify) { listeners.add(notify); return () => listeners.delete(notify); },
+    preload: async () => {},
+    readThumbnail: async () => undefined,
+    observeDetails: () => () => {},
+  };
+  const opened = await browserPreview(t, cache, "", undefined, true);
+  const { ui } = opened;
+  if (view !== "list") await ui.switchTo(view);
+  const pane = () => view === "list" ? ui.table() : view === "icons" ? ui.icons() : ui.column(0);
+  return {
+    ...opened,
+    pane,
+    select: (...keys) => act(() => pane().onSelectionChange(keys)),
+    // The table and the grid select the row and open it in the same turn.
+    doublePress: key => act(() => { pane().onSelectionChange([key]); pane().onOpen([key]); }),
+    keys: (key, more) => act(() => { const isOther = ui.registry.platform === "other";
+      assert.equal(ui.registry.key({ key, cmd: !isOther, ctrl: isOther, alt: false, shift: false, ...more }), true, key); }),
+    command: () => act(() => { ui.registry.invoke(Open); }),
+    menu: (action, ...keys) => act(() => ui.menu().onAction(action, keys)),
+    entries: (...keys) => ui.menu().entries(keys).map(item => item.value),
+    replace: next => act(() => { listing = { entries: next }; for (const notify of listeners) notify(); }),
+    message: () => ui.dialogs().map(dialog => [String(dialog.props.title), String(dialog.props.description)]),
+    dismiss: () => act(() => ui.dialog().onConfirm()),
+  };
+}
+
+for (const view of ["list", "icons", "columns"]) {
+  test(`${view}: Open hands one file to Kit from the keyboard, the menus and its row`, async t => {
+    const sent = host(t);
+    const b = await browser(t, view);
+    await b.select(picture.name);
+    assert.equal(sent.length, 0, "a selection opens nothing");
+    await b.keys("o");
+    await b.keys("ArrowDown");
+    await b.command();
+    await b.menu("open", picture.name);
+    assert.deepEqual(sent.map(request => request.paths), Array(4).fill([path(picture.name)]));
+    assert.equal(new Set(sent.map(request => request.press.press)).size, 4, "each with the press that asked for it");
+    assert.deepEqual(b.entries(picture.name), ["open"]);
+    assert.deepEqual(b.message(), [], "nothing is said when it was taken");
+    assert.deepEqual(b.browser.get().selected, [picture.name]);
+    assert.equal(b.browser.get().path, "");
+    assert.deepEqual(b.pane().selected, [picture.name]);
+  });
+
+  test(`${view}: the menu of a row that is not selected opens that row`, async t => {
+    const sent = host(t);
+    const b = await browser(t, view);
+    await b.select(picture.name);
+    await b.menu("open", other.name);
+    assert.deepEqual(sent.map(request => request.paths), [[path(other.name)]]);
+    assert.deepEqual(b.browser.get().selected, [other.name]);
+  });
+
+  test(`${view}: a folder is still visited and a link is handed to nobody`, async t => {
+    const sent = host(t);
+    const b = await browser(t, view);
+    await b.select(link.name);
+    await b.command();
+    await b.menu("open", link.name);
+    assert.ok(!b.entries(link.name).includes("open"));
+    await b.select(folder.name);
+    await b.command();
+    assert.equal(b.browser.get().path, folder.name);
+    assert.equal(sent.length, 0);
+  });
+
+  test(`${view}: several files go in one call, and not with a folder among them`, async t => {
+    const sent = host(t);
+    const b = await browser(t, view);
+    await b.select(picture.name, other.name);
+    assert.ok(b.entries(picture.name, other.name).includes("open"));
+    await b.command();
+    assert.deepEqual(sent.map(request => request.paths), [[path(picture.name), path(other.name)]]);
+    await b.select(picture.name, folder.name);
+    assert.ok(!b.entries(picture.name, folder.name).includes("open"));
+    await b.command();
+    await b.menu("open", picture.name, folder.name);
+    assert.equal(sent.length, 1);
+    assert.equal(b.browser.get().path, "");
+  });
+
+  test(`${view}: a disk that was put in offers no Open for its files`, async t => {
+    const sent = host(t);
+    const b = await browser(t, view, { home: null });
+    await b.select(picture.name);
+    await b.command();
+    await b.menu("open", picture.name);
+    assert.ok(!b.entries(picture.name).includes("open"));
+    await b.select(picture.name, other.name);
+    await b.command();
+    assert.equal(sent.length, 0);
+    await b.select(folder.name);
+    await b.command();
+    assert.equal(b.browser.get().path, folder.name);
+  });
+}
+
+for (const view of ["list", "icons"]) {
+  test(`${view}: a double press opens the file, and two while it is on its way open it once`, async t => {
+    const first = Promise.withResolvers();
+    const sent = host(t, () => first.promise);
+    const b = await browser(t, view);
+    await b.doublePress(picture.name);
+    await b.doublePress(picture.name);
+    await b.command();
+    assert.deepEqual(sent.map(request => request.paths), [[path(picture.name)]]);
+    assert.deepEqual(b.message(), []);
+    await act(async () => { first.resolve(delivered); });
+    assert.deepEqual(b.message(), []);
+    await b.doublePress(picture.name);
+    assert.equal(sent.length, 2, "asked again later, it is sent again");
+  });
+
+  test(`${view}: a name that is not text goes as its bytes`, async t => {
+    const sent = host(t, () => ({ kind: "fileMissing" }));
+    const b = await browser(t, view);
+    await b.doublePress(bytes.name);
+    assert.deepEqual(sent[0].paths, [Buffer.concat([Buffer.from(HOME + "/"), Buffer.of(255), Buffer.from(".jpg")])]);
+    assert.deepEqual(b.message(), [["Couldn’t Open", "“\\xFF.jpg” is no longer there."]]);
+  });
+}
+
+test("File has Open, before its way to the Trash", () => {
+  const items = BROWSER_MENUS[0].items;
+  assert.ok(items.some(entry => entry.command === Open || entry === Open || entry.command?.id === Open.id));
+});
+
+const choice = reason => ({ kind: "needsChoice", reason, fileKind: "image/jpeg", apps: [viewer] });
+const said = (text, title = "Couldn’t Open") => [title, text];
+const MESSAGES = [
+  [choice("noDefault"), said("No default app is chosen for “Lake.jpg”.", "No Default App")],
+  [choice("savedAppUnavailable"), said("The app you chose for “Lake.jpg” can’t open it anymore.", "No Default App")],
+  [choice("choicesUnreadable"), said("Files couldn’t read which app you chose for “Lake.jpg”.", "No Default App")],
+  [{ kind: "noApp", fileKind: "image/jpeg", reason: "noDefault" }, said("No installed app can open “Lake.jpg”.")],
+  ...["application/x-executable", "application/vnd.appimage", "application/x-iso9660-appimage"].map(fileKind => [
+    { kind: "noApp", fileKind, reason: "noDefault" },
+    said("“Lake.jpg” is a program, and Rouge doesn’t start programs from files.", "Program Not Started"),
+  ]),
+  [{ kind: "noAnswer", app: viewer }, said("Preview didn’t answer, so “Lake.jpg” may still open.", "No Answer")],
+  [{ kind: "startFailed", app: viewer }, said("Preview couldn’t be started to open “Lake.jpg”.")],
+  [{ kind: "kindNotOpened", app: viewer, fileKind: "image/jpeg" }, said("Preview can’t open “Lake.jpg”.")],
+  [{ kind: "nameNotCarried", app: viewer }, said("Preview can’t open a file with a name like “Lake.jpg”.")],
+  [{ kind: "refused", reason: "notInHome", app: viewer }, said("Preview can only open files in your Files folder.")],
+  [{ kind: "refused", reason: "byApp", app: viewer }, said("Preview didn’t accept “Lake.jpg”.")],
+  [{ kind: "refused", reason: "temporaryFolder" }, said("Copy “Lake.jpg” out of the temporary folder before opening it.")],
+  [{ kind: "fileMissing" }, said("“Lake.jpg” is no longer there.")],
+  [{ kind: "fileUnreadable", errno: 13 }, said("You don’t have permission to open “Lake.jpg”.")],
+  [{ kind: "fileUnreadable", isTimedOut: true }, said("The disk with “Lake.jpg” didn’t answer.")],
+  [{ kind: "fileUnreadable" }, said("Files couldn’t read “Lake.jpg”.")],
+  [{ kind: "closedBeforeDelivery" }, said("The disk was closed before “Lake.jpg” could be opened.")],
+  [new Error("no module"), said("Files couldn’t open “Lake.jpg”.")],
+];
+
+test("each answer that is not a handover is told in one sentence, and can be asked again", async t => {
+  let answer;
+  const sent = host(t, () => { if (answer instanceof Error) throw answer; return answer; });
+  const b = await browser(t);
+  for (const [reply, message] of MESSAGES) {
+    answer = reply;
+    const before = sent.length;
+    await b.doublePress(picture.name);
+    assert.deepEqual(b.message(), [message]);
+    await b.dismiss();
+    assert.deepEqual(b.message(), []);
+    assert.equal(sent.length, before + 1, "told once, sent once");
+    assert.deepEqual(b.browser.get().selected, [picture.name]);
+  }
+  assert.ok(sent.every(request => request.appId === undefined), "no app is picked for the person");
+});
+
+test("given up or taken, nothing is said", async t => {
+  let answer;
+  host(t, () => answer);
+  const b = await browser(t);
+  for (answer of [delivered, { kind: "canceled" }]) {
+    await b.doublePress(picture.name);
+    assert.deepEqual(b.message(), []);
+  }
+});
+
+test("the message stays when the listing loses the file, and when the answer comes after another selection", async t => {
+  let reply = Promise.withResolvers();
+  host(t, () => reply.promise);
+  const b = await browser(t);
+  await b.doublePress(picture.name);
+  await b.replace([folder, other]);
+  await act(async () => { reply.resolve({ kind: "fileMissing" }); });
+  assert.deepEqual(b.message(), [["Couldn’t Open", "“Lake.jpg” is no longer there."]]);
+  // Nor does a listing that changes while it is read take it down.
+  await b.replace([other]);
+  await b.replace([folder]);
+  assert.deepEqual(b.message(), [["Couldn’t Open", "“Lake.jpg” is no longer there."]]);
+  await b.dismiss();
+  await b.replace(ROWS);
+  reply = Promise.withResolvers();
+  await b.doublePress(picture.name);
+  await b.select(other.name);
+  await act(async () => { reply.resolve({ kind: "noAnswer", app: viewer }); });
+  assert.deepEqual(b.message(), [["No Answer", "Preview didn’t answer, so “Lake.jpg” may still open."]]);
+});
+
+test("a file replaced under the same name between the listing and the press is opened as it now is", async t => {
+  const sent = host(t);
+  const b = await browser(t);
+  await b.replace([{ ...picture }, folder]);
+  await b.doublePress(picture.name);
+  assert.deepEqual(sent.map(request => request.paths), [[path(picture.name)]]);
+});
+
+test("several files say one sentence for what did not open", async t => {
+  let answers;
+  host(t, () => answers);
+  const b = await browser(t);
+  const open = async next => {
+    answers = next;
+    await b.select(folder.name);
+    await b.select(picture.name, other.name);
+    await b.command();
+    const message = b.message();
+    if (message.length) await b.dismiss();
+    return message;
+  };
+  assert.deepEqual(await open([delivered, delivered]), []);
+  assert.deepEqual(await open([delivered, { kind: "fileMissing" }]),
+    [["Couldn’t Open", `“${other.name}” is no longer there.`]]);
+  assert.deepEqual(await open([{ kind: "fileMissing" }, { kind: "fileMissing" }]),
+    [["Couldn’t Open", "2 of the 2 files couldn’t be opened."]]);
+  assert.deepEqual(await open([choice("noDefault"), choice("noDefault")]),
+    [["Couldn’t Open", "No default app is chosen for 2 of the 2 files."]]);
+  assert.deepEqual(await open([{ kind: "noAnswer", app: viewer }, { kind: "fileMissing" }]),
+    [["Couldn’t Open", "An app didn’t answer, so some of the 2 files may not have opened."]]);
+});

@@ -15,9 +15,11 @@ import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { folderIndex, renameTarget } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
+import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import type { DockFoldersController } from "./useDockFolders.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
+import { useFileOpening } from "./useFileOpening.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useListSort } from "./useListSort.ts";
@@ -170,6 +172,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
   const shown = visibleSelection(state, byName);
   const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
+  const opening = useFileOpening(browser, snapshot, byName, shown, go);
+  const { hasFileOpening } = opening;
 
   const edits = useFileEdits(state, snapshot, navigation, byName);
   const { editing, isSaving, problem } = edits;
@@ -312,9 +316,26 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       preload(path ? `${path}/${keys[0]}` : keys[0]);
     }
   };
-  const open = (key: string) => {
-    if (!holdEdit && byName.get(key)?.kind === "directory") {
-      openFolder(key, snapshot);
+  // A folder is visited, a file goes to its app. Several are opened only when all of them are files.
+  const canOpen = (keys: readonly string[]) => {
+    if (holdEdit) return false;
+    if (keys.length === 1) {
+      const kind = byName.get(keys[0])?.kind;
+      return kind === "directory" || kind === "file" && hasFileOpening;
+    }
+    return opening.canOpenSelection && keys.length === shown.length && keys.every(key => shown.includes(key));
+  };
+  const open = (keys: readonly string[]) => {
+    if (!canOpen(keys)) return;
+    if (keys.length > 1) {
+      opening.openSelection();
+    } else if (byName.get(keys[0])?.kind === "directory") {
+      openFolder(keys[0], snapshot);
+    } else {
+      // A menu can be for a row that was not selected. The Open is for the row it names.
+      const current = browser.get();
+      if (current && (current.selected.length !== 1 || current.selected[0] !== keys[0])) select([keys[0]]);
+      opening.open(keys);
     }
   };
   const listingID = view === "columns" ? `${testID}-columns-${parts.length}`
@@ -410,6 +431,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 trash={trashActions}
                 hasListFocus={hasListFocus}
                 testID={`${listingID}-context`}
+                open={{ canOpen, onOpen: open }}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
               >
@@ -424,6 +446,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   sort={sort}
                   edit={edit}
                   isBusy={holdEdit}
+                  hasFileOpening={hasFileOpening}
+                  canOpenSelection={opening.canOpenSelection}
                   emptyContent={emptyContent}
                   testID={listingID}
                   onSelect={selectRows}
@@ -448,6 +472,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 trash={trashActions}
                 testID={`${testID}-columns`}
                 onSelect={selectRows}
+                canOpen={canOpen}
                 onOpen={open}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
@@ -467,6 +492,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   action: (parent, key, listing) => browser.get()?.path === parent ? dockAction(parent, key, listing) : undefined,
                 } : undefined}
                 testID={`${listingID}-context`}
+                open={{ canOpen, onOpen: open }}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
               >
@@ -482,6 +508,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   sort={sort}
                   edit={edit && { ...edit, row: edit.item, column: "name" }}
                   isBusy={holdEdit}
+                  hasFileOpening={hasFileOpening}
+                  canOpenSelection={opening.canOpenSelection}
                   emptyContent={emptyContent}
                   testID={listingID}
                   onSelect={selectRows}
@@ -621,7 +649,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
-        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure ? undefined : children}
+        {opening.problem && !editing && !failure && !trashFailure ? (
+          <OpenProblemDialog problem={opening.problem} testID={`${testID}-open-problem`} onDismiss={opening.dismiss} />
+        ) : undefined}
+        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || opening.problem ? undefined : children}
       </WindowFrame>
     </CommandWindow>
   );

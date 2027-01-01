@@ -15,6 +15,8 @@ export interface FolderController {
 export type FolderPictures = Pick<FolderCache, "readThumbnail"> | Pick<VolumeFolders, "volumeOpening">;
 type FolderSource = FolderPictures & Pick<FolderCache,
   "get" | "subscribe" | "preload" | "observeDetails" | "sortReading" | "subscribeSort"> & {
+  /** The Files folder, where what is listed has a path that an app can be given. A disk that was put in has none. */
+  readonly home?: string;
   readonly keepInDock?: typeof keepInDock;
   readonly edits?: Pick<FolderCache, "prepareCreateFolder" | "prepareRename">;
   readonly trash?: TrashWriter;
