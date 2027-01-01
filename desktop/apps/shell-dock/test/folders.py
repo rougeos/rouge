@@ -429,7 +429,7 @@ def by_the_pointer():
 
     def ring():
         """Whether the button has a ring: the accent somewhere in its edges."""
-        x, y = d.place(button)
+        x, y = d.place(button.removeprefix("dock-"))
         w, h = d.node(button)["bounds"][2:]
         rows = png_rows(ask(d.ctl, {"cmd": "picture"})["png"], round(y + h / 2 + 5))
         pixels = [pixel(rows, px, py)[:3] for px in range(round(x - w / 2 - 4), round(x + w / 2 + 4)) for py in (round(y - h / 2 - 2), round(y - h / 2 - 1), round(y - h / 2), round(y), round(y + h / 2), round(y + h / 2 + 1), round(y + h / 2 + 2))]
