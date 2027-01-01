@@ -96,6 +96,11 @@ impl Person {
         self.run_of(id).with_file_name(format!("idle-{id}"))
     }
 
+    /// The folders that the engine was started with.
+    pub fn view_of(&self, id: &str) -> PathBuf {
+        self.run_of(id).with_file_name(format!("view-{id}"))
+    }
+
     /// The engine's socket, which the person's service manager listens on.
     pub fn socket_of(&self, id: &str) -> PathBuf {
         self.runtime

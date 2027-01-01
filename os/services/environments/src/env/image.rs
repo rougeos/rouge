@@ -323,6 +323,12 @@ pub fn unready(person: &Person, id: &str) -> Res<()> {
     gone(&mark_of(person, id))
 }
 
+/// Whether this process downloads the image of `record` now, through a running
+/// engine. Over once the image is said to be there.
+pub fn is_pulling(person: &Person, record: &Record) -> bool {
+    running().contains_key(&record.id) && !is_ready(person, record)
+}
+
 /// `setup` of `List`. Starts nothing and waits for nothing.
 pub fn setup(person: &Person, record: &Record) -> Value {
     setup_on(person, record, Path::new(NETWORK))

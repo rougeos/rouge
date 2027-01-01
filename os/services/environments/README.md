@@ -84,7 +84,7 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 | `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`), `why` where it was ended or did not start, and `containers` (`name`, `image`, `state`). Starts nothing |
 | `remove ID` | Stops it and deletes the store and the record. The folders stay |
 | `rename ID NAME` | Another name |
-| `folders ID --folder DIR...` | Other folders, from the engine's next start; says so where one runs |
+| `folders ID --folder DIR...` | Other folders, from the next use; says so where the engine runs for somebody, and then from its next start ([below](#dev-environments-rouge-env), "Other folders") |
 
 `create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
 
@@ -108,7 +108,7 @@ The engine has a user namespace of its own, below the one that owns the person's
 
 The main container runs a command of this element's, whatever `ENTRYPOINT` its image has. The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
 
-**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`. Where the engine cannot say whether that image is there, the start fails: the first image never takes its place.
+**Other folders.** A running engine keeps the view it has, and notes its folders in `view-<id>` beside `why-<id>`. One that is there for nobody is ended at its next use (a session, `run`, `socket`, a linked app's command) and started with the record's (T2986): nothing of the person's runs in a container, as at a stop (the main container's `sleep` alone is nothing), and no client stays connected. A download of its image is not cut: a session waits for it, and the engine is changed after. `restart_needed` of `SetFolders` is true only where the engine is there for somebody; then it keeps its view until `stop`. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`. Where the engine cannot say whether that image is there, the start fails: the first image never takes its place.
 
 ### When an engine ends
 
@@ -209,7 +209,7 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls; EE49 is the list of images and EE50 is `Apps`. EE42, EE43 and EE51 are the download from the making on.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls; EE49 is the list of images and EE50 is `Apps`. EE42, EE43 and EE51 are the download from the making on. EE52 is folders changed while an engine runs.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

@@ -45,7 +45,7 @@ Until then the download was made at the first use (T2867), so that nobody's line
 | Part | What it is |
 | --- | --- |
 | Environment | `~/config/environments/<id>/`: record (id, name, color, image, folders) and the engine's store. The id is random and never changes |
-| Its engine | Podman in a view holding only the environment's folders. Starts at first use, ends when no container runs (T475) |
+| Its engine | Podman in a view holding only the environment's folders. Starts at first use, ends when no container runs (T475). Changed folders are had at the next session with no restart, unless something of the person's runs in it or a client stays connected; then it keeps the old ones until it is stopped (T2986) |
 | Its container | One main container, where commands and sessions run, of the image the environment was made with |
 | A link | In the app's record, `~/apps/<app id>/`, by environment id, so a rename keeps it and removing the app removes it |
 | `rouge-environments` | One helper per signed-in person, with no right the person lacks. Starts engines, holds links, answers host commands, serves the terminal, passes the engine's socket |

@@ -13,13 +13,14 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE51; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE52; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
 in the person's network. EE49 is the list of images to choose from and EE50 the
 installed apps that ask to run commands (T2937). The download starts when the
-environment is made (T2986): EE42, EE43 and EE51.
+environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
+while an engine runs for nobody.
 """
 import fcntl
 import glob
@@ -760,6 +761,8 @@ def ee14():
     checks["the record is as it was"] = row["name"] == "after" and row["folders"] == [WORK]
     # Dev mode went off: the engine ended.
     env_cmd("run", env, "--", "sh", "-c", ":")
+    # A program in it: an engine that is there for nobody is taken anew (EE52).
+    podman(env, "exec", "--detach", "main", "sleep", "600")
     rc, said = env_cmd("folders", env, "--folder", SECOND)
     checks["set, and said that a running engine takes them later"] = rc == 0 and "next starts" in said
     rc, old = env_cmd("run", env, "--", "sh", "-c", "pwd; cat MARK-work")
@@ -978,6 +981,8 @@ def ee22():
     engine_socket(env)
     env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
     podman(env, "stop", "-t", "0", "main")
+    # Another container holds the engine: one there for nobody is taken anew.
+    podman(env, "run", "-d", "--name", "holds", "--network=host", IMAGE, "sleep", "600")
     env_cmd("folders", env, "--folder", SECOND)
     # The running engine does not have the new folder: the new container fails.
     rc, out = env_cmd("run", env, "--", "sh", "-c", ":")
@@ -2660,7 +2665,8 @@ def ee45():
     answered("Stop", environment=env)
     checks["stopped, no restart is needed"] = answered("SetFolders", environment=env, folders=[WORK, SECOND]) == {"restart_needed": False}
     engine_socket(env)
-    checks["running, one is"] = answered("SetFolders", environment=env, folders=[WORK]) == {"restart_needed": True}
+    podman(env, "run", "-d", "--name", "holds", "--network=host", IMAGE, "sleep", "600")
+    checks["with something running, one is"] = answered("SetFolders", environment=env, folders=[WORK]) == {"restart_needed": True}
     switch(False)
     checks["with development mode off, nothing is made or changed"] = all(refusal(ask(m, **p)) == "not_in_dev_mode" for m, p in (
         ("Create", {"name": "x", "folders": [WORK]}), ("Rename", {"environment": env, "name": "z"}),
@@ -2909,6 +2915,95 @@ def ee51():
           {"said": said, "journal": journal("*")})
 
 
+def sees_second(env):
+    """A session of it, and whether the second folder is there: what it heard
+    or how it was refused. The session is ended again."""
+    said = ask("NewSession", environment=env, rows=24, columns=80)
+    if "error" in said:
+        return refusal(said)
+    session = said["parameters"]["session"]
+    one = attach(env, session)
+    one.has(REPLAYED)
+    one.type(f"ls {SECOND}; echo loo''ked\r")
+    one.sees("looked\r\n", 30)
+    seen = b"MARK-second" in one.output()
+    answered("EndSession", environment=env, session=session)
+    one.close()
+    return "seen" if seen else "not there"
+
+
+def ee52():
+    """Folders changed while an engine runs (T2986): one that runs for nobody
+    neither asks for a restart nor misses a folder; one with a program does not
+    lose it."""
+    ctl("start", "rouge-environments-sessions.socket")
+    checks, said, made = {}, {}, []
+    both = [WORK, SECOND]
+
+    def create(name):
+        made.append(answered("Create", name=name, folders=[WORK])["environment"])
+        return made[-1]
+
+    def change(name, env, folders=both):
+        said[name] = answered("SetFolders", environment=env, folders=folders)
+        return said[name] == {"restart_needed": False}
+
+    registry = Registry()
+    try:
+        env = create("After")
+        checks["downloaded"] = fetched(env) == {"state": "ready"}
+        checks["changed after the download: no restart is asked for"] = change("after", env)
+        said["after, session"] = sees_second(env)
+        checks["and a session sees the new folder"] = said["after, session"] == "seen"
+        # The main container runs on, with nothing of the person's in it.
+        checks["changed after a session has ended: none either"] = change("ended", env, [WORK])
+        checks["and changed back, a session sees it"] = change("back", env) and sees_second(env) == "seen"
+
+        client = socket.socket(socket.AF_UNIX)
+        client.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+        time.sleep(1)
+        change("client", env, [WORK])
+        client.close()
+        checks["with a client that stays connected, a restart is needed"] = said["client"] == {"restart_needed": True}
+        change("client gone", env)
+        checks["and none once it has gone"] = said["client gone"] == {"restart_needed": False}
+
+        # A program left in the main container, and a container of the person's.
+        rc, out = podman(env, "exec", "--detach", "main", "sleep", "987")
+        checks["a program is left in the main container"] = rc == 0
+        runs = lambda: "sleep 987" in podman(env, "top", "main", "args")[1]
+        change("program", env, [WORK])
+        checks["with a program in it, a restart is needed"] = said["program"] == {"restart_needed": True}
+        said["program, session"] = sees_second(env)
+        checks["a session opens, and the program lives"] = said["program, session"] == "seen" and runs()
+        answered("Stop", environment=env)
+        engine_socket(env)
+        rc, out = podman(env, "run", "-d", "--name", "server", "--network=host", IMAGE, "sleep", "600")
+        checks["a container of the person's runs"] = rc == 0
+        change("server", env)
+        checks["with it, a restart is needed"] = said["server"] == {"restart_needed": True}
+        sees_second(env)
+        checks["and it lives after a session is asked for"] = podman(env, "ps", "--format", "{{.Names}}")[1].split().count("server") == 1
+        answered("Remove", environment=env)
+
+        registry.mode("slow")
+        env = create("During")
+        checks["going"] = bool(waited(lambda: setup_of(env).get("received") is not None))
+        checks["changed during the download: no restart is asked for"] = change("during", env)
+        checks["a session asked for meanwhile waits"] = refusal(ask("NewSession", environment=env, rows=24, columns=80)) == "preparing"
+        registry.mode("")
+        checks["the download goes on to its end"] = fetched(env) == {"state": "ready"}
+        said["during, session"] = sees_second(env)
+        checks["then a session sees the new folder"] = said["during, session"] == "seen"
+        answered("Remove", environment=env)
+    finally:
+        for env in [e["id"] for e in answered("List")["environments"] if e["id"] in made]:
+            answered("Remove", environment=env)
+        registry.stop()
+    check("EE52 folders changed: an engine that runs for nobody is taken anew, and one with a program is left", checks,
+          {"said": said, "journal": journal("*")})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -2954,6 +3049,7 @@ def main():
         guard("EE49", ee49)
         guard("EE50", ee50)
         guard("EE51", ee51)
+        guard("EE52", ee52)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

@@ -103,8 +103,11 @@ method Rename(environment: string, name: string) -> ()
 # One of the words of Environment.color; another is Refused "color". Changes the
 # record alone: no session, link, folder or engine is touched.
 method SetColor(environment: string, color: string) -> ()
-# restart_needed: it runs with the folders it had until it is next started
-# (Stop). Links to the environment follow.
+# restart_needed: something runs in it (a session's shell, a program or a
+# container of the person's, a client that stays connected), so it keeps the
+# folders it had until it is stopped (Stop). One that runs for nobody is started
+# anew by itself at its next use, a download going on or not. Links to the
+# environment follow.
 method SetFolders(environment: string, folders: []string) -> (restart_needed: bool)
 # Ends what runs in it, sessions and apps' commands with it, after asking them
 # to end (up to 10 s), and a download. Records, folders and images stay.
