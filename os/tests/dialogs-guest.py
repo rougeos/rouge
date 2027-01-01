@@ -153,8 +153,8 @@ def on_bus(user, *argv, timeout=60):
 
 
 def home(user):
-    """What the person sees as Home (D25)."""
-    return os.path.join(pwd.getpwnam(user).pw_dir, "user")
+    """Where the person's own files are (D577)."""
+    return os.path.join(pwd.getpwnam(user).pw_dir, "files")
 
 
 # The person's answer to what an app of the tests is asked at its first start, as the dialog saves it: no to

@@ -493,7 +493,7 @@ def before(user, other, out_user, never_user):
         umac = hmac.new(f.read(), text, hashlib.sha256).hexdigest()
     V.note("SV5", "user-mac", last.get("user_mac") == umac, f"{last.get('user_mac')} == {umac}")
     top = sorted(os.listdir(home))
-    V.note("SV5", "root", top == ["apps", "config", "user"], f"the folder's root: {top}")
+    V.note("SV5", "root", top == ["apps", "config", "files", "trash"], f"the folder's root: {top}")
     rc, props, _ = sh(f"systemctl -M {user}@ --user show -p LimitCORE -p SystemCallFilter -p After {UUNIT}")
     p5 = dict(line.split("=", 1) for line in props.splitlines() if "=" in line)
     V.note("SV5", "core", rc == 0 and p5.get("LimitCORE") == "0", f"LimitCORE={p5.get('LimitCORE')}")

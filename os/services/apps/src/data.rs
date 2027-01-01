@@ -120,7 +120,7 @@ pub fn of(home: &Path, id: &str, limits: Limits, end: Instant) -> Has {
         "app.toml" | "icon.png" | "icon.svg" | "cache" | "tmp" => false,
         "home" if kind.is_dir() => match open(of_open(&folder).join(name)) {
             Ok(home) => walk.any(&home, &mut |walk, name, kind| {
-                let is_mount_point = matches!(name, "apps" | "config" | "user") && kind.is_dir();
+                let is_mount_point = matches!(name, "apps" | "config" | "files") && kind.is_dir();
                 if !is_mount_point {
                     return true;
                 }

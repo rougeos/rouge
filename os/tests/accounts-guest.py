@@ -35,6 +35,7 @@ import collections
 import contextlib
 import ctypes
 import errno
+import fcntl
 import glob
 import hashlib
 import json
@@ -66,7 +67,7 @@ AREA = "/var/lib/rouge/area/accounts"
 # The users' partition: where the images are. Spec 26 section 2 moved them
 # off /home (now in memory); an image built before that has them in /home.
 IMAGES = "/var/lib/rouge/homes" if os.path.isdir("/var/lib/rouge/homes") else "/home"
-FOLDERS = ("apps", "config", "user")
+FOLDERS = ("apps", "config", "files", "trash")
 # homed refused more than 30 authenticating requests (sign-in, password
 # check, password change, record change) per user per minute
 # (DEFAULT_RATELIMIT_BURST in systemd's user-record.c). Our service has no
@@ -433,12 +434,26 @@ def is_open(user):
         p == home or p.startswith(home + "/") for p, _ in mountinfo())
 
 
+def is_immutable(path):
+    """Whether nothing can be added to a folder, renamed in it or removed from
+    it, by root either (FS_IOC_GETFLAGS, FS_IMMUTABLE_FL)."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        return bool(int.from_bytes(fcntl.ioctl(fd, 0x80086601, bytes(8))[:4], sys.byteorder) & 0x10)
+    finally:
+        os.close(fd)
+
+
 def root_locked(user):
+    """One mount at Home, to be written, with nothing mounted below it, and
+    Home and the Trash's own folder locked."""
     home = f"/home/{user}"
     o = opts_of(home)
-    if not o or "ro" not in o:
+    below = [p for p, _ in mountinfo() if p.startswith(home + "/")]
+    if not o or not {"rw", "nosuid", "nodev"} <= set(o) or below or [p for p, _ in mountinfo()].count(home) != 1:
         return False
-    return all((opts_of(f"{home}/{d}") or ["ro"])[0] == "rw" for d in FOLDERS)
+    return (all(os.path.isdir(f"{home}/{d}") for d in FOLDERS)
+            and is_immutable(home) and is_immutable(f"{home}/trash"))
 
 
 def check_closed(user, ctx):
@@ -495,7 +510,7 @@ def as_user(user, fn):
 def write_file(user, tag, size=4096):
     """Write and sync a file as the user; record its hash once synced."""
     data = os.urandom(size)
-    rel = f"user/ag/{tag}"
+    rel = f"files/ag/{tag}"
     path = f"/home/{user}/{rel}"
 
     def w():
@@ -533,28 +548,40 @@ def verify_files(user, ctx):
 
 
 def try_root_write(user):
-    """As the user: try to create entries in the folder's root."""
+    """As the user and as root: try to add, rename and remove in Home and in
+    the Trash's own folder."""
     home = f"/home/{user}"
 
-    def t():
+    def tries():
         res = {}
         for what, f in (("file", lambda: os.close(os.open(f"{home}/ag-x", os.O_CREAT | os.O_WRONLY, 0o600))),
                         ("dir", lambda: os.mkdir(f"{home}/ag-d")),
-                        ("rename", lambda: os.rename(f"{home}/user", f"{home}/user2")),
-                        ("symlink", lambda: os.symlink("user", f"{home}/ag-l"))):
+                        ("rename", lambda: os.rename(f"{home}/files", f"{home}/files2")),
+                        ("symlink", lambda: os.symlink("files", f"{home}/ag-l")),
+                        ("remove", lambda: os.rmdir(f"{home}/trash")),
+                        ("trash add", lambda: os.mkdir(f"{home}/trash/ag-d")),
+                        ("trash rename", lambda: os.rename(f"{home}/trash/files", f"{home}/trash/files2")),
+                        ("trash remove", lambda: os.rmdir(f"{home}/trash/info"))):
             try:
                 f()
                 res[what] = "WROTE"
             except OSError as e:
                 res[what] = errno.errorcode.get(e.errno, str(e.errno))
-        try:
-            with open(f"{home}/user/ag-ok", "w") as fh:
-                fh.write("ok")
-            res["user/"] = "ok"
-        except OSError as e:
-            res["user/"] = errno.errorcode.get(e.errno, str(e.errno))
         return res
-    return as_user(user, t)
+
+    def t():
+        res = tries()
+        try:
+            with open(f"{home}/files/ag-ok", "w") as fh:
+                fh.write("ok")
+            res["files/"] = "ok"
+        except OSError as e:
+            res["files/"] = errno.errorcode.get(e.errno, str(e.errno))
+        return res
+    r = as_user(user, t)
+    if r.get("ok"):
+        r["res"]["root"] = tries()
+    return r
 
 
 # --- the probe (fail condition 5) ---------------------------------------------
@@ -1191,7 +1218,7 @@ def cmd_rereview():
     if pw1 and pw2:
         fe("signout", "u12")
         uid2 = int(subprocess.run(["getent", "passwd", "u13"], capture_output=True, text=True).stdout.split(":")[2])
-        known = "/home/u12/user/q144-known"
+        known = "/home/u12/files/q144-known"
         content = f"q144 {random.getrandbits(64):016x}\n"
 
         def ns(*extra):
@@ -1264,7 +1291,7 @@ def cmd_rereview():
         prop["mmap_ready"] = mapper.stdout.readline().strip()
         # Review N1: a large write just before the sign-out, while held, is
         # flushed before the shutdown and is there at the next sign-in.
-        big1 = _bigwrite("/home/u12/user/q144-big1")
+        big1 = _bigwrite("/home/u12/files/q144-big1")
         # A descriptor the holder opened before the sign-out: read, sendfile
         # and splice from it after the sign-out all fail.
         rel3 = "/run/ag-q144-fd-go"
@@ -1284,7 +1311,7 @@ def cmd_rereview():
         # file system is shut down), not ENOENT or EACCES.
         prop["unreadable_after_signout"] = a.get("after_read") == "error: EIO" and str(a.get("before_read", "")).startswith("error")
         try:
-            with open(f"{held}/home/u12/user/q144-new", "w") as f:
+            with open(f"{held}/home/u12/files/q144-new", "w") as f:
                 f.write("x")
             prop["write_after_signout"] = "written"
         except OSError as e:
@@ -1318,20 +1345,20 @@ def cmd_rereview():
             prop["own_file_system"] = os.stat("/home/u12").st_dev != os.stat(f"{held}/home/u12").st_dev
         except OSError as e:
             prop["own_file_system"] = str(e)
-        prop["big1_kept"] = _bigsame("/home/u12/user/q144-big1", big1)
+        prop["big1_kept"] = _bigsame("/home/u12/files/q144-big1", big1)
         # Review M1: a write held in progress for ever (its buffer faults into
         # a userfaultfd nobody serves), by a process the sign-out does not
         # end; the sign-out must still end, in bounded time.
         rel2 = "/run/ag-q144-stuck-go"
         if os.path.exists(rel2):
             os.unlink(rel2)
-        stuck = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_stuckwrite", "/home/u12/user/q144-stuck", rel2],
+        stuck = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_stuckwrite", "/home/u12/files/q144-stuck", rel2],
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         # The helper says "writing" only once its write has been in progress
         # for a second (re-review T1); then the file's size is still 0.
         prop["stuck_ready"] = stuck.stdout.readline().strip()
         try:
-            stuck_size = os.stat("/home/u12/user/q144-stuck").st_size
+            stuck_size = os.stat("/home/u12/files/q144-stuck").st_size
         except OSError as e:
             stuck_size = str(e)
         prop["stuck_writing"] = prop["stuck_ready"] == "writing" and stuck.poll() is None and stuck_size == 0
@@ -1354,12 +1381,12 @@ def cmd_rereview():
         # Review N1, not held: a large write just before a sign-out nothing
         # else holds is committed by the unmount, never shut down.
         prop["signin3"] = _try("u12", pw1)
-        big3 = _bigwrite("/home/u12/user/q144-big3")
+        big3 = _bigwrite("/home/u12/files/q144-big3")
         ok, reply, _ = fe("signout", "u12")
         prop["signout3"] = [ok, reply.get("error")]
         prop["signout3_reply"] = {k: reply.get(k) for k in KEYS}
         prop["signin4"] = _try("u12", pw1)
-        prop["big3_kept"] = _bigsame("/home/u12/user/q144-big3", big3)
+        prop["big3_kept"] = _bigsame("/home/u12/files/q144-big3", big3)
         ok, reply, _ = fe("signout", "u12")
         prop["signout4"] = [ok, reply.get("error")]
         rec = _record("u12") or {}
@@ -1845,7 +1872,7 @@ def cmd_diskuse(user):
         return res
     res["allocated_signed_in"] = allocated(img)
     res["space_signed_in"] = (settled_space().get("open") or {}).get(user)
-    path = f"/home/{user}/user/ag-diskuse"
+    path = f"/home/{user}/files/ag-diskuse"
     with open(path, "wb") as f:
         for _ in range(256):
             f.write(os.urandom(1 << 20))
@@ -1970,7 +1997,7 @@ def cmd_largedisk(user):
         r["folder_after_signin"] = (sp.get("open") or {}).get(user)
         time.sleep(12)
         r["rebalances"] = [e.get("result") for e in _ops_since(t0, "rebalance")]
-        with open(f"/home/{user}/user/ag-large-{i}", "wb") as f:
+        with open(f"/home/{user}/files/ag-large-{i}", "wb") as f:
             f.write(os.urandom(8 << 20))
             os.fsync(f.fileno())
         st = os.statvfs(f"/home/{user}")
@@ -1994,7 +2021,7 @@ def cmd_largedisk(user):
 def _churn_free(user, mib=128):
     """Write then delete `mib` MiB in the folder, so its sign-out has free
     space to shrink."""
-    path = f"/home/{user}/user/ag-churn"
+    path = f"/home/{user}/files/ag-churn"
     with open(path, "wb") as f:
         for _ in range(mib):
             f.write(os.urandom(1 << 20))
@@ -2058,9 +2085,9 @@ def _emptied(user):
     chunks of its file system, with little below. What is left is recorded
     (`verify_files`)."""
     files = S["users"][user]["files"]
-    d = f"/home/{user}/user/ag-gb"
+    d = f"/home/{user}/files/ag-gb"
     shutil.rmtree(d, ignore_errors=True)
-    for rel in [r for r in files if r.startswith("user/ag-gb/")]:
+    for rel in [r for r in files if r.startswith("files/ag-gb/")]:
         del files[rel]
     os.sync()
     os.makedirs(d)
@@ -2077,7 +2104,7 @@ def _emptied(user):
         with open(f"{d}/f{i}", "wb") as f:
             f.write(data)
         if i >= GB_FILES - GB_KEEP:
-            files[f"user/ag-gb/f{i}"] = hashlib.sha256(data).hexdigest()
+            files[f"files/ag-gb/f{i}"] = hashlib.sha256(data).hexdigest()
     os.sync()
     for i in range(GB_FILES - GB_KEEP):
         os.unlink(f"{d}/f{i}")
@@ -2175,7 +2202,7 @@ def cmd_logcut(user):
     through the root socket; the service killed once the log is set aside."""
     pw = _account(user)
     image, cut = f"{IMAGES}/{user}.home", f"/var/tmp/{user}.cut"
-    home = f"/home/{user}/user"
+    home = f"/home/{user}/files"
 
     def signin():
         return fe("signin", user, env={"PASSWORD": pw})[1]
@@ -2331,12 +2358,12 @@ def _while_leaving(user, what, stops=False):
     return r
 
 
-def _second_layout(user):
+def _trash_a_file(user):
     """USER's folder, open, with a file in its Trash (task T783); then signed
     out, and in again."""
     uid = S["users"][user]["uid"]
     data = os.urandom(1 << 20)
-    path = f"/home/.volume/{uid}/trash/files/kept"
+    path = f"/home/{user}/trash/files/kept"
     with open(path, "wb") as f:
         f.write(data)
     os.chown(path, uid, uid)
@@ -2351,7 +2378,7 @@ def _trash_whole(user):
     the folder signed in."""
     want = S["users"][user].get("trash")
     try:
-        with open(f"/home/.volume/{S['users'][user]['uid']}/trash/files/kept", "rb") as f:
+        with open(f"/home/{user}/trash/files/kept", "rb") as f:
             return hashlib.sha256(f.read()).hexdigest() == want
     except OSError:
         return False
@@ -2381,7 +2408,7 @@ def cmd_gb_told(user, size):
     def written():
         with open("/sys/block/vda/stat") as f:
             return int(f.read().split()[6]) * 512
-    path, part = f"/home/{user}/user/ag-told", os.urandom(8 << 20)
+    path, part = f"/home/{user}/files/ag-told", os.urandom(8 << 20)
     os.sync()
     before, t0 = written(), time.monotonic()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -2497,11 +2524,11 @@ def cmd_gb_waits(user, other, third):
         open(slow, "w").close()
 
     def free_mib():
-        st = os.statvfs(f"/home/{third}/user")
+        st = os.statvfs(f"/home/{third}/files")
         return (st.f_bavail * st.f_frsize) >> 20
 
     def size_mib():
-        st = os.statvfs(f"/home/{third}/user")
+        st = os.statvfs(f"/home/{third}/files")
         return (st.f_blocks * st.f_frsize) >> 20
 
     try:
@@ -2562,7 +2589,7 @@ def cmd_gb_back(user, other):
     res["again"] = _in(user, "GB-back-again")
     _gb_signout(user)
     s = res["second"] = {"created": res["created"], "signin": _in(other, "GB-second-first"), "layout": None}
-    s["layout"] = _second_layout(other)
+    s["layout"] = _trash_a_file(other)
     _emptied(other)
     with condition(GIVES_BACK):
         s["signout"] = _words_of_signout(other)
@@ -2617,7 +2644,7 @@ def cmd_gb_after(user):
     # The cuts are of a folder with direct I/O (task T1482).
     res["loop"] = _folder_loop(user) if res["signin"].get("ok") else None
     res["folder"] = (svc_space().get("open") or {}).get(user)
-    r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", f"/home/{user}/user"], capture_output=True, text=True)
+    r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", f"/home/{user}/files"], capture_output=True, text=True)
     res["scrub"] = {"code": r.returncode, "out": (r.stdout + r.stderr)[-600:]}
     j = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager"], capture_output=True, text=True).stdout
     res["kernel"] = [l for l in j.splitlines() if re.search(r"BTRFS (error|critical)|I/O error|forced readonly|Transaction aborted", l)][:10]
@@ -2625,13 +2652,12 @@ def cmd_gb_after(user):
 
 
 def cmd_gb_wipe(user):
-    """USER, signed in to a folder of the second layout, wiped with another
-    account on the machine."""
-    volume = f"/home/.volume/{S['users'][user]['uid']}"
+    """USER, signed in, wiped with another account on the machine."""
+    home = f"/home/{user}"
     res = {"open": is_open(user), "accounts": sorted(n for n in os.listdir(IMAGES) if n.endswith(".home")),
-           "second mount": [os.path.ismount(volume)]}
+           "mount": [os.path.ismount(home)]}
     ok, reply, secs = fe("wipe", user)
-    res["second mount"].append(os.path.lexists(volume))
+    res["mount"].append(os.path.ismount(home))
     return {**res, "ok": ok, "client_seconds": round(secs, 2), "error": reply.get("error"), "shrink": reply.get("shrink")}
 
 
@@ -2761,7 +2787,7 @@ def cmd_crossuser(owner, other):
         cmd_prep(u, "in")
     other_uid = S["users"][other]["uid"]
     home = f"/home/{owner}"
-    dirs = [home] + [f"{home}/{x}" for x in ("apps", "config", "user")]
+    dirs = [home] + [f"{home}/{x}" for x in ("apps", "config", "files")]
     have_setfacl = shutil.which("setfacl") is not None
     before = {d: os.stat(d).st_mode & 0o7777 for d in dirs}
 
@@ -2873,9 +2899,9 @@ def _standard_folders(user):
     """Home's entries, user-dirs.dirs and GLib's answers, of a signed-in user."""
     home, uid = f"/home/{user}", S["users"][user]["uid"]
     st = lambda p: "{0.st_mode:o} {0.st_uid} {0.st_gid}".format(os.lstat(p))
-    gid = os.lstat(f"{home}/user").st_gid
+    gid = os.lstat(f"{home}/files").st_gid
     res = {"ids": f"{uid} {gid}",
-           "home": {n: st(f"{home}/user/{n}") for n in sorted(os.listdir(f"{home}/user"))}}
+           "home": {n: st(f"{home}/files/{n}") for n in sorted(os.listdir(f"{home}/files"))}}
     conf = f"{home}/config/xdg/config/user-dirs.dirs"
     res["file"] = st(conf) if os.path.lexists(conf) else None
     res["text"] = open(conf).read() if res["file"] else None
@@ -3037,14 +3063,14 @@ def cmd_standardfolders(new, old):
 
     def strip():
         for d in ("Documents", "Downloads", "Projects"):
-            os.rmdir(f"/home/{old}/user/{d}")
+            os.rmdir(f"/home/{old}/files/{d}")
         os.unlink(f"/home/{old}/config/xdg/config/user-dirs.dirs")
-        os.mkdir(f"/home/{old}/user/documents")
+        os.mkdir(f"/home/{old}/files/documents")
     res["stripped"] = as_user(old, strip)
     res["out"] = cmd_prep(old, "out")
     res["in"] = cmd_prep(old, "in")
     res["old"] = _standard_folders(old)
-    as_user(old, lambda: os.rmdir(f"/home/{old}/user/documents"))
+    as_user(old, lambda: os.rmdir(f"/home/{old}/files/documents"))
     cmd_prep(old, "out")
     return res
 
@@ -3287,8 +3313,8 @@ def part_c():
         u["n"] += 1
         write_file(user, f"c-{case}-{u['n']}")
         if case == "folder":
-            filled = fill(f"/home/{user}/user/ag-fill", user=user)
-            where = f"/home/{user}/user/ag-fill"
+            filled = fill(f"/home/{user}/files/ag-fill", user=user)
+            where = f"/home/{user}/files/ag-fill"
         else:
             filled = fill(f"{IMAGES}/.ag-fill")
             where = f"{IMAGES}/.ag-fill"
@@ -3321,7 +3347,7 @@ def part_c():
                 # there once space is freed; otherwise it says
                 # closed_data_may_be_lost (exit 3). A silent loss is
                 # fail condition 2.
-                late = f"/home/{user}/user/c-full-late"
+                late = f"/home/{user}/files/c-full-late"
                 wr = as_user(user, lambda: _bigwrite(late, 16))
                 res["late_digest"] = wr.get("res")
                 ok_l, reply_l, _ = signout(user)
@@ -3349,7 +3375,7 @@ def part_c():
             else:
                 u["pw"] = [old, new][which]
         if "late_digest" in res:
-            res["late_kept"] = _bigsame(f"/home/{user}/user/c-full-late", res["late_digest"]) if is_open(user) else "not open"
+            res["late_kept"] = _bigsame(f"/home/{user}/files/c-full-late", res["late_digest"]) if is_open(user) else "not open"
             if res["signout_after_write"]["outcome"] == "closed" and res["late_kept"] is not True:
                 event("fail2-silent-loss-on-full-partition", user=user, ctx=ctx, sign_out=res["signout_after_write"],
                       kept=res["late_kept"])
@@ -3585,7 +3611,7 @@ def part_c_space(meta_rounds):
     res["fill"] = fill(fillp)
     res["meta"] = fill_meta(f"{fillp}/meta", 300)
     res["kernel_log_read"] = klog_sees("C-full")
-    w = write_until_full("/home/c1/user/c-big", 64 << 10)
+    w = write_until_full("/home/c1/files/c-big", 64 << 10)
     res["write"] = w
     if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
         event("fail-d155-write-not-refused-cleanly", ctx="C-full", write=w)
@@ -3600,7 +3626,7 @@ def part_c_space(meta_rounds):
     ok, _, reply = signin("c1", passwords_of("c1"))
     res["signin_full"] = "ok" if ok else (reply or {}).get("error", "")[:300]
     if ok:
-        res["kept_while_full"] = kept("/home/c1/user/c-big", w)
+        res["kept_while_full"] = kept("/home/c1/files/c-big", w)
         signout("c1")
     elif "NoDiskSpace" not in (reply or {}).get("error", ""):
         event("fail1-cannot-sign-in", user="c1", ctx="C-full-signin", reply=reply)
@@ -3610,11 +3636,11 @@ def part_c_space(meta_rounds):
     if not ok:
         event("fail1-cannot-sign-in", user="c1", ctx="C-full-after-free", reply=reply)
     else:
-        res["kept"] = kept("/home/c1/user/c-big", w)
+        res["kept"] = kept("/home/c1/files/c-big", w)
         if res["kept"] is not True:
             event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-full", kept=res["kept"])
         verify_files("c1", "C-full")
-        os.unlink("/home/c1/user/c-big")
+        os.unlink("/home/c1/files/c-big")
         signout("c1")
     res["kernel"] = klog_since(t0)
     res["check"] = check_user("c1", "C-full-check", rk=True)
@@ -3638,36 +3664,36 @@ def part_c_space(meta_rounds):
     rule_holds("C-two")
     sp = svc_space()
     res["fill"] = fill(fillp, reserve_mib=(sp.get("reserve", 0) >> 20) + 64)
-    w1 = write_until_full("/home/c1/user/c-two", 64 << 10)
-    w2 = write_until_full("/home/c2/user/c-two", 64 << 10)
+    w1 = write_until_full("/home/c1/files/c-two", 64 << 10)
+    w2 = write_until_full("/home/c2/files/c-two", 64 << 10)
     res["write"] = {"c1": w1, "c2": w2}
     for u, w in (("c1", w1), ("c2", w2)):
         if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
             event("fail-d155-write-not-refused-cleanly", ctx=f"C-two-{u}", write=w)
     # c1's write is checked, then deleted: what it held is what c1 gives
     # back at its sign-out, for c2.
-    res["kept_c1_c-two"] = kept("/home/c1/user/c-two", w1)
+    res["kept_c1_c-two"] = kept("/home/c1/files/c-two", w1)
     if res["kept_c1_c-two"] is not True:
         event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-two", file="c-two", kept=res["kept_c1_c-two"])
-    os.unlink("/home/c1/user/c-two")
+    os.unlink("/home/c1/files/c-two")
     ok, reply, _ = signout("c1")
     res["signout_c1"] = {k: reply.get(k) for k in ("ok", "outcome", "shrink", "image_allocated", "error")}
     if reply.get("outcome") != "closed":
         event("fail2-d155-signout-not-clean", ctx="C-two", reply=res["signout_c1"])
     # The space manager's next pass hands on what c1 gave back.
     end = time.time() + 40
-    while os.statvfs("/home/c2/user").f_bavail * os.statvfs("/home/c2/user").f_frsize < (300 << 20):
+    while os.statvfs("/home/c2/files").f_bavail * os.statvfs("/home/c2/files").f_frsize < (300 << 20):
         if time.time() >= end:
             log("C-two: c2 still has less than 300 MiB free after 40 s")
             break
         time.sleep(0.5)
     res["space_after"] = svc_space()
-    w3 = write_until_full("/home/c2/user/c-two-more", 256)
+    w3 = write_until_full("/home/c2/files/c-two-more", 256)
     res["write_after"] = w3
     if w3.get("bytes", 0) < (256 << 20) or w3.get("stopped_by"):
         event("fail-d155-space-not-handed-back", ctx="C-two", write=w3, space=res["space_after"])
     res["fill_all"] = fill(f"{fillp}/rest")
-    w4 = write_until_full("/home/c2/user/c-two-last", 64 << 10)
+    w4 = write_until_full("/home/c2/files/c-two-last", 64 << 10)
     res["write_full"] = w4
     if w4.get("stopped_by") != "ENOSPC" or w4.get("fsync") != 0 or w4.get("syncfs") != 0:
         event("fail-d155-write-not-refused-cleanly", ctx="C-two-full", write=w4)
@@ -3682,11 +3708,11 @@ def part_c_space(meta_rounds):
             if not ok:
                 event("fail1-cannot-sign-in", user=u, ctx="C-two-after", reply=reply)
                 continue
-        k = kept(f"/home/{u}/user/{path}", w)
+        k = kept(f"/home/{u}/files/{path}", w)
         res[f"kept_{u}_{path}"] = k
         if k is not True:
             event("fail2-silent-loss-on-full-partition", user=u, ctx="C-two", file=path, kept=k)
-        os.unlink(f"/home/{u}/user/{path}")
+        os.unlink(f"/home/{u}/files/{path}")
     for u in ("c1", "c2"):
         signout(u)
     res["kernel"] = klog_since(t0)
@@ -3701,16 +3727,16 @@ def part_c_space(meta_rounds):
     t0 = time.time()
     res = {}
     signin("c1", passwords_of("c1"))
-    w0 = write_until_full("/home/c1/user/c-snap-base", 256)
-    snap = "/home/c1/user/.c-snap"
-    # Of the whole volume: what the person sees as their folder is `files` in it.
-    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", f"/home/.volume/{S['users']['c1']['uid']}", snap], capture_output=True, text=True)
+    w0 = write_until_full("/home/c1/files/c-snap-base", 256)
+    snap = "/home/c1/files/.c-snap"
+    # Of the whole of Home: the files are a folder in it.
+    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", "/home/c1", snap], capture_output=True, text=True)
     res["snapshot"] = r.returncode == 0 or r.stderr.strip()[:200]
     if res["snapshot"] is not True:
         event("fail-no-snapshot", ctx="C-snap", error=res["snapshot"])
-    os.unlink("/home/c1/user/c-snap-base")
+    os.unlink("/home/c1/files/c-snap-base")
     res["fill"] = fill(fillp)
-    w = write_until_full("/home/c1/user/c-snap", 64 << 10)
+    w = write_until_full("/home/c1/files/c-snap", 64 << 10)
     res["write"] = w
     if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
         event("fail-d155-write-not-refused-cleanly", ctx="C-snap", write=w)
@@ -3720,12 +3746,17 @@ def part_c_space(meta_rounds):
         event("fail2-d155-signout-not-clean", ctx="C-snap", reply=reply)
     unfill(fillp)
     signin("c1", passwords_of("c1"))
-    res["kept"] = kept("/home/c1/user/c-snap", w)
+    res["kept"] = kept("/home/c1/files/c-snap", w)
     res["kept_in_snapshot"] = kept(f"{snap}/files/c-snap-base", w0)
     if res["kept"] is not True or res["kept_in_snapshot"] is not True:
         event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-snap", kept=res["kept"], snap=res["kept_in_snapshot"])
-    subprocess.run(["btrfs", "subvolume", "delete", snap], capture_output=True)
-    os.unlink("/home/c1/user/c-snap")
+    # The snapshot's top is locked as Home's is, and that keeps it from being
+    # removed.
+    subprocess.run(["btrfs", "property", "set", "-ts", snap, "ro", "false"], capture_output=True)
+    subprocess.run(["chattr", "-i", snap], capture_output=True)
+    r = subprocess.run(["btrfs", "subvolume", "delete", snap], capture_output=True, text=True)
+    res["snapshot_removed"] = r.returncode == 0 or r.stderr.strip()[:200]
+    os.unlink("/home/c1/files/c-snap")
     signout("c1")
     res["kernel"] = klog_since(t0)
     if res["kernel"]:
@@ -3745,8 +3776,8 @@ def part_c_space(meta_rounds):
         d["fill"] = fill(fillp)["free_after"]
         d["meta"] = fill_meta(f"{fillp}/meta", 120)
         d["churn"] = churn("c1", i)
-        d["syncfs"] = syncfs("/home/c1/user")
-        d["read_only"] = bool(os.statvfs("/home/c1/user").f_flag & os.ST_RDONLY)
+        d["syncfs"] = syncfs("/home/c1/files")
+        d["read_only"] = bool(os.statvfs("/home/c1/files").f_flag & os.ST_RDONLY)
         d["kernel"] = klog_since(t0)
         bad = d["churn"].get("failed") or d["syncfs"] != 0 or d["read_only"] or d["kernel"]
         res["rounds"] += 1
@@ -3796,7 +3827,7 @@ def cmd_shrink_died():
     if not new_space_user(name):
         return {"error": f"could not create {name}"}
     signin(name, passwords_of(name))
-    home = f"/home/{name}/user"
+    home = f"/home/{name}/files"
     run = lambda cmd: subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=900).stdout
     resizing = lambda: run("pgrep -f '^rouge-accounts resize '").strip()
 
@@ -3905,7 +3936,7 @@ def churn(user, seed):
     make 2,000 small files, delete half, then write until ENOSPC. Every
     error other than ENOSPC from write() or creat() is a failure."""
     def f():
-        base = f"/home/{user}/user/churn"
+        base = f"/home/{user}/files/churn"
         os.makedirs(base, exist_ok=True)
         r = {"failed": None, "rewritten": 0, "small": 0, "full_at": None}
         big = f"{base}/big"
@@ -4058,14 +4089,14 @@ def start_busy(user, rootfs, n):
     uid = S["users"][user]["uid"]
     home = f"/home/{user}"
     base = ["systemd-run", "--quiet", "--collect", f"--uid={uid}", f"--gid={uid}", f"--slice=user-{uid}.slice",
-            f"--working-directory={home}/user", "-E", f"HOME={home}/user"]
-    hold = ("import os,time\nfs=[open(f'%s/user/ag/hold-{i}','a') for i in range(20)]\n"
+            f"--working-directory={home}/files", "-E", f"HOME={home}/files"]
+    hold = ("import os,time\nfs=[open(f'%s/files/ag/hold-{i}','a') for i in range(20)]\n"
             "gs=[open('%s/config/xdg/config/git/config')]\nfor f in fs: f.write('x'); f.flush()\ntime.sleep(100000)\n") % (home, home)
     started = {}
     r = subprocess.run(base + [f"--unit=ag-hold-{user}-{n}", "/usr/bin/python3", "-c", hold], capture_output=True, text=True)
     started["files"] = r.returncode == 0 or r.stderr[-200:]
     r = subprocess.run(base + [f"--unit=ag-sandbox-{user}-{n}", "/usr/bin/bwrap", "--unshare-all", "--die-with-parent",
-                               "--ro-bind", rootfs, "/", "--bind", f"{home}/user", "/run/user-files",
+                               "--ro-bind", rootfs, "/", "--bind", f"{home}/files", "/run/user-files",
                                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
                                "/usr/bin/sleep", "100000"], capture_output=True, text=True)
     started["sandbox"] = r.returncode == 0 or r.stderr[-200:]
@@ -5464,7 +5495,7 @@ def spc4(say):
     say("its own account reads it", mine, mine[0] == 0 and '"version":1' in mine[1])
     theirs = as_account(SPC, f"cat {space_file(SPA)}")
     say("another signed-in account does not", theirs, theirs[0] != 0 and '"version"' not in theirs[1])
-    mine = f"/home/{SPA}/user/spc4"
+    mine = f"/home/{SPA}/files/spc4"
     made = as_account(SPA, f"echo x > {mine}")
     say("a file of its own to put there", made, made[0] == 0)
     for what, cmd in [("write it", f"echo x >> {space_file(SPA)}"), ("put a file beside it", f"echo x > {SPACE_DIR}/x"),
@@ -5549,7 +5580,7 @@ def wait_for_share(user, mib):
     """A sign-in beside folders that hold the free space gives what the folder
     lacks; its share comes with the space manager's next pass (T1557)."""
     end = time.time() + 40
-    while os.statvfs(f"/home/{user}/user").f_bavail * os.statvfs(f"/home/{user}/user").f_frsize < (mib << 20):
+    while os.statvfs(f"/home/{user}/files").f_bavail * os.statvfs(f"/home/{user}/files").f_frsize < (mib << 20):
         if time.time() >= end:
             log(f"SPC9: {user} still has less than {mib} MiB free after 40 s")
             break
@@ -5563,7 +5594,7 @@ def spc9(say):
     for user, mib in ((SPA, 200), (SPB, 300)):
         uid = S["users"][user]["uid"]
         wait_for_share(user, mib + 50)
-        rc, out = as_account(user, f"dd if=/dev/urandom of=/home/{user}/user/spc9 bs=1M count={mib} conv=fsync 2>&1")
+        rc, out = as_account(user, f"dd if=/dev/urandom of=/home/{user}/files/spc9 bs=1M count={mib} conv=fsync 2>&1")
         say(f"{user} writes {mib} MiB", [uid, out], rc == 0)
     ok, reply, _ = signout(SPB)
     say(f"{SPB} signs out", reply, ok)
@@ -5597,7 +5628,7 @@ def wiped_is_not_counted(say):
     say(f"create {gone}", gone, new_space_user(gone))
     _in(gone, "SPC9")
     wait_for_share(gone, 450)
-    rc, out = as_account(gone, f"dd if=/dev/urandom of=/home/{gone}/user/spc9 bs=1M count=400 conv=fsync 2>&1")
+    rc, out = as_account(gone, f"dd if=/dev/urandom of=/home/{gone}/files/spc9 bs=1M count=400 conv=fsync 2>&1")
     say(f"{gone} writes 400 MiB", out, rc == 0)
     ok, reply, _ = signout(gone)
     say(f"{gone} signs out", reply, ok)
@@ -6326,7 +6357,7 @@ def ac8(say):
             and row.get("revision") == revision + 1 and tries_asked(ACC) == [0, 0])
 
     # Signed out, and nothing of the account gone yet.
-    write_note = as_account(ACC, "echo kept > /home/$(id -un)/user/kept")
+    write_note = as_account(ACC, "echo kept > /home/$(id -un)/files/kept")
     runs, t0 = screen_runs(), time.time_ns()
     finish = held_call(say, ACC, "signout-space", 1, call(ACC))
     held = [os.path.exists(f"/run/rouge-session/{ACC}.leaving"), screen_runs() - runs]
@@ -6337,7 +6368,7 @@ def ac8(say):
     say("they were told as it began", got, got.get("reply") == begun and got["seconds"] < 6)
     signout(ACC)
     account_in(ACC)
-    kept = as_account(ACC, "cat /home/$(id -un)/user/kept")
+    kept = as_account(ACC, "cat /home/$(id -un)/files/kept")
     say("killed before the removal is written down: the account is whole", [write_note, kept, list_read(ACC)["all"]], write_note[0] == 0
         and kept == (0, "kept\n") and list(list_read(ACC)["rows"]) == [ACC])
 

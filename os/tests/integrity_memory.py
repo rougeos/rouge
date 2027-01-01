@@ -495,7 +495,7 @@ def t_delivery():
                 "not added; the only key files in the account are Flathub's and Flatport's"),
         "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
                 "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
-                "~/user is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
+                "~/files is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
                 ".local/state, sandbox, cache, tmp, reserved: T756, T2062) are each a mount of its own, where its variables lead, and take a "
                 "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
                 "same seven and still reads and writes ~/user. Files, given a program that crashes before it has the app's name, "
