@@ -76,9 +76,11 @@ def run():
 import sqlite3
 c = sqlite3.connect('{CACHE}')
 i = 0
-while c.execute('pragma page_count').fetchone()[0] < 97500:
-    i += 1
-    c.execute('insert into pictures values (?,?,?,?,?,?)', (b'filler%06d' % i, 1, 1, bytes(20000 if c.execute('pragma page_count').fetchone()[0] < 97200 else 2000), b'x', i))
+pages = lambda: c.execute('pragma page_count').fetchone()[0]
+for size, upto in ((20000, 97200), (3000, 97550), (1000, 97650)):
+    while pages() < upto:
+        i += 1
+        c.execute('insert into pictures values (?,?,?,?,?,?)', (b'filler%06d' % i, 1, 1, bytes(size), b'x', i))
 c.commit(); print('filler', i, c.execute('pragma page_count').fetchone()[0]); c.close()
 PY""")
     size0 = d.sh(f"stat -c %s {CACHE}").strip()
