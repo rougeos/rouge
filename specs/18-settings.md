@@ -152,7 +152,7 @@ Settings starts one small program of the image, `settings-page`, with the app’
 
 - **Which copy:** the one that an ordinary start of the app would take ([D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md)), by its exact build, so that page and description belong to one version.
 - **Whether it may run:** only an app of the image or a copy from the source we sign, and only the command `/app/bin/settings-page`, which has the same name in every app. A description names no command.
-- **How:** in a sandbox with no network, devices, bus, environments or folders of the person’s. It reaches the app’s own data folder alone. Whether Flatpak’s `--sandbox` leaves that folder is not tried yet, and is the pilot’s first step.
+- **How:** in a sandbox with no network, devices, bus, environments or folders of the person’s. It reaches the app’s `data` folder alone, at the same path as in the app. Flatpak’s `--sandbox` takes the app’s whole folder away, so `settings-page` hands that one folder back; a write there reached the disk in OS’s trial (2027-01-01, T3108). An app keeps no setting in its `config` folder, as the page cannot see it.
 
 It ends when the page closes. The service for apps reads each description once for a build, in a process of its own with limits on size and number, and gives Settings all of them in one call. A bad description in an app of the image stops the image’s build. Descriptions of apps that are not ours are ignored.
 
