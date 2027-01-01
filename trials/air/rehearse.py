@@ -22,6 +22,9 @@ tmp, whats = Path(sys.argv[1]), sys.argv[2:]
 # `size=WxH` among the words: the virtual screen's.
 SIZE = next((w[5:].split("x") for w in whats if w.startswith("size=")), ["1280", "800"])
 whats = [w for w in whats if not w.startswith("size=")]
+# `only=a,b` among the words: run.py's --only.
+ONLY = next((w[5:] for w in whats if w.startswith("only=")), "")
+whats = [w for w in whats if not w.startswith("only=")]
 guest_dir = tmp / "guest"
 lib.A = SimpleNamespace(work=str(guest_dir), out=str(guest_dir), disk=str(tmp / "test.raw"),
                         enrolled_vars=lib.vmtest.enrolled_vars(str(tmp / "keys"), str(tmp / "enrolled.fd")))
@@ -51,7 +54,7 @@ def run_py(*parts, only=""):
 
 def batch(parts):
     began = time.monotonic()
-    rc = subprocess.run(run_py(*parts), timeout=2400).returncode
+    rc = subprocess.run(run_py(*parts, only=ONLY), timeout=2400).returncode
     print(f"REHEARSAL batch {' '.join(parts)}: status {rc}, {round(time.monotonic() - began)} s", flush=True)
 
 

@@ -321,7 +321,9 @@ def cosmos_pages(box, cosmos, local):
     came = titled(cosmos, "air article one")
     time.sleep(1)
     seen = colour_in_window(box, "H-cosmos-one", GREEN)
-    check("H.cosmos: corrected, the page opens and is drawn", came and seen > 300, {"pixels of its colour": seen})
+    if not check("H.cosmos: corrected, the page opens and is drawn", came and seen > 300, {"pixels of its colour": seen}):
+        fact("H.cosmos: what the window says", cosmos.texts()[:14])
+        fact("H.cosmos: what the page server was asked", person.run("journalctl", "--user", "-u", f"{WEB}.service", "-n", "5", "-o", "cat", "--no-pager")[1][-500:])
     press_page(box)
     came = titled(cosmos, "air article two")
     time.sleep(1)
@@ -459,8 +461,9 @@ def run(box):
         return
     try:
         # Developer Mode off is last: nothing after it here needs it.
-        for name, fn in (("H.preview", preview_checks), ("H.cosmos", cosmos_checks), ("H.taskmanager", task_manager),
-                         ("H.devmode", developer_mode)):
-            box.step(name, lambda: fn(box))
+        for name, fn in (("preview", preview_checks), ("cosmos", cosmos_checks), ("taskmanager", task_manager),
+                         ("devmode", developer_mode)):
+            if not box.only or name in box.only:
+                box.step(f"H.{name}", lambda: fn(box))
     finally:
         person.run("sh", "-c", f'rm -rf "$HOME/files/{WEB}" "$HOME"/files/Downloads/air-h-* {person.trash}/files/air-h-* {person.trash}/info/air-h-*')

@@ -164,7 +164,7 @@ def main():
     p.add_argument("--no-pictures", action="store_true", help="leave them on the system (a hosted job's files are public)")
     p.add_argument("--go", type=Path, help="of `sleep`: the file that says the system woke (default DIR/awake)")
     p.add_argument("--sleep-by", choices=["login"], help="of g-after: the sleep is asked of the login service (systemctl suspend), so the screen must be locked after it")
-    p.add_argument("--only", default="", help="of part a, these apps alone (comma list)")
+    p.add_argument("--only", default="", help="of part a, these apps alone; of part h, of preview,cosmos,taskmanager,devmode (comma list)")
     p.add_argument("parts", nargs="+", choices=PARTS + ["all"])
     a = p.parse_args()
     if not a.host or not a.account.isalnum() or not all(w.isalnum() for w in a.only.split(",") if w):
