@@ -1114,3 +1114,13 @@ fn a_dialog_and_a_sign_at_rest_are_not_woken() {
     sign_thread.join().unwrap();
     assert!(left.elapsed() < 500 * MS, "{:?}", left.elapsed());
 }
+
+/// Nothing rings while a list stands still: those that left are taken away by
+/// the next that listens.
+#[test]
+fn one_that_left_leaves_no_entry() {
+    let bell = Bell::default();
+    (0..5).for_each(|_| drop(bell.listen().unwrap()));
+    let _there = bell.listen().unwrap();
+    assert_eq!(bell.entries(), 1);
+}

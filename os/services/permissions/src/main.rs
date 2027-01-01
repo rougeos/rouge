@@ -279,10 +279,12 @@ impl Service {
                     break;
                 }
                 told = Some(number);
+                // Its time may have ended while it was written.
+                continue;
             }
             // A question has its times, which are looked at each second.
             // With none in line only a change or the caller can matter.
-            ear.wait(s, (!is_idle).then_some(Duration::from_secs(1)));
+            ear.wait(s, (!is_idle).then(|| Instant::now() + Duration::from_secs(1)));
         }
         self.questions().unwatch(mine, Instant::now());
         self.changed.notify_all();
@@ -484,7 +486,7 @@ impl Service {
                 return;
             }
             // The list changes by a tell, which rings, or at this time.
-            let until = uses.next_change().map(|at| at.saturating_duration_since(now));
+            let until = uses.next_change();
             drop(uses);
             ear.wait(s, until);
             uses = self.uses();
