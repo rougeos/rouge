@@ -61,11 +61,14 @@ struct Place {
     scrolled: f32,
     /// The button that the program was told is down, and the cell it was last told of.
     held: Option<(Button, u16, u16)>,
+    /// The right button's press reached the program, as it went down: its answer may end the way to
+    /// it before the button is let go.
+    is_handed: bool,
 }
 
 impl Default for Place {
     fn default() -> Self {
-        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, told: false, composing: String::new(), scrolled: 0.0, held: None }
+        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, told: false, composing: String::new(), scrolled: 0.0, held: None, is_handed: false }
     }
 }
 
@@ -627,8 +630,10 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
                 if crate::signals::is_activating(tx) && !crate::shell::active() {
                     return;
                 }
+                let is_heard = t.hears_input();
                 if t.mouse(event(Pointer::Press)) {
-                    kept.lock().unwrap().held = Some((button, column, row));
+                    let mut place = kept.lock().unwrap();
+                    (place.held, place.is_handed) = (Some((button, column, row)), is_heard);
                 } else if button == Button::Left {
                     if mods.cmd && t.open_link(column, row) {
                         return;
@@ -666,7 +671,7 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
             rune::Phase::Up => {
                 // The press went to the program: no menu around the terminal is its too (T2989).
                 if let Some((Button::Right, ..)) = held
-                    && t.hears_input()
+                    && kept.lock().unwrap().is_handed
                 {
                     crate::signals::take_secondary(d.window);
                 }
@@ -986,9 +991,10 @@ mod tests {
             w.rt.touch(1, rune::TouchPhase::Ended, 40.0, 20.0, w.at);
             w.draw();
             assert_eq!(asked.try_iter().count(), 0, "press and hold");
-            // The program is gone: a press is the person's again.
-            w.terminal.write(b"x".to_vec());
-            w.terminal.text("y");
+            // The answer to a press ends the way to the program before the button is let go: the press
+            // was the program's all the same. The next one is the person's.
+            w.rt.secondary_down(40.0, 20.0);
+            w.draw();
             loop {
                 let news = w.heard.recv_timeout(Duration::from_secs(10)).expect("a call");
                 if let News::Call { ticket, call: Call::Input(_) } = news {
@@ -996,6 +1002,9 @@ mod tests {
                     break;
                 }
             }
+            w.rt.secondary_up(40.0, 20.0);
+            w.draw();
+            assert_eq!(asked.try_iter().count(), 0, "the program got this press");
             assert_eq!(press(&mut w), 1, "nothing reaches the program any more");
             *crate::SINK.lock().unwrap() = None;
         });
