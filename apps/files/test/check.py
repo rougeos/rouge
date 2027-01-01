@@ -659,6 +659,10 @@ def through_the_clipboard(account, bundle):
         key("ctrl+n")
         check("files-home.second-window", wait_for(lambda: len(app.inspect.call("window")["windows"]) == 2, 50),
               app.inspect.call("window")["windows"])
+        # The first window must still show somewhere. Wholly covered by the second, Kit's read of the
+        # clipboard is not answered until it shows again (a fault of Kit's clipboard, T3076).
+        subprocess.run(["swaymsg", "move right 150 px"], capture_output=True, timeout=5, check=True)
+        time.sleep(0.5)
         second, = [window for window in app.inspect.call("window")["windows"] if window != first]
 
         def shown():
