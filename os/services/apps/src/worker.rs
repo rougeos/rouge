@@ -155,6 +155,7 @@ pub fn work() -> Result<(), String> {
         Call::Read { id } => said(apps.read(id)),
         Call::Links { scheme } => said(apps.links(scheme)),
         Call::SettingsPages => said(apps.settings_pages()),
+        Call::FileKinds { languages } => said(apps.file_kinds(languages)),
         // A word that cannot be said has nobody to hear it.
         Call::Refresh { source, .. } => match apps.refresh(source, &|percent| drop(say(&Said::Fetched(percent)))) {
             Ok(changed) => Said::Done(changed),

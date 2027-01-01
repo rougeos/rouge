@@ -7,7 +7,7 @@ use crate::data::{self, Has};
 use crate::{bus, changed, description, framework, languages, links, reasons, records, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, KindOf, LinksAnswer, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, PagesAnswer, Place, Reason, SettingsPage, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, FileKindsAnswer, KindOf, LinksAnswer, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, PagesAnswer, Place, Reason, SettingsPage, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -843,6 +843,11 @@ impl Apps {
             pages.push(SettingsPage { id: id.into(), commit: page.commit, place, description, unusable });
         }
         Ok(PagesAnswer { pages })
+    }
+
+    /// The kinds of file that the installed apps bring. None are told yet.
+    pub fn file_kinds(&self, _languages: &[String]) -> Result<FileKindsAnswer, Reason> {
+        Ok(FileKindsAnswer { kinds: Vec::new() })
     }
 
     /// Fetches a source's catalogue: whether it is another one than before.

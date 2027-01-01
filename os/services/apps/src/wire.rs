@@ -64,6 +64,7 @@ pub enum Call {
     Settings,
     SetUpdates { on: bool },
     SettingsPages,
+    FileKinds { languages: Vec<String> },
     Text(Marked),
     Art { size: u32, of: Pictures },
     /// The service's own, for `UpdateAll`: no caller can send it.
@@ -151,6 +152,12 @@ struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Languages {
+    languages: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OneApp {
     id: String,
 }
@@ -225,6 +232,8 @@ const SIZES: [u32; 2] = [64, 128];
 /// How many pictures one call may ask for.
 const NAMES_MAX: usize = 24;
 const INSTALLED_MAX: usize = 16;
+/// The most languages that `FileKinds` is asked names in.
+const LANGUAGES_MAX: usize = 8;
 
 /// serde's derived readers also take a struct written as an array.
 fn object<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, BadCall> {
@@ -302,6 +311,10 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Watch" => object::<Nothing>(parameters).map(|_| Call::Watch { more: frame.more == Some(true) }),
         "Settings" => object::<Nothing>(parameters).map(|_| Call::Settings),
         "SettingsPages" => object::<Nothing>(parameters).map(|_| Call::SettingsPages),
+        "FileKinds" => object::<Languages>(parameters).and_then(|p| {
+            let is_right = p.languages.len() <= LANGUAGES_MAX && p.languages.iter().all(|t| crate::description::is_tag(t));
+            if is_right { Ok(Call::FileKinds { languages: p.languages }) } else { Err(BadCall::Malformed) }
+        }),
         "SetUpdates" => object::<Switch>(parameters).map(|p| Call::SetUpdates { on: p.on }),
         // Both answer in parts, and what cannot take those cannot be answered.
         "Text" | "Art" if frame.more != Some(true) => Err(BadCall::Malformed),
@@ -1014,6 +1027,21 @@ pub struct PagesAnswer {
     pub pages: Vec<SettingsPage>,
 }
 
+/// A kind of file that an installed app brings (kinds.rs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FileKind {
+    pub app: String,
+    pub kind: String,
+    pub extensions: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FileKindsAnswer {
+    pub kinds: Vec<FileKind>,
+}
+
 /// An answer that says only that it is done.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Empty {}
@@ -1671,6 +1699,9 @@ mod tests {
         let page = |is_given: bool| SettingsPage { id: "a".into(), commit: "c".into(), place: Place::Image, description: is_given.then(|| serde_json::json!({})), unusable: (!is_given).then_some("broken") };
         code.insert("SettingsPage".into(), seen(&[json(&page(true)), json(&page(false))]));
         code.insert("SettingsPages>".into(), seen(&[json(&PagesAnswer { pages: vec![page(true)] })]));
+        let kind = |is_given: bool| FileKind { app: "a".into(), kind: "application/x-a".into(), extensions: vec!["a".into()], name: is_given.then(Default::default) };
+        code.insert("FileKind".into(), seen(&[json(&kind(true)), json(&kind(false))]));
+        code.insert("FileKinds>".into(), seen(&[json(&FileKindsAnswer { kinds: vec![kind(true)] })]));
         for (asked, fields) in [("CatalogueIcons", &["source", "source_mark", "catalogue_mark", "names"][..]), ("InstalledIcon", &["id", "place", "commit"])] {
             code.insert(asked.into(), fields.iter().map(|f| (f.to_string(), false)).collect());
         }
@@ -1679,7 +1710,7 @@ mod tests {
         let end = || json(&Part::End { end: End::Done });
         code.insert("Text>".into(), seen(&[json(&Part::Text { size: 1, bytes: "eA==".into() }), end()]));
         code.insert("Art>".into(), seen(&[end()].into_iter().chain(pictures().map(|picture| json(&Part::Picture { picture }))).collect::<Vec<_>>()));
-        let calls: [(&str, &[&str]); 18] = [
+        let calls: [(&str, &[&str]); 19] = [
             ("List", &[]),
             ("Read", &["id"]),
             ("Look", &["id", "source"]),
@@ -1696,6 +1727,7 @@ mod tests {
             ("Settings", &[]),
             ("SetUpdates", &["on"]),
             ("SettingsPages", &[]),
+            ("FileKinds", &["languages"]),
             ("Text", &["source", "source_mark", "catalogue_mark"]),
             ("Art", &["size", "catalogue?", "installed?"]),
         ];
@@ -1713,6 +1745,7 @@ mod tests {
                     "installations" => r#"["1f-2"]"#.into(),
                     "job" => r#""1f-2""#.into(),
                     "on" => "true".into(),
+                    "languages" => r#"["en"]"#.into(),
                     "scheme" => r#""example""#.into(),
                     _ => r#""org.example.App""#.to_string(),
                 };
@@ -1736,6 +1769,7 @@ mod tests {
                 Call::Settings => "Settings",
                 Call::SetUpdates { .. } => "SetUpdates",
                 Call::SettingsPages => "SettingsPages",
+                Call::FileKinds { .. } => "FileKinds",
                 Call::Text(_) => "Text",
                 Call::Art { .. } => "Art",
                 Call::Change(Ask::Shared) | Call::Newer | Call::Installed | Call::Speak { .. } => "not a caller's",
