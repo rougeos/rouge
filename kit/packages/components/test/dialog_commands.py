@@ -198,7 +198,8 @@ def main():
                 step(a)
             except Exception as e:
                 check(f"dialog-commands.{step.__name__}.run", False, repr(e))
-        press(a, "ctrl+w")
+        # The window goes with it: nothing is left to ask.
+        key("ctrl+w")
         wait_for(lambda: said(a, "closed"))
         check("dialog-commands.close", len(said(a, "closed")) == 1, len(said(a, "closed")))
     finally:
