@@ -50,6 +50,63 @@ test("an app's page offers Open only for an installed app that has a window and 
   }
 });
 
+/** The page, drawn again as its app changes, and what was done by its buttons. */
+async function visit(t, props) {
+  const now = { at: 1000 };
+  t.mock.method(Date, "now", () => now.at);
+  const done = [];
+  const opening = fake(useOpenApp, () => ({ availability: "open", status: "idle", open: () => done.push("open") }));
+  const element = props => createElement(Fakes, { fakes: [opening] }, page({ onChange: action => done.push(action), ...props }));
+  let screen;
+  await act(() => { screen = create(element(props)); });
+  t.after(() => act(() => screen.unmount()));
+  const press = label => act(() => screen.root.findAllByType(Button)
+    .find(button => String(button.props.children) === label).props.onPress());
+  return { now, done, press, draw: props => act(() => screen.update(element(props))) };
+}
+
+test("a page opened on an installed app takes a press on Open and on Update at once", async t => {
+  const s = await visit(t, { state: "new" });
+  await s.press("Open");
+  await s.press("Update");
+  assert.deepEqual(s.done, ["open", "start"]);
+});
+
+for (const [label, before, after, action] of [
+  ["Open", { stage: "downloading" }, { state: "installed" }, "open"],
+  ["Open", { stage: "installing" }, { state: "installed" }, "open"],
+  ["Update", { stage: "downloading" }, { state: "new" }, "start"],
+  ["Install", { stage: "downloading" }, {}, "start"],
+]) {
+  test(`${label} that comes where a job's buttons were takes no press at once (${before.stage})`, async t => {
+    const s = await visit(t, before);
+    await s.draw(after);
+    await s.press(label);
+    assert.deepEqual(s.done, []);
+    s.now.at += 1100;
+    await s.press(label);
+    assert.deepEqual(s.done, [action]);
+  });
+}
+
+test("Update that comes where Remove stood alone takes no press at once", async t => {
+  const none = fake(useOpenApp, () => ({ availability: "noWindow", status: "idle", open: () => {} }));
+  const now = { at: 1000 };
+  t.mock.method(Date, "now", () => now.at);
+  const done = [];
+  const element = props => createElement(Fakes, { fakes: [none] }, page({ onChange: action => done.push(action), ...props }));
+  let screen;
+  await act(() => { screen = create(element({ state: "installed" })); });
+  t.after(() => act(() => screen.unmount()));
+  await act(() => screen.update(element({ state: "new" })));
+  const update = () => screen.root.findAllByType(Button).find(button => String(button.props.children) === "Update");
+  await act(() => update().props.onPress());
+  assert.deepEqual(done, []);
+  now.at += 1100;
+  await act(() => update().props.onPress());
+  assert.deepEqual(done, ["start"]);
+});
+
 test("a row in Library offers Open only for an app with a window", async t => {
   const row = createElement(LibraryTile, { app, onPress() {} });
   assert.deepEqual(await buttons(t, row, "open"), ["Open"]);

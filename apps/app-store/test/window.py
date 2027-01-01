@@ -155,6 +155,8 @@ def twice(app):
     install = wait_for(lambda: button(app, "Install"))
     if not install:
         return
+    # Install is back where Cancel was, and waits as Cancel does.
+    time.sleep(1.1)
     press_at(app, install)
     time.sleep(1.2)
     for _ in range(12):
@@ -193,6 +195,39 @@ def presses(app):
     check("software.keys.check.focus", tab_to(app, "Check for Updates"), focused(app))
     key("space")
     check("software.keys.check", wait_for(lambda: says(app, "You’re offline")), focused(app))
+
+
+def done(app):
+    """Open, where a finished install leaves it, takes no press that was on its way (T3034)."""
+    # Cancel by key has left the page as it was before the install.
+    install = wait_for(lambda: button(app, "Install"))
+    if not install:
+        check("software.open.page", False, page(app))
+        return
+    time.sleep(1.1)
+    press_at(app, install)
+    end = time.monotonic() + 40
+    absent, node = time.monotonic(), None
+    while time.monotonic() < end:
+        looked = time.monotonic()
+        node = button(app, "Open")
+        if node:
+            break
+        absent = looked
+        time.sleep(0.1)
+    check("software.open.offered", bool(node), page(app))
+    if not node:
+        return
+    press_at(app, node)
+    late = time.monotonic() - absent > 0.9
+    time.sleep(0.5)
+    if late:
+        print("UNJUDGED software.open.at-once: the press was made too late here", flush=True)
+    else:
+        check("software.open.at-once", not says(app, "couldn’t open"), "it was opened by a press made at once")
+    time.sleep(0.8)
+    press_at(app, button(app, "Open"))
+    check("software.open.later", wait_for(lambda: says(app, "couldn’t open")), page(app))
 
 
 def ends(n, name, stroke, isSearching):
@@ -264,6 +299,7 @@ def main():
     app = start(69)
     try:
         twice(app)
+        done(app)
     finally:
         app.stop()
     app = start(70)

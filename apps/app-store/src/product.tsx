@@ -163,6 +163,11 @@ const Label = tiwi(Row)`
 export const Product: FC<ProductProps> = props => {
   const { app, live, state, isCompact, isSample, stage, isGroupUpdate, screenshots, onChooseSource, onPublisher, onEnlarge, onChange } = props;
   const [isExpanded, setExpanded] = useState(false);
+  // What has stood in the header while this page is open: a button that comes where another was
+  // takes no press that was meant for that one (T3074).
+  const [hadJob, setHadJob] = useState(false);
+  const [hadPrimary, setHadPrimary] = useState(false);
+  const [hadRemoveFirst, setHadRemoveFirst] = useState(false);
   const isInstalled = state === "installed" || state === "ready" || state === "new";
   const { name, publisher } = app;
   const { availability, status: opening, open } = useOpenApp(app.id);
@@ -191,6 +196,15 @@ export const Product: FC<ProductProps> = props => {
   const onCancel = actions ? actions.cancel
     : isSample && !app.isSystem && stage && stage !== "installing" && !isGroupUpdate ? () => onChange("cancel") : undefined;
   const isOpenable = availability === "open" && !stage && (isInstalled || !!app.isSystem);
+  // What is pressed often has its place at the top, Remove under it. Where nothing has stood
+  // there, Remove is at the top itself; once something has, the place stays while the page does.
+  const hasPrimary = (!!stage && (!!actions || isSample)) || (isSettled && state === "blocked") || isOpenable ||
+    !!onInstall || !!held?.install || !!onCancel || !!held?.cancel || !!onUpdate || !!held?.update;
+  const keepsPrimary = hasPrimary || hadPrimary;
+  if (hasPrimary && !hadPrimary) setHadPrimary(true);
+  if (!keepsPrimary && (!!onRemove || !!held?.remove) && !hadRemoveFirst) setHadRemoveFirst(true);
+  if ((!!stage || !!actions?.request?.isPending) && !hadJob) setHadJob(true);
+  const isInPlaceOfAnother = hadJob || hadRemoveFirst;
   return (
     <>
       <Header>
@@ -222,14 +236,13 @@ export const Product: FC<ProductProps> = props => {
         </Identity>
         <Action $keeps={(actions || isSample) && !app.isSystem ? "place" : "none"}>
           {app.isSystem && <Meta><Tr>System App</Tr></Meta>}
-          <Primary>
+          {keepsPrimary && <Primary>
             {stage && (actions || isSample) && <Tagline role="status">{stage === "removing" ? t`Removing…`
               : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
               : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
             {!actions && isSettled && state === "blocked" && <Tagline><Tr>Install Unavailable</Tr></Tagline>}
             {(onInstall || held?.install) && (
-              // Back after a Cancel, it stands where that was.
-              <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={!!actions?.request?.cancelReply}
+              <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={isInPlaceOfAnother}
                 isDisabled={isHeld} onPress={onInstall}><Tr>Install</Tr></SettledButton>
             )}
             {!actions && onInstall && app.size && <Meta>{t`${app.size} MB`}</Meta>}
@@ -237,12 +250,19 @@ export const Product: FC<ProductProps> = props => {
               <SettledButton isInPlaceOfAnother isDisabled={isHeld} onPress={onCancel}><Tr>Cancel</Tr></SettledButton>}
             {(onUpdate || held?.update || isOpenable) && (
               <Controls role="group" aria-label={t`Manage ${name}`}>
-                {(onUpdate || held?.update) && <Button variant="primary" size="large" isPill isDisabled={isHeld} onPress={onUpdate}><Tr>Update</Tr></Button>}
-                {isOpenable && <Button variant={onUpdate || held?.update ? "base" : "primary"} size="large" isPill
-                  isDisabled={isHeld || opening === "opening"} onPress={open}><Tr>Open</Tr></Button>}
+                {(onUpdate || held?.update) && (
+                  <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={isInPlaceOfAnother}
+                    isDisabled={isHeld} onPress={onUpdate}><Tr>Update</Tr></SettledButton>
+                )}
+                {isOpenable && (
+                  <SettledButton variant={onUpdate || held?.update ? "base" : "primary"} size="large" isPill
+                    isInPlaceOfAnother={isInPlaceOfAnother} isDisabled={isHeld || opening === "opening"} onPress={open}>
+                    <Tr>Open</Tr>
+                  </SettledButton>
+                )}
               </Controls>
             )}
-          </Primary>
+          </Primary>}
           {(onRemove || held?.remove) && <Button isDisabled={isHeld} onPress={onRemove}><Tr>Remove…</Tr></Button>}
         </Action>
       </Header>
