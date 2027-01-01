@@ -481,6 +481,7 @@ fn forward(asked: Asked, named: Option<Slot>) {
         Forward::This(slot) => match asked.token.and_then(|t| t.take(Instant::now())) {
             Some(token) => {
                 if let Some(app) = windows::of_slot(slot) {
+                    asked_forward(slot);
                     app.activate(token);
                 }
             }
@@ -513,6 +514,7 @@ fn raise(slot: Slot, press: Press) {
     let token = press();
     crate::trace_window("come-forward", &format!(r#""press":{}"#, token.is_some()));
     if let (Some(token), Some(app)) = (token, windows::of_slot(slot)) {
+        asked_forward(slot);
         app.activate(token);
     }
 }
@@ -521,6 +523,7 @@ fn raise(slot: Slot, press: Press) {
 /// waits for its answer: there is none it could be taken from, and the window need not wait for the
 /// app's word. A dialog of another program's window never does.
 pub(crate) fn opens(slot: Slot) {
+    asked_forward(slot);
     if !windows::is_alone_for_a_launch(slot) || TOKEN.lock().unwrap().is_some() {
         return;
     }
@@ -546,20 +549,45 @@ pub(crate) fn bring(root: NodeId) {
     windows::slot_with(root).into_iter().for_each(bring_slot);
 }
 
+/// The window this process last asked the display server to have in front (brought forward, or
+/// opened), while no word has come since of which window has the keyboard.
+static ASKED_FORWARD: Mutex<Option<Slot>> = Mutex::new(None);
+
+fn asked_forward(slot: Slot) {
+    *ASKED_FORWARD.lock().unwrap() = Some(slot);
+}
+
+/// A window heard that it has the keyboard: what was asked before is answered.
+pub(crate) fn heard_keyboard() {
+    *ASKED_FORWARD.lock().unwrap() = None;
+}
+
+/// A window heard that it is not the active one. The one that was asked for has its answer: it opened
+/// behind the others.
+pub(crate) fn heard_behind(slot: Slot) {
+    ASKED_FORWARD.lock().unwrap().take_if(|asked| *asked == slot);
+}
+
 /// An open window comes forward by the app's own right. On Linux not one that has the keyboard
-/// already: a press of the person's is not to be spent on that.
+/// already, with no other window asked forward since: a press of the person's is not to be spent on
+/// that.
 ///
 /// `window_in_use` is no word on whether the window is in front, or has the keyboard now: it is what
 /// the window has heard. The renderer queues a window's loss of the keyboard for its next frame, so
 /// an order in between found it "in use" behind the window that had just opened, and was dropped for
-/// good (T2212). Our compositor's word that a window is no longer the active one is heard at once;
-/// macOS gives none, has no press to keep, and is always asked.
+/// good (T2212). Our compositor's word that a window is no longer the active one is heard at once,
+/// but not before it is sent: an app that asks for its windows one after the other, the one in front
+/// last, asks for that one while it still has the keyboard as far as anyone knows. So a window that
+/// is "in use" is asked for all the same once another was (T3057). macOS gives no such word, has no
+/// press to keep, and is always asked.
 fn bring_slot(slot: Slot) {
     if let Some(app) = windows::of_slot(slot) {
         let again = app.clone();
         app.update_if(move |h: &mut Host, _| {
             crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{}"#, h.window_in_use));
-            if cfg!(target_os = "macos") || !h.window_in_use {
+            let is_other_asked = ASKED_FORWARD.lock().unwrap().is_some_and(|asked| asked != slot);
+            if cfg!(target_os = "macos") || !h.window_in_use || is_other_asked {
+                asked_forward(slot);
                 show(&again);
             }
             false

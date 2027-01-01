@@ -1366,6 +1366,8 @@ export const App: FC = () => {
 **Bringing one forward.** `bringForward(id)` puts an open window in front, with the keyboard, and shows it
 again if it is minimized. It is false when none has that `id`, and the app then renders it, which opens it in
 front:
+Several windows asked for one after the other end in that order, the last one in front: the way to put a
+whole stack back.
 
 ```tsx
 const showFolder = (path: string) => {
