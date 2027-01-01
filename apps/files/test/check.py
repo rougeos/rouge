@@ -506,6 +506,8 @@ def closed_and_quit(account, bundle):
         app = None
         shutil.rmtree(home / "Big 2")
 
+        # Command-Q is Quit on our desktop alone (T3030).
+        env["XDG_CURRENT_DESKTOP"] = "Rouge"
         app = pasting("Big 2")
         key("ctrl+q")
         asked = wait_for(lambda: node(app, "stop-quit"))
