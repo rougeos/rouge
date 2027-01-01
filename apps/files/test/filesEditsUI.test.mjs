@@ -652,6 +652,9 @@ async function trashPreview(t) {
       show(snapshot.entries.filter(row => row.name !== name));
       return { kind: "trashed", undo: { key: name + " 2", path, name, item: Buffer.of(1), parent: Buffer.of(2) } };
     }),
+    identifyForTrash: t.mock.fn(async (_, path, snapshot, names) =>
+      names.map(() => ({ kind: "identified", item: Buffer.of(1), parent: Buffer.of(2) }))),
+    prepareForOpen: async () => {},
     putBack: t.mock.fn(async () => {
       show(initial.entries);
       return { kind: "restored", isRecordLeft: false };
@@ -720,7 +723,7 @@ for (const view of ["list", "icons", "columns"]) {
     if (view !== "list") {
       await ui.switchTo(view);
     }
-    for (const keys of [[], ["missing"], ["Map.txt", "Note.txt"]]) {
+    for (const keys of [[], ["missing"], ["Map.txt", "missing"]]) {
       assert.ok(!labels(ui.menu(), ...keys).includes("Move to Trash"));
       await act(() => ui.menu().onAction("moveToTrash", keys));
     }
@@ -732,6 +735,60 @@ for (const view of ["list", "icons", "columns"]) {
     assert.deepEqual(browser.get().selected, ["Note.txt"]);
   });
 }
+
+for (const view of ["list", "icons", "columns"]) {
+  test(`the ${view} view moves a whole selection from the key or a selected row's menu`, async t => {
+    const { ui, browser, trash, item, key } = await trashPreview(t);
+    if (view !== "list") {
+      await ui.switchTo(view);
+      await act(() => ui.host("files-table-pane").onFocusWithin(true));
+      if (view === "columns") await act(() => ui.host("files-columns-1-pane").onFocusWithin(true));
+    }
+    const select = () => view === "list" ? ui.select("Map.txt", "Note.txt") : act(() =>
+      (view === "icons" ? ui.icons() : ui.column(1)).onSelectionChange(["Map.txt", "Note.txt"]));
+    await select();
+    assert.equal(item("file.moveToTrash").isEnabled, true);
+    assert.ok(labels(ui.menu(), "Map.txt", "Note.txt").includes("Move to Trash"));
+    await act(async () => ui.menu().onAction("moveToTrash", ["Map.txt", "Note.txt"]));
+    assert.deepEqual(trash.moveToTrash.mock.calls.map(call => call.arguments[3]), ["Map.txt", "Note.txt"]);
+    assert.deepEqual(browser.get().selected, []);
+    assert.equal(ui.dialogs().length, 0);
+    await act(async () => { assert.equal(ui.registry.runMenuItem(item("edit.undo").number), true); });
+    assert.deepEqual(trash.putBack.mock.calls.map(call => call.arguments[1].name), ["Note.txt", "Map.txt"]);
+    await select();
+    await act(async () => { assert.equal(key("Delete"), true); });
+    assert.equal(trash.moveToTrash.mock.callCount(), 4);
+  });
+}
+
+test("Delete leaves several selected items alone outside the list and while renaming", async t => {
+  const { ui, key, trash, item } = await trashPreview(t);
+  await ui.select("Map.txt", "Note.txt");
+  await act(() => ui.host("files-table-pane").onFocusWithin(false));
+  assert.equal(key("Delete"), false);
+  assert.equal(key("Backspace", { cmd: true }), false);
+  assert.equal(item("file.moveToTrash").isEnabled, false);
+  await act(() => ui.host("files-table-pane").onFocusWithin(true));
+  await ui.select("Map.txt");
+  assert.equal(await ui.rename(), true);
+  assert.equal(key("Delete"), false);
+  assert.equal(trash.openHomeTrash.mock.callCount(), 0);
+});
+
+test("a partial move says how many went, which item stopped it and why", async t => {
+  const { ui, key, trash, item, show, initial } = await trashPreview(t);
+  const move = trash.moveToTrash.mock.calls;
+  const first = trash.moveToTrash;
+  trash.moveToTrash = t.mock.fn(async (...args) => move.length || args[3] === "Map.txt"
+    ? { kind: "failed", code: "EACCES" } : first(...args));
+  await ui.select("Note.txt", "Map.txt");
+  await act(async () => { assert.equal(key("Delete"), true); });
+  assert.equal(String(ui.dialog().title), "Trash");
+  assert.equal(String(ui.dialog().description),
+    "Moved 1 of 2 items to Trash. Stopped at “Map.txt”. You don’t have permission to make this change.");
+  await act(() => ui.dialog().onConfirm());
+  assert.equal(item("edit.undo").isEnabled, true);
+});
 
 test("a delayed Move to Trash press cannot move a replacement with the same name or a new selection", async t => {
   t.mock.method(native, "hasSystemMenus", () => false);
@@ -774,8 +831,6 @@ test("Delete and Mod+Backspace require one focused row and ignore repeats, editi
   assert.equal(key("Backspace", { cmd: true, repeat: true }), false);
   assert.equal(key("Backspace", { cmd: true, alt: true }), false);
   assert.equal(key("Delete", { shift: true }), false);
-  await ui.select("Map.txt", "Note.txt");
-  blocked();
   await ui.select("Map.txt");
   await ui.focusPane("sidebar");
   blocked();

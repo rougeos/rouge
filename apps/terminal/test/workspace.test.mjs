@@ -24,7 +24,7 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
-      export { Button, Dialog, IconButton, Menu, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
+      export { Button, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
     resolveDir: join(import.meta.dirname, "../src"),
   },
   outfile: bundle,
@@ -41,7 +41,7 @@ await build({
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.KIT_LANG = "en";
 const { Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
-  Button, Dialog, IconButton, Menu, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
+  Button, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
 
 function host(id, sessions = [], state = "running") {
   return { id, name: id, state, folders: [], ended: [], sessions: sessions.map(id => ({ id, name: "", windows: 0 })) };
@@ -82,7 +82,17 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
   t.mock.method(native, "focusFirst", async () => true);
   const sessions = [];
   const detached = [];
+  const waits = [];
   const service = {
+    waitForSetup: t.mock.fn((environment, { signal, onSetup }) => {
+      const { promise, resolve } = Promise.withResolvers();
+      waits.push({
+        environment, signal,
+        tell: setup => act(() => onSetup(setup)),
+        end: end => act(async () => { resolve(end); }),
+      });
+      return promise;
+    }),
     list: t.mock.fn(async () => ({ kind: "done", value: environments })),
     create: t.mock.fn(async environment => {
       const session = `new${service.create.mock.callCount() + 1}`;
@@ -125,7 +135,7 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
   const props = type => root.root.findByType(type).props;
   const control = (type, id) => root.root.findAllByType(type).find(item => item.props.testID === id)?.props;
   return {
-    sessions, service, detached, shown, actions, output, closed, stop, start, props, control, tell, answers, measure,
+    sessions, service, detached, waits, shown, actions, output, closed, stop, start, props, control, tell, answers, measure,
     has: id => root.root.findAll(node => node.props.testID === id).length > 0,
     screens: () => root.root.findAllByType(TerminalView).map(node => node.props.testID),
     press: id => act(() => { (control(IconButton, id) ?? control(Button, id)).onPress(); }),
@@ -320,7 +330,7 @@ test("no environments and a failed refresh are distinct, both without a shell", 
   const ui = await mount(t, []);
   assert.equal(ui.has("terminal-empty"), true);
   assert.equal(String(ui.control("text", "terminal-empty-detail").children),
-    "You need an administrator account. In Settings → General, check that Developer Mode is on for your account.");
+    "You need an administrator account. In Settings → Account, check that Developer Mode is on for your account.");
   ui.service.list.mock.mockImplementationOnce(async () => ({ kind: "notSent" }));
   await ui.press("terminal-refresh");
   assert.equal(ui.has("terminal-empty"), false);
@@ -331,7 +341,7 @@ test("no environments and a failed refresh are distinct, both without a shell", 
   }));
   await ui.press("terminal-refresh");
   assert.equal(String(ui.control("text", "terminal-error").children),
-    "You need an administrator account. Turn on Developer Mode for your account in Settings → General.");
+    "You need an administrator account. Turn on Developer Mode for your account in Settings → Account.");
   assert.equal(ui.sessions.length, 0);
   assert.equal(ui.service.create.mock.callCount(), 0);
 });
@@ -406,6 +416,233 @@ test("NewSession refused outside Developer Mode gives the Settings route, not an
   }));
   await ui.press("terminal-new-web");
   assert.equal(String(ui.control("text", "terminal-error").children),
-    "You need an administrator account. Turn on Developer Mode for your account in Settings → General.");
+    "You need an administrator account. Turn on Developer Mode for your account in Settings → Account.");
   assert.equal(ui.sessions.length, 0);
+});
+
+const preparing = async () => ({
+  kind: "failed", error: "com.rougeos.Environments.Refused", parameters: { reason: "preparing" },
+});
+
+// A first account's environment: its image isn't there, and the first request starts the download.
+async function firstShell(t, environments = [host("web", [], "stopped")], saved) {
+  const ui = await mount(t, environments, saved);
+  ui.service.create.mock.mockImplementationOnce(preparing);
+  return ui;
+}
+
+const downloadRow = ui => ui.control(SectionRow, "terminal-download-row");
+const ready = { kind: "ready" };
+
+test("a shell that waits for the first download opens once, with only the sizes the service gives", async t => {
+  const ui = await firstShell(t);
+  const start = ui.control(Button, "terminal-new-web").onPress;
+  await act(async () => { start(); start(); });
+  await act(async () => { start(); });
+  assert.equal(ui.service.create.mock.callCount(), 1);
+  assert.equal(ui.waits.length, 1);
+  assert.equal(ui.waits[0].environment, "web");
+  assert.equal(ui.has("terminal-error"), false);
+  assert.equal(String(downloadRow(ui).detail), "Downloading…");
+  assert.equal(downloadRow(ui).value, undefined);
+  assert.equal(ui.control(Spinner, "terminal-download").value, undefined);
+  await ui.waits[0].tell({ kind: "fetching", received: 48_000_000 });
+  assert.match(String(downloadRow(ui).value), /^\W*48\sMB\W* downloaded$/);
+  assert.equal(ui.control(Spinner, "terminal-download").value, undefined);
+  await ui.waits[0].tell({ kind: "fetching", received: 96_000_000, total: 320_000_000 });
+  assert.match(String(downloadRow(ui).value), /96\sMB.* of about .*320\sMB/);
+  assert.equal(ui.control(Spinner, "terminal-download").value, 0.3);
+  await ui.waits[0].tell({ kind: "fetching", received: 96_000_000, total: 400_000_000 });
+  assert.equal(ui.control(Spinner, "terminal-download").value, 0.24);
+  await act(async () => { start(); });
+  assert.equal(ui.service.create.mock.callCount(), 1);
+  await ui.waits[0].end(ready);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+  assert.deepEqual(ui.service.create.mock.calls.map(call => call.arguments[0]), ["web", "web"]);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
+  assert.equal(ui.sessions.length, 1);
+  assert.equal(ui.has("terminal-download-row"), false);
+});
+
+test("a second preparing reply ends the wait, and Retry is a new press", async t => {
+  const ui = await firstShell(t);
+  ui.service.create.mock.mockImplementationOnce(preparing, 1);
+  await ui.press("terminal-new-web");
+  await ui.waits[0].end(ready);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+  assert.equal(ui.waits.length, 1);
+  assert.match(String(downloadRow(ui).detail), /interrupted/);
+  assert.equal(ui.has("terminal-download"), false);
+  assert.deepEqual(ui.screens(), []);
+  await ui.press("terminal-retry");
+  assert.equal(ui.service.create.mock.callCount(), 3);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new3"]);
+});
+
+test("each way a download can end without an image says so and offers Retry", async t => {
+  for (const [end, message] of [
+    [{ kind: "failed", reason: "noNetwork" }, /reach the download server/],
+    [{ kind: "failed", reason: "diskFull" }, /disk is full/],
+    [{ kind: "failed", reason: "notFound" }, /isn’t available/],
+    [{ kind: "failed", reason: "broken" }, /download failed/],
+    [{ kind: "failed", reason: "failed" }, /download failed/],
+    [{ kind: "waiting" }, /interrupted/],
+    [{ kind: "unavailable", reason: "noService" }, /isn’t available/],
+  ]) {
+    await t.test(`${end.kind} ${end.reason ?? ""}`, async t => {
+      const ui = await firstShell(t);
+      await ui.press("terminal-new-web");
+      await ui.waits[0].end(end);
+      assert.match(String(downloadRow(ui).detail), message);
+      assert.equal(ui.has("terminal-download"), false);
+      assert.equal(ui.service.create.mock.callCount(), 1);
+      ui.service.create.mock.mockImplementationOnce(preparing);
+      const retry = ui.control(Button, "terminal-retry").onPress;
+      await act(async () => { retry(); retry(); });
+      assert.equal(ui.service.create.mock.callCount(), 2);
+      assert.equal(ui.waits.length, 2);
+      assert.equal(ui.has("terminal-download"), true);
+      await ui.waits[1].end(ready);
+      assert.deepEqual(ui.screens(), ["terminal-screen-new3"]);
+      assert.equal(ui.service.create.mock.callCount(), 3);
+    });
+  }
+});
+
+test("a removed environment or lost Developer Mode ends the wait without a spinner", async t => {
+  for (const [end, message] of [
+    [{ kind: "noEnvironment" }, /no longer available/],
+    [{ kind: "unavailable", reason: "notInDevMode" }, /Turn on Developer Mode/],
+  ]) {
+    await t.test(end.kind, async t => {
+      const ui = await firstShell(t);
+      await ui.press("terminal-new-web");
+      await ui.waits[0].end(end);
+      assert.match(String(ui.control("text", "terminal-error").children), message);
+      assert.equal(ui.has("terminal-download-row"), false);
+      assert.equal(ui.service.create.mock.callCount(), 1);
+    });
+  }
+});
+
+test("closing during the wait never starts a shell later", async t => {
+  const ui = await firstShell(t);
+  await ui.press("terminal-new-web");
+  await ui.stop();
+  assert.equal(ui.waits[0].signal.aborted, true);
+  await ui.waits[0].end(ready);
+  assert.equal(ui.service.create.mock.callCount(), 1);
+  assert.equal(ui.sessions.length, 0);
+});
+
+test("a lost reply after the download is never asked again", async t => {
+  const environments = [host("web", [], "stopped")];
+  const ui = await firstShell(t, environments);
+  ui.service.create.mock.mockImplementationOnce(async () => ({ kind: "uncertain", refreshed: { kind: "notSent" } }), 1);
+  await ui.press("terminal-new-web");
+  await ui.waits[0].end(ready);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+  assert.match(String(ui.control("text", "terminal-error").children), /may have started/);
+  assert.equal(ui.control(Button, "terminal-new-web").isDisabled, true);
+  assert.equal(ui.has("terminal-download-row"), false);
+  assert.equal(ui.waits.length, 1);
+});
+
+// What the person is looking at and typing into: the saved selection, the terminals on screen
+// and the calls that move the keyboard.
+function inUse(ui, saved) {
+  const { selected, sessions } = saved.layout;
+  const session = sessions.find(item => item.id === selected);
+  const tab = session?.tabs.find(item => item.id === session.activeTab);
+  return {
+    selected, tab: tab?.id, pane: tab?.activePane,
+    shown: [...ui.shown], focused: native.focusFirst.mock.callCount(),
+  };
+}
+
+const layoutStore = () => ({ save(layout) { this.layout = layout; } });
+const entry = (ui, value) => ui.props(Menu).entries.find(item => item.value === value);
+
+// A download for rust, started from a shell of web that the person then goes back to.
+async function away(t) {
+  const saved = layoutStore();
+  const ui = await mount(t, [host("web", ["one"]), host("rust", [], "stopped")], saved);
+  ui.service.create.mock.mockImplementationOnce(preparing);
+  await ui.choose("new-rust");
+  assert.deepEqual(ui.screens(), []);
+  assert.equal(ui.has("terminal-download"), true);
+  await ui.choose("web:one");
+  return { ui, saved };
+}
+
+test("a shell that arrives after another one was chosen waits in the menu", async t => {
+  const { ui, saved } = await away(t);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.control(IconButton, "terminal-split-right").isDisabled, true);
+  await ui.add();
+  await ui.choose("new-web");
+  assert.equal(ui.service.create.mock.callCount(), 1);
+  await ui.choose("download");
+  assert.equal(ui.has("terminal-download"), true);
+  await ui.choose("web:one");
+  const before = inUse(ui, saved);
+  await ui.waits[0].end(ready);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+  assert.deepEqual(inUse(ui, saved), before);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(entry(ui, "rust:new2").isChecked, false);
+  await ui.choose("rust:new2");
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
+  assert.deepEqual(ui.detached, []);
+});
+
+test("a failure behind another shell leaves it in front, and the menu leads to the reason", async t => {
+  const { ui, saved } = await away(t);
+  const before = inUse(ui, saved);
+  await ui.waits[0].end({ kind: "failed", reason: "diskFull" });
+  assert.deepEqual(inUse(ui, saved), before);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.has("terminal-download-row"), false);
+  for (let visit = 0; visit < 2; visit++) {
+    assert.equal(String(entry(ui, "download").label), "Retry");
+    await ui.choose("download");
+    assert.match(String(downloadRow(ui).detail), /disk is full/);
+    assert.equal(ui.service.create.mock.callCount(), 1);
+    await ui.choose("web:one");
+    assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  }
+  await ui.choose("download");
+  await ui.press("terminal-retry");
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
+});
+
+// A new tab or split whose image went missing, with the person back in the session before it ends.
+for (const [name, press] of [["tab", ui => ui.add()], ["split", ui => ui.press("terminal-split-right")]]) {
+  test(`a ${name} that arrives behind another tab changes neither the tab nor the pane in use`, async t => {
+    const saved = layoutStore();
+    const ui = await mount(t, [host("web", ["one"])], saved);
+    await ui.add();
+    ui.service.create.mock.mockImplementationOnce(preparing);
+    await press(ui);
+    assert.equal(ui.has("terminal-download"), true);
+    await ui.choose("web:one");
+    await ui.select("one");
+    const before = inUse(ui, saved);
+    assert.equal(before.tab, "one");
+    await ui.waits[0].end(ready);
+    assert.deepEqual(inUse(ui, saved), before);
+    const { tabs } = saved.layout.sessions[0];
+    const panes = tabs.flatMap(tab => tab.columns.flatMap(column => column.panes.map(pane => pane.session)));
+    assert.deepEqual(panes.sort(), ["new1", "new3", "one"]);
+  });
+}
+
+test("a new tab whose image went missing opens in its session after the download", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  ui.service.create.mock.mockImplementationOnce(preparing);
+  await ui.add();
+  assert.equal(ui.has("terminal-download"), true);
+  await ui.waits[0].end(ready);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
+  assert.deepEqual(ui.props(Tabs).tabs.map(tab => tab.id), ["one", "new2"]);
 });

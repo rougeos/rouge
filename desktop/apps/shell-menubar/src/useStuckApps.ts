@@ -5,7 +5,8 @@
 import { controller, log } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
 import { useAppStates, type AppState } from "@rouge-kit/shell-app-states";
-import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
+import type { AppIconFile } from "@rouge-kit/system";
 
 //
 // Types.
@@ -36,7 +37,7 @@ export interface StuckAppsController {
 
 export const useStuckApps = controller(function useStuckApps(): StuckAppsController {
   const { states, focused, ask, end } = useAppStates();
-  const installed = useSystemValue(installedApps.names);
+  const installed = useInstalledNames();
   const names = installed.kind === "value" ? installed.value : undefined;
   const nameOf = (id: string) => names?.names.get(id) || id;
 

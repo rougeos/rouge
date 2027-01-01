@@ -131,11 +131,14 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const [layout, setLayout] = useState<Layout>(defaultLayout ?? { sessions: [] });
   const [isClosed, setClosed] = useState(false);
   const [isMissing, setMissing] = useState(false);
+  // Another shell was chosen since the press. The ref is for the wait's end, long after that render.
+  const [isAway, setAway] = useState(false);
+  const latestAway = useRef(false);
   const [shells, setShells] = useState(new Map<string, ShellData>());
   const [attempts, setAttempts] = useState(new Map<string, number>());
   const latest = useRef(saved?.layout ?? layout);
   const metrics = useMetrics("large");
-  const { environments, problem, isBusy, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
+  const { environments, download, problem, isBusy, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
     const previous = latest.current;
     const next = reconcile(previous, hosts, canSelectFirst);
     const old = previous.sessions.find(item => item.id === previous.selected);
@@ -154,11 +157,14 @@ export const Workspace: FC<WorkspaceProps> = props => {
     change(next);
   });
   const { sessions, selected } = layout;
-  const session = sessions.find(item => item.id === selected);
+  const isDownloading = download?.state === "fetching";
+  // A download or its failure never takes the window back from a shell that was chosen meanwhile.
+  const isDownloadInFront = !!download && !isAway && environments.some(item => item.id === download.environment);
+  const session = isDownloadInFront ? undefined : sessions.find(item => item.id === selected);
   const host = environments.find(item => item.id === session?.environment);
   const tab = session?.tabs.find(item => item.id === session.activeTab);
   const hasSplit = !!tab && (tab.columns.length > 1 || tab.columns[0].panes.length > 1);
-  const canCreate = !isBusy && problem !== "uncertainUnavailable";
+  const canCreate = !isBusy && !isDownloading && problem !== "uncertainUnavailable";
   const active = tab && host ? shells.get(keyOf({ environment: host.id, session: tab.activePane })) : undefined;
 
   // Attach only after visiting a workspace. Continue reading all of its panes while other
@@ -215,6 +221,23 @@ export const Workspace: FC<WorkspaceProps> = props => {
     }
   }
 
+  function lookAway(value: boolean) {
+    latestAway.current = value;
+    setAway(value);
+  }
+
+  // A shell that arrives after another one was chosen waits in the menu.
+  function addSession(pair: Session) {
+    const created = single(pair);
+    const sessions = [...latest.current.sessions, created];
+    if (latestAway.current) {
+      change({ ...latest.current, sessions });
+    } else {
+      setMissing(false);
+      change({ sessions, selected: created.id });
+    }
+  }
+
   function start(id: string) {
     if (canCreate) {
       // Closing the window before NewSession answers can also leave an unnamed shell.
@@ -223,11 +246,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
         latest.current = pending;
         save(pending);
       }
-      create(id, pair => {
-        const created = single(pair);
-        setMissing(false);
-        change({ sessions: [...sessions, created], selected: created.id });
-      });
+      lookAway(false);
+      create(id, addSession);
     }
   }
 
@@ -235,13 +255,24 @@ export const Workspace: FC<WorkspaceProps> = props => {
     if (!canCreate || !host || !tab || !session) {
       return;
     }
+    lookAway(false);
+    // The wait for a download can be long: add to the sessions as they are by then.
     create(host.id, pair => {
-      if (kind === "tab") {
-        const next = newTab(pair);
-        update({ ...session, activeTab: next.id, tabs: [...session.tabs, next] });
-      } else {
-        updateTab(split(tab, pair, kind));
+      const { sessions } = latest.current;
+      const target = sessions.find(item => item.id === session.id);
+      const into = target?.tabs.find(item => item.id === tab.id);
+      if (!target || (kind !== "tab" && !into)) {
+        addSession(pair);
+        return;
       }
+      // Behind another shell, the tab and pane in use stay in use.
+      const isBehind = latestAway.current;
+      const tabs = kind === "tab" ? [...target.tabs, newTab(pair)] : target.tabs.map(item => item !== into ? item
+        : { ...split(item, pair, kind), ...(isBehind && { activePane: item.activePane }) });
+      const activeTab = isBehind ? target.activeTab : kind === "tab" ? pair.session : tab.id;
+      const next = { ...target, tabs, activeTab };
+      const added = sessions.map(item => item === target ? next : item);
+      change(isBehind ? { ...latest.current, sessions: added } : { selected: next.id, sessions: added });
     });
   }
 
@@ -266,9 +297,12 @@ export const Workspace: FC<WorkspaceProps> = props => {
     ...sessions.filter(item => item.environment === environment.id).map(item => ({
       value: item.id, label: sessionTitle(item), isChecked: item === session, isDisabled: isBusy,
     })),
-    {
+    environment.id === download?.environment && (isDownloading || isAway) ? {
+      value: "download", label: isDownloading ? t`Downloading…` : t`Retry`,
+    } : {
       value: `new-${environment.id}`, icon: plus, isDisabled: !canCreate,
-      label: environment.state === "stopped" ? t`Start and Open Shell` : t`New Session`,
+      label: environment.id === download?.environment ? t`Retry`
+        : environment.state === "stopped" ? t`Start and Open Shell` : t`New Session`,
     },
   ]);
   const chooseSession = (id: string) => {
@@ -276,17 +310,20 @@ export const Workspace: FC<WorkspaceProps> = props => {
       return;
     }
     const environment = environments.find(item => `new-${item.id}` === id);
-    if (environment) {
+    if (id === "download") {
+      lookAway(false);
+    } else if (environment) {
       start(environment.id);
     } else if (sessions.some(item => item.id === id)) {
       setMissing(false);
+      lookAway(true);
       acknowledge();
       change({ sessions, selected: id });
     }
   };
 
   const notice = problem === "unavailable" ? t`Couldn’t load development environments. Try refreshing the list.`
-    : problem === "developerMode" ? t`You need an administrator account. Turn on Developer Mode for your account in Settings → General.`
+    : problem === "developerMode" ? t`You need an administrator account. Turn on Developer Mode for your account in Settings → Account.`
     : problem === "failed" ? t`Couldn’t start a shell in this environment.`
     : problem === "uncertain" ? t`The shell may have started. Check the running sessions before starting another.`
     : problem === "uncertainUnavailable" ? t`The shell may have started. Refresh to see which sessions are running.`
@@ -401,7 +438,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
             })} />
         ) : (
           <WindowContent isAlone>
-            <SessionPicker environments={environments} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
+            <SessionPicker environments={environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
               hasSessions={!!sessions.length} onRefresh={refresh} onStart={start} />
           </WindowContent>
         )}

@@ -28,6 +28,11 @@ test("a kept app that is not installed is not drawn, unless it runs", () => {
   assert.deepEqual(row(["gone", "a"], installed("a"), [state("gone")], undefined), [["gone", "running"], ["a", "closed"]]);
 });
 
+test("a kept app that was removed and goes on with no window is not drawn; how it ended is still told (T2850)", () => {
+  assert.deepEqual(row(["gone"], installed(), [state("gone", "open", 0)], undefined), []);
+  assert.deepEqual(row(["gone"], installed(), [state("gone", "quitUnexpectedly", 0)], undefined), [["gone", "ended"]]);
+});
+
 test("each condition as the dock shows it, how an app ended too, kept or not", () => {
   const all = ["open", "opening", "takingLong", "notAnswering", "quitUnexpectedly", "couldNotOpen", "couldNotAsk", "changedMeanwhile"];
   assert.deepEqual(row([], installed(...all), all.map(each => state(each, each)), undefined),

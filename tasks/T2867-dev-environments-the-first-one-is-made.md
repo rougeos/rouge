@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T13:16Z
+updated: 2027-01-01T01:35Z
 parent: T2353
 ---
 
@@ -25,8 +25,8 @@ Without it a person who opens Terminal on the M1 laptop finds nothing to open. I
 ## Done when
 
 - [x] The interface has Create, Rename, SetFolders, Stop and Remove, for Settings and for the person's own programs outside a sandbox; every other app is refused, Terminal too
-- [ ] Turning on development mode makes the first environment, once: turned off and on again, or removed by the person, it does not come back by itself
-- [ ] What a person sees with no network, a full disk or a slow download of the image is a state that the interface names
+- [x] Turning on development mode makes the first environment, once: turned off and on again, or removed by the person, it does not come back by itself
+- [x] What a person sees with no network, a full disk or a slow download of the image is a state that the interface names
 - [ ] Settings and Terminal have the calls and a stand-in to try against
 - [ ] Shown on an image: development mode on, a first environment, a session in it, on x86_64 and arm64
 
@@ -56,3 +56,12 @@ Without it a person who opens Terminal on the M1 laptop finds nothing to open. I
 - 2026-12-31T11:36Z The default Linux is now part of T2939, on the owner's word of 2026-12-31. Image 36 goes on with Debian as the proposal in the test image.
 - 2026-12-31T13:16Z assigned: os-coordinator
 - 2026-12-31T13:16Z Built, read and merged into the branch of image 36. Nobody works on it now: it waits for the change of base (T1693) to reach main, and then for that image's full run.
+- 2027-01-01T01:35Z Tried by hand on the test PC with image 36 from main, as a person meets it (x86_64).
+  - Development mode on: 'Development', of the folder Projects, was there after 1.1 s. Nothing was downloaded yet, and the watching service had ended.
+  - Terminal lists it as stopped. The press on Start and Open Shell began the download, 388 MB in 5 s on this line, with the bytes told by the system all the way.
+  - A shell then opens in Projects with the person's files in it.
+  - Removed, then the mode switched off and on: it did not come back.
+  - Known and repaired in desktop 88 (T2872): during the download Terminal says that it couldn't start a shell, and it needs a second press.
+- 2027-01-01T01:35Z checked: Turning on development mode makes the first environment, once: turned off and on again, or removed by the person, it does not come back by itself
+- 2027-01-01T01:35Z The states by name are green in main's run of the environments test (53044526399): no network, a download that breaks off and a full disk each give a reason of their own, and a slow download tells its bytes. Left: Settings' page against these calls, and the same walk by hand on arm64.
+- 2027-01-01T01:35Z checked: What a person sees with no network, a full disk or a slow download of the image is a state that the interface names

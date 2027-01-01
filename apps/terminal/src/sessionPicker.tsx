@@ -4,7 +4,8 @@ import { refreshCw } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
-import type { SessionsController } from "./useSessions.ts";
+import { DownloadRow } from "./downloadRow.tsx";
+import type { Download, SessionsController } from "./useSessions.ts";
 
 //
 // Props.
@@ -12,6 +13,7 @@ import type { SessionsController } from "./useSessions.ts";
 
 interface SessionPickerProps {
   readonly environments: SessionsController["environments"];
+  readonly download: Download | undefined;
   readonly isBusy: boolean;
   readonly canCreate: boolean;
   readonly hasError: boolean;
@@ -57,7 +59,13 @@ const Title = tiwi.text`
 //
 
 export const SessionPicker: FC<SessionPickerProps> = props => {
-  const { environments, isBusy, canCreate, hasError, hasSessions, onRefresh, onStart } = props;
+  const { environments, download, isBusy, canCreate, hasError, hasSessions, onRefresh, onStart } = props;
+  const downloading = download?.state === "fetching" ? environments.find(item => item.id === download.environment) : undefined;
+  const path = downloading?.folders?.[0]?.split("/").findLast(part => part);
+  const folder = path && isolated(path);
+  const note = !downloading ? undefined : folder
+    ? t`Your shell will open in ${folder} when the download finishes.`
+    : t`Your shell will open when the download finishes.`;
   return (
     <Scroll role="none">
       <Choices role="none">
@@ -65,20 +73,28 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
           <Title role="heading"><Tr>Development Environments</Tr></Title>
           <IconButton label={t`Refresh Sessions`} icon={refreshCw} isDisabled={isBusy} testID="terminal-refresh" onPress={onRefresh} />
         </Heading>
-        <Section>
+        <Section note={note}>
           {isBusy ? (
             <SectionRow label={t`Checking development environments…`} isStatus testID="terminal-loading" />
           ) : hasSessions ? (
             <SectionRow label={t`Choose a running session from the menu in the toolbar.`} isStatus />
           ) : !hasError && !environments.length ? (
             <SectionRow label={t`No development environments found.`}
-              detail={t`You need an administrator account. In Settings → General, check that Developer Mode is on for your account.`}
+              detail={t`You need an administrator account. In Settings → Account, check that Developer Mode is on for your account.`}
               isStatus testID="terminal-empty" />
           ) : undefined}
           {environments.map(environment => {
+            if (download?.environment === environment.id) {
+              return (
+                <DownloadRow key={environment.id} environment={environment.name} download={download}
+                  canRetry={canCreate} onRetry={() => onStart(environment.id)} />
+              );
+            }
             const isStopped = environment.state === "stopped";
+            const detail = environment.needsDownload ? t`The first shell needs a download.`
+              : isStopped ? t`Stopped` : t`Running`;
             return (
-              <SectionRow key={environment.id} label={isolated(environment.name)} detail={isStopped ? t`Stopped` : t`Running`}
+              <SectionRow key={environment.id} label={isolated(environment.name)} detail={detail}
                 testID={`terminal-environment-${environment.id}`}>
                 <Button isDisabled={!canCreate} label={isStopped
                   ? t`Start ${environment.name} and open a shell` : t`New shell in ${environment.name}`}

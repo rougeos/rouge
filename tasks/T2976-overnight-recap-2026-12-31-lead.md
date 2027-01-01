@@ -5,9 +5,10 @@ status: queued
 owner: lead-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T22:10Z
+updated: 2026-12-31T22:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -48,3 +49,4 @@ Overnight (2026-12-31) lead-coordinator decisions and landings recap is ready in
 ## Log
 
 - 2026-12-31T22:10Z asked: Overnight (2026-12-31) lead-coordinator decisions and landings recap is ready in this task. Let me know if anything should be changed or overridden, or reply OK to close. (1: Looks good — close; 2: I have follow-up notes)
+- 2026-12-31T22:31Z priority: high

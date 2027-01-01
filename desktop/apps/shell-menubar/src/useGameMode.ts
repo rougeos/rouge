@@ -4,7 +4,8 @@
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { sayOfGameMode, watchGameMode, type GameMode } from "@rouge-kit/shell-feed";
-import { apps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
+import type { AppIconFile } from "@rouge-kit/system";
 
 //
 // Types.
@@ -29,8 +30,7 @@ export interface GameModeController {
 
 export const useGameMode = controller(function useGameMode(): GameModeController {
   const [game, setGame] = useState<GameMode | undefined>(undefined);
-  // (Not read while there is no game.)
-  const installed = useSystemValue(game === undefined ? undefined : apps.names);
+  const installed = useInstalledNames();
 
   useEffect(() => {
     const watch = watchGameMode(setGame);
