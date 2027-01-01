@@ -11,6 +11,9 @@
 // stands 8 inside the edge and its corners share their center with the card's, as a window's content
 // card does. More than three lines scroll: the pictures of the fourth show, fading, so that it is seen
 // that there is more.
+//
+// It has the keyboard while it is open, however it was opened. Return and Space press what has it: Open
+// Folder is the card's default button, and an item takes Return itself.
 import { useSyncExternalStore, type FC } from "react";
 import { Button, Column, CutTextTooltip, Popover, Pressable, Row, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { t, Tr, type Text } from "@rouge-kit/intl";
@@ -25,6 +28,9 @@ import type { FolderContents } from "./folderContents.ts";
 //
 
 const COLUMNS = 4;
+
+/** What an item takes beside Space, which presses it as any control. */
+const KEYS = ["Enter"];
 
 //
 // Props.
@@ -135,7 +141,7 @@ export const DockFolderCard: FC<DockFolderCardProps> = props => {
         <Toolbar label={name}>
           <ToolbarTitle title={name} subtitle={shown.kind === "read" ? itemCount(shown.count) : undefined} testID={`${testID}-title`} />
           <ToolbarSpace />
-          <Button variant="light" testID={`${testID}-files`} onPress={onOpenFolder}><Tr>Open Folder</Tr></Button>
+          <Button variant="light" isDefault testID={`${testID}-files`} onPress={onOpenFolder}><Tr>Open Folder</Tr></Button>
         </Toolbar>
       </Header>
       {note ? <Note><NoteText testID={`${testID}-note`}>{note}</NoteText></Note> : (
@@ -145,7 +151,7 @@ export const DockFolderCard: FC<DockFolderCardProps> = props => {
               {lines.map((line, i) => (
                 <Line key={i} $centered={items.length === 1}>
                   {line.map(item => (
-                    <Item key={item.id} label={item.label} testID={`${testID}-item-${item.id}`} onPress={() => onOpenItem(item.name)}>
+                    <Item key={item.id} label={item.label} testID={`${testID}-item-${item.id}`} keys={KEYS} onKeyDown={() => onOpenItem(item.name)} onPress={() => onOpenItem(item.name)}>
                       <DockFileThumb item={item} />
                       <ItemName>{item.label}</ItemName>
                     </Item>
