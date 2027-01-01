@@ -93,8 +93,8 @@ mod show;
 
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
-/// The desktop takes up to 14 s over `com.rougeos.AppSettings.Open`, which may start Settings.
-const OWN_SETTINGS_WITHIN: Duration = Duration::from_secs(15);
+/// The desktop takes up to 19 s over `com.rougeos.AppSettings.Open`, which may start Settings.
+const OWN_SETTINGS_WITHIN: Duration = Duration::from_secs(20);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
 /// hang, and the start says so with the app's id (section 7 of the proposal). A start by the bus
 /// answers once the app's code has loaded (LOADED_WITHIN), and room.

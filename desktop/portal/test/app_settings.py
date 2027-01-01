@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The check of `com.rougeos.AppSettings`, an app's call for its own page of Settings (src/app_settings.rs,
-D578): the built program on a private bus, a stand-in for the compositor that has only `rouge_press_v1`
-and one for Settings, and **real callers**: apps in a real Flatpak sandbox, with Flatpak's own proxy
+D578): the built program on a private bus, a stand-in for the compositor that has only `rouge_press_v1`,
+one for Settings and one for rouge-apps' `SettingsPages`, and **real callers**: apps in a real Flatpak sandbox, with Flatpak's own proxy
 between them and the bus, and programs in no sandbox, in units of the person's service manager.
 
     python3 -I test/app_settings.py --program target/checked/rouge-portal
@@ -11,7 +11,7 @@ org.freedesktop.Platform//24.08 in the installation that `FLATPAK_USER_DIR` name
 gdbus and Python module, and a dbus-daemon that gives a descriptor of a caller's process
 (newer-bus.sh). It installs two apps of its own in that installation and removes them.
 """
-import argparse, os, platform, re, shlex, subprocess, sys, tempfile, threading, time
+import argparse, json, os, platform, re, shlex, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -20,7 +20,8 @@ from links import Compositor  # noqa: E402
 
 NAME, PATH = "com.rougeos.AppSettings", "/com/rougeos/AppSettings"
 FILM, MUTE, OTHER = "org.example.Film", "org.example.Mute", "org.example.Talk"
-RUNTIME = f"org.freedesktop.Platform/{platform.machine()}/24.08"
+# (The version can be another for a machine that has another installed.)
+RUNTIME = f"org.freedesktop.Platform/{platform.machine()}/{os.environ.get('ROUGE_CHECK_RUNTIME', '24.08')}"
 SESSION = f"/run/user/{os.getuid()}"
 
 
@@ -45,6 +46,33 @@ class Settings:
     def name(self, is_owned):
         method, arguments = ("RequestName", GLib.Variant("(su)", ("com.rougeos.Settings", 4))) if is_owned else ("ReleaseName", GLib.Variant("(s)", ("com.rougeos.Settings",)))
         self.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, arguments, None, 0, 5000, None)
+
+
+class Apps:
+    """rouge-apps' socket, with `SettingsPages` alone, as os/docs/apps-service.md has it. `has`: by app,
+    the rows of its page, or a word for why its description cannot be used. `says`: an
+    answer to give in place of that."""
+
+    def __init__(self, path):
+        path.parent.mkdir()
+        self.has, self.says = {}, None
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(path))
+        self.listener.listen()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            connection, _ = self.listener.accept()
+            data = b""
+            while b"\0" not in data and (more := connection.recv(4096)):
+                data += more
+            assert json.loads(data.split(b"\0")[0])["method"] == "com.rougeos.Apps.SettingsPages"
+            described = lambda rows: {"version": 1, "groups": [{"id": "g", "rows": [{"id": row, "kind": "switch", "label": {"en": "A"}} for row in rows]}]}
+            pages = [{"id": id, "commit": "c", "place": "image", **({"unusable": rows} if isinstance(rows, str) else {"description": described(rows)})}
+                     for id, rows in self.has.items()]
+            connection.sendall(json.dumps(self.says or {"parameters": {"pages": pages}}).encode() + b"\0")
+            connection.close()
 
 
 def asked_by(row, options="@a{sv} {}"):
@@ -105,8 +133,10 @@ def quiet():
     time.sleep(0.6)
 
 
-def steps(work, bus, compositor, settings):
+def steps(work, bus, compositor, settings, apps):
     address = bus.address
+    apps.has = {FILM: ["text-size", "one", "two"], MUTE: [], "com.rougeos.Files": []}
+    apps.has[OTHER] = []
 
     def call(command, press=FILM, token="press-1", **how):
         quiet()
@@ -133,8 +163,22 @@ def steps(work, bus, compositor, settings):
     check("nor for the press: with another app's press alone, nothing", got == (f"{NAME}.NoPress", []), got)
     got = call(sandbox(FILM, "", "{'activation_token': <'made-up'>}"), press=None)
     check("without a press, nothing, whatever token it brings", got == (f"{NAME}.NoPress", []), got)
-    got = call(sandbox(FILM, "Not/A&row"))
-    check("a row that is none is left out, and the page opens", got == ("", page(FILM)), got)
+    for what, row in (("a row that is none", "Not/A&row"), ("a row that its page does not have", "colour")):
+        got = call(sandbox(FILM, row))
+        check(f"{what} is left out, and the page opens", got == ("", page(FILM)), got)
+    rows = apps.has.pop(FILM)
+    got = call(sandbox(FILM, "text-size"))
+    check("an app with no settings is refused, after a press too, and the press is not used", got == (f"{NAME}.Refused", []) and compositor.asked == [] and FILM in compositor.pressed, (got, compositor.asked))
+    apps.has[FILM] = "too_large"
+    got = call(sandbox(FILM, ""))
+    check("and so is one whose description cannot be used", got == (f"{NAME}.Refused", []) and compositor.asked == [], (got, compositor.asked))
+    apps.has[FILM] = rows
+    # An image without `SettingsPages`.
+    apps.says = {"error": "org.varlink.service.MethodNotFound", "parameters": {}}
+    got = call(sandbox(FILM, ""))
+    check("and so is every app while it cannot be told which have settings", got == (f"{NAME}.Refused", []) and compositor.asked == [], (got, compositor.asked))
+    check("which the log says, in one line however often it is asked", call(sandbox(FILM, ""))[0] == f"{NAME}.Refused" and bus.log.read_text().count("does not say which apps have them") == 1, bus.log.read_text()[-500:])
+    apps.says = None
     got = call(sandbox(MUTE, ""), press=MUTE)
     check("an app whose package does not ask for the call does not reach it", got[0].startswith("org.freedesktop.DBus.Error.") and got[1] == [] and compositor.asked == [], (got, compositor.asked))
 
@@ -185,9 +229,31 @@ def steps(work, bus, compositor, settings):
     proxy.wait()
     check("a bus proxy in no app's scope is refused, with its word about who it is", got == f"{NAME}.Refused" and settings.opened == [], (got, settings.opened))
 
+    got = call(asked_by("", "{'app': <'org.example.None'>}"), press=None)
+    check("a program in no sandbox is refused for an app with no settings", got == (f"{NAME}.Refused", []), got)
     settings.name(False)
     got = call(asked_by("", f"{{'app': <'{OTHER}'>}}"), press=None)
     check("with no Settings the caller is told, and nothing opens", got == (f"{NAME}.Unavailable", []), got)
+    settings.name(True)
+
+    print("\nthe name", flush=True)
+    def dbus(method, signature, *arguments):
+        return bus.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, GLib.Variant(signature, arguments), None, 0, 5000, None).unpack()[0]
+    # (2: take it from its owner, 4: do not wait in line.)
+    taken = dbus("RequestName", "(su)", NAME, 2 | 4)
+    check("another that asks for the name, in the owner's place, is not given it", taken == 3, taken)
+    bus.stop()
+    got = result(start(asked_by("", f"{{'app': <'{OTHER}'>}}"), address))
+    check("with the program gone, a call starts nothing by the name", got == "org.freedesktop.DBus.Error.ServiceUnknown" and not bus.is_running(), got)
+    taken = dbus("RequestName", "(su)", NAME, 4)
+    served = bus.read_all()
+    owner = dbus("GetNameOwner", "(s)", NAME)
+    check("where another holds the name first, the program runs on without it and the holder keeps it", taken == 1 and served and bus.is_running() and owner == bus.connection.get_unique_name(), (taken, owner))
+    dbus("ReleaseName", "(s)", NAME)
+    bus.stop()
+    bus.read_all()
+    got = call(asked_by("", f"{{'app': <'{OTHER}'>}}"), press=None)
+    check("started anew, it has the name again and answers", got == ("", page(OTHER)), got)
 
 
 def main():
@@ -207,8 +273,9 @@ def main():
                 compositor = Compositor(work / "run/wayland-t")
                 settings = Settings(bus)
                 settings.name(True)
+                apps = Apps(work / "run/rouge-apps/apps")
                 bus.read_all()
-                steps(work, bus, compositor, settings)
+                steps(work, bus, compositor, settings, apps)
             finally:
                 if failures:
                     print("--- the log ---\n" + bus.log.read_text()[-4000:], flush=True)

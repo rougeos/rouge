@@ -13,6 +13,15 @@
 //! (`rouge_peer::process` is not used: for a sandboxed app's proxy it wants to read the proxy's root,
 //! which this program's unit is kept from.)
 //!
+//! **Only an app with settings is answered**, whoever asks for it: the right to talk to this name is one
+//! that any app can ask for. Which apps have them, and which rows their pages have, rouge-apps says from
+//! each app's description (`SettingsPages`, os/docs/apps-service.md; T3108). While it cannot be asked,
+//! every call is refused.
+//!
+//! **The name is this program's from the session's start** (its unit is started with the session), and
+//! nothing else is started for it: no file of the bus's names it. It is not given up to another that asks
+//! for it.
+//!
 //! A sandboxed app is answered only right after the person's press in it, which the compositor is asked
 //! about as for a link (`links/press.rs`). The compositor counts presses for Flatpak's apps alone, so a
 //! program in no sandbox is not asked about.
@@ -22,11 +31,14 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use kit_core::launch;
 use rouge_portal::app::{self, is_app_id};
+use serde::Deserialize;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
@@ -34,7 +46,8 @@ use zbus::Connection;
 use zbus::message::Header;
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::links::press;
+use crate::links::{installed, press};
+use crate::say;
 
 pub const NAME: &str = "com.rougeos.AppSettings";
 pub const PATH: &str = "/com/rougeos/AppSettings";
@@ -47,6 +60,8 @@ const APPLICATION: &str = "org.freedesktop.Application";
 const MAX_CALLS: usize = 16;
 /// The longest name of a row, as a description of settings has it.
 const MAX_ROW: usize = 64;
+/// How long rouge-apps may take to say which apps have settings: it reads each one's description.
+const APPS_WITHIN: Duration = Duration::from_secs(5);
 /// How long the bus and the compositor may each take.
 const WITHIN: Duration = Duration::from_secs(2);
 /// How long Settings may take to start and say that it has the link.
@@ -85,6 +100,10 @@ enum Who {
 #[derive(Debug)]
 pub struct AppSettings {
     places: Semaphore,
+    /// rouge-apps' socket.
+    apps: PathBuf,
+    /// It was said in the journal that rouge-apps cannot be asked which apps have settings.
+    is_said: AtomicBool,
     /// The apps with a call under way.
     busy: Mutex<HashSet<String>>,
     unpressed: Mutex<HashMap<String, Instant>>,
@@ -92,7 +111,10 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { places: Semaphore::new(MAX_CALLS), busy: Mutex::default(), unpressed: Mutex::default() }
+        // (With no runtime folder the path leads nowhere, and no app has settings.)
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|folder| folder.is_absolute());
+        let apps = runtime.map(|folder| folder.join("rouge-apps/apps")).unwrap_or_default();
+        Self { places: Semaphore::new(MAX_CALLS), apps, is_said: AtomicBool::new(false), busy: Mutex::default(), unpressed: Mutex::default() }
     }
 }
 
@@ -130,17 +152,19 @@ impl AppSettings {
         let sender = header.sender().ok_or_else(|| refused("nobody asks"))?.as_str();
         let who = timeout(WITHIN, who(bus, sender)).await.ok().flatten().ok_or_else(|| refused("who asks cannot be told"))?;
         let said = |key: &str| options.get(key).and_then(|value| <&str>::try_from(value).ok());
-        let (app, token, _busy) = match who {
+        let (app, token, rows, _busy) = match who {
             Who::Sandboxed(app) => {
                 if lock(&self.unpressed).get(&app).is_some_and(|since| since.elapsed() < UNPRESSED_FOR) {
                     return Err(unpressed());
                 }
                 let busy = self.take(&app)?;
+                // Before the press is asked for, so that a call that is refused does not use it.
+                let rows = self.rows(&app).await?;
                 let Ok(Ok(Some(token))) = timeout(WITHIN, press::ask(bus, &app)).await else {
                     self.keep_out(&app);
                     return Err(unpressed());
                 };
-                (app, Some(token), busy)
+                (app, Some(token), rows, busy)
             }
             who => {
                 let app = match who {
@@ -148,15 +172,27 @@ impl AppSettings {
                     _ => said("app").filter(|app| is_app_id(app)).ok_or_else(|| refused("that is no app's id"))?.to_owned(),
                 };
                 let busy = self.take(&app)?;
-                (app, said("activation_token").and_then(launch::token).map(String::from), busy)
+                let rows = self.rows(&app).await?;
+                (app, said("activation_token").and_then(launch::token).map(String::from), rows, busy)
             }
         };
         drop(place);
-        show(bus, &link(&app, row), token.as_deref()).await
+        show(bus, &link(&app, row, &rows), token.as_deref()).await
     }
 }
 
 impl AppSettings {
+    /// The rows of `app`'s page, if it has settings.
+    async fn rows(&self, app: &str) -> Result<Vec<String>, Refusal> {
+        let call = r#"{"method":"com.rougeos.Apps.SettingsPages","parameters":{}}"#;
+        let answer = timeout(APPS_WITHIN, installed::exchange(&self.apps, call)).await.ok().flatten();
+        // (Once: a caller could have the line written at every call.)
+        if !answer.as_deref().is_some_and(is_an_answer) && !self.is_said.swap(true, Ordering::Relaxed) {
+            say(format_args!("no app's settings are opened: rouge-apps does not say which apps have them (SettingsPages)"));
+        }
+        answer.and_then(|answer| rows_of(&answer, app)).ok_or_else(|| refused("that app has no settings that can be told"))
+    }
+
     fn take(&self, app: &str) -> Result<Busy<'_>, Refusal> {
         if !lock(&self.busy).insert(app.to_owned()) {
             return Err(refused("one of this app's calls is under way"));
@@ -171,6 +207,56 @@ impl AppSettings {
             unpressed.insert(app.to_owned(), Instant::now());
         }
     }
+}
+
+/// Whether this is the list of the apps with settings: an image without `SettingsPages` answers with an
+/// error.
+fn is_an_answer(answer: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Answer {
+        error: Option<String>,
+        parameters: Option<Pages>,
+    }
+    #[derive(Deserialize)]
+    struct Pages {
+        #[serde(rename = "pages")]
+        _pages: Vec<serde::de::IgnoredAny>,
+    }
+    serde_json::from_slice(answer).is_ok_and(|said: Answer| said.error.is_none() && said.parameters.is_some())
+}
+
+/// The rows of `app`'s page in an answer to `SettingsPages`. None: the answer is none, or the app is not
+/// there with a description that can be used.
+fn rows_of(answer: &[u8], app: &str) -> Option<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Answer {
+        error: Option<String>,
+        parameters: Option<Pages>,
+    }
+    #[derive(Deserialize)]
+    struct Pages {
+        pages: Vec<Page>,
+    }
+    #[derive(Deserialize)]
+    struct Page {
+        id: String,
+        description: Option<Description>,
+    }
+    #[derive(Deserialize)]
+    struct Description {
+        groups: Vec<Group>,
+    }
+    #[derive(Deserialize)]
+    struct Group {
+        rows: Vec<Row>,
+    }
+    #[derive(Deserialize)]
+    struct Row {
+        id: String,
+    }
+    let Answer { error: None, parameters: Some(said) } = serde_json::from_slice(answer).ok()? else { return None };
+    let description = said.pages.into_iter().find(|page| page.id == app)?.description?;
+    Some(description.groups.into_iter().flat_map(|group| group.rows).map(|row| row.id).collect())
 }
 
 /// Who the connection `sender` is. The process is held by the descriptor that the bus gave, and is asked
@@ -208,14 +294,14 @@ fn judge(group: &str, name: &str) -> Option<Who> {
     Some(group.split('/').find_map(app::of_unit).map_or(Who::Person, Who::Unit))
 }
 
-/// The link to `app`'s page, at `row` if that is a row's name (`[a-z][a-z0-9-]*`, 64 at most): one that
-/// is none is left out, and the page is shown all the same.
-fn link(app: &str, row: &str) -> String {
+/// The link to `app`'s page, at `row` if that is a row's name (`[a-z][a-z0-9-]{0,63}`) and one of the
+/// page's `rows`: else it is left out, and the page is shown all the same.
+fn link(app: &str, row: &str, rows: &[String]) -> String {
     let mut bytes = row.bytes();
-    let is_row = row.len() <= MAX_ROW
+    let is_name = row.len() <= MAX_ROW
         && bytes.next().is_some_and(|byte| byte.is_ascii_lowercase())
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    match is_row {
+    match is_name && rows.iter().any(|one| one == row) {
         true => format!("rouge-settings:apps?app={app}&row={row}"),
         false => format!("rouge-settings:apps?app={app}"),
     }
@@ -266,12 +352,28 @@ mod tests {
     }
 
     #[test]
-    fn the_link_holds_a_rows_name_and_nothing_else_of_the_callers() {
-        assert_eq!(link("a.b", "text-size"), "rouge-settings:apps?app=a.b&row=text-size");
-        for row in ["", "Text", "1a", "a b", "a&app=c.d", "a#", &"a".repeat(65)] {
-            assert_eq!(link("a.b", row), "rouge-settings:apps?app=a.b", "{row}");
+    fn the_link_holds_a_row_of_the_page_and_nothing_else_of_the_callers() {
+        let rows = ["text-size", "a&b", "Text"].map(String::from);
+        assert_eq!(link("a.b", "text-size", &rows), "rouge-settings:apps?app=a.b&row=text-size");
+        // One that is not there, and one that is there and is no name.
+        for row in ["", "size", "a&b", "Text"] {
+            assert_eq!(link("a.b", row, &rows), "rouge-settings:apps?app=a.b", "{row}");
         }
-        assert!(kit_core::apps::is_settings_link(&link("a.b", "c")));
-        assert!(!kit_core::apps::is_public_settings_link(&link("a.b", "c")));
+        assert!(kit_core::apps::is_settings_link(&link("a.b", "text-size", &rows)));
+        assert!(!kit_core::apps::is_public_settings_link(&link("a.b", "text-size", &rows)));
+    }
+
+    #[test]
+    fn an_app_has_settings_where_rouge_apps_gives_its_description() {
+        let answer = br#"{"parameters":{"pages":[{"id":"a.b","commit":"c","place":"image","description":{"version":1,"groups":[{"id":"g","rows":[{"id":"r","kind":"switch"}]}]}},{"id":"c.d","unusable":"too_large"}]}}"#;
+        assert!(is_an_answer(answer));
+        assert_eq!(rows_of(answer, "a.b"), Some(vec!["r".to_owned()]));
+        for app in ["c.d", "e.f"] {
+            assert_eq!(rows_of(answer, app), None, "{app}");
+        }
+        for answer in [&br#"{"error":"org.varlink.service.MethodNotFound","parameters":{}}"#[..], b"{}", b"no"] {
+            assert!(!is_an_answer(answer));
+            assert_eq!(rows_of(answer, "a.b"), None);
+        }
     }
 }

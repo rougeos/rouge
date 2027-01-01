@@ -15,7 +15,7 @@
 //! compositor is a task of each request's own.
 mod app;
 mod card;
-mod installed;
+pub mod installed;
 pub mod press;
 mod requests;
 mod store;
