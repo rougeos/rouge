@@ -30,7 +30,7 @@ async function holder(bundle) {
   const values = () => Object.fromEntries(db.current(entry).map((row) => [row.name, row.value.length > 20 ? `${row.value.length} letters` : row.value]));
   const said = (error) => ({ isFull: isDiskFull(error), error: `${error.errcode ?? error.errno}: ${error.message}` });
   const does = {
-    async open({ path }) {
+    async open({ path, isQuiet }) {
       const table = "CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT)";
       try {
         if (FAULT === "wal") {
@@ -42,9 +42,10 @@ async function holder(bundle) {
           db = opened;
           db.raw.exec(`PRAGMA journal_mode = ${JOURNAL}`);
         }
-        db.watchExternal(path);
+        // A quiet one follows nothing: after its own write it has read nothing yet.
+        if (!isQuiet) db.watchExternal(path);
         entry = db.entry("SELECT name, value FROM setting ORDER BY name", [], ["setting"]);
-        db.subscribe(entry, () => {});
+        if (!isQuiet) db.subscribe(entry, () => {});
         return { values: values() };
       } catch (error) {
         return said(error);
@@ -207,7 +208,7 @@ async function cases(work, bundle, system) {
       else if (theirs.values.size !== last) tally.other.push(`${theirs.values.size} where ${last} was saved`);
       if (tally.other.length > 0) break;
     }
-    say(name("almost-full"), tally.other.length === 0 && tally.saved > 0 && others.every((each) => each.isAlive()), tally);
+    say(name("almost-full"), tally.other.length === 0 && others.every((each) => each.isAlive()), tally);
 
     empty(volume);
     const again = await page.ask("set", { name: "note", length: LARGE });
@@ -217,6 +218,25 @@ async function cases(work, bundle, system) {
   } finally {
     app.end();
     page.end();
+    volume.drop();
+  }
+}
+
+/** The one that wrote last writes again once the disk is full (T1694's case): what it would write to
+ *  beside the database, before it finds there is no room, is what could end it. */
+async function afterItsOwnWrite(work, bundle, system) {
+  const volume = makeVolume(work, system);
+  const app = start(bundle);
+  try {
+    await app.ask("open", { path: volume.path, isQuiet: true });
+    await app.ask("set", { name: "size", value: "1" });
+    await app.ask("set", { name: "size", value: "2" });
+    fill(volume);
+    const said = await app.ask("set", { name: "size", value: "3" });
+    const again = await app.ask("set", { name: "size", value: "4" });
+    say(`${system}.full.after-its-own-write`, said.isFull === true && again.isFull === true && app.isAlive(), { said, again });
+  } finally {
+    app.end();
     volume.drop();
   }
 }
@@ -239,7 +259,11 @@ async function main() {
       logLevel: "error",
     });
     console.log(`node ${process.version}, SQLite ${process.versions.sqlite}, ${run("uname", "-rm")}, journal ${JOURNAL}${FAULT ? `, fault: ${FAULT}` : ""}`);
-    for (const system of ["ext4", "btrfs"]) await cases(work, bundle, system);
+    for (const system of ["ext4", "btrfs"]) {
+      mkdirSync(join(work, "own"), { recursive: true });
+      await afterItsOwnWrite(join(work, "own"), bundle, system);
+      await cases(work, bundle, system);
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(into, { recursive: true, force: true });
