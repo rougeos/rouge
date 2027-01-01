@@ -24,6 +24,7 @@ await build({
       export { native, WindowActionsContext } from "@rouge-kit/react";
       export { CommandWindow, CloseWindow, Quit } from "@rouge-kit/commands";
       export { LiveDb, setDb } from "@rouge-kit/live-query";
+      export { setLanguage } from "@rouge-kit/intl";
       export { LOCAL_LIBRARY, openNotesDb, prepareLibrary } from "./library.ts";
       export { trackDrafts, useNotes } from "./useNotes.ts";
     `,
@@ -42,7 +43,7 @@ await build({
 const url = pathToFileURL(bundle).href;
 const {
   LiveDb, LOCAL_LIBRARY, openNotesDb, prepareLibrary, setDb, trackDrafts, useNotes,
-  Notes, List, DocumentEditor, SearchField, Button, native, WindowActionsContext, CommandWindow, CloseWindow, Quit,
+  Notes, List, DocumentEditor, SearchField, Button, setLanguage, native, WindowActionsContext, CommandWindow, CloseWindow, Quit,
 } = await import(url);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -938,6 +939,38 @@ test("Search reads past excerpts and keeps bounce on a short note and empty resu
   search("");
   act(() => list().onSelectionChange(["sample"]));
   assert.equal(editor().value, document);
+});
+
+test("Search finds a note whose accents are apart by typing it, and the other way round, in the language of now", async t => {
+  const db = await openFixture(join(dir, "accents"));
+  setDb(db);
+  const insert = (id, document) => db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, ?, ?)", [id, document], ["notes"]);
+  insert("apart", "Caf\u00e9\nBeans".normalize("NFD"));
+  insert("composed", "Trip\nSend the r\u00e9sum\u00e9");
+  insert("dotless", "KIRIK");
+  db.run("INSERT INTO selections VALUES (1, 'dotless')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  act(() => { tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" })); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const find = words => {
+    act(() => tree.root.findByType(SearchField).props.onChange(words));
+    return tree.root.findByType(List).props.items.map(item => item.id);
+  };
+  assert.deepEqual(find("caf\u00e9"), ["apart"]);
+  assert.deepEqual(find("r\u00e9sum\u00e9".normalize("NFD")), ["composed"]);
+
+  // Turkish lowers I to a dotless i: the rows follow a change of language while the app runs.
+  assert.deepEqual(find("k\u0131r\u0131k"), []);
+  const catalogs = join(dir, "catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "tr.json"), JSON.stringify({ language: "tr", isDeclared: true, messages: {} }));
+  assert.equal(setLanguage("tr", catalogs), "tr");
+  t.after(() => setLanguage("en"));
+  assert.deepEqual(find("k\u0131r\u0131k "), ["dotless"]);
 });
 
 test("a refused Close keeps the same editor mounted and editable through Retry", async t => {

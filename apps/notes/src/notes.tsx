@@ -4,7 +4,7 @@ import {
   Button, Column, DocumentEditor, Icon, List, readDocument, Row, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
 import { circleAlert, notebookPen } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
+import { searchKey, t, Tr, useLocale } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NOTES_KEYMAP, NOTES_MENUS } from "./commands.ts";
@@ -107,7 +107,8 @@ export const Notes: FC<NotesProps> = props => {
   const registry = useCommandRegistry(NOTES_KEYMAP, isAppWindow ? NOTES_MENUS : undefined);
   const [isListHidden, setListHidden] = useState(false);
   const [search, setSearch] = useState("");
-  const query = search.trim().toLocaleLowerCase();
+  const { language } = useLocale();
+  const query = searchKey(search.trim());
   const { notes, note, place, failure, create, select, change, keepPlace, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
   const hasDraft = failure === "save" || failure === "conflict";
   const showsList = !isListHidden;
@@ -125,7 +126,7 @@ export const Notes: FC<NotesProps> = props => {
     }
     const { title, text } = readDocument(value);
     const preview = text.trim().replace(/\s+/g, " ");
-    if (query && !title.toLocaleLowerCase().includes(query) && !preview.toLocaleLowerCase().includes(query)) {
+    if (query && !searchKey(title).includes(query) && !searchKey(preview).includes(query)) {
       return [];
     }
     return [{
@@ -134,7 +135,7 @@ export const Notes: FC<NotesProps> = props => {
       subtitle: preview || t`No additional text`,
       isDisabled: hasDraft && !isOpen,
     }];
-  }), [notes, note, query, hasDraft]);
+  }), [notes, note, query, hasDraft, language]);
   const editor = useRef<HostNode>(null);
   // The app's window starts in the note it resumes, then in each new one.
   const [focusId, setFocusId] = useState(isAppWindow ? note?.noteId : undefined);

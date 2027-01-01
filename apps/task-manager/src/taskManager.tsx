@@ -9,7 +9,7 @@ import {
   type TableColumn,
 } from "@rouge-kit/components";
 import { clock } from "@rouge-kit/icons";
-import { currentLanguage, formatTime, languageTag, plural, t, Tr } from "@rouge-kit/intl";
+import { currentLanguage, formatTime, languageTag, plural, searchKey, t, Tr, useLocale } from "@rouge-kit/intl";
 import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
@@ -160,7 +160,8 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const [hasChanged, setHasChanged] = useState(false);
   const [heldOrder, setHeldOrder] = useState<ReadonlyMap<string, number>>();
   const resume = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const query = search.trim().toLocaleLowerCase(LANGUAGE);
+  const { language } = useLocale();
+  const query = searchKey(search.trim());
   const rows = useMemo(() => {
     if (activity.kind !== "value") {
       return [];
@@ -197,7 +198,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
       return direction * difference;
     };
 
-    const matches = (name: string) => name.toLocaleLowerCase(LANGUAGE).includes(query);
+    const matches = (name: string) => searchKey(name).includes(query);
     return activity.value.filter(row => matches(row.app.name) || (!row.isLaunchUnsure && row.launches?.some(launch => matches(launch.name))))
       .map(({ app, cpu, memoryBytes, launches = [], isLaunchUnsure }): ActivityRow => ({
         app, cpu, memoryBytes, key: app.id, launches, isLaunchUnsure,
@@ -210,7 +211,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
           };
         }).sort(compare) : undefined,
       })).sort(compare);
-  }, [activity, query, sort, heldOrder]);
+  }, [activity, query, sort, heldOrder, language]);
 
   // Keep a click target steady while aiming. Save only positions so exits, readings
   // and the launch IDs checked before quitting always come from the live rows.

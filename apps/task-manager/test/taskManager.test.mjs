@@ -1,6 +1,6 @@
 // Exercise the screen and Kit's actual table over generated launches. No window host or service.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -24,6 +24,7 @@ await build({
       export { apps } from "@rouge-kit/system";
       export { fake, Fakes, native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
+      export { setLanguage } from "@rouge-kit/intl";
       export { Button, Dialog, SearchField, Table, useAppIcons } from "@rouge-kit/components";`,
     resolveDir: app,
   },
@@ -43,7 +44,7 @@ process.env.TZ = "Pacific/Honolulu";
 process.env.LC_ALL = "en_US.UTF-8";
 process.env.KIT_LANG = "en";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { apps, Button, CommandWindow, Dialog, fake, Fakes, native, Running, SearchField, Table, TaskManager, useAppIcons, useTaskManager, Window } =
+const { apps, Button, CommandWindow, Dialog, fake, Fakes, native, Running, SearchField, setLanguage, Table, TaskManager, useAppIcons, useTaskManager, Window } =
   await import(pathToFileURL(bundle).href);
 
 async function mount(t, screen) {
@@ -842,4 +843,27 @@ test("Find gives the search field the keyboard with its words selected, and is o
 
   await act(() => tree.update(withQuit({ kind: "unknown" })));
   assert.equal(await key(), false);
+});
+
+test("search finds a name whose accents are apart by typing it, and the other way round, in the language of now", async t => {
+  const named = (id, name) => ({ app: { id, name }, cpu: 0, memoryBytes: 0, launches: [] });
+  const ui = await mount(t, live([
+    named("apart", "Caf\u00e9".normalize("NFD")), named("composed", "R\u00e9sum\u00e9"), named("dotless", "KIRIK"),
+  ]));
+  const find = async words => {
+    await act(() => ui.props(SearchField).onChange(words));
+    // A table with no rows draws its words and no list.
+    return ui.props(Table).rows.map(row => row.key);
+  };
+  assert.deepEqual(await find("caf\u00e9"), ["apart"]);
+  assert.deepEqual(await find("r\u00e9sum\u00e9".normalize("NFD")), ["composed"]);
+
+  // Turkish lowers I to a dotless i: the rows follow a change of language while the app runs.
+  assert.deepEqual(await find("k\u0131r\u0131k"), []);
+  const catalogs = join(folder, "catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "tr.json"), JSON.stringify({ language: "tr", isDeclared: true, messages: {} }));
+  assert.equal(setLanguage("tr", catalogs), "tr");
+  t.after(() => setLanguage("en"));
+  assert.deepEqual(await find("k\u0131r\u0131k "), ["dotless"]);
 });
