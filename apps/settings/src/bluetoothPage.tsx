@@ -78,7 +78,7 @@ export const BluetoothPage: FC<BluetoothPageProps> = props => {
         <Dialog title={target === undefined ? t`Turn Bluetooth Off?` : t`Disconnect Device?`}
           description={target === undefined ? loss : t`Disconnect ${target}? ${loss}`}
           confirmLabel={target === undefined ? t`Turn Off Anyway` : t`Disconnect Anyway`}
-          isDestructive testID="settings-bluetooth-warning" onConfirm={onConfirm} onCancel={onCancel} />
+          loss="warned" testID="settings-bluetooth-warning" onConfirm={onConfirm} onCancel={onCancel} />
       )}
     </>
   );

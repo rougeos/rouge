@@ -360,7 +360,7 @@ export interface NativeHost {
     fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
     hold?: NativeHold, index?: number,
   ): Promise<
-    | { kind: "copied"; completedBytes: number; isShared: boolean }
+    | { kind: "copied"; completedBytes: number; isShared: boolean; notKept: ("attributes" | "accessList")[] }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
     | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
@@ -371,13 +371,19 @@ export interface NativeHost {
   copyOpenFileWithoutReplacing?(
     file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number,
   ): Promise<
-    | { kind: "copied"; completedBytes: number; isShared: boolean }
+    | { kind: "copied"; completedBytes: number; isShared: boolean; notKept: ("attributes" | "accessList")[] }
     | { kind: "exists"; incoming?: number; existing?: number }
     | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
     | { kind: "invalidName"; name: "from" | "to"; reason?: "fileSystem" }
     | { kind: "failed"; side: "from" | "to"; errno: number }
   >;
   NativeCopyControl?: new () => NativeCopyControl;
+  /** Gives an open folder the attributes, permissions and access lists of another, on Node's thread pool
+   *  (`@rouge-kit/fs`; absent from older modules). `errno` is the system's own number, positive. */
+  copyAttributes?(from: number, to: number): Promise<
+    | { kind: "copied"; notKept: ("attributes" | "accessList")[] }
+    | { kind: "failed"; side: "from" | "to"; errno: number }
+  >;
   /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
   readTrashRecord?(trash: number, name: Uint8Array): Promise<
     | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array; isPartial?: boolean }

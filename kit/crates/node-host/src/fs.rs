@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
-    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, OpenError, OpenFolderError,
+    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, NotKept, OpenError, OpenFolderError,
     Reason, RecordError, Removal, RemoveControl, RemoveError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which, node_number,
 };
 use napi::bindgen_prelude::*;
@@ -1091,7 +1091,7 @@ impl Drop for NativeCopyControl {
 }
 
 /// How a copy ended, as the package reads it: `kind` is `copied` (with `completed_bytes` and
-/// `is_shared`), `exists` (with the two sizes if they are known), `missing`, `notRegular`,
+/// `is_shared` and `not_kept`), `exists` (with the two sizes if they are known), `missing`, `notRegular`,
 /// `otherItem`, `sourceChanged`, `canceled`, `unsupported`, `noSpace`, `invalidName` (with `name`, `from` or
 /// `to`, and `reason` as for the rename) or `failed` (with `side`, `from` or `to`, and the system's `errno`).
 #[napi(object)]
@@ -1099,6 +1099,7 @@ pub struct CopyAnswer {
     pub kind: String,
     pub completed_bytes: Option<f64>,
     pub is_shared: Option<bool>,
+    pub not_kept: Option<Vec<String>>,
     pub incoming: Option<f64>,
     pub existing: Option<f64>,
     pub name: Option<String>,
@@ -1113,6 +1114,7 @@ impl CopyAnswer {
             kind: kind.into(),
             completed_bytes: None,
             is_shared: None,
+            not_kept: None,
             incoming: None,
             existing: None,
             name: None,
@@ -1213,6 +1215,7 @@ fn start_copy<'a>(
                     Ok(copied) => CopyAnswer {
                         completed_bytes: Some(copied.bytes as f64),
                         is_shared: Some(copied.is_shared),
+                        not_kept: Some(words(copied.not_kept)),
                         ..CopyAnswer::of("copied")
                     },
                     Err(e) => CopyAnswer::refused(&e),
@@ -1221,6 +1224,60 @@ fn start_copy<'a>(
         })
         .map_err(|e| Error::from_reason(format!("no thread for the copy: {e}")))?;
     Ok(promise)
+}
+
+/// The words that the package gives for what a copy was not given.
+fn words(not_kept: NotKept) -> Vec<String> {
+    [(not_kept.attributes, "attributes"), (not_kept.access_list, "accessList")]
+        .into_iter()
+        .filter(|&(is_lost, _)| is_lost)
+        .map(|(_, word)| word.to_string())
+        .collect()
+}
+
+/// How giving a folder another's attributes ended: `kind` is `copied` (with `not_kept`) or `failed` (with
+/// `side`, `from` or `to`, and the system's `errno`).
+#[napi(object)]
+pub struct AttributesAnswer {
+    pub kind: String,
+    pub not_kept: Option<Vec<String>>,
+    pub side: Option<String>,
+    pub errno: Option<i32>,
+}
+
+pub struct CopyAttributes {
+    from: io::Result<OwnedFd>,
+    to: io::Result<OwnedFd>,
+}
+
+impl Task for CopyAttributes {
+    type Output = std::result::Result<NotKept, (Side, io::Error)>;
+    type JsValue = AttributesAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(match (&self.from, &self.to) {
+            (Ok(from), Ok(to)) => kit_core::fs::copy_attributes(from.as_fd(), to.as_fd()),
+            (Err(e), _) => Err((Side::Source, again(e))),
+            (_, Err(e)) => Err((Side::Destination, again(e))),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(match output {
+            Ok(not_kept) => AttributesAnswer { kind: "copied".into(), not_kept: Some(words(not_kept)), side: None, errno: None },
+            Err((side, e)) => {
+                let side = if side == Side::Source { "from" } else { "to" };
+                AttributesAnswer { kind: "failed".into(), not_kept: None, side: Some(side.into()), errno: Some(errno(&e)) }
+            }
+        })
+    }
+}
+
+/// JavaScript thread: gives the open folder `to` (a descriptor) the attributes, permissions and access
+/// lists of the open folder `from` (kit_core::fs).
+#[napi(ts_return_type = "Promise<AttributesAnswer>")]
+pub fn copy_attributes(from: i32, to: i32) -> AsyncTask<CopyAttributes> {
+    AsyncTask::new(CopyAttributes { from: duplicate(from), to: duplicate(to) })
 }
 
 /// What a call under way shares with the one who may give it up; one that is dropped, as when its app

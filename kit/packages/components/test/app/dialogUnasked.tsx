@@ -12,7 +12,7 @@ import { Button, Dialog, Row, Text } from "../../src/index.ts";
 interface Kind {
   readonly isUnasked?: boolean;
   readonly hasNoDefaultButton?: boolean;
-  readonly isDestructive?: boolean;
+  readonly loss?: "chosen" | "warned";
 }
 
 //
@@ -22,7 +22,8 @@ interface Kind {
 const KINDS: Readonly<Record<string, Kind>> = {
   plain: {},
   noDefault: { hasNoDefaultButton: true },
-  noDefaultDestructive: { hasNoDefaultButton: true, isDestructive: true },
+  noDefaultChosen: { hasNoDefaultButton: true, loss: "chosen" },
+  warned: { loss: "warned" },
   unasked: { isUnasked: true },
   unaskedNoDefault: { isUnasked: true, hasNoDefaultButton: true },
 };
@@ -61,7 +62,7 @@ const App: FC = () => {
       <Button testID="clear" onPress={() => setPresses("")}>Clear</Button>
       {open !== undefined ? (
         <Dialog title="Pair This Device?" description="A device wants to connect." confirmLabel="Pair" isUnasked={KINDS[open]!.isUnasked}
-          hasNoDefaultButton={KINDS[open]!.hasNoDefaultButton} isDestructive={KINDS[open]!.isDestructive} testID="dialog"
+          hasNoDefaultButton={KINDS[open]!.hasNoDefaultButton} loss={KINDS[open]!.loss} testID="dialog"
           onConfirm={() => pressed("confirm")} onCancel={() => pressed("cancel")} />
       ) : null}
     </Page>

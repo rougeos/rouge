@@ -126,7 +126,7 @@ export const PAGES: PageInfo[] = [
   {
     id: "dialog", title: "Dialog", examples: [{
       id: "dialog", title: "A dialog opened from a button",
-      says: "A destructive confirmation: rendered while open; Return and Escape press its buttons. Its title is a fixed phrase on one line, the file's name is in the description, and its buttons are large, as every control in a dialog is.",
+      says: "A confirmation of a chosen action that loses something: rendered while open; Return and Escape press its buttons. Its title is a fixed phrase on one line, the file's name is in the description, and its buttons are large, as every control in a dialog is.",
       tsx: "deleteConfirmation.tsx", rust: "proposed", rustFile: "delete_confirmation.rs.txt", needs: "Dialog; modal overlays",
     }],
   },

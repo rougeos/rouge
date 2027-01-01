@@ -886,11 +886,12 @@ The click that brings a window forward acts as any other (D213), with three exce
 makes by itself:
 
 - on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
-- on a control marked `isDestructive` it does nothing;
+- on a control marked `isDestructive`, and on the main button of a `Dialog` that says `loss`, it does
+  nothing;
 - in a web view it does nothing at all: what a press does in a page is not the app's to say.
 
 So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
-`Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
+a `Dialog`'s `loss` marks its main button). It writes no rule of its own. A right click opens its
 menu at once, on these too.
 
 How the framework knows which press it was: macOS says it of each press; on our Wayland desktop the

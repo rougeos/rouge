@@ -102,7 +102,8 @@ test("turning off can take every keyboard and pointer even when neither keyboard
   assert.ok(page.state.value.value.devices.every(d => !d.isLastKeyboard));
   await act(async () => press("power"));
   assert.ok(page.state.warning.losesKeyboard && page.state.warning.losesPointer);
-  assert.equal(control("warning-cancel")[3].default_action, true);
+  // A loss nobody asked for: no button is the default, Cancel least of all.
+  assert.ok(!control("warning-cancel")[3].default_action);
   assert.ok(!control("warning-confirm")[3].default_action);
   await act(async () => press("warning-confirm", "repeat"));
   await act(async () => press("warning-cancel"));

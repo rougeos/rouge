@@ -106,6 +106,8 @@ There is no third gray and no placeholder's gray. They read nowhere (2.0 to 2.7 
 | `on-inverse` | white | `#1a1a1a` | Text on the inverse |
 | `positive` | `#18864b` | `#3fb950` | Success |
 | `danger` | `#c53a3a` | `#f85149` | Destructive, invalid, errors |
+| `danger-label` | `#c53a3a` | `#ff8a84` | A red button's words (`variant="danger"`) on `fill-2`: 4.6:1 on a light dialog, 4.6:1 on a dark one |
+| `danger-label-pressed` | `#a82a2a` | `#ffbab6` | The same pressed, on `fill-4`: 4.9:1 light, 4.5:1 dark |
 | `warning` | `#9a6700` | `#d29922` | Pending, caution |
 | `status-violet` | `#8250df` | `#a371f7` | A fourth status hue; the reference uses it for one product state, renamed here |
 | `notice-fill` | `#fffbeb` at 80% | `#461901` at 60% | Banner background (amber) |

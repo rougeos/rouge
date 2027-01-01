@@ -67,7 +67,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 38. Tab reaches every control but the window controls and a field's accessories. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 39. A control keeps the arrow; another shape (`cursor-*`) is for text, resizing, dragging and the like, never for hover feedback. [tokens](../design/tokens.md#cursor-selection-and-focus)
 40. An icon-only control has a label, its accessible name and its tooltip; an icon is otherwise decorative. [design](../design/README.md#principles-we-can-infer), [components](../design/components.md#03-icon)
-41. A dialog is modal and controlled, traps focus, and puts Cancel before OK; an overlay never closes itself. [components](../design/components.md#13-dialog), [overlays](overlays.md#what-the-components-need)
+41. A dialog is modal and controlled, traps focus, and puts Cancel before OK; an overlay never closes itself. **Cancel is never the default or the main button**, in a dialog or a row of buttons drawn by hand; a dialog whose main button loses something says `loss`: "chosen" when the person asked for it by name, "warned" when they did not. **(check:** `test/dialog-buttons.test.mjs`, that no source has a button both `isCancel` and `isDefault`**)** [components](../design/components.md#13-dialog), [overlays](overlays.md#what-the-components-need)
 42. A switch applies at once; a checkbox is in a form that is submitted. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 
 ## Text
