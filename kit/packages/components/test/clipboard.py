@@ -184,10 +184,6 @@ def uris(*paths):
 def checks(desk):
     files = desk.files
     names = "a b.txt\né#?%.txt"
-    # The pasteboard gives another program the URL of a file that is there, and none of one that is not.
-    os.makedirs("/tmp/clip", exist_ok=True)
-    for name in files:
-        open(name, "a").close()
     whole = {"files": files, "text": names}
 
     b = desk.app()
@@ -351,13 +347,18 @@ def composed(value):
 
 def mac():
     """On macOS, with one app and the system's own pasteboard, and keys posted through the system."""
-    from mac_input import Stopped, main as run
+    from mac_input import main as run
     files = ["/tmp/clip/a b.txt", "/tmp/clip/é#?%.txt"]
     names = "a b.txt\né#?%.txt"
     utf8 = {**os.environ, "LANG": "en_US.UTF-8", "LC_CTYPE": "UTF-8"}
     def said(*argv):
         done = subprocess.run(argv, capture_output=True, text=True, env=utf8, timeout=30)
         return done.stdout.strip() if done.returncode == 0 else f"exit {done.returncode}: {done.stderr.strip()[-500:]}"
+
+    # The pasteboard gives another program the URL of a file that is there, and none of one that is not.
+    os.makedirs("/tmp/clip", exist_ok=True)
+    for name in files:
+        open(name, "a").close()
 
     def ask(window, verdict):
         app = window.app
@@ -377,10 +378,6 @@ def mac():
         until(lambda: out(app, "reads"), "2")
         got = [out(app, "read"), until(lambda: out(app, "kinds"), ",text")]
         verdict("elsewhere", got == ['{"files":[],"text":"elsewhere"}', ",text"], got)
-        # Seen on a hosted runner: the pasteboard takes the files, this app reads them back, and another
-        # program is shown the text alone. Why is not known, so that is not judged, and says so.
-        if not there:
-            raise Stopped("another program was shown no file URL", copied[1])
         verdict("copy", *copied)
 
     return run("clipboard.mac", MAC_NAMES, BUNDLE, "460x420", ask, {"CLIP_FILES": json.dumps(files)})
