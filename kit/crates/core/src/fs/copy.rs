@@ -404,7 +404,7 @@ fn copy(
     }
     at(CopyPhase::Finalizing);
     // While the copy can still be written: a mode that forbids it comes after.
-    let (not_kept, permissions) = attributes::carry(&source, &unfinished.file, before.permissions().mode());
+    let (not_kept, permissions) = attributes::carry(&source, &unfinished.file, &before);
     let after = facts(&source)?;
     let is_same = (after.len(), after.modified().ok()) == (before.len(), before.modified().ok());
     if !is_same || (!is_shared && bytes != before.len()) {
@@ -615,7 +615,8 @@ mod sys {
 
 #[cfg(target_vendor = "apple")]
 mod sys {
-    use super::{CopyError, refused};
+    use super::{CopyError, Side, refused};
+    use std::os::unix::fs::MetadataExt;
     use std::ffi::CStr;
     use std::fs::File;
     use std::io;
@@ -624,6 +625,13 @@ mod sys {
     /// clonefile(2): the data shared, the name given only if it is free, in one call. It keeps every
     /// attribute of the file. False where the volume cannot, or the two are not one volume.
     pub fn share_as(source: &File, directory: BorrowedFd<'_>, name: &CStr) -> Result<bool, CopyError> {
+        // A new file takes its folder's group here. A clone has its mode and its name at once: where
+        // the group's rights and the others' differ and the group would be another, the copy is written.
+        let file = source.metadata().map_err(|e| CopyError::Other(Side::Source, e))?;
+        let folder = super::stat_at(directory.as_raw_fd(), c".").map_err(refused)?;
+        if file.gid() != folder.st_gid && file.mode() >> 3 & 7 != file.mode() & 7 {
+            return Ok(false);
+        }
         // SAFETY: the name is NUL-terminated and lives through the call; both descriptors are open.
         let r = unsafe { libc::fclonefileat(source.as_raw_fd(), directory.as_raw_fd(), name.as_ptr(), 0) };
         if r == 0 {
@@ -968,12 +976,61 @@ mod tests {
         println!("on a stick or a plain volume: folders told");
     }
 
+    /// A group of the person's that new files do not get: tests/ci/fs-volumes.sh gives the suite one.
+    #[cfg(target_os = "linux")]
+    fn another_group() -> Option<u32> {
+        let mut groups = [0; 64];
+        // SAFETY: the buffer has room for the number given.
+        let n = unsafe { libc::getgroups(groups.len() as i32, groups.as_mut_ptr()) };
+        // SAFETY: the call takes nothing.
+        let own = unsafe { libc::getegid() };
+        groups[..usize::try_from(n).unwrap_or(0)].iter().copied().find(|&g| g != own)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_of_another_group_gives_no_group_more() {
+        let Some(group) = another_group() else {
+            assert!(std::env::var_os("KIT_FS_GROUP").is_none(), "no other group");
+            println!("skipped: no other group");
+            return;
+        };
+        let chgrp = |path: &Path| std::os::unix::fs::chown(path, None, Some(group)).unwrap();
+        for way in WAYS {
+            let (work, archive) = folders("group");
+            for (name, mode, is) in [("a", 0o640, 0o600), ("b", 0o664, 0o644), ("c", 0o604, 0o600)] {
+                work.write(name.as_bytes(), "mine");
+                fs::set_permissions(work.path(name.as_bytes()), Permissions::from_mode(mode)).unwrap();
+                chgrp(&work.path(name.as_bytes()));
+                go(&work, name.as_bytes(), &archive, name.as_bytes(), way, |_| ()).unwrap();
+                assert_eq!(self::mode(&archive.path(name.as_bytes())), is, "{way:?}: {mode:o}");
+            }
+            // With a list: the named entry stays, the owning group and the others are cut.
+            work.write(b"list", "mine");
+            set(&work.path(b"list"), b"system.posix_acl_access", &access_list(6, 6, 6, 6, 4));
+            chgrp(&work.path(b"list"));
+            let copied = go(&work, b"list", &archive, b"list", way, |_| ()).unwrap();
+            assert_eq!(copied.not_kept, NotKept::default());
+            assert_eq!(get(&archive.path(b"list"), b"system.posix_acl_access"), Some(access_list(6, 6, 4, 6, 4)));
+            // A folder too, and its default list.
+            fs::create_dir(work.path(b"folder")).unwrap();
+            fs::create_dir(archive.path(b"folder")).unwrap();
+            set(&work.path(b"folder"), b"system.posix_acl_default", &access_list(7, 7, 7, 7, 5));
+            fs::set_permissions(work.path(b"folder"), Permissions::from_mode(0o2750)).unwrap();
+            chgrp(&work.path(b"folder"));
+            let open = |path: PathBuf| File::open(path).unwrap();
+            copy_attributes(open(work.path(b"folder")).as_fd(), open(archive.path(b"folder")).as_fd()).unwrap();
+            assert_eq!(fs::metadata(archive.path(b"folder")).unwrap().permissions().mode() & 0o7777, 0o700);
+            assert_eq!(get(&archive.path(b"folder"), b"system.posix_acl_default"), Some(access_list(7, 7, 5, 7, 5)));
+        }
+    }
+
     /// On a volume that keeps modes and nothing else (tests/ci/fs-volumes.sh), and on a stick.
     #[cfg(target_os = "linux")]
     #[test]
     fn what_a_volume_cannot_hold_is_told_and_the_copy_is_made() {
-        // The named person's, the group's, the mask and the others', and what the copy has.
-        let cases = [((6, 0, 6, 0), 0o600), ((6, 6, 4, 0), 0o640), ((0, 6, 6, 4), 0o600), ((4, 6, 6, 6), 0o644)];
+        // The named person's, the group's, the mask and the others'.
+        let cases = [(6, 0, 6, 0), (6, 6, 4, 0), (0, 6, 6, 4), (4, 6, 6, 6)];
         let plain = std::env::var_os("KIT_FS_PLAIN").map(PathBuf::from);
         for volume in plain.iter().cloned().chain(super::super::tests::sticks()) {
             let to = Scratch::within(&volume, "plain");
@@ -981,7 +1038,7 @@ mod tests {
             work.write(b"none", "mine");
             let copied = go(&work, b"none", &to, b"none", Way::default(), |_| ()).unwrap();
             assert_eq!(copied.not_kept, NotKept::default(), "a file without any");
-            for (i, ((person, group, mask, others), expected)) in cases.into_iter().enumerate() {
+            for (i, (person, group, mask, others)) in cases.into_iter().enumerate() {
                 let name = format!("{i}");
                 work.write(name.as_bytes(), "mine");
                 set(&work.path(name.as_bytes()), b"user.xdg.tags", b"red");
@@ -991,7 +1048,7 @@ mod tests {
                 assert_eq!(to.read(name.as_bytes()).as_deref(), Some("mine"));
                 // A stick has its own modes.
                 if plain.as_ref() == Some(&volume) {
-                    assert_eq!(mode(&to.path(name.as_bytes())), expected, "{person} {group} {mask} {others}");
+                    assert_eq!(mode(&to.path(name.as_bytes())), 0o600, "{person} {group} {mask} {others}");
                 }
                 println!("on a stick or a plain volume: {} told", volume.display());
             }

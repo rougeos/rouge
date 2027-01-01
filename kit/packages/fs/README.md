@@ -205,10 +205,11 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
 | --- | --- |
 | Content, modification date | Yes. A volume that cannot hold the date, as some shares, leaves the time of the copy. |
 | Permissions | Read, write and run for the owner, the group and the others; never the set-user and set-group bits. FAT has none: the copy has the stick's own. |
+| The group's and the others' rights | The copy's group is the person's, or the destination folder's. Where it is another than the file's, the group and the others each get only what both had: `0640` becomes `0600`, `0664` becomes `0644`, `0644` stays. In an access list the same goes for the owning group and the others; named entries stay. The copy's group is not changed: a shared folder's own group is meant. |
 | Attributes (`user.*` on Linux) | Where a download came from, tags, a comment: names and values as they are. On macOS every attribute, the mark of a download among them. |
 | `security.*`, `trusted.*` | Never. They are the system's own and hold rights and labels, which a copy must not be given. |
 | `user.document-portal.*` | Never. They say where the file that the portal shows is, which is not true of a copy. |
-| Access list (Linux) | Yes, in place of the one that the destination's folder would give. Its numbers are those of this computer: on a disk taken to another one they can mean other people. |
+| Access list (Linux) | Yes, in place of the one that the destination's folder would give. A file without one, in a folder with a default list, gets that list's named people and groups, as the folder's rule says. Its numbers are those of this computer: on a disk taken to another one they can mean other people. |
 | Access list (macOS) | No. The copy has what its folder gives. |
 | Owner, group | No: the copy is the person's. |
 
@@ -217,9 +218,8 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
 - `attributes`: the destination takes none (FAT, exFAT, some shares), has no room for one (ext4 holds
   about 4 kB for each file, btrfs 16 kB for each value), or one could not be read. At most 64 kB is
   read of one value and 1 MiB of all.
-- `accessList`: the destination takes none. The copy's group and others then have only what the file
-  gave them *and* every person and group that the list names, so that nobody can do more with the copy
-  than with the file. Some can do less.
+- `accessList`: the destination takes none. The copy is then the person's alone: its group and others
+  have no rights.
 
 A copy is its own file: to move to another volume by copying, say what `notKept` holds before the first
 file is removed.

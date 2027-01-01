@@ -11,10 +11,10 @@
 //! no such kinds of names, and every one is carried: the mark of a download among them.
 
 use std::ffi::CStr;
-use std::fs::{File, Permissions};
+use std::fs::{File, Metadata, Permissions};
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
 use super::Side;
 
@@ -34,8 +34,7 @@ const DEFAULT_LIST: &CStr = c"system.posix_acl_default";
 pub struct NotKept {
     /// An attribute that was attached to the file is not attached to the copy.
     pub attributes: bool,
-    /// The copy has no access list like the file's: it is open to nobody more than the file was, and
-    /// can be to fewer.
+    /// The copy has no access list like the file's: it is open to the person alone.
     pub access_list: bool,
 }
 
@@ -52,23 +51,28 @@ pub fn copy_attributes(from: BorrowedFd<'_>, to: BorrowedFd<'_>) -> Result<NotKe
         if !facts.is_dir() {
             return Err((side, io::Error::from_raw_os_error(libc::ENOTDIR)));
         }
-        Ok((file, facts.permissions().mode()))
+        Ok((file, facts))
     };
-    let (from, mode) = open(Side::Source, from)?;
-    let (to, mode_there) = open(Side::Destination, to)?;
-    let (not_kept, permissions) = carry(&from, &to, mode);
+    let (from, facts) = open(Side::Source, from)?;
+    let (to, facts_there) = open(Side::Destination, to)?;
+    let (not_kept, permissions) = carry(&from, &to, &facts);
     // The sticky bit only takes rights away.
-    let permissions = permissions | mode & 0o1000 | mode_there & 0o2000;
+    let permissions = permissions | facts.mode() & 0o1000 | facts_there.mode() & 0o2000;
     let _ = to.set_permissions(Permissions::from_mode(permissions));
     Ok(not_kept)
 }
 
 /// Sets on `to`, which is still writable for its owner, the attributes and the access list of `from`,
-/// whose mode is `mode`: what did not come, and the permissions that the copy is to have. A file
+/// whose facts are `facts`: what did not come, and the permissions that the copy is to have. A file
 /// that has neither costs one call.
-pub(super) fn carry(from: &File, to: &File, mode: u32) -> (NotKept, u32) {
+///
+/// The copy's group is the person's, or the destination folder's. Where that is another than the
+/// file's, the group and the others get what both had, in the mode and in a list alike: those of the
+/// new group were others to the file, and those of the old one may be others to the copy.
+pub(super) fn carry(from: &File, to: &File, facts: &Metadata) -> (NotKept, u32) {
     let mut not_kept = NotKept::default();
-    let mode = mode & 0o777;
+    let mode = facts.mode() & 0o777;
+    let is_same_group = to.metadata().is_ok_and(|to| to.gid() == facts.gid());
     let mut short = [0; 1024];
     let mut long = Vec::new();
     let listed = match sys::list(from, &mut short) {
@@ -119,31 +123,37 @@ pub(super) fn carry(from: &File, to: &File, mode: u32) -> (NotKept, u32) {
     if has_default {
         not_kept.access_list |= match list_of(from, DEFAULT_LIST) {
             Ok(None) => false,
-            Ok(Some(list)) => sys::set(to, DEFAULT_LIST, &list).is_err(),
+            Ok(Some(list)) => !carried_list(list, is_same_group).is_some_and(|(list, _)| sys::set(to, DEFAULT_LIST, &list).is_ok()),
             Err(_) => true,
         };
     }
+    let without_list = if is_same_group { mode } else { for_another_group(mode) };
     if !has_list {
-        return (not_kept, mode);
+        return (not_kept, without_list);
     }
     let permissions = match list_of(from, ACCESS_LIST) {
-        Ok(None) => mode,
-        Ok(Some(list)) => {
-            if sys::set(to, ACCESS_LIST, &list).is_ok() {
-                // The mode says the same as the list, so setting it changes nothing of it.
-                mode
-            } else {
+        Ok(None) => without_list,
+        Ok(Some(list)) => match carried_list(list, is_same_group) {
+            // The mode's group bits are the list's mask, and its others' the list's.
+            Some((list, others)) if sys::set(to, ACCESS_LIST, &list).is_ok() => mode & 0o770 | others,
+            // The copy cannot say who may do what: it is the person's alone.
+            _ => {
                 not_kept.access_list = true;
-                without_list(&list, mode)
+                mode & 0o700
             }
-        }
-        // A list that cannot be read: for the owner alone.
+        },
         Err(_) => {
             not_kept.access_list = true;
             mode & 0o700
         }
     };
     (not_kept, permissions)
+}
+
+/// The mode of a file without a list, for a copy of another group.
+fn for_another_group(mode: u32) -> u32 {
+    let both = mode >> 3 & mode & 7;
+    mode & 0o700 | both << 3 | both
 }
 
 /// The access list of `file` of this name; None where it has none, or its file system keeps none.
@@ -160,30 +170,39 @@ fn list_of(file: &File, name: &CStr) -> io::Result<Option<Vec<u8>>> {
 }
 
 /// An entry's tag, as linux/posix_acl.h has them.
-const NAMED_PERSON: u16 = 0x02;
 const OWNING_GROUP: u16 = 0x04;
 const NAMED_GROUP: u16 = 0x08;
 const MASK: u16 = 0x10;
 const OTHERS: u16 = 0x20;
 
-/// The permissions of a file that has no list, which give nobody more than `list` does (as
-/// linux/posix_acl_xattr.h has it: the version 2, then each entry's tag, rights and number). A named
-/// person or group may have fewer rights than the group or the others: without the entry they would
-/// fall under one of those, so each is cut down to what every named entry has. One that cannot be
-/// read leaves the owner's rights alone.
-fn without_list(list: &[u8], mode: u32) -> u32 {
-    let owner = mode & 0o700;
-    let Some((version, entries)) = list.split_first_chunk::<4>() else { return owner };
-    if u32::from_le_bytes(*version) != 2 || entries.len() % 8 != 0 {
-        return owner;
+/// `list` as the copy takes it (linux/posix_acl_xattr.h: the version 2, then each entry's tag,
+/// rights and number), and what it gives the others. For a copy of another group, the owning group
+/// and the others get what both had. Named entries stay: one who is in a named group and in the new
+/// one has the rights of either, so the owning group gets no more than every named group has. None for
+/// a list that cannot be read.
+fn carried_list(mut list: Vec<u8>, is_same_group: bool) -> Option<(Vec<u8>, u32)> {
+    let (version, entries) = list.split_first_chunk_mut::<4>()?;
+    let (entries, rest) = entries.as_chunks_mut::<8>();
+    if u32::from_le_bytes(*version) != 2 || !rest.is_empty() {
+        return None;
     }
-    let (entries, _) = entries.as_chunks::<8>();
     let entry = |e: &[u8; 8]| (u16::from_le_bytes([e[0], e[1]]), u32::from(e[2] & 7));
     let found = |tag| entries.iter().map(entry).find(|e| e.0 == tag).map(|e| e.1);
-    let (Some(group), Some(others)) = (found(OWNING_GROUP), found(OTHERS)) else { return owner };
+    let (group, others) = (found(OWNING_GROUP)?, found(OTHERS)?);
+    if is_same_group {
+        return Some((list, others));
+    }
     let mask = found(MASK).unwrap_or(7);
-    let named = entries.iter().map(entry).filter(|e| matches!(e.0, NAMED_PERSON | NAMED_GROUP)).fold(7, |all, e| all & e.1 & mask);
-    owner | (group & mask & named) << 3 | (others & named)
+    let both = group & mask & others;
+    let named = entries.iter().map(entry).filter(|e| e.0 == NAMED_GROUP).fold(7, |all, e| all & e.1);
+    for e in entries {
+        match entry(e).0 {
+            OWNING_GROUP => e[2] = (both & named) as u8,
+            OTHERS => e[2] = both as u8,
+            _ => {}
+        }
+    }
+    Some((list, both))
 }
 
 #[cfg(target_os = "linux")]
@@ -270,6 +289,8 @@ mod sys {
 mod tests {
     use super::*;
 
+    const NAMED_PERSON: u16 = 0x02;
+
     /// A list of these entries: tag and rights. The numbers of named ones are not read.
     fn list(entries: &[(u16, u32)]) -> Vec<u8> {
         let mut list = 2u32.to_le_bytes().to_vec();
@@ -281,21 +302,36 @@ mod tests {
         list
     }
 
-    /// What the system gives, by `list`, to one who is not the owner: the named person or not, in
-    /// the owning group or not, in the named group or not.
-    fn by_list(entries: &[(u16, u32)], is_person: bool, is_in_group: bool, is_in_named: bool) -> u32 {
-        let has = |tag| entries.iter().find(|e| e.0 == tag).map(|e| e.1);
+    fn entries(list: &[u8]) -> Vec<(u16, u32)> {
+        list[4..].chunks(8).map(|e| (u16::from_le_bytes([e[0], e[1]]), u32::from(e[2]))).collect()
+    }
+
+    /// One who is not the owner.
+    #[derive(Debug, Clone, Copy)]
+    struct Who {
+        is_named_person: bool,
+        is_in_owning_group: bool,
+        is_in_named_group: bool,
+    }
+
+    /// What the system gives `who`: by the list, or by the mode where there is none. Of several
+    /// matching groups, every right that one of them has: more than the system gives at once.
+    fn rights(mode: u32, list: Option<&[(u16, u32)]>, who: Who) -> u32 {
+        let Some(list) = list else {
+            return if who.is_in_owning_group { mode >> 3 & 7 } else { mode & 7 };
+        };
+        let has = |tag| list.iter().find(|e| e.0 == tag).map(|e| e.1);
         let mask = has(MASK).unwrap_or(7);
-        if is_person && let Some(rights) = has(NAMED_PERSON) {
+        if who.is_named_person && let Some(rights) = has(NAMED_PERSON) {
             return rights & mask;
         }
-        let groups = [is_in_group.then(|| has(OWNING_GROUP)), is_in_named.then(|| has(NAMED_GROUP))];
+        let groups = [who.is_in_owning_group.then(|| has(OWNING_GROUP)), who.is_in_named_group.then(|| has(NAMED_GROUP))];
         let matched: Vec<u32> = groups.into_iter().flatten().flatten().collect();
         if matched.is_empty() { has(OTHERS).unwrap() } else { matched.into_iter().fold(0, |a, r| a | r) & mask }
     }
 
     #[test]
-    fn without_its_list_a_copy_is_open_to_nobody_more_than_the_file() {
+    fn a_copy_is_open_to_nobody_more_than_the_file() {
         let optional = || std::iter::once(None).chain((0..8).map(Some));
         let mut lists = 0;
         for group in 0..8 {
@@ -303,23 +339,44 @@ mod tests {
                 for mask in optional() {
                     for person in optional() {
                         for named in optional() {
-                            let entries: Vec<(u16, u32)> = [(OWNING_GROUP, Some(group)), (OTHERS, Some(others)), (MASK, mask), (NAMED_PERSON, person), (NAMED_GROUP, named)]
+                            // A list that names anybody has a mask.
+                            if mask.is_none() && (person.is_some() || named.is_some()) {
+                                continue;
+                            }
+                            let all: Vec<(u16, u32)> = [(OWNING_GROUP, Some(group)), (OTHERS, Some(others)), (MASK, mask), (NAMED_PERSON, person), (NAMED_GROUP, named)]
                                 .into_iter()
                                 .filter_map(|(tag, rights)| Some((tag, rights?)))
                                 .collect();
-                            // As the system keeps it: the mode's group bits are the mask.
+                            // As the system keeps it: the mode's group bits are the mask. Without a
+                            // mask there is no list, only the mode.
                             let mode = 0o600 | mask.unwrap_or(group) << 3 | others;
-                            let copy = without_list(&list(&entries), mode);
-                            assert_eq!(copy & 0o700, 0o600);
-                            for who in 0..8 {
-                                let (is_person, is_in_group, is_in_named) = (who & 1 != 0, who & 2 != 0, who & 4 != 0);
-                                let had = by_list(&entries, is_person, is_in_group, is_in_named);
-                                let has = if is_in_group { copy >> 3 & 7 } else { copy & 7 };
-                                assert_eq!(has & !had, 0, "{entries:?}, {who}: {copy:o}");
-                            }
-                            // With nobody named, nothing is lost either.
-                            if person.is_none() && named.is_none() {
-                                assert_eq!(copy, 0o600 | (group & mask.unwrap_or(7)) << 3 | others);
+                            let had_list = mask.map(|_| all.as_slice());
+                            for is_same_group in [true, false] {
+                                // With the list carried over, and where the copy takes none.
+                                let (copy_mode, copy_list) = match had_list {
+                                    Some(_) => {
+                                        let (carried, others) = carried_list(list(&all), is_same_group).unwrap();
+                                        (mode & 0o770 | others, Some(entries(&carried)))
+                                    }
+                                    None => (if is_same_group { mode } else { for_another_group(mode) }, None),
+                                };
+                                let refused = had_list.map(|_| (mode & 0o700, None));
+                                for (copy_mode, copy_list) in [(copy_mode, copy_list)].into_iter().chain(refused) {
+                                    assert_eq!(copy_mode & 0o700, 0o600, "the owner");
+                                    for who in 0..16 {
+                                        let (is_named_person, is_in_old, is_in_new, is_in_named_group) = (who & 1 != 0, who & 2 != 0, who & 4 != 0, who & 8 != 0);
+                                        if is_same_group && is_in_old != is_in_new {
+                                            continue;
+                                        }
+                                        let had = rights(mode, had_list, Who { is_named_person, is_in_owning_group: is_in_old, is_in_named_group });
+                                        let has = rights(copy_mode, copy_list.as_deref(), Who { is_named_person, is_in_owning_group: is_in_new, is_in_named_group });
+                                        assert_eq!(has & !had, 0, "{all:?}, same group: {is_same_group}, {who}: {copy_mode:o} {copy_list:?}");
+                                    }
+                                }
+                                // With the same group, nothing is changed.
+                                if is_same_group && let Some(list_had) = had_list {
+                                    assert_eq!(carried_list(list(list_had), true), Some((list(list_had), others)));
+                                }
                             }
                             lists += 1;
                         }
@@ -327,15 +384,21 @@ mod tests {
                 }
             }
         }
-        assert_eq!(lists, 8 * 8 * 9 * 9 * 9);
+        assert_eq!(lists, 8 * 8 * (1 + 8 * 9 * 9));
     }
 
     #[test]
-    fn a_list_that_cannot_be_read_leaves_the_owner_alone() {
+    fn another_group_gets_what_the_group_and_the_others_both_had() {
+        for (mode, copy) in [(0o640, 0o600), (0o664, 0o644), (0o644, 0o644), (0o604, 0o600), (0o755, 0o755), (0o070, 0o000)] {
+            assert_eq!(for_another_group(mode), copy, "{mode:o}");
+        }
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_is_not_carried() {
         let whole = list(&[(OWNING_GROUP, 7), (OTHERS, 7)]);
-        assert_eq!(without_list(&whole, 0o777), 0o777);
         for broken in [&whole[..0], &whole[..3], &whole[..7], &list(&[(OTHERS, 7)]), &list(&[(OWNING_GROUP, 7)]), &[3, 0, 0, 0]] {
-            assert_eq!(without_list(broken, 0o777), 0o700, "{broken:?}");
+            assert_eq!(carried_list(broken.to_vec(), true), None, "{broken:?}");
         }
     }
 }
