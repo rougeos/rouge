@@ -1,0 +1,15 @@
+[Unit]
+Description=Try a failed mount of the users' or the machine's files again (%i)
+# Named by OnFailure= in the units that rouge-data-mounts writes (task T3000).
+# No default dependencies: it runs at once, while the start goes on.
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/mount-retry %i
+TimeoutStartSec=5min
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

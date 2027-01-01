@@ -61,6 +61,8 @@ GROUPS = {
         # What the image holds of fcitx5, and Korean typed with it in the
         # desktop's limits (T2308): one start and one account.
         "G37",
+        # A mount that fails once at a start is tried again (T3000): one start.
+        "FM1",
     ],
     # Split from boot (T1491): 393 s of tests in base run 51564142537.
     "sleep": [

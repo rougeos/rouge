@@ -34,6 +34,9 @@ config:
     install -d "%{install-root}%{datadir}/rouge"
     python3 -I splash/make-splash "%{install-root}%{datadir}/rouge/splash.bmp"
   - install -Dm755 rouge-data-mounts "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-data-mounts"
+  # A failed mount of the generator's is tried again (T3000).
+  - install -Dm755 rouge-mount-retry "%{install-root}%{libexecdir}/rouge/mount-retry"
+  - install -Dm644 rouge-mount-retry@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-mount-retry@.service"
   # The machine ID of a machine without a TPM, kept on @machine (T260).
   - install -Dm755 rouge-machine-id-keep "%{install-root}%{libexecdir}/rouge/machine-id-keep"
   - install -Dm644 rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/rouge-machine-id-keep.service"

@@ -1,0 +1,56 @@
+#!/bin/sh
+# /usr/libexec/rouge/mount-retry UNIT (task T3000): one of the three mounts
+# that rouge-data-mounts makes failed. Try it again in this start, and then
+# start what systemd gave up on because of it: a job that failed as a
+# dependency is not started again by itself. Nothing here mounts by itself:
+# the unit is started as it is, and its dependents still require it, so none
+# runs without the real mount under it. The reason of the first failure is
+# said on the console, which every test keeps.
+set -uf
+u=$1
+say() {
+  echo "mount-retry: $*" >&2
+  echo "<4>rouge-mount-retry: $*" > /dev/kmsg 2>/dev/null
+}
+say "$u failed (result $(systemctl show -p Result --value "$u")); trying again"
+sleep 0.5
+why=$(journalctl -b -q -o cat -n 4 -u "$u" 2>/dev/null)
+[ -z "$why" ] || say "its last lines: $(echo "$why" | tr '\n' ' ')"
+mounted=
+for pause in 0 2 8; do
+  sleep "$pause"
+  if systemctl start "$u"; then mounted=1; break; fi
+  say "$u failed again"
+done
+[ -n "$mounted" ] || { say "$u is still not mounted"; exit 1; }
+say "$u is mounted now"
+
+# Everything that requires it, directly or through another unit.
+seen=" $u "
+todo=$u
+while [ -n "$todo" ]; do
+  next=
+  for x in $todo; do
+    for y in $(systemctl show -p RequiredBy --value "$x"); do
+      case "$seen" in *" $y "*) continue ;; esac
+      seen="$seen$y "
+      next="$next $y"
+    done
+  done
+  todo=$next
+done
+# Of those, what a target of this start wants: one that is up, or on its way.
+wanted() {
+  for t in $(systemctl show -p WantedBy --value "$1"); do
+    case "$(systemctl show -p ActiveState --value "$t")" in active | activating | reloading) return 0 ;; esac
+    [ -z "$(systemctl show -p Job --value "$t")" ] || return 0
+  done
+  return 1
+}
+for y in $seen; do
+  [ "$y" != "$u" ] || continue
+  wanted "$y" || continue
+  systemctl is-active --quiet "$y" && continue
+  say "starting $y, which had given up waiting"
+  systemctl start --no-block "$y" || say "$y could not be started"
+done

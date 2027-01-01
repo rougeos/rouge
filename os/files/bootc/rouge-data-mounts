@@ -9,6 +9,9 @@
 # filesystem is the one bootc's root setup mounted at /sysroot. These are the
 # only places outside the ESP where anything written persists (spec 21
 # section 2.6). Encryption of either is not built yet.
+# A mount that fails is tried again in the same start (OnFailure=,
+# rouge-mount-retry@.service): what requires it, the account service first,
+# gave up at the failure and is then started again.
 set -eu
 out="${1:-/run/systemd/generator}"
 # /proc/self/mountinfo: ... mountpoint ... - fstype source superopts
@@ -27,6 +30,7 @@ unit() {  # unit NAME WHERE SUBVOL OPTIONS DESCRIPTION
 [Unit]
 Description=$5
 Before=local-fs.target
+OnFailure=rouge-mount-retry@$1.service
 
 [Mount]
 What=${src}
@@ -46,6 +50,7 @@ cat > "${out}/home.mount" <<UNIT
 [Unit]
 Description=Mount points of the users' folders (in memory)
 Before=local-fs.target
+OnFailure=rouge-mount-retry@home.mount.service
 
 [Mount]
 What=tmpfs

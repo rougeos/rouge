@@ -84,6 +84,7 @@ reserved rouge-machine
 reserved rouge-marker
 reserved rouge-memory
 reserved rouge-metadata-room
+reserved rouge-mount-retry
 reserved rouge-mtest
 reserved rouge-person-net
 reserved rouge-person-reached

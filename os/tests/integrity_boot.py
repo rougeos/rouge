@@ -783,6 +783,50 @@ TPM_TRIES = (
 )
 
 
+# What a start of FM1's is given (task T3000): a plain file where each of the
+# two mount points goes, so that both mounts fail once, and a program that
+# takes each away again as soon as its unit has failed.
+OBSTRUCT = """[Unit]
+DefaultDependencies=no
+Before=var-lib-rouge-homes.mount var-lib-rouge-machine.mount
+[Service]
+Type=exec
+ExecStartPre=/bin/sh -c 'mkdir -p /var/lib/rouge && : > /var/lib/rouge/homes && : > /var/lib/rouge/machine'
+ExecStart=/bin/sh -c 'for u in homes machine; do n=0; until systemctl -q is-failed var-lib-rouge-$$u.mount; do sleep 0.1; n=$$((n+1)); [ $$n -lt 900 ] || exit 1; done; rm /var/lib/rouge/$$u; echo t3000-obstruct-removed $$u; done'
+"""
+
+
+def t_mount_again():
+    """FM1: a mount that fails once at a start is tried again in it, and the
+    account service then starts (task T3000)."""
+    crit = ("With the mounts of @homes and @machine made to fail once, both are mounted in the same start, "
+            "with nodev,nosuid,noexec and from the disk's subvolumes, the account service and the machine area "
+            "it requires are active, and it still requires the mounts")
+    title = "A mount that fails once is tried again in the same start"
+    creds = (smbios_cred("systemd.extra-unit.t3000-obstruct.service", OBSTRUCT)
+             + smbios_cred("systemd.unit-dropin.local-fs.target", "[Unit]\nWants=t3000-obstruct.service\n"))
+    with vm(overlay("FM1"), "FM1", extra_args=creds) as v:
+        v.login(300)
+        # The login prompt comes when the account service's first job is over,
+        # failed or not: wait for the state that is judged.
+        v.run("for i in $(seq 60); do systemctl is-active -q rouge-accounts.service && break; sleep 1; done", timeout=90)
+        _, states = v.run("for u in var-lib-rouge-homes.mount var-lib-rouge-machine.mount home.mount "
+                          "rouge-machine-area.service rouge-accounts.service; do echo $u=$(systemctl is-active $u); done")
+        _, mounts = v.run("findmnt -rno TARGET,FSTYPE,OPTIONS /var/lib/rouge/homes; "
+                          "findmnt -rno TARGET,FSTYPE,OPTIONS /var/lib/rouge/machine")
+        _, needs = v.run("systemctl show -p Requires --value rouge-accounts.service")
+        _, why = v.run("journalctl -b -o cat --no-pager -u t3000-obstruct.service -u 'rouge-mount-retry@*' "
+                       "-u var-lib-rouge-homes.mount -u var-lib-rouge-machine.mount | head -n 60")
+        v.poweroff()
+    lines = [l.split() for l in mounts.splitlines() if l.startswith("/var/lib/rouge/")]
+    ok = (states.count("=active") == 5
+          and len(lines) == 2 and all(l[1] == "btrfs" and {"nodev", "nosuid", "noexec"} <= set(l[2].split(",")) for l in lines)
+          and "var-lib-rouge-homes.mount" in needs
+          # It did fail: otherwise this shows nothing.
+          and all(f"t3000-obstruct-removed {u}" in why for u in ("homes", "machine")))
+    record("FM1", title, crit, ok, f"{states}\n{mounts}\nRequires: {needs}\n{why}")
+
+
 def t_tpm_tries():
     """TT1: losing power adds nothing to the TPM's count of failed tries, which
     closes the chip to anything with a PIN when it is too high (task T1548)."""
