@@ -1,12 +1,13 @@
 // A reading of T2885: what goes, what stays and what is said. Its lines start with PROBE. Everything
 // it touches is made by it. The first part is the head of trashView.test.mjs.
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { after, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { createElement } from "react";
@@ -692,5 +693,299 @@ for i in range(int(sys.argv[3])):
       if (!rest.length) break;
       await cache.removeTrashed(rest, new AbortController().signal);
     }
+  }
+});
+
+// Second reading. Each name starts with R and the point it belongs to.
+const REPLACEMENTS = {
+  "nothing": async () => {},
+  "a file over it": async a => { await writeFile(join(a.volume, "x"), "new"); await rename(join(a.volume, "x"), join(a.trash, "Item")); },
+  "a folder in its place": async a => { await rename(join(a.trash, "Item"), join(a.volume, "aside")); await mkdir(join(a.trash, "Item")); await writeFile(join(a.trash, "Item/in"), "new"); },
+  "a link in its place": async a => { await writeFile(join(a.files, "Mine"), "mine"); await rename(join(a.trash, "Item"), join(a.volume, "aside")); await symlink(join(a.files, "Mine"), join(a.trash, "Item")); },
+  "a file over it, with a record first": async a => {
+    await writeFile(join(a.volume, "x"), "new");
+    await writeFile(join(a.info, "Item.trashinfo"), "[Trash Info]\nPath=Item\nDeletionDate=2026-12-30T10:00:00\n");
+    await rename(join(a.volume, "x"), join(a.trash, "Item"));
+  },
+  "only a record": async a => { await writeFile(join(a.volume, "r"), "[Trash Info]\nPath=Other\nDeletionDate=2026-12-30T10:00:00\n"); await rename(join(a.volume, "r"), join(a.info, "Item.trashinfo")); },
+  "taken out": async a => { await rename(join(a.trash, "Item"), join(a.files, "Item")); },
+  "taken out, and another under its name": async a => { await rename(join(a.trash, "Item"), join(a.files, "Kept")); await writeFile(join(a.trash, "Item"), "another"); },
+  "files exchanged": async a => { await rename(a.trash, join(a.volume, "trash/old")); await mkdir(a.trash); await writeFile(join(a.trash, "Item"), "other"); },
+  "Trash exchanged": async a => {
+    await rename(join(a.volume, "trash"), join(a.volume, "old")); await mkdir(join(a.volume, "trash/files"), { recursive: true });
+    await mkdir(join(a.volume, "trash/info")); await writeFile(join(a.volume, "trash/files/Item"), "other");
+  },
+  "Trash made a link": async a => { await rename(join(a.volume, "trash"), join(a.volume, "old")); await symlink(join(a.volume, "old"), join(a.volume, "trash")); },
+  "files made a link": async a => { await rename(a.trash, join(a.volume, "trash/old")); await symlink(join(a.volume, "trash/old"), a.trash); },
+};
+for (const hasRecord of [true, false]) {
+  for (const when of ["listed", "asked"]) {
+    test(`R1: changed after it was ${when}, ${hasRecord ? "with" : "no"} record`, { skip }, async t => {
+      for (const [name, change] of Object.entries(REPLACEMENTS)) {
+        const a = await real(t);
+        if (hasRecord) await a.throwAway("Item", "old"); else await writeFile(join(a.trash, "Item"), "old");
+        const cache = a.openCache();
+        const shown = await a.rows(cache);
+        if (when === "listed") await change(a);
+        const items = await cache.confirmTrash(shown);
+        if (when === "asked") await change(a);
+        const answer = items && await cache.removeTrashed(items, new AbortController().signal);
+        const now = await readFile(join(a.trash, "Item"), "utf8").catch(e => e.code);
+        say("R1", when, hasRecord ? "record" : "no record", name, {
+          proof: items?.map(i => typeof i.proof === "string" ? i.proof : "proven"),
+          removed: answer?.removed.length, gone: answer?.gone.length, left: answer?.left.map(l => l.reason), now,
+        });
+        if (name !== "nothing") assert.equal(answer?.removed.length ?? 0, 0, name);
+      }
+    });
+  }
+}
+test("R1: a row with no identity", { skip }, async t => {
+  const a = await real(t);
+  await a.throwAway("Item", "old");
+  const cache = a.openCache();
+  const [row] = await a.rows(cache);
+  for (const identity of [undefined, new Uint8Array()]) {
+    const items = await cache.confirmTrash([{ ...row, identity }]);
+    const answer = await cache.removeTrashed(items, new AbortController().signal);
+    say("R1 no identity", { proof: items[0].proof, removed: answer.removed.length, left: await a.left() });
+    assert.equal(answer.removed.length, 0);
+  }
+});
+test("R1: a row with no identity, in the window", async t => {
+  const account = await home(t);
+  account.identities.set("Notes.txt", { kind: "unavailable", reason: "unsupported" });
+  const ui = await trashScreen(t, account);
+  await pressDelete(ui, "Notes.txt");
+  say("R1 no identity, in the window", said(ui), { left: await readdir(account.trash) });
+  await act(() => ui.dialog().onConfirm());
+  await question(ui, () => ui.toolbar().trashActions.onEmpty());
+  const asked = said(ui);
+  await press(ui);
+  say("R1 no identity, all", { asked, said: said(ui), left: await readdir(account.trash) });
+});
+
+// How wide the last moment is: another thread renames a file over the name at a random time within
+// the call. Lost: the answer is "removed", and the other file is not there.
+test("R1: the last moment", { skip, timeout: 240000 }, async t => {
+  for (const hasRecord of [true, false]) {
+    const a = await real(t);
+    const signal = new Int32Array(new SharedArrayBuffer(8));
+    const worker = new Worker(`
+      const { workerData: { signal, from, to } } = require("node:worker_threads");
+      const { renameSync } = require("node:fs");
+      for (let n = 1; ; n++) {
+        while (Atomics.load(signal, 0) < n) {}
+        const end = process.hrtime.bigint() + BigInt(Atomics.load(signal, 1));
+        while (process.hrtime.bigint() < end) {}
+        try { renameSync(from, to); } catch {}
+        Atomics.store(signal, 0, -n); Atomics.notify(signal, 0);
+        while (Atomics.load(signal, 0) === -n) {}
+      }`, { eval: true, workerData: { signal, from: join(a.volume, "other"), to: join(a.trash, "Item") } });
+    const cache = a.openCache();
+    const SPAN = 3_000_000, ROUNDS = 6000;
+    const count = { rounds: 0, removedFirst: 0, changed: 0, lost: 0, other: 0 }, lostAt = [], until = Date.now() + 90_000;
+    for (let n = 1; n <= ROUNDS && Date.now() < until; n++) {
+      count.rounds = n;
+      if (hasRecord) await a.throwAway("Item", "old"); else await writeFile(join(a.trash, "Item"), "old");
+      await writeFile(join(a.volume, "other"), "new");
+      const bin = await open(join(a.volume, "trash"));
+      const files = await open(a.trash), info = await open(a.info);
+      const [found] = (await kit.identifyEntries(files, [Buffer.from("Item")])).entries;
+      const record = hasRecord ? (await kit.identifyEntries(info, [Buffer.from("Item.trashinfo")])).entries[0].identity : undefined;
+      const wait = Math.floor(Math.random() * SPAN);
+      Atomics.store(signal, 1, wait); Atomics.store(signal, 0, n);
+      const answer = await kit.removeFromTrash(bin, Buffer.from("Item"), { item: found.identity, ...record && { record } });
+      while (Atomics.load(signal, 0) !== -n) await new Promise(r => setImmediate(r));
+      const now = await readFile(join(a.trash, "Item"), "utf8").catch(() => undefined);
+      if (answer.kind === "removed" && now === "new") count.removedFirst++;
+      else if (answer.kind === "removed" && now === undefined) { count.lost++; lostAt.push(wait); }
+      else if (now === "new") count.changed++;
+      else count.other++;
+      await Promise.all([bin.close(), files.close(), info.close()]);
+      await rm(join(a.trash, "Item"), { force: true }); await rm(join(a.info, "Item.trashinfo"), { force: true });
+      Atomics.store(signal, 0, 0);
+      // The thread waits for the next number.
+    }
+    await worker.terminate();
+    lostAt.sort((x, y) => x - y);
+    say("R1 the last moment", hasRecord ? "record" : "no record", count,
+      { widthMicroseconds: Math.round(count.lost / count.rounds * SPAN / 100) / 10, lostBetween: [lostAt[0], lostAt.at(-1)].map(x => x && Math.round(x / 1000)) });
+  }
+});
+
+// Every item its own identity.
+function distinct(account) {
+  let n = 20;
+  for (const name of ["Report.pdf", "Report 2.pdf", "Notes.txt", "Photos"]) {
+    const own = Buffer.of(n++);
+    account.identities.set(name, identified(own));
+    const record = account.records.get(name);
+    if (record) account.records.set(name, { ...record, item: own });
+  }
+}
+const KINDS = {
+  removed: undefined,
+  missing: { kind: "missing" },
+  changed: { kind: "changed" },
+  partly: { kind: "partial", reason: "kept", removed: 2, listed: 3, isMarked: true },
+  denied: { kind: "failed", reason: "system", code: "EACCES" },
+  otherDisk: { kind: "failed", reason: "otherVolume" },
+  unknown: new Error("lost"),
+  noTrash: { kind: "failed", reason: "noTrash" },
+};
+test("R4: every pair of answers, and what is said", { timeout: 240000 }, async t => {
+  for (const one of Object.keys(KINDS)) for (const two of Object.keys(KINDS)) {
+    const account = await home(t);
+    distinct(account);
+    const tried = [];
+    removing(t, account, async (key, _, real) => {
+      const kind = [one, two][tried.length] ?? "removed";
+      tried.push(kind);
+      const answer = KINDS[kind];
+      if (answer instanceof Error) throw answer;
+      return answer ?? real();
+    });
+    const ui = await trashScreen(t, account);
+    await question(ui, () => ui.toolbar().trashActions.onEmpty());
+    await act(() => ui.dialog().onConfirm());
+    await pause(60);
+    const text = said(ui);
+    say("R4 pair", `${one} + ${two}`, `tried ${tried.length} of 4`, text);
+    const number = Number(/Deleted (\d+) of 4/.exec(text)?.[1] ?? 0), truth = tried.filter(k => k === "removed").length;
+    if (ui.dialogs().length) assert.equal(number, truth, `${one} + ${two}`);
+    else assert.equal(truth, 4, `silent: ${one} + ${two}`);
+    if (text.includes("Nothing was deleted")) assert.ok(!tried.some(k => ["removed", "unknown", "partly", "missing"].includes(k)), text);
+    await ui.close();
+  }
+});
+test("R4: a folder taken out of Trash by another program in the middle of its removal", { skip }, async t => {
+  const a = await real(t);
+  await a.throwAway("Folder", Object.fromEntries(Array.from({ length: 12000 }, (_, i) => [`f${i}`, "x"])));
+  const cache = a.openCache();
+  const ui = await shownTrash(t, cache, 1);
+  await pressDelete(ui, "Folder");
+  await act(() => ui.dialog().onConfirm());
+  let moved;
+  for (let i = 0; i < 2000 && !moved; i++) {
+    const n = await readdir(join(a.trash, "Folder")).then(x => x.length, () => 0);
+    if (n < 12000) moved = await rename(join(a.trash, "Folder"), join(a.files, "Folder")).then(() => "moved", e => e.code);
+  }
+  await pause(1200);
+  say("R4 taken out half removed", { moved, trash: await a.left(), kept: await readdir(join(a.files, "Folder")).then(x => x.length, e => e.code), said: said(ui) });
+});
+test("R4: two names of one file", { skip }, async t => {
+  for (const how of ["Empty Trash", "one after the other"]) {
+    const a = await real(t);
+    await writeFile(join(a.trash, "One"), "same"); await link(join(a.trash, "One"), join(a.trash, "Two"));
+    const cache = a.openCache();
+    const ui = await shownTrash(t, cache, 2);
+    if (how === "Empty Trash") {
+      await question(ui, () => ui.toolbar().trashActions.onEmpty());
+    } else {
+      await pressDelete(ui, "One"); await press(ui);
+      await until(() => ui.table().rows.length === 1);
+      await pressDelete(ui, "Two");
+    }
+    await rename(join(a.trash, "Two"), join(a.files, "Two"));
+    await press(ui);
+    say("R4 two names of one file", how, { trash: await a.left(), files: await readdir(a.files), said: said(ui) });
+  }
+});
+test("R4: removed with no answer, then asked by the other window", { skip }, async t => {
+  const a = await real(t);
+  await a.throwAway("One", "one");
+  const cache = a.openCache();
+  const open_ = cache.openHomeTrash;
+  let isLost = false;
+  cache.openHomeTrash = async () => {
+    const trash = await open_();
+    return trash && { ...trash, fs: { ...trash.fs, removeFromTrash: async (...args) => {
+      const answer = await trash.fs.removeFromTrash(...args);
+      if (isLost) { isLost = false; throw new Error("lost"); }
+      return answer;
+    } } };
+  };
+  const windows = new FilesWindows(await database(t));
+  const first = await shownTrash(t, cache, 1, windows), second = await shownTrash(t, cache, 1, windows);
+  await pressDelete(first, "One"); await pressDelete(second, "One");
+  isLost = true;
+  await press(first); await press(second);
+  say("R4 no answer, then the other window", { trash: await a.left(), first: said(first), second: said(second) });
+});
+
+test("R5: put back or taken out before the press, and before the question", { skip }, async t => {
+  for (const when of ["the press", "the question"]) {
+    const a = await real(t);
+    for (const name of ["One", "Two"]) await a.throwAway(name, name);
+    const cache = a.openCache();
+    const ui = await shownTrash(t, cache, 2);
+    await ui.select("One"); await ui.listFocus();
+    if (when === "the press") await question(ui, () => ui.key("Backspace", true, true));
+    await rename(join(a.trash, "One"), join(a.files, "One"));
+    if (when === "the press") await press(ui);
+    else await act(() => ui.key("Backspace", true, true));
+    const soon = said(ui);
+    await pause(1000);
+    say("R5 gone before", when, { soon, said: said(ui), rows: ui.ids(), selected: ui.table().selected });
+    if (ui.dialogs().length) await act(() => ui.dialog().onConfirm());
+    await pressDelete(ui, "Two");
+    say("R5 and the next", when, said(ui));
+  }
+});
+
+test("R6: equal name, folder and minute", { skip }, async t => {
+  for (const pick of [0, 1]) {
+    const a = await real(t);
+    while (new Date().getSeconds() > 50) await new Promise(r => setTimeout(r, 1000));
+    await a.throwAway("Item", "first"); await new Promise(r => setTimeout(r, 1100)); await a.throwAway("Item", "second");
+    const cache = a.openCache();
+    const ui = await shownTrash(t, cache, 2);
+    const texts = [];
+    for (const id of ui.ids()) { await pressDelete(ui, id); texts.push(said(ui)); await act(() => ui.dialog().onCancel()); }
+    const id = ui.ids()[pick], held = await readFile(join(a.trash, id), "utf8");
+    await pressDelete(ui, id); await press(ui);
+    const rest = await a.left();
+    say("R6", { isSameText: texts[0] === texts[1], text: texts[pick], chosen: [id, held], left: rest, content: await readFile(join(a.trash, rest.files[0]), "utf8"), said: said(ui) });
+    assert.notEqual(await readFile(join(a.trash, rest.files[0]), "utf8"), held);
+  }
+});
+
+test("R7: the selection and the item under it", { skip }, async t => {
+  for (const how of ["over it", "away for a while", "window shut"]) {
+    const a = await real(t);
+    for (const name of ["One", "Two"]) await a.throwAway(name, name);
+    const cache = a.openCache();
+    const windows = new FilesWindows(await database(t));
+    let ui = await shownTrash(t, cache, 2, windows);
+    await ui.select("One");
+    await pause(50);
+    if (how === "window shut") { ui.browser.flush?.(); }
+    if (how === "away for a while") {
+      await rename(join(a.trash, "One"), join(a.volume, "aside"));
+      await until(() => !ui.ids().includes("One"));
+      await writeFile(join(a.trash, "One"), "another");
+      await until(() => ui.ids().includes("One"));
+    } else if (how === "over it") {
+      await writeFile(join(a.volume, "x"), "another"); await rename(join(a.volume, "x"), join(a.trash, "One"));
+    } else {
+      await act(() => ui.sidebar().onSelect(""));
+      await pause(100);
+      await writeFile(join(a.volume, "x"), "another"); await rename(join(a.volume, "x"), join(a.trash, "One"));
+      await ui.openTrash();
+    }
+    await pause(900);
+    say("R7", how, { selected: ui.table().selected });
+    await ui.close();
+  }
+});
+test("R2: the button", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  for (const ask of [() => pressDelete(ui, "Notes.txt"), () => question(ui, () => ui.toolbar().trashActions.onEmpty())]) {
+    await ask();
+    const { isDestructive, isDefault, variant } = ui.button("files-removal-confirm");
+    say("R2 button", said(ui).split(" |")[0], { isDestructive, isDefault, variant });
+    await act(() => ui.dialog().onCancel());
   }
 });
