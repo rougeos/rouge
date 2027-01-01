@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
 import { eject, hardDrive, lock } from "@rouge-kit/icons";
-import { t } from "@rouge-kit/intl";
+import { t, useLocale } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
 import { FilesBrowser } from "./filesBrowser.tsx";
@@ -63,6 +63,7 @@ export const Files: FC<FilesProps> = props => {
   const sidebar = useSidebar();
   const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
+  const { language } = useLocale();
   const { destinations, hints } = useStandardFolders();
   const { snapshot } = useFolder("", hints);
   const { action } = useDockFolders();
@@ -117,7 +118,7 @@ export const Files: FC<FilesProps> = props => {
       });
     }
     return { sections, targets, actions };
-  }, [destinations, locations]);
+  }, [destinations, locations, language]);
 
   const selected = active && `disk-${active.volume}`;
   const drive = selected ? targets.get(selected) : undefined;
