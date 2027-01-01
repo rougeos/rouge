@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
-import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
+import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw, x } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
 import { plural, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -14,6 +14,7 @@ import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
 import { FindApps, STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
 import { StoreCommands } from "./storeCommands.tsx";
+import { stageName } from "./stageName.ts";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
 
 //
@@ -175,6 +176,12 @@ const Footer = tiwi(Row)`
   justify-center
   gap-3
   items-center
+`;
+
+const Install = tiwi(Row)`
+  items-center
+  gap-2
+  w-full
 `;
 
 //
@@ -472,6 +479,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                       isCompact={isCompact}
                       isSample={!!sample}
                       stage={selectedJob?.stage}
+                      percent={selectedJob?.downloadPercent}
                       isGroupUpdate={!!selectedJob?.group}
                       screenshots={pictures}
                       onChooseSource={selection => {
@@ -534,6 +542,18 @@ export const AppStore: FC<AppStoreProps> = props => {
                           </Header>
                         </>
                       )}
+                      {section === "library" && live?.installs.map(({ app, selection, stage, percent, isFailed, dismiss }) => {
+                        const open = () => visit({ ...current, item: app.id, selection, top: 0 });
+                        const { name } = app;
+                        return (
+                          <Install key={app.id}>
+                            <AppTile app={app} isBusy={!isFailed} isFailed={isFailed} percent={percent} showsPublisher={false}
+                              status={stage ? stageName(stage) : t`Couldn’t install. Nothing was installed.`} onPress={open} />
+                            {isFailed && <Button onPress={open}><Tr>Try Again</Tr></Button>}
+                            {isFailed && <IconButton label={t`Dismiss ${name}`} icon={x} onPress={dismiss} />}
+                          </Install>
+                        );
+                      })}
                       {count > 0 && <Grid>
                         {matches.slice(0, limit).map((firstApp, i) => i % columns === 0 && (
                           <Pair key={firstApp.id}>
@@ -542,11 +562,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                               const currentState = stateOf(app);
                               const stage = job?.stage;
                               const status = app.isSystem ? t`System App`
-                                : stage === "removing" ? t`Removing…`
-                                : stage === "installing" ? t`Installing…`
-                                : stage === "downloading" ? t`Downloading…`
-                                : stage === "preparing" ? t`Preparing…`
-                                : stage === "waiting" ? t`Waiting…`
+                                : stage ? stageName(stage)
                                 : currentState === "new" ? t`Update available`
                                 : currentState === "ready" ? t`Ready on next launch`
                                 : currentState === "installed" ? t`Installed` : undefined;

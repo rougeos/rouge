@@ -1,12 +1,12 @@
 import { currentLanguage, languageTag } from "@rouge-kit/intl";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import { callService, followService, type InstalledApp } from "@rouge-kit/system";
 import type { Listing as CatalogRow } from "./listings.ts";
 import { readCatalog } from "./readCatalog.ts";
 import { updateStatus } from "./updateStatus.ts";
 import { useCatalogImport, type MissingReason } from "./useCatalogImport.ts";
-import { useStoreActions, type StoreActionsController } from "./useStoreActions.ts";
+import { useStoreActions, type StoreActionsController, type AppRequest } from "./useStoreActions.ts";
 import { useStoreIcons, type ReadIcon } from "./useStoreIcons.ts";
 import { useStoreIndex } from "./useStoreIndex.ts";
 import { useStoreInventory, type StoreInventoryController, type StoreMode } from "./useStoreInventory.ts";
@@ -107,6 +107,15 @@ export interface LiveMarket {
   readonly hasActiveUpdate: boolean;
   /** The selected app was removed and the last List says that it is still open. */
   readonly isRemovedButOpen: boolean;
+  /** The person's installs that are not in Library yet: at work, or failed until dismissed. */
+  readonly installs: readonly {
+    readonly app: Listing;
+    readonly selection: Selection;
+    readonly stage: Stage | undefined;
+    readonly percent: number | undefined;
+    readonly isFailed: boolean;
+    readonly dismiss: () => void;
+  }[];
   readonly selectionFor: (app: Listing) => Selection | undefined;
   readonly stateOf: ReturnType<typeof updateStatus>["stateOf"];
 }
@@ -151,6 +160,20 @@ export const useMarket = controller(function useMarket(route: Route, services = 
   const updating = new Set(jobs.flatMap(job =>
     job.kind === "update" && installed.get(job.id)?.source === job.source ? [job.id] : []));
   const { page } = store;
+  const asked: readonly AppRequest[] =
+    useSyncExternalStore(source.requests.subscribe, source.requests.all);
+  const installs = asked.flatMap(request => {
+    const { id } = request.build;
+    const isFailed = !!request.failed || request.reply.kind === "failed" || request.reply.kind === "notSent";
+    if (request.kind !== "install" || !request.selection || installed.has(id) || !(isFailed || request.isPending)) return [];
+    const job = isFailed ? undefined : jobs.find(job => job.id === id && job.source === request.build.source);
+    return [{
+      app: { id, source: request.build.source, name: request.name ?? id, summary: "", category: -1 },
+      selection: request.selection, isFailed,
+      stage: isFailed ? undefined : job?.stage ?? "waiting" as const, percent: job?.downloadPercent,
+      dismiss: () => source.requests.forget(id),
+    }];
+  });
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
   const choice = route.selection;
   const supplier = page?.source?.name;
@@ -229,7 +252,7 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       store: catalog, actions, updates, selected, selectionFor, stateOf,
       total: (shown ?? now).total, isReading, hasMissing: (shown ?? now).hasMissing,
       missingReason: (shown ?? now).missingReason,
-      hasActiveUpdate: updating.size > 0,
+      hasActiveUpdate: updating.size > 0, installs,
       // A reread keeps the last answer, so that the line does not come and go.
       isRemovedButOpen: !store.failure && store.inventory?.kept.kind === "value" &&
         store.inventory.kept.value.some(app => app.id === choice?.id && app.isRunning === true),

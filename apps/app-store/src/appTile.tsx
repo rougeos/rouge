@@ -14,6 +14,8 @@ interface AppTileProps {
   readonly rank?: number;
   readonly isBusy?: boolean;
   readonly percent?: number;
+  /** Its status says what went wrong. */
+  readonly isFailed?: boolean;
   readonly status?: Text;
   readonly showsPublisher?: boolean;
   readonly onPress: () => void;
@@ -81,12 +83,19 @@ const Summary = tiwi.text`
   truncate
 `;
 
+const Problem = tiwi.text`
+  text-[13px]
+  leading-[18px]
+  text-danger
+  truncate
+`;
+
 //
 // Component.
 //
 
 export const AppTile: FC<AppTileProps> = props => {
-  const { app, rank, isBusy, percent, status, showsPublisher, onPress } = props;
+  const { app, rank, isBusy, percent, isFailed, status, showsPublisher, onPress } = props;
   const { name, publisher, summary } = app;
   const detail = showsPublisher && publisher ? status ? t`${publisher} · ${status}` : publisher : status;
   const description = summary && detail ? t`${summary}. ${detail}` : detail || summary;
@@ -97,7 +106,7 @@ export const AppTile: FC<AppTileProps> = props => {
       <Copy>
         <Name>{name}</Name>
         {!!summary && <Summary>{summary}</Summary>}
-        {!!detail && <Summary>{detail}</Summary>}
+        {!!detail && (isFailed ? <Problem>{detail}</Problem> : <Summary>{detail}</Summary>)}
       </Copy>
       {isBusy && (
         <Meter role="none">

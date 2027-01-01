@@ -241,7 +241,7 @@ for (const [step, fields] of [["cancelled", {}], ["failed", { error: "Offline" }
   test(`T3074 Install is offered again after a job that ended as ${how}, without Reload`, async t => {
     const s = await installing(t, `again-${how}`);
     await s.end(step, fields);
-    assert.ok(s.button("Install"), "Install");
+    assert.ok(s.button(step === "failed" ? "Try Again" : "Install"), "a way to try again");
   });
 }
 
@@ -288,7 +288,7 @@ test("T3074 Update All: a press that follows it at once does not cancel, and bac
 const ERRORS = ["Offline", "SourceDown", "BadSignature", "UnknownSource", "SourceOff", "UnknownApp", "NoCatalogue",
   "NoRoom", "NotInstalled", "Changed", "Busy", "UnknownJob", "TooLate", "NoRuntime", "NoFramework", "Interrupted",
   "BadRequest", "NotAllowed", "Failed", "SomethingNewer"];
-const FAILURE = /Software couldn’t|You’re offline|enough space/;
+const FAILURE = /Software couldn’t|Couldn’t install|already installed|You’re offline|enough space/;
 
 for (const error of ERRORS) {
   test(`T3094 after an install that failed with ${error}: the line, and Install again`, async t => {
@@ -299,15 +299,16 @@ for (const error of ERRORS) {
     assert.match(s.said(), FAILURE, "at once");
     assert.ok(s.says("Maps") && s.says("Permission Requests"), "the app's page");
     assert.ok(!s.says("Loading the Catalog"), "not an empty window");
-    assert.ok(!s.button("Install"), "no Install on a reading that is over");
+    assert.ok(!s.button("Try Again") && !s.button("Install"), "no press on a reading that is over");
     while (s.pending(appsService.list).length) await s.list([]);
     assert.match(s.said(), FAILURE, "before the source answered");
     if (s.pending(appsService.look).length) await s.answer(appsService.look, offer);
     assert.match(s.said(), FAILURE, "and after");
-    assert.ok(s.button("Install"), "Install");
+    assert.ok(s.button("Try Again"), "Try Again");
+    assert.ok(s.says("Nothing was installed."));
     assert.ok(!s.says("Reload this page"), "nothing to do by hand");
     s.now.at += 2000;
-    await s.press("Install");
+    await s.press("Try Again");
     assert.equal(s.sent(appsService.install), 2);
     assert.doesNotMatch(s.said(), FAILURE, "gone at the next press");
   });
@@ -335,7 +336,8 @@ for (const isAway of [false, true]) {
     await s.watch();
     await back();
     assert.match(s.said(), FAILURE);
-    assert.ok(s.button("Install"), "Install");
+    assert.ok(s.button("Try Again"), "Try Again");
+    assert.ok(s.says("Nothing was installed."));
     const line = s.screen.root.findAll(n => typeof n.type !== "string" && n.props.role === "status")
       .filter(n => FAILURE.test(s.textOf(n)));
     assert.equal(line.length === 0, !isAway, "announced once");

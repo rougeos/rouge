@@ -6,6 +6,8 @@ import { useCatalog } from "./useCatalog.ts";
 import { useSampleMarket } from "./useSampleMarket.ts";
 import { useMarket } from "./useMarket.ts";
 import { sampleMarket } from "./sampleMarket.ts";
+import { EXAMPLE, installFakes } from "./installExamples.ts";
+import { createStoreIndex } from "./useStoreIndex.ts";
 
 //
 // Constants.
@@ -24,6 +26,8 @@ const AUTOMATIC: readonly Fake[] = [fake(useMarket, () => useSampleMarket(useMem
 }, [])))];
 const FIRST: readonly Fake[] = [SAMPLE, fake(useCatalog, () => ({ apps: undefined }))];
 const EMPTY: readonly Fake[] = [SAMPLE, fake(useCatalog, () => ({ apps: [] }))];
+const INSTALL = { group: "Apps/Software/Install", size: [1072, 772], padding: 24, background: "sunken",
+  db: createStoreIndex, moving: true } as const;
 
 //
 // Entries.
@@ -88,3 +92,57 @@ export const NoMatches = entry("No matches", () => (
 export const Empty = entry("Empty app catalog", () => (
   <Fakes fakes={EMPTY}><AppStore testID="appStore-empty" /></Fakes>
 ), SETTINGS);
+
+// The page as it is over an install of the person (T3094).
+
+export const TryInstall = entry("Try it: Install fails, Try Again succeeds", () => (
+  <Fakes fakes={installFakes()}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-try" /></Fakes>
+), INSTALL);
+
+export const InstallWaiting = entry("Waiting", () => (
+  <Fakes fakes={installFakes({ step: "waiting" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-waiting" /></Fakes>
+), INSTALL);
+
+export const InstallPreparing = entry("Preparing", () => (
+  <Fakes fakes={installFakes({ step: "preparing" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-preparing" /></Fakes>
+), INSTALL);
+
+export const InstallDownloading = entry("Downloading 42%", () => (
+  <Fakes fakes={installFakes({ step: "downloading", percent: 42 })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-downloading" /></Fakes>
+), INSTALL);
+
+export const InstallInstalling = entry("Installing", () => (
+  <Fakes fakes={installFakes({ step: "installing" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-installing" /></Fakes>
+), INSTALL);
+
+export const InstallFailed = entry("Failed, no reason given", () => (
+  <Fakes fakes={installFakes({ step: "failed", error: "Failed" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-failed" /></Fakes>
+), INSTALL);
+
+export const InstallOffline = entry("Failed: offline", () => (
+  <Fakes fakes={installFakes({ step: "failed", error: "Offline" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-offline" /></Fakes>
+), INSTALL);
+
+export const InstallNoRoom = entry("Failed: no room", () => (
+  <Fakes fakes={installFakes({ step: "failed", error: "NoRoom" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-noroom" /></Fakes>
+), INSTALL);
+
+export const InstallAlready = entry("Already installed", () => (
+  <Fakes fakes={installFakes({ step: "failed", error: "AlreadyInstalled" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-already" /></Fakes>
+), INSTALL);
+
+export const InstallOtherSource = entry("Installed from another source", () => (
+  <Fakes fakes={installFakes({ step: "failed", error: "OtherSource" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-other" /></Fakes>
+), INSTALL);
+
+export const InstallInImage = entry("Part of the system", () => (
+  <Fakes fakes={installFakes({ step: "failed", error: "InImage" })}><AppStore defaultQuery="maps" defaultItem={EXAMPLE} testID="install-image" /></Fakes>
+), INSTALL);
+
+export const LibraryInstalling = entry("Library while installing", () => (
+  <Fakes fakes={installFakes({ step: "downloading", percent: 42 })}><AppStore defaultSection="library" testID="library-installing" /></Fakes>
+), INSTALL);
+
+export const LibraryFailed = entry("Library after a failed install", () => (
+  <Fakes fakes={installFakes({ step: "failed", error: "Failed" })}><AppStore defaultSection="library" testID="library-failed" /></Fakes>
+), INSTALL);

@@ -9,7 +9,7 @@ import type { StoreJobsSource } from "./useStoreJobs.ts";
 
 type InstallSource = "verified" | "changed" | "unknown";
 
-interface Request {
+export interface AppRequest {
   /** Local evidence only. Install takes the name and commit, never this mark. */
   readonly reviewedMark?: string;
   readonly completed?: {
@@ -25,6 +25,9 @@ interface Request {
   readonly reply: { readonly kind: "sending" } | ServiceResult<{ readonly job: string }>;
   /** How its job failed. */
   readonly failed?: AppJob;
+  /** What the person pressed Install on, for the row that Library shows of it. */
+  readonly name?: string;
+  readonly selection?: NonNullable<StoreInventoryController["page"]>["selection"];
   /** An answer to Cancel says nothing about the outcome of the job. */
   readonly cancelReply?: { readonly kind: "sending" } | ServiceResult<Record<string, never>>;
   readonly isPending: boolean;
@@ -34,7 +37,7 @@ export interface StoreActionsController {
   /** Pass along with this inventory to useStoreIndex, even without a selected app. */
   readonly catalogs: { readonly isStale: boolean; readonly isCurrent: () => boolean };
   /** The last request for this app, with the build shown at the press. */
-  readonly request: Request | undefined;
+  readonly request: AppRequest | undefined;
   /** The acknowledged job. Its restart flag is historical. */
   readonly job: AppJob | undefined;
   /** Current restart advice only when List and Watch agree on the open builds. */
@@ -77,11 +80,11 @@ function busy(jobs: readonly AppJob[], id: string): boolean {
 // One set of requests for the lifetime of the Store's shared Watch. A
 // window owns its offer and its inventory, never another window's writes.
 export function storeRequests() {
-  const byId = new Map<string, Request>();
+  const byId = new Map<string, AppRequest>();
   const listeners = new Set<(settled?: string) => void>();
   let scope = new AbortController();
-  const renewed = new WeakMap<Request, string>();
-  const checks = new Map<Request, { stop: AbortController; readers: Set<() => void> }>();
+  const renewed = new WeakMap<AppRequest, string>();
+  const checks = new Map<AppRequest, { stop: AbortController; readers: Set<() => void> }>();
   // One of Software's two Watches follows the account. Every lost receipt,
   // including Update All, gets a turn on the other after its own write.
   const enqueue = readQueue(1);
@@ -94,8 +97,10 @@ export function storeRequests() {
     });
   }
 
-  function put(request: Request, settled?: string) {
+  let all: readonly AppRequest[] = [];
+  function put(request: AppRequest, settled?: string) {
     byId.set(request.build.id, request);
+    all = [...byId.values()];
     listeners.forEach(notify => notify(settled));
   }
 
@@ -104,17 +109,24 @@ export function storeRequests() {
     get: (id: string) => byId.get(id),
     put,
     freshWatch,
+    /** Every request of this process, for a view that lists them. */
+    all: () => all,
+    forget(id: string) {
+      if (!byId.delete(id)) return;
+      all = [...byId.values()];
+      listeners.forEach(notify => notify());
+    },
     subscribe(notify: (settled?: string) => void) {
       listeners.add(notify);
       return () => { listeners.delete(notify); };
     },
-    revise(request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending" | "completed" | "failed">>) {
+    revise(request: AppRequest, change: Partial<Pick<AppRequest, "cancelReply" | "isPending" | "completed" | "failed">>) {
       const latest = byId.get(request.build.id);
       if (latest?.build !== request.build || (change.isPending === false && !latest.isPending)) return;
       put({ ...latest, ...change }, change.isPending === false ? request.build.id : undefined);
     },
     // Share the last post-install observation, ordered by read start across windows.
-    observe(request: Request, store: StoreInventoryController, canConfirmAbsence: boolean) {
+    observe(request: AppRequest, store: StoreInventoryController, canConfirmAbsence: boolean) {
       const { completed, build } = request;
       const { inventory, listOrder } = store;
       if (!completed || listOrder <= completed.order || byId.get(build.id) !== request) return;
@@ -133,7 +145,7 @@ export function storeRequests() {
     },
     // An end can reach all windows without an intervening active row.
     // Retire a reading taken before this end and ask once across windows.
-    recheck(request: Request, end: string) {
+    recheck(request: AppRequest, end: string) {
       if (byId.get(request.build.id) !== request || renewed.get(request) === end) return;
       checks.get(request)?.stop.abort();
       const next = { ...request };
@@ -141,7 +153,7 @@ export function storeRequests() {
       put(next);
     },
     // Share one fresh reading until the last interested page leaves.
-    verify(request: Request, call: typeof callService, ready: () => void) {
+    verify(request: AppRequest, call: typeof callService, ready: () => void) {
       if (byId.get(request.build.id) !== request) return;
       let check = checks.get(request);
       if (!check) {
@@ -169,6 +181,7 @@ export function storeRequests() {
       checks.forEach(check => check.stop.abort());
       checks.clear();
       byId.clear();
+      all = [];
     },
   };
 }
@@ -331,7 +344,7 @@ export const useStoreActions = controller(function useStoreActions(
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
   const reading = useMemo(() => ({}), [snapshot.kind, id, inventory, job?.job]);
-  const started = useRef(new WeakMap<Request["build"], object>());
+  const started = useRef(new WeakMap<AppRequest["build"], object>());
   useEffect(() => {
     if (!request?.isPending || !isCurrent?.()) return;
     if (request.reply.kind === "sending") {
@@ -368,7 +381,7 @@ export const useStoreActions = controller(function useStoreActions(
     ready.current = undefined;
     return requests.signal;
   };
-  function start(app: Request["build"],
+  function start(app: AppRequest["build"],
     operation: { kind: "install" } | { kind: "update" | "remove"; installations: readonly string[] }) {
     const signal = take();
     if (!signal) return;
@@ -376,7 +389,9 @@ export const useStoreActions = controller(function useStoreActions(
     const build = { id: app.id, source: app.source, commit: app.commit };
     const reviewedMark = kind === "install" && page?.source?.mark.kind === "value" ? page.source.mark.value : undefined;
     started.current.set(build, reading);
-    requests.put({ kind, build, reviewedMark, reply: { kind: "sending" }, isPending: true });
+    const named = kind === "install" && offer?.name.kind === "value" ? offer.name.value : undefined;
+    const about = { kind, build, reviewedMark, name: named, selection: kind === "install" ? page?.selection : undefined };
+    requests.put({ ...about, reply: { kind: "sending" }, isPending: true });
     const result = operation.kind === "install" ? call(appsService.install, build, { signal }) :
       call(appsService[operation.kind], { id: build.id, installations: operation.installations }, { signal });
     void result.then(reply => {
@@ -385,7 +400,7 @@ export const useStoreActions = controller(function useStoreActions(
       const isPending = reply.kind === "done" || reply.kind === "unknown" || error === "Changed" || error === "InImage" ||
         (kind === "install" ? error === "AlreadyInstalled" || error === "OtherSource" : error === "NotInstalled") ||
         (kind === "update" && (error === "SourceOff" || error === "UnknownSource"));
-      requests.put({ kind, build, reviewedMark, reply, isPending });
+      requests.put({ ...about, reply, isPending });
     });
   }
 

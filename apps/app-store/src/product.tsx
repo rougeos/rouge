@@ -1,5 +1,5 @@
 import { useState, type FC } from "react";
-import { AppIcon, Button, Column, Icon, Link, Pressable, Row, Select } from "@rouge-kit/components";
+import { AppIcon, Button, Column, Icon, Link, Pressable, ProgressBar, Row, Select } from "@rouge-kit/components";
 import { chevronDown, chevronRight, shieldCheck } from "@rouge-kit/icons";
 import { formatSize, t, Tr } from "@rouge-kit/intl";
 import { Image, type ImageSource } from "@rouge-kit/react";
@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { FlatPortDetails } from "./flatPortDetails.tsx";
 import { ProductAccess } from "./productAccess.tsx";
 import { JobNotice } from "./jobNotice.tsx";
+import { stageName } from "./stageName.ts";
 import { SettledButton } from "./settledButton.tsx";
 import { categories } from "./categories.ts";
 import { type LiveMarket, type Listing, type Action, type Stage, type State, type Selection } from "./useMarket.ts";
@@ -22,6 +23,8 @@ interface ProductProps {
   readonly isCompact: boolean;
   readonly isSample: boolean;
   readonly stage?: Stage;
+  /** 0 to 100 while downloading. */
+  readonly percent?: number;
   readonly isGroupUpdate: boolean;
   readonly screenshots: readonly ImageSource[];
   readonly onChooseSource: (selection: Selection) => void;
@@ -69,8 +72,15 @@ const Meta = tiwi.text`
 
 const Action = tiwi(Column)`
   items-end
-  gap-1
+  gap-2
   shrink-0
+  max-w-[280px]
+`;
+
+const Working = tiwi(Column)`
+  w-[200px]
+  items-end
+  gap-1
 `;
 
 const Controls = tiwi(Row)`
@@ -146,7 +156,7 @@ const Label = tiwi(Row)`
 //
 
 export const Product: FC<ProductProps> = props => {
-  const { app, live, state, isCompact, isSample, stage, isGroupUpdate, screenshots, onChooseSource, onPublisher, onEnlarge, onChange } = props;
+  const { app, live, state, isCompact, isSample, stage, percent, isGroupUpdate, screenshots, onChooseSource, onPublisher, onEnlarge, onChange } = props;
   const [isExpanded, setExpanded] = useState(false);
   const isInstalled = state === "installed" || state === "ready" || state === "new";
   const { name, publisher } = app;
@@ -160,6 +170,10 @@ export const Product: FC<ProductProps> = props => {
     ? choices?.unavailable.find(source => source.name === page.selection.offer?.source)
     : choices?.unavailable[0];
   const missingSource = missing?.title || missing?.name;
+  // Said beside the button, with Try Again in the button's place (T3094).
+  const isNotInstalled = actions?.request?.kind === "install" &&
+    (!app.source || actions.request.build.source === app.source) && (actions.job?.step === "failed" ||
+      actions.request.reply.kind === "failed" || actions.request.reply.kind === "notSent");
   const downloadSize = offer && formatSize(offer.download);
   const diskSize = offer && formatSize(offer.disk);
   const installedSize = page?.installed && formatSize(page.installed.disk);
@@ -196,13 +210,22 @@ export const Product: FC<ProductProps> = props => {
           {actions ? (
             <>
               {app.isSystem && <Meta><Tr>System App</Tr></Meta>}
-              {stage && <Tagline role="status">{stage === "removing" ? t`Removing…`
-                : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
-                : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
+              {stage && (
+                <Working>
+                  <Controls>
+                    <Tagline role="status">{stageName(stage)}</Tagline>
+                    {stage === "downloading" && percent !== undefined && <Meta>{t`${percent}%`}</Meta>}
+                  </Controls>
+                  <ProgressBar label={stageName(stage)}
+                    value={stage === "downloading" && percent !== undefined ? percent / 100 : undefined} />
+                </Working>
+              )}
+              {isNotInstalled && <JobNotice controller={actions} isStillOpen={false} isUpToDate={false} />}
               {actions.install && (
                 // Back after a Cancel, it stands where that was.
-                <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={!!actions.request?.cancelReply}
-                  onPress={actions.install}><Tr>Install</Tr></SettledButton>
+                <SettledButton testID="software-install" variant="primary" size="large" isPill
+                  isInPlaceOfAnother={!!actions.request?.cancelReply}
+                  onPress={actions.install}>{isNotInstalled ? <Tr>Try Again</Tr> : <Tr>Install</Tr>}</SettledButton>
               )}
               {actions.cancel && <SettledButton isInPlaceOfAnother onPress={actions.cancel}><Tr>Cancel</Tr></SettledButton>}
               {(actions.remove || actions.update) && (
@@ -240,7 +263,7 @@ export const Product: FC<ProductProps> = props => {
         <Body role="status">{actions.reservation === "app"
           ? t`This app comes with the system and can’t be installed separately.`
           : t`This app or a component it needs comes with the system and can’t be installed separately.`}</Body>
-      ) : actions && (!actions.request || !app.source || actions.request.build.source === app.source) &&
+      ) : actions && !isNotInstalled && (!actions.request || !app.source || actions.request.build.source === app.source) &&
         <JobNotice controller={actions} isStillOpen={!!live?.isRemovedButOpen} isUpToDate={false} />}
       {actions?.installSource === "changed" && <Body role="status"><Tr>The source changed since you chose this app. Check the installed copy in Library.</Tr></Body>}
       {choices?.status === "lost" && (
