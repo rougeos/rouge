@@ -66,7 +66,8 @@ from kitapp import App, find  # noqa: E402
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel  # noqa: E402
 from launcher import BUNDLE, SCREEN, Desktop  # noqa: E402
 from shell import BUNDLE as WINDOW  # noqa: E402
 from switcher import Window  # noqa: E402

@@ -67,7 +67,8 @@ for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", 
 from atspi import Client  # noqa: E402
 from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
 from shell import window  # noqa: E402
 
 BUNDLE = os.path.join(SHELL, "dist", "app.mjs")

@@ -39,7 +39,8 @@ from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from upower import UPower  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
 from shell import window  # noqa: E402
 from launcher import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
 from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402

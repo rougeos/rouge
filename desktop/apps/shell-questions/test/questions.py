@@ -40,7 +40,8 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Announced, Client, said  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
-from painter import COMPOSITOR, ask, pixel, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import pixel  # noqa: E402
 from shell import window  # noqa: E402
 import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402

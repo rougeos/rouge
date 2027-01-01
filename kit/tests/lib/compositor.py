@@ -10,6 +10,10 @@ SIZE = (480, 240)  # points; the compositor's --size is in pixels
 
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
 
+# The desktop's own painter, and its bundle as `kit-react build` writes it.
+PAINTER = os.path.join(KIT, "..", "desktop", "apps", "shell-painter")
+PAINTER_BUNDLE = os.path.join(PAINTER, "dist", "app.mjs")
+
 
 def ask(path, req, timeout=10):
     """One request to the control socket; a picture's PNG comes back as the answer's "png"."""

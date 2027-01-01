@@ -30,7 +30,8 @@ for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (
 # (At the end: a step there is named typing.py, which in front would stand for the standard library's.)
 sys.path.append(os.path.join(KIT, "..", "desktop", "compositor", "test", "steps"))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
 from paused import Guard  # noqa: E402
 from launcher import BUNDLE, FAULTS, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
 

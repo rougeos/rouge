@@ -43,7 +43,7 @@ from kitapp import CLI, NODE, RUN, App, Inspect, InspectError, find, inspect_pat
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from painter import pixel, png_rows  # noqa: E402
+from pixels import pixel, png_rows  # noqa: E402
 from launcher import SHOWING, assistive, blur_behind  # noqa: E402
 from switcher import Window  # noqa: E402
 

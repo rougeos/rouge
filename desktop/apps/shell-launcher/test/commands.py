@@ -37,7 +37,7 @@ for folder in (HERE, os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packa
 from kitapp import App, line_call  # noqa: E402
 from checks import check, failures  # noqa: E402
 from launcher import BUNDLE, COMPOSITOR, DOWN, ENTER, ESC, HELPER, SCREEN, Desktop  # noqa: E402
-from painter import ask, wait_for  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
 
 APP = os.path.join(KIT, "packages", "components", "test", "app", "dist", "exportedMenus.mjs")
 READER = next((p for p in (os.path.join(KIT, "target", "addon", "rouge-menus"), os.path.join(KIT, "..", "desktop", "system", "target", "release", "rouge-menus")) if os.access(p, os.X_OK)), None)

@@ -22,7 +22,7 @@ sys.path[:0] = [str(KIT / "packages/components/test"), str(KIT / "tests/bench")]
 from bench import proc_cpu_ms
 from launches import owner_pid, pause
 from lifetime import sway_close
-from painter import wait_for
+from compositor import wait_for
 
 ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
