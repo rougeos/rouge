@@ -124,14 +124,14 @@ def first():
     for one in made:
         run(ENV, "stop", one["id"])
     return {"mark": os.path.exists(f"{at}/first-made"), "made": made, "downloading": downloading,
-            "folder": os.path.isdir(os.path.expanduser("~/user/Projects"))}
+            "folder": os.path.isdir(os.path.expanduser("~/files/Projects"))}
 
 
 def undone(ids):
     """Removes the environments `ids` and what the first one and the test left."""
     said = [run(ENV, "remove", i) for i in ids]
-    shutil.rmtree(os.path.expanduser("~/user/g7term"), True)
-    for path, away in (("~/user/Projects", os.rmdir), ("~/config/environments/first-made", os.remove)):
+    shutil.rmtree(os.path.expanduser("~/files/g7term"), True)
+    for path, away in (("~/files/Projects", os.rmdir), ("~/config/environments/first-made", os.remove)):
         try:
             away(os.path.expanduser(path))
         except OSError as e:
@@ -140,7 +140,7 @@ def undone(ids):
 
 
 def environment():
-    folder = os.path.expanduser("~/user/g7term")
+    folder = os.path.expanduser("~/files/g7term")
     os.makedirs(folder, exist_ok=True)
     rc, made = run(ENV, "create", "--name", "g7term", "--image", IMAGE, "--folder", folder)
     if rc:
@@ -204,7 +204,7 @@ def beside():
     """Another app that asks for Terminal's socket, installed beside it, and what
     it and Terminal each find there."""
     # The top of a person's home cannot be written.
-    at = os.path.expanduser("~/user/g7-beside")
+    at = os.path.expanduser("~/files/g7-beside")
     shutil.rmtree(at, ignore_errors=True)
     os.makedirs(f"{at}/app/files")
     os.makedirs(f"{at}/app/export")

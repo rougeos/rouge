@@ -14,7 +14,7 @@ USER, PASSWORD = "noa", "Sign-in-33"
 HOME = f"/home/{USER}"
 CONFIG, DATA = f"{HOME}/config/xdg/config", f"{HOME}/config/xdg/data"
 EXPORTS = f"{HOME}/config/flatpak/exports/share"
-RAN = f"{HOME}/user/g33"  # what a file that was read leaves behind
+RAN = f"{HOME}/files/g33"  # what a file that was read leaves behind
 APP_TMP = f"{HOME}/apps/org.rouge.Test.G33/tmp"
 SOUND = ["pipewire.service", "pipewire-pulse.service", "wireplumber.service"]
 

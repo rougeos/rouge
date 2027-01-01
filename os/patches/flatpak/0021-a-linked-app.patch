@@ -6,11 +6,11 @@ package asks for org.freedesktop.Flatpak=talk may talk to it: the person's
 rouge-environments answers that name, and runs a command only for an app
 that the person linked to an environment, inside it. A linked app, whose
 link is the file rouge-link in its data directory, is also given the
-folders listed there, after the ceiling: folders at or under ~/user, for
+folders listed there, after the ceiling: folders at or under ~/files, for
 the install the link names. A folder is left out, and the log says so, where
 the person's overrides or the command line say something of it, say no to a
 folder above it, or say no or read only for one below it, by whatever name
-(read as said, before the ceiling). Each is opened with openat2, through no link and beneath ~/user,
+(read as said, before the ceiling). Each is opened with openat2, through no link and beneath ~/files,
 and mounted by that descriptor (--bind-fd), so that nothing can be put in
 its place between the look and the mount. A folder inside another of them
 is left out. A linked folder's place in the app's own home is one that is used. A
@@ -151,7 +151,7 @@ index 23de922..01565c9 100644
 +        continue;
 +      path = folder->path + strlen (home) + 1;
 +      g_hash_table_add (persistent_names, g_strndup (path, strcspn (path, "/")));
-+      if (GPOINTER_TO_INT (g_hash_table_lookup (places, "user")) != FLATPAK_EXPORT_PLACE_PARENT &&
++      if (GPOINTER_TO_INT (g_hash_table_lookup (places, "files")) != FLATPAK_EXPORT_PLACE_PARENT &&
 +          !clear_home_place (home_fd, path, FLATPAK_EXPORT_PLACE_DIRECTORY, per_app_dir_lock_fd, error))
 +        return FALSE;
 +    }
@@ -168,7 +168,7 @@ index 23de922..01565c9 100644
 + * package asks for org.freedesktop.Flatpak may talk to it: the person's
 + * rouge-environments answers that name, and runs a command only for an app
 + * that the person linked to an environment, inside it. A linked app is also
-+ * given the environments' folders, which are under the person's own ~/user. */
++ * given the environments' folders, which are under the person's own ~/files. */
 +
 +#define ACCOUNTS_LIST "/run/rouge/accounts-list/%u.json"
 +#define LINK_FILE "rouge-link"
@@ -331,11 +331,11 @@ index 23de922..01565c9 100644
 +}
 +
 +/* The folders of the app's link, for after the ceiling: what the person gave
-+ * this app by linking it, at or under ~/user. Each is held open from here on,
++ * this app by linking it, at or under ~/files. Each is held open from here on,
 + * so that what is mounted is what was looked at. A folder inside another of
 + * them is left out: it is there already. The file is the person's own, in the
 + * app's record, which no app is shown; any program of theirs could as well
-+ * answer "yes" to the question about ~/user, which holds all of these. */
++ * answer "yes" to the question about ~/files, which holds all of these. */
 +void
 +flatpak_context_open_link (FlatpakContext *context,
 +                           FlatpakContext *person,
@@ -372,7 +372,7 @@ index 23de922..01565c9 100644
 +      g_key_file_get_boolean (keys, "link", "refused", NULL))
 +    return;
 +
-+  user = g_build_filename (home, "user", NULL);
++  user = g_build_filename (home, "files", NULL);
 +  user_fd = link_openat (AT_FDCWD, user, 0);
 +  folders = g_key_file_get_string_list (keys, "link", "folders", NULL, NULL);
 +  for (int i = 0; user_fd >= 0 && folders != NULL && folders[i] != NULL; i++)

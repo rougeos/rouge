@@ -102,7 +102,7 @@ def any_id(account):
     has no desktop that could ask."""
     path, ceiling = f"/run/sweep-reserved-{account.uid}", f"/run/sweep-ceiling-{account.uid}"
     open(path, "w").write("rouge-reserved-ids 1\norg.rouge.Nobody\n")
-    sh(f"sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' {CEILING} > {ceiling}")
+    sh(f"sed -e 's|^ask files$|filesystem ~/files|' -e '/^ask /d' {CEILING} > {ceiling}")
     for made, over in ((path, RESERVED), (ceiling, CEILING)):
         os.chmod(made, 0o644)
         sh(f"mount --bind {made} {over}")

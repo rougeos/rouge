@@ -561,7 +561,7 @@ def players():
     app = Player(APP, in_app(), THERE, f"{WORK}/player.py")
     # Files of the person's, in no app's folder, which both players name. The first is read by the
     # player outside itself, so that its refusal is not a file that is not there.
-    mine = f"{HOME}/user/now-playing-test.png"
+    mine = f"{HOME}/files/now-playing-test.png"
     with as_the_user():
         with open(mine, "wb") as f:
             f.write(SECRET)

@@ -218,7 +218,7 @@ class Start:
 
     def __init__(self, user, app, script="", env=(), options=()):
         self.begun = time.monotonic()
-        script = script or ('f=no; [ -e "$HOME/user/rp-mark" ] && f=yes; w=no; echo x 2>/dev/null > "$HOME/user/rp-wrote" && w=yes; '
+        script = script or ('f=no; [ -e "$HOME/files/rp-mark" ] && f=yes; w=no; echo x 2>/dev/null > "$HOME/files/rp-wrote" && w=yes; '
                             'echo "ran files=$f writes=$w variable=${ROUGE_START_WITHOUT_QUESTIONS-unset}"')
         command = [*unit(user), *(f"--setenv={e}" for e in env), "flatpak", *options, "run", "--command=bash", app, "-c", script]
         self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -331,7 +331,7 @@ class Repo:
                 must(f"gzip -c {d}/xml > {d}/files/share/app-info/xmls/{app}.xml.gz && rm {d}/xml")
             if app.endswith("Bus"):
                 with open(f"{d}/export/share/dbus-1/services/{app}.service", "w") as f:
-                    f.write(f"[D-BUS Service]\nName={app}\nExec=bash -c 'echo opened >> \"$HOME/user/rp-bus\"'\n")
+                    f.write(f"[D-BUS Service]\nName={app}\nExec=bash -c 'echo opened >> \"$HOME/files/rp-bus\"'\n")
             must(f"flatpak build-export {self.sign} {self.dir}/repo {d} stable")
         must(f"flatpak build-update-repo {self.sign} {self.dir}/repo && chmod -R a+rX {self.dir}/repo", 300)
 
@@ -550,9 +550,9 @@ def rp4(repo, d):
     must(f"rm -rf {system}; mkdir {system}; cp -a /var/lib/flatpak/overrides {system}/; export {env}; flatpak remote-add --system --gpg-import={repo.dir}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/ && "
          f"flatpak install --system -y --noninteractive {SOURCE} {app('Shared')}", 300)
     must("systemctl start user@0.service")
-    probe = "echo ran; echo user=; ls ~/user 2>&1 | head -3"
+    probe = "echo ran; echo user=; ls ~/files 2>&1 | head -3"
     root = sh(quoted(["systemd-run", "--user", "-M", "root@.host", "--collect", "--wait", "-q", "-P", f"--setenv={env}",
-                      "flatpak", "run", "--command=bash", app("Shared"), "-c", "echo ran files=$([ -e ~/user ] && echo yes || echo no)"]))
+                      "flatpak", "run", "--command=bash", app("Shared"), "-c", "echo ran files=$([ -e ~/files ] && echo yes || echo no)"]))
     log = sh("journalctl -b -q -o cat -u rouge-answers -n 5")[1]
     note("RP4", "root", root[0] == 0 and "ran files=no" in root[1] and unread not in root[1] and not d.new(n), (root, log))
     # A service has no manager of a person's, so no app of its gets a scope and
@@ -565,7 +565,7 @@ def rp4(repo, d):
     shown = sh(quoted(["systemd-run", "--collect", "--wait", "-q", "-P", "-p", "User=rouge-example", "-p", "RuntimeDirectory=rp-service",
                         "--setenv=HOME=/run/rp-service", f"--setenv={env}",
                        "flatpak", "info", "--show-permissions", app("Shared")]))
-    note("RP4", "service", served[0] not in (0, 193, 194, 195) and unread not in served[1] and time.monotonic() - begun < 9 and shown[0] == 0 and "~/user" not in shown[1]
+    note("RP4", "service", served[0] not in (0, 193, 194, 195) and unread not in served[1] and time.monotonic() - begun < 9 and shown[0] == 0 and "~/files" not in shown[1]
          and unread not in shown[1] and not d.new(n), (served, shown))
     first = Start("rp1", app("Shared"), env=[env]).end()
     other = Start("rp2", app("Shared"), env=[env, "ROUGE_START_WITHOUT_QUESTIONS=1"]).end()
@@ -619,7 +619,7 @@ def rp5(repo, d):
 # writes what it has (busctl: see SPAWN in flatpak-guest.py).
 SPAWN = r"""
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
-W='f=no; [ -e "$HOME/user/rp-mark" ] && f=yes; echo "files=$f variable=${ROUGE_START_WITHOUT_QUESTIONS-unset}" > "$XDG_DATA_HOME/copy'${NAME-}'"'
+W='f=no; [ -e "$HOME/files/rp-mark" ] && f=yes; echo "files=$f variable=${ROUGE_START_WITHOUT_QUESTIONS-unset}" > "$XDG_DATA_HOME/copy'${NAME-}'"'
 for g in "$@"; do
   busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
     'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 ${FLAGS:-0} 0
@@ -652,25 +652,25 @@ def rp6(repo, d):
         """The app, which says that it is open and then waits for the file."""
         sh(f"rm -f {data}/open {data}/copy {go[1]}")
         s = Start("rp1", app("Later"), f': > "$XDG_DATA_HOME/open"; while [ ! -e "{go[0]}" ]; do read -t 0.2 x < /dev/zero; done; '
-                                       'set -- 1; . "$HOME/user/rp-spawn"')
+                                       'set -- 1; . "$HOME/files/rp-spawn"')
         until(lambda: os.path.exists(f"{data}/open"), 30)
         return s
 
     d.do(yes=["files", "notifications"])
     n = len(d.questions())
-    with open("/home/rp1/user/rp-spawn", "w") as f:
+    with open("/home/rp1/files/rp-spawn", "w") as f:
         f.write(SPAWN)
-    s, wrote = copy('set -- 1; . "$HOME/user/rp-spawn"')
+    s, wrote = copy('set -- 1; . "$HOME/files/rp-spawn"')
     s.end()
     note("RP6", "copy", s.rc == 0 and wrote == "files=yes variable=unset" and d.new(n) == [("update", app("Later"), ["notifications"])], (s, wrote, d.new(n)))
     # Updated while it is open: the copy is of a build that nobody was asked
     # about, and starts with what the app has.
     n = len(d.questions())
     d.do(yes=None)
-    s = open_until(("$HOME/user/rp-go", "/home/rp1/user/rp-go"))
+    s = open_until(("$HOME/files/rp-go", "/home/rp1/files/rp-go"))
     repo.publish((app("Later"), FILES + "sockets=pulseaudio;\n\n" + NOTICES, "The late one"))
     updated = as_user("rp1", f"flatpak update --user -y --noninteractive {app('Later')} 2>&1", 300)
-    must("touch /home/rp1/user/rp-go")
+    must("touch /home/rp1/files/rp-go")
     there = until(lambda: os.path.exists(f"{data}/copy"), 20)
     time.sleep(0.3)
     wrote = open(f"{data}/copy").read().strip() if there else "no copy"
@@ -704,7 +704,7 @@ def rp6(repo, d):
         s = Start("rp1", app("Moves"), f': > "$XDG_DATA_HOME/open"; while [ ! -e "$XDG_DATA_HOME/go" ]; do read -t 0.2 x < /dev/zero; done; set -- 1; {script}')
         until(lambda: os.path.exists(f"{data}/open"), 30)
         return s, lambda: must(f"touch {data}/go")
-    newest = 'FLAGS=2 NAME=-newest; . "$HOME/user/rp-spawn"'
+    newest = 'FLAGS=2 NAME=-newest; . "$HOME/files/rp-spawn"'
     s, go = open_moves(newest)
     n = len(d.questions())
     repo.publish((app("Moves"), FILES + "\n" + NOTICES, "The mover"))
@@ -715,7 +715,7 @@ def rp6(repo, d):
     s.end()
     note("RP6", "copy-newest", updated[0] == 0 and got == "files=yes variable=unset" and d.new(n) == [("update", app("Moves"), ["notifications"])], (updated, s, got, d.new(n)))
     # What was said about an install is said to its own copies alone.
-    s, go = open_moves(f'. "$HOME/user/rp-spawn"; {newest}')
+    s, go = open_moves(f'. "$HOME/files/rp-spawn"; {newest}')
     n = len(d.questions())
     as_user("rp1", f"flatpak uninstall --user -y --noninteractive {app('Moves')}")
     install("Moves")
@@ -744,7 +744,7 @@ def rp6(repo, d):
     wrote = {x: sh(f"cat {x}")[1].split(" ")[0] for x in sorted(glob.glob(f"{mine}/copy*") + glob.glob(f"{other}/copy*"))}
     nobody = answers_of("rp1", app("Never"))
     typed = as_user("rp1", f"flatpak run --running-copy=1-1 --command=bash {app('Never')} -c "
-                           "'echo files=$([ -e ~/user/rp-mark ] && echo yes || echo no); echo > $XDG_DATA_HOME/copy-command' 2>&1")
+                           "'echo files=$([ -e ~/files/rp-mark ] && echo yes || echo no); echo > $XDG_DATA_HOME/copy-command' 2>&1")
     note("RP6", "copy-own-words", wrote == {f"{mine}/copy-options": "files=no", f"{mine}/copy-variable": "files=no"}
          and typed[0] == 0 and "files=no" in typed[1] and os.path.exists(f"{other}/copy-command")
          and answers_of("rp1", app("Never")) == nobody and not d.new(n), (s, wrote, typed, nobody, d.new(n)))
@@ -752,13 +752,13 @@ def rp6(repo, d):
     # A call on the bus, whose caller gives up before the person answers: the
     # app opens then, once.
     d.do(yes=["files"], after=6)
-    sh("rm -f /home/rp1/user/rp-bus")
+    sh("rm -f /home/rp1/files/rp-bus")
     called = as_user("rp1", "busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig; "
                             f"busctl --user --timeout=2 call {app('Bus')} / org.freedesktop.DBus.Peer Ping 2>&1")
-    early = os.path.exists("/home/rp1/user/rp-bus")
-    until(lambda: os.path.exists("/home/rp1/user/rp-bus"), 15)
+    early = os.path.exists("/home/rp1/files/rp-bus")
+    until(lambda: os.path.exists("/home/rp1/files/rp-bus"), 15)
     time.sleep(2)
-    opened = sh("cat /home/rp1/user/rp-bus")[1]
+    opened = sh("cat /home/rp1/files/rp-bus")[1]
     note("RP6", "bus", called[0] != 0 and not early and opened == "opened" and d.new(n) == [("first", app("Bus"), ["files"])], (called, early, opened, d.new(n)))
     s = Start("rp1", app("Files"), "exit 193").end(), Start("rp1", app("Files"), "exit 7").end()
     note("RP6", "own-status", [x.rc for x in s] == [193, 7] and "is not started" not in s[0].out, s)
@@ -797,7 +797,7 @@ def rp8(repo, d):
         return as_user("rp1", f"flatpak info --user --show-permissions {app('Files')}"), as_user("rp1", f"flatpak info --user --show-permissions {app('Both')}")
     n = len(d.questions())
     yes, no = permissions()
-    note("RP8", "shown", yes[0] == no[0] == 0 and "~/user" in yes[1] and "~/user" not in no[1], (yes, no))
+    note("RP8", "shown", yes[0] == no[0] == 0 and "~/files" in yes[1] and "~/files" not in no[1], (yes, no))
 
     def said_of(name):
         out = as_user("rp1", f"python3 -I {ME} call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.Access '{json.dumps({'id': app(name)})}'")[1]
@@ -809,7 +809,7 @@ def rp8(repo, d):
     def folders(name):
         """Whether it has the person's folder, or the word for why that is not known."""
         said = said_of(name)
-        return said.get("access_missing") or "~/user" in [g["what"]["name"] for g in said["access"]["gets"]]
+        return said.get("access_missing") or "~/files" in [g["what"]["name"] for g in said["access"]["gets"]]
 
     def first_start(name):
         said = said_of(name)
@@ -843,14 +843,14 @@ def rp8(repo, d):
     note("RP8", "access-unread", r == ("answers-not-readable", "answers-not-readable", ["files"]), r)
     # A yes is for what the package asks for, and the command line is none.
     s = Start("rp1", app("Quiet"), options=[]).end()
-    rc, out = as_user("rp1", f"flatpak run --filesystem=home --filesystem=~/user --command=bash {app('Quiet')} -c 'echo ran files=$([ -e ~/user/rp-mark ] && echo yes || echo no)' 2>&1")
+    rc, out = as_user("rp1", f"flatpak run --filesystem=home --filesystem=~/files --command=bash {app('Quiet')} -c 'echo ran files=$([ -e ~/files/rp-mark ] && echo yes || echo no)' 2>&1")
     note("RP8", "command-line", s.has(files=False) and rc == 0 and "ran files=no" in out and not d.new(n), (s, rc, out))
     # The switch off: neither service is asked, and an app has what this
     # image's ceiling gives to every app.
     with open(f"{SHARE}/ceiling") as f:
         asking = f.read()
     with open(f"{HERE}/share/ceiling", "w") as f:
-        f.write(re.sub(r"(?m)^ask .*$", "", asking) + "filesystem ~/user\n")
+        f.write(re.sub(r"(?m)^ask .*$", "", asking) + "filesystem ~/files\n")
     must("systemctl stop rouge-answers.socket rouge-answers.service && systemctl --user -M rp1@ stop rouge-permissions.service")
     s = [Start("rp1", app("Both")).end(), Start("rp1", app("Never")).end()]
     had = folders("Both"), folders("Never"), first_start("Never"), asks("Never")
@@ -940,7 +940,7 @@ def everything():
             must(f"rouge-accounts create {user} --size 2G", env={"NEWPASSWORD": PASSWORD})
             must(f"rouge-accounts signin {user}", env={"PASSWORD": PASSWORD})
             must(f"loginctl enable-linger {user}; systemctl start user@{uid(user)}.service")
-        must("install -o rp1 -g rp1 -m 644 /dev/null /home/rp1/user/rp-mark")
+        must("install -o rp1 -g rp1 -m 644 /dev/null /home/rp1/files/rp-mark")
         repo = Repo()
         repo.publish((app("Files"), FILES, "The asker"), (app("Both"), FILES + "\n" + NOTICES, None), (app("Close"), FILES, None), (app("None"), "", None),
                      (app("Quiet"), "", "The quiet one"), (app("Grows"), FILES, "The grower"), (app("Later"), FILES, "The late one"), (app("Never"), FILES, "Nobody's"),

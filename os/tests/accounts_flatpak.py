@@ -192,7 +192,7 @@ def judge_links(ln):
         and plain("shell_off"),
         "shell_given": lines("shell")[-2:] == ["shell=/run/flatpak/environment-shell", "program=there"],
         "shell_at_a_terminal": len(heard("shell_terminal")) >= 4 and heard("shell_terminal")[-4] == "in-the-environment"
-        and heard("shell_terminal")[-3].endswith("/user/f33-extra")
+        and heard("shell_terminal")[-3].endswith("/files/f33-extra")
         and heard("shell_terminal")[-2:] == ["<a  b><><$(id)>", "status=7"]
         and "in-the-environment" in str(ln.get("shell_typed", "")) and heard("shell_typed")[-1:] == ["status=5"],
         "shell_without_a_terminal": rc("shell_piped") == 0 and lines("shell_piped")[-1] == "in-the-app",
@@ -202,7 +202,7 @@ def judge_links(ln):
         and g("requests_after").get("parameters", {}).get("requests") == [],
         "linked": "error" not in g("link") and linked == [talk] and here("linked"),
         "command": rc("command") == 7 and lines("command")[-2:] == ["word", "f33-file"]
-        and lines("command")[-3:][0].endswith("/user/f33"),
+        and lines("command")[-3:][0].endswith("/files/f33"),
         # A program that is not there makes a row say nothing.
         "no_missing_program": bool(ln) and not any(w in json.dumps(ln) for w in ("command not found", "(os error 2)")),
         "folder": rc("folder") == 0 and seen("folder") == ["found f33-file", "looked"],
@@ -213,12 +213,12 @@ def judge_links(ln):
         and "outside-file" not in said("swapped"),
         "another_app": refused("other") and no_folder("other_folder"),
         "signal": "got-term" in said("signalled") and rc("signalled") == 3,
-        "folder_it_started_in": rc("cwd") == 0 and lines("cwd")[-1].endswith("/user/f33-extra"),
+        "folder_it_started_in": rc("cwd") == 0 and lines("cwd")[-1].endswith("/files/f33-extra"),
         "ends_at_once": "ran=200" in said("at_once"),
         "large_call": rc("large") != 0 and "the command is too long" in said("large")
         and bool(ln.get("heard")) and ln.get("heard") == ln.get("heard_after"),
         "other_goes_on": "ended=" in str(ln.get("first_ended", "")) and "ended=0" not in str(ln.get("first_ended", ""))
-        and "/user/f33-second" in str(ln.get("second_up", "")) and "went-on" in str(ln.get("second_end", ""))
+        and "/files/f33-second" in str(ln.get("second_up", "")) and "went-on" in str(ln.get("second_end", ""))
         and "ended=0" in str(ln.get("second_end", "")),
         "unlinked_while_starting": ln.get("starting") == "activating" and "ended=" in str(ln.get("start_end", ""))
         and "ran-anyway" not in str(ln.get("start_end", "")),
@@ -478,7 +478,7 @@ def judge_own_home(o):
         user-dirs.dirs that is empty is left of a start that was told."""
         s = seen(k)
         return (s.get("ran") == ["yes"] and not s.get("marker") and s.get("told") in (["absent"], [""])
-                and set(s.get("entry", [])) == {"apps", "config", "user", ".fg-kept", *more}
+                and set(s.get("entry", [])) == {"apps", "config", "files", ".fg-kept", *more}
                 and set(s.get("in_apps", [])) == {"org.rouge.Test.Ask.None"} and set(s.get("in_config", [])) <= {"flatpak", "xdg"}
                 and set(s.get("own_folder", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox", "reserved"}
                 and not s.get("in_user"))
@@ -494,7 +494,7 @@ def judge_own_home(o):
         # Its Home's own name on the disk, an ordinary folder, and of what is
         # mounted there no more than the names.
         "on the disk": disk.splitlines()[:1] == ["home u1 700 directory"] and "inode 256" not in disk.splitlines()
-                       and set(disk.splitlines()[2:]) == {f"home/{n}" for n in ("apps", "config", "user", ".fg-kept", ".fg-rc", "fg-saved")}
+                       and set(disk.splitlines()[2:]) == {f"home/{n}" for n in ("apps", "config", "files", ".fg-kept", ".fg-rc", "fg-saved")}
                        and words.split() == ["saved", "new"],
         "in a snapshot": out("snapshot").split() == ["saved"],
         "sees no more": is_as_before("first") and is_as_before("second", mine) and is_as_before("without_again", mine),
@@ -507,13 +507,13 @@ def judge_own_home(o):
         "without the person's folder again": "tried=no" in out("left_try").splitlines() and "ran=yes" in out("left_try").splitlines()
                                              and seen("left_look").get("ran") == ["yes"] and not seen("left_look").get("in_user"),
         "one copy with it, one without": "tried=no" in out("hold_try").splitlines() and out("held").split() == ["late=yes", "late"],
-        "files of the app's own under its name": out("hold_names").split() == ["home/user", "fg-mine"]
+        "files of the app's own under its name": out("hold_names").split() == ["home/files", "fg-mine"]
                                                  and "fg-own-home" in seen("hold_person").get("in_user", [])
                                                  and seen("alone_without").get("in_user") == ["fg-mine"]
-                                                 and "user.set-aside" in seen("alone_person").get("entry", [])
+                                                 and "files.set-aside" in seen("alone_person").get("entry", [])
                                                  and "fg-own-home" in seen("alone_person").get("in_user", [])
-                                                 and out("alone_names").split() == ["home/user", "home/user.set-aside", "mine"],
-        "a link or a file in the way": out("in_place").split() == ["in", "in", "mine", "two", "/home/u1/user/fg-target", "deep"]
+                                                 and out("alone_names").split() == ["home/files", "home/files.set-aside", "mine"],
+        "a link or a file in the way": out("in_place").split() == ["in", "in", "mine", "two", "/home/u1/files/fg-target", "deep"]
                                        and o.get("target") == "",
         "a link for the folder": refused("linked_home") and refused("linked_config"),
         "a whole Home declared": "data/fg-whole" in out("whole_at").splitlines() and "home/fg-whole" not in out("whole_at").splitlines()
@@ -530,7 +530,7 @@ def judge_session_places(se):
         r = (se.get("runs") or {}).get(who) or {}
         lines = kv_lines(r.get("out", ""))
         return set(lines.get("wrote", [])), set(lines.get("refused", [])), set(r.get("there") or [])
-    mine = {"user"}
+    mine = {"files"}
     # The list of default apps lies right in a folder of which the sandbox may
     # have a stand-in of its own: a write there can succeed and reach nothing,
     # so of this place only the person's own file says (`there`).
@@ -978,7 +978,7 @@ def part_fp():
     inst_ok = (i.get("install", [1])[0] == 0 and i.get("install_greedy", [1])[0] == 0
                and "org.rouge.Test.Greedy" in i.get("list", [1, ""])[1]
                and "/active/files" in i.get("deploy", "") and "config/flatpak/app/" in i.get("deploy", ""))
-    root_ok = i.get("root_before") == ["apps", "config", "user"] and i.get("root_after") == ["apps", "config", "user"]
+    root_ok = i.get("root_before") == ["apps", "config", "files", "trash"] and i.get("root_after") == ["apps", "config", "files", "trash"]
     # The overrides' folder, and in it only links to the image's files of the
     # same name: the one for all apps, and those of our apps that need no
     # folder (os/files/flatpak/no-folders.list, T701).
@@ -1073,12 +1073,12 @@ def part_fp():
                and "u1 " in ru.get("data_on_host", "") and "from-the-app" in ru.get("data_on_host", ""))
     seen = set(inside.get("visible", []))
     hidden = set(inside.get("hidden", []))
-    reach_ok = (inside.get("wrote_user") == ["yes"] and {f"{h}/user", f"{h}/apps/org.rouge.Test/data"} <= seen
-                and seen <= {f"{h}/user", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
+    reach_ok = (inside.get("wrote_user") == ["yes"] and {f"{h}/files", f"{h}/apps/org.rouge.Test/data"} <= seen
+                and seen <= {f"{h}/files", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
                 and {f"{h}/config/xdg", f"{ap}/app.toml", f"{ap}/.ld.so", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
                 and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
-                and granted_filesystems(perms) == STYLE_FILES + ["~/user"])
-    root_ok = ru.get("root_after") == ["apps", "config", "user"]
+                and granted_filesystems(perms) == STYLE_FILES + ["~/files"])
+    root_ok = ru.get("root_after") == ["apps", "config", "files", "trash"]
     # The second patch: the host's GnuPG home and history files are not
     # passed in (the session sets all four), and an app may still set one.
     host_vars = ("GNUPGHOME", "HISTFILE", "PYTHON_HISTORY", "SQLITE_HISTORY")
@@ -1089,7 +1089,7 @@ def part_fp():
     g = r.get("greedy", {})
     bad = g.get("bad_templates", {})
     tmpl_ok = (len(bad) >= 11 and all("Ignoring FLATPAK_APP_DATA_DIR" in v[1] and "rc=0" not in v[1] for v in bad.values())
-               and g.get("root_after") == ["apps", "config", "user"])
+               and g.get("root_after") == ["apps", "config", "files", "trash"])
     # --delete-data with our layout.
     dd = r.get("delete_data", {})
     after = set(dd.get("after", "").splitlines())
@@ -1105,12 +1105,12 @@ def part_fp():
     record("SPC7", "A Flatpak does not see the files of where the space is", "the app the policy gives most runs and finds "
            "no /run/rouge, while the account's file is there outside (task T803)",
            sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
-    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
+    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/files and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
            "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those, sandbox and reserved there and nothing else, and "
            "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
-           "gets only ~/user (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
+           "gets only ~/files (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
            "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
            "file in it); the folder's root is still apps, config, user; removing the app (spec 03 section 9) "
            "leaves no file that names it (empty directories of the OSTree repository are listed); every malformed "
@@ -1135,19 +1135,19 @@ def part_fp():
     reached = gin.get("reached", [])
     gd = f"{h}/apps/org.rouge.Test.Greedy"
     policy_ok = (g.get("run", [1])[0] == 0 and not reached and len(gin.get("hidden", [])) == 10
-                 and set(gin.get("visible", [])) == {f"{h}/user", f"{gd}/data"} and gin.get("wrote_user") == ["yes"]
-                 and granted_filesystems(gperms) == STYLE_FILES + ["~/user"])
+                 and set(gin.get("visible", [])) == {f"{h}/files", f"{gd}/data"} and gin.get("wrote_user") == ["yes"]
+                 and granted_filesystems(gperms) == STYLE_FILES + ["~/files"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
                 and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
                 and re.search(rf"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
                 and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset ROUGE_RESERVED_DIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
-    record("F5", "An app that asks for every kind of file access gets only ~/user, the two style files and its own data; sub-sandboxes keep the layout",
+    record("F5", "An app that asks for every kind of file access gets only ~/files, the two style files and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
            "~/apps, /home, /var and xdg-run/systemd reaches none of ten marker files (config, config/cache, config/flatpak, "
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
-           "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
+           "/var/lib, /etc), sees ~/files (and writes there) and its own data folder, and flatpak info shows ~/files "
            "and the two GTK style files as its only granted filesystems; three sub-sandboxes started through the Flatpak portal (plain, "
            "clear-env, and --sandbox with a folder exposed, which is given neither the app's data folder nor a TMPDIR) "
            "start and write where the layout says, and the third alone is a --sandbox one by Flatpak's own record in "
@@ -1237,7 +1237,7 @@ def part_fp():
                and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
                and (ce.get("image_ceiling") or "").startswith("root 644"))
     record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
-           "with a strict ceiling in place of the TEST image's (network, Wayland, sound, the GPU, ~/user, three "
+           "with a strict ceiling in place of the TEST image's (network, Wayland, sound, the GPU, ~/files, three "
            "portals), none of these reaches a host process, more than 20 device nodes, or a portal's name: an app's "
            "own manifest asking for every org.freedesktop name and to own a portal's name; one asking for the session "
            "bus, Flatpak's name and every device; a per-user override; flags on flatpak run; FLATPAK_SYSTEM_DIR "
@@ -1286,7 +1286,7 @@ def part_fp():
     di = r.get("dirs", {})
     given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
     said = lambda d, k: d.get(k, [""])[0]
-    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/user/Downloads")
+    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/files/Downloads")
                and said(given, "save") == "yes" and said(given, "wrote") == "no"
                and "saved" in di.get("file", "").splitlines()
                and di.get("before") and di.get("before") == di.get("after")
@@ -1294,7 +1294,7 @@ def part_fp():
     record("F26", "An app that is given the person's folder is told where Downloads is, and what it saves there is kept",
            "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
            "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
-           "person's own user-dirs.dirs is unchanged; an app started without ~/user is told nothing (our Flatpak's "
+           "person's own user-dirs.dirs is unchanged; an app started without ~/files is told nothing (our Flatpak's "
            "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
@@ -1306,9 +1306,9 @@ def part_fp():
            "start, in home/ of its own folder (the person's, 0700, an ordinary folder, so in a snapshot), where of the "
            "folders mounted in its Home only the names are left; the declared folder is found again, in data/. It finds in its Home "
            "what it was always shown (apps with its own folder, config, and user, which is empty where it is not given that) and no marker laid in the person's; "
-           "given ~/user, it writes the person's and is told where the standard folders are, else it is told nothing. At a start without "
-           "~/user after one with it, a write to ~/user fails and does not land in home/, also while a copy that has the folder runs, "
-           "and that copy still writes the person's; files of the app's own in home/user are set aside, not hidden, when the person's "
+           "given ~/files, it writes the person's and is told where the standard folders are, else it is told nothing. At a start without "
+           "~/files after one with it, a write to ~/files fails and does not land in home/, also while a copy that has the folder runs, "
+           "and that copy still writes the person's; files of the app's own in home/files are set aside, not hidden, when the person's "
            "folder comes there, but not while another copy runs. A copy that the "
            "portal starts has the same Home, one shut off with --sandbox does not; two running at once share it. A link "
            "or a file that the app left where a folder it declares has to be is set aside, and not followed; with a link "
@@ -1547,7 +1547,7 @@ def part_fp():
            "looked again, GIO takes the entry that the list names, and the bus does not know the data folder's (which of the others they know is recorded). "
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
            "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
-           "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "
+           "manifest, by the person's override or on the command line, every write but the one in ~/files fails and "
            "leaves no file (a write of the list of default apps may succeed in a folder that only the sandbox sees: "
            "there, too, no file is left)",
            all(f16.values()), ", ".join(f"{k}: {v}" for k, v in f16.items()) + f"; read by the session: {se.get('read')}\n"
@@ -1808,7 +1808,7 @@ def part_f4():
         lk = f.get("leaks") or {}
         o = f.get("other") or {}
         result = (f.get("run", [1])[0] == 0 and f.get("app", "x") in (f.get("list") or [1, ""])[1]
-                  and f.get("root_after") == ["apps", "config", "user"]
+                  and f.get("root_after") == ["apps", "config", "files", "trash"]
                   and lk.get("paths") == [] and lk.get("inside_count", 0) > 0 and lk.get("inside_outside_home") == []
                   and f.get("app") not in (o.get("list") or [0, f.get("app")])[1] and (o.get("info") or [0])[0] != 0
                   and (o.get("read_folder") or [0])[0] != 0)

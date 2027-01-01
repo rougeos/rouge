@@ -500,7 +500,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `filter-chain.service` | pipewire | PipeWire filter-chain daemon | – | unsure: no filter is configured |
 | `gamemoded.service` | gamemode | GameMode | – | removed (T140, section 12.10) |
 | `mpris-proxy.service` | bluez | Media keys from Bluetooth headsets | – | needed if Bluetooth audio is |
-| `xdg-user-dirs.service` | xdg-user-dirs | Creates `Desktop`, `Documents` and the like in the home folder | – | not needed, and against the home layout: each user's folder holds exactly `apps`, `config` and `user` (vision, D25) |
+| `xdg-user-dirs.service` | xdg-user-dirs | Creates `Desktop`, `Documents` and the like in the home folder | – | not needed, and against the home layout: each user's Home holds exactly `files`, `apps`, `config` and `trash` (vision, D577) |
 | `xdg-desktop-portal-rewrite-launchers.service` | xdg-desktop-portal | Fixes Flatpak launchers | – | needed |
 | `podman.socket`, `podman.service`, `podman-restart`, `podman-auto-update` (+ timer), `podman-clean-transient` | podman | Rootless podman, per user | – | unsure for the socket (dev environments); not needed for the others today |
 | `systemd-tmpfiles-setup`, `systemd-tmpfiles-clean.timer` | systemd | Per-user temporary files | – | needed |

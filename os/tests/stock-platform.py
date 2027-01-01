@@ -353,11 +353,11 @@ def reached(text):
 
 
 def probes(u, folder):
-    data, user = f"{u.home}/apps/{g.APP}/data", f"{u.home}/user"
+    data, user = f"{u.home}/apps/{g.APP}/data", f"{u.home}/files"
     u(f"echo secret > {data}/probe-secret; echo secret > {user}/probe-account")
     probe = PROBE
     for name, value in (("DATA", data), ("USER", user), ("HOME", u.home), ("PORT", g.PORT),
-                        ("RUNTIME", f"/run/user/{os.stat(u.home + '/user').st_uid}")):
+                        ("RUNTIME", f"/run/user/{os.stat(u.home + '/files').st_uid}")):
         probe = probe.replace(f"@{name}@", str(value))
     stand_in = f"{g.WORK}/probe"
     put(stand_in, probe.encode(), mode=0o755)
@@ -416,7 +416,7 @@ def trial(user):
     with the permissions it has, the framework's call reads the picture. A
     picture of the screen is kept for a person to look at. Nothing is pressed."""
     u = g.User(user)
-    app, home = g.TRIAL, f"{u.home}/user"
+    app, home = g.TRIAL, f"{u.home}/files"
     if u.installed(app) is None:
         g.note("published for this test, signed with both keys", g.publish("/run/apprepo/tests", "a", "b"))
         rc, out = u(f"flatpak install --user -y --noninteractive {g.NAME} {app}", timeout=600)

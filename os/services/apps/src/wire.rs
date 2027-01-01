@@ -1389,13 +1389,13 @@ mod tests {
             access: Ok(Permissions { gets, refused: vec![Refused { what: what("all"), part: vec![what("dri")] }] }),
             first_start: Err("answers-not-readable"),
             asks: Ok(vec![]),
-            folders: Some(vec![Folder { name: "~/user/Projects".into(), level: FolderLevel::Read, missing: Some(true) }]),
+            folders: Some(vec![Folder { name: "~/files/Projects".into(), level: FolderLevel::Read, missing: Some(true) }]),
         };
         assert_eq!(
             text(answer(&access, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"a","place":"image","source":"s","branch":"stable","commit":"c","access":{"gets":[{"what":{"kind":"folder","name":"~/x","level":"read","#,
-                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable","asks":[],"folders":[{"name":"~/user/Projects","level":"read","missing":true}]}}"#
+                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable","asks":[],"folders":[{"name":"~/files/Projects","level":"read","missing":true}]}}"#
             )
         );
         assert_eq!(text(answer(&Step::Asking, true).unwrap()), r#"{"parameters":{"step":"asking"},"continues":true}"#);
@@ -1555,7 +1555,7 @@ mod tests {
         let given = || Given { what: permission(true), from: From::App, asked: true };
         let refused = || Refused { what: permission(true), part: vec![] };
         let permissions = || Permissions { gets: vec![given()], refused: vec![refused()] };
-        let folder = |is_full: bool| Folder { name: "~/user/x".into(), level: FolderLevel::Read, missing: is_full.then_some(true) };
+        let folder = |is_full: bool| Folder { name: "~/files/x".into(), level: FolderLevel::Read, missing: is_full.then_some(true) };
         let look = |is_given: bool| LookAnswer {
             id: "a".into(),
             source: "s".into(),

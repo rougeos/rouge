@@ -23,7 +23,7 @@ The system's part in the first and the last row: a remembered folder that is awa
 
 Our own backup ([20](20-backup.md), hourly and at sign-out, also for signed-in accounts in the background) is a service of the system, apart from all this. It takes no grant, so no app gains anything. How it opens its destination belongs to 20.
 
-An app cannot ask for "any drive" or for a drive by name. Flatpak's permission for `/run/media` is already turned into the person's own `user` folder ([the ceiling](../os/docs/flatpak-ceiling.md)). A tool that reads or writes a whole raw drive is not covered here.
+An app cannot ask for "any drive" or for a drive by name. Flatpak's permission for `/run/media` is already turned into the person's own `files` folder ([the ceiling](../os/docs/flatpak-ceiling.md)). A tool that reads or writes a whole raw drive is not covered here.
 
 ## 2. How a drive is known again
 
@@ -79,7 +79,7 @@ Every volume of the drive that we can read opens. Eject is for the whole disk. A
 
 ## 4. An agent with nobody at the screen
 
-An agent works in its own environment and reaches `~/user` and nothing else unless the person grants more ([05](05-agent-runtime.md), D23). A folder on a drive is such a grant.
+An agent works in its own environment and reaches `~/files` and nothing else unless the person grants more ([05](05-agent-runtime.md), D23). A folder on a drive is such a grant.
 
 | | Proposed |
 | --- | --- |

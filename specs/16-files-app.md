@@ -11,7 +11,7 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
 - **Cloud file adapters and app file providers (owner, 2026-12-28).** Files will support adapters for cloud storage in the same way Mail and Calendar support adapters ([19-adapters.md](19-adapters.md)). A cloud file adapter may come from a configured system account (such as Apple or Google), or be exposed directly by an installed app, in the manner of macOS File Provider extensions. Design and delivery remain future work under Q209.
 
-Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
+Decided elsewhere and binding here: the file manager shows a user's `files` folder as Files, and Home is one level up (D577, `26-account-service.md` section 2; where the text below says Home for the person's own folder, it means `~/files`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
 
 ## Folder views
 
@@ -489,15 +489,15 @@ Files uses [Kit’s rename operation](../decisions/D505-rename-without-overwriti
 
 **Decided in [D516](../decisions/D516-private-home-trash.md) (T723).** A sandboxed app’s general access to Home excludes discarded items and their original locations in Trash. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
 
-**Home volume layout agreed with OS in T783.** The volume holds `files` and `trash` side by side. Home (`~/user`) shows only `files`. A person can still use any ordinary name there, including `trash` and `.Trash-<uid>`.
+**The Trash's place (D577).** `~/files` and `~/trash/{files,info}` are plain folders side by side in one mounted volume at Home (`/home/<name>`). A person can still use any ordinary name inside `files`, including `trash` and `.Trash-<uid>`.
 
-Files uses the second mount at `/home/.volume/<uid>` for both ends of a move (T1200, T1222). Keeping this mount under `/home` also keeps it out of reach of services that cannot see home folders.
+A move to the Trash and back is one rename between `~/files` and `~/trash/files`. There is no second mount and no `/home/.volume`.
 
-Trash is available only when both `trash/files` and `trash/info` are directories on that mount. A session can lack Trash even after the account has migrated. Report it as unavailable in that case. Never create a substitute in Home.
+Trash is available only when both `trash/files` and `trash/info` are directories. Report it as unavailable otherwise. Never create a substitute elsewhere.
 
-For `~/user/X`, check that `files/X` through that mount refers to the listed item. Write the record in `trash/info` first, with `Path=` relative to Home. Then rename the item from `files/X` into `trash/files` without replacing anything. Use the same mount for Put Back. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
+Write the record in `trash/info` first, with `Path=` relative to `~/files`. Then rename the item from `files/X` into `trash/files` without replacing anything. Put Back renames it the other way. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
 
-OS supports both layouts. The migration planned for image 36 moves an existing account at sign-in. Files in Home keep their names, contents, dates and permissions, but their device and inode numbers can change. Reopen the folder by path and regenerate thumbnails keyed by the old identities. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
+An account made before this layout is not opened (spec 26 section 2), so Files meets no other layout. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
 
 **Reversible commands (T2885).** Desktop 86 moves one item and desktop 88 a whole selection with one Undo. Moving several items stops at the first failure and says what was moved. A context menu acts on the item under the pointer. Delete and Command-Delete act on the selection only when the current listing has focus. A missing Trash leaves the item in place and explains the problem. Undo refers to the last confirmed move in that browser. Closing it or switching to an external volume clears Undo. An uncertain result must never let Undo restore an earlier item by mistake.
 
@@ -527,7 +527,7 @@ The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar ent
 
 Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), include the app’s own Home in that view. A single document there counts as saved data even if the other folders are empty. After Remove App Only, the person can still find the app under Uninstalled and copy the document out. The T771 preview calls the folder App Home.
 
-**Integration in progress (T2297, T771).** App Home is the `home` folder in the app’s private data. Omit the empty mount points named `apps`, `config` and `user` at its root. Keep ordinary folders with the same names elsewhere. When the system moves a file or link aside to make room for a folder, show it under its saved name, such as `Notes.set-aside` or `Notes.set-aside-2`.
+**Integration in progress (T2297, T771).** App Home is the `home` folder in the app’s private data. Omit the empty mount points named `apps`, `config` and `files` at its root. Keep ordinary folders with the same names elsewhere. When the system moves a file or link aside to make room for a folder, show it under its saved name, such as `Notes.set-aside` or `Notes.set-aside-2`.
 
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 
@@ -622,7 +622,7 @@ When someone adds a new extension, show both complete names. Offer **Use “.png
 
 The owner put speed first for both opening a folder and opening a new window. These are the experiments for T117. Files will keep its own process alive after the last window closes ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). The cache budget remains open.
 
-- **Browse Home (T484).** Show every entry in `~/user`, including dotfiles. Open ordinary subdirectories and follow changes without writing files. Use a made-up Home in the design preview. Keep any question about exposing `apps` or `config` separate (Q31).
+- **Browse Home (T484).** Show every entry in `~/files`, including dotfiles. Open ordinary subdirectories and follow changes without writing files. Use a made-up Home in the design preview. Keep any question about exposing `apps` or `config` separate (Q31).
 - **Read ahead (T483).** Keep Home and recent listings, and start reading a directory on the first click of a double click. A warm lookup returns the current snapshot synchronously. Prioritize visible folders. Avoid speculative traversal of links. Test a pointer-based hint only if it improves readiness enough to justify the extra work.
 - **Keep listings current.** Start watching before listing, and read again if the directory changes while a read is in progress. Exercise moved parents, failed watches and changes after the last reader leaves. The trial starts with three concurrent reads, 16 watches and 20,000 retained entries. Keep large visible listings complete, including during the handoff to the first window. Measure memory, idle activity and missed predictions before choosing limits.
 - **Reopen (T485, Kit T486).** Adopt the Kit lifetime interface when it lands. Measure memory and activity while idle, and how long a new window takes to draw from the retained cache.

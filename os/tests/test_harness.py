@@ -809,7 +809,7 @@ class Scrub(unittest.TestCase):
                      self.TOLD + self.LINE.format(65536, 121, 120) + "scrub: super block at physical 67108864 devid 1 has bad csum",
                      self.ahead().replace("super=2", "super=2 csum=1"),
                      self.TOLD.replace("super=2", "csum=3").replace("Corrected:      0", "Corrected:      3"),
-                     "ERROR: scrubbing /home/dev/user failed", ""):
+                     "ERROR: scrubbing /home/dev/files failed", ""):
             clean, why = upd.scrubbed([said, self.GOOD])
             self.assertFalse(clean, said)
             self.assertFalse(why.endswith("scrub again"), said)

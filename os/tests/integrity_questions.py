@@ -233,7 +233,7 @@ def t_first_question():
         keys(qsock, *strokes(["ret"]))
         s, came, _ = d.opens(walnut)
         check("used before: Return opens it in front, with its data and the files", came and last(s, walnut) == "files=yes data=mine")
-        _, out = v.run("cat /home/g38/user/g38-mark")
+        _, out = v.run("cat /home/g38/files/g38-mark")
         check("used before: the person's file is as it was", out.strip() == "the person's")
         closed = d.close(walnut)
         d.from_launcher("Walnut")
