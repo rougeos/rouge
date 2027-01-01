@@ -7,7 +7,6 @@ import * as fs from "@rouge-kit/fs";
 import { folderCopier } from "../../src/folderCopy.ts";
 import { FolderCache } from "../../src/folderCache.ts";
 import { TransferRequests } from "../../src/transferRequests.ts";
-import { copyAttributes } from "../../src/copyAttributes.ts";
 import { missingText, notKeptText, outcome } from "../../src/transferText.ts";
 
 export const root = process.env.FILES_TEST_ROOT;
@@ -50,7 +49,7 @@ export async function tree(base, files) {
 }
 
 export const kit = {
-  copyAttributes, copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
+  copyAttributes: fs.copyAttributes, copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
   identifyEntries: fs.identifyEntries, openFolder: fs.openFolder,
 };
 

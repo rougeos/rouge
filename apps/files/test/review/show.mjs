@@ -17,7 +17,7 @@ if (process.argv[2] === "child") {
   await s.cache.paste(["From/Photos"], "To");
   for (;;) {
     const row = s.queue.snapshot().transfers[0];
-    if (how === "preparing" ? row?.phase === "discovering" && !row.isQueued : row?.items?.copied > 50 && row.phase === "copying") break;
+    if (how === "preparing" ? row?.phase === "discovering" && !row.isQueued : how === "cut as soon as made" ? row?.phase === "copying" : row?.items?.copied > 50 && row.phase === "copying") break;
     await delay(1);
   }
   process.kill(process.pid, "SIGKILL");
@@ -30,9 +30,10 @@ if (process.argv[2] === "child") {
     } finally { await parent.close(); }
   };
   /** What the press of the button does, up to the selection. */
-  async function press(s, destination, name) {
-    const shown = await s.cache.shownItem(destination, name);
-    if (!shown) return "nothing happens, nothing said";
+  async function press(s, destination, name, result) {
+    if (!result?.folder) return "no button";
+    const shown = await s.cache.shownItem(destination, name, result.folder.item);
+    if (!shown) return "says: The copied folder couldn\u2019t be located.";
     const found = await matchItem(s.cache, shown, new AbortController().signal, fs.identifyEntries);
     return "kind" in found ? JSON.stringify(found) : `selects ${found.path}/${found.name}, identity ${Buffer.from(shown.was.item.identity).toString("hex")}`;
   }
@@ -40,13 +41,16 @@ if (process.argv[2] === "child") {
     "as it was": async () => {},
     "renamed": h => rename(join(h, "To/Photos"), join(h, "To/Photos half")),
     "completed by hand": async h => { for (const name of await readdir(join(h, "From/Photos"))) await writeFile(join(h, "To/Photos", name), "hand"); },
+    "renamed away and back": async h => { await rename(join(h, "To/Photos"), join(h, "away")); await rename(join(h, "away"), join(h, "To/Photos")); },
+    "deleted and made again": async h => { await rm(join(h, "To/Photos"), { recursive: true }); await mkdir(join(h, "To/Photos")); },
+    "destination folder moved, another in its place": async h => { await rename(join(h, "To"), join(h, "To old")); await tree(h, { "To/Photos/other": "o" }); },
     "deleted": h => rm(join(h, "To/Photos"), { recursive: true }),
     "replaced by another": async h => {
       await rename(join(h, "To/Photos"), join(h, "To/Photos half"));
       await tree(h, { "To/Photos/the only copy of something.jpg": "precious" });
     },
   };
-  for (const when of ["cut", "preparing", "stopped"]) {
+  for (const when of ["cut", "cut as soon as made", "preparing", "stopped"]) {
     for (const [what, change] of Object.entries(changes)) {
       const h = await home();
       await tree(join(h, "From/Photos"), files(when === "preparing" ? 60_000 : 3000));
@@ -71,7 +75,7 @@ if (process.argv[2] === "child") {
       let applied = true;
       await change(h).catch(() => { applied = false; });
       const now = await identity(join(h, "To/Photos"));
-      const answer = await press(s, destination, name);
+      const answer = await press(s, destination, name, result);
       say("show", when, "|", what, "| row:", result ? words(result) : "none", 
         "| at the name now", now === made ? "the same item" : now === "missing" ? "nothing" : "ANOTHER item", applied ? "" : "(change not possible: no folder)", "| press:", answer.replace(/identity (\w+)/, (_, hex) => `identity ${hex === made ? "of the copy's folder" : "NOT the copy's folder"}`),
         "| saved identity in result:", result?.folder?.item ? (result.folder.item === made ? "the copy's" : "differs") : "none");
