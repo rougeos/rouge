@@ -44,6 +44,8 @@ pub enum What {
     ProtectionOff,
     /// On, since the administrators' key was of no use to anybody any more.
     ProtectionByRepair,
+    /// Their privacy answers or place (T2945), by their own `Change`.
+    PrivacyChanged,
 }
 
 /// The administrator who did it, as they were called then.

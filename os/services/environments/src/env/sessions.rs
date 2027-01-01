@@ -549,6 +549,11 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
         let (name, folders) = (name_of(parameters)?, folders_of(person, parameters)?);
         let image = image_of(image::images(), parameters)?.map_err(failed)?;
         let id = add(person, name, image, folders).map_err(failed)?;
+        // It is made, whatever comes of its download.
+        if let Err(e) = image::want(person, &id) {
+            rouge_peer::log!("rouge-env: {method}: {e}");
+        }
+        image::by_itself(person, false);
         return Ok(json!({ "environment": id }));
     }
     if matches!(method, "Rename" | "SetColor" | "SetFolders" | "Fetch") {
@@ -637,6 +642,8 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
             if let Err(e) = first::ensure(person) {
                 rouge_peer::log!("rouge-env: the first environment: {e}");
             }
+            // One that `rouge-env first` made, or that waited for the line.
+            image::by_itself(person, false);
             let linked = links(person);
             let rows: Vec<Value> = environments(person)
                 .into_iter()
@@ -983,6 +990,11 @@ pub fn serve(person: Person) -> Res<()> {
     let for_commands = Arc::clone(&person);
     std::thread::Builder::new()
         .spawn(move || crate::commands::serve(for_commands, commands))
+        .map_err(|e| format!("a thread: {e}"))?;
+    // What was wanted and is not there: one try at each start of this.
+    let for_images = Arc::clone(&person);
+    std::thread::Builder::new()
+        .spawn(move || image::by_itself(&for_images, true))
         .map_err(|e| format!("a thread: {e}"))?;
     let held = Arc::new(AtomicUsize::new(0));
     loop {

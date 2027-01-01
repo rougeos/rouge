@@ -12,6 +12,11 @@ command=start
 sockets=wayland;
 devices=dri;
 
+# To know that the desktop's reader of menus is there, for the menu bar (T2981):
+# the app may see that name on the bus and not call it.
+[Session Bus Policy]
+com.rougeos.Menus=see
+
 # No right to anything: the app's wish that the desktop pass the key for shortcuts
 # on as the person chose it (T1796).
 [X-Rouge]

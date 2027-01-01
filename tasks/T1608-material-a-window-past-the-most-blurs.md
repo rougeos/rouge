@@ -5,7 +5,7 @@ status: done
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T06:03Z
+updated: 2027-01-01T05:42Z
 parent: T828
 ---
 
@@ -74,6 +74,9 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
 - 2026-12-29T02:13Z blocked: Done and read by the coordinator; waits for the desktop's 69th build.
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
 - 2026-12-29T06:03Z done
+- 2027-01-01T03:38Z The check of a blur that gets no picture was red once on main (run 53077814753, x86_64): it photographed a frame drawn just before the failure. The check now waits for the frame that lost the blurs; repeats with such a frame put in are running on both processors. The desktop's own code is not touched.
+- 2027-01-01T03:52Z Proved on x86_64, where it was red: with one more frame drawn just before, the old check fails 3 of 3 with the very words of main's run, and the repaired one passes 3 of 3 (gh-53084080340). With the fault left out on purpose the repaired check is red on both processors. On arm64 the old check did not fail this way. In the 89th desktop build.
+- 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).
 
 ## Result
 

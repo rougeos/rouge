@@ -1,12 +1,11 @@
 ---
 id: T2814
 title: Kit — Standard tabs with animated insertion for Terminal
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2027-01-01T00:35Z
-waiting: the owner
+updated: 2027-01-01T02:46Z
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
 priority: high
@@ -154,8 +153,8 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 
 ## Done when
 
-- [ ] Show the owner the shared control with one and several tabs. Add a tab and show the new selection, including with reduced motion.
-- [ ] Check the narrow toolbar, keyboard focus and screen reader selection. Give Apps the interface and adoption example for T507.
+- [x] Show the owner the shared control with one and several tabs. Add a tab and show the new selection, including with reduced motion.
+- [x] Check the narrow toolbar, keyboard focus and screen reader selection. Give Apps the interface and adoption example for T507.
 
 ## Log
 
@@ -253,3 +252,12 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
 - 2027-01-01T00:34Z Joined to build 88 (204c81e541). Its own run is cancelled: two checks of the Tasks app fail in every run since January 1 in UTC, because a date of last year is written with its year. The checks are repaired in the build, whose whole run covers the tabs too.
 - 2027-01-01T00:35Z assigned: kit-coordinator
 - 2027-01-01T00:35Z The tabs' part passes on hosted arm64, with the two new checks that hover lands at once (gh-53061752413); with the fade put back exactly those two fail (gh-53061744631). Not seen: a real window on a Mac, a screen reader there. x86_64 is in the build's run.
+- 2027-01-01T01:22Z Build 88's run on 204c81e541: the tabs' checks pass on arm64. Red: the example in the canvas never came to rest, because of the spinner added to it as a sample, so its first frame could not be judged. The control itself is not touched.
+  - The sample's spinner stands still now (9e7abe5edf). The whole run is started again (53068307703), and the tabs on x86_64 are tried apart meanwhile (gh-53068560445).
+- 2027-01-01T02:46Z checked: Show the owner the shared control with one and several tabs. Add a tab and show the new selection, including with reduced motion.
+- 2027-01-01T02:46Z checked: Check the narrow toolbar, keyboard focus and screen reader selection. Give Apps the interface and adoption example for T507.
+- 2027-01-01T02:46Z done
+
+## Result
+
+On main with the 88th desktop build (ab0611d25c), green on both processors. The tabs have the look that the owner chose, and an app can draw its own at both ends of a tab. Terminal has them with no change of its own. To be seen on a real computer with image 38.

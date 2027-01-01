@@ -83,7 +83,8 @@ node web/dev/test-preview-links.cjs
 ## Architecture & Conventions
 
 - **Brand config (`src/brand.ts`):** Centralizes the product name, repository URL, placeholder domain, worker name, and navigation link structure so renaming under Q79 is a single-file change.
-- **Design tokens (`src/styles/app.css`):** Full light/dark token set sourced from `kit/design/theme.css` and `kit/design/tokens.md`, switched via native CSS `light-dark(...)` and `data-appearance="light" | "dark"` (`src/lib/appearance.ts`). Self-hosts `Inter` and `Fira Code` via `@fontsource-variable/*` with zero third-party font requests.
+- **Design tokens (`src/styles/app.css`)** come from `kit/design/theme.css` and `kit/design/tokens.md`. The site switches themes with CSS `light-dark(...)` and `data-appearance="light" | "dark"` (`src/lib/appearance.ts`).
+- **Fonts** are served by the site. Inter comes from `@fontsource-variable/inter`. For code, the site uses the same [Commit Mono file as Kit](../kit/fonts/README.md) for regular and italic text. For missing characters, the browser tries Noto Sans Mono and then DejaVu Sans Mono if installed.
 - **Localization** lives in `src/i18n/`. Keep shared text and page metadata in `messages/en.ts`. Import each page’s typed translation hook directly from its own module in `messages/` so the browser only loads that page’s copy. The locale provider supplies the current language and localized paths.
 - **Components (`src/components/`):** Every component follows the `// Props.`, `// Style.`, `// Component.` structure from `kit/docs/component-style.md` (one component per lower-camel-case file, `readonly` prop interfaces, predicate booleans, all styling via named Tiwi components). Interactive primitives wrap `@base-ui/react` via `tiwi(BaseUIPrimitive)`.
 - **Worker config (`wrangler.jsonc`):** Configures `@tanstack/react-start/server-entry`, `nodejs_compat`, and observability.

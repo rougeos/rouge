@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2027-01-01T02:30Z
+updated: 2027-01-01T04:29Z
 ---
 
 ## Goal
@@ -44,3 +44,5 @@ Waits for Kit's opener (T625) or the file dialog in the portal service (T340), w
 - 2027-01-01T00:40Z Image 37's full run on x86_64: a viewer opened from Files reads its file and can neither write, shorten, replace nor remove it; an editor saves its own. One row was red by the test alone: it looked for the apps' entries in Flatpak's usual folder and not in the image's. Repaired, and running again on the built image.
 - 2027-01-01T01:19Z Passes on image 37 (G12, all rows, run 53063612373): the viewer's tag is in its entry alone, the viewer cannot change its file, the editor can.
 - 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
+- 2027-01-01T04:26Z The real Preview (trial id, installed on image 37, both processors) is given a document it can read and cannot write, replace, remove or add beside; a neighbor is not visible. This is apart from the earlier test viewer's pass.
+- 2027-01-01T04:29Z On image 37 a document given to Preview could be read, and not written, replaced or removed, on both processors. The neighbor and the person's folders were not visible. The same held for a document picked in the Open dialog, tried on x86_64. Opening from Files itself waits for T2992.

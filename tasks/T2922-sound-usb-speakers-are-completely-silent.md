@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T16:42Z
+updated: 2027-01-01T07:00Z
 ---
 
 ## Goal
@@ -80,3 +80,4 @@ Lean: 1
 - 2026-12-31T13:20Z One check still expected the old figure: the swipe over the volume's row in the sound menu. The sound itself is as decided. Found by T2940's agent, repaired in build 86 (32e603a7f1). The early kit run of 86 was made before the curve was in, so the curve's checks are proven only by 86's next whole run.
 - 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
   - Left: USB speakers on real hardware at 25%.
+- 2027-01-01T07:00Z The test PC has no USB speakers, only its screen's and its line output, so the last check has to be made on the M1 Air with the owner's speakers, with an image that has this curve (37 or later).

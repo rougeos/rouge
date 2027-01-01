@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2027-01-01T01:30Z
+updated: 2027-01-01T03:03Z
 parent: T723
 ---
 
@@ -125,6 +125,7 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-31T23:08Z Both items are met on image 36: a Trash is there before any app starts, for a new account and for an old one at its sign-in (TR1, TR4); a sandboxed app sees nothing of it (F21); Files puts an item back (T1451). The task closes when main's own run of 36 is green.
 - 2027-01-01T01:30Z Main's run of image 36 is green. On the test PC the account from before got its Trash at the first start of 36, in 12 ms, with its files in place.
 - 2027-01-01T01:30Z done
+- 2027-01-01T03:03Z The Trash's tests pass on image 37 for arm64 too (six of six). This Mac was busy, so the two checks of waiting times say nothing.
 
 ## Result
 

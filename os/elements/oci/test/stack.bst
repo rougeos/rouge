@@ -31,7 +31,7 @@ depends:
 # The system's emoji, Noto 3D at the Mac's size (task T131), in the place of
 # freedesktop-sdk's flat ones.
 - rouge/emoji-font.bst
-# Inter and Fira Code, the desktop's own fonts, in the folder that every
+# Inter and Commit Mono, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
 # fcitx5 and its Korean engine (task T2308), which the compositor will start:
@@ -164,6 +164,9 @@ depends:
 - rouge/cities.bst
 # Task Manager (T853), as Settings.
 - apps/task-manager.bst
+# The first start's setup program (T2944), as Settings; nothing starts it yet
+# but the image test G52.
+- apps/onboarding.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.
 - test/accounts-test-hook.bst

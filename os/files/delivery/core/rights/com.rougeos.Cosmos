@@ -2,8 +2,9 @@
 # (os/files/delivery/core/check-rights.py): a line that is not here stops the
 # build. @ARCH@ is the architecture, @PLATFORM@ the Platform's branch, @FRAMEWORK@ the
 # framework's. A window, the graphics card, sound and the network, the
-# framework's extension and the web engine's; no folder, no bus name, no device
-# but the graphics card's. The sound server's socket carries recording too: the
+# framework's extension and the web engine's; no folder, no bus name
+# but the menus' to see, no device but the graphics card's. The sound server's
+# socket carries recording too: the
 # image keeps the microphone shut until the person says yes (T2299). The web
 # engine's branch is the number of its interface (kit/crates/web/src/line.rs)
 # and the Platform's branch.
@@ -17,6 +18,11 @@ command=start
 shared=network;
 sockets=wayland;pulseaudio;
 devices=dri;
+
+# To know that the desktop's reader of menus is there, for the menu bar (T2981):
+# the app may see that name on the bus and not call it.
+[Session Bus Policy]
+com.rougeos.Menus=see
 
 [Extension com.rougeos.Platform.Kit]
 directory=lib/kit

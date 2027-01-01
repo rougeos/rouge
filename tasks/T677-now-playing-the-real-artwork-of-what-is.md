@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T20:47Z
+updated: 2027-01-01T02:46Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -228,3 +228,4 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - A picture that takes all the memory is now slowed down until its time is over. Tried on the test PC: no line in the kernel's log, where the limit alone left one.
   - A refused connection leaves no line either. The service's page says what the fetch cannot tell apart.
   - Open: the new rows of G14 on an image.
+- 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.

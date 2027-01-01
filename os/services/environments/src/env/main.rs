@@ -36,7 +36,7 @@ mod view;
 use record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
-use std::path::{Component, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
@@ -178,7 +178,45 @@ fn answers(person: &Person, id: &str) -> Res<bool> {
     }
 }
 
-/// Starts the engine, if it does not run, and waits until it answers.
+/// How long a client of ours that is just leaving is given: a `List` asks a
+/// running engine what runs in it.
+const LEAVING: Duration = Duration::from_secs(2);
+
+/// Whether a running engine is there for somebody: a program in a container, or
+/// a client that stays connected. Our own download is nobody's. Not known is in
+/// use.
+fn is_in_use(person: &Person, record: &Record) -> bool {
+    let id = &record.id;
+    let group = systemctl(&["show", "--property=ControlGroup", "--value", &unit(id, "service")]);
+    let Some(group) = group.ok().filter(|g| g.starts_with('/')) else {
+        return true;
+    };
+    if life::programs_run(&Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/'))) {
+        return true;
+    }
+    if image::is_pulling(person, record) {
+        return false;
+    }
+    let began = Instant::now();
+    while life::connected_in("/proc/self/net/unix", &person.socket_of(id)) != Some(false) {
+        if began.elapsed() > LEAVING {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+/// Whether the engine was started with other folders than the record has now.
+fn has_other_folders(person: &Person, record: &Record) -> bool {
+    let view = std::fs::read(person.view_of(&record.id)).ok();
+    let view = view.and_then(|v| serde_json::from_slice::<Vec<PathBuf>>(&v).ok());
+    view.is_some_and(|folders| folders != record.folders)
+}
+
+/// Starts the engine, if it does not run, and waits until it answers. One that
+/// runs for nobody with other folders than the record's is started anew. With
+/// the environment's lock.
 fn start(person: &Person, record: &Record) -> Res<()> {
     dev_mode_is_on(person)?;
     for folder in &record.folders {
@@ -186,7 +224,12 @@ fn start(person: &Person, record: &Record) -> Res<()> {
     }
     network()?;
     // One that already runs keeps running, whatever this command finds.
-    let ran = state(person, &record.id)? == "running";
+    let mut ran = state(person, &record.id)? == "running";
+    // A download holds its engine: this one waits for its end.
+    if ran && has_other_folders(person, record) && !image::is_pulling(person, record) && !is_in_use(person, record) {
+        stop(&record.id)?;
+        ran = false;
+    }
     let why = person.why_of(&record.id);
     // What an earlier start left.
     if !ran {
@@ -387,7 +430,38 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
         done_with.args(["untag", KEPT]);
         ask(done_with, "podman untag")?;
     }
+    name_person(person, &record.id);
     folders_of_main(person, &record.id)
+}
+
+/// Gives the person's account name a user in the main container, which is its
+/// root: an app that is a terminal asks for the shell of that name. At each
+/// start, so containers made before have it too. One that cannot be given it
+/// runs all the same.
+fn name_person(person: &Person, id: &str) {
+    let Some(name) = account_name(person.uid) else { return };
+    let mut add = client(person, id);
+    // As the container's root, whoever the image says its user is.
+    add.args(["exec", "--user", "0:0", "-w", "/", MAIN, sessions::PROGRAM, "--account", &name]);
+    if let Err(e) = ask(add, "the account's name was not added") {
+        rouge_peer::log!("rouge-env: {id}: {e}");
+    }
+}
+
+/// The name of the account `uid`, as this computer says it.
+fn account_name(uid: u32) -> Option<String> {
+    let mut buffer = vec![0 as libc::c_char; 16 << 10];
+    // SAFETY: zeroed is an entry to be filled.
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found = std::ptr::null_mut();
+    // SAFETY: room of the length said, and the name is read while it lives.
+    unsafe {
+        let failed = libc::getpwuid_r(uid, &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut found);
+        if failed != 0 || found.is_null() {
+            return None;
+        }
+        std::ffi::CStr::from_ptr(entry.pw_name).to_str().ok().map(str::to_owned)
+    }
 }
 
 /// A name, if it may be an environment's.
@@ -475,7 +549,9 @@ fn folders_word(person: &Person, id: &str, mut words: impl Iterator<Item = Strin
     Ok(())
 }
 
-/// Gives whether it runs, and so keeps the folders it had until it next starts.
+/// Gives whether it runs for somebody, and so keeps the folders it had until it
+/// is stopped. One that runs for nobody is started anew when it is next asked
+/// for.
 fn set_folders(person: &Person, id: &str, folders: Vec<PathBuf>) -> Res<bool> {
     let _lock = person.lock(id)?;
     let mut record = person.load(id)?;
@@ -484,7 +560,7 @@ fn set_folders(person: &Person, id: &str, folders: Vec<PathBuf>) -> Res<bool> {
     person.replace(&record)?;
     link::follow(person, id)?;
     link::changed(person);
-    Ok(state(person, id)? == "running")
+    Ok(state(person, id)? == "running" && is_in_use(person, &record))
 }
 
 fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
@@ -587,6 +663,8 @@ fn list(person: &Person) -> Res<()> {
 fn halt(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
+    // Stopped by the person: not started again by itself.
+    image::unwanted(person, id)?;
     image::forget(person, id)?;
     stop(id)?;
     link::changed(person);
@@ -606,10 +684,12 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     }
     // First: cut off from here on, it is not said to be ready.
     image::unready(person, id)?;
+    image::unwanted(person, id)?;
     image::forget(person, id)?;
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));
     let _ = std::fs::remove_file(person.idle_of(id));
+    let _ = std::fs::remove_file(person.view_of(id));
     let own = std::env::current_exe().map_err(|e| format!("our own path: {e}"))?;
     let status = Command::new(PERSON_NET)
         .arg("podman")
