@@ -17,9 +17,10 @@ interface StoredAttempt {
 }
 
 interface Progress {
-  readonly phase: "copying" | "finalizing";
+  readonly phase: "discovering" | "copying" | "finalizing";
   readonly completedBytes: number;
   readonly totalBytes?: number;
+  readonly items?: { readonly copied: number; readonly total?: number };
 }
 
 interface Row {
