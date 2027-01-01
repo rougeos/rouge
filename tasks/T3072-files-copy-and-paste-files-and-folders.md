@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:23Z
+updated: 2027-01-01T19:50Z
 ---
 
 ## Goal
@@ -69,3 +69,7 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
   - 1,123 tests, 241 with real files on two file systems, and 240 in the window pass on both processors (53185572916, 53185588931, 53185604781, 53185607612, 53185647105, 53185654945).
   - The preview is nearly ready for the owner; the coordinator sent back two things in it: a folder’s row has a file’s icon, and the clipboard’s sentences are to be shown where they would appear.
 - 2027-01-01T19:23Z Kit makes windows that open by themselves leave the keyboard where it is (T3100, desktop 95 or sooner). Until then the variant without a window for a quick paste also avoids it. Which of the two it is stays the owner’s choice, in the preview.
+- 2027-01-01T19:46Z Handoff at kit/files-copy 28debe5179: folder rows show the folder's icon; one switch brings the transfer window only after half a second (off by default); the preview's entries were driven with real keys. Left: the refusal entry does not draw off screen; btrfs and ext4 to be run again.
+- 2027-01-01T19:50Z Second reading, at 82b33018de: nothing loses data, and the repairs hold on both file systems (53187387145, 53189395940). One new thing stands in the way: after a cut-off copy, Show in Files can lead to another folder that has taken the name since, and a person could delete that one. The made folder’s identity is saved and compared before showing, and where nothing can be found Files says so (D549).
+  - What changed after that reading (28debe5179) is read too before it lands.
+  - The owner’s preview works with real keys (53189353735), but for the clipboard’s sentences, which are being repaired.

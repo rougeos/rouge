@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:37Z
+updated: 2027-01-01T19:49Z
 ---
 
 ## Goal
@@ -49,3 +49,5 @@ Check both:
   - The preview of progress and failure for the owner is being built.
 - 2027-01-01T19:37Z The behaviour is read and handed to Kit for desktop 94 (13e32c8501): after a failure Install comes back, the message stays, and the page no longer vanishes while the apps are listed again. Tests pass on both processors (53187098130, 53187154998). The preview of how progress and failure look is next.
 - 2027-01-01T19:37Z Kit: read at 13e32c8501 and joined into desktop 94, with T3051
+- 2027-01-01T19:49Z Real image 42 run with pictures every 100 ms, Steam from Flatport, step 2 (53188992545): the page stays when the job fails, no 'Loading the Catalog'. Left to see: for about 0.1 s the permissions box says 'Checking permissions...' and the icon is the plain one. Install comes back and a second press starts a second job.
+- 2027-01-01T19:49Z Step 3 is pushed on kit/t3094-open (09e1105e9d) for the design round. Stills looked at in light and dark; Software has no German yet, so the German ones are in English.

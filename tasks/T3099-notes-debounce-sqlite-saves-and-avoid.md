@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:40Z
+updated: 2027-01-01T19:45Z
 ---
 
 ## Goal
@@ -45,3 +45,8 @@ Design & implementation requirements:
 - 2027-01-01T19:40Z After (f8e07c1fbd), same runs and load: 0.02 to 0.05 UPDATEs and 0.04 to 0.1 live queries a key, no list render for body keys, 1 editor render.
   - Key to frame with the 200 KB note, median/p95/worst ms: arm64 30/s was 9/33/48, now 10/11/13; x86_64 30/s was 34/80/91, now 12/13/14.
   - Real keys in a window (runs 53188961572, 53188967722): 17 of 18 checks on both; the undo check failed and is being compared with main.
+- 2027-01-01T19:45Z Handing over: kit/t3099-notes-debounce f8e07c1fbd holds the change, pushed. The window checks are running once more with one corrected check (undo behaves as on main). Notes for the next agent are in the handoff folder.
+- 2027-01-01T19:45Z Built and measured (kit/t3099-notes-debounce, f8e07c1fbd); not landed. With 1,000 notes and a note of 200 KB open, the time from a key to the picture, 95th of 100: at ten keys a second 148 ms before and 12 after on arm64, 17 and 16 on x86_64; at thirty a second 33 and 11, and 80 and 13.
+  - One write for every key before; now one for 20 to 50 keys. A key in the body draws the list no more.
+  - After a crash at most the last two seconds are missing.
+  - Left: one more run of the window’s check on both processors, a second window and an input method in the real app, a test that Retry and Save a Copy write held text first, and a reader who looks for lost text.
