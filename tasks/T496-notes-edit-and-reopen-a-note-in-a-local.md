@@ -1,12 +1,11 @@
 ---
 id: T496
 title: Notes — Edit and reopen a note in a local library
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:07Z
-blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
+updated: 2027-01-01T12:12Z
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -84,7 +83,7 @@ Start with durable notes in one local library. Preserve library identity so a se
 ## Done when
 
 - [x] An edit appears in the same render cycle and survives a restart. The same note ID in a second library resolves independently.
-- [ ] Check the running app from a clean installation on main.
+- [x] Check the running app from a clean installation on main.
 
 ## Log
 
@@ -346,3 +345,43 @@ Start with durable notes in one local library. Preserve library identity so a se
   - The five launches kept both documents through old, new, narrower new, old and new. Switching notes restored 700 points. The narrower editor went from 637 to 547 points and reopened at 430 points. Both comparisons matched every text pixel in the sampled column. Typing replaced exactly the selected digits. The earlier app saved another edit, visible again in the new app.
   - Sent the two commits together to Kit for 86. These were hosted tests. The installed image still needs its check.
 - 2026-12-31T10:07Z blocked: Waiting for Kit to land the compatible change through 6788653b96 in desktop 86 and for the installed Notes checks in T2853. Check the text, selection and first visible line on both processors.
+- 2026-12-31T10:47Z I compared the Notes tree in desktop 86 candidate 27eec6539c with 6788653b96. The files match and both commits are present together. The full run and installed checks are still pending.
+- 2026-12-31T11:10Z OS reported all 20 groups passing in the arm64 trial of image 36. The note kept its words after the app reopened. This was the earlier Notes revision. The position and selection checks need desktop 86.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T11:50Z assigned: apps-coordinator
+- 2026-12-31T11:50Z Correction by Kit's coordinator: this task stays with the apps coordinator; it was handed to me by mistake, and my line above speaks for Kit's part only. That part is joined into the next desktop build (86) and waits for its full runs.
+- 2026-12-31T16:40Z Notes on main at 77bfc5ef59 matches 6788653b96. I verified both final desktop 86 runs, 52989867073 and 52989870705, on both processors. The installed check remains.
+- 2026-12-31T16:40Z blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
+- 2026-12-31T16:43Z Kit asked for the editor check on main. Repeating the note switch, smaller window and relaunch checks on both processors at 3b0e815221. Also checking immediate typing in a new note. The image check remains separate.
+- 2026-12-31T16:44Z The two Linux runs 53001954484 and 53001962146 include a new check for focus after New Note. Check any delay by 16:57 UTC.
+- 2026-12-31T16:46Z I checked six launches in each run. Both sets of 39 tests passed. The editor filled the pane, and a new note took typing immediately. Switching notes restored 700 points of scrolling on the first note and none on the second. Quitting and opening a narrower window restored 430 points and the selection. Edits in the earlier and newer versions survived.
+  - All 14 Software and Notes pictures agreed across processors. The trials used generated documents. Kit has the T791 results. The installed check remains.
+- 2027-01-01T00:39Z TEST image 37 is built (base run 53051025424, desktop 86), not yet green. An agent checks this app on the installed image, x86_64 on a hosted machine and arm64 on a virtual machine with 4 KiB pages. The Air’s 16 KiB pages are not part of it.
+- 2027-01-01T00:40Z i37-notes: checking Notes on TEST image 37 (run 53051025424), x86_64 on a hosted VM and arm64 on a virtual machine. Making the disks.
+- 2027-01-01T01:07Z arm64 on TEST image 37: new notes take typing with no click, text, selection and scroll position survive note switch, close, sign-out and a narrower window, and all words typed 2 s before a kill are kept. On reopening the editor does not have the keyboard: typing does nothing until a click. x86_64 run under way.
+- 2027-01-01T01:18Z x86_64 on TEST image 37 matches arm64 (hosted run 53066380636): same text, selection, first visible line and width after note switch, close and reopen, Sign Out from the system menu; open at Sign Out it comes back by itself, closed it does not. Words typed 2 s before a kill are kept. Typing after reopen goes nowhere until the editor is clicked.
+- 2027-01-01T01:58Z Check on TEST image 37 finished on x86_64 and arm64. Kept: text, selection, first visible line, narrower width, through note switch, close, Sign Out and a kill 2 s after typing. One fault on both: a reopened Notes does not have the keyboard, so typing needs a click first.
+- 2027-01-01T01:59Z I read the result of TEST image 37 on x86_64 (53066380636) and arm64. Text, selection and the first visible line came back after closing, after a narrower window and after signing out. All words typed up to 2 s before a forced stop were kept.
+  - One fault on both: a reopened Notes has no keyboard. Typing does nothing until a click. In the code only a new note asks for it.
+  - An agent repairs it for desktop 89. Power loss and the Air were not checked.
+- 2027-01-01T02:02Z Notes on kit/t496-reopen: the app's window now asks for the keyboard once, for the note it resumes. The new test fails without the change and passes with it; all 40 Notes tests and types pass. Next, real keys in a running window on both processors.
+- 2027-01-01T02:19Z Real keys in a running window, runs 53074289719 (arm64) and 53074295290 (x86_64), at 29451a185d: all 15 checks pass with the change; without it the typing after reopen is lost.
+  - Checked: type, close, reopen, type; the kept selection drawn and replaced by one letter; the first visible line unchanged, also with the selection out of view; search used at once; arrows in the list; empty and unreadable libraries.
+  - Not checked: an installed image, a window restored behind another.
+- 2027-01-01T02:19Z kit/t496-reopen 29451a185d is ready for desktop 89. A reopened Notes window has the keyboard in the note it resumes. I read the change and both runs.
+  - With real keys in a running window on arm64 (53074289719) and x86_64 (53074295290): typing after a reopen was lost before and is saved now. One letter replaced exactly the kept selection in a long note. The first visible line stayed. Search and the list keep the keyboard, and opening writes nothing.
+  - All 40 tests pass.
+  - Not checked: an installed image, the window that comes back at sign-in, one that comes back behind another, and the Air.
+- 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Notes sources there match 29451a185d. Check typing after reopening on image 39.
+- 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Notes opens with the keyboard in its note. Next is the check on an image that has it, image 39.
+- 2027-01-01T10:39Z Image 39, x86_64: typing with no click reaches the note after close and reopen, after sign-out and sign-in with Notes open, and after Control-W then sign-out and sign-in; text kept after a kill (gh-53124970987, gh-53123179581). arm64 not checked yet.
+- 2027-01-01T12:12Z checked: Check the running app from a clean installation on main.
+- 2027-01-01T12:12Z done
+
+## Result
+
+Notes works on an installed system, image 39, on both processors.
+  - On x86_64 the whole list passed: writing, reopening, search, and the notes after a restart of the app (53123179581, 53124970987).
+  - On the M1 Air a new note and a reopened one take typing with no press, and the text is kept.
+  - Left to others: the app’s name stands twice in the menu bar (T3029), repaired in desktop 91.

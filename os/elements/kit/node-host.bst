@@ -64,10 +64,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: c21330eeac00bb90cf1cebeceead90506e62b5cd
+  ref: 466f14c7602ce0f1650c0a789d99143ee561f29c
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 47c313ec84d3b0c4a75c3214571f33b123fa8f269ee92de403527e6857cf14fc
+  ref: eaf7e86cd981ce3984733dbce6247ecc1ddf44fbf1cdde0828d615e88c130ae4
 - kind: local
   path: files/kit
   directory: os-files
@@ -195,7 +195,7 @@ config:
     install -Dm644 source-commit "%{install-root}%{kitdir}/source-commit"
   - install -Dm644 kit/fonts/files/InterVariable.ttf "%{install-root}%{kitdir}/fonts/InterVariable.ttf"
   - install -Dm644 kit/fonts/files/InterVariable-Italic.ttf "%{install-root}%{kitdir}/fonts/InterVariable-Italic.ttf"
-  - install -Dm644 kit/fonts/files/FiraCode-VF.ttf "%{install-root}%{kitdir}/fonts/FiraCode-VF.ttf"
+  - install -Dm644 kit/fonts/files/CommitMono-VF.ttf "%{install-root}%{kitdir}/fonts/CommitMono-VF.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
   # The framework's own licence (D477: MIT OR Apache-2.0), not the root's.
@@ -203,7 +203,7 @@ config:
   # Tailwind's colors and sizes are compiled into the module (kit/crates/style-resolve).
   - install -Dm644 kit/crates/style-resolve/assets/LICENSE-tailwindcss "%{install-root}%{licensedir}/tailwindcss/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
-  - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
+  - install -Dm644 kit/fonts/files/CommitMono-LICENSE.txt "%{install-root}%{licensedir}/fonts/CommitMono-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemThai-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemThai-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemKorean-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemKorean-LICENSE.txt"
   # The terminal's engine, with uucode's (and its Unicode data's) and Zig's,

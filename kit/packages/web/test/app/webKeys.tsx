@@ -1,7 +1,7 @@
 // A web view beside a field, in a window with commands (test/web_keys.py): which keys are the window's while the
 // page has the keyboard. WEB_QUIT says what the app does about Quit: `counted`, a handler of its own that counts
 // the presses and keeps the app open; `disabled`, the same handler switched off; `none`, a table without the
-// command; `standard`, no handler, so that it ends the app.
+// command; `standard`, no handler. The last two end the app.
 import { useState, type FC } from "react";
 import { command, CommandWindow, defineShortcuts, Quit, role, STANDARD_COMMANDS, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry, type MenuBarMenu } from "@rouge-kit/commands";
 import { TextInput } from "@rouge-kit/components";

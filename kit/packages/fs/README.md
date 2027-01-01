@@ -1,9 +1,9 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Eleven today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Twelve today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
 copying one to another folder in the same way, making a folder and having it open, opening a folder
-below an open one without leaving it, moving an item to the Trash and back, opening one only if it
+below an open one without leaving it, moving an item to the Trash and back, removing one from it for good, opening one only if it
 is a regular file, knowing later whether an item is still the same one, holding items through an
 action and letting go of a volume's, and telling which links lead to a folder inside the person's
 home. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own
@@ -348,6 +348,7 @@ record are still in the Trash.
 | `deletedAt` | `YYYY-MM-DDThh:mm:ss`, in the person's time. |
 | `parent` | The identity of the folder it was in, to compare with the folder of that path today ([`identifyEntries`](#identifyentriesdirectory-names)). |
 | `item` | The item's own. |
+| `isPartial` | True: something in it may be gone: a removal of it began and did not end ([`removeFromTrash`](#removing-for-good-removefromtrash)). False means nothing: the mark is written only where the record can be written. |
 
 - **Each can be `undefined`.** Another program's record has no identities, nor has one from a volume
   that gives none, and a `path` or a date that cannot be meant is left out. Ask the person where the
@@ -371,11 +372,11 @@ The other answers:
 - The layout is the freedesktop Trash specification's, so other programs read these records and these
   calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
   which the specification has other programs skip.
-- Not here: listing, deleting for good and emptying the Trash.
+- Not here: listing. Deleting for good is [`removeFromTrash`](#removing-for-good-removefromtrash).
 
 ### What the two moves promise
 
-- **Nothing is ever replaced, and no item is deleted.** That holds whatever other programs do meanwhile.
+- **Nothing is ever replaced, and these two moves delete no item.** That holds whatever other programs do meanwhile.
 - **After any answer but `trashed` and `restored`, no item was moved.** `moveToTrash` takes the record it had
   made away again.
 - **`item` is compared, and then the system moves by name: two calls.** An item that takes the name in the very
@@ -393,6 +394,56 @@ If it is another item:
   `otherItem` and moves nothing. Without `item` it goes back, if its place is still free.
 - **After `restored`**, it is in the destination and its record is gone. The item that was meant is wherever the other
   program put it.
+
+## Removing for good: `removeFromTrash`
+
+For Delete Immediately and Empty Trash. **There is no way back.** Linux only. What it promises and
+what it cannot is in [docs/proposals/trash-removal.md](../../docs/proposals/trash-removal.md); read
+it before using it.
+
+```ts
+// When the person is asked: note each item's identity and its record's.
+const own = await identifyEntries(files, names);
+const records = await identifyEntries(info, names.map(name => `${name}.trashinfo`));
+
+// When they said yes: one call each, of those items and no others. The Trash is not read again.
+for (const [i, name] of names.entries()) {
+  const item = own.entries[i]!;
+  const record = records.entries[i]!;
+  if (item.kind !== "identified" || (record.kind !== "identified" && record.kind !== "missing")) {
+    continue; // Say it: nothing proves which item this is.
+  }
+  const result = await removeFromTrash(trash, name, {
+    item: item.identity,
+    record: record.kind === "identified" ? record.identity : undefined,
+    signal,
+    onProgress: ({ removed, listed }) => show(removed, listed),
+  });
+}
+```
+
+| `kind` | | What is left |
+| --- | --- | --- |
+| `removed` | The item is gone, `entries` in all. `isRecordLeft`: its record was not removed, because it could not be, was no longer as confirmed, or the item's going could not be put on the disk first. | Nothing. |
+| `missing` | No item of that name. | |
+| `changed` | The item or its record is not the confirmed one. | All of it. |
+| `partial` | `removed` of `listed` entries went. `isMarked`. `reason`: `kept` (content that was not there, or not so, when the removal started), `otherVolume` (a mount inside) or `failed` with `code`. | The rest, with its record. |
+| `stopped` | `signal`. `removed` of `listed` entries went. `isMarked`. | The rest, with its record. |
+| `failed` | Nothing was removed. `reason`: `noTrash`, `invalidName`, `otherVolume`, `unsupported`, `tooMany` (over two million entries) or `system` with `code`. | All of it. |
+
+- **The item never moves.** What is left of it is in `files` under its name, with its record. There
+  is nothing to call at start, and nothing is started again by itself. To remove the rest, ask the
+  person again and call again, with the identities of that moment.
+- **Open `trash` afresh for each call**, not one kept from earlier.
+- **`removed` is about this Trash folder**: the item is gone for the person, which does not say that
+  its data has left the disk.
+- **`isMarked`** is on every `partial` and `stopped`: the record says that something in the item may
+  be gone: a removal of it began and did not end (`isPartial` of `readTrashRecord`). The mark is
+  written only where the record can be written, and never stands in the way of the removal. What is
+  sure comes only from the answer: `removed` above 0.
+- **While an item is being removed, turn Open and Put Back off for it**, in every window, Undo
+  included. A Put Back would take a half removed folder out of the Trash.
+- A confirmed folder is that folder with what is in it when its removal starts.
 
 ## `openRegularFile(directory, name)`
 
@@ -421,7 +472,7 @@ try {
 
 | `kind` | |
 | --- | --- |
-| `opened` | `file` is open for reading, at its start. `facts` are its `dev`, `ino`, `size`, `mtimeNs` and `ctimeNs` as it was opened, each a `bigint`. |
+| `opened` | `file` is open for reading, at its start. `facts` are its `dev`, `ino`, `size`, `mtimeNs` and `ctimeNs` as it was opened, each a `bigint` with the value Node's `fstat` gives with `bigint`: `dev` and `ino` are signed there, so negative from 2^63 up. |
 | `notRegular` | The entry is a link (even to a file), a folder, a pipe, a socket or a device. |
 | `missing` | No entry has the name, or the file was withdrawn before it was open, as a document shared through a portal can be. |
 | `invalidName` | As for the rename. |

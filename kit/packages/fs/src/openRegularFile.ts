@@ -8,7 +8,9 @@ import { openFile, type OpenFile } from "./openFile.ts";
 
 /** What the file was when it was opened, to compare later with `fstat(fd, { bigint: true })`. */
 export interface FileFacts {
+  /** As Node gives it: signed, so negative for a number from 2^63 up. Compare it, never order it. */
   readonly dev: bigint;
+  /** Signed, as `dev`. A document portal's files have negative ones half the time. */
   readonly ino: bigint;
   readonly size: bigint;
   readonly mtimeNs: bigint;

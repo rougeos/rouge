@@ -568,7 +568,7 @@ pub(crate) fn after_batch(h: &mut Host, mut batch: Left, moves: Moves) {
     for (slot, mut share) in shares {
         share.is_animated = batch.is_animated;
         share.landing.push(batch.landing.clone());
-        share.lost.push(batch.lost.clone());
+        share.gone.push(batch.gone.clone());
         if is_shown_by_one && share.is_changed && open.contains(&slot) {
             share.presenting.extend(batch.presenting.clone());
         }
@@ -716,23 +716,23 @@ pub(crate) fn ask_close(root: Option<NodeId>) {
         None => used_last().map(|(slot, _)| slot),
     };
     if let Some(slot) = slot {
-        press_close(slot);
+        press_close(slot, false);
     }
 }
 
 /// The person's Quit in an app that runs without a window (`Request::Quit`): each of its windows
-/// closes as if they had asked for that one, and the process stays. One that may not close stays, one
+/// closes as if they had asked for that one, but is told that it is a quit's, and the process stays. One that may not close stays, one
 /// with work under way asks the app as at any close, and a dialog of another program's window is not
 /// answered for them.
 pub(crate) fn ask_close_all() {
     let own: Vec<Slot> = table().windows.iter().filter(|w| w.is_open && !w.is_others_dialog).map(|w| w.slot).collect();
-    own.into_iter().for_each(press_close);
+    own.into_iter().for_each(|slot| press_close(slot, true));
 }
 
-fn press_close(slot: Slot) {
+fn press_close(slot: Slot, is_quit: bool) {
     let Some(handle) = of_slot(slot) else { return };
     handle.update_if(move |h: &mut Host, tx: &mut Tx| {
-        if is_open(slot) && matches!(crate::closing::close_requested(h, tx), rune::CloseResponse::Close) {
+        if is_open(slot) && matches!(crate::closing::close_asked(h, tx, is_quit), rune::CloseResponse::Close) {
             close(slot);
         }
         false
@@ -796,6 +796,8 @@ fn gone(h: &mut Host) {
     let slot = h.slot;
     table().windows.retain(|w| w.slot != slot);
     crate::front::set(slot, false);
+    crate::activation::forget(slot);
+    crate::launches::forget_asked_forward(slot);
     // What a batch left it since it last took its share.
     let share = h.program.shares.borrow_mut().remove(&slot);
     unanswered(share.map(|s| s.effects).unwrap_or_default());
@@ -871,6 +873,11 @@ thread_local! {
     static MADE: RefCell<Vec<(Slot, WindowHandle)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// The renderer's own window, once it is made.
+pub(crate) fn made_window(slot: Slot) -> Option<WindowHandle> {
+    MADE.with(|m| m.borrow().iter().find(|(s, _)| *s == slot).map(|(_, w)| w.clone()))
+}
+
 /// Every window goes from the screen, for a process that is ending and has something left to
 /// finish (closing.rs): nobody sees the wait.
 pub(crate) fn hide_all() {
@@ -905,6 +912,8 @@ pub(crate) fn released(slot: Slot) {
     crate::capture::released(slot);
     #[cfg(target_os = "linux")]
     crate::menu_address::forget(slot);
+    #[cfg(target_os = "linux")]
+    crate::bus::chooser::window_gone(slot);
     #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
     crate::popup_exit::window_released();
 }

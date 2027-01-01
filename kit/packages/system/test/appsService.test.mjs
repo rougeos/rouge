@@ -425,7 +425,7 @@ const permission = (kind, name, level) => ({ kind, name, ...(level && { level })
 const NETWORK = permission("share", "network"), SOUND = permission("socket", "pulseaudio"), WAYLAND = permission("socket", "wayland");
 const DRI = permission("device", "dri"), ALL_DEVICES = permission("device", "all");
 const given = (...whats) => whats.map((what) => ({ what, from: "app", asked: true }));
-const EVERY_APP = { what: permission("folder", "~/user", "write"), from: "image", asked: false };
+const EVERY_APP = { what: permission("folder", "~/files", "write"), from: "image", asked: false };
 const WOULD_GET = {
   all: { gets: [...given(NETWORK, SOUND, WAYLAND, DRI), EVERY_APP], refused: [] },
   part: { gets: [...given(NETWORK, WAYLAND, DRI), EVERY_APP], refused: [{ what: ALL_DEVICES, part: [DRI] }] },
@@ -446,15 +446,15 @@ test("what an app gets: all, a part or none of what it asks, and what an install
   const look = async (id) => (await callService(fake.at(appsService.look), { id, source: "test" })).value;
   const names = (list) => list.map(({ what }) => what.name);
   const all = (await look("org.example.All")).permissions.value;
-  assert.deepEqual([names(all.gets), all.refused], [["network", "pulseaudio", "wayland", "dri", "~/user"], []]);
-  assert.deepEqual(all.gets.at(-1), { what: { kind: "folder", name: "~/user", level: "write", onlyIf: [] }, from: "image", isAsked: false });
+  assert.deepEqual([names(all.gets), all.refused], [["network", "pulseaudio", "wayland", "dri", "~/files"], []]);
+  assert.deepEqual(all.gets.at(-1), { what: { kind: "folder", name: "~/files", level: "write", onlyIf: [] }, from: "image", isAsked: false });
 
   const offered = await look("org.example.Part"), dri = { kind: "device", name: "dri", level: undefined, onlyIf: [] };
   assert.deepEqual(offered.permissions.value.refused, [{ what: { ...dri, name: "all" }, part: [dri] }]);
   // Installed, and granted all devices: another build, and nothing refused.
   const installed = (await callService(fake.at(appsService.access), { id: "org.example.Part" })).value;
   assert.deepEqual([offered.commit, installed.commit, installed.source, installed.place], ["new", "old", "test", "account"]);
-  assert.deepEqual([names(installed.access.value.gets), installed.access.value.refused], [["network", "wayland", "all", "~/user"], []]);
+  assert.deepEqual([names(installed.access.value.gets), installed.access.value.refused], [["network", "wayland", "all", "~/files"], []]);
 
   const none = (await look("org.example.None")).permissions.value;
   assert.deepEqual(none.refused.map(({ what, part }) => [what.kind, what.name, what.level, part.length]),
@@ -776,6 +776,8 @@ test("the readers and the interface file name the same fields, words and errors"
   // one of their first drafts not the later ones. Once it has one, it is held to it.
   const isOlder = !methods.List.answer.fields.kept;
   const later = [
+    // The folders of `files` (T2882), until the interface file has them.
+    ...["Look", "Access"].filter((method) => !methods[method].answer.fields.folders).map((method) => `${method}.folders`),
     ...(isOlder ? ["List.apps.has_data", "List.kept", "List.kept_left_out"] : []),
     ...(methods.List.answer.fields.kept_apps ? [] : ["List.kept_apps"]),
     ...(types.Kept?.fields.running ? [] : ["List.kept.running", "Read.kept.running"]),
@@ -835,7 +837,9 @@ test("the readers and the interface file name the same fields, words and errors"
   }
   // What only a NoFramework failure has.
   appsService.watch.read(make(methods.Watch.answer, "Watch", { words: { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } }));
-  assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
+  // `Look` has the folder's type of `Access`, but never says which folders the person has.
+  const unsaid = ["Look.folders.missing"];
+  assert.deepEqual([...declared].filter((f) => !read.has(f)), unsaid, "fields of the file that are not read");
   assert.deepEqual([...read].filter((f) => !declared.has(f) && !later.includes(f)), [], "fields read that the file does not have");
   for (const [name, parameters] of [
     ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["About", ["id"]], ["Refresh", ["source"]], ["Watch", []],

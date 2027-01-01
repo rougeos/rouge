@@ -25,8 +25,8 @@ All paths are relative to the repository root. The table was written on the `bas
 | Path | What it is |
 | --- | --- |
 | `os/project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64` or `aarch64`) and `kernel` (`fdsdk` or `rouge`). **The project's default is `fdsdk`**, so a local build needs no kernel compile; **every CI workflow defaults to `rouge`**, the only kernel that boots under Secure Boot (section 8.3). Declares fdsdk's public cache, and the serial console per architecture. |
-| `os/elements/freedesktop-sdk.bst` | The junction: fdsdk tag `freedesktop-sdk-26.08.6`, commit `c5c56baf`, no patches, no overrides. |
-| `os/elements/plugins/` | Junctions for the BuildStream plugin packages, at the same pins as fdsdk 26.08.6. |
+| `os/elements/freedesktop-sdk.bst` | The junction: a commit of fdsdk's current release branch (`release/26.08`), ahead of its next tag, commit `54059bef` (240 after `freedesktop-sdk-26.08.6`; T1693), no patches, no overrides. At the next tag the pin goes back to a tag. |
+| `os/elements/plugins/` | Junctions for the BuildStream plugin packages, at the same pins as the junctioned fdsdk. |
 | `os/elements/rouge/system.bst` | The system: fdsdk's `vm/desktop/deps.bst` list minus Weston, plus `dosfstools`, bootc, our bootc configuration and one kernel: fdsdk's `components/linux.bst`, or ours with `kernel=rouge`. |
 | `os/elements/rouge/bootc.bst` | bootc 1.17.6 built from source, every crate pinned by hash. Derived from Dakota's element (MIT); credit in the file. |
 | `os/elements/rouge/bootc-config.bst`, `os/files/bootc/` | Makes the image composefs-native; `/etc` transient (`setup-root-conf.toml`); kernel arguments in `kargs.d`: where the root is (`20-rouge-root.toml`), no shell in the initramfs and a reboot instead of emergency mode (`30-rouge-initrd.toml`), `/var` in memory (`50-rouge-volatile.toml`), and with our kernel, lockdown and module enforcement (`60-rouge-lockdown.toml`); install defaults; dracut configuration; the generator that mounts `@homes` and `@machine` (`rouge-data-mounts`); the dracut module that derives the machine ID from the TPM (`dracut/90rouge-machine-id/`). |

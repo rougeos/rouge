@@ -1,6 +1,6 @@
 The patch in this folder is not under the licence of Rouge's own code.
 
-It changes systemd-boot, a part of systemd (https://github.com/systemd/systemd, version 261.5),
+It changes systemd-boot, a part of systemd (https://github.com/systemd/systemd, version 261.6),
 which is under the GNU Lesser General Public License, version 2.1 or, at your option, any later
 version. The change is under the same licence. Its text is in LICENSE.LGPL2.1, as systemd ships it.
 

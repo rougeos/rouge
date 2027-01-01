@@ -53,6 +53,7 @@ await build({
           export const render = element => host.render(element);
           export const log = () => {};
           export const isWindowlessStart = () => false;
+          export const bringForward = () => true;
           export const Window = ({ children }) => children;
           export const useViewSize = () => undefined;
           export const FileDialogs = () => null;

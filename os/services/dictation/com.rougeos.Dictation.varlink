@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Confined on-device speech-to-text service (`rouge-dictation`).
+# Socket: /run/rouge-dictation/socket (socket-activated; caller verified via
+# rouge-peer before any payload is processed).
+interface com.rougeos.Dictation
+
+# Return accelerator availability and the IDs of installed models whose Ed25519
+# manifest signature verifies and whose referenced payload files are present
+# with matching sizes (full SHA-256 verification runs on Transcribe to avoid
+# hashing multi-hundred-MB weights during status polls).
+method GetStatus() -> (
+  available: bool,
+  accelerator: string,
+  models: []string
+)
+
+# Transcribe 16 kHz mono signed 16-bit little-endian PCM audio passed as
+# exactly one SCM_RIGHTS file descriptor (regular file or FIFO, 320..=960000
+# samples, i.e. 20 ms to 60 seconds / 640..=1,920,000 bytes). FIFO callers
+# should close their write end after writing exactly sample_count * 2 bytes.
+# Audio is framed with a 10 ms hop (160 samples) centered STFT matching
+# Cohere's feature extractor; recordings whose mel frame count exceeds the
+# selected model's compiled frame capacity are rejected with
+# InvalidParameter("audio_too_long").
+method Transcribe(
+  model_id: string,
+  language: string,
+  sample_rate: int,
+  sample_count: int
+) -> (
+  transcript: string,
+  language: string,
+  duration_ms: int
+)
+
+# Caller is not root or an unsandboxed process of the active person on seat0
+# (Flatpak sandboxes, non-root system units, and background sessions are refused).
+error NotAllowed ()
+
+# Malformed, non-object, oversized, or truncated Varlink frame or control data.
+error BadRequest ()
+
+# Parameter validation failed: `code` names the rejected field or constraint.
+error InvalidParameter (code: string)
+
+# Requested `model_id` does not exist under the model directory.
+error ModelNotFound ()
+
+# Model manifest signature, hash, or path safety check failed.
+error ModelInvalid (code: string)
+
+# Accelerator device or verified runtime dependency is unavailable.
+error Unavailable (code: string)
+
+# Concurrent transcription slot limit reached.
+error Busy ()
+
+# One-shot worker subprocess exceeded its wall-clock deadline.
+error Timeout ()
+
+# Internal execution failure (`code` is a machine identifier, never prose).
+error Failed (code: string)

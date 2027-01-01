@@ -5,11 +5,12 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2026-12-31T09:38Z
+updated: 2027-01-01T19:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
 preview: canvas kit/t2882-folder-permission: App’s first dialog: folders; App’s first dialog: every folder case
+priority: high
 ---
 
 ## Goal
@@ -55,6 +56,7 @@ Lean: 1
   - It stays one switch, as today. An app that asks for all your folders looks as before.
   - Your turn: is it plain what the app can see and what it can change? Yes, or tell us what to change.
 - 2026-12-31T07:34Z agent: A correction: the cases are in the row of controls above the picture, named "asks". Not under the window, as I wrote.
+- 2027-01-01T02:55Z agent: The system's part is on main since tonight (image 37): an app that asks for Downloads now gets Downloads alone. The question still says "your folders" until you have looked at the new words in the preview.
 
 ## Done when
 
@@ -105,3 +107,15 @@ Lean: 1
 - 2026-12-31T09:11Z Coordinator: the second outside reading is in and judged. Its points are being repaired, and there is no third round: the coordinator reads the repairs.
   - An earlier yes to all files already gives nothing to an app that names only disks (repaired before the reading).
 - 2026-12-31T09:38Z Review points being repaired on the branch; folder, service and apps checks run, the linked-app check in a VM next.
+- 2026-12-31T10:35Z Review points repaired on the branch (local). Folder, service and apps checks and the linked-app check in a VM pass; three apps tests fail on this machine with and without the change.
+- 2026-12-31T10:35Z Coordinator: the last review points are repaired and I have read the change; accepted (6b2eaef10b, not pushed yet).
+  - An app that names one folder is asked about that folder and gets it alone. What you set yourself for an app still wins, for each folder.
+  - It goes into image 37, not 36: the desktop that shows the question by folder comes with build 86, and the two must arrive together.
+  - Left: its run on GitHub on both processors, and the owner's answer about a folder that is not there.
+- 2026-12-31T22:31Z priority: high
+- 2027-01-01T00:40Z Image 37's full run: two checks of the apps service were red because the tests still asked its rules program in the old form, without the new field. Repaired, and running again on the built image.
+- 2027-01-01T01:19Z The apps service's checks pass on image 37 with the questions in their new form (F14, 97 checks, run 53063707336).
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
+- 2027-01-01T02:53Z Kit: the readers of the folders, and the words for them, are in the 89th desktop build (kit/joint-89). The dialog at an app's first start keeps its words for all folders until the owner has answered here.
+- 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).
+- 2027-01-01T19:28Z Flatpak audit (2027-01-01): 9 Flatport apps currently request xdg-videos/music/pictures (OBS Studio, Isocast, Shutter Encoder, Shortwave, Meld, Metrolist, Sonora, gThumb, LightCraft). Also caught a separate 0012 vs 0023 user-dirs.dirs mismatch (apps granted ~/files/Videos still get XDG_VIDEOS_DIR="$HOME/files" which is read-only tmpfs) — filed as a child OS bug task.

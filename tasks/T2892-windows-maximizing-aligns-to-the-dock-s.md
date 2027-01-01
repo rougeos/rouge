@@ -1,11 +1,11 @@
 ---
 id: T2892
 title: Windows: maximizing aligns to the dock's actual edge, not its shadow
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:16Z
+updated: 2026-12-31T10:51Z
 parent: T2751
 ---
 
@@ -22,8 +22,8 @@ T2751 fixed dragged-edge alignment in desktop/compositor/src/align.rs to use the
 ## Done when
 
 - [x] Maximizing a window aligns its edge cleanly to the dock's actual drawn edge (matching T2751's dragged-edge alignment) instead of stopping at the dock's shadow.
-- [ ] Check snapping/tiling and bottom/side dock positions for the same shadow-vs-edge gap.
-- [ ] Verified with a red-before-fix compositor check on both architectures and landed on main.
+- [x] Check snapping/tiling and bottom/side dock positions for the same shadow-vs-edge gap.
+- [x] Verified with a red-before-fix compositor check on both architectures and landed on main.
 
 ## Log
 
@@ -40,3 +40,10 @@ T2751 fixed dragged-edge alignment in desktop/compositor/src/align.rs to use the
   - Open: the owner's laptop, with image 36.
 - 2026-12-31T09:16Z assigned: kit-coordinator
 - 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.
+- 2026-12-31T10:51Z checked: Check snapping/tiling and bottom/side dock positions for the same shadow-vs-edge gap.
+- 2026-12-31T10:51Z checked: Verified with a red-before-fix compositor check on both architectures and landed on main.
+- 2026-12-31T10:51Z done
+
+## Result
+
+On main with the 85th desktop build. A maximized window ends 1 point above the dock's drawn edge; before, 8. There are no side docks and no tiling yet, so there was nothing to repair there. To be seen on the laptop with image 36.

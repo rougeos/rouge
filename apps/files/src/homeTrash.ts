@@ -10,7 +10,7 @@ export interface HomeTrash {
   readonly fs: Pick<typeof import("@rouge-kit/fs"), "identifyEntries" | "moveToTrash" | "readTrashRecord" | "putBack">;
 }
 
-// Keep the returned Trash name separate from the original Home path.
+// Keep the returned Trash name separate from the original path in Files.
 // An Undo retains this evidence even if the Trash name is reused.
 export interface TrashItem {
   readonly key: string;
@@ -35,7 +35,7 @@ type ReadItem = Exclude<TrashRecordResult, { kind: "read" }>
   | { kind: "read"; target: TrashItem };
 
 // A fresh Put Back starts here. A record from another app can have an
-// absolute path, no identities, or a path that cannot be used inside Home.
+// absolute path, no identities, or a path that cannot be used inside the Files folder.
 export async function readTrashItem(trash: HomeTrash, key: string): Promise<ReadItem> {
   if (!isNameKey(key)) return { kind: "invalidName" };
   const record = await trash.fs.readTrashRecord(trash.directory, entryBytes(key));

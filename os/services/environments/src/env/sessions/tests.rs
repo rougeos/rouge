@@ -29,6 +29,14 @@ fn a_holder_is_reached_through_no_link_and_only_at_a_socket() {
 }
 
 #[test]
+fn a_list_says_development_mode_on_or_off_and_nothing_where_it_is_not_known() {
+    let said = |dev_mode| list_answer(Vec::new(), dev_mode)["parameters"].clone();
+    assert_eq!(said(Some(true)), json!({"environments": [], "dev_mode": true}));
+    assert_eq!(said(Some(false)), json!({"environments": [], "dev_mode": false}));
+    assert_eq!(said(None), json!({"environments": []}));
+}
+
+#[test]
 fn what_a_holder_says_of_itself_is_bounded() {
     assert_eq!(info(br#"{"name":"work","windows":2}"#), Some(("work".into(), 2)));
     let long = format!(r#"{{"name":"a\nb{}","windows":1}}"#, "x".repeat(500));
@@ -138,7 +146,7 @@ fn someone(name: &str) -> (std::path::PathBuf, Person, String) {
     let person = Person { uid: 1000, home: dir.join("home"), runtime: dir.join("run") };
     let id = "0123456789ab".to_owned();
     std::fs::create_dir_all(person.environments()).unwrap();
-    let record = crate::record::Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![] };
+    let record = crate::record::Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![], color: String::new() };
     person.save(&record).unwrap();
     std::fs::create_dir_all(holders(&person, &id)).unwrap();
     (dir, person, id)
@@ -205,13 +213,18 @@ fn files_that_are_no_socket_hide_no_session() {
 
 /// What `Attach` answers where the session's holder does as `holder` does.
 fn attached(name: &str, says: Option<Vec<u8>>) -> (Value, Vec<u8>) {
+    attached_to(name, Value::Null, |folder| holder(folder, "aaaaaaaaaaaa", says))
+}
+
+/// The same, with `sizes` as the call has it and a holder made by `make`.
+fn attached_to(name: &str, sizes: Value, make: impl FnOnce(&Path)) -> (Value, Vec<u8>) {
     let (dir, person, id) = someone(name);
-    holder(&holders(&person, &id), "aaaaaaaaaaaa", says);
+    make(&holders(&person, &id));
     let (mut window, ours) = UnixStream::pair().unwrap();
     window.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    let serving = std::thread::spawn(move || connection(&person, ours));
+    let serving = std::thread::spawn(move || connection(&person, Who::Person, ours));
     let call = json!({"method": format!("{INTERFACE}.Attach"), "upgrade": true,
-                      "parameters": {"environment": id, "session": "aaaaaaaaaaaa", "rows": 24, "columns": 80}});
+                      "parameters": {"environment": id, "session": "aaaaaaaaaaaa", "rows": 24, "columns": 80, "sizes": sizes}});
     window.write_all(format!("{call}\0").as_bytes()).unwrap();
     let heard = all(&window);
     serving.join().unwrap();
@@ -230,6 +243,48 @@ fn attach_says_yes_only_once_the_holder_has_let_the_window_in() {
     let (said, after) = attached("let-in", Some(frames.clone()));
     assert_eq!(said, json!({"parameters": {}}));
     assert_eq!(after, frames);
+}
+
+/// A holder of a session that knows `ATTACH_SIZED`, or one from before it,
+/// which closes at it; `asked` gets the kind of each question.
+fn holder_of(folder: &Path, knows_sizes: bool, answer: Vec<u8>, asked: std::sync::mpsc::Sender<u8>) {
+    let listener = UnixListener::bind(folder.join("aaaaaaaaaaaa")).unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut head = [0; 9];
+            if stream.read_exact(&mut head).is_err() {
+                continue;
+            }
+            let _ = asked.send(head[0]);
+            if head[0] == crate::frame::ATTACH || knows_sizes {
+                let _ = stream.write_all(&answer);
+            }
+        }
+    });
+}
+
+#[test]
+fn the_sizes_are_asked_of_the_holder_only_for_a_window_that_asks_for_them() {
+    use crate::frame::*;
+    let frames = framed(&[(IN_FORCE, &size(30, 110)), (OUTPUT, b"a"), (IN_FORCE, &size(24, 80)), (REPLAYED, b""), (ENDED, &[0; 4])]);
+    let cases = [
+        ("new-asked", json!(true), true, vec![ATTACH_SIZED]),
+        ("new-not", json!(false), true, vec![ATTACH]),
+        ("new-left-out", Value::Null, true, vec![ATTACH]),
+        ("old-not", Value::Null, false, vec![ATTACH]),
+        // It closes at the question it does not know, and is asked as before.
+        ("old-asked", json!(true), false, vec![ATTACH_SIZED, ATTACH]),
+    ];
+    for (name, sizes, knows, kinds) in cases {
+        let (asked, hears) = std::sync::mpsc::channel();
+        let (said, after) = attached_to(name, sizes, |folder| holder_of(folder, knows, frames.clone(), asked));
+        assert_eq!(said, json!({"parameters": {}}), "{name}");
+        assert_eq!(after, frames, "{name}");
+        assert_eq!(hears.try_iter().collect::<Vec<_>>(), kinds, "{name}");
+    }
+    let (said, _) = attached_to("not-a-bool", json!(1), |_| {});
+    assert_eq!(said["error"], format!("{INTERFACE}.BadRequest"), "{said}");
 }
 
 /// The frames in `bytes`, all of them whole.
@@ -316,7 +371,7 @@ fn a_first_frame_has_a_size_that_can_be_and_one_time_for_all_of_it() {
     use crate::frame::*;
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     theirs.write_all(&framed(&[(IN_FORCE, &size(0, 0))])).unwrap();
-    assert_eq!(let_in(&mut ours, 24, 80), None);
+    assert_eq!(let_in(&mut ours, ATTACH, 24, 80), None);
     // A byte at a time, each well within the time, all of them far past it.
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     ours.set_read_timeout(Some(HOLDER)).unwrap();
@@ -328,7 +383,7 @@ fn a_first_frame_has_a_size_that_can_be_and_one_time_for_all_of_it() {
             }
         }
     });
-    assert_eq!(let_in(&mut ours, 24, 80), None);
+    assert_eq!(let_in(&mut ours, ATTACH, 24, 80), None);
     drop(ours);
     dripping.join().unwrap();
 }
@@ -377,17 +432,72 @@ fn who_is_answered() {
             Kind::User { sandbox: Sandbox::Flatpak { app_id } } => app_id.clone(),
             _ => String::new(),
         };
-        is_answered(&kind, &terminal, &reserved, core, &|| mounts(&id))
+        who(&kind, &terminal, &reserved, core, &|| mounts(&id))
     };
-    let app = |id: &str| is(Sandbox::Flatpak { app_id: id.into() });
-    assert!(is(Sandbox::None) && !app("com.rougeos.Terminal"), "an image that names no Terminal");
+    let app = |id: &str| is(Sandbox::Flatpak { app_id: id.into() }) == Some(Who::Terminal);
+    assert!(is(Sandbox::None) == Some(Who::Person) && !app("com.rougeos.Terminal"), "an image that names no Terminal");
     std::fs::write(&terminal, "rouge-terminal 1\ncom.rougeos.Terminal\n").unwrap();
-    assert!(is(Sandbox::None) && app("com.rougeos.Terminal"));
+    assert!(is(Sandbox::None) == Some(Who::Person) && app("com.rougeos.Terminal"));
     for id in ["com.rougeos.Store", "com.rougeos.Files", "org.example.Terminal"] {
         assert!(!app(id), "{id}");
     }
     for kind in [Kind::Root, Kind::System { unit: "x.service".into() }] {
-        assert!(!is_answered(&kind, &terminal, &reserved, core, &|| mounts("com.rougeos.Terminal")), "{kind:?}");
+        assert!(who(&kind, &terminal, &reserved, core, &|| mounts("com.rougeos.Terminal")).is_none(), "{kind:?}");
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Spec 43 section 5: the Terminal's calls, and every other one is the
+/// person's alone.
+#[test]
+fn the_terminal_has_its_calls_and_no_other() {
+    let declared: Vec<&str> = DESCRIPTION.lines().filter_map(|l| l.strip_prefix("method ")?.split('(').next()).collect();
+    assert!(declared.len() > 12, "{declared:?}");
+    let may = |m: &str| Who::Terminal.may_call(&format!("{INTERFACE}.{m}"));
+    let its: Vec<&str> = declared.iter().copied().filter(|m| may(m)).collect();
+    assert_eq!(its, ["List", "Sessions", "NewSession", "EndSession", "Attach"]);
+    assert!(declared.iter().all(|m| Who::Person.may_call(&format!("{INTERFACE}.{m}"))));
+    assert!(Who::Terminal.may_call("org.varlink.service.GetInfo"));
+    assert!(!Who::Terminal.may_call("Create") && !Who::Terminal.may_call("com.example.List"));
+}
+
+/// What a connection of `who` hears to one call, with a person's environment.
+fn called(name: &str, who: Who, method: &str) -> (Value, bool) {
+    let (dir, person, id) = someone(name);
+    let (mut caller, ours) = UnixStream::pair().unwrap();
+    caller.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    let call = json!({"method": format!("{INTERFACE}.{method}"), "parameters": {"environment": id}});
+    caller.write_all(format!("{call}\0").as_bytes()).unwrap();
+    caller.shutdown(std::net::Shutdown::Write).unwrap();
+    let kept = person.folder_of(&id);
+    connection(&person, who, ours);
+    let heard = all(&caller);
+    let end = heard.iter().position(|&b| b == 0).unwrap();
+    let there = kept.join("environment.json").exists();
+    let _ = std::fs::remove_dir_all(dir);
+    (serde_json::from_slice(&heard[..end]).unwrap(), there)
+}
+
+#[test]
+fn a_call_that_is_not_the_terminals_is_refused_and_not_done() {
+    for method in ["Create", "Images", "Apps", "SetColor", "Rename", "SetFolders", "Stop", "Remove", "Fetch", "Link", "Unlink"] {
+        let (said, there) = called("not-its", Who::Terminal, method);
+        assert_eq!(said["parameters"]["reason"], "not_allowed", "{method}: {said}");
+        assert!(there, "{method}");
+    }
+}
+
+#[test]
+fn create_takes_an_id_of_the_list_and_the_default_without_one() {
+    let entry = |id: &str, default| image::Image { id: id.into(), name: id.into(), image: format!("a.io/{id}"), default };
+    let of = |parameters: Value| image_of(Ok(vec![entry("one", false), entry("two", true)]), &parameters);
+    assert_eq!(of(json!({})), Ok(Ok("a.io/two".into())));
+    assert_eq!(of(json!({"image": null})), Ok(Ok("a.io/two".into())));
+    assert_eq!(of(json!({"image": "one"})), Ok(Ok("a.io/one".into())));
+    for unknown in ["three", "", "a.io/one"] {
+        assert_eq!(of(json!({ "image": unknown })).unwrap_err()["parameters"]["reason"], "image", "{unknown}");
+    }
+    assert_eq!(of(json!({"image": 1})), Err(bad()));
+    // A list that cannot be read is no fault of the word.
+    assert_eq!(image_of(Err("no list".into()), &json!({"image": "one"})), Ok(Err("no list".into())));
 }

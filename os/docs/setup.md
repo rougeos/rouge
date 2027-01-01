@@ -8,7 +8,8 @@ On a computer with no account, in the sign-in screen's place, on terminal 1. The
 
 ## The program
 
-- Path `/usr/libexec/rouge-setup/program`, no arguments, run by the compositor as the user `rouge-setup`, started again if it ends. Until the real one is there, the TEST image has a stand-in with no window (`os/files/test-setup-standin`).
+- Path `/usr/libexec/rouge-setup/program`, no arguments, run by the compositor as the user `rouge-setup`, started again if it ends. It will be a script that starts Apps' program, `/usr/lib/rouge/apps/onboarding` (`os/elements/apps/onboarding.bst`), which the TEST image holds. Until that program signs a person in on an image, the TEST image has a stand-in with no window at this path; the image test G52 walks the real program (`os/tests/setup-walk-guest.py`).
+- Tests that steer the setup run the stand-in (`os/files/test-setup-standin`, TEST image only, at `/usr/libexec/rouge-test/setup-standin`): a drop-in given to the machine has the unit start it in the program's place, made from the unit's own `ExecStart=` line (`setup_starts` in `os/tests/integrity_session.py`), and the credential `rouge.test.setup` says what it enters. The program and the unit know nothing of tests.
 - Environment:
 
 | Variable | What |
@@ -44,6 +45,10 @@ The program asks `state` when it starts, and after a connection that closes once
 - `layout` and `variant` may be lists with commas, as `locale1` has them; a `variant` of `""` is the plain layout.
 - Every value has been checked against this image's own lists. They are a preselection and no more: they come from the installer's stick by way of a partition that anybody with the disk can write.
 - No network name, no secret, no free text, so no computer name.
+
+## The privacy answers
+
+`create` takes an optional `privacy`: any of `location`, `usage`, `errors` (true or false; leave out what was not asked) and `place` (`city`, `name`, `latitude`, `longitude`), the city typed by hand, not with `location` true. The account is made with them or not at all, and with its personal setup due ([spec 26](../../specs/26-account-service.md), 3 and 6.9).
 
 ## The progress folder
 

@@ -49,9 +49,6 @@ export interface SwipeController {
 /** How far back under the line the fingers go to take it back. */
 const TAKEN_BACK = 20;
 
-/** How much farther sideways than up or down the whole stroke must have gone. */
-const SIDEWAYS = 2;
-
 const NONE = { way: -1 as SwipeWay, travel: 0 };
 
 //
@@ -90,7 +87,7 @@ export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted:
   }), []);
 
   const onSwipe = (e: SwipeEvent) => {
-    if (e.phase === "begin") {
+    if (e.phase === "down") {
       stroke.current = { isFar: false, isArmed: false };
       return;
     }
@@ -99,10 +96,11 @@ export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted:
     if (!s) {
       return;
     }
-    s.way ??= e.x > 0 ? -1 : 1;
+    s.way ??= e.dx > 0 ? -1 : 1;
     const way = s.way;
-    const travel = Math.max(0, -way * e.x);
-    const isSideways = Math.abs(e.x) >= SIDEWAYS * Math.abs(e.y);
+    const travel = Math.max(0, -way * e.dx);
+    // The event says only the sideways travel: the renderer gives no stroke that went up or down.
+    const isSideways = true;
     s.isFar = travel >= values.distance - (s.isFar ? TAKEN_BACK : 0);
     if (e.phase === "move") {
       instantly(() => setMoved({ way, travel }));
@@ -113,14 +111,9 @@ export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted:
       }
       return;
     }
-    if (e.phase === "cancel") {
-      drop(false);
-      return;
-    }
-    const speed = Math.max(0, -way * e.speed);
-    const hasCounted = isSideways && (s.isFar || (travel >= values.quickDistance && speed >= values.quickSpeed));
+    const hasCounted = isSideways && s.isFar;
     drop(hasCounted);
-    setResult({ way, travel, speed, hasCounted });
+    setResult({ way, travel, speed: 0, hasCounted });
   };
 
   return { swipe: { ...moved, isArmed }, result, onSwipe };

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator (queued, not started)
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T09:13Z
+updated: 2027-01-01T10:13Z
 blocked: Starts on 4 January 2027, as the owner chose. A security repair of upstream's before that is taken alone, at once.
 ---
 
@@ -79,3 +79,4 @@ Lean: 1
   - One report (#12344) measures the new tree 23 to 40 % slower when switching between long lists. That is one user's measurement; we have not repeated it.
   - Answer: not now. The window of 4 to 18 January stays, and only once the backlog is merged and has been quiet for some days. T1950 looks for the few reports that touch code we run today.
 - 2026-12-28T09:13Z For the renderer to lay a live window out before drawing it (T2309): a height that follows the content shows the new content at the old size for two committed frames on Linux (gh-52261189617) and one on macOS (gh-52260052491).
+- 2027-01-01T10:13Z The owner, 2027-01-01: "Other thing to look into again: whether it's going to be time to rebase rune." Checked upstream: 1,702 commits ahead of our Dec 21 base (3df762515), including 1,095 new commits since the Dec 27 reading (fe9b5cfd5). Queued fresh reading and dry-run evaluation ahead of the Jan 4 window.

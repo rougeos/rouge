@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IN_SIGHT, JUDGE_WAIT, REPLY_WAIT, isAsking, questionFlow } from "../src/questionFlow.ts";
+import { nextPress } from "../src/pressNumber.ts";
 
 const question = (partial = {}) => ({
   number: "1", kind: "first", id: "org.example.Mail", name: "Mail", nameFrom: "source", source: "Flathub",
@@ -506,4 +507,25 @@ test("a watch that moves on before the compositor's word sends nothing, and the 
   assert.deepEqual(d.said.slice(1), ["answered 1", "down 1", "up 2 org.example.Mail secret-token"]);
   d.hears({ judged: { press: d.asked, counts: true } });
   assert.deepEqual(d.calls.map(([what]) => what), ["shown"]);
+});
+
+test("the press is asked about by a number of the count that all the questions share", async () => {
+  const d = desktop();
+  await d.ready();
+  d.judges = undefined;
+  d.flow.answer();
+  assert.equal(d.asked, nextPress() - 1);
+});
+
+test("a press that is not taken, and one that does not count, each write a line with the reason", async () => {
+  const d = desktop();
+  d.asks(question());
+  d.flow.answer();
+  assert.deepEqual(d.logged, ["[questions] a press was not taken: the card is not drawn yet"]);
+  d.draw();
+  await d.end();
+  d.later();
+  d.judges = false;
+  d.flow.answer();
+  assert.equal(d.logged.at(-1), "[questions] a press did not count: the compositor says that it does not count");
 });

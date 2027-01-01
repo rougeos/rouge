@@ -6,14 +6,14 @@ import { appsForFile, openFile, openFileWith, showInFiles, type OpenOptions, typ
 import { identifyEntries } from "@rouge-kit/fs";
 import { log } from "@rouge-kit/react";
 import { sayStarting } from "@rouge-kit/shell-feed";
-import type { FolderPath } from "@rouge-kit/system";
+import { FILES_FOLDER, type FolderPath } from "@rouge-kit/system";
 
 //
 // Types.
 //
 
 export interface FolderPlace {
-  /** From Home, as `folders.standard` gives it. */
+  /** From Files, as `folders.standard` gives it. */
   readonly fromHome: FolderPath;
   /** Whole, as bytes. */
   readonly path: Buffer;
@@ -23,11 +23,11 @@ export interface FolderPlace {
 // Functions.
 //
 
-/** Home is where the person's files are, `$HOME/user`. */
-export const home = (): string => `${process.getBuiltinModule("node:os").homedir()}/user`;
+/** Where the person's files are: Files, `$HOME/files`. */
+export const filesFolder = (): string => `${process.getBuiltinModule("node:os").homedir()}/${FILES_FOLDER}`;
 
 /** A folder's place on this disk. */
-export const folderPlace = (fromHome: FolderPath): FolderPlace => ({ fromHome, path: Buffer.concat([Buffer.from(`${home()}/`), Buffer.from(fromHome)]) });
+export const folderPlace = (fromHome: FolderPath): FolderPlace => ({ fromHome, path: Buffer.concat([Buffer.from(`${filesFolder()}/`), Buffer.from(fromHome)]) });
 
 /** An item's whole path. */
 export const itemPath = ({ path }: FolderPlace, name: string | Uint8Array): Buffer => Buffer.concat([path, Buffer.from("/"), Buffer.from(name)]);

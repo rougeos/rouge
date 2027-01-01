@@ -1,7 +1,24 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/inter/wght-italic.css";
-@import "@fontsource-variable/fira-code";
+
+/* Commit Mono (D492), from the one copy in the repository; its italic is the same file's `ital`
+   axis. kit/fonts/README.md has its source and license. */
+@font-face {
+  font-family: "Commit Mono";
+  src: url("../../../kit/fonts/files/CommitMono-VF.ttf") format("truetype");
+  font-weight: 200 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Commit Mono";
+  src: url("../../../kit/fonts/files/CommitMono-VF.ttf") format("truetype");
+  font-weight: 200 700;
+  font-style: italic;
+  font-display: swap;
+  font-variation-settings: "ital" 1;
+}
 
 /* Web design tokens sourced from kit/design/theme.css and kit/design/tokens.md.
    `kit/design/theme.css` is the source of truth; `./yarn check:tokens` verifies
@@ -86,7 +103,7 @@
 
   /* ------------------------------------------------------------------ type */
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Fira Code Variable", "Fira Code", ui-monospace, monospace;
+  --font-mono: "Commit Mono", "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-mono--font-feature-settings: "liga" 0, "calt" 0;
 
   --text-xs: 13px;

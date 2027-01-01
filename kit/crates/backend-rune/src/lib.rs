@@ -27,9 +27,12 @@ mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
 mod capture;
+#[cfg(target_os = "linux")]
+mod chooser_parent;
 mod busy;
 mod clip_box;
 mod closing;
+mod code_font;
 #[cfg(target_os = "linux")]
 mod command_token;
 mod content_size;
@@ -65,6 +68,7 @@ mod min_size;
 mod motion;
 mod motion_reduced;
 mod moves;
+mod own_drag;
 mod multiline;
 #[cfg(target_os = "linux")]
 mod opaque;
@@ -78,6 +82,7 @@ mod password;
 mod picture;
 #[cfg(target_os = "linux")]
 mod ping;
+mod place;
 #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
 mod popup_exit;
 #[cfg(feature = "overlay-surfaces")]
@@ -95,6 +100,7 @@ mod field_edits;
 mod scroll_record;
 pub mod surface;
 mod surface_glide;
+mod swipe;
 mod system_menus;
 mod resized;
 #[cfg(test)]
@@ -110,7 +116,6 @@ mod rows;
 mod scene;
 mod script_fonts;
 mod shape;
-mod swipe;
 mod shell;
 mod shortcut_key;
 mod signals;
@@ -118,8 +123,10 @@ mod signals;
 mod start;
 mod template;
 mod terminal;
+mod terminal_glyphs;
 pub use terminal::act as terminal_act;
 pub use terminal::choose_engine as choose_terminal_engine;
+pub use terminal::shown as terminal_shown;
 mod unfinished;
 mod view;
 mod view_size;
@@ -137,6 +144,8 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kit_core::backend::{Backend, EventSink, WindowSpec};
+#[cfg(target_os = "linux")]
+use kit_core::folder_choice;
 use kit_core::protocol::{Batch, Event, QuitWord, Request};
 use rune::{App, AppHandle, AppSpec, Tx};
 use serde_json::{Value, json};
@@ -425,6 +434,13 @@ fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
     Ok(bytes)
 }
 
+/// The fonts behind the code font, in order, for what it lacks (D492). They are named, not left to
+/// the system's search, and are the system's own: the image has both, and on macOS the launcher
+/// passes their files (packages/cli/node/fonts.mjs). The renderer's own default for monospace
+/// (`ui-monospace`) is left out of the list: it would load every monospace family of the system too.
+/// The list has them from the first code text on (code_font.rs).
+const MONO_BEHIND: &str = "Noto Sans Mono, DejaVu Sans Mono";
+
 /// Registers the font files of one role and returns the first family they declare.
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
@@ -519,7 +535,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     // Text that an input method makes, where no field of ours takes it (surface.rs).
     let app = app.on_ime(|h, ime, tx| terminal::composed(h, ime, tx) || surface::composed(h, ime, tx));
     // The display server's word on whether the window is the active one (activation.rs).
-    app.on_activated(activation::activated)
+    app.on_activated(activation::activated).on_focus(activation::keyboard_now)
 }
 
 pub use graphics_drivers::keep_graphics_drivers;
@@ -559,10 +575,14 @@ fn run_loop(w: WindowSpec) {
     let interface = register_fonts("interface", &w.fonts.interface);
     let code = register_fonts("code", &w.fonts.code);
     let (sans, mono) = AppSpec::<Host>::new("", (w.width, w.height), Host::default, view::view).families;
-    let _ = picture::FAMILIES.set((
-        interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
-        code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
-    ));
+    let sans = interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans);
+    // What stands behind the code font is named later, when a program first draws code
+    // (code_font.rs): the renderer reads every font that a list names.
+    let mono = code.map(|f| {
+        code_font::set(sans, leak(format!("{f}, {MONO_BEHIND}, monospace")));
+        leak(format!("{f}, monospace"))
+    }).unwrap_or(mono);
+    let _ = picture::FAMILIES.set((sans, mono));
     script_fonts::set(&w.fonts.scripts);
     // Square selection highlights and the size of emoji, set before the first frame.
     paint::text_look();
@@ -781,6 +801,28 @@ impl Backend for RuneBackend {
             }
             false
         });
+    }
+
+    /// The dialog is asked over the window used last, which is the one with the keyboard while one of
+    /// ours has it (activation.rs notes each); with no window, over none.
+    /// The window is picked and asked for its handle on the drawing thread.
+    #[cfg(target_os = "linux")]
+    fn choose_folder(&self, asked: folder_choice::Asked, request: Arc<folder_choice::Request>, answer: Box<dyn FnOnce(folder_choice::Chosen) + Send>) {
+        let Some(h) = HANDLE.get() else { return bus::chooser::start(asked, request, None, None, answer) };
+        let mut call = Some((asked, request, answer));
+        h.app.update_if(move |_, _| {
+            if let Some((asked, request, answer)) = call.take() {
+                let slot = windows::used_last().map(|(slot, _)| slot);
+                let parent = slot.and_then(windows::native).and_then(|window| chooser_parent::export(&window));
+                bus::chooser::start(asked, request, slot, parent, answer);
+            }
+            false
+        });
+    }
+
+    #[cfg(target_os = "linux")]
+    fn follow_folder_chooser(&self, on_value: Box<dyn Fn(bool) + Send>) -> Box<dyn FnOnce() + Send> {
+        bus::chooser::follow(on_value)
     }
 
     #[cfg(target_os = "linux")]

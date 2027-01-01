@@ -1,4 +1,4 @@
-// The question whether a web page's link may open an app (openWithDialog.tsx), on the surface of the
+// The question whether a web page's link may open an app (@rouge-kit/open-with), on the surface of the
 // system's question: by that name the compositor gives it no keyboard by itself unless the person asked,
 // leaves it out behind the lock and judges its presses (webLinkFlow.ts). There is no surface while there
 // is none, and while it is there it takes the whole screen, so that nothing is pressed beside it.
@@ -10,7 +10,7 @@ import { t } from "@rouge-kit/intl";
 import { ShellSurface } from "@rouge-kit/react";
 import { inputBegan } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
-import { OpenWithDialog } from "./openWithDialog.tsx";
+import { OpenWithDialog } from "@rouge-kit/open-with/dialog";
 import { useWebLinkQuestion } from "./useWebLinkQuestion.ts";
 import { whenHanded } from "./whenHanded.ts";
 

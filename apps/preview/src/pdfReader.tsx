@@ -130,6 +130,7 @@ export const PdfReader: FC<PdfReaderProps> = props => {
           scale={scale}
           canZoomOut={effective === undefined || Math.fround(effective) > Math.fround(MIN_SCALE)}
           canZoomIn={effective === undefined || Math.fround(effective) < MAX_SCALE}
+          hasMenus={!isAppWindow}
           testID={`${testID}-toolbar`}
           onToggleSidebar={() => setSidebarVisible(value => !value)}
           onTurn={turn}

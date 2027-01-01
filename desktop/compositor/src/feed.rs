@@ -131,7 +131,8 @@
 //!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
 //!   or `"brightness"` or `"keyboard"`, in hundredths of a percent. The program that
 //!   draws the locked screen is told it only just after such a key
-//!   (lock_program.rs, `Comp::lock_program_level`); nothing else is done with it.
+//!   (lock_program.rs, `Comp::lock_program_level`). The same while personal setup covers the desktop, for
+//!   its program (personal_setup.rs). Nothing else is done with it.
 //! - **What keeps the screen on** (T868, awake.rs): for a piece whose file also
 //!   says `awake = yes`, the state line carries
 //!   `"awake":[{"id":"org.example.Video","stopped":false}]`: every app whose
@@ -1109,7 +1110,7 @@ impl Comp {
             self.memory_came();
         }
         let queue = Queue::new(self.feed_line(kind));
-        let levels = self.lock.is_shut();
+        let levels = self.desktop_is_covered();
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
         self.feed.conns.insert(i, conn);
         if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || words || dock || questions || memory {
@@ -1149,7 +1150,10 @@ impl Comp {
                 let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
                 for s in said {
                     match s {
-                        Said::Level(l) => self.lock_program_level(&l),
+                        Said::Level(l) => {
+                            self.lock_program_level(&l);
+                            self.personal_setup_level(&l);
+                        }
                         Said::Reader(s) => self.reader_switch_set(s.reader == OnOff::On),
                         Said::Awake(s) => awake.push(s),
                         Said::Game(s) => self.game_said(s),
@@ -1220,7 +1224,10 @@ impl Comp {
     /// away.)
     fn feed_unheard(&self, i: usize) {
         if self.shell[i].questions.is_some() {
-            self.soon(|state| state.question_over());
+            self.soon(|state| {
+                state.stuck_forget();
+                state.question_over();
+            });
         }
         if self.shell[i].area.is_some() {
             self.soon(|state| state.edge_back(edge::Why::Surface));
@@ -1438,7 +1445,7 @@ impl Comp {
     /// queued for an open feed.
     pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
         let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
-        let is_shut = self.lock.is_shut();
+        let (is_shut, is_covered) = (self.lock.is_shut(), self.desktop_is_covered());
         self.feed.keys += 1;
         let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
         let (mut queued, mut waits) = (false, false);
@@ -1448,7 +1455,7 @@ impl Comp {
                 tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} system keys not yet sent, the oldest are dropped", self.shell[i].name());
             }
             // Right after the lock: the piece hears first that it is asked for the levels.
-            if is_shut && !c.levels {
+            if is_covered && !c.levels {
                 (c.queue.is_state_first, waits) = (true, true);
             } else if c.watch.is_none() {
                 self.feed_flush(i);
@@ -1460,6 +1467,8 @@ impl Comp {
         }
         if queued && is_shut && !self.lock.rests() {
             self.lock_program.level_key(key);
+        } else if queued && !is_shut && is_covered {
+            self.personal_setup_level_key(key);
         }
         queued
     }
@@ -1738,10 +1747,18 @@ impl Comp {
         main.next() == Some(window) && main.next().is_none()
     }
 
-    /// Where the menus of this window are is another place, or none (app_menus.rs).
+    /// Where the menus of this window are is another place, or none (app_menus.rs). By the titles' rule: at
+    /// once, and after that `LIST_EVERY` at most, whatever an app says, since each change has the menus looked up
+    /// and read again.
     pub fn feed_menus_changed(&mut self, surface: &WlSurface) {
         if self.feed.focus.as_ref() == Some(surface) {
-            self.feed_update();
+            // An address that is taken back is told at once: what was read there must not stay. (One that
+            // follows it waits by the clock all the same, so no more lines come of it.)
+            if crate::app_menus::menus_of(surface).is_none() {
+                self.feed_update();
+            } else {
+                self.feed_titled(0);
+            }
         }
     }
 
@@ -1823,11 +1840,11 @@ impl Comp {
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
-        let is_shut = self.lock.is_shut();
+        let is_covered = self.desktop_is_covered();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             let Some(line) = lines.get(&c.kind()) else { continue };
-            c.levels = is_shut;
+            c.levels = is_covered;
             c.queue.offer(line);
             if c.watch.is_none() {
                 self.feed_flush(i);
@@ -1880,7 +1897,7 @@ impl Comp {
         if keys && self.reader_switch.is_enabled() {
             v["reader"] = self.reader_switch.is_on().into();
         }
-        if keys && self.lock.is_shut() {
+        if keys && self.desktop_is_covered() {
             v["levels"] = true.into();
         }
         if keys && self.is_behind() {
@@ -1929,7 +1946,7 @@ impl Comp {
         if area {
             v["area"] = self.edge.told();
             // What lies beside the area shows nothing of the person's behind a lock.
-            v["locked"] = self.lock.is_shut().into();
+            v["locked"] = self.desktop_is_covered().into();
             v["wakes"] = self.feed.wakes.into();
             v["desktops"] = self.desktops_told();
             if let Some(typing) = &self.typing.told {

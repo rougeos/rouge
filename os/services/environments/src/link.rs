@@ -203,16 +203,57 @@ pub fn follow(person: &Person, changed: &str) -> Res<()> {
     failed
 }
 
+/// The name that our service answers, and that an app's package asks to talk to.
+const HOST: &str = "org.freedesktop.Flatpak";
+
+/// Whether an app's package asks to talk to `HOST` on the session bus, as our
+/// Flatpak's ceiling takes it on an account with dev mode (patch 0021): that
+/// name exactly, `talk` or `own` (cut to talk). The last line said counts.
+fn asks_for_host(metadata: &str) -> bool {
+    let (mut inside, mut asks) = (false, false);
+    for line in metadata.lines().map(str::trim_start) {
+        if line.starts_with('[') {
+            inside = line.trim_end() == "[Session Bus Policy]";
+        } else if inside
+            && let Some((name, value)) = line.split_once('=')
+            && name.trim_end() == HOST
+        {
+            asks = matches!(value.trim_start(), "talk" | "own");
+        }
+    }
+    asks
+}
+
+fn flatpak(words: &[&str]) -> Res<String> {
+    let done = Command::new("/usr/bin/flatpak")
+        .args(words)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("flatpak: {e}"))?;
+    if !done.status.success() {
+        return Err(format!("flatpak {}: {}", words[0], String::from_utf8_lossy(&done.stderr).trim()));
+    }
+    String::from_utf8(done.stdout).map_err(|_| format!("flatpak {}: not text", words[0]))
+}
+
+/// The installed apps, of every installation, whose package asks to run
+/// commands: each app's package is the one that `install_of` finds. What the
+/// person's overrides grant is not looked at.
+pub fn host_apps() -> Res<Vec<String>> {
+    let listed = flatpak(&["list", "--app", "--columns=application"])?;
+    let mut apps: Vec<String> =
+        listed.lines().filter(|a| rouge_peer::valid_app_id(a)).map(str::to_owned).collect();
+    apps.sort();
+    apps.dedup();
+    // One that was removed meanwhile is not listed.
+    apps.retain(|app| flatpak(&["info", "--show-metadata", "--", app]).is_ok_and(|m| asks_for_host(&m)));
+    Ok(apps)
+}
+
 /// Which install of the app is there now, as patch 0014 tells it: the number
 /// and the birth of its folder `app/ID`. None: the app is not installed.
 pub fn install_of(app: &str) -> Option<String> {
-    let done = Command::new("/usr/bin/flatpak")
-        .args(["info", "--show-location", "--", app])
-        .stdin(Stdio::null())
-        .output()
-        .ok()
-        .filter(|done| done.status.success())?;
-    let location = PathBuf::from(String::from_utf8(done.stdout).ok()?.trim_end());
+    let location = PathBuf::from(flatpak(&["info", "--show-location", "--", app]).ok()?.trim_end());
     let folder = location
         .ancestors()
         .find(|a| a.parent().and_then(|p| p.file_name()).is_some_and(|n| n == "app"))?;
@@ -514,7 +555,7 @@ mod tests {
         let link = Link {
             install: "1a-2b".into(),
             environments: vec!["0123456789ab".into(), "ba9876543210".into()],
-            folders: vec!["/h/user/a;b".into(), "/h/user/c\\d e ".into()],
+            folders: vec!["/h/files/a;b".into(), "/h/files/c\\d e ".into()],
             refused: true,
         };
         assert_eq!(Link::read(&link.text()), Some(link));
@@ -732,5 +773,25 @@ mod tests {
         ask_for(&person, "a.b", "4");
         assert_eq!(requests(&person).len(), 1);
         std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_package_asks_by_its_own_session_bus_line() {
+        let policy = |lines: &str| asks_for_host(&format!("[Application]\nname=a.b.C\n\n[Session Bus Policy]\n{lines}"));
+        assert!(policy("org.freedesktop.Flatpak=talk\n"));
+        assert!(policy("x.y=talk\norg.freedesktop.Flatpak = own\n"));
+        for no in [
+            "",
+            "org.freedesktop.Flatpak=see\n",
+            "org.freedesktop.Flatpak=none\n",
+            "org.freedesktop.Flatpak=talk\norg.freedesktop.Flatpak=none\n",
+            "org.freedesktop.Flatpak.*=talk\n",
+            "org.freedesktop.*=talk\n",
+            "org.freedesktop.Flatpak2=talk\n",
+            "[System Bus Policy]\norg.freedesktop.Flatpak=talk\n",
+        ] {
+            assert!(!policy(no), "{no:?}");
+        }
+        assert!(!asks_for_host("[Context]\nsockets=session-bus;\n"));
     }
 }

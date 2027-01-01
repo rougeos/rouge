@@ -6,7 +6,7 @@ use kit_core::image::FailKind;
 use kit_core::launch::Launch;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods};
+use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods, TextTop};
 use kit_core::zoom_view::{Shown, Zoom};
 use serde_json::{Value, json};
 
@@ -314,7 +314,7 @@ pub fn templates() -> Vec<Value> {
         json!({
             "kind": "view",
             "props": {"role": "listitem"},
-            "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "shown": {"not": f("h")}, "disabled": f("d"), "offer": f("v"),
+            "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "description": f("why"), "shown": {"not": f("h")}, "disabled": f("d"), "offer": f("v"),
                 "actionsDisabled": [f("x"), null]},
             "styles": [{"by": {"eq": [f("s"), {"lit": true}]}, "cases": {"true": {"gap": 8.0}}}],
             "on": {"press": 3, "longPress": 4, "context": 6, "actions": [5]},
@@ -331,11 +331,12 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true, began: Some(9), repeat: true };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true, began: Some(9), repeat: true, arrow: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
     let zoomed = |zoom| Event::Zoomed { id: 7, shown: Shown { zoom, scale: 1.5, visible: [1.5, 2.5, 30.5, 40.5], center: [15.5, 20.5] } };
     let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
+    let swipe = |phase| Event::Swipe { id: 7, phase, dx: -5.5, w: 30.5 };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
     let mut all = vec![
@@ -359,6 +360,8 @@ pub fn events() -> Vec<Event> {
         Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
+        Event::TextTop { id: 7, top: Some(TextTop { at: 3, into: 1.5 }) },
+        Event::TextTop { id: 7, top: None },
         zoom("begin"),
         zoom("change"),
         zoom("end"),
@@ -381,8 +384,8 @@ pub fn events() -> Vec<Event> {
         Event::Handed { ask: 10, handed: true },
         Event::Error { message: "bad batch".into() },
         Event::Ping { seq: 3 },
-        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None, early: Some("repeat") },
-        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7), early: None },
+        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None, early: Some("repeat"), popup: None },
+        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7), early: None, popup: Some(9) },
         Event::Navigate { to: "back", root: Some(7) },
         Event::Navigate { to: "forward", root: None },
         Event::MenuItem { number: 12, root: Some(7) },
@@ -390,8 +393,9 @@ pub fn events() -> Vec<Event> {
         Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: Some("repeat"), began: Some(9) },
         Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: None, began: None },
         Event::Closed,
-        Event::WindowClosed { root: None, hold: None },
-        Event::WindowClosed { root: Some(7), hold: None },
+        Event::WindowClosed { root: None, hold: None, is_quit: false },
+        Event::WindowClosed { root: Some(7), hold: None, is_quit: false },
+        Event::WindowClosed { root: Some(7), hold: None, is_quit: true },
         Event::QuitRequest,
         Event::ActivationToken { req: 3, environment: kit_core::launch::token_environment(Some("t")) },
         Event::ActivationToken { req: 3, environment: kit_core::launch::token_environment(None) },
@@ -419,8 +423,12 @@ pub fn events() -> Vec<Event> {
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },
         Event::Context { id: 7, x: 1.5, y: 2.5 },
+        Event::DragOver { id: 7, is_over: true },
         Event::Drop { id: 7, files: vec!["/a".into(), OsString::from_vec(b"/a\xff".to_vec())], text: None },
         Event::Drop { id: 7, files: Vec::new(), text: Some("a".into()) },
+        Event::OfferStart { id: 7, drag: 1, files: vec!["/a".into(), OsString::from_vec(b"/a\xff".to_vec())], text: None },
+        Event::OfferStart { id: 7, drag: 2, files: Vec::new(), text: Some("a".into()) },
+        Event::OfferEnd { id: 7, drag: 1, is_dropped: true },
         adjust(Some(10), None, None),
         adjust(None, Some("min"), None),
         adjust(None, Some("max"), None),
@@ -431,12 +439,15 @@ pub fn events() -> Vec<Event> {
         drag("down"),
         drag("move"),
         drag("up"),
+        swipe("down"),
+        swipe("move"),
+        swipe("up"),
         Event::Pointer { id: 7, x: 1.5, y: 2.5 },
         Event::AltKey { id: 7, held: true },
         Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: Some("shown") },
         Event::SystemMenuClosed { id: 3, value: None, early: None },
     ];
-    all.extend([Hold::Asked, Hold::Over].map(|h| Event::WindowClosed { root: None, hold: Some(h) }));
+    all.extend([Hold::Asked, Hold::Over].map(|h| Event::WindowClosed { root: None, hold: Some(h), is_quit: false }));
     all.extend([ClosingReason::Closed, ClosingReason::Quit, ClosingReason::Ended].map(|reason| Event::Closing { reason }));
     all.extend(
         [FailKind::NotFound, FailKind::Unreadable, FailKind::Unsupported, FailKind::Corrupt, FailKind::TooLarge]

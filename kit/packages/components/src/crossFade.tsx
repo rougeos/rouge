@@ -40,7 +40,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
-import type { Text } from "@rouge-kit/intl";
+import { useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -54,6 +54,7 @@ interface Drawn {
   readonly changedAt: number;
   readonly count: number;
   readonly isEntering: boolean;
+  readonly language: string;
 }
 
 //
@@ -202,8 +203,11 @@ export const CrossFade: FC<CrossFadeProps> = props => {
   const drawn = useRef<Drawn | undefined>(undefined);
   // A change held back while a cross-fade plays is shown by a render this wakes.
   const [, setWake] = useState(0);
+  // The same content in another language is not a change: it is drawn in its place, at once.
+  const { language } = useLocale();
   const last = drawn.current;
-  const isChange = last !== undefined && last.key !== key;
+  const isSameLanguage = last?.language === language;
+  const isChange = last !== undefined && isSameLanguage && last.key !== key;
   const now = performance.now();
   const isHeld = isChange && now - last.changedAt < duration;
   // While a change is held, the content drawn stays the last one. Otherwise it is the content
@@ -212,8 +216,8 @@ export const CrossFade: FC<CrossFadeProps> = props => {
   const shown: Drawn = isHeld
     ? last
     : isChange
-      ? { key, children, changedAt: now, count: last.count + 1, isEntering: true }
-      : { key, children, changedAt: last?.changedAt ?? -Infinity, count: last?.count ?? 0, isEntering: last?.isEntering ?? false };
+      ? { key, children, changedAt: now, count: last.count + 1, isEntering: true, language }
+      : { key, children, changedAt: isSameLanguage ? last.changedAt : -Infinity, count: last?.count ?? 0, isEntering: isSameLanguage && last.isEntering, language };
   const shownText = typeof shown.children === "string" || typeof shown.children === "number" ? String(shown.children) : undefined;
 
   useLayoutEffect(() => {

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T09:07Z
-blocked: Wait for the desktop 85 combined run and landing, then test two folders with the same name across sign-in on the installed desktop. The owner already approved the actions.
+updated: 2027-01-01T15:30Z
+blocked: Needs installed desktop 85 or later on both processors. Pin two folders with the same name, sign out and back in and remove one shortcut. Verify the other and both folders and Favorites remain.
 parent: T774
 preview: canvas kit/t2417-focus: Apps/Files/Keep a folder in the dock
 ---
@@ -117,3 +117,6 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 - 2026-12-31T09:07Z preview: canvas kit/t2417-focus: Apps/Files/Keep a folder in the dock
 - 2026-12-31T09:07Z The local preview is aa61939a1c. The Files suite on macOS passed 813 tests with 100 skipped. The original review branch and the live change are unchanged. I have not driven the menu in a real Mac window.
 - 2026-12-31T09:07Z blocked: Wait for the desktop 85 combined run and landing, then test two folders with the same name across sign-in on the installed desktop. The owner already approved the actions.
+- 2026-12-31T10:39Z I checked the combined Files tree at 68952adf92 against 53c8513d77. They match. The dock actions landed in a74b588579 alongside Kit’s dock support in desktop 85. Both processors passed the desktop run 52937036850. Kit is repeating a separate menu check.
+- 2026-12-31T10:39Z blocked: Needs installed desktop 85 or later on both processors. Pin two folders with the same name, sign out and back in and remove one shortcut. Verify the other and both folders and Favorites remain.
+- 2027-01-01T15:30Z Image 40, x86_64 (run 53157735866, 13 of 13): two folders named Same stay two tiles, each shows its own files, and both come back after sign-in. Removing one, from Files or from the tile's menu, leaves the other, the folders and Favorites, also after another sign-in. Only arm64 is left.

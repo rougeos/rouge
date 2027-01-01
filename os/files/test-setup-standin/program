@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""TEST IMAGE ONLY (task T1757): a stand-in for the first start's setup, in the
-real program's place (os/docs/setup.md). No window. It says where it runs and
+"""TEST IMAGE ONLY (task T1757): a stand-in for the first start's setup, which a
+test has the setup's unit start (os/docs/setup.md). No window. It says where it runs and
 what was suggested, and then, only when the credential rouge.test.setup tells
 it what to enter, keeps the four settings, makes the account and signs in."""
 import json

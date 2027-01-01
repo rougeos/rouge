@@ -2,10 +2,10 @@
 id: T677
 title: Now playing: the real artwork of what is playing
 status: in-progress
-owner: t677-web-artwork
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T10:05Z
+updated: 2027-01-01T02:46Z
 blocked: The owner's word on the turn from one song to the next: it is shown with the sound menu's round (T2222). Real players were seen on the test computer with their pictures (T882).
 ---
 
@@ -182,3 +182,50 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-31T09:46Z t677-bar-artwork: the bar's side is written on kit/t677-bar-artwork (the bar never asked for the picture before). Its checks on the screen run next, on hosted runners.
 - 2026-12-31T09:53Z Step 2, pictures from the web, is written on kit/t677-web-artwork and built: its unit tests pass on a hosted runner. The checks against a local server and the probe are running.
 - 2026-12-31T10:05Z First run on both processors: the bar, panel and gradient work on the screen. A few checks of the check itself were wrong and are fixed; they run again.
+- 2026-12-31T10:39Z A real exchange now works on a hosted runner: the web client, confined, fetched a picture from the check's TLS server.
+  - On the way it was ended by its own filter twice (a file looked for by the TLS library, and the time zone's file), both put right. The full checks and the runs that take each rule away are going, on both processors.
+  - The text for the outside readers is ready, not sent.
+- 2026-12-31T11:04Z t677-bar-artwork: the bar now shows the picture of what plays (kit/t677-bar-artwork at 0b0c2e5f1b).
+  - It was checked on the screen on both processors (hosted trial jobs, not a kit run): all of its checks pass, and on the old sources they fail.
+  - Left: the kit run that lands it, and a look on the real computer with the two music apps.
+- 2026-12-31T11:07Z The full checks pass on both processors (hosted), and taking each rule away is seen by a test or a check, but for one break that did not build (the closing of other descriptors).
+  - A check for that one is added and runs now with the break.
+- 2026-12-31T11:09Z The bar's side is read, its pictures are looked at, and it is accepted for the 86th build: the song's own picture in the bar, under the camera housing and in the panel.
+  - Pictures that players give as web addresses come with the second step, which goes to outside readers first.
+  - Left: how it looks on the laptop, with real players.
+- 2026-12-31T11:24Z Step 2 (pictures from the web) is built and checked on both processors on kit/t677-web-artwork at a5fd5874fa: 236 checks and the unit tests pass, and each rule taken away is seen.
+  - Not shown anywhere yet: the image's kernel, certificates and resolver, and a real server.
+  - Left before it can land: the outside reading of its code (the text is ready, not sent), the full kit run, and the OS side's lines in the image.
+- 2026-12-31T11:27Z The second step, pictures that players give as web addresses, is built (a5fd5874fa) and green on both processors on hosted runners. Outside readers have it now. It comes after the 86th build, together with the base's half.
+- 2026-12-31T11:37Z First outside reading of the web part is in; going through its points against the code, with a check for each where one can be had.
+- 2026-12-31T11:39Z Two outside readers have read the second step. Neither found a way for a web page to reach the home network, or for a hostile server to get out of the confined program. Smaller repairs are being made; then it goes in together with the base's half.
+- 2026-12-31T12:11Z Both outside readings' points are dealt with on the branch and checked on both processors; taking each rule away again now.
+- 2026-12-31T12:28Z Web pictures: on kit/t677-web-artwork at dce43ade3f, both outside readings' points handled and the checks green on both processors (at d325dde679). Two runs that take rules away are still going; the note for whoever goes on is build/handoff-kit/T677-web.md.
+- 2026-12-31T12:34Z Taken over from the stopped agent at a session rotation: reading the last two runs that take rules away, then the whole runs on kit/t677-web-artwork at dce43ade3f.
+- 2026-12-31T12:37Z Web pictures: the last two runs that take rules away are read, on both processors: each of the eleven rules taken away shows a failing test or check by name, and the full checks at dce43ade3f pass (43 and 188 unit tests, 251 checks).
+  - A whole kit run of the branch with x86_64 is going (run 52965659744). No desktop run: these commits change nothing it checks.
+- 2026-12-31T13:49Z The whole kit run of kit/t677-web-artwork at dce43ade3f passed on both processors (run 52965659744): every job green, no FAIL line. The picture program's checks ran in it on both.
+  - Still not shown: the image's kernel, certificates and resolver, a real server, a real player. Before it can land: the OS side's lines, sent through the kit coordinator.
+- 2026-12-31T13:50Z The web part is accepted and joined into build 87. After the two outside readings came two commits of repairs; the coordinator has read those whole: each one makes a limit tighter, and where a protection cannot be put on, no picture is shown.
+  - The whole kit run at dce43ade3f is green on both processors (251 checks of the picture program on each).
+  - Still to be proven on an image: a real picture from a real server, the confinement on the image's kernel, and that nothing is written to the journal. The base's lines are with the OS coordinator.
+- 2026-12-31T13:51Z Kit has accepted the second step (a cover picture from a web address) for desktop 87. With it, for image 38, the base adds: curl as a named part of the desktop, the service's description, and a test on the image with one real picture from the web. That starts when desktop 87 is named.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: pictures from the web, in build 87, and the owner's look at the turn.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - Covers that a player gives as a web address are in. Left: the image's lines for the service (OS), and the owner's look at the turn from one song to the next.
+- 2026-12-31T19:58Z assigned: kit-coordinator
+- 2026-12-31T20:01Z The coordinator of the OS has read the part of build 87 that fetches a picture from a web address, and finds it right. The base's half (the library it needs, the service's page and limits, the checks on the image) is being made for image 38.
+- 2026-12-31T20:03Z Base's half started: curl and certificates as runtime dependencies of kit/system.bst, the unit's limits against the fetch, the service's page, G14's web rows.
+- 2026-12-31T20:14Z Base's half written, local branch base/now-playing-web (6d8eb9b11c), not pushed: curl and certificates as runtime dependencies, the service's page, G14's web rows (40 of 40 against the built program in a container, each refusal and the fetch seen red; not run on an image). Note for image 38: G14's present crash row expects a crash-handler entry, which desktop 87 likely no longer gives.
+- 2026-12-31T20:16Z The base's half is in image 38's branch: the library the fetch needs, the service's page, and new rows of G14 that fetch a picture from a server of the test's own and see every refused address refused.
+  - The web rows passed on Linux in a container, 40 of 40; they have not run on an image.
+  - The two outside security readings that a service which reaches the network needs are being made now.
+- 2026-12-31T20:29Z Outside readings of the web covers: one is made, and its review points are repaired on the system's side in image 38's branch. The other reader declined the security part and is not asked again. A last reading of the final text, by a reader who has not seen it, is made before a product image has web covers.
+  - A run that fails or runs out of time no longer leaves a line in the journal, since its hour alone would say when a person listens. Tried on the test PC: a failed, a timed-out and a killed run each left one before and none after.
+- 2026-12-31T20:45Z Review points of the web covers are repaired and joined into build 88 (49053a5f92): 251 checks of the service pass on both processors. One more reading of the whole is under way on the OS side.
+- 2026-12-31T20:47Z The last outside reading is made, by a reader who had not seen the code: nothing high, and the desktop's build 88 can close with it. Its review points are repaired on the system's side in image 38's branch.
+  - A picture that takes all the memory is now slowed down until its time is over. Tried on the test PC: no line in the kernel's log, where the limit alone left one.
+  - A refused connection leaves no line either. The service's page says what the fetch cannot tell apart.
+  - Open: the new rows of G14 on an image.
+- 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.

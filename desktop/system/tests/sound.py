@@ -13,6 +13,8 @@ object skipped; and at rest, no line and no wakeup of the helper's threads in 10
 import json, os, select, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "standin"))
+from curve import figure  # noqa: E402
 from threads import switches  # noqa: E402
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -112,7 +114,7 @@ try:
     send(helper, {"write": "sound.output", "id": 1, "value": {"volume": 0.4}})
     answer, v = out.write(1)
     log = open(os.path.join(state, "wpctl.log")).read().splitlines()
-    report(answer == {"result": "done", "source": "sound.output", "write": 1} and log[-1:] == ["set-volume 29 0.400"],
+    report(answer == {"result": "done", "source": "sound.output", "write": 1} and log[-1:] == ["set-volume 29 " + figure(0.4)],
            "set-volume", f"{answer}, wpctl {log[-1:]}")
     report(v and v["volume"] == 0.4, "volume-read-back", json.dumps(v))
     send(helper, {"write": "sound.output", "id": 2, "value": {"isMuted": True}})
@@ -287,7 +289,7 @@ try:
             results[line["write"]] = line["result"]
     ran = open(os.path.join(state, "wpctl.log")).read().splitlines()[calls:]
     report(results == {40: "done", 41: "done", 42: "superseded", 43: "done"}
-           and ran == ["set-volume 29 0.600", "set-mute 29 0", "set-volume 29 0.800"], "writes-wait-by-kind",
+           and ran == ["set-volume 29 " + figure(0.6), "set-mute 29 0", "set-volume 29 " + figure(0.8)], "writes-wait-by-kind",
            f"{results}, wpctl {ran}")
     flag("slow", False)
     while out.next(0.3) is not None:
@@ -380,6 +382,21 @@ try:
     flag("no-server", False)
     v = output(out.next(4.0))
     report(v and v["name"] == "Speakers" and v["volume"] == 1.0, "server-back", json.dumps(v))
+
+    # A USB card whose control reaches over 45 dB (standin/cards/card-7.json): the same gain is another
+    # position there, and a position written is another figure for the tool.
+    control("usb")
+    v, end = None, time.monotonic() + 5
+    while (not v or v["name"] != "USB Speakers") and time.monotonic() < end and (line := out.next()):
+        v = output(line)
+    report(v and v["volume"] == 0.22, "a-short-range-is-read", json.dumps(v))
+    send(helper, {"write": "sound.output", "id": 21, "value": {"volume": 0.25}})
+    while (line := out.next()) and line.get("write") != 21:
+        pass
+    log = open(os.path.join(state, "wpctl.log")).read().splitlines()
+    report(log[-1:] == ["set-volume 91 0.421697"], "a-short-range-is-written", str(log[-1:]))
+    while out.next(0.3) is not None:
+        pass
 
     # The input closed: the helper and its monitor end. (Its own: levels.py, beside this one, has a
     # monitor from the same stand-in.)

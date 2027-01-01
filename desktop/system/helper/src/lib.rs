@@ -11,6 +11,7 @@
 //! it is too old (storage.rs).
 #[path = "../../../../kit/crates/core/src/app_folders.rs"]
 mod app_folders;
+mod accent;
 mod apps;
 mod artwork;
 mod bus;
@@ -23,6 +24,7 @@ mod icons;
 pub mod input;
 mod kept_icons;
 mod levels;
+mod loudness;
 pub mod lines;
 pub mod menus;
 mod notices;
@@ -105,7 +107,7 @@ pub fn run(outside: Outside) -> ExitCode {
     }
 
     if family == "appearance" {
-        return settings_file::run(&settings_file::APPEARANCE);
+        return accent::run(outside.decoder);
     }
     if family == "keyboard" {
         return settings_file::run(&settings_file::KEYBOARD);

@@ -20,7 +20,7 @@ import tempfile
 import time
 
 HOME = os.path.expanduser("~")
-MARKER = f"{HOME}/user/SharedHomeMarker.txt"
+MARKER = f"{HOME}/files/SharedHomeMarker.txt"
 IDS = ("com.rougeos.Files", "org.example.FilesTrial")
 # The app that each step opens (+1) or closes (-1) a window of.
 STEPS = {"baseline": None, "image": (0, 1), "trial": (1, 1), "close-image": (0, -1), "close-trial": (1, -1),

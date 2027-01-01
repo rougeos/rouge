@@ -440,7 +440,8 @@ export const MenuList: FC<MenuListProps> = props => {
   // The same, for the keys: two can come before React has drawn the first (an arrow, and Return).
   const hiNow = useRef(hi);
   const light = (v: string | null) => { hiNow.current = v; setHi(v); };
-  useEffect(() => onHighlight?.(hi ?? undefined), [hi]);
+  // (A block: what the caller's function returns is no cleanup.)
+  useEffect(() => { onHighlight?.(hi ?? undefined); }, [hi]);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
   // reach another row before React has drawn that.
@@ -839,7 +840,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.app ? <AppIcon icon={e.app.file} size={m.icon + 4} /> : !e.icon ? undefined : isDrawnIcon(e.icon) ? <DrawnIconPicture picture={drawnOf(e.icon, false)} size={drawnSize} windows="all" testID={`${lk}-${e.value}-drawing`} /> : <Icon icon={e.icon} />}</Slot> : undefined}
                 {isSlider(e) ? (
                   <SliderSlot role="none">
-                    <Slider label={e.label} value={e.level} isDrawnInRow isDisabled={e.isDisabled} testID={`${lk}-${e.value}-slider`} onChange={(level) => setLevel(e, level)} />
+                    <Slider label={e.label} value={e.level} isDrawnInRow isSwipeable isDisabled={e.isDisabled} testID={`${lk}-${e.value}-slider`} onChange={(level) => setLevel(e, level)} />
                   </SliderSlot>
                 ) : (
                   <>

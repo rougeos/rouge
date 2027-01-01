@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end). And the end of a drag whose element has gone (`drag-out-ends-with-its-element-gone.patch`, against `eace46eb`; note at the end).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-31a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2027-01-01a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -422,6 +422,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`, in the pin from `eace46eb`) | behaviour `long-menus`: `long.*.held-*`, red without it | T1543 |
 | A scroll area left out of the accessibility tree tells its content where it is drawn (`scroll-left-out.patch`, `df36ae95`, in the pin from `eace46eb`) | unit tests `scroll_with_role_none` and `nested_scrolls_tell_each_offset_once` (`kit-backend-rune`), red without it | T2801 |
 | A shortened `anchored_fit` box ends on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`, in the pin from `eace46eb`) | behaviour `long-menus` | T1543 |
+| What a popup's own frame queued is handled at once (`popup-hears-what-its-frame-queued.patch`, `9a0fbdb4`, in the pin from `9a0fbdb4`, tag `pin-2026-12-31b`) | behaviour `long-menus`: `long.surface.left-lit`, red without it on x86_64, seldom on arm64 | T2975 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
@@ -578,6 +579,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`) | yes | a scroll an app starts runs under fingers that hold the view; off unless asked for |
 | A presentational scroller does not move its content's place for a reader (`scroll-left-out.patch`, `df36ae95`) | yes | a plain fault: the tree has the content where it is not |
 | An anchored_fit box can end on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`) | perhaps | nothing changes without the call |
+| What a popup's own frame queued is handled at once (`popup-hears-what-its-frame-queued.patch`, `9a0fbdb4`) | yes | a plain fault: a popup's row under a resting pointer can stay unlit until something else is drawn |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
@@ -3412,6 +3414,8 @@ size.
 - **Unchanged**: ordinary strokes, which need a few splits a curve. Every real font we know of is far under
   each limit; that is not measured over a large collection.
 - **Tests**: `crates/backend-rune/src/renderer_limits.rs`, five.
+- **Since T3027**: for the kerning lookups and the color glyph, upstream's own rules have taken ours'
+  place (below). At the next move only the faces and the axes of `font-limits.patch` are carried over.
 - **Upstream**: candidates.
 - **In the pin** since 2026-12-27: `a2769a0f` and `f41c5a6b` (tag `pin-2026-12-27w`).
 
@@ -3966,6 +3970,23 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Upstream**: a candidate, not reported.
 - **In the pin**: `eace46eb` (tag `pin-2026-12-31a`), on `831390ff`.
 
+### What a popup's own frame queued is handled at once (T2975)
+
+- **What**: `popup-hears-what-its-frame-queued.patch`. When a popup's frame leaves something queued,
+  `PopupHost` runs one more frame at once (`hear_queued`, `popup/host/content.rs`).
+- **Why**: the pass that draws a frame is what tells a row under a still pointer that it is hovered,
+  once a scroll has come to rest (`refresh_hover_for_build`); the telling is queued for the next
+  frame. A window asks for that frame and a popup did not: a frame that changed nothing on screen got
+  its frame callback only when something else was drawn, here 1.1 s later, and until then the popup
+  ran nothing. In a long menu the row under the pointer stayed unlit for 1 to 2 s after the pointer
+  had left an arrow, in about one try in seven on x86_64.
+- **What could notice**: a popup runs one frame more when a frame of its own left input waiting; never
+  more than one for each.
+- **To take it out**: `long.surface.left-lit` (packages/components/test/long_menus.py) fails on x86_64.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `9a0fbdb4` (tag `pin-2026-12-31b`), on `eace46eb`.
+
 
 ### Scrolling: a sideways reveal glides (T2842)
 
@@ -3978,3 +3999,50 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **What could notice**: `Tx::scroll_center` and its kin on a sideways viewport now glide on x.
 - **Used by**: `kit-backend-rune` (`moves.rs`), which needs no change for it.
 - **Tests**: none in the renderer. Behaviour `reveal-moves.strip.program`, KNOWN without it.
+
+## drag-out-ends-with-its-element-gone.patch
+
+- **What**: `on_drag_start` and `on_drag_end` of an OS drag are kept when the drag starts, as they
+  already are when an in-app drag hands off to the system.
+- **Why**: a row of a virtual list that leaves the view while it is dragged is no longer built, so
+  `on_drag_end` has nowhere to go and is dropped. A program that offers files then never hears how
+  the drag ended (docs/drags.md, "Which drag it was"; T2903).
+- **Status**: proposed, not in the pin. Against `eace46eb`.
+- **Check**: `drag-own.row-out-of-view` (packages/components/test/drag_own.py) accepts no end
+  today. With the patch carried it hears `dropped`, and the check should ask for that.
+  Tried built with it on Linux arm64 (2026-12-31): `dropped` was heard, and the other checks passed.
+
+## Upstream's small repairs, picked alone (T3027)
+
+Four of upstream's commits, each one commit on the fork with upstream's author and subject. They
+have no patch file here: upstream has each of them, so a move to a newer upstream leaves them out of
+the commits it replays, and this section goes then.
+
+| On the fork | Upstream's | What it repairs | By hand |
+| --- | --- | --- | --- |
+| `7bcab9cd4c` | `8f1237900c` | a small repair of how fonts are read | `kern.rs`: upstream's rule replaces the same one of `font-limits.patch` |
+| `9a0e988c77` | `f52f0f5369` | a small repair of how installed fonts are listed | where `font-limits.patch` had the rule, ours stays |
+| `c9f4524d51` | `c38dfadb8c` | a small repair of how letters and color glyphs are drawn | ported to our older code; upstream's rule replaces the same one of `font-limits.patch`; two new test files left out |
+| `a9c91521b5` | `bdd34de3cf` | a small repair of how shapes are filled | upstream's test file: only its new test |
+
+In the pin since 2027-01-01: `a9c91521` (tag `pin-2027-01-01a`, the fork's branch `patched-2027-01-01a`).
+
+Checked on the pin they were picked onto with our own checks of pictures, icons, text and fonts. None
+of them has a check of its own here. The renderer's tests that came with them are not compiled.
+
+## undrawn-window-tree.patch
+
+- **What**: `Runtime::accessibility_tree` (and `accessibility_json`) gives no nodes while fewer
+  boxes have been drawn than there are nodes; a client's text selection on a node past the drawn
+  boxes is refused.
+- **Why**: a window that has committed elements and has not drawn them yet (a new one, or a covered
+  one rebuilt) has no box to read for them, and the read ended the whole app (T3066).
+- **What could notice**: the tooling socket's `tree` gives `"accessibility": null` for such a window
+  (upstream `dev` at `1f4754c2` still reads past the end). A screen reader's tree is unchanged: it is
+  built only after a frame. Nothing on a frame's path changes.
+- **Used by**: `kit-backend-rune` (`inspect.rs`), which asks again until the window is drawn.
+- **Check**: `view.rs`, `undrawn_tests`, in `kit-backend-rune`: both fail without the patch, so the
+  branch lands with the pin that carries it.
+- **Status**: on the fork and in the pin since 2027-01-01: `d92bb6bf` (tag `pin-2027-01-01b`, the fork's branch
+  `patched-2027-01-01b`). Only the accessibility tree's code differs from the pin before it, `a9c91521`.
+

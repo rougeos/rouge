@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { FlatPortDetails } from "./flatPortDetails.tsx";
 import { ProductAccess } from "./productAccess.tsx";
 import { JobNotice } from "./jobNotice.tsx";
+import { SettledButton } from "./settledButton.tsx";
 import { categories } from "./categories.ts";
 import { type LiveMarket, type Listing, type Action, type Stage, type State, type Selection } from "./useMarket.ts";
 
@@ -198,8 +199,12 @@ export const Product: FC<ProductProps> = props => {
               {stage && <Tagline role="status">{stage === "removing" ? t`Removing…`
                 : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
                 : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
-              {actions.install && <Button variant="primary" size="large" isPill onPress={actions.install}><Tr>Install</Tr></Button>}
-              {actions.cancel && <Button onPress={actions.cancel}><Tr>Cancel</Tr></Button>}
+              {actions.install && (
+                // Back after a Cancel, it stands where that was.
+                <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={!!actions.request?.cancelReply}
+                  onPress={actions.install}><Tr>Install</Tr></SettledButton>
+              )}
+              {actions.cancel && <SettledButton isInPlaceOfAnother onPress={actions.cancel}><Tr>Cancel</Tr></SettledButton>}
               {(actions.remove || actions.update) && (
                 <Controls role="group" aria-label={t`Manage ${name}`}>
                   {actions.remove && <Button size="large" onPress={() => onChange("remove")}><Tr>Remove…</Tr></Button>}
@@ -212,7 +217,8 @@ export const Product: FC<ProductProps> = props => {
             : stage ? (
               <>
                 <Tagline role="status">{stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…` : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>
-                {stage !== "installing" && !isGroupUpdate && <Button onPress={() => onChange("cancel")}><Tr>Cancel</Tr></Button>}
+                {stage !== "installing" && !isGroupUpdate &&
+                  <SettledButton isInPlaceOfAnother onPress={() => onChange("cancel")}><Tr>Cancel</Tr></SettledButton>}
               </>
             ) : state === "blocked" ? <Tagline><Tr>Install Unavailable</Tr></Tagline>
             : isInstalled ? (
@@ -235,7 +241,7 @@ export const Product: FC<ProductProps> = props => {
           ? t`This app comes with the system and can’t be installed separately.`
           : t`This app or a component it needs comes with the system and can’t be installed separately.`}</Body>
       ) : actions && (!actions.request || !app.source || actions.request.build.source === app.source) &&
-        <JobNotice controller={actions} />}
+        <JobNotice controller={actions} isStillOpen={!!live?.isRemovedButOpen} isUpToDate={false} />}
       {actions?.installSource === "changed" && <Body role="status"><Tr>The source changed since you chose this app. Check the installed copy in Library.</Tr></Body>}
       {choices?.status === "lost" && (
         <Body role="status">{canChoose
@@ -291,7 +297,7 @@ export const Product: FC<ProductProps> = props => {
           <Icon icon={shieldCheck} size={19} className="text-primary" />
           <Heading role="heading">{app.isSystem ? t`How This App Runs` : t`Permission Requests`}</Heading>
         </Label>
-        {app.isSystem ? <Body><Tr>Files opens folders within Home and can keep running after you close its window.</Tr></Body>
+        {app.isSystem ? <Body><Tr>Files opens the folders in your Files folder and can keep running after you close its window.</Tr></Body>
           : !app.requests ? <Body><Tr>Permission information is unavailable.</Tr></Body>
           : !app.requests.length ? <Body><Tr>This package lists no permission requests.</Tr></Body> : (
           <>
@@ -302,7 +308,7 @@ export const Product: FC<ProductProps> = props => {
                   : item === "devices=dri;" ? t`Graphics — Use graphics hardware to draw on screen.`
                   : item === "sockets=wayland;" ? t`Display — Show windows on your desktop.`
                   : item === "sockets=pulseaudio;" ? t`Audio — Play and record sound.`
-                  : item === "filesystems=home;" ? t`Home — Read and change files in your home folder.`
+                  : item === "filesystems=home;" ? t`Files — Read and change everything in your Files folder.`
                   : item === "filesystems=xdg-pictures:ro;" ? t`Pictures — Read photos in your Pictures folder.`
                   : t`Additional request — See Details for the exact declaration.`}
               </Body>

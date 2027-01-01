@@ -1011,6 +1011,35 @@ fn others_give_the_room_for_bookkeeping_where_the_disk_has_none() {
     assert_eq!(books_want(&w.books[1].unwrap()).0, 0, "{w:?}");
 }
 
+// Task T2875, with the figures measured in an image: the partition 1462 MiB
+// under its reserve, a folder of 3284 MiB with 2179 free, 1 MiB of it in no
+// chunk and 25 MiB of bookkeeping room. It gives nothing, which the journal
+// says once each time that begins.
+#[test]
+fn a_shrink_that_the_bookkeeping_leaves_nothing_of_is_said_once() {
+    let books = |unallocated| Books { unallocated, total: 32 * M, used: 1363149, reserve: 6029312, copies: 2 };
+    let mut w = Shared::new(0, &[h(3284 * M, 2179 * M)]);
+    (w.floor, w.left, w.band) = (Floor { reserve: 1663 * M, held: 0 }, -1462 * M as i64, 66 * M);
+    // With nothing known of its bookkeeping, or room to spare, it gives.
+    assert_eq!((w.look().moves(), w.look().held_back()), (vec![-1462 * M as i64], vec![Some(None)]));
+    w.books[0] = Some(books(2 * G));
+    assert_eq!(w.look().held_back(), [Some(None)]);
+    w.books[0] = Some(books(M));
+    let l = w.look();
+    assert_eq!((l.moves(), l.held_back()), (vec![0], vec![Some(Some((1462 * M, 0)))]));
+    let told = std::sync::atomic::AtomicBool::new(false);
+    let say = |held| held_back_line(&told, held, 1462 * M);
+    let line = say(l.held_back()[0].unwrap()).unwrap();
+    assert!(line.contains("1462 MiB wanted back") && line.contains("leaves 0 MiB"), "{line}");
+    assert_eq!(say(l.held_back()[0].unwrap()), None, "said again at the next pass");
+    assert_eq!(say(None), None);
+    assert!(say(l.held_back()[0].unwrap()).is_some(), "not said when it began again");
+    // Above the reserve it is the shares' affair, and says nothing.
+    let mut two = Shared::new(0, &[h(3284 * M, 2179 * M), h(3284 * M, 100 * M)]);
+    (two.band, two.books[0]) = (66 * M, Some(books(M)));
+    assert_eq!(two.look().held_back()[0], Some(None));
+}
+
 // Task T2494: the other two ways it gets nothing.
 #[test]
 fn a_folder_at_its_largest_or_put_off_is_stuck() {

@@ -13,6 +13,9 @@
 // spec 43 sections 1 and 5): what there is, the image's download, a session, and what Settings makes and
 // changes. The Terminal may call `read`, `newSession` and `waitForSetup`; the service refuses it the rest.
 //
+// The images, the colors and the apps that can be linked (T2940, T2952) came with image 37. A service
+// from before says `unsupported`, which is never an empty list.
+//
 // No service, no file and no environment are ordinary. No app's, folder's and environment's name is in a
 // log line.
 import { environmentsListOf } from "./environmentsList.ts";
@@ -21,10 +24,29 @@ import type { OwnSource } from "./sources.ts";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { countOf, fieldsOf, listOf, textOf, truthOf } from "./serviceRead.ts";
 
+/** The colors an environment can have, in the service's order. The words alone: the shades are the
+ *  reader's. */
+export const ENVIRONMENT_COLORS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
+
+export type EnvironmentColor = (typeof ENVIRONMENT_COLORS)[number];
+
 export interface Environment {
   readonly id: string;
   /** As the person named it. */
   readonly name: string;
+  /** Left out by an older service, and for a word that is not one of `ENVIRONMENT_COLORS`. */
+  readonly color?: EnvironmentColor;
+}
+
+/** A Linux that a new environment can start from. */
+export interface EnvironmentImage {
+  /** What `create` takes. */
+  readonly id: string;
+  /** What the person reads, with its version. */
+  readonly name: string;
+  /** Its full name, as `DevelopmentEnvironment.image` has it. */
+  readonly image: string;
+  readonly isDefault: boolean;
 }
 
 /** Why the image's last download did not finish. `failed`: all else, and a reason that this file does
@@ -33,10 +55,13 @@ export type SetupFailure = "noNetwork" | "diskFull" | "notFound" | "broken" | "f
 
 /** The environment's image, which is downloaded at its first use (about 400 MB) and not before. */
 export type EnvironmentSetup =
-  /** Not there yet, and nothing is being downloaded. */
-  | { readonly kind: "waiting" }
-  /** Bytes of the parts known so far, so `total` can grow. Each is left out while not known. */
-  | { readonly kind: "fetching"; readonly received?: number; readonly total?: number }
+  /** Not there yet, and nothing is being downloaded. `isMetered`: the download waits for a
+   *  connection that is not metered; left out for any other reason, and for none. */
+  | { readonly kind: "waiting"; readonly isMetered?: true }
+  /** Bytes of the parts known so far, so `total` can grow. Each is left out while not known.
+   *  `isWaitingForNetwork`: nothing has come for a while, for want of a network. That is no failure: the download
+   *  goes on by itself once there is one, and it is left out again then. */
+  | { readonly kind: "fetching"; readonly received?: number; readonly total?: number; readonly isWaitingForNetwork?: true }
   | { readonly kind: "ready" }
   /** Nothing is left half made: a new session, or `fetch`, tries again. */
   | { readonly kind: "failed"; readonly reason: SetupFailure };
@@ -59,8 +84,14 @@ export interface EndedSession {
 export interface DevelopmentEnvironment extends Environment {
   readonly folders: readonly string[];
   readonly state: "stopped" | "running";
+  /** Whether what runs there has other folders than `folders`: they come with its next start. False again as soon
+   *  as they are in force. Left out by a service from before it, which says it in the answer to `setFolders` alone. */
+  readonly isRestartNeeded?: boolean;
   readonly sessions: readonly EnvironmentSession[];
   readonly ended: readonly EndedSession[];
+  /** The full name of the image it was made with, which never changes. The list of images may no longer
+   *  have it: then this is what there is to show. */
+  readonly image?: string;
   /** `ready` from a service that says nothing of it. */
   readonly setup: EnvironmentSetup;
 }
@@ -90,6 +121,23 @@ export type LinksRead =
   /** It could not be read this time. `reason` is a word for a log, not for the person. */
   | { readonly kind: "notRead"; readonly reason: string };
 
+/** What a call for one thing to read says. */
+export type EnvironmentAnswer<Answer extends object> =
+  | ({ readonly kind: "read" } & Answer)
+  | { readonly kind: "refused"; readonly reason: LinksReadRefusal }
+  /** The service is from before this call: that is not "there are none". */
+  | { readonly kind: "unsupported" }
+  /** There is no service on this system. */
+  | { readonly kind: "noService" }
+  /** It could not be read this time. `reason` is a word for a log, not for the person. */
+  | { readonly kind: "notRead"; readonly reason: string };
+
+/** `images`: in the order to show, one of them the default. */
+export type EnvironmentImagesRead = EnvironmentAnswer<{ readonly images: readonly EnvironmentImage[] }>;
+
+/** `apps`: the ids of the installed apps whose package asks to run commands, sorted. */
+export type LinkableAppsRead = EnvironmentAnswer<{ readonly apps: readonly string[] }>;
+
 /** Why a change was not made. `failed`: the service could not save it. `noService`, `notSent`: the
  *  call did not go out. `other`: a refusal that this file does not know. */
 export type LinkRefusal = "notInstalled" | "noEnvironment" | "notInDevMode" | "notAllowed" | "failed" | "noService" | "notSent" | "other";
@@ -109,6 +157,10 @@ export interface EnvironmentLinksService {
    *  left inside the environment stays there. Without `environment`: from all of them, and a "Don't
    *  Link" is forgotten. */
   readonly unlink: (app: string, environment?: string) => Promise<LinkChange>;
+  /** The apps to offer for a link. One that was given the right by hand is not among them, though `link`
+   *  takes it. The service asks about each installed app, which takes a moment: call it when a page
+   *  opens, never in a loop or at each change of a list. */
+  readonly linkableApps: (options?: { readonly signal?: AbortSignal }) => Promise<LinkableAppsRead>;
 }
 
 export interface EnvironmentLinks {
@@ -122,7 +174,13 @@ export interface EnvironmentLinks {
 }
 
 export type EnvironmentsState =
-  | { readonly kind: "read"; readonly environments: readonly DevelopmentEnvironment[] }
+  | {
+    readonly kind: "read";
+    readonly environments: readonly DevelopmentEnvironment[];
+    /** Whether the person has Developer Mode on, so that an empty list can say what to do. Left out where it is
+     *  not known, which is not "off": by a service from before it, or when it could not be found out. */
+    readonly isDeveloperModeOn?: boolean;
+  }
   | { readonly kind: "refused"; readonly reason: LinksReadRefusal };
 
 export type EnvironmentsRead =
@@ -176,10 +234,12 @@ export type SetupEnd =
   | { readonly kind: "aborted" };
 
 /** `folder`: the path that cannot be an environment's (it is not a directory at or under the person's
- *  own, or its path has a link, a colon or a line break); left out when no folder was given. */
+ *  own, or its path has a link, a colon or a line break); left out when no folder was given. `image`:
+ *  the service has no image of that id. `color`: it has no such color. `unsupported`: the service is
+ *  from before this call. */
 export type EnvironmentRefusal =
   | { readonly kind: "refused"; readonly reason: "folder"; readonly folder?: string }
-  | { readonly kind: "refused"; readonly reason: "name" | "noEnvironment" | "notInDevMode" | "notAllowed" | "failed" | "noService" | "notSent" | "other" };
+  | { readonly kind: "refused"; readonly reason: "name" | "image" | "color" | "noEnvironment" | "notInDevMode" | "notAllowed" | "failed" | "unsupported" | "noService" | "notSent" | "other" };
 
 /** How a change of an environment ended. `refused`: certainly not done. `notKnown`: read the list; never
  *  send it again by itself. */
@@ -203,8 +263,13 @@ export interface DevelopmentEnvironmentsService {
    *  fails is made again, for 15 seconds of failures in a row. The download has no limit, and ending
    *  the wait, however it ends, never stops it. */
   readonly waitForSetup: (environment: string, options?: { readonly signal?: AbortSignal; readonly onSetup?: (setup: EnvironmentSetup) => void }) => Promise<SetupEnd>;
-  /** A new environment of the system's image. Nothing is downloaded or started. */
-  readonly create: (name: string, folders: readonly string[]) => Promise<EnvironmentChange<{ readonly environment: string }>>;
+  /** The images to choose from. */
+  readonly images: (options?: { readonly signal?: AbortSignal }) => Promise<EnvironmentImagesRead>;
+  /** A new environment of the image with that `id` of `images`, or of the default. Nothing is downloaded
+   *  or started. An older service passes over `image`: offer no choice where `images` is `unsupported`. */
+  readonly create: (name: string, folders: readonly string[], options?: { readonly image?: string }) => Promise<EnvironmentChange<{ readonly environment: string }>>;
+  /** Changes the word alone: no session, link or folder is touched. */
+  readonly setColor: (environment: string, color: EnvironmentColor) => Promise<EnvironmentChange>;
   readonly rename: (environment: string, name: string) => Promise<EnvironmentChange>;
   /** `isRestartNeeded`: it runs with the folders it had until it is stopped and started again. */
   readonly setFolders: (environment: string, folders: readonly string[]) => Promise<EnvironmentChange<{ readonly isRestartNeeded: boolean }>>;
@@ -264,6 +329,8 @@ export interface EnvironmentsPlaces {
 }
 
 const NAME = "com.rougeos.Environments";
+/** What a service says to a call that it does not have. */
+const METHOD_NOT_FOUND = "org.varlink.service.MethodNotFound";
 
 /** Where the service listens, in the person's runtime folder. */
 export const ENVIRONMENTS_SOCKET = "rouge-environments/sessions.sock";
@@ -272,6 +339,8 @@ const LAST_PAUSE_MS = 30_000;
 const NONE: LinkRequests = { apps: [], environments: [] };
 /** How often a download is asked about. */
 const SETUP_PAUSE_MS = 1000;
+/** The longest wait for the apps that can be linked. */
+const APPS_MS = 60_000;
 /** How long readings may fail in a row before the wait ends: a service that restarts is back well within. */
 const LOST_MS = 15_000;
 const CLOCK: EnvironmentsClock = {
@@ -299,7 +368,7 @@ const SESSION_REFUSALS: Readonly<Record<string, SessionRefusal>> = {
   not_started: "notStarted", restart_needed: "restartNeeded",
 };
 const ENVIRONMENT_REFUSALS: Readonly<Record<string, Exclude<EnvironmentRefusal["reason"], "folder">>> = {
-  name: "name", no_environment: "noEnvironment", not_in_dev_mode: "notInDevMode", not_allowed: "notAllowed", failed: "failed",
+  name: "name", image: "image", color: "color", no_environment: "noEnvironment", not_in_dev_mode: "notInDevMode", not_allowed: "notAllowed", failed: "failed",
 };
 const CHANGE_REFUSALS: Readonly<Record<string, LinkRefusal>> = {
   not_installed: "notInstalled", no_environment: "noEnvironment", not_in_dev_mode: "notInDevMode", not_allowed: "notAllowed", failed: "failed",
@@ -314,7 +383,10 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
   const service = { interface: NAME, socket };
   const method = <R>(name: string, read: (parameters: unknown) => R): ServiceMethod<object, R> => ({ service, method: name, read });
   const requests = method("Requests", (o) => listOf(fieldsOf(o).requests, (item) => textOf(fieldsOf(item).app)));
-  const list = method("List", (o) => listOf(fieldsOf(o).environments, environmentOf));
+  const list = method("List", (o) => {
+    const { environments, dev_mode } = fieldsOf(o);
+    return { environments: listOf(environments, environmentOf), ...(dev_mode != null && { isDeveloperModeOn: truthOf(dev_mode) }) };
+  });
   const linked = method("Links", (o) => listOf(fieldsOf(o).links, (item) => {
     const { app, environments, refused } = fieldsOf(item);
     return { app: textOf(app), environments: listOf(environments, textOf), isRefused: truthOf(refused) };
@@ -327,6 +399,17 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
   const made = method("Create", (o) => ({ environment: textOf(fieldsOf(o).environment) }));
   const foldersSet = long("SetFolders", (o) => ({ isRestartNeeded: truthOf(fieldsOf(o).restart_needed) }));
   const [renamed, stopped, removed] = ["Rename", "Stop", "Remove"].map((name) => long(name, () => ({})));
+  const colored = method("SetColor", () => ({}));
+  const images = method("Images", (o) => ({ images: listOf(fieldsOf(o).images, imageOf) }));
+  // The service asks Flatpak about each installed app.
+  const apps: ServiceMethod<object, { readonly apps: readonly string[] }> = {
+    ...method("Apps", (o) => ({ apps: listOf(fieldsOf(o).apps, textOf) })), timeoutMs: APPS_MS,
+  };
+  const answerOf = async <Answer extends object>(call: ServiceMethod<object, Answer>, options?: { readonly signal?: AbortSignal }): Promise<EnvironmentAnswer<Answer>> => {
+    const result = await callService(call, {}, options);
+    if (result.kind === "done") return { kind: "read", ...result.value };
+    return result.kind === "failed" && result.error === METHOD_NOT_FOUND ? { kind: "unsupported" } : notRead(result);
+  };
   const fetched = method("Fetch", () => ({}));
   const following = new Set<Followed>();
   const listFollowing = new Set<Followed>();
@@ -339,7 +422,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 
   const readEnvironments: DevelopmentEnvironmentsService["read"] = async (options) => {
     const listed = await callService(list, {}, options);
-    return listed.kind === "done" ? { kind: "read", environments: listed.value } : notRead(listed);
+    return listed.kind === "done" ? { kind: "read", ...listed.value } : notRead(listed);
   };
   const changedEnvironment = async <Done extends object>(call: ServiceMethod<object, Done>, parameters: object): Promise<EnvironmentChange<Done>> => {
     const result = await callService(call, parameters);
@@ -378,10 +461,10 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
     if (rows.kind !== "done") return notRead(rows);
     const listed = await callService(list, {}, options);
     if (listed.kind !== "done") return notRead(listed);
-    const named = new Map(listed.value.map(({ id, name }) => [id, { id, name }]));
+    const named = new Map(listed.value.environments.map((one) => [one.id, namedOf(one)]));
     return {
       kind: "read",
-      environments: listed.value,
+      environments: listed.value.environments,
       // One that went between the two calls is left out: the file says so, and it is read again.
       apps: rows.value.map(({ app, environments, isRefused }) => ({ id: app, environments: environments.flatMap((id) => named.get(id) ?? []), isRefused })),
     };
@@ -413,7 +496,9 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
         return start;
       },
       waitForSetup,
-      create: (name, folders) => changedEnvironment(made, { name, folders }),
+      images: (options) => answerOf(images, options),
+      create: (name, folders, { image } = {}) => changedEnvironment(made, { name, folders, image }),
+      setColor: (environment, color) => changedEnvironment(colored, { environment, color }),
       rename: (environment, name) => changedEnvironment(renamed!, { environment, name }),
       setFolders: (environment, folders) => changedEnvironment(foldersSet, { environment, folders }),
       stop: (environment) => changedEnvironment(stopped!, { environment }),
@@ -424,6 +509,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
       read: readLinks,
       link: (app, environment) => changed(link!, { app, environment }),
       unlink: (app, environment) => changed(unlink!, { app, environment }),
+      linkableApps: (options) => answerOf(apps, options),
     },
     watchRequests: (onRequests) => {
       let isOver = false;
@@ -440,7 +526,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
         if (isOver || mine !== turn) return;
         if (asked.kind === "done" && listed?.kind === "done") {
           pauseMs = FIRST_PAUSE_MS;
-          onRequests({ apps: asked.value, environments: listed.value.map(({ id, name }) => ({ id, name })) });
+          onRequests({ apps: asked.value, environments: listed.value.environments.map(namedOf) });
         } else {
           retry = setTimeout(read, pauseMs);
           pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
@@ -466,13 +552,17 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 }
 
 function environmentOf(item: unknown): DevelopmentEnvironment {
-  const { id, name, folders, state, sessions, ended, setup } = fieldsOf(item);
+  const { id, name, color, folders, state, restart_needed, sessions, ended, image, setup } = fieldsOf(item);
+  const known = ENVIRONMENT_COLORS.find((one) => one === color);
   if (state !== "running" && state !== "stopped") throw new Error("not a state");
   return {
     id: textOf(id),
     name: textOf(name),
+    ...(known && { color: known }),
+    ...(image != null && { image: textOf(image) }),
     folders: listOf(folders, textOf),
     state,
+    ...(restart_needed != null && { isRestartNeeded: truthOf(restart_needed) }),
     sessions: listOf(sessions, (row) => {
       const { id, name, windows, folder } = fieldsOf(row);
       return { id: textOf(id), name: textOf(name), windows: countOf(windows), ...(folder != null && { folder: textOf(folder) }) };
@@ -485,14 +575,30 @@ function environmentOf(item: unknown): DevelopmentEnvironment {
   };
 }
 
+/** An environment as the links and the requests name it. */
+function namedOf({ id, name, color }: Environment): Environment {
+  return { id, name, ...(color && { color }) };
+}
+
+function imageOf(item: unknown): EnvironmentImage {
+  const { id, name, image, default: isDefault } = fieldsOf(item);
+  return { id: textOf(id), name: textOf(name), image: textOf(image), isDefault: truthOf(isDefault) };
+}
+
 function setupOf(v: unknown): EnvironmentSetup {
   // A service from before the download at first use had every image.
   if (v == null) return { kind: "ready" };
   const { state, reason, received, total } = fieldsOf(v);
   switch (state) {
-    case "waiting": case "ready": return { kind: state };
+    case "waiting": return reason === "metered" ? { kind: state, isMetered: true } : { kind: state };
+    case "ready": return { kind: state };
     case "fetching":
-      return { kind: state, ...(received != null && { received: countOf(received) }), ...(total != null && { total: countOf(total) }) };
+      return {
+        kind: state,
+        ...(received != null && { received: countOf(received) }),
+        ...(total != null && { total: countOf(total) }),
+        ...(reason === "no_network" && { isWaitingForNetwork: true }),
+      };
     case "failed": return { kind: state, reason: SETUP_FAILURES[String(reason)] ?? "failed" };
     default: throw new Error("not a setup");
   }
@@ -553,6 +659,7 @@ function sessionStartOf(result: ServiceResult<string>): SessionStart {
 
 function environmentChangeOf<Done extends object>(result: ServiceResult<Done>): EnvironmentChange<Done> {
   if (result.kind === "done") return { kind: "done", ...result.value };
+  if (result.kind === "failed" && result.error === METHOD_NOT_FOUND) return { kind: "refused", reason: "unsupported" };
   const failure = failureOf(result);
   if (failure.kind === "notKnown") return failure;
   if (failure.kind === "notSent") return { kind: "refused", reason: failure.reason };

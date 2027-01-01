@@ -20,7 +20,7 @@ export interface TerminalSize {
 export type Took = "written" | "full" | "over";
 
 export interface TerminalNews {
-  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "link" | "confirmPaste" | "pasteDropped" | "refused" | "left";
+  readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "link" | "confirmPaste" | "pasteDropped" | "selection" | "refused" | "left" | "measured";
   /** The number of the reset it was made after. */
   readonly reset: number;
   readonly ticket?: number;
@@ -29,6 +29,7 @@ export interface TerminalNews {
   readonly rows?: number;
   readonly lines?: number;
   readonly text?: string;
+  readonly isSelected?: boolean;
 }
 
 /** The native module's calls. */
@@ -91,6 +92,16 @@ export interface TerminalHandle {
   readonly write: (bytes: Uint8Array) => Promise<void>;
   /** A size the session says. */
   readonly setSize: (size: TerminalSize) => void;
+  /** The columns and rows of the view, for attaching to a session with them: at its first layout,
+   *  at once if there was one, the latest after a change. It waits while no view has been laid
+   *  out. `undefined`: `signal` aborted or the hook is gone, so attach nothing, or go on with a
+   *  size of your own if `signal` was a time limit. Never rejects. Sends nothing to the program. */
+  readonly measured: (signal?: AbortSignal) => Promise<TerminalSize | undefined>;
+  /** Whether something is selected now. */
+  readonly hasSelection: () => boolean;
+  /** Calls `listener` each time `hasSelection` answers otherwise. Returns what stops it. A
+   *  component reads it with `useHasTerminalSelection`. */
+  readonly onSelectionChange: (listener: () => void) => () => void;
   /** The selection to the clipboard. */
   readonly copy: () => void;
   /** The clipboard to the program, as its keys would. */
@@ -127,6 +138,28 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
   let gone = 0;
   /** Views that went and whose `left` has not come: what arrives meanwhile was said to them. */
   let leaving = 0;
+  /** The view's size as last told, and who waits for the first one. */
+  let measure: TerminalSize | undefined;
+  const measuring = new Set<(size: TerminalSize | undefined) => void>();
+
+  const tellMeasure = () => {
+    for (const done of measuring) {
+      done(measure);
+    }
+  };
+
+  /** Whether something is selected, and who follows it. */
+  let isSelected = false;
+  const following = new Set<() => void>();
+  const select = (to: boolean) => {
+    if (isSelected !== to) {
+      isSelected = to;
+      for (const listener of [...following]) {
+        listener();
+      }
+    }
+  };
+
   /** The paste that the app is asked about and has not answered. */
   let asked: { readonly ticket: number; readonly aborter: AbortController } | undefined;
 
@@ -200,6 +233,12 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
     if (from !== id) {
       return;
     }
+    // The view's, whatever reset or view it was told around.
+    if (news.is === "measured") {
+      measure = { columns: news.columns!, rows: news.rows! };
+      tellMeasure();
+      return;
+    }
     // Counted whatever reset it was told around.
     if (news.is === "left") {
       leaving--;
@@ -233,6 +272,8 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
       }
     } else if (is === "title") {
       hook?.onTitleChange(text);
+    } else if (is === "selection") {
+      select(news.isSelected === true);
     } else if (is === "bell") {
       hook?.onBell();
     } else if (is === "copy") {
@@ -276,6 +317,31 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
   };
 
   const handle: TerminalHandle = {
+    measured: signal => {
+      if (signal?.aborted || isEnded) {
+        return Promise.resolve(undefined);
+      }
+      if (measure) {
+        return Promise.resolve(measure);
+      }
+      return new Promise(resolve => {
+        const done = (size: TerminalSize | undefined) => {
+          measuring.delete(done);
+          signal?.removeEventListener("abort", abort);
+          resolve(size);
+        };
+        const abort = () => done(undefined);
+        measuring.add(done);
+        signal?.addEventListener("abort", abort);
+      });
+    },
+    hasSelection: () => isSelected,
+    onSelectionChange: listener => {
+      following.add(listener);
+      return () => {
+        following.delete(listener);
+      };
+    },
     copy: act("copy"),
     paste: act("paste"),
     selectAll: act("selectAll"),
@@ -287,6 +353,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
         settle();
         dropAsked();
         droppedUnasked = undefined;
+        select(false);
       }
     },
     goLive: () => {
@@ -330,6 +397,9 @@ export function makeTerminalSession(host: () => TerminalHost, source: string, ow
     const was = id;
     id = undefined;
     settle();
+    select(false);
+    measure = undefined;
+    tellMeasure();
     if (was !== undefined) {
       host().terminalClose(was);
     }

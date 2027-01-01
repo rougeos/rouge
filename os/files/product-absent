@@ -22,6 +22,8 @@ kit/node-host.bst     # the framework's native module (T257): TEST/dev image onl
 services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
 services/apps/apps.bst  # the App Store's service (T807): TEST/dev image only until the App Store is in the product; both outside readings are done
 services/audio-dsp/audio-dsp.bst  # speaker protection service (T316, T324 C1a): TEST/dev image only until reviewed and binary size weighed
+services/dictation/dictation.bst  # confined dictation service (T2621): TEST/dev image only until both outside security readings and refusal tests pass
+rouge/dictation-rights.bst  # rouge-accel group (GID 846): only with the service
 services/media/media.bst  # the video and AAC decoder (T2628): TEST/dev image only until both outside readings are done
 services/media/ffmpeg.bst  # its FFmpeg: only with the service
 rouge/media-rights.bst  # its bound on all streams: only with the service
@@ -56,6 +58,7 @@ kit/play.bst          # the play set and the development strip (T299): dev/TEST 
 apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
 apps/settings.bst     # Settings (T2387): on the framework, as Files
 apps/task-manager.bst # Task Manager (T853): on the framework, as Files
+apps/onboarding.bst   # the first start's setup program (T2944): on the framework, only with the setup
 delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
 delivery/poppler.bst    # Poppler's two commands for that extension (T2647): in no image by itself
 delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
@@ -67,6 +70,9 @@ delivery/core.bst       # the image's own app installation (T515): TEST/dev imag
 delivery/core-files.bst # what that element runs and reads: in no image
 /usr/share/rouge/flatpak/core*               # its files
 /etc/flatpak/installations.d/rouge.conf      # and what names it
+delivery/notes.bst      # Notes (T2853): in the image's own app installation, TEST/dev image only, as long as the framework is
+delivery/terminal.bst   # Terminal (T2866): the same
+delivery/preview.bst    # Preview (T2995): the same
 delivery/cef-ready-made.bst  # a ready-made Chromium (T1662): not our build; TEST/dev image only (D570)
 delivery/web-engine.bst      # the web engine's extension over it (T1662): TEST/dev image only (D570)
 delivery/cosmos.bst          # Cosmos (T2731), on that engine: TEST/dev image only (D570)

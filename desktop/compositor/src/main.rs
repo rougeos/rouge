@@ -60,6 +60,7 @@ mod full_screen_bar;
 mod game;
 mod glide;
 mod globals;
+mod gpui;
 mod greet;
 mod guard;
 mod grips;
@@ -73,6 +74,9 @@ mod launched;
 mod launcher;
 mod letters;
 mod lines;
+// The system helper's code of what a volume's position means: one for both (volume.rs).
+#[path = "../../system/helper/src/loudness.rs"]
+mod loudness;
 mod menu_key;
 mod minimize;
 mod numbers;
@@ -104,12 +108,15 @@ mod ready;
 mod recognize;
 mod record;
 mod render;
+mod replaced;
 mod restore;
 mod row;
 mod sandbox;
 mod scale;
 mod pace;
+mod own_line;
 mod pasted;
+mod personal_setup;
 mod press_asked;
 mod parent_asked;
 mod paused;
@@ -164,6 +171,7 @@ mod unseen;
 mod unused;
 mod udev;
 mod waiting;
+mod way_back;
 mod waiting_key;
 mod spoken;
 mod voice;
@@ -181,7 +189,7 @@ use std::{
 use smithay::{
     output::Mode,
     reexports::{
-        calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic, ping},
+        calloop::{Dispatcher, EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic, ping},
         wayland_server::{Display, ListeningSocket},
     },
 };
@@ -522,10 +530,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
         }
     }
-    let socket_name = if is_greeter {
+    let (socket_name, listener) = if is_greeter {
         // The sign-in screen serves the program that draws it, which has a connection from its
         // start, and nobody else. So there is no socket: this is a name for toolkits that look for one.
-        args.socket.clone().unwrap_or_else(|| "wayland-1".into())
+        (args.socket.clone().unwrap_or_else(|| "wayland-1".into()), None)
     } else {
         let socket = match &args.socket {
             Some(n) => ListeningSocket::bind(n),
@@ -533,33 +541,33 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         }
         .map_err(|e| format!("Wayland socket: {e}"))?;
         let name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
-        clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
-        name
+        let listener = clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+        (name, Some(listener))
     };
-    handle
-        .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
-            // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
-            // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
-            let until = Instant::now() + CLIENTS_TURN;
-            loop {
-                // SAFETY: the display is not dropped while the loop runs.
-                match unsafe { display.get_mut().dispatch_clients(state) } {
-                    Ok(0) => break,
-                    Ok(_) if Instant::now() < until => {}
-                    Ok(_) => break,
-                    Err(e) => {
-                        tracing::warn!("dispatching clients: {e}");
-                        break;
-                    }
+    // Kept here too: while we leave, it alone is served (shell.rs, `stop_all`).
+    let clients = Dispatcher::new(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state: &mut Comp| {
+        // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
+        // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
+        let until = Instant::now() + CLIENTS_TURN;
+        loop {
+            // SAFETY: the display is not dropped while the loop runs.
+            match unsafe { display.get_mut().dispatch_clients(state) } {
+                Ok(0) => break,
+                Ok(_) if Instant::now() < until => {}
+                Ok(_) => break,
+                Err(e) => {
+                    tracing::warn!("dispatching clients: {e}");
+                    break;
                 }
             }
-            state.look_at_all();
-            state.weigh();
-            // After these: what one that they ended was holding goes in this turn too.
-            state.clients_left();
-            Ok(PostAction::Continue)
-        })
-        .map_err(|e| e.to_string())?;
+        }
+        state.look_at_all();
+        state.weigh();
+        // After these: what one that they ended was holding goes in this turn too.
+        state.clients_left();
+        Ok::<_, std::io::Error>(PostAction::Continue)
+    });
+    handle.register_dispatcher(clients.clone()).map_err(|e| e.to_string())?;
 
     // Its file goes with this guard, on every way out of `run`.
     let (control_path, _control_file) = args.test.control_socket(&runtime, &socket_name, &handle)?;
@@ -621,6 +629,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         }
         if let Some(ms) = test_hooks::parsed(Hook::ToolkitMs) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);
+        }
+        if let Some(ms) = test_hooks::parsed(Hook::GpuiMs) {
+            state.toolkits.slow_gpui = std::time::Duration::from_millis(ms);
         }
         if let Some(ms) = test_hooks::parsed(Hook::AskMs) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
@@ -858,6 +869,15 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let off = state.test_input && test_hooks::var(Hook::Pointer).as_deref() == Some("off");
     pointer.set_location(if off { (-1.0, -1.0).into() } else { center });
 
+    // Whether this person is to set their desktop up first (personal_setup.rs): read before anything is
+    // shown, and nothing is started for it but then. **Before READY=1 is waited for**, which else would wait
+    // for a piece that is not started. The hook is the check's.
+    if !is_nobodys {
+        let list = test_hooks::var_os(Hook::AccountsList).map(PathBuf::from).or_else(|| (!args.headless).then(|| personal_setup::LIST.into()));
+        state.personal_setup_draws = test_hooks::parsed(Hook::PersonalSetupDrawsMs).map(std::time::Duration::from_millis);
+        personal_setup::start(&mut state, list, &runtime);
+    }
+
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
@@ -920,6 +940,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.personal_setup_turn();
                 state.spoken_turn();
                 state.sleep_turn();
                 state.early_turn();
@@ -941,6 +962,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.behind_look();
                 state.alive_turn();
                 state.taken_turn();
+                state.stuck_turn();
                 state.hold_follow();
                 let _ = state.dh.flush_clients();
                 state.clients_cut_off();
@@ -954,10 +976,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Before the shell's pieces go, and the room they keep with them.
     let is_asked = state.failure.is_none() && ran.is_ok();
     state.restore_ends(is_asked);
-    shell::stop_all(&mut state);
+    shell::stop_all(&mut state, &clients, listener);
     let failure = state.failure.take();
     drop(state);
     drop(event_loop);
+    drop(clients);
     ran?;
     failure.map_or(Ok(()), |f| Err(f.into()))
 }

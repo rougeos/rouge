@@ -6,6 +6,8 @@
 #
 # It takes a native module that is kept already and never compiles one unasked (T2014); --build
 # compiles one where none matches.
+# `film-mac` is this with `kit-canvas film` (KIT_CANVAS_COMMAND=film): a movement as pictures at exact
+# times, into build/kit-mac/films by default (docs/pictures.md, "A movement").
 # Defaults: the canvas's own entries, --scale 2, --out build/kit-mac/snapshots in the main checkout (snapshots-<worktree> from a worktree).
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
@@ -26,11 +28,24 @@ elif [[ -n $MAC_KEY ]]; then
   export KIT_ADDON_REUSE=${KIT_ADDON_REUSE:-1}
 fi
 "$CANVAS_DEV/build-mac"
-[[ -n $out ]] || out=$KIT_MAC_BUILD/snapshots$MAC_KEY
+command=${KIT_CANVAS_COMMAND:-snapshot}
+defaults=snapshots
+[[ $command == snapshot ]] || defaults=films
+[[ -n $out ]] || out=$KIT_MAC_BUILD/$defaults$MAC_KEY
 has_folder=false
 for a in "${args[@]+"${args[@]}"}"; do [[ -d $a ]] && has_folder=true; done
-$has_folder || args=("$KIT/apps/canvas" "${args[@]+"${args[@]}"}")
+$has_folder || [[ $command == film ]] || args=("$KIT/apps/canvas" "${args[@]+"${args[@]}"}")
 mkdir -p "$KIT_MAC_BUILD/home"
 export HOME=$KIT_MAC_BUILD/home   # the renderer's pipeline cache goes under build/ (see open-mac)
+# A film's folders and bundle are the caller's: from where the caller stands, not from kit/.
+if [[ $command == film ]]; then
+  before=
+  for (( i = 0; i < ${#args[@]}; i++ )); do
+    a=${args[i]}
+    [[ $before != --bundle && ! -d $a ]] || [[ ! -e $a ]] || args[i]=$(cd "$(dirname "$a")" && pwd)/$(basename "$a")
+    before=$a
+  done
+  [[ $out == /* ]] || out=$PWD/$out
+fi
 cd "$KIT"
-exec node packages/canvas/node/cli.mjs snapshot "${args[@]}" --out "$out" --scale "$scale"
+exec node packages/canvas/node/cli.mjs "$command" "${args[@]+"${args[@]}"}" --out "$out" --scale "$scale"

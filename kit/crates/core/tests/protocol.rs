@@ -199,7 +199,7 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
-    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None };
+    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None, popup: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
     assert_eq!(v(Event::MenuItem { number: 12, root: None }), json!({"t": "menuitem", "number": 12}));
@@ -244,9 +244,10 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
-    assert_eq!(v(Event::WindowClosed { root: None, hold: None }), json!({"t": "windowclosed"}));
-    assert_eq!(v(Event::WindowClosed { root: Some(7), hold: Some(kit_core::protocol::Hold::Asked) }), json!({"t": "windowclosed", "root": 7, "hold": "asked"}));
-    assert_eq!(v(Event::WindowClosed { root: None, hold: Some(kit_core::protocol::Hold::Over) }), json!({"t": "windowclosed", "hold": "over"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: None, is_quit: false }), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: None, is_quit: true }), json!({"t": "windowclosed", "isQuit": true}));
+    assert_eq!(v(Event::WindowClosed { root: Some(7), hold: Some(kit_core::protocol::Hold::Asked), is_quit: false }), json!({"t": "windowclosed", "root": 7, "hold": "asked"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: Some(kit_core::protocol::Hold::Over), is_quit: false }), json!({"t": "windowclosed", "hold": "over"}));
     assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));

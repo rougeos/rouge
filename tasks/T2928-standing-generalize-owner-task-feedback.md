@@ -5,7 +5,7 @@ status: in-progress
 owner: lead-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:27Z
+updated: 2026-12-31T10:31Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ Each sweep:
 ## Done when
 
 - [ ] Standing task: run a feedback-generalization sweep every 3 days, logging scanned window, distilled guidelines, and resulting deterministic check tasks or doc updates.
+
+## Log
+
+- 2026-12-31T10:28Z Started Sweep #1 (2026-12-23 through 2026-12-31 owner feedback across tasks/): scanning Threads, Answers, and logged remarks to extract net-new deterministic checks and concise guidelines.
+- 2026-12-31T10:31Z Sweep #1 complete (scanned all 2,928 tasks: 567 owner Thread messages across 134 tasks + 235 Answers, Dec 23-31). Proposed 5 deterministic checks (1: extend component-structure/spacing/style-rules tests to apps/*; 2: text-sizes.test.mjs enforcing 13pt text-xs standard; 3: tabular-nums allow-list check; 4: tools/task thread iteration pre-flight preview/worktree/entry check; 5: expand checks.mjs to apps/* + lint FieldReason/OK-only dialogs/?-titles) and 5 concise doc guidelines (plain-language questions + macOS prior art; visual self-review & interactive previews; reuse shared controls; local-first SQLite + jargon/semicolon-free copy; conditional disambiguation/unbounded lists last/focus stability/contrast). Presented to owner for green-light.

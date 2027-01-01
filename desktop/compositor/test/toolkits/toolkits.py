@@ -311,6 +311,12 @@ def start_window(name, args, root, rt, work, url):
     positions = Positions()
     log = open(os.path.join(work, f"{name}.log"), "w")
     py = sys.executable
+    if name in ("gpui", "gpui-zed"):
+        program = args.gpui if name == "gpui" else args.gpui_zed
+        proc = subprocess.Popen(before + [os.path.abspath(program)], env=env, stdout=subprocess.PIPE,
+                                stderr=log, start_new_session=True)
+        threading.Thread(target=read_stdout, args=(proc, positions, log), daemon=True).start()
+        return proc, positions, "toolkit-gpui"
     if name in ("gtk4", "gtk3", "qt-widgets", "qt-quick"):
         script = {"gtk4": "gtk_list.py", "gtk3": "gtk3_list.py", "qt-widgets": "qt_widgets.py", "qt-quick": "qt_quick.py"}[name]
         proc = subprocess.Popen(before + [py, os.path.join(HERE, script)], env=env, stdout=subprocess.PIPE,
@@ -510,6 +516,10 @@ def cases(sign):
         "distance": chain([(i * 0.010, {"dy": s * 4.0}) for i in range(25)], 0.4, stops("together")),
         # The stop at the lift, as every Linux desktop sends it: the toolkit's own glide.
         "lift": chain(flick(s), 0.010, stops("vertical")),
+        # A mouse's wheel: three clicks, 15 points and 120 of angle each.
+        "clicks": chain([(i * 0.1, {"dy": s * 15.0, "v120_y": s * 120.0, "source": "wheel"}) for i in range(3)], 0.4),
+        # With --fingers, a slower flick (600 points a second).
+        "own-gentle": chain(flick(s, speed=600.0), 0.010, stops("together")),
         # With --fingers, the compositor's own glide: it runs out, and each way it is ended.
         "own": chain(flick(s), 0.010, stops("together")),
         "own-slow": chain([(i * 0.010, {"dy": s * 0.8}) for i in range(40)], 0.010, stops("together")),  # (does not glide)
@@ -642,7 +652,7 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
             req = {"cmd": "test_motion", "dx": frame["motion"], "dy": 0.0}
         elif "away" in frame:
             req = {"cmd": "test_motion", "x": 0.0, "y": 0.0}
-        elif args_fingers:
+        elif args_fingers and frame.get("source") != "wheel":
             # (A stop is the lift.)
             req = {"cmd": "test_scroll", "source": "finger", "dy": frame.get("dy", 0.0), "time_us": int((t0 + off) * 1e6)}  # (as planned, so that a loaded machine changes no speed)
         else:
@@ -689,7 +699,7 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
     # the content went past that, the delay that fits best (0 to 200 ms), and
     # how far off it then is at most; and when it last moved.
     ours = None
-    if args_fingers and any("hold" not in f and f.get("dy") for _, f in frames):
+    if args_fingers and any("hold" not in f and f.get("dy") for _, f in frames) and any("stop_y" in f for _, f in frames):
         moves = [(off, f["dy"]) for off, f in frames if f.get("dy")]
         lift = next(off for off, f in frames if "stop_y" in f)
         speeds = [d / (b - a) for (a, _), (b, d) in zip(moves, moves[1:])]
@@ -823,6 +833,9 @@ def main():
                     help="send each stroke as the touchpad's own, through the compositor's scrolling (one distance in every app), not its frames as given")
     ap.add_argument("--sandbox", action="store_true", help="start each window in a sandbox as Flatpak's (bwrap), the toolkit's files under another path")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--settle", type=float, default=2.5, help="seconds a case is watched after its stop")
+    ap.add_argument("--gpui", default="build/toolkits/gpui-list", help="the GPUI window (test/toolkits/gpui)")
+    ap.add_argument("--gpui-zed", default="build/toolkits/gpui-zed-list", help="the same with Zed's GPUI")
     ap.add_argument("--correct", action="append", default=[],
                     help="toolkit=factor: what is sent to that toolkit is divided by it (a correction by toolkit)")
     args = ap.parse_args()
@@ -855,6 +868,12 @@ def main():
                     ctl.ask({"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
                 corrections = dict(kv.split("=") for kv in args.correct)
                 args_scale = 1.0 / float(corrections.get(name, 1.0))
+                if name.startswith("gpui"):  # (told by its program, a moment after its window)
+                    for _ in range(50):
+                        win = find_window(ctl, title)
+                        if win.get("toolkit") != "unknown":
+                            break
+                        time.sleep(0.1)
                 maps = toolkit_of(proc.pid)
                 print(json.dumps({"toolkit": name, "known_by_its_libraries": maps, "the_compositor_says": win.get("toolkit")}), flush=True)
                 if args.mapped:
@@ -870,7 +889,7 @@ def main():
                             continue
                         ctl.ask({"cmd": "test_motion", "x": cx, "y": cy})  # (one may have left it elsewhere)
                         frames, stop_at = cases(sign)[case]
-                        r = run_case(ctl, positions, frames, stop_at)
+                        r = run_case(ctl, positions, frames, stop_at, args.settle)
                         r.update({"toolkit": name, "case": case, "sign": sign, "rep": rep})
                         results.append(r)
                         print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "sent_rows")}), flush=True)

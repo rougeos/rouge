@@ -1,12 +1,11 @@
 ---
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
-status: in-progress
-owner: t783-accounts
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-31T10:03Z
-blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
+updated: 2027-01-01T03:03Z
 parent: T723
 ---
 
@@ -18,8 +17,8 @@ Keep payloads and their original locations inaccessible through an app’s gener
 
 ## Done when
 
-- [ ] Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
-- [ ] Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
+- [x] Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
+- [x] Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
 
 ## Log
 
@@ -83,3 +82,51 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-31T09:27Z Coordinator: both outside readings are in and judged. The design stays; review points are being repaired. One second reading of that file follows, then the runs on both processors.
 - 2026-12-31T09:39Z Review points repaired on the work branch, local. Root tests pass in the build machine; each new test is being run with its repair taken out. The VM rows wait for room for another test machine.
 - 2026-12-31T10:03Z Resumed after a pause. Each repair's test is red with the repair taken out (18 of 18). Running the VM rows and the five cuts now, waiting for room beside another test machine.
+- 2026-12-31T10:21Z VM rows: waiting for room between another task's test machines; the machine is loaded, so this takes a while. The one-boot run of all rows ran short of memory at 1536 MB (as it did before the repairs); rows are run a group a boot after the cuts.
+- 2026-12-31T11:15Z Review points repaired and checked: root tests pass, each new test red without its repair, VM rows and all five power cuts pass, source checks pass. On the work branch, local, not pushed.
+- 2026-12-31T11:27Z The coordinator read the whole move of an account to the layout with a Trash and found it right. The second outside reading is in: nothing loses files. Six small points for rare folders are being repaired; then the full checks on both processors.
+- 2026-12-31T11:48Z Six further review points repaired and checked (tests red without each repair, root tests, VM rows and one power cut). Committed on the work branch, local, not pushed.
+- 2026-12-31T11:49Z The review points are repaired and the coordinator has read them. The branch is pushed; the account checks run now on both processors.
+  - Three more kinds of folder keep the sign-in as it was, without a Trash: a locked subvolume in it, a subvolume more than about 4,000 characters deep, and more than 100,000 names at its top.
+- 2026-12-31T12:16Z One root test was red on GitHub's machine, and it was the test: it asked for another account's rights through a folder that is closed to that account there. Shown here with the old and the new test. It asks from inside now; the move itself did not change. The root tests run again.
+  - The account checks of this branch run on x86_64. On arm64 the same rows ran in a virtual machine of ours; the full arm64 run comes with image 36 or 37.
+- 2026-12-31T12:45Z Correction: the reason given at 12:19Z was not the one that made the test red on GitHub. It was red there again.
+  - The real one: GitHub's machine has Ubuntu 26.04, whose `test` program looks at a folder's plain rights only and does not know access lists. It said "no access" where the system itself says "yes".
+  - Shown on Ubuntu 26.04 with the old test (red) and the new one (green). The test asks the system itself now. The move of the folders did not change. The root tests run again.
+- 2026-12-31T13:08Z The root tests are all green on GitHub (52967074829). Of the ten account jobs on x86_64, eight are green and two red. Read:
+  - The one with a full disk took its snapshot at the folder's old place, where there is none any more. No file was lost; every other case of it passed. The test is repaired.
+  - The other is a time limit: a password was changed in 9.0 seconds beside heavy writing, where 8 are allowed, on a machine that was 1.3 times slower than usual. The same was seen before this change.
+  - Both run again now, on the same image (52970195111). Nothing in the system itself takes snapshots of a person's folder at the old place.
+- 2026-12-31T13:27Z The password part passes in its second run (52970195111). The full disk part did not run there: the coordinator had given it a wrong name. It runs now (52972986190).
+- 2026-12-31T13:49Z assigned: os-coordinator
+- 2026-12-31T13:49Z All checks on x86_64 are green now: the root tests, and the account checks with the full disk (52972986190) and the changed password (52970195111) in a second run. Merged into the branch of image 36, which runs everything on both processors.
+  - Going back to the version before keeps working: it opens an account that has been moved.
+- 2026-12-31T17:40Z Correction to 13:49Z: image 36's full run has the account checks on x86_64 only, not on both processors. The root tests on real file systems are green in it (53006420490).
+  - On arm64 the same rows ran once in a virtual machine of ours. I run them again on image 36 itself, and on a kernel with 16 KiB memory pages, as the M1 Air has. That has not been tried yet with the move.
+  - The M1 Air gets image 36 only after that.
+- 2026-12-31T21:41Z Image 36's full run is green (53006420722): x86_64 with all its tests, arm64 as a build and lint only, since that run tests nothing on arm64. The account-move tests run now on image 36's arm64 image in a virtual machine, and after it on the image with 16 KiB pages.
+- 2026-12-31T21:44Z The account-move tests are green on image 36's arm64 image (part TR, in a virtual machine): 8 of 8, 593 s.
+  - An older account is moved at a sign-in, once, and everything compares equal. The same after a power cut at each of the five steps of the move.
+  - A new account has its Trash, and a sandboxed app sees nothing of it.
+  - Next: the same on the image with 16 KiB pages, which is being built.
+- 2026-12-31T21:56Z On main with image 36 (ac8e24c499).
+- 2026-12-31T21:56Z unblocked
+- 2026-12-31T21:56Z The second half is on main now: an account has its Trash, and an older account is moved at its next sign-in. Left before it closes: the same tests on the image with 16 KiB pages, and Files using it on an image (T1451).
+- 2026-12-31T22:08Z Files' own Trash code works with the accounts of image 36, on both processors (T1451, by Apps): what is put back is the same file with the same content and dates, and where the name is taken, both files and the record stay.
+  - Left: the tests on the image with 16 KiB pages.
+- 2026-12-31T22:57Z First run of the account tests on image 36 with 16 KiB pages: seven of eight rows pass, among them a power cut at each step of the move.
+  - The red one is the move of an old account: everything compares equal and no copy is left, but the test found a second move. There was none: the service's journal has the move once, and the next sign-in moved nothing.
+  - The test read the journal from the beginning of a whole second, and the first move stood in that same second. It now counts the service's lines; a second check with the same weakness is repaired too.
+  - The whole part runs again on the same image.
+- 2026-12-31T23:08Z Image 36 with 16 KiB pages: all eight rows of the account tests pass, a power cut at each step of an account's move included, in 601 s. With that the account's move and its Trash are tested on x86_64, on plain arm64 and on arm64 with 16 KiB pages.
+  - My word for the M1 Air is given to the Mac coordinator and the lead, for main's commit and its signed build, once that build has ended green and the owner has named a moment.
+- 2026-12-31T23:08Z checked: Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
+- 2026-12-31T23:08Z checked: Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
+- 2026-12-31T23:08Z Both items are met on image 36: a Trash is there before any app starts, for a new account and for an old one at its sign-in (TR1, TR4); a sandboxed app sees nothing of it (F21); Files puts an item back (T1451). The task closes when main's own run of 36 is green.
+- 2027-01-01T01:30Z Main's run of image 36 is green. On the test PC the account from before got its Trash at the first start of 36, in 12 ms, with its files in place.
+- 2027-01-01T01:30Z done
+- 2027-01-01T03:03Z The Trash's tests pass on image 37 for arm64 too (six of six). This Mac was busy, so the two checks of waiting times say nothing.
+
+## Result
+
+Every account has a Trash of its own, made before its apps start; an account from before gets it at its first sign-in. Shown in tests on both page sizes and on the test PC. Emptying the Trash is T2889.

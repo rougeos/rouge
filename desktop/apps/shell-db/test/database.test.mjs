@@ -123,7 +123,7 @@ test("another process has the file: it is not moved, whatever is in it", needsAd
 test("the rows at the start are the file's, before the store has it and not after", async () => {
   const { home, path } = folder();
   const { said } = await run(home, `
-    say(m.rowsAtStart("notices", "told"));
+    say(m.rowsAtStart(table("told")));
     const { readdirSync } = await import("node:fs");
     say(readdirSync(${JSON.stringify(dirname(path))}));
     const store = await m.giveTables([table("told")]);
@@ -131,12 +131,23 @@ test("the rows at the start are the file's, before the store has it and not afte
   assert.deepEqual(said, [[], []], "no file: no rows, and none is made");
 
   const second = await run(home, `
-    say(m.rowsAtStart("notices", "told"));
+    say(m.rowsAtStart(table("told")));
     const giving = m.giveTables([table("told")]);
-    say(m.rowsAtStart("notices", "told") ?? "ask the store");
+    say(m.rowsAtStart(table("told")) ?? "ask the store");
     say((await giving).all("told"));`).end();
   assert.deepEqual(second.said, [[{ id: "a", value: "1" }], "ask the store", [{ id: "a", value: "1" }]]);
   assert.deepEqual(second.logged, []);
+});
+
+test("the rows at the start are read by name: a column not known is left out, and one that is missing has its default", async () => {
+  const { home, path } = folder();
+  const file = new DatabaseSync(path);
+  file.exec("CREATE TABLE told (id TEXT PRIMARY KEY, newer TEXT); INSERT INTO told VALUES ('a', 'x'); PRAGMA user_version = 1");
+  file.close();
+  const before = snapshot(path);
+  const { said, logged } = await run(home, `say(m.rowsAtStart({ ...table("told"), columns: "id TEXT PRIMARY KEY, value TEXT DEFAULT 'none'" }));`).end();
+  assert.deepEqual([said, logged], [[[{ id: "a", value: "none" }]], []]);
+  assert.deepEqual(snapshot(path), before);
 });
 
 test("a file that is not as this program knows it gives no rows at the start, and is left byte for byte", async () => {
@@ -154,7 +165,7 @@ test("a file that is not as this program knows it gives no rows at the start, an
       writeFileSync(path, "this is no database, and long enough to be read as one".repeat(100));
     }
     const before = snapshot(path);
-    const { said, logged } = await run(home, 'say(m.rowsAtStart("notices", "told") ?? "ask the store");').end();
+    const { said, logged } = await run(home, 'say(m.rowsAtStart(table("told")) ?? "ask the store");').end();
     assert.deepEqual(said, ["ask the store"]);
     assert.deepEqual(logged, []);
     assert.deepEqual(snapshot(path), before);
@@ -174,7 +185,7 @@ test("the rows at the start are read from the log of a program that was killed, 
 
   const ask = `
     const began = performance.now();
-    say(m.rowsAtStart("notices", "told") ?? "ask the store");
+    say(m.rowsAtStart(table("told")) ?? "ask the store");
     say(performance.now() - began < 2000);`;
   assert.deepEqual((await run(home, ask).end()).said, ["ask the store", true]);
 
@@ -187,7 +198,7 @@ test("the rows at the start are read from the log of a program that was killed, 
   assert.deepEqual(snapshot(path), before);
 
   // The store after it keeps others out all the same.
-  const next = run(home, `m.rowsAtStart("notices", "told"); ${hold}`);
+  const next = run(home, `m.rowsAtStart(table("told")); ${hold}`);
   t.after(() => next.child.kill("SIGKILL"));
   assert.equal(await next.first(), "held");
   assert.deepEqual((await run(home, ask).end()).said, ["ask the store", true]);

@@ -11,7 +11,7 @@ const folder = bytes(folderHex);
 const name = bytes(nameHex);
 
 if (how === "identify") {
-  const directory = openSync(Buffer.concat([Buffer.from(join(process.env.HOME, "user") + "/"), folder]), "r");
+  const directory = openSync(Buffer.concat([Buffer.from(join(process.env.HOME, "files") + "/"), folder]), "r");
   const found = await identifyEntries(directory, [name]);
   closeSync(directory);
   console.log(JSON.stringify([found.directory, found.entries[0]].map(of => Buffer.from(of.identity).toString("hex"))));

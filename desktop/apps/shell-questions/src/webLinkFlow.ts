@@ -16,10 +16,12 @@
 //   a lock before anything else, and again until the portal has taken it.
 // - The activation token is waited for only so long: the yes goes without it, and the portal then has
 //   the token of the press in the browser.
-import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
+import { IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
 import type { WebLinkAsked, WebLinkQuestions, WebLinkTold } from "@rouge-kit/system/web-link-questions";
+import { nextPress } from "./pressNumber.ts";
+import { pressRefusal } from "./pressRefusal.ts";
 
 //
 // Types.
@@ -60,9 +62,6 @@ export interface WebLinkSurroundings {
   readonly after: (ms: number, then: () => void) => () => void;
   /** `Date.now`. */
   readonly now: () => number;
-  /** The number of the first press that the compositor is asked about. The other questions count too, and
-   *  a word on another's press must not be taken for one on ours. */
-  readonly firstPress: number;
   readonly log: (text: string) => void;
 }
 
@@ -112,7 +111,6 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
   /** When the half second was over. */
   let armedAt = 0;
   let stopWaiting = () => {};
-  let presses = around.firstPress;
   let sending: { readonly number: string; readonly index: number | undefined; readonly press: number; isSent: boolean; stop?: () => void } | undefined;
   let cameAsked: boolean | undefined;
   let view: WebLinkView | undefined;
@@ -343,13 +341,14 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
   };
 
   /** The compositor's word on the press that is under way. */
-  const judged = (of: object, isCounted: boolean) => {
+  const judged = (of: object, isCounted: boolean, why = "the compositor says that it does not count") => {
     if (sending !== of || sending.isSent) {
       return;
     }
     const mine = sending;
     mine.stop?.();
     if (!isCounted) {
+      log(`[links] a press did not count: ${why}`);
       sending = undefined;
       restartWait();
       return publish();
@@ -363,14 +362,16 @@ export function webLinkFlow(around: WebLinkSurroundings): WebLinkFlow {
   };
 
   const send = (input: InputBegan | undefined, index: number | undefined) => {
-    if (!isSeen() || !isDrawn || !isWaited || sending || !countsFrom(input, armedAt) || (index !== undefined && !item!.apps[index]?.canOpen)) {
-      return;
+    const why = pressRefusal({ isSeen: isSeen(), isDrawn, isWaited, isSending: sending !== undefined }, input, armedAt)
+      ?? (index !== undefined && !item!.apps[index]?.canOpen ? "what it chose cannot be opened" : undefined);
+    if (why) {
+      return log(`[links] a press was not taken: ${why}`);
     }
-    const mine = { number: item!.number, index, press: ++presses, isSent: false, stop: undefined as (() => void) | undefined };
+    const mine = { number: item!.number, index, press: nextPress(), isSent: false, stop: undefined as (() => void) | undefined };
     sending = mine;
-    mine.stop = after(JUDGE_WAIT, () => judged(mine, false));
+    mine.stop = after(JUDGE_WAIT, () => judged(mine, false, "no word of the compositor on it in time"));
     if (!say({ question: "answered", number: mine.number, press: mine.press })) {
-      judged(mine, false);
+      judged(mine, false, "the compositor could not be asked");
     }
   };
 

@@ -42,7 +42,9 @@
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
 //!   toplevel ... either                          make the decoration object then, and name no mode
-//!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
+//!   extra N W H RRGGBB [newbind] [child] [app=ID] [token=T] N more windows on this connection, mapped (token=:
+//!                                                the first shows that activation token before its buffer)
+//!                                                (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
@@ -242,6 +244,9 @@
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
 //!                                                keymap since the last `typed` ("-": nothing)
 //!   pings                                        "pings N closes C": pings and close requests seen
+//!   words                                        "words W before C": closes_for_quit heard, and the closes
+//!                                                that one came just before (T3032)
+//!   shape ear                                    the shape object and nothing said through it
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
 //!                                                has stopped answering) / read it again
 //!   pid                                          "pid N"
@@ -275,7 +280,8 @@
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
 //!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
-//!   parent-ask ID | parent-drop                  rouge_parent_v1: "parent HANDLE" or "none", the answer's
+//!   press-goes-to TOKEN ID                       rouge_press_v1: goes_to
+//!   parent-ask ID [PID] | parent-drop            rouge_parent_v1: "parent HANDLE" or "none", the answer's
 //!                                                object kept; every one destroyed
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
 //!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
@@ -415,6 +421,8 @@
 //!                                                last first; TIMES over: "ok MS", how long it took
 //!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
+//!   activate-extra TEXT                          the same on the newest of the extra windows'
+
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   capture ON set WHOLE [X Y W H ...] | many N | commit | destroy | second
 //!                                                rouge_capture_v1 for ON: `win`, `sub` (its
@@ -668,6 +676,8 @@ use wayland_protocols::{
 
 #[derive(Default)]
 struct State {
+    /// The token that the next window shows as it appears (`extra ... token=`).
+    show_token: Option<String>,
     /// What `press-ask` was answered.
     press_answer: Option<String>,
     /// What `parent-ask` was answered.
@@ -753,6 +763,10 @@ struct State {
     log_axis: LogAxis,
     pings: u32,
     closes: u32,
+    /// `closes_for_quit` heard, the closes it came before, and whether one waits for its close.
+    words: u32,
+    worded: u32,
+    is_worded: bool,
     presented: u32,
     /// When each presented frame was, in ms of the monotonic clock.
     shown: Vec<f64>,
@@ -1456,12 +1470,19 @@ impl Dialogs {
                 }
                 "ok".into()
             }
-            ["show", name] => {
+            // `w h`: at that size, not the one it had.
+            ["show", name, size @ ..] => {
+                if let [w, h] = size {
+                    let win = &mut self.windows.get_mut(*name).unwrap().win;
+                    (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                }
                 cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
                 "ok".into()
             }
             // Drawn at the size it was last told.
             ["fit", name] => {
+                // What was asked of it meanwhile is read first.
+                cx.told();
                 let wn = &mut self.windows.get_mut(*name).unwrap().win;
                 (wn.w, wn.h) = cx.state.size;
                 cx.draw(wn);
@@ -1805,7 +1826,7 @@ fn main() {
     // The focused window's feed, when started as a piece of the shell
     // (the compositor's feed.rs): read only when asked (`feed`). Or the line of
     // the piece that draws the locked screen (lock_program.rs), which has no feed.
-    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
+    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).or_else(|_| std::env::var("ROUGE_SHELL_SETUP")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
         // SAFETY: the descriptor the compositor handed us, ours from now on.
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         // SAFETY: fcntl on that descriptor.
@@ -1914,6 +1935,7 @@ fn main() {
                         toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
                     }
                     let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
+                    cx.state.show_token = more.iter().find_map(|o| o.strip_prefix("token=")).map(str::to_string);
                     cx.map(&mut wn, false);
                     extras.push(wn);
                 }
@@ -2776,7 +2798,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=5, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -2841,6 +2863,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
+                    ["ear"] => {}
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -4073,6 +4096,13 @@ fn main() {
                 UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
                 "ok".into()
             }
+            ["activate-extra", text] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                act.activate(text.to_string(), &extras.last().unwrap().surface);
+                cx.roundtrip();
+                act.destroy();
+                "ok".into()
+            }
             ["activate", text] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 act.activate(text.to_string(), &win.as_ref().unwrap().surface);
@@ -4152,6 +4182,15 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
+            ["press-goes-to", token, app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 2..=2, ()) {
+                Ok(m) => {
+                    m.goes_to(token.to_string(), app.to_string());
+                    m.destroy();
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                Err(e) => format!("refused: {e}"),
+            },
             ["press-ask", app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 1..=1, ()) {
                 Ok(m) => {
                     let one = m.ask(app.to_string(), &cx.qh, ());
@@ -4162,9 +4201,14 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
-            ["parent-ask", app] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 1..=1, ()) {
+            ["parent-ask", app, process @ ..] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 2..=2, ()) {
                 Ok(m) => {
-                    parents.push(m.ask(app.to_string(), &cx.qh, ()));
+                    // "-": no id. With a number, the caller's process too.
+                    let app = if *app == "-" { String::new() } else { app.to_string() };
+                    parents.push(match process {
+                        [p] => m.ask_caller(app, p.parse().unwrap(), &cx.qh, ()),
+                        _ => m.ask(app, &cx.qh, ()),
+                    });
                     cx.roundtrip();
                     m.destroy();
                     cx.state.parent_answer.take().unwrap_or_else(|| "no answer".into())
@@ -4928,6 +4972,7 @@ fn main() {
                 None => "no window".into(),
             },
             ["pings"] => format!("pings {} closes {}", cx.state.pings, cx.state.closes),
+            ["words"] => format!("words {} before {}", cx.state.words, cx.state.worded),
             ["freeze"] => {
                 frozen = true;
                 "frozen".into()
@@ -5233,6 +5278,12 @@ impl Ctx {
     /// The window about to appear is one the person asked for, if the check
     /// says so (PROBE_CONTROL): it has the token of a press.
     fn asked_for(&mut self, surface: &WlSurface) {
+        if let Some(token) = self.state.show_token.take() {
+            let act: XdgActivationV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("xdg_activation_v1");
+            act.activate(token, surface);
+            act.destroy();
+            return;
+        }
         let Some(path) = std::env::var_os("PROBE_CONTROL").filter(|_| !UNASKED.load(std::sync::atomic::Ordering::Relaxed)) else { return };
         let token = || {
             let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;
@@ -5818,7 +5869,10 @@ impl Dispatch<XdgToplevel, ()> for State {
                     st.note(if has(4) { "active" } else { "inactive" });
                 }
             }
-            xdg_toplevel::Event::Close => st.closes += 1,
+            xdg_toplevel::Event::Close => {
+                st.closes += 1;
+                st.worded += u32::from(std::mem::take(&mut st.is_worded));
+            }
             xdg_toplevel::Event::ConfigureBounds { width, height } => st.bounds = Some((width, height)),
             // xdg_toplevel.wm_capabilities: minimize 4.
             xdg_toplevel::Event::WmCapabilities { capabilities } => st.can_minimize = capabilities.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == 4),
@@ -5874,7 +5928,13 @@ impl Dispatch<RougeMaterialManagerV1, ()> for State {
         st.material_drawn = Some(drawn);
     }
 }
-delegate_noop!(State: RougeWindowShapeV1);
+impl Dispatch<RougeWindowShapeV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeWindowShapeV1, ev: shape_proto::rouge_window_shape_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let shape_proto::rouge_window_shape_v1::Event::ClosesForQuit = ev;
+        st.words += 1;
+        st.is_worded = true;
+    }
+}
 delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
 

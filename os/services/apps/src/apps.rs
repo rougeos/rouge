@@ -643,7 +643,10 @@ impl Apps {
                 (false, true) => Can::Yes,
             }),
         };
-        let (declares, permissions) = if metadata.is_empty() { (Err("not-given"), Err("not-given")) } else { rules::ask_both(&self.rules, id, metadata, Vec::new()) };
+        // Nothing is looked at: what Software is told must not say which
+        // folders the person has.
+        let (declares, folders, permissions) =
+            if metadata.is_empty() { (Err("not-given"), None, Err("not-given")) } else { rules::ask_both(&self.rules, id, metadata, Vec::new(), false) };
         // Look has no first start to say whether this image asks at all.
         let asked = self.folders.asked();
         Ok(Ok(LookAnswer {
@@ -659,6 +662,7 @@ impl Apps {
             brings,
             can,
             permissions,
+            folders: folders.filter(|_| asked.iter().any(|word| word == "files")),
             asks: declares.map(|words| words.into_iter().filter(|word| asked.contains(word)).collect()),
         }))
     }
@@ -829,14 +833,15 @@ impl Apps {
             "not-readable"
         });
         let allowed = if is_bare { Ok(None) } else { self.allowed(id, place) };
-        let (asks, gets) = match metadata {
+        let (asks, folders, gets) = match metadata {
             Ok(metadata) => {
                 let words = allowed.clone().ok().flatten().unwrap_or_default();
-                let (asks, gets) = rules::ask_both(&self.rules, id, metadata, words);
+                // Nothing of the person's folders for Software.
+                let (asks, folders, gets) = rules::ask_both(&self.rules, id, metadata, words, !is_bare);
                 // Not known without the answers.
-                (asks, allowed.clone().and(gets))
+                (asks, folders, allowed.clone().and(gets))
             }
-            Err(why) => (Err(why), Err(why)),
+            Err(why) => (Err(why), None, Err(why)),
         };
         Ok(AccessAnswer {
             id: id.into(),
@@ -847,6 +852,7 @@ impl Apps {
             access: gets,
             first_start: if is_bare { Err("not-for-you") } else { allowed.map(|words| words.is_none()) },
             asks,
+            folders,
         })
     }
 

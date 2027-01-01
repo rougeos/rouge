@@ -31,7 +31,7 @@ depends:
 # The system's emoji, Noto 3D at the Mac's size (task T131), in the place of
 # freedesktop-sdk's flat ones.
 - rouge/emoji-font.bst
-# Inter and Fira Code, the desktop's own fonts, in the folder that every
+# Inter and Commit Mono, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
 # fcitx5 and its Korean engine (task T2308), which the compositor will start:
@@ -59,6 +59,10 @@ depends:
 # TEST/dev image only until reviewed and binary size is weighed
 # (os/files/product-absent).
 - services/audio-dsp/audio-dsp.bst
+# Confined on-device dictation service (T2621): TEST/dev image only until
+# both outside security readings and unprivileged refusal tests pass
+# (os/files/product-absent).
+- services/dictation/dictation.bst
 # The desktop's portal backend (tasks T340, T341): what an app is told of
 # light or dark, the accent and the fonts. TEST/dev image only, with the
 # desktop (os/files/product-absent).
@@ -155,8 +159,14 @@ depends:
 - apps/system-apps.bst
 # Settings (T2387), made as Files is; it runs only while it has a window.
 - apps/settings.bst
+# The towns that Settings and the setup pick from with no network (task T2948,
+# os/docs/cities.md).
+- rouge/cities.bst
 # Task Manager (T853), as Settings.
 - apps/task-manager.bst
+# The first start's setup program (T2944), as Settings; nothing starts it yet
+# but the image test G52.
+- apps/onboarding.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.
 - test/accounts-test-hook.bst

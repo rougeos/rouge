@@ -7,11 +7,11 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **Nothing is hidden (D90, owner, 2026-12-17).** "No concept of hidden files. The user should feel in control and always see what's there." No dot-file rule, no setting, no key. Record: [D90](../decisions/D090-the-files-app-has-no-hidden-files.md).
 - **Opening a folder is instant (D91, owner, 2026-12-17).** "As much as possible we should aim for instant load time when opening a folder. That will be done through heuristics to preload the content of folders, and register file watchers to update that cache while we maintain it. This should also be the case when no Files window are visible, so that opening a window is always INSTANT." Record: [D91](../decisions/D091-opening-a-folder-is-instant.md).
 - **Its keyboard shortcuts follow Finder's** (D63; compared on the macOS test VM in task T081).
-- **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. Kit and Files enforce this on `main` (T630, T632). T631 checks the result in the installed image.
+- **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside the person’s files, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. Kit and Files enforce this on `main` (T630, T632). T631 checks the result in the installed image.
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
 - **Cloud file adapters and app file providers (owner, 2026-12-28).** Files will support adapters for cloud storage in the same way Mail and Calendar support adapters ([19-adapters.md](19-adapters.md)). A cloud file adapter may come from a configured system account (such as Apple or Google), or be exposed directly by an installed app, in the manner of macOS File Provider extensions. Design and delivery remain future work under Q209.
 
-Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
+Decided elsewhere and binding here: the file manager shows a user's `files` folder as Files, and Home is one level up (D577, `26-account-service.md` section 2; where the text below says Home for the person's own folder, it means `~/files`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
 
 ## Folder views
 
@@ -31,23 +31,37 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Open the folder visible in the window that received the command. Start with nothing selected, an empty search field and a fresh history. Leave the original window unchanged. Publish the command in the desktop File menu (T2369) and bind it to the usual New Window shortcut. The File button beside Search was for the preview only. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
 
-On an external volume (T2031), give the new window its own reader for the same opening through `opened.again()`. Keep the folder path in memory. Its saved Home location starts at Home. Neither opening this window nor restoring its saved row may remount the drive. If the opening has ended, leave the new window in Home.
+On an external volume (T2031), give the new window its own reader for the same opening through `opened.again()`. Keep the folder path in memory. Its saved location starts at Files. Neither opening this window nor restoring its saved row may remount the drive. If the opening has ended, leave the new window in Files.
 
 **Open Folder from the dock (T2760).** Open the requested folder in a new Files window, even when another window already shows it. Keep each existing window’s selection, search and history. With no browser open, show just the requested folder. Return the new window’s ID to the desktop. Other folder requests keep their current behavior.
 
 **Window size trial (T2769).** New Window copies the visible size of the browser that received the command. Open Folder from the dock takes the front browser’s size when the request arrives. Give the new window its own position. With no browser open, reuse the last closed window’s size and position (D245, T1490).
 
+## Files and Home
+
+**Decided in [D577](../decisions/D577-home-holds-files-apps-config-and-trash.md) (T2985).** The person’s own folder is `~/files`, and it is called Files wherever a person reads it: the sidebar, the window’s title, the Open and Save dialogs, Settings and Software. Home is the folder above it, `/home/<name>`, with `files`, `apps`, `config` and `trash`.
+
+- Files and its dialogs start in `~/files` when there is no other folder to show. No sandboxed app is given Home, whatever it asks for and whatever is chosen in a dialog.
+- Nothing in Home itself can be added, renamed, moved or removed. The system refuses it.
+- The folder’s name comes from Kit (`FILES_FOLDER` of `@rouge-kit/system`). `apps/accountFolders.ts` is the one place where our apps put the two paths together.
+
+**Home in the Go menu, in review (T2985).** The owner asked for Home in the Go menu, one level up, with nothing in it that can be changed. It is not in the sidebar. The preview has Go, then Home, and Enclosing Folder from Files. New Folder, Rename and Move to Trash are off in Home. It comes after the change of the folders, once the owner has seen it.
+
+**Open.** Whether a person can change things inside `apps` and `config` from Files, or only look. Apps proposes only looking, since a removed item there can break an app or lose what it saved.
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
 
-Show a shortcut only for a configured folder that exists inside Home. Skip Home itself and show each destination once. For example, if `XDG_PROJECTS_DIR` points to a folder called Code, the Projects shortcut opens Code. If the entry is absent, a folder named Projects remains an ordinary folder in the listing. Files leaves existing accounts intact, including any Desktop folder. T658 covers the sidebar design and translation.
+Show a shortcut only for a configured folder that exists inside `~/files`. Skip that folder itself and show each destination once. For example, if `XDG_PROJECTS_DIR` points to a folder called Code, the Projects shortcut opens Code. If the entry is absent, a folder named Projects remains an ordinary folder in the listing. Files leaves existing accounts intact, including any Desktop folder. T658 covers the sidebar design and translation.
 
 Downloads starts as a removable favorite for the account’s standard Downloads folder (T658, 26 December 2026). People can replace it with another favorite. Each app chooses where it downloads files. Changing that app’s choice leaves the Files sidebar and existing files alone.
 
-**Favorites (T1690, T2060).** Add and remove shortcuts through context menus. Drag favorites to change their order. Home can move anywhere in Favorites and cannot be removed (owner, 30 December 2026). Leave Move Up and Move Down out of the menu. Kit’s shared sidebar handles dragging and will handle keyboard reordering.
+**Favorites (T1690, T2060).** Add and remove shortcuts through context menus. Drag favorites to change their order. Files, called Home until D577, can move anywhere in Favorites and cannot be removed (owner, 30 December 2026). Leave Move Up and Move Down out of the menu. Kit’s shared sidebar handles dragging and will handle keyboard reordering.
 
-**In review.** In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. An unavailable folder keeps its menu so the person can still remove it. The preview uses temporary shortcuts. The menu wording and the treatment of narrow rows are still under review.
+**Unavailable favorites (T1690, T1974).** When Files cannot open a favorite’s folder, keep its name, change its icon and show a Remove button in the row (owner, 31 December 2026). Explain why the folder cannot open in a tooltip on the row. Omit the “Unavailable” badge at every width. Keep **Remove from Favorites** in the context menu too. Both actions remove only the shortcut.
+
+**In review.** In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Files. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. The preview uses temporary shortcuts. Whether the Add command should name the folder is still open.
 
 ## External disks
 
@@ -64,7 +78,7 @@ Test by switching accounts with a document open. Check that the second person mu
 
 **Sidebar and disk-in-use dialog (T2031, T2032).** The owner approved iteration 6 on 29 December 2026. The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
 
-- **Connect.** Give each volume a top-level row in the sidebar (owner, T2032). Show the device name only when volumes share a disk or volume names repeat. This lets someone see that Studio and Archive on Field SSD eject together. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
+- **Connect.** Give each volume a top-level row in the sidebar (owner, T2032). Show the device name only when volumes share a disk or volume names repeat. This lets someone see that Studio and Archive on Field SSD eject together. Keep Files and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
 - **Matching names.** When even the device names match, show just “Disk 1” and “Disk 2” beside the status in the sidebar. The subtitle keeps the item count and “Read Only” when it applies. The number stays with the attached disk while other disks come and go.
 - **Cannot read a volume.** For `not_readable` (Kit `notReadable`), say that Files cannot read this volume. A healthy filesystem spanning two disks can give this result. Do not diagnose damage or offer to erase the disk.
 - **Windows in hibernation (T2467).** When Kit reports `readOnly: "hibernated"`, explain why the volume is read-only. Proposed wording for Files and Save As is “Windows saved its session on this drive. You can open files and copy them elsewhere. To make changes here, start Windows from this drive and choose Restart.” Fast Startup can leave this state even after Shut Down. The service protects every NTFS volume on that disk.
@@ -77,7 +91,7 @@ Test by switching accounts with a document open. Check that the second person mu
 - **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. Keep copy progress in the [existing transfer view](#copy-and-move-progress) and send notices through the system notification service (owner, T2032). Keep the folder contents clear of both. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
 - **Disconnect.** Retire the old listings, previews and pending actions in every affected window and dialog. Keep the user’s work on other disks intact. If the disk vanished during a copy, explain what may be incomplete. An interrupted move keeps the original under [D548](../decisions/D548-files-verified-move.md). A replacement with the same label or mount location must never receive a pending write.
 
-**Removal status (T2036, T2032).** The owner approved the sidebar statuses and the disk-in-use dialog in iteration 5. Each volume shows its drive’s status, even while browsing Home. Read the status and any device identifier aloud with the name. The system checks for safe removal still need an installed trial. A quiet drive may still have changes to write.
+**Removal status (T2036, T2032).** The owner approved the sidebar statuses and the disk-in-use dialog in iteration 5. Each volume shows its drive’s status, even while browsing the person’s own files. Read the status and any device identifier aloud with the name. The system checks for safe removal still need an installed trial. A quiet drive may still have changes to write.
 
 | What the system knows | What the person needs |
 | --- | --- |
@@ -246,7 +260,7 @@ In the third stage, the editor asks to open a folder in a separate request. The 
 
 For either choice, tie the handoff to this account and connection. If the connection changes during the choice, verify the destination again before delivering anything. A server with the same display name cannot inherit access.
 
-**During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
+**During a break in the connection.** Keep the person’s own files and the rest of the app usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
 
 Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown and prevents new operations. Before Files or the chooser browses shares, `@rouge-kit/fs` must isolate each connection in its own process (T2381) so a stalled read leaves Home and other shares usable.
 
@@ -302,7 +316,7 @@ With gedit, removing the app and retaining its data kept the document through re
 Two launcher changes on main affect these checks.
 
 - The [current rule for extra names](../decisions/D414-a-second-name-for-an-app.md) lets LibreOffice start without the original workaround (T1138). On the published image, the running app opened a document from a second launch. A reader outside the app found the edit in the saved Word file.
-- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). On the test PC, Chromium downloaded a 3 MB file to the person’s Downloads folder. The contents were intact after the browser closed.
+- An app with access to the person’s entire `~/files` folder (`~/user` at the time) now gets a read-only list of standard folder locations (T1958). On the test PC, Chromium downloaded a 3 MB file to the person’s Downloads folder. The contents were intact after the browser closed.
 
 **The study behind D448 (T1910).** OS started the 150 most used free apps twice with each kind of Home. Of the 141 that showed a window, five stopped when Home refused writes and all started with a private Home on disk. Three lost their settings with a temporary Home. The trial covered startup alone. Removing an app with its data must warn that documents may go too, and Settings counts the folder once as app data.
 
@@ -372,7 +386,7 @@ A downloaded AppImage or executable cannot be launched from Files ([D413](../dec
 
 **Decided in [D532](../decisions/D532-open-latest-matching-document.md) (T929).** For Files and the Open dialog, accept the latest regular file of the requested type at the exact chosen name in the same folder when granting access. An editor may have replaced the file during a normal save. Recheck the folder and match before handing it off. A changed folder, a link or a different type does not qualify. D239 still governs access after the grant.
 
-The [image defaults](../os/docs/desktop-entries.md) include `com.rougeos.Files.desktop` for `inode/directory` where Files ships with folder support (T576). Installing another folder browser leaves that default intact. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home.
+The [image defaults](../os/docs/desktop-entries.md) include `com.rougeos.Files.desktop` for `inode/directory` where Files ships with folder support (T576). Installing another folder browser leaves that default intact. A person’s explicit choice takes precedence. The default does not extend what Files opens for another app beyond `~/files`.
 
 The shared chooser in Files and Settings (T644, T645) needs to distinguish a saved preference from the app that would open a file today.
 
@@ -487,21 +501,25 @@ Files uses [Kit’s rename operation](../decisions/D505-rename-without-overwriti
 
 **Decided in [D516](../decisions/D516-private-home-trash.md) (T723).** A sandboxed app’s general access to Home excludes discarded items and their original locations in Trash. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
 
-**Home volume layout agreed with OS in T783.** The volume holds `files` and `trash` side by side. Home (`~/user`) shows only `files`. A person can still use any ordinary name there, including `trash` and `.Trash-<uid>`.
+**Where Trash is (D577, T2985).** Trash is `~/trash`, a plain folder beside `~/files`, with `trash/files` and `trash/info` in it. Both ends of a move are in one mounted volume, so a move is a single rename. Until desktop 90 Files reached them through a second mount at `/home/.volume/<uid>`, which is gone. A person can still use any ordinary name inside `~/files`, including `trash` and `.Trash-<uid>`.
 
-Files uses the second mount at `/home/.volume/<uid>` for both ends of a move (T1200, T1222). Keeping this mount under `/home` also keeps it out of reach of services that cannot see home folders.
+Trash is available only when `files`, `trash/files` and `trash/info` are all directories there. Report it as unavailable otherwise. Never create a substitute.
 
-Trash is available only when both `trash/files` and `trash/info` are directories on that mount. A session can lack Trash even after the account has migrated. Report it as unavailable in that case. Never create a substitute in Home.
+Before moving `~/files/X`, check that it is still the listed item. Write the record in `trash/info` first, with `Path=` relative to `~/files`. Then rename the item into `trash/files` without replacing anything. Never follow a link when resolving the folders. Move to Trash, Undo, the Trash view and Put Back all open the same `~/trash`. Kit T784 supplies the reversible operations.
 
-For `~/user/X`, check that `files/X` through that mount refers to the listed item. Write the record in `trash/info` first, with `Path=` relative to Home. Then rename the item from `files/X` into `trash/files` without replacing anything. Use the same mount for Put Back. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
+An account made before this layout is not opened (spec 26 section 2), so Files meets no other layout. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
 
-OS will first support both layouts. A later migration of an old account starts with an empty Trash and can change file identities. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
+**Reversible commands (T2885).** Desktop 86 moves one item and desktop 88 a whole selection with one Undo. Moving several items stops at the first failure and says what was moved. A context menu acts on the item under the pointer. Delete and Command-Delete act on the selection only when the current listing has focus. A missing Trash leaves the item in place and explains the problem. Undo refers to the last confirmed move in that browser. Closing it or switching to an external volume clears Undo. An uncertain result must never let Undo restore an earlier item by mistake.
+
+In the Trash view, which waits for the owner’s review, open Trash independently of the previous browser. List the actual items, even those without a readable record. A record on its own adds no row. The name in Trash distinguishes two moves of the same original name. Show the original folder and enable Put Back only for a record that matches the item. Check the item, record and destination again on Put Back. An unavailable listing must never appear empty.
 
 **Proposed desktop interface (T2885, T2884).** Files already runs without a window after sign-in. The dock asks Files for the state of Trash, opens it in Files and can ask Files to confirm emptying it. The transport under review is a private desktop socket for this account. A sandboxed app must not have access. Check the caller and review both ends before enabling it.
 
-- `WatchTrash` gives the current state and changes on one connection. While Files starts or reconnects, the state is unknown. If the mount or either folder is missing, Trash is unavailable. Neither means empty.
+- `WatchTrash` gives the current state and changes on one connection. While Files starts or reconnects, the state is unknown. If the mount or either folder is missing, Trash stays unavailable until the next sign-in. Do not retry a missing mount during the session. Neither state means empty.
 - Count the entries in `trash/files`. At 1,000, report at least that many. The dock needs no names, dates or paths for this. An item without a usable record still appears in Trash with its original location unknown. A record without an item does not increase the count. Watch the folder for changes while subscribed, without polling. Group nearby updates. On sign-out, release the watch and close all folders on the private mount before acknowledging the volume release.
-- `OpenTrash` and `RequestEmptyTrash` carry the activation from the press. The latter brings the confirmation forward in Files. The request alone never removes anything. In the proposal for T2889, confirm each top-level item by identity. Warn that a folder includes its contents when removal begins. Keep later additions, replacements and surviving contents visible. Delete a matching restore record only after its item is gone. Kit is checking what it can guarantee after interruption or a concurrent change.
+- `OpenTrash` and `RequestEmptyTrash` carry the activation from the press. The latter brings the confirmation forward in Files. The request alone never removes anything. In the proposal for T2889, confirm the top-level items together by identity. Empty Trash processes them one at a time. Explain that each folder includes its contents when removal of that folder begins. Keep later additions, replacements and surviving contents visible. Delete a matching restore record only after its item is gone. Kit is checking what it can guarantee after interruption or a concurrent change.
+- **While removing an item (T2889, proposed).** Remove it in place. Disable Open, Put Back and Undo for that item across Files windows until the operation ends. Keep any remainder visible in Trash. If the operation stopped or left part of a folder behind, use the count of removed entries to say whether this operation deleted anything. Keep the result with the confirmed item, even if a full disk prevented saving the warning.
+- **After an interruption (T2889, proposed).** The warning is written before the first deletion. A crash can leave it on a complete folder. With only that warning, say that some contents may be missing. An absent warning cannot establish that a folder is intact either.
 - **Closing the last Files window during Empty Trash (proposed).** Once confirmed, emptying a large folder can take time. Keep the operation running after the last browser closes and let the person see that work is still in progress. Check closing the window separately from Quit and sign-out. After an interruption, show what remains and never repeat the deletion automatically. How to show progress is still open.
 - A future `DropOnTrash` must match a selection that Files offered for that drag, including the identities of the items. Today the dock receives paths and cannot hand the drag itself to Files. Do not keep or log paths. Leave dropping off until Kit can carry a selection (T1627, T2888) and Files can verify it. Report a move only after it is confirmed and never replay an uncertain result.
 
@@ -519,7 +537,7 @@ The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar ent
 
 Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), include the app’s own Home in that view. A single document there counts as saved data even if the other folders are empty. After Remove App Only, the person can still find the app under Uninstalled and copy the document out. The T771 preview calls the folder App Home.
 
-**Integration in progress (T2297, T771).** App Home is the `home` folder in the app’s private data. Omit the empty mount points named `apps`, `config` and `user` at its root. Keep ordinary folders with the same names elsewhere. When the system moves a file or link aside to make room for a folder, show it under its saved name, such as `Notes.set-aside` or `Notes.set-aside-2`.
+**Integration in progress (T2297, T771).** App Home is the `home` folder in the app’s private data. Omit the empty mount points named `apps`, `config` and `files` at its root. Keep ordinary folders with the same names elsewhere. When the system moves a file or link aside to make room for a folder, show it under its saved name, such as `Notes.set-aside` or `Notes.set-aside-2`.
 
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 
@@ -594,7 +612,7 @@ All 16 replacements under the same name produced a fresh page. None of the 48 in
 
 ## New Folder and Rename
 
-In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder, from the toolbar or File menu (T634). T081 records the keyboard shortcuts.
+In `~/files` on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder, from the toolbar or File menu (T634). T081 records the keyboard shortcuts.
 
 To rename one file or folder, press Enter with the item selected or choose **Rename** on its context menu (T2536, owner feedback on 28 December 2026). These are the two ways to begin. If the menu is on an unselected item, edit that item. Dismissing the menu leaves the previous selection alone. Edit the name in place in Large Icons, List or Columns. Return accepts the draft and Escape cancels.
 
@@ -614,7 +632,7 @@ When someone adds a new extension, show both complete names. Offer **Use “.png
 
 The owner put speed first for both opening a folder and opening a new window. These are the experiments for T117. Files will keep its own process alive after the last window closes ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). The cache budget remains open.
 
-- **Browse Home (T484).** Show every entry in `~/user`, including dotfiles. Open ordinary subdirectories and follow changes without writing files. Use a made-up Home in the design preview. Keep any question about exposing `apps` or `config` separate (Q31).
+- **Browse Home (T484).** Show every entry in `~/files`, including dotfiles. Open ordinary subdirectories and follow changes without writing files. Use a made-up Home in the design preview. Keep any question about exposing `apps` or `config` separate (Q31).
 - **Read ahead (T483).** Keep Home and recent listings, and start reading a directory on the first click of a double click. A warm lookup returns the current snapshot synchronously. Prioritize visible folders. Avoid speculative traversal of links. Test a pointer-based hint only if it improves readiness enough to justify the extra work.
 - **Keep listings current.** Start watching before listing, and read again if the directory changes while a read is in progress. Exercise moved parents, failed watches and changes after the last reader leaves. The trial starts with three concurrent reads, 16 watches and 20,000 retained entries. Keep large visible listings complete, including during the handoff to the first window. Measure memory, idle activity and missed predictions before choosing limits.
 - **Reopen (T485, Kit T486).** Adopt the Kit lifetime interface when it lands. Measure memory and activity while idle, and how long a new window takes to draw from the retained cache.
@@ -669,7 +687,7 @@ In the Mac trial, another process held the writer while Files tried to open its 
 
 Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
 
-Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
+Keep a window's folder, relative to `~/files`, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
 
 The desktop offers placement IDs from front to back (T426, T1509). Look up the saved window key for each placement. Restore the known windows together in that order, skipping duplicates, unknown IDs and windows already open (T1709, extending T1684). A late offer can add other windows while keeping the folder someone just opened. A slow folder must leave its neighbors usable.
 

@@ -59,12 +59,15 @@ const permissions = fake(useAppPermissions, () => {
   };
 });
 const answersService = { save: async () => { throw new Error("Unexpected permission write in Settings test"); } };
+const unexpected = async () => { throw new Error("Unexpected environment change in Settings test"); };
+const environmentsService = { create: unexpected, rename: unexpected, setColor: unexpected, setFolders: unexpected };
+const linksService = { link: unexpected, unlink: unexpected };
 const sleep = { interface: "com.rougeos.Sleep", socket: { path: join(home, "no-sleep-service") } };
 render(
   <Fakes fakes={[observe, permissions]}>
     <Settings saved={await openWindowState()} output={sound.output} sleep={sleep}
       accounts={accountsAt(join(home, "accounts.json"))} accountsService={accountsService}
-      answersService={answersService}
+      answersService={answersService} environmentsService={environmentsService} linksService={linksService}
       network={networkAt({ file: join(home, "network.json"), socket: join(home, "network") })}
       bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}
       keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} />

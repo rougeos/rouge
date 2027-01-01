@@ -1,4 +1,4 @@
-//! What a folder needs for the user's session beyond its three folders
+//! What a folder needs for the user's session beyond the folders it is made with
 //! (spec 04 section 9.3, spec 03 section 4.1): two btrfs subvolumes in
 //! `config`, so that a snapshot of `config` leaves them out (everything in
 //! them can be downloaded or rebuilt again):
@@ -72,7 +72,6 @@ pub enum Outcome {
 #[derive(Clone, Copy)]
 pub(crate) enum Act {
     Create,
-    Mkdir,
     RemoveDir,
 }
 
@@ -128,11 +127,6 @@ fn as_user_here(dir: &OwnedFd, name: &std::ffi::CStr, uid: u32, gid: u32, act: A
                 // directory, as the fsuid; it fails if anything has that
                 // name (a link is never followed).
                 if libc::ioctl(dir.as_raw_fd(), BTRFS_IOC_SUBVOL_CREATE as _, &args as *const VolArgs) != 0 {
-                    return Err(err());
-                }
-            }
-            Act::Mkdir => {
-                if libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o700) != 0 {
                     return Err(err());
                 }
             }

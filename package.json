@@ -27,6 +27,7 @@
     "kit/apps/dev-strip",
     "desktop/apps/installer",
     "desktop/apps/lock",
+    "desktop/apps/open-with",
     "desktop/apps/shell",
     "desktop/apps/shell-app-menus",
     "desktop/apps/shell-app-states",

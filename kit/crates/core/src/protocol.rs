@@ -314,6 +314,15 @@ pub mod listen {
     pub const DROP: u32 = 1048576;
     /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
     pub const ALT_KEY: u32 = 2097152;
+    /// A drag that the node takes came over it, or left it ([`super::Event::DragOver`]).
+    pub const DRAG_OVER: u32 = 4194304;
+    /// Two fingers on a trackpad swiped sideways along the node ([`super::Event::Swipe`]).
+    pub const SWIPE: u32 = 8388608;
+    /// Which line of a multi-line input's text is at its top ([`super::Event::TextTop`]).
+    pub const TEXT_TOP: u32 = 16777216;
+    /// A drag that began on the node, with its offer, and its end ([`super::Event::OfferStart`],
+    /// [`super::Event::OfferEnd`]).
+    pub const OFFER_DRAG: u32 = 33554432;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -643,6 +652,9 @@ pub struct PressMods {
     /// A held key that came again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub repeat: bool,
+    /// An arrow key, Home or End moved to the node in a group whose choice follows the focus.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arrow: bool,
 }
 
 fn single(n: &u32) -> bool {
@@ -663,6 +675,13 @@ pub enum QuitWord {
     Kept,
     /// The order is over: nothing more is said of it. A copy that had no answer is not asked.
     Done,
+}
+
+/// A place in a multi-line input's text ([`Event::TextTop`]), as `scroll_start` takes it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct TextTop {
+    pub at: usize,
+    pub into: f32,
 }
 
 /// What the core reports back to the interface.
@@ -766,6 +785,16 @@ pub enum Event {
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
     Scroll { id: NodeId, x: f32, y: f32 },
+    /// What is at the top of a multi-line input's text changed, as it scrolled or was laid out anew
+    /// ([`listen::TEXT_TOP`]): the form `scroll_start` takes back as `line`. `top` is absent where
+    /// the input is not scrolled at all. At most one a frame, none for its first frame, and none for
+    /// a secure input.
+    #[serde(rename = "texttop")]
+    TextTop {
+        id: NodeId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        top: Option<TextTop>,
+    },
     /// The user asked to zoom over a node listening for it ([`listen::ZOOM`]): a pinch on a
     /// trackpad or touchscreen, or the platform's zoom on a wheel (Control with the wheel).
     /// `scale` multiplies the current zoom (above 1 zooms in); `x`, `y` are where, in the node's
@@ -784,11 +813,6 @@ pub enum Event {
     /// its content's points, as in [`Event::Zoomed`].
     #[serde(rename = "moved")]
     Moved { id: NodeId, visible: [f32; 4] },
-    /// PROTOTYPE (T973): a sideways stroke over a node with the `swipe` prop. `phase` is `begin`,
-    /// `move`, `end` (the fingers lifted) or `cancel`; `x`, `y` how far it has moved, in points,
-    /// right and down; `speed` how fast it moved right at the lift, in points a second.
-    #[serde(rename = "swipe")]
-    Swipe { id: NodeId, phase: &'static str, x: f32, y: f32, speed: f32 },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
     /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
     /// side by side tells its items in view, and `columns`, how many stand in a line.
@@ -872,6 +896,10 @@ pub enum Event {
         root: Option<NodeId>,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
+        /// From a popup's surface: the popup's node. For the element inside it that has the keyboard
+        /// alone, never one behind it, nor the window's.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        popup: Option<NodeId>,
     },
     /// The person asked for the place before (`back`) or after (`forward`) with something other
     /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
@@ -926,6 +954,10 @@ pub enum Event {
         root: Option<NodeId>,
         #[serde(skip_serializing_if = "Option::is_none")]
         hold: Option<Hold>,
+        /// It closes because the app was asked to quit (or the session is ending), not by the
+        /// person's close of this window (`onClose`'s `quit`; T3032).
+        #[serde(rename = "isQuit", skip_serializing_if = "std::ops::Not::not")]
+        is_quit: bool,
     },
     /// The person asked the app to quit, and it has work under way ([`Request::Unfinished`]): it
     /// goes on, and quits when it says so itself ([`Request::Quit`]).
@@ -1099,6 +1131,12 @@ pub enum Event {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         activating: bool,
     },
+    /// Two fingers swipe along a node listening for [`listen::SWIPE`]: a stroke of theirs that
+    /// began over it and went sideways, which is its until they lift (`phase` `down`, `move`,
+    /// `up`). `dx` is their travel since the stroke began, in window points, rightward; `w` the
+    /// node's width. A mouse's wheel and the system's momentum are never told.
+    #[serde(rename = "swipe")]
+    Swipe { id: NodeId, phase: &'static str, dx: f32, w: f32 },
     /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
     /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
     /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
@@ -1116,6 +1154,34 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         before: Option<String>,
         input: u64,
+    },
+    /// A drag from outside the window that the node takes came over it, or left it: by moving off it
+    /// or out of the window, by a drop, or by the drag's end elsewhere (Escape).
+    #[serde(rename = "drag_over")]
+    DragOver {
+        id: NodeId,
+        /// Something of a kind the node takes is over it now. Nothing else is told before the drop.
+        is_over: bool,
+    },
+    /// A drag began on the node, or on a row of the list: `drag` numbers it, `files` and `text`
+    /// are exactly what it carries. Said before any receiver can have them.
+    #[serde(rename = "offer_start")]
+    OfferStart {
+        id: NodeId,
+        drag: u32,
+        #[serde(serialize_with = "crate::launch::given_paths", skip_serializing_if = "Vec::is_empty")]
+        files: Vec<std::ffi::OsString>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+    /// The drag numbered `drag` ended.
+    #[serde(rename = "offer_end")]
+    OfferEnd {
+        id: NodeId,
+        drag: u32,
+        /// A receiver took what it carried. Else it was canceled: by Escape, let go where nothing
+        /// takes it, refused, or its row or window went away.
+        is_dropped: bool,
     },
     /// Something dragged from outside the window was let go over a node that takes it (its `takes`
     /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.

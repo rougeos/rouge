@@ -160,9 +160,9 @@ def written(pid):
 
 def writing():
     with signed_in("hc-writer"):
-        uid = os.stat("/home/hc-writer/user").st_uid
+        uid = os.stat("/home/hc-writer/files").st_uid
         w = subprocess.Popen(["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups", "--", sys.executable, "-I", "-c", WRITER,
-                              "/home/hc-writer/user/big"], stdout=subprocess.PIPE, text=True)
+                              "/home/hc-writer/files/big"], stdout=subprocess.PIPE, text=True)
         try:
             w.stdout.readline()
 
@@ -191,7 +191,7 @@ def full():
 
     def before(op):
         end = time.time() + 60
-        with open(f"/home/hc-other/user/fill-{op}", "wb") as f:
+        with open(f"/home/hc-other/files/fill-{op}", "wb") as f:
             size = 0
             while free() >= LEFT_MIB + 16 and time.time() < end:
                 piece = min(free() - LEFT_MIB, 256) << 20

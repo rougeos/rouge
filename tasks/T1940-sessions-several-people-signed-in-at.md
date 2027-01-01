@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-30T04:58Z
+updated: 2027-01-01T19:01Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -271,3 +271,12 @@ What is missing:
 - 2026-12-30T03:19Z Built and accepted; it waits for image 32, the one after next.
 - 2026-12-30T04:58Z assigned: os-coordinator
 - 2026-12-30T04:58Z Finished as far as it goes now. Nobody works on it; it waits for the image after the M1 laptop's needs (specs/os-plan.md).
+- 2027-01-01T19:00Z Joined with image 43's state on base/switch-people, for image 44 (the TEST and development image).
+  - Found: the switch alone would show no button there, because that image starts desktops open, and such a desktop takes no part. Now its desktops from the sign-in screen start as the product's do; the tests keep the open start.
+  - Checked: account service unit tests (634 passed), source checks. No image run yet.
+- 2027-01-01T19:01Z For image 44, what is still open with two people (none of it seen on real hardware, the M1 included):
+  - A change between two of the image's own desktops on the M1's display, with sleep and lid.
+  - Sound: the speakers follow the person in front (seen on virtual machines); camera and microphone have no test.
+  - Memory: apps of the people behind are not yet paused first (T2518).
+  - Updates and restarts with somebody else signed in ask an administrator's password; on a developer machine the dev account counts as signed in.
+  - Image run words: a full run before landing; to try first, [lint] [integrity:G3,G7,G20,G26,G27,G44,G45,G49].

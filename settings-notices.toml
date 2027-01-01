@@ -37,6 +37,7 @@ text = [
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/cable-write/LICENSE",
+    "os/services/dictation/LICENSE",
     "os/services/disks/LICENSE",
     "os/services/bluetooth/LICENSE",
     "os/services/environments/LICENSE",
@@ -118,13 +119,31 @@ files = ["kit/fonts/files/InterVariable.ttf", "kit/fonts/files/InterVariable-Ita
 decision = "D97"
 
 [[notice]]
-name = "Fira Code"
+name = "Commit Mono"
 license = "OFL-1.1"
 used = "the code font, on the image and in every app"
 keeper = "kit"
-text = ["kit/fonts/files/FiraCode-LICENSE.txt"]
-files = ["kit/fonts/files/FiraCode-VF.ttf"]
-decision = "D97"
+text = ["kit/fonts/files/CommitMono-LICENSE.txt"]
+files = ["kit/fonts/files/CommitMono-VF.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "Noto Sans Mono"
+license = "OFL-1.1"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/NotoSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/NotoSansMono-Regular.ttf", "kit/fonts/files/mac/NotoSansMono-Bold.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "DejaVu Sans Mono"
+license = "Bitstream-Vera"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/DejaVuSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/DejaVuSansMono.ttf", "kit/fonts/files/mac/DejaVuSansMono-Bold.ttf"]
+decision = "D492"
 
 [[notice]]
 name = "Inter Thai, cut and named Rouge System"
@@ -340,6 +359,22 @@ elsewhere = "/usr/share/licenses/freedesktop-sdk/<component>/ on the image (a ge
 decision = "D018"
 
 [[notice]]
+name = "GeoNames (the list of towns)"
+license = "CC-BY-4.0"
+used = "/usr/share/rouge-cities/cities.tsv, TEST/dev image"
+keeper = "os"
+text = ["os/files/cities/NOTICE", "os/files/cities/CC-BY-4.0.txt"]
+files = ["os/files/cities/cities.tsv.xz"]
+undecided = true
+
+[[notice]]
+name = "Unihan database (simplified forms of Chinese names in the list of towns)"
+license = "Unicode-3.0"
+used = "os/files/cities/cities.tsv.xz"
+keeper = "os"
+text = ["os/files/cities/NOTICE"]
+
+[[notice]]
 name = "The Linux kernel"
 license = "GPL-2.0-only"
 used = "the base"
@@ -526,6 +561,13 @@ used = "the Apple variant"
 keeper = "mac"
 elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
 
+[[notice]]
+name = "speakersafetyd's speaker data for the M1 MacBook Air"
+license = "MIT"
+used = "the Apple variant's speaker protection"
+keeper = "mac"
+text = ["os/files/variants/apple/audio-dsp/NOTICE"]
+
 # The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
 # with the package that does.
 
@@ -664,6 +706,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/audio-dsp/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/dictation/Cargo.lock"
 ships = true
 keeper = "os"
 

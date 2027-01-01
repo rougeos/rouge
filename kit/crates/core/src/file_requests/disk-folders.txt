@@ -1,6 +1,6 @@
 # Which folders of a machine with an external disk an app is given (D456). Two tests make these
 # mounts in a namespace of their own and ask their own copy of the list: the framework's
-# (choice.rs) and the file dialogs' service (desktop/portal/src/dialogs/look.rs). `~` is Home.
+# (choice.rs) and the file dialogs' service (desktop/portal/src/dialogs/look.rs). `~` is Files.
 #
 # tmpfs PLACE     a file system of its own, mounted there
 # dir PLACE       a folder
@@ -14,7 +14,7 @@ tmpfs /run/media/anna/STICK
 dir /run/media/anna/STICK/DCIM
 dir /run/media/anna/not-mounted
 tmpfs /run/media/anna/STICK/another-disk
-# The second person's view of it, a second way to it in Home, and one to a folder on it.
+# The second person's view of it, a second way to it in Files, and one to a folder on it.
 bind /run/media/anna/STICK /run/media/bob/v1
 bind /run/media/anna/STICK ~/Stick
 bind /run/media/anna/STICK/DCIM ~/DCIM

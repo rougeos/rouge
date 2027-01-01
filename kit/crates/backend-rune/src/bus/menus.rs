@@ -9,9 +9,13 @@
 //! - **Only the desktop is answered:** the present owner of [`DESKTOP`], a name that no app in a sandbox can
 //!   have, followed on this same connection. Of a call of anybody else nothing is read. (The bus library answers
 //!   `Introspect` and `Ping` itself: they say how many windows have menus, and no word of them.)
-//! - **What changes is sent to that name**, and to nobody else: a signal to everyone would show the
-//!   titles to whoever listens. Only of the bar's own titles and of the menus that the desktop has open, and only
-//!   what is new since it read them: a menu that changes between its reading and its opening is told as it opens.
+//! - **A change is said by `LayoutUpdated` alone, to everyone,** which holds two numbers and no word of any menu: the
+//!   desktop reads the menu again. An app in a sandbox may only *see* the desktop's name, and Flatpak's bus filter
+//!   then drops a signal that is sent to it (T2981); one to everyone passes, and reaches no other sandbox. So
+//!   `ItemsPropertiesUpdated`, which carries titles, is never sent. Only of the bar's own titles and of the menus
+//!   that the desktop has open, and only where something is new since it read them: a menu that changes between its
+//!   reading and its opening is told as it opens. A menu that the desktop closes counts as not read, and with the
+//!   bar's closing, which says that the desktop reads another window, all of the window's do.
 //! - **A press runs the item once**, as its key would, by its number (`Event::MenuItem`), in the root that published
 //!   it. Whether it can run then is the app's to say.
 //!
@@ -21,7 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kit_core::NodeId;
-use kit_core::menu_export::{BAR, Changed, Item, Said, Says};
+use kit_core::menu_export::{BAR, Item, Said, Says};
 
 use super::*;
 use crate::menu_address;
@@ -129,24 +133,17 @@ struct Window {
 }
 
 impl Window {
-    /// What is new in a menu to the desktop, which has read it.
-    fn changed(&self, id: i32) -> Option<Changed> {
-        let changed = Changed::between(self.read.get(&id)?.find(id)?, self.menus.find(id)?);
-        (changed != Changed::default()).then_some(changed)
+    /// Whether a menu that the desktop has read has other items, or says something else.
+    fn is_changed(&self, id: i32) -> bool {
+        match (self.read.get(&id).and_then(|menus| menus.find(id)), self.menus.find(id)) {
+            (Some(old), Some(new)) => old.is_read_otherwise(new),
+            _ => false,
+        }
     }
 
-    /// Tells the desktop what is new in a menu. What could not be sent stays new.
+    /// Tells the desktop that a menu is another one now. What could not be sent stays new.
     fn tell(&mut self, conn: &Connection, path: &str, id: i32) {
-        let Some(changed) = self.changed(id) else { return };
-        // (To the name, not to whoever had it when that was last heard: the bus knows who has it as it passes this on.)
-        let is_sent = if changed.is_another_list {
-            conn.emit_signal(Some(DESKTOP), path, INTERFACE, "LayoutUpdated", &(self.revision, id))
-        } else {
-            let gone: Vec<(i32, &Vec<&str>)> = changed.says.iter().filter(|(_, _, gone)| !gone.is_empty()).map(|(id, _, gone)| (*id, gone)).collect();
-            let says: Vec<(i32, VarDict)> = changed.says.iter().filter(|(_, says, _)| !says.is_empty()).map(|(id, says, _)| (*id, table(says, &[]))).collect();
-            conn.emit_signal(Some(DESKTOP), path, INTERFACE, "ItemsPropertiesUpdated", &(says, gone))
-        };
-        if is_sent.is_ok() {
+        if self.is_changed(id) && conn.emit_signal(None, path, INTERFACE, "LayoutUpdated", &(self.revision, id)).is_ok() {
             self.read.insert(id, Arc::clone(&self.menus));
         }
     }
@@ -239,7 +236,8 @@ impl Interface for Menus {
                 let id = i32::decode(args)?;
                 is_whole(args)?;
                 window.menus.find(id).ok_or_else(no_item)?;
-                Ok(EncodedBody::encode(&(window.changed(id).is_some(),))?)
+                // (One that it has closed, or never read, is another than it has.)
+                Ok(EncodedBody::encode(&(!window.read.contains_key(&id) || window.is_changed(id),))?)
             }
             "Event" => {
                 let (id, event, _, _) = (i32::decode(args)?, String::decode(args)?, Value::decode(args)?, u32::decode(args)?);
@@ -250,8 +248,15 @@ impl Interface for Menus {
                         window.open.insert(id);
                         window.tell(ctx.conn, ctx.path, id);
                     }
+                    // The bar is closed as the desktop goes on to another window: nothing of this one is read any
+                    // more, and nothing of it is said until it is read again.
+                    "closed" if id == BAR => {
+                        window.open.clear();
+                        window.read.clear();
+                    }
                     "closed" => {
                         window.open.remove(&id);
+                        window.read.remove(&id);
                     }
                     "clicked" if item.is_command() => menu_address::pressed(self.window, window.root, id.unsigned_abs()),
                     _ => {}

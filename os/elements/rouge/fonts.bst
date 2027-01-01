@@ -14,12 +14,19 @@
 # own preferences and the machine's local.conf come before ours.
 #
 # The build checks that fontconfig reads the file without a word.
-# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
+#
+# With it, the license text of Caladea (T2942), a font of freedesktop-sdk's
+# platform whose release brings none; the font files name the Apache License
+# 2.0. Our own files here are GPL-3.0-only: that text is in the image with
+# rouge/memory-guard.bst.
 kind: manual
 
 sources:
 - kind: local
   path: files/fonts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -27,6 +34,7 @@ build-depends:
 
 variables:
   strip-binaries: ''
+  licensedir: '%{datadir}/licenses/rouge-fonts'
 
 config:
   build-commands:
@@ -52,3 +60,7 @@ config:
   - install -Dm644 52-rouge-fonts.conf "%{install-root}%{datadir}/fontconfig/conf.avail/52-rouge-fonts.conf"
   - install -d "%{install-root}%{sysconfdir}/fonts/conf.d"
   - ln -sr "%{install-root}%{datadir}/fontconfig/conf.avail/52-rouge-fonts.conf" "%{install-root}%{sysconfdir}/fonts/conf.d/52-rouge-fonts.conf"
+  - |
+    install -d "%{install-root}%{licensedir}"
+    { printf '%s\n\n' 'Caladea, Copyright (c) 2012 Huerta Tipografia'; cat license-texts/Apache-2.0; } > "%{install-root}%{licensedir}/Caladea-LICENSE.txt"
+    chmod 644 "%{install-root}%{licensedir}/Caladea-LICENSE.txt"

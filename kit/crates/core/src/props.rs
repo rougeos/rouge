@@ -287,6 +287,11 @@ pub enum ScrollPlace {
     Visible(String),
     Offset(ScrollOffset),
     Top { key: String, inset: Option<f32> },
+    /// A multi-line input only, when it is built (`{"line": {"at": 120, "into": 0.5}}`): the line of
+    /// its text that holds offset `at`, in UTF-16 code units as a selection's, `into` of the line's
+    /// height above the top edge (negative: that much room above it). Said in the text, so that it
+    /// holds at another width or text size. An offset past the text is its end.
+    Line { at: usize, into: f32 },
 }
 
 /// How many points from its start a scroll area shows.
@@ -405,15 +410,6 @@ impl Default for WindowProps {
             hidden_from_captures: false,
         }
     }
-}
-
-/// PROTOTYPE (T973): which ways a sideways stroke over an element is told to it.
-#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Swipe {
-    Back,
-    Forward,
-    Both,
 }
 
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
@@ -710,9 +706,6 @@ pub struct Rare {
     /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
     /// of its own).
     pub handle_of: Option<crate::NodeId>,
-    /// PROTOTYPE (T973): tell the client of a sideways stroke over this node that nothing under
-    /// the pointer can scroll ([`crate::protocol::Event::Swipe`]).
-    pub swipe: Option<Swipe>,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
     /// A terminal's text size in points (docs/terminal.md, "Text size"); without it, the control's own.

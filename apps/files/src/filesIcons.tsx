@@ -16,7 +16,8 @@ import { useVisiblePictures } from "./useVisiblePictures.ts";
 const ICON_SIZE = 96;
 const itemKey = (entry: FolderEntry) => entry.name;
 const itemTitle = (entry: FolderEntry) => entry.label ?? entry.name;
-const isOpenable = (entry: FolderEntry | undefined) => entry?.kind === "directory";
+const isFolder = (entry: FolderEntry | undefined) => entry?.kind === "directory";
+const isFolderOrFile = (entry: FolderEntry | undefined) => entry?.kind === "directory" || entry?.kind === "file";
 const cannotOpen = () => false;
 
 //
@@ -31,13 +32,17 @@ export interface FilesIconsProps {
   readonly rows: readonly FolderEntry[];
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
+  /** The row to bring into view when several are selected. */
+  readonly reveal?: string;
   readonly sort: TableSort;
   readonly edit: ItemEdit | undefined;
   readonly isBusy: boolean;
+  readonly hasFileOpening: boolean;
+  readonly canOpenSelection: boolean;
   readonly emptyContent: ReactNode;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
-  readonly onOpen: (name: string) => void;
+  readonly onOpen: (keys: readonly string[]) => void;
 }
 
 //
@@ -46,7 +51,8 @@ export interface FilesIconsProps {
 
 export const FilesIcons: FC<FilesIconsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, sort, edit, isBusy, emptyContent, testID, onSelect, onOpen,
+    path, contentKey, title, snapshot, rows, byName, selected, reveal, sort, edit, isBusy, hasFileOpening, canOpenSelection,
+    emptyContent, testID, onSelect, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(ICON_SIZE * useDisplayScale());
@@ -54,9 +60,11 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
     snapshot, size: { width: pixels, height: pixels },
   }, path, byName);
   const canAct = !edit && !isBusy;
-  const openable = canAct ? isOpenable : cannotOpen;
-  const canOpen = (keys: readonly string[]) => keys.length === 1 && openable(byName.get(keys[0]));
-  useCommandHandler(Open, () => onOpen(selected[0]), { isEnabled: canOpen(selected) });
+  const openable = !canAct ? cannotOpen : hasFileOpening ? isFolderOrFile : isFolder;
+  const canOpen = (keys: readonly string[]) => keys.length === 1
+    ? openable(byName.get(keys[0]))
+    : canAct && canOpenSelection && keys.length > 1;
+  useCommandHandler(Open, () => onOpen(selected), { isEnabled: canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(itemKey)), { isEnabled: canAct && rows.length > 0 });
 
   return (
@@ -72,14 +80,14 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       selected={selected}
       emptyContent={emptyContent}
       shouldAutoFocus
-      reveal={selected.length === 1 ? selected[0] : undefined}
+      reveal={reveal ?? (selected.length === 1 ? selected[0] : undefined)}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
       edit={edit}
       testID={testID}
       onSelectionChange={isBusy ? undefined : onSelect}
       onOpen={keys => {
         if (canOpen(keys)) {
-          onOpen(keys[0]);
+          onOpen(keys);
         }
       }}
       onItemsInView={onRowsInView}

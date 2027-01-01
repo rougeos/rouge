@@ -23,6 +23,10 @@ pub const INFO: u8 = 7;
 pub const END: u8 = 8;
 /// Helper and holder only: become a window of this size (u16 rows, u16 columns).
 pub const ATTACH: u8 = 9;
+/// Helper and holder only: as `ATTACH`, for a window that takes the sizes in
+/// the replay. A holder from before it closes the connection, and the helper
+/// then asks with `ATTACH`.
+pub const ATTACH_SIZED: u8 = 10;
 
 pub const MAX: usize = 1 << 20;
 const HEAD: usize = 5;

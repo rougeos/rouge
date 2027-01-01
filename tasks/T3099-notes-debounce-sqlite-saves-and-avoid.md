@@ -1,0 +1,52 @@
+---
+id: T3099
+title: Notes: debounce SQLite saves and avoid per-keystroke re-renders for body edits
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2027-01-01
+updated: 2027-01-01T19:45Z
+---
+
+## Goal
+
+Debounce SQLite saves in Notes (and document the pattern for text-heavy apps) for body edits that do not change other parts of the UI, avoiding a SQLite UPDATE and live-query re-render on every keystroke.
+
+Owner (2027-01-01): "Also, one thing to check: for apps like notes, for content that doesn't need to update other parts of the UI (like a note's body past the first two lines), we should debounce saves so that we don't update SQLite + rerender on every key stroke."
+
+Confirmed in apps/notes/src/useNotes.ts (lines 396-401, 204-212, 265-281):
+- Every keystroke calls change -> save() -> synchronous UPDATE notes SET document = ?, revision = revision + 1 ... invalidating ["notes"], which re-runs BOTH the full sidebar notes list live query and the SELECTED live query and re-renders the Notes view on every single character typed.
+- keepPlace() also writes synchronously to SQLite on every selection/scroll change.
+
+Design & implementation requirements:
+- Keep the in-progress body edit in memory and debounce SQLite writes (e.g. ~300-500 ms idle with a bounded max-wait) whenever the edit only touches body content past the title/excerpt (first two lines / EXCERPT_LENGTH) — while still updating the sidebar immediately (or on a short cadence) when the title or visible excerpt actually changes.
+- Debounce keepPlace() writes similarly so cursor/scroll movement doesn't hammer SQLite on every event.
+- Flush pending debounced edits synchronously and reliably on note switch (select), new note (create), search/filter if needed, window blur/hide, and app close/Quit (onClosing / trackDrafts), preserving all existing conflict detection, Retry, and zero-data-loss guarantees (D501).
+- Ensure body-only saves do not force unnecessary sidebar list re-renders when title + excerpt did not change.
+- Measure keystroke frame time / SQLite write count before vs after on a large note + populated library, and generalize the debounced-editor-save guideline in specs/10-reactive-data.md / kit/docs/app-structure.md (with kit-coordinator) for future text/composer apps.
+
+## Done when
+
+- [ ] Notes debounces SQLite writes for body edits past the title/excerpt (and for keepPlace), avoiding per-keystroke SQLite writes and unnecessary sidebar list re-renders while keeping title/excerpt updates responsive
+- [ ] Pending debounced saves flush cleanly on note switch, create, blur, and Quit/onClosing with existing conflict detection, Retry, and unfinished-work guarantees intact (covered by automated tests)
+- [ ] Keystroke SQLite write count and render cost measured before vs after, and the debounced-save pattern documented in specs/10-reactive-data.md / kit/docs/app-structure.md
+
+## Log
+
+- 2027-01-01T19:22Z Owner (2027-01-01): "Debounce or throttle." Aligns with Kit #21942: debounce on short pause (~300-500 ms) combined with a bounded max-wait throttle (<= 2 s during continuous typing so a crash/power cut loses minimal text), plus immediate flush on switch/create/blur/onClosing and never letting live-query ticks overwrite held local edits.
+- 2027-01-01T19:22Z Begun (kit/t3099-notes-debounce). First it is measured what a keystroke costs today, in a small and in a large library. Then the text that the list does not show is written after a short pause, and at once before anything that leaves the note: another note, a search, the window losing focus, closing, Quit, the end of the session.
+  - The price, to be said openly: after a crash the last moment of typing, two seconds at most, can be missing. Today it is nothing.
+- 2027-01-01T19:22Z started
+- 2027-01-01T19:22Z Worktree made on kit/t3099-notes-debounce from main. Measuring main first: 1,000 notes with an open note of 200 KB, and 20 notes of 1 KB.
+- 2027-01-01T19:29Z Measuring main on hosted arm64 and x86_64 (runs 53187835782, 53187845210). Meanwhile writing the held edit: text stays in memory, one write after 400 ms without a key and at the latest after 2 s. The 40 old tests pass when they write at once; new checks next.
+- 2027-01-01T19:36Z Before, on main (hosted runners, software painter, 1,000 notes with an open note of 200 KB): each key does 1 UPDATE, 2 live queries, 1 list render, 1 editor render.
+  - The UPDATE of the 200 KB note is the slow part: 9.4 ms a key on average on arm64 at 10 keys a second, worst handler 240 ms; key to frame p95 148 ms (arm64, 10/s) and 80 ms (x86_64, 30/s).
+  - A small library costs 7 to 9 ms a key. The place is already written at most once in 5 s while typing, by the editor itself.
+- 2027-01-01T19:40Z After (f8e07c1fbd), same runs and load: 0.02 to 0.05 UPDATEs and 0.04 to 0.1 live queries a key, no list render for body keys, 1 editor render.
+  - Key to frame with the 200 KB note, median/p95/worst ms: arm64 30/s was 9/33/48, now 10/11/13; x86_64 30/s was 34/80/91, now 12/13/14.
+  - Real keys in a window (runs 53188961572, 53188967722): 17 of 18 checks on both; the undo check failed and is being compared with main.
+- 2027-01-01T19:45Z Handing over: kit/t3099-notes-debounce f8e07c1fbd holds the change, pushed. The window checks are running once more with one corrected check (undo behaves as on main). Notes for the next agent are in the handoff folder.
+- 2027-01-01T19:45Z Built and measured (kit/t3099-notes-debounce, f8e07c1fbd); not landed. With 1,000 notes and a note of 200 KB open, the time from a key to the picture, 95th of 100: at ten keys a second 148 ms before and 12 after on arm64, 17 and 16 on x86_64; at thirty a second 33 and 11, and 80 and 13.
+  - One write for every key before; now one for 20 to 50 keys. A key in the body draws the list no more.
+  - After a crash at most the last two seconds are missing.
+  - Left: one more run of the window’s check on both processors, a second window and an input method in the real app, a test that Retry and Save a Copy write held text first, and a reader who looks for lost text.

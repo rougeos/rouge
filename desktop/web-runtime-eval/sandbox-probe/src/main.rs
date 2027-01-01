@@ -423,12 +423,12 @@ fn worlds() -> String {
     ["mnt", "pid", "net", "user"].map(one).join(" ")
 }
 
-/// Where the person's files are. On our own system that is `user` in the home folder, whose top cannot
+/// Where the person's files are. On our own system that is `files` in the home folder, whose top cannot
 /// be written.
 fn persons_folder() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").map(PathBuf::from).filter(|path| path.is_absolute()).ok_or("there is no HOME")?;
-    let user = home.join("user");
-    Ok(if user.is_dir() { user } else { home })
+    let files = home.join("files");
+    Ok(if files.is_dir() { files } else { home })
 }
 
 /// Outside Flatpak: a file of the person's, the tries here, and then those of the app.

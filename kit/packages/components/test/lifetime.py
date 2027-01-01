@@ -33,6 +33,13 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   with no window and then again. `.key`: Command-Q does the same, though the app's shortcut table has no
   Quit (the framework gives the key by the declaration). `.stays`: a window that may not close stays. `.work`: with work under
   way the app is told of the close, not asked to quit, and what it then shows stays.
+- **ours.quit** (T3032): `onClose` is told why. The app (test/app/severalWindows.tsx, built by
+  behaviour.sh) has three windows, kept and not (`.plain`). `.desktop`: one closed by the person is
+  `closed`; the two the desktop then closes for a quit are `quit`, and an app that ends with them ends
+  with `closing` `quit`. `.command`: the app's own Quit command gives `quit`. `.stays`: a window that
+  may not close stays, and its later close by the person is `closed`. `.work`: with work under way the
+  word holds through the wait. `.older`: to a client from before the word it is `closed`, as it was.
+  `.framed`: in the compositor's own frame too.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
 - **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
   ends with status 1, so that its unit starts it again; under an open window it stays, the window
@@ -156,6 +163,11 @@ from shape import OBJECT, outlived, requests, told_first  # noqa: E402
 from threads import of_threads  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
+SEVERAL = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
+SEVERAL_KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+SEVERAL_PLAIN = {"id": "com.rougeos.test.SeveralPlain", "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+# How long something that must not happen is waited for.
+QUIET_S = 0.4
 KEPT = {"id": "com.rougeos.test.Lifetime", "runsWithoutWindow": True}
 PLAIN = {"id": "com.rougeos.test.Lifetime"}
 # The first size and the title bar an app declares (T561): not kit's default, nor the 400 by 300
@@ -655,8 +667,8 @@ def kept_on_sway(work):
             time.sleep(KEPT_WAIT_S)
             closed = len([e for e in s.events() if e.get("event") == "window-closed"]) - before
             if i == 0:
-                check("lifetime.sway.kept", s.alive() and window_rect(s.pid) is None and closed == 1 and not s.closings() and not s.cmd("state")["isRendered"],
-                      {"alive": s.alive(), "window": window_rect(s.pid), "onClose": closed, "closing": s.closings()})
+                check("lifetime.sway.kept", s.alive() and window_rect(s.pid) is None and closed == 1 and reasons(s) == ["closed"] and not s.closings() and not s.cmd("state")["isRendered"],
+                      {"alive": s.alive(), "window": window_rect(s.pid), "onClose": reasons(s), "closing": s.closings()})
                 kept_kb = s.steady_private_kb()
             if not s.alive():
                 problems.append(f"round {i}: the process ended at the close")
@@ -721,8 +733,8 @@ def quit_command_on_sway(work):
         if s.alive():
             s.cmd("askquit")
             time.sleep(0.5)
-        seen = {"gone": gone, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
-        check("lifetime.sway.quit-command.closes", seen == {"gone": True, "alive": True, "told": 1, "closing": []}, seen)
+        seen = {"gone": gone, "alive": s.alive(), "told": reasons(s), "closing": s.closings()}
+        check("lifetime.sway.quit-command.closes", seen == {"gone": True, "alive": True, "told": ["quit"], "closing": []}, seen)
     finally:
         s.stop()
     # By the key itself, in an app whose shortcut table names no Quit.
@@ -732,8 +744,8 @@ def quit_command_on_sway(work):
         chord("ctrl", "q")
         gone = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
         time.sleep(0.5)
-        seen = {"gone": gone, "alive": s.alive(), "told": count(s, "window-closed"), "closing": s.closings()}
-        check("lifetime.sway.quit-command.key", seen == {"gone": True, "alive": True, "told": 1, "closing": []}, seen)
+        seen = {"gone": gone, "alive": s.alive(), "told": reasons(s), "closing": s.closings()}
+        check("lifetime.sway.quit-command.key", seen == {"gone": True, "alive": True, "told": ["quit"], "closing": []}, seen)
     finally:
         s.stop()
     s = Started(work, "sway-quit-command-stays", KEPT, env={"LIFETIME_STAYS": "1"})
@@ -851,6 +863,11 @@ def sway_ids(pid):
             out.append(n["id"])
         stack += n.get("nodes", []) + n.get("floating_nodes", [])
     return out
+
+
+def reasons(s):
+    """What each `onClose` was given, in order (T3032)."""
+    return [e.get("reason") for e in s.events() if e.get("event") == "window-closed"]
 
 
 def count(s, event):
@@ -1410,6 +1427,7 @@ def on_ours(work):
         stays_on_ours(ours, mapped, ctl, work)
         told_on_ours(ours, mapped, ctl, work)
         closes_on_ours(ours, mapped, ctl, work)
+        quits_on_ours(ours, mapped, ctl, work)
         early_close(work, "ours", ours, lambda e: [w for w in mapped() if w.get("app_id") == e.id], lambda e, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
         try:
@@ -1650,6 +1668,136 @@ def closes_on_ours(ours, mapped, ctl, work):
     finally:
         s.stop()
         wait_for(lambda: not mapped(), 5, 0.05)
+
+
+def several(work, label, kit, env):
+    """severalWindows.tsx with the windows a, b and c open: its process, how it is told to do
+    something, and what has happened to it: each `onClose` as "id reason", each `onClosing`."""
+    sock, out = os.path.join(work, f"{label}.sock"), os.path.join(work, f"{label}.jsonl")
+    a = App(bundle=SEVERAL, size="400x300", n=0, painter="cpu", cwd=folder(work, label, kit),
+            env={**env, "KIT_TRACE_WINDOW": "1", "SEVERAL_SOCK": sock, "SEVERAL_OUT": out, "SEVERAL_IDS": "a,b,c"})
+
+    def events():
+        try:
+            return [json.loads(l) for l in open(out) if l.strip()]
+        except (OSError, ValueError):  # not written yet, or half a line
+            return []
+
+    def seen():
+        es = events()
+        return ([f"{e['id']} {e.get('reason')}" for e in es if e.get("event") == "window-closed"],
+                [e["reason"] for e in es if e.get("event") == "closing"])
+
+    if not wait_for(lambda: os.path.exists(sock) or a.p.poll() is not None, 30, 0.01) or a.p.poll() is not None:
+        raise RuntimeError("the app did not start: " + open(a.err_path, errors="replace").read()[-1500:])
+    return a, lambda **c: line_call(sock, c, 10), seen
+
+
+def quits_on_ours(ours, mapped, ctl, work):
+    """T3032: `ours.quit`, above."""
+    titled = lambda: {w["title"]: w for w in mapped()}
+    names = lambda: sorted(titled())
+
+    def close(name, quit=False):
+        """The desktop asks a window to close: for the person's close of it, or for a quit of the app."""
+        w = titled()[f"Window {name}"]
+        r = ask(ctl, {"cmd": "close", "id": w["id"], "quit": quit})
+        assert not r.get("error"), r
+
+    def left(*ids):
+        return bool(wait_for(lambda: names() == [f"Window {i}" for i in ids], 5, 0.02))
+
+    def case(name, kit, judge, env=()):
+        a = None
+        try:
+            a, cmd, seen = several(work, "quits-" + name.replace(".", "-"), kit, {**ours, **dict(env)})
+            if not left("a", "b", "c"):
+                raise RuntimeError(f"not three windows: {names()}")
+            got, want = judge(a, cmd, seen)
+            check(f"lifetime.ours.quit.{name}", got == want, {"got": got, "want": want, **({} if got == want else {"trace": traced(a.err_path)[-6:]})})
+        except Exception as e:  # noqa: BLE001
+            check(f"lifetime.ours.quit.{name}", False, repr(e))
+        finally:
+            if a:
+                a.stop()
+            wait_for(lambda: not mapped(), 5, 0.02)
+
+    def state(a, seen, is_ended=False):
+        """After QUIET_S: what was told, and whether the process goes on."""
+        if is_ended:
+            try:
+                a.p.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
+        time.sleep(QUIET_S)
+        return (*seen(), a.p.poll())
+
+    def desktop(is_kept):
+        def judge(a, cmd, seen):
+            close("c")
+            left("a", "b")
+            close("a", quit=True)
+            close("b", quit=True)
+            left()
+            got = state(a, seen, is_ended=not is_kept)
+            return got, (["c closed", "a quit", "b quit"], [], None) if is_kept else (["c closed", "a quit"], ["quit"], 0)
+        return judge
+
+    def command(is_kept):
+        def judge(a, cmd, seen):
+            cmd(cmd="askquit")
+            left()
+            told, closing, code = state(a, seen, is_ended=not is_kept)
+            return (sorted(told), closing, code), (["a quit", "b quit", "c quit"], [], None) if is_kept else ([], ["quit"], 0)
+        return judge
+
+    def stays(is_kept):
+        def judge(a, cmd, seen):
+            close("c")
+            left("a", "b")
+            cmd(cmd="fixed", id="b", to=True)
+            wait_for(lambda: ((titled().get("Window b") or {}).get("shape") or {}).get("disabled") == ["close"], 5, 0.02)
+            close("a", quit=True)
+            close("b", quit=True)
+            left("b")
+            time.sleep(QUIET_S)
+            cmd(cmd="fixed", id="b", to=False)
+            wait_for(lambda: ((titled().get("Window b") or {}).get("shape") or {}).get("disabled") == [], 5, 0.02)
+            close("b")
+            left()
+            got = state(a, seen, is_ended=not is_kept)
+            return got, (["c closed", "a quit", "b closed"], [], None) if is_kept else (["c closed", "a quit"], ["closed"], 0)
+        return judge
+
+    def work_under_way(a, cmd, seen):
+        cmd(cmd="work", id="a")
+        close("a", quit=True)
+        left("b", "c")
+        return state(a, seen), (["a quit"], [], None)
+
+    def older(a, cmd, seen):
+        close("a", quit=True)
+        left("b", "c")
+        return state(a, seen), (["a closed"], [], None)
+
+    for is_kept, suffix, kit in ((True, "", SEVERAL_KEPT), (False, ".plain", SEVERAL_PLAIN)):
+        case("desktop" + suffix, kit, desktop(is_kept))
+        case("command" + suffix, kit, command(is_kept))
+        case("stays" + suffix, kit, stays(is_kept))
+    case("work", SEVERAL_KEPT, work_under_way)
+    case("older", SEVERAL_KEPT, older, env={"KIT_TEST_SHAPE_VERSION": "4"}.items())
+    # In the compositor's own frame, where nothing else is told through the window's shape.
+    s = Started(work, "ours-quit-framed", KEPT, env={**ours, "KIT_TRACE_WINDOW": "1"}, size=None)
+    try:
+        w = wait_for(lambda: next(iter(mapped()), None), 10, 0.02)
+        time.sleep(QUIET_S)
+        ask(ctl, {"cmd": "close", "id": w["id"], "quit": True})
+        wait_for(lambda: reasons(s), 5, 0.02)
+        seen = {"framed": bool(w.get("decorated")), "told": reasons(s), "alive": s.alive()}
+        check("lifetime.ours.quit.framed", seen == {"framed": True, "told": ["quit"], "alive": True}, seen)
+    finally:
+        s.stop()
+        wait_for(lambda: not mapped(), 5, 0.02)
 
 
 def declared_on_ours(ours, mapped, ctl, work):

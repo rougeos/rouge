@@ -10,6 +10,7 @@
 //!   is so many milliseconds late, and `"lateToShow"` is the same for the next `AboutToShow`. `{"isWhole":true}`: each has all
 //!   there is, however few levels were asked for.
 //! - `{"atOpened":[…]}`: its menu is this one from the next `Event … opened` on, and it does not say so.
+//! - `{"bigSignal":N}`: says `ItemsPropertiesUpdated` once, with a text of N bytes.
 //! - `{"signals":N}`: says `LayoutUpdated` N times, with nothing changed; `"isPaced":true`: one each millisecond or two.
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -64,6 +65,9 @@ impl Menu {
             if let Some(menu) = line["atOpened"].as_array() {
                 state.at_opened = Some(menu.clone());
             }
+        }
+        if let Some(long) = line["bigSignal"].as_u64() {
+            conn.emit_signal(None::<&str>, path, "com.canonical.dbusmenu", "ItemsPropertiesUpdated", &("x".repeat(long as usize),)).await?;
         }
         for _ in 0..signals {
             conn.emit_signal(None::<&str>, path, "com.canonical.dbusmenu", "LayoutUpdated", &(1u32, 0i32)).await?;

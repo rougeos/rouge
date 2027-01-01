@@ -456,9 +456,10 @@ pub fn id_of(client: &ClientState) -> Option<&str> {
 }
 
 /// Whether the client is in Flatpak's sandbox and `id` is the one the sandbox gave. A unit's name
-/// says nothing here: a program in no sandbox may run in a unit of any name.
+/// says nothing here: a program in no sandbox may run in a unit of any name. An empty id is nobody's.
 pub fn is_flatpak_app(client: &ClientState, id: &str) -> bool {
-    client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
+    !id.is_empty()
+        && client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
 }
 
 impl Comp {
@@ -490,7 +491,7 @@ impl Comp {
     /// another session, nor with the screens dark (unused.rs) or all gone.
     /// Whatever the last frame showed then: there may be none after it.
     pub fn is_desktop_seen(&self) -> bool {
-        !(self.is_behind() || self.lock.is_shut() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
+        !(self.is_behind() || self.desktop_is_covered() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
     }
 
     /// Whether something on the screen keeps it on, looked at again: right
@@ -675,6 +676,11 @@ mod tests {
             assert!(!is_portal_unit(&format!("{MANAGER}/{other}")), "{other}");
         }
         assert!(!is_portal_unit("/system.slice/rouge-portal.service"));
+        // What stands below a development environment's unit is not the person's own unit of that name.
+        let engine = format!("{MANAGER}/app.slice/rouge-environments-engine@dev.service");
+        for other in [format!("{engine}/libpod-1.scope/container"), format!("{engine}/user@1000.service/session.slice/rouge-portal.service")] {
+            assert!(!is_portal_unit(&other), "{other}");
+        }
     }
 
     #[test]
@@ -762,6 +768,16 @@ mod tests {
             assert_eq!(app_of_group(path), None, "{path}");
         }
         assert!(is_app_id(&format!("a.{}", "b".repeat(253))) && !is_app_id(&format!("a.{}", "b".repeat(254))));
+    }
+
+    #[test]
+    fn an_empty_id_is_no_apps() {
+        let of = |id: &str| {
+            let app = crate::sandbox::App { engine: Some(crate::translate::FLATPAK.into()), id: Some(id.into()), instance: None, context: 1 };
+            ClientState { app: Some(std::sync::Arc::new(app)), ..ClientState::default() }
+        };
+        assert!(is_flatpak_app(&of("org.example.Mail"), "org.example.Mail"));
+        assert!(!is_flatpak_app(&of(""), ""));
     }
 
     #[test]

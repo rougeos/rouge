@@ -5,7 +5,7 @@ import { fileLock, imageOff } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { Image, useDisplayScale, useViewSize, Window, type HostNode, type Zoom } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { PREVIEW_KEYMAP, PREVIEW_KEYS, PREVIEW_MENUS } from "./commands.ts";
+import { PREVIEW_KEYMAP, PREVIEW_KEYS, PREVIEW_MENUS, PREVIEW_WINDOW_KEYMAP, PREVIEW_WINDOW_MENUS } from "./commands.ts";
 import { PreviewToolbar } from "./previewToolbar.tsx";
 import { documentSource } from "./documentSource.ts";
 import { useDocument } from "./useDocument.ts";
@@ -23,6 +23,8 @@ export interface PreviewProps {
   readonly contentSize: { readonly width: number; readonly height: number };
   readonly displayScale?: number;
   readonly testID: string;
+  /** The app window's own name. */
+  readonly windowId?: string;
   readonly onClose?: () => void;
 }
 
@@ -91,7 +93,7 @@ const Message = tiwi.text`
 //
 
 export const Preview: FC<PreviewProps> = props => {
-  const { path, contentSize: initialBox, displayScale: drawnScale, testID, onClose } = props;
+  const { path, contentSize: initialBox, displayScale: drawnScale, testID, windowId, onClose } = props;
   const isAppWindow = onClose !== undefined;
   const mat = useRef<HostNode>(null);
   const measured = useViewSize(mat, { when: "settled" });
@@ -120,7 +122,7 @@ export const Preview: FC<PreviewProps> = props => {
   const isWaitingForSize = isAppWindow && !result.contentSize && result.kind === "loading";
   const current = result.kind === "picture" ? result : undefined;
   const isLocked = result.kind === "locked";
-  const registry = useCommandRegistry(PREVIEW_KEYMAP, PREVIEW_MENUS);
+  const registry = useCommandRegistry(isAppWindow ? PREVIEW_WINDOW_KEYMAP : PREVIEW_KEYMAP, isAppWindow ? PREVIEW_WINDOW_MENUS : PREVIEW_MENUS);
   const canRetry = result.kind !== "pdf" && result.recovery !== undefined;
   const title = open.displayName ?? t`Preview`;
   const pageWidth = current?.original.width ?? 0;
@@ -176,6 +178,7 @@ export const Preview: FC<PreviewProps> = props => {
           scale={scale}
           canZoomOut={!!current && (commandScale === undefined || Math.fround(commandScale) > Math.fround(MIN_SCALE))}
           canZoomIn={!!current && (commandScale === undefined || Math.fround(commandScale) < MAX_SCALE)}
+          hasMenus={!isAppWindow}
           testID={`${testID}-toolbar`}
           onZoom={step => stepZoom(viewport.current, step, zoomTo)}
           onScale={zoomTo}
@@ -244,6 +247,7 @@ export const Preview: FC<PreviewProps> = props => {
   );
   return onClose ? (
     <Window
+      id={windowId}
       title={title}
       isRestorable={false}
       isLoading={result.kind === "loading"}

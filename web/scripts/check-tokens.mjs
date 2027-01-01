@@ -204,9 +204,9 @@ if (!fontSans.includes('"Inter"')) {
 }
 
 const fontMono = webTokens.get("--font-mono") ?? "";
-if (!fontMono.includes('"Fira Code"')) {
+if (!fontMono.includes('"Commit Mono"')) {
   errors.push(
-    `--font-mono: expected Fira Code in web/src/styles/app.css, got: ${fontMono}`
+    `--font-mono: expected Commit Mono in web/src/styles/app.css, got: ${fontMono}`
   );
 }
 

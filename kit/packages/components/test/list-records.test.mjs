@@ -171,6 +171,9 @@ test("items made anew in another language send their new text", async () => {
     assert.deepEqual(records.filter((r) => r.title.startsWith("⟦")).map((r) => r.key), ["b", "c"]);
   } finally {
     setLanguage("en");
+    // What is drawn follows the change: its batch is this test's, not the next one's.
+    await new Promise((r) => setImmediate(r));
+    batches.length = 0;
   }
 });
 

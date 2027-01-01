@@ -15,7 +15,7 @@ import { useControlled } from "./useControlled.ts";
 import { SegmentedPill } from "./segmentedPill.tsx";
 import { SegmentContent, type SegmentInk } from "./segmentContent.tsx";
 import { CrossFade } from "./crossFade.tsx";
-import { sourceOf, type Text } from "@rouge-kit/intl";
+import { sourceOf, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -149,8 +149,9 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
   const index = options.findIndex((o) => o.value === selected);
-  // Other options or another size draw the pill and the letters anew, at rest: nothing travels.
-  const shape = [size, !!hasEqualSegments, ...options.map((o) => `${o.value}:${sourceOf(o.label)}:${!!o.isIconOnly}`)].join(" ");
+  const { language } = useLocale();
+  // Other options, another size or another language draw the pill and the letters anew, at rest: nothing travels.
+  const shape = [language, size, !!hasEqualSegments, ...options.map((o) => `${o.value}:${sourceOf(o.label)}:${!!o.isIconOnly}`)].join(" ");
 
   const doesCrossFade = !!isCrossFading && !hasEqualSegments;
   const segments = (

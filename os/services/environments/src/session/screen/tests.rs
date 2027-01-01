@@ -1,7 +1,7 @@
 use super::*;
 
 fn kept(chunks: &[&[u8]]) -> Vec<u8> {
-    let mut screen = Screen::new(HISTORY, FULL);
+    let mut screen = Screen::new(HISTORY, FULL, (24, 80));
     for chunk in chunks {
         screen.push(chunk);
     }
@@ -17,7 +17,7 @@ fn colours_wide_letters_long_lines_and_history_come_back_as_they_were() {
     out.extend(b"\x1b(0lqqk\x1b(B\r\n\x1b]8;;http://x?a=1\x1b\\link\x1b]8;;\x1b\\\x1b[1;5r\x1b]2;title?\x1b\\$ ");
     assert_eq!(kept(&[&out]), out);
     // However the output was cut into reads.
-    let mut screen = Screen::new(HISTORY, FULL);
+    let mut screen = Screen::new(HISTORY, FULL, (24, 80));
     for piece in out.chunks(7) {
         screen.push(piece);
     }
@@ -49,7 +49,7 @@ fn what_would_make_a_terminal_answer_or_act_again_is_not_repeated() {
 
 #[test]
 fn output_without_end_is_held_in_bounded_memory_and_the_latest_is_kept() {
-    let mut screen = Screen::new(10_000, 1_000);
+    let mut screen = Screen::new(10_000, 1_000, (24, 80));
     for i in 0..100_000 {
         screen.push(format!("row {i:07}\r\n").as_bytes());
     }
@@ -72,7 +72,7 @@ fn output_without_end_is_held_in_bounded_memory_and_the_latest_is_kept() {
 
 #[test]
 fn what_was_in_force_where_the_history_was_cut_is_set_again() {
-    let mut screen = Screen::new(1_000, 1_000);
+    let mut screen = Screen::new(1_000, 1_000, (24, 80));
     screen.push(b"\x1b[?25l\x1b[?2004h\x1b[2;20r\x1b[32m\x1b(0");
     for _ in 0..500 {
         screen.push(b"qqqqqqqq\r\n");
@@ -86,7 +86,7 @@ fn what_was_in_force_where_the_history_was_cut_is_set_again() {
 
 #[test]
 fn a_full_screen_program_takes_no_history_from_the_normal_screen() {
-    let mut screen = Screen::new(10_000, 1_000);
+    let mut screen = Screen::new(10_000, 1_000, (24, 80));
     screen.push(b"$ edit\r\n\x1b[?1049h\x1b[?1h");
     for i in 0..10_000 {
         screen.push(format!("\x1b[Hframe {i}").as_bytes());
@@ -113,7 +113,7 @@ fn a_full_screen_that_was_left_leaves_the_cursor_it_saved() {
     assert_eq!(replay, b"$ box\r\n\x1b[?1049h\x1b[?1049l\x1b[H\x1b[2Jbox");
     assert_eq!(kept(&[&replay, b"\x1b[24;1H\x1b[?1049l"]), [&replay[..], b"\x1b[24;1H\x1b[?1049l"].concat());
     // Where the history is cut, no screen is entered or left again.
-    let mut screen = Screen::new(1_000, 1_000);
+    let mut screen = Screen::new(1_000, 1_000, (24, 80));
     screen.push(b"\x1b[?1049h\x1b[?1049l");
     for _ in 0..500 {
         screen.push(b"qqqqqqqq\r\n");
@@ -123,7 +123,7 @@ fn a_full_screen_that_was_left_leaves_the_cursor_it_saved() {
 
 #[test]
 fn text_with_no_line_or_sequence_in_it_is_cut_and_not_thrown_away() {
-    let mut screen = Screen::new(10_000, 1_000);
+    let mut screen = Screen::new(10_000, 1_000, (24, 80));
     for _ in 0..100 {
         screen.push("漢".repeat(500).as_bytes());
     }
@@ -379,7 +379,7 @@ impl Random {
 fn check(output: &[u8], random: &mut Random) {
     let whole = kept(&[output]);
     strict(&whole);
-    let mut screen = Screen::new(HISTORY, FULL);
+    let mut screen = Screen::new(HISTORY, FULL, (24, 80));
     let mut rest = output;
     while !rest.is_empty() {
         let (piece, after) = rest.split_at(1 + random.below(rest.len().min(40)));
@@ -389,7 +389,7 @@ fn check(output: &[u8], random: &mut Random) {
     assert_eq!(screen.replay(), whole, "{:?}", String::from_utf8_lossy(output));
     assert_eq!(kept(&[&whole]), whole, "read again: {:?}", String::from_utf8_lossy(output));
     // With little room, where the oldest is cut off.
-    let mut small = Screen::new(100, 100);
+    let mut small = Screen::new(100, 100, (24, 80));
     small.push(output);
     strict(&small.replay());
 }
@@ -428,7 +428,7 @@ fn what_real_programs_write_cut_anywhere_gives_the_same() {
 
 #[test]
 fn a_saved_cursor_is_not_saved_or_restored_again_where_output_was_cut() {
-    let mut screen = Screen::new(1_000, 1_000);
+    let mut screen = Screen::new(1_000, 1_000, (24, 80));
     screen.push(b"\x1b[?1048h\x1b[?1048l");
     for _ in 0..500 {
         screen.push(b"qqqqqqqq\r\n");
@@ -438,7 +438,7 @@ fn a_saved_cursor_is_not_saved_or_restored_again_where_output_was_cut() {
 
 #[test]
 fn what_a_soft_reset_cleared_is_not_set_again() {
-    let mut screen = Screen::new(1_000, 1_000);
+    let mut screen = Screen::new(1_000, 1_000, (24, 80));
     screen.push(b"\x1b[?25l\x1b[?1h\x1b[?2004h\x1b[2;20r\x1b[32m\x1b(0\x1b=\x1b[!p");
     for _ in 0..500 {
         screen.push(b"qqqqqqqq\r\n");
@@ -464,4 +464,131 @@ fn a_sequence_has_one_longest_length_however_it_is_read() {
         let title = format!("\x1b]0;{}漢\x07", "z".repeat(before));
         assert_eq!(!kept(&[title.as_bytes()]).is_empty(), is_kept, "{before}");
     }
+}
+
+/// The replay as a window that asks for the sizes is given it.
+fn sized(screen: &Screen) -> Vec<(Size, String)> {
+    let (bytes, sizes) = screen.sized_replay();
+    let end = |i: usize| sizes.get(i + 1).map_or(bytes.len(), |next| next.0);
+    let part = |(i, &(from, size)): (usize, &(usize, Size))| (size, String::from_utf8_lossy(&bytes[from..end(i)]).into_owned());
+    sizes.iter().enumerate().map(part).collect()
+}
+
+fn parts(expected: &[(u16, &str)]) -> Vec<(Size, String)> {
+    expected.iter().map(|&(columns, text)| ((24, columns), text.to_owned())).collect()
+}
+
+/// A screen that was given each text, and between them the widths.
+fn at(steps: &[(u16, &str)]) -> Screen {
+    let mut screen = Screen::new(HISTORY, FULL, (24, 80));
+    for &(columns, text) in steps {
+        screen.resize((24, columns));
+        screen.push(text.as_bytes());
+    }
+    screen
+}
+
+#[test]
+fn each_size_is_kept_at_its_place_and_the_bytes_are_as_without() {
+    let screen = at(&[(110, "one "), (87, "two "), (90, "three")]);
+    assert_eq!(sized(&screen), parts(&[(110, "one "), (87, "two "), (90, "three")]));
+    assert_eq!(screen.replay(), b"one two three");
+    // The size in force is the last one, with nothing written at it.
+    let screen = at(&[(110, "one"), (87, "")]);
+    assert_eq!(sized(&screen), parts(&[(110, "one"), (87, "")]));
+}
+
+#[test]
+fn sizes_with_no_output_between_them_are_one() {
+    let screen = at(&[(100, ""), (110, "one"), (90, ""), (95, ""), (87, "two")]);
+    assert_eq!(sized(&screen), parts(&[(110, "one"), (87, "two")]));
+    // Back to what it was: no change at all.
+    let screen = at(&[(110, "one"), (90, ""), (110, "two")]);
+    assert_eq!(sized(&screen), parts(&[(110, "onetwo")]));
+    assert!(screen.history.marks.is_empty());
+}
+
+#[test]
+fn what_is_cut_leaves_the_size_of_the_first_byte_that_is_kept() {
+    let mut screen = Screen::new(1_000, 1_000, (24, 80));
+    for columns in [90, 100, 110] {
+        screen.resize((24, columns));
+        for i in 0..50 {
+            screen.push(format!("{columns} row {i:03}\r\n").as_bytes());
+        }
+    }
+    let kept = sized(&screen);
+    assert_eq!(kept.iter().map(|p| p.0.1).collect::<Vec<_>>(), [100, 110]);
+    for (size, text) in &kept {
+        assert!(text.starts_with(&format!("{} row ", size.1)), "{size:?} {text}");
+    }
+    // Cut to where a size begins, and beyond all marks.
+    for i in 0..100 {
+        screen.push(format!("110 more {i:03}\r\n").as_bytes());
+    }
+    assert_eq!(sized(&screen).len(), 1);
+    assert_eq!(sized(&screen)[0].0, (24, 110));
+    assert!(screen.history.marks.is_empty());
+}
+
+#[test]
+fn a_size_taken_while_the_full_screen_is_up_is_kept_with_it() {
+    let mut screen = at(&[(110, "shell "), (110, "\x1b[?1049h"), (110, "wide "), (87, "narrow")]);
+    // The normal screen is read at its own size, and resized with the full one.
+    assert_eq!(sized(&screen), parts(&[(110, "shell \x1b[?1049hwide "), (87, "narrow")]));
+    screen.resize((24, 95));
+    screen.push(b"\x1b[?1049l after");
+    // Left: what was drawn is gone, the size it came to comes before the leave.
+    assert_eq!(sized(&screen), parts(&[(110, "shell \x1b[?1049h"), (95, "\x1b[?1049l after")]));
+    // Resized before anything was drawn on it: after the entry.
+    let screen = at(&[(110, "shell \x1b[?1049h"), (87, "drawn")]);
+    assert_eq!(sized(&screen), parts(&[(110, "shell \x1b[?1049h"), (87, "drawn")]));
+    // A reset ends it too.
+    let screen = at(&[(110, "shell \x1b[?1049h"), (87, "drawn\x1bcnew")]);
+    assert_eq!(sized(&screen), parts(&[(110, "shell "), (87, "\x1bcnew")]));
+}
+
+#[test]
+fn the_full_screen_cut_off_begins_at_the_size_of_what_is_left_of_it() {
+    let mut screen = Screen::new(1_000, 100, (24, 110));
+    screen.push(b"shell\x1b[?1049h");
+    screen.push(&[b'a'; 90]);
+    screen.resize((24, 87));
+    screen.push(&[b'b'; 200]);
+    let kept = sized(&screen);
+    assert_eq!(kept.iter().map(|p| p.0.1).collect::<Vec<_>>(), [110, 87]);
+    assert_eq!(kept[0].1, "shell\x1b[?1049h");
+    assert!(!kept[1].1.is_empty() && kept[1].1.bytes().all(|b| b == b'b'));
+    assert!(screen.needs_redraw());
+}
+
+#[test]
+fn of_too_many_sizes_the_oldest_go() {
+    let mut screen = Screen::new(100_000, 1_000, (24, 80));
+    let long = "a long stretch at one size\r\n".repeat(200);
+    screen.push(long.as_bytes());
+    let mut plain = long.clone();
+    let mut written = vec![];
+    for i in 0..5_000 {
+        let size = (24, 80 + i % 40 + 1);
+        // What a shell writes at a size is little, and no size is worth less for it.
+        let prompt = format!("\r{}$ ", "x".repeat(i as usize % 7));
+        screen.resize(size);
+        screen.push(prompt.as_bytes());
+        plain.push_str(&prompt);
+        written.push((size, prompt));
+    }
+    screen.resize((24, 87));
+    // Not a byte of the output has gone to the marks.
+    assert_eq!(screen.replay(), plain.as_bytes());
+    assert_eq!(screen.history.marks.len(), MARKS);
+    let kept = sized(&screen);
+    assert_eq!(kept.last().unwrap(), &((24, 87), String::new()));
+    // The newest are all there, each with what was written at it.
+    let newest = &kept[1..kept.len() - 1];
+    assert_eq!(newest, &written[written.len() - newest.len()..]);
+    assert_eq!(newest.len(), MARKS - 1);
+    // All before is read at the size of the oldest that is left.
+    assert!(kept[0].1.starts_with(&long));
+    assert_eq!(kept[0].0, written[written.len() - MARKS].0);
 }

@@ -7,12 +7,12 @@ import { current, watch } from "../src/family.ts";
 import { environmentsAt } from "../src/environments.ts";
 import { startFakeEnvironments } from "../src/testing.ts";
 
-const WORK = { id: "0123456789ab", name: "work" };
-const HOME = { id: "ba9876543210", name: "home-server" };
+const WORK = { id: "0123456789ab", name: "work", color: "red" };
+const HOME = { id: "ba9876543210", name: "home-server", color: "green" };
 const EDITOR = "org.example.Editor";
 const IDE = "org.example.Ide";
 const START = { environments: [WORK, HOME], links: { [EDITOR]: [HOME.id, WORK.id], [IDE]: [] } };
-const EMPTY = { folders: [], state: "stopped", sessions: [], ended: [], setup: { kind: "ready" } };
+const EMPTY = { folders: [], state: "stopped", isRestartNeeded: false, sessions: [], ended: [], image: "registry.example/development:1", setup: { kind: "ready" } };
 const READ = {
   kind: "read",
   environments: [{ ...WORK, ...EMPTY }, { ...HOME, ...EMPTY }],

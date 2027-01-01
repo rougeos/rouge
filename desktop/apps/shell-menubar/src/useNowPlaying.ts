@@ -13,13 +13,25 @@
 //   does not answer in 2 s) or is superseded (another player is shown by then) shows nothing.
 // - A place in the track is asked of the player shown, naming it and its song, where it says it
 //   can go to one (`canSeek`; T837). A song that has gone since is not moved.
+// - The song's own picture is the system's too (`player.artwork`; T677), watched only while there
+//   is something to show, and taken only where it names the player and the song shown: it comes
+//   after the song. An album's songs each send the same one, which is then the same object here, so
+//   that the artwork sees no change. One picture is held for that.
 // - The track's length and position are the system's (T610); where either is not known (a stream,
 //   a player that does not say), the panel's lower row says the app's name.
 import { useEffect, useMemo, useRef } from "react";
 import { controller } from "@rouge-kit/react";
-import { player, useSystemValue, useSystemWrite, type MediaPlayer, type MediaPlayerAction } from "@rouge-kit/system";
+import {
+  player,
+  useSystemValue,
+  useSystemWrite,
+  type MediaArtworkPixels,
+  type MediaPlayer,
+  type MediaPlayerAction,
+} from "@rouge-kit/system";
 import { watchSystemKeys } from "@rouge-kit/shell-feed";
 import type { NowPlaying } from "./nowPlaying.ts";
+import { isSamePicture } from "./nowPlayingPicture.ts";
 import { useAppName } from "./useAppName.ts";
 
 //
@@ -41,15 +53,17 @@ export interface NowPlayingController {
 //
 
 /** What the bar shows of the player, or undefined with nothing to show. */
-const nowPlayingOf = (p: MediaPlayer, app: string | undefined): NowPlaying | undefined => {
+const nowPlayingOf = (p: MediaPlayer, app: string | undefined): Omit<NowPlaying, "picture"> | undefined => {
   const title = p.title ?? app;
   if (title === undefined || (p.state !== "playing" && p.state !== "paused")) {
     return undefined;
   }
   return {
+    player: p.player,
     title,
     artist: p.title === undefined ? undefined : p.artist,
     source: app,
+    appId: p.appId,
     isPlaying: p.state === "playing",
     canPlay: p.canPlay,
     canPause: p.canPause,
@@ -71,7 +85,19 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
   const write = useSystemWrite(player.current);
   const shown = value.kind === "value" && value.value.isPresent ? value.value : undefined;
   const { name: app } = useAppName(shown?.appId);
-  const nowPlaying = useMemo(() => (shown === undefined ? undefined : nowPlayingOf(shown, app)), [shown, app]);
+  const song = useMemo(() => (shown === undefined ? undefined : nowPlayingOf(shown, app)), [shown, app]);
+  // Watched only while something is shown.
+  const artwork = useSystemValue(song === undefined ? undefined : player.artwork);
+  const art = artwork.kind === "value" ? artwork.value : undefined;
+  const pixels = art !== undefined && art.player === song?.player && art.track === song?.track ? art.pixels : undefined;
+  const lastPicture = useRef<MediaArtworkPixels | undefined>(undefined);
+  const picture = useMemo(() => {
+    if (pixels !== undefined && (lastPicture.current === undefined || !isSamePicture(lastPicture.current, pixels))) {
+      lastPicture.current = pixels;
+    }
+    return pixels === undefined ? undefined : lastPicture.current;
+  }, [pixels]);
+  const nowPlaying = useMemo(() => song && { ...song, picture }, [song, picture]);
   // What a key acts on: the player and the write, as of the last render.
   const latest = useRef({ shown, nowPlaying, set: write.set });
   latest.current = { shown, nowPlaying, set: write.set };

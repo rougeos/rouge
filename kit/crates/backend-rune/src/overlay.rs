@@ -50,6 +50,11 @@ pub struct Opened {
 }
 
 impl Opened {
+    /// Whether anything is open over a window: a menu, a popover, a dialog.
+    pub(crate) fn is_any_open(&self) -> bool {
+        !self.order.is_empty()
+    }
+
     /// A batch is applied.
     pub(crate) fn batch(&mut self) {
         self.closes_at_once.retain(|_, is_drawn| !*is_drawn);
@@ -60,6 +65,7 @@ impl Opened {
         // Back to the start with nothing open, long before the numbers run out.
         self.last = if self.order.is_empty() && self.last > i16::MAX / 2 { 1 } else { self.last.saturating_add(1) };
         self.order.insert(id, (self.last, root));
+        crate::surface::overlays_changed();
         if matches!(p.role, Some(Role::Menu | Role::ListBox)) {
             self.closes_at_once.insert(root, false);
         }
@@ -69,6 +75,9 @@ impl Opened {
     /// its menu, an overlay itself, and keeps its exit.
     pub(crate) fn deleted(&mut self, gone: &[NodeId]) {
         let is_overlay = gone.first().is_some_and(|id| self.order.contains_key(id));
+        if gone.iter().any(|id| self.order.contains_key(id)) {
+            crate::surface::overlays_changed();
+        }
         for id in gone {
             if let Some((_, root)) = self.order.remove(id) && !is_overlay {
                 self.closes_at_once.insert(root, false);

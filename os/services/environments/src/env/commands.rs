@@ -176,6 +176,8 @@ enum Event {
     Signal(i32, bool),
     /// The service has gone, or took no answer.
     Closed,
+    /// The app's end of the command's terminal is gone.
+    HungUp,
     Time,
 }
 
@@ -183,6 +185,8 @@ enum Event {
 struct Line {
     conn: UnixStream,
     said: Vec<u8>,
+    /// The app's terminal, while its hang-up is waited for.
+    terminal: Option<OwnedFd>,
 }
 
 impl Line {
@@ -216,17 +220,26 @@ impl Line {
             if let Some(event) = self.signal() {
                 return event;
             }
+            // A hang-up is told whatever is asked for; no terminal is no wait.
+            let terminal = self.terminal.as_ref().map_or(-1, AsRawFd::as_raw_fd);
             let mut polled = [
                 libc::pollfd { fd: exited.as_raw_fd(), events: libc::POLLIN, revents: 0 },
                 libc::pollfd { fd: self.conn.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+                libc::pollfd { fd: terminal, events: 0, revents: 0 },
             ];
             let time = left.map_or(-1, |l| l.as_millis().max(1) as libc::c_int);
             // SAFETY: as many as are named.
-            if unsafe { libc::poll(polled.as_mut_ptr(), 2, time) } < 0 {
+            if unsafe { libc::poll(polled.as_mut_ptr(), 3, time) } < 0 {
                 if Error::last_os_error().kind() == ErrorKind::Interrupted {
                     continue;
                 }
                 return Event::Closed;
+            }
+            // Before the client's end: where that came of the hang-up, the
+            // hang-up is there to be seen already.
+            if polled[2].revents != 0 {
+                self.terminal = None;
+                return Event::HungUp;
             }
             if polled[0].revents != 0 {
                 return Event::Exited;
@@ -338,6 +351,8 @@ struct Taken {
     /// The standard three.
     stdio: [Stdio; 3],
     is_terminal: bool,
+    /// The app's end of it that the command was given, to hear it hang up.
+    terminal: Option<OwnedFd>,
     _place: Place,
 }
 
@@ -354,8 +369,9 @@ fn take(person: &Person, message: &[u8], mut fds: Vec<OwnedFd>) -> Result<Taken,
     let mut given: HashMap<u32, OwnedFd> = call.fds.iter().copied().zip(fds).collect();
     // SAFETY: no conditions.
     let is_terminal = [0, 1].iter().all(|n| given.get(n).is_some_and(|fd| unsafe { libc::isatty(fd.as_raw_fd()) } == 1));
+    let terminal = given.get(&0).filter(|_| is_terminal).map(OwnedFd::try_clone).transpose().map_err(|_| "failed")?;
     let stdio = [0, 1, 2].map(|n| given.remove(&n).map_or_else(Stdio::null, Stdio::from));
-    Ok(Taken { caller, environment, call, stdio, is_terminal, _place: place })
+    Ok(Taken { caller, environment, call, stdio, is_terminal, terminal, _place: place })
 }
 
 /// Long, as an image may have to be fetched and unpacked.
@@ -418,7 +434,7 @@ fn until_begun(line: &mut Line, exited: &OwnedFd, mut is_seen: impl FnMut() -> b
             Event::Exited => return Begun::Exited,
             Event::Signal(signal, _) if ENDS.contains(&signal) => return Begun::End(signal),
             Event::Closed => return Begun::End(libc::SIGKILL),
-            Event::Signal(..) | Event::Time => {}
+            Event::Signal(..) | Event::HungUp | Event::Time => {}
         }
     }
 }
@@ -439,7 +455,7 @@ fn finished(line: &mut Line, command: &mut Command, limit: Duration) -> Result<P
             Event::Signal(signal, _) if ENDS.contains(&signal) => break Some(signal),
             Event::Closed => break Some(libc::SIGKILL),
             Event::Time => break None,
-            Event::Signal(..) => {
+            Event::Signal(..) | Event::HungUp => {
                 if Instant::now() >= end {
                     break None;
                 }
@@ -453,7 +469,7 @@ fn finished(line: &mut Line, command: &mut Command, limit: Duration) -> Result<P
 
 /// Runs a call that was taken and gives its wait status.
 fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
-    let Taken { caller, environment, call, stdio, is_terminal, .. } = &mut { taken };
+    let Taken { caller, environment, call, stdio, is_terminal, terminal, .. } = &mut { taken };
     // An Unlink that has answered is not followed by the environment starting.
     if !is_linked(person, caller, environment) {
         return Err(NOT_RUN);
@@ -545,6 +561,12 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
     }
     drop(lock);
 
+    // The engine holds the controlling end of the command's terminal for as
+    // long as it runs, so the app's hang-up reaches nothing in the environment
+    // by itself. The program is given it, as the kernel gives it to the process
+    // that a terminal is controlled by; what is in the terminal's foreground
+    // has it from the kernel when that ends. What ignores it goes on.
+    line.terminal = terminal.take();
     while !has_exited {
         match line.wait(&program.exited, None) {
             Event::Exited => has_exited = true,
@@ -560,6 +582,11 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
                 end(&program);
                 return Ok(libc::SIGKILL);
             }
+            Event::HungUp => {
+                for signal in [libc::SIGHUP, libc::SIGCONT] {
+                    link::signal(&group, is_mine, signal, Reach::Leader);
+                }
+            }
             Event::Time => {}
         }
     }
@@ -573,7 +600,7 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
 
 fn connection(person: &Person, conn: UnixStream) {
     let Ok((message, fds)) = command::receive(&conn, CALL) else { return };
-    let mut line = Line { conn, said: Vec::new() };
+    let mut line = Line { conn, said: Vec::new(), terminal: None };
     if line.conn.set_read_timeout(Some(CALL)).is_err() || line.conn.set_write_timeout(Some(CALL)).is_err() {
         return;
     }
@@ -642,7 +669,7 @@ mod tests {
         std::thread::spawn(move || while service.write_all(b"{\"signal\":10}\0").is_ok() {});
         let (done, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let mut line = Line { conn, said: Vec::new() };
+            let mut line = Line { conn, said: Vec::new(), terminal: None };
             // Never readable while its other end is open.
             let (never, _open) = UnixStream::pair().unwrap();
             let mut looks = 0;
@@ -670,7 +697,7 @@ mod tests {
     #[test]
     fn what_is_ended_while_it_starts_takes_what_it_started_along() {
         let (conn, _service) = UnixStream::pair().unwrap();
-        let mut line = Line { conn, said: Vec::new() };
+        let mut line = Line { conn, said: Vec::new(), terminal: None };
         let file = std::env::temp_dir().join(format!("rouge-env-started-{}", std::process::id()));
         let mut command = Command::new("/usr/bin/sh");
         command.arg("-c").arg(format!("sleep 60 & echo $! > {}; wait", file.display()));

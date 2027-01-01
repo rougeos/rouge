@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode,
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
 import { plural, t, type Text } from "@rouge-kit/intl";
+import { OpenWithFiles } from "@rouge-kit/open-with";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
@@ -10,18 +11,21 @@ import { FilesIcons } from "./filesIcons.tsx";
 import { FilesMenu } from "./filesMenu.tsx";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
-import { FilesWindowTitle } from "./filesWindow.tsx";
+import { FilesWindowDialog, FilesWindowTitle } from "./filesWindow.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { folderIndex, renameTarget } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
+import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import type { DockFoldersController } from "./useDockFolders.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
-import { useFolder } from "./useFolder.ts";
+import { useFileOpening } from "./useFileOpening.ts";
+import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useListSort } from "./useListSort.ts";
 import { useNavigation, type VisitHandler } from "./useNavigation.ts";
+import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVolumeWindow } from "./useVolumeWindow.ts";
 import type { ExternalVolume } from "./useExternalDisks.ts";
 import { useWindowState } from "./useWindowState.ts";
@@ -33,7 +37,7 @@ import { visibleSelection } from "./windowState.ts";
 
 const MIN_SIDEBAR_WIDTH = 160;
 const MAX_SIDEBAR_WIDTH = 320;
-const HOME = t`Home`;
+const ROOT_TITLE = t`Files`;
 
 function editProblem(problem: FileEditProblem): Text {
   switch (problem) {
@@ -49,6 +53,49 @@ function editProblem(problem: FileEditProblem): Text {
     case "changed": return t`Files made the change, but a different item now has that name.`;
     case "unverified": return t`Files made the change but couldn’t verify the result. Check the folder.`;
   }
+}
+
+function trashReason(answer: TrashSelectionController["answer"]): Text | undefined {
+  switch (answer?.kind) {
+    case undefined: case "trashed": case "restored": return;
+    case "noTrash": return t`Files can’t access Trash for this account. Try signing out and back in.`;
+    case "exists": return t`Another item has the same name in the original folder. Rename that item, then choose Undo again.`;
+    case "otherParent": return t`Files couldn’t verify the original folder.`;
+    case "noRecord": return t`Files couldn’t verify where to put this item back.`;
+    case "restoreChanged": case "restoreUnverified":
+      return t`Files moved the item out of Trash but couldn’t verify it in the original folder. Check the folder.`;
+    case "trashChanged": case "trashUnverified":
+      return t`Files moved the item but couldn’t verify it in Trash. Check the original folder.`;
+    case "staleListing": case "missing": case "otherItem": return editProblem("stale");
+    case "invalidName": return editProblem("invalid");
+    case "otherVolume": case "intoItself": case "unsupported": return editProblem("unsupported");
+    case "failed":
+      if (answer.code === "ENOSPC" || answer.code === "EDQUOT") {
+        return editProblem("noSpace");
+      }
+      if (answer.code === "EACCES" || answer.code === "EPERM" || answer.code === "EROFS") {
+        return editProblem("denied");
+      }
+      return editProblem("failed");
+    case "unknown": return t`Files couldn’t confirm whether the item moved. Check the original folder.`;
+    case "leftFolder": return t`You left the folder before it finished.`;
+  }
+}
+
+// Several items: say how far it got and where it stopped, then why.
+function trashProblem(answer: TrashSelectionController["answer"]): Text | undefined {
+  const reason = trashReason(answer);
+  const batch = answer?.batch;
+  if (!reason || !batch) {
+    return reason;
+  }
+  const { isRestore, done, total, name, isStillInTrash } = batch;
+  // A batch always has two items or more, so "items" needs no other form.
+  const summary = isRestore
+    ? done ? t`Put back ${done} of ${total} items.` : t`Nothing was put back.`
+    : done ? t`Moved ${done} of ${total} items to Trash.` : t`Nothing was moved to Trash.`;
+  const place = isStillInTrash ? t`“${name}” is still in Trash.` : t`Stopped at “${name}”.`;
+  return t`${summary} ${place} ${reason}`;
 }
 
 //
@@ -121,15 +168,33 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { snapshot, preload, retry, byteTitle } = useFolder(path);
   const parts = path ? path.split("/") : [];
   const name = parts.at(-1) ?? "";
-  const folder = byteTitle || name || volume?.name || HOME;
+  const folder = byteTitle || name || volume?.name || ROOT_TITLE;
 
   const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
   const shown = visibleSelection(state, byName);
   const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
+  const opening = useFileOpening(browser, snapshot, byName, shown, go);
+  const { hasFileOpening } = opening;
 
   const edits = useFileEdits(state, snapshot, navigation, byName);
   const { editing, isSaving, problem } = edits;
-  // While a drive is opening Home is still usable. A new edit, search or
+  const cache = useContext(FolderCacheContext);
+  const writer = !volume && cache && !("volumeOpening" in cache) ? cache.trash : undefined;
+  const isTrashDisabled = !!editing || isSaving || !!problem || !!children || !!openingVolume;
+  const trash = useTrashSelection(state, snapshot, byName, writer, isTrashDisabled, search);
+  // A view brings a single selected row into view. What Undo put back is shown from its first row.
+  const returned = trash.returned;
+  const reveal = returned && rows.find(row => returned.has(row.name))?.name;
+  const trashFailure = trashProblem(trash.answer);
+  const isTrashBusy = trash.isPending || !!trashFailure;
+  const [hasListFocus, setListFocus] = useState(false);
+  const trashActions = writer && !isTrashDisabled && !isTrashBusy ? {
+    selection: state.selected,
+    canMove: trash.canMove,
+    canMoveItems: trash.canMoveItems,
+    onMove: trash.move,
+  } : undefined;
+  // While a drive is opening Files is still usable. A new edit, search or
   // visit there takes precedence over a late answer from the drive.
   const lastHome = useRef({ path, search, editing });
   useLayoutEffect(() => {
@@ -146,6 +211,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const renaming = editing && editing !== "newFolder" ? editing : undefined;
   const title = view === "columns" && single?.kind === "directory" ? single.label ?? single.name : folder;
   const setWindowTitle = useContext(FilesWindowTitle);
+  const windowDialog = useContext(FilesWindowDialog);
   useLayoutEffect(() => { setWindowTitle?.(title); }, [setWindowTitle, title]);
 
   const names = editing && snapshot ? folderIndex(snapshot) : byName;
@@ -186,8 +252,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       setError(undefined);
     }
   };
-  const menuRename = edits.canCreate ? beginRename : undefined;
-  const renameSelection = edits.canRename ? () => beginRename(state.selected) : undefined;
+  const menuRename = edits.canCreate && !isTrashBusy ? beginRename : undefined;
+  const renameSelection = edits.canRename && !isTrashBusy ? () => beginRename(state.selected) : undefined;
   const saveName = (name: string) => {
     if (isConfirming || editing === "newFolder") {
       pendingFocus.current = { visit: contentKey, name };
@@ -210,7 +276,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { proposed, both, proposedProblem, otherProblem, suffix: nextExtension } = review(draft);
   const bothExtensions = both?.slice(proposed.length - nextExtension.length);
   // Blur can submit the field in the same click as a navigation command.
-  const holdEdit = isSaving || !!problem || editing === "newFolder" || !!renaming && (isConfirming || draft !== initialName);
+  const holdEdit = isTrashBusy || isSaving || !!problem || editing === "newFolder" || !!renaming && (isConfirming || draft !== initialName);
 
   // Unmount the field while the modal owns focus. On Cancel, reopen the
   // draft with the new suffix selected or the caret where it was removed.
@@ -255,9 +321,26 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       preload(path ? `${path}/${keys[0]}` : keys[0]);
     }
   };
-  const open = (key: string) => {
-    if (!holdEdit && byName.get(key)?.kind === "directory") {
-      openFolder(key, snapshot);
+  // A folder is visited, a file goes to its app. Several are opened only when all of them are files.
+  const canOpen = (keys: readonly string[]) => {
+    if (holdEdit) { return false; }
+    if (keys.length === 1) {
+      const kind = byName.get(keys[0])?.kind;
+      return kind === "directory" || kind === "file" && hasFileOpening;
+    }
+    return opening.canOpenSelection && keys.length === shown.length && keys.every(key => shown.includes(key));
+  };
+  const open = (keys: readonly string[]) => {
+    if (!canOpen(keys)) { return; }
+    if (keys.length > 1) {
+      opening.openSelection();
+    } else if (byName.get(keys[0])?.kind === "directory") {
+      openFolder(keys[0], snapshot);
+    } else {
+      // A menu can be for a row that was not selected. The Open is for the row it names.
+      const current = browser.get();
+      if (current && (current.selected.length !== 1 || current.selected[0] !== keys[0])) { select([keys[0]]); }
+      opening.open(keys);
     }
   };
   const listingID = view === "columns" ? `${testID}-columns-${parts.length}`
@@ -275,7 +358,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   );
   const selectedCount = shown.length;
   const count = rows.length;
-  const counts = snapshot === undefined ? t`Opening…`
+  const counts = snapshot === undefined || opening.isOpening ? t`Opening…`
     : snapshot.error ? t`Unavailable`
     : status === "size" ? t`Sorting by size…`
     : status === "modified" ? t`Sorting by date…`
@@ -345,12 +428,15 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       minWidth: 480,
       focusTarget: column,
       content: (
-        <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
+        <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`} onFocusWithin={setListFocus}>
           <CommandScope name="table" isFocusScope className="grow">
             {view === "icons" ? (
               <FilesMenu
                 byName={byName}
+                trash={trashActions}
+                hasListFocus={hasListFocus}
                 testID={`${listingID}-context`}
+                open={{ canOpen, onOpen: open }}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
               >
@@ -362,9 +448,12 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   rows={rows}
                   byName={byName}
                   selected={shown}
+                  reveal={reveal}
                   sort={sort}
                   edit={edit}
                   isBusy={holdEdit}
+                  hasFileOpening={hasFileOpening}
+                  canOpenSelection={opening.canOpenSelection}
                   emptyContent={emptyContent}
                   testID={listingID}
                   onSelect={selectRows}
@@ -373,6 +462,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               </FilesMenu>
             ) : view === "columns" ? (
               <FilesColumns
+                hasFileOpening={hasFileOpening}
                 path={path}
                 contentKey={contentKey}
                 title={folder}
@@ -380,15 +470,23 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 rows={rows}
                 byName={byName}
                 selected={shown}
+                reveal={reveal}
                 entry={single}
                 sort={sort}
                 edit={edit}
                 isBusy={holdEdit}
                 emptyContent={emptyContent}
                 activePaneRef={column}
+                trash={trashActions}
                 testID={`${testID}-columns`}
                 onSelect={selectRows}
+                canOpen={canOpen}
                 onOpen={open}
+                onOpenIn={(keys, visited) => {
+                  if (!holdEdit) {
+                    opening.open(keys, visited);
+                  }
+                }}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
                 onVisit={(target, keys) => {
@@ -400,11 +498,14 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             ) : (
               <FilesMenu
                 byName={byName}
+                trash={trashActions}
+                hasListFocus={hasListFocus}
                 dock={!volume && !editing && !holdEdit && snapshot && !snapshot.error ? {
                   parent: path, listing: snapshot,
                   action: (parent, key, listing) => browser.get()?.path === parent ? dockAction(parent, key, listing) : undefined,
                 } : undefined}
                 testID={`${listingID}-context`}
+                open={{ canOpen, onOpen: open }}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
               >
@@ -417,9 +518,12 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   details={details}
                   byName={byName}
                   selected={shown}
+                  reveal={reveal}
                   sort={sort}
                   edit={edit && { ...edit, row: edit.item, column: "name" }}
                   isBusy={holdEdit}
+                  hasFileOpening={hasFileOpening}
+                  canOpenSelection={opening.canOpenSelection}
                   emptyContent={emptyContent}
                   testID={listingID}
                   onSelect={selectRows}
@@ -450,6 +554,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             title={title}
             subtitle={subtitle}
             search={search}
+            canFind={!editing && !holdEdit}
             canGoBack={!holdEdit && (canGoBack || !!volume)}
             canGoForward={!holdEdit && canGoForward}
             hasParent={!holdEdit && hasParent}
@@ -459,7 +564,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             actions={{
               view,
               isSidebarVisible: !isSidebarCollapsed,
-              canCreate: edits.canCreate,
+              canCreate: edits.canCreate && !isTrashBusy,
               onToggleSidebar: () => onCollapseSidebar(!isSidebarCollapsed),
               onChangeView: editing || holdEdit ? undefined : changeView,
               onNewWindow: holdEdit || !onNewWindow ? undefined : () => {
@@ -467,6 +572,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 if (current) onNewWindow(current.path);
               },
               onNewFolder: edits.beginCreate,
+              onUndo: !isTrashBusy && trash.canUndo ? trash.undo : undefined,
             }}
             testID={`${testID}-toolbar`}
             onStep={by => {
@@ -548,7 +654,33 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
-        {isConfirming && renaming || editing === "newFolder" || failure ? undefined : children}
+        {trashFailure && !editing && !failure ? (
+          <CommandScope name="trash" isModal>
+            <Dialog
+              title={trash.answer?.kind === "noTrash" ? t`Trash Unavailable` : t`Trash`}
+              description={trashFailure}
+              testID={`${testID}-trash-problem`}
+              onConfirm={trash.clearAnswer}
+            />
+          </CommandScope>
+        ) : undefined}
+        {opening.problem && !editing && !failure && !trashFailure ? (
+          <OpenProblemDialog problem={opening.problem} testID={`${testID}-open-problem`} onDismiss={opening.dismiss} />
+        ) : undefined}
+        {/* Open With stays until it has said what came of it, and holds the window only while it asks. */}
+        {/* Once chosen it draws nothing, and taken away it would ask again: it stays. */}
+        {opening.question && (opening.isOpening || !editing && !failure && !trashFailure) ? (
+          <CommandScope name="openWith" isModal={!opening.isOpening}>
+            <OpenWithFiles
+              key={opening.question.id}
+              paths={opening.question.paths}
+              onChosen={opening.chosen}
+              onDone={opening.done}
+            />
+          </CommandScope>
+        ) : undefined}
+        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || opening.problem || opening.question && !opening.isOpening ? undefined : children}
+        {windowDialog}
       </WindowFrame>
     </CommandWindow>
   );

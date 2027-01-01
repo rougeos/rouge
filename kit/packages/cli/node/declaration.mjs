@@ -35,6 +35,9 @@
 // - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
 //   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
 //   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
+// - `drawsPersonalSetup`: with `hasWindow: false`, true for the one piece that draws personal setup
+//   (T2946; docs/shell-surfaces.md, "Personal setup's line"): `kit-react shell-piece` writes
+//   `personal_setup = yes`, and the compositor hands it a line of its own (T2964). It has no feed.
 // - `readsAppStates`: with `readsShellFeed`, true for the one piece that is told on its feed how each
 //   app is (its windows, whether it answers, whether it is opening) and may have the compositor end a
 //   program that is no app (T662; docs/shell-surfaces.md, "How each app is"): `kit-react shell-piece`
@@ -157,7 +160,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "usesNetwork", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "playsSound", "usesAppsService", "usesEnvironmentSessions"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "usesNetwork", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "drawsPersonalSetup", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "playsSound", "usesAppsService", "usesEnvironmentSessions"];
 
 /** The one app whose package may ask for the environments' sessions: what is behind that socket is a
  *  shell. */
@@ -310,6 +313,9 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.drawsLock !== undefined && typeof kit.drawsLock !== "boolean") throw new Error(`${file}: kit.drawsLock must be true or false`);
   if (kit.drawsLock === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsLock is only for a piece of the desktop (kit.hasWindow false)`);
   if (kit.drawsLock === true && kit.readsShellFeed === true) throw new Error(`${file}: kit.drawsLock: the piece that draws the locked screen is told nothing else, so it has no kit.readsShellFeed`);
+  if (kit.drawsPersonalSetup !== undefined && typeof kit.drawsPersonalSetup !== "boolean") throw new Error(`${file}: kit.drawsPersonalSetup must be true or false`);
+  if (kit.drawsPersonalSetup === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsPersonalSetup is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.drawsPersonalSetup === true && (kit.readsShellFeed === true || kit.drawsLock === true)) throw new Error(`${file}: kit.drawsPersonalSetup: personal setup's program has a line of its own, so it has neither kit.readsShellFeed nor kit.drawsLock`);
   if (kit.restoresApps !== undefined && typeof kit.restoresApps !== "boolean") throw new Error(`${file}: kit.restoresApps must be true or false`);
   if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
   if (kit.showsAwakeApps !== undefined && typeof kit.showsAwakeApps !== "boolean") throw new Error(`${file}: kit.showsAwakeApps must be true or false`);
@@ -469,6 +475,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.locksScreen ? { locksScreen: true } : {}),
     ...(kit.ordersSessionEnd ? { ordersSessionEnd: true } : {}),
     ...(kit.drawsLock ? { drawsLock: true } : {}),
+    ...(kit.drawsPersonalSetup ? { drawsPersonalSetup: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
     ...(kit.readsAppStates ? { readsAppStates: true } : {}),

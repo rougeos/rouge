@@ -7,7 +7,8 @@ import { log } from "./platform.ts";
 export interface Input {
   /** Why it came too early to confirm something, if it did. */
   readonly early?: "shown" | "focus" | "pointer" | "repeat";
-  /** The window it was made in, as a line in the log names it. None: it was made in no `<Window>`. */
+  /** The window it was made in, as a line in the log names it: a `<Window>`, or a shell surface that takes
+   *  the keyboard. None: it was made in neither. */
   readonly window?: string;
   /** When it went down, and whether it is a held key that came again. */
   readonly began?: InputBegan;
@@ -55,7 +56,8 @@ const REASONS = {
  *  replace, delete, allow. False when it began in the first half second in which its window was on the
  *  screen, or had the keyboard, or had the pointer over it without the keyboard: it may have been meant
  *  for what was there before. False for a held key that comes again. The person presses again, and that
- *  one is judged by itself.
+ *  one is judged by itself. A shell surface that takes the keyboard is judged as a window is; in one that
+ *  never does the answer is false.
  *
  *  Ask on the first line of the function that confirms, before anything is awaited: outside of a press
  *  or a key there is nothing to judge, and the answer is false. Cancel does not ask. In development a line
@@ -66,7 +68,7 @@ export function mayConfirm(): boolean {
   if (process.env.NODE_ENV !== "production" && !(input && handled.hasLogged)) {
     handled.hasLogged = true;
     const why = !input ? "it was asked outside of a press or a key, or after an await"
-      : !input.window ? "the input was made in no <Window>"
+      : !input.window ? "the input was made in no <Window>, nor in a shell surface that takes the keyboard"
       : `of an input in ${input.window}: ${REASONS[input.early!]}`;
     log(`[react] mayConfirm() is false: ${why} (docs/app-structure.md, "A press that confirms")`);
   }

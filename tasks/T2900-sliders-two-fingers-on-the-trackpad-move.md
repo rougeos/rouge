@@ -2,10 +2,10 @@
 id: T2900
 title: Sliders: two fingers on the trackpad move the brightness and volume
 status: in-progress
-owner: t2900-slider-swipe
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:17Z
+updated: 2026-12-31T16:42Z
 ---
 
 ## Goal
@@ -34,3 +34,9 @@ With the pointer over one of these sliders, a swipe with two fingers changes its
 - 2026-12-31T09:15Z Read by the coordinator: a59822cb43. Two repairs before it joins the 86th build: a panel that is still gliding must not stop because a slider comes under the pointer, and after a swipe past the slider's end, turning back must move it at once.
   - Only sideways swipes move a slider; up and down go on scrolling. The owner can say otherwise after trying it on the laptop.
 - 2026-12-31T09:17Z Merged kit/joint-85; both review points fixed at 3755ad7 (turning back past an end moves at once; only the momentum after a slider's own stroke is kept). Unit tests red before for the end. Hosted runs started on both processors and macOS.
+- 2026-12-31T10:14Z Both review points done at d5d6a39 (listen bit now 8388608). Turning back past an end moves at once; only momentum after a control's own stroke is kept; a coasting list is not stopped by a slider (ours sends no events). Hosted: arm64 and x86_64 70 PASS 0 FAIL, unit tests and kit-core whole pass; macOS swipe tests pass; red runs fail as expected. Canvas entry rendered off screen and looked at.
+- 2026-12-31T10:15Z Read whole by the coordinator and accepted for the 86th build. Two fingers sideways over the volume or brightness move it; up and down still scroll what is around. How it feels under the hand needs the laptop.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: the owner's try on the laptop.

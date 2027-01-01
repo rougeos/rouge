@@ -17,7 +17,9 @@ case "${1:-}" in
            sleep 3
          done
          echo "$f" ;;
-  key)   shift; for k in "$@"; do api POST "/api/hid/events/send_key?key=$k" -o /dev/null -w "$k:%{http_code} "; sleep 0.15; done; echo ;;
+  key)   shift; for k in "$@"; do api POST "/api/hid/events/send_key?key=$k" -o /dev/null -w "$k:%{http_code} "; sleep 0.15
+           # The KVM leaves a modifier pressed alone down: every letter after it is a shortcut then.
+           case $k in Meta*|Control*|Alt*|Shift*) api POST "/api/hid/events/send_key?key=$k&state=false" -o /dev/null; sleep 0.1 ;; esac; done; echo ;;
   down)  api POST "/api/hid/events/send_key?key=$2&state=true" -o /dev/null -w "$2 down:%{http_code}\n" ;;
   up)    api POST "/api/hid/events/send_key?key=$2&state=false" -o /dev/null -w "$2 up:%{http_code}\n" ;;
   type)  printf '%s' "$2" | api POST "/api/hid/print?limit=0" --data-binary @- -o /dev/null -w "type:%{http_code}\n" ;;

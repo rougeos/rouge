@@ -1,0 +1,28 @@
+---
+id: T3103
+title: Dev environments: vendor upstream Dockerfiles and publish our own images on GHCR
+status: queued
+owner: agent-env-images
+area: os
+created: 2027-01-01
+updated: 2027-01-01T19:34Z
+parent: T2937
+---
+
+## Goal
+
+Copy the upstream Dockerfiles for our three dev-environment base images (Debian 13 from devcontainers/images, Ubuntu 26.04 LTS from devcontainers/images, and Fedora 45 from fedora-toolbox) into the repo with clear upstream notes so we can pull upstream changes later, build multi-arch (x86_64 and arm64) images in GitHub Actions, and publish them on GHCR under ghcr.io/rougeos/ so we can tune them directly for Rouge.
+
+The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a note about the upstream, so we can pull changes) and publish them on github so that we can tune them."
+
+## Done when
+
+- [ ] Upstream Dockerfiles (and any helper scripts/configs they depend on) for Debian 13, Ubuntu 26.04 LTS, and Fedora 45 are copied into the repo with upstream source URL, path, pinned upstream commit/tag, license/NOTICE compliance, and sync notes
+- [ ] A GitHub Actions workflow builds multi-arch (x86_64 + arm64) images and publishes them publicly to GHCR under ghcr.io/rougeos/
+- [ ] os/services/environments/image and specs/43-dev-environments.md point to our published GHCR images
+- [ ] All three published images are verified on both x86_64 and arm64 (pull, shell session, installing a tool, project-folder file ownership, Stop/Start persistence)
+
+## Log
+
+- 2027-01-01T19:33Z assigned: agent-env-images
+- 2027-01-01T19:34Z Naming (owner, 2027-01-01): "Let's give them consistent names. Like rouge-toolbox-ubuntu." Use ghcr.io/rougeos/rouge-toolbox-debian, ghcr.io/rougeos/rouge-toolbox-ubuntu, and ghcr.io/rougeos/rouge-toolbox-fedora.

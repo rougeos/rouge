@@ -9,8 +9,8 @@
 # tested. So this element depends on theirs, to be staged after it, and may
 # write over that one file. Nothing else of systemd is ours.
 #
-# The version is systemd's and a number of ours: 261.5-2. That is newer than
-# 261.5 and older than 261.6 for bootctl and for os/files/stop/shared-efi,
+# The version is systemd's and a number of ours: 261.6-2. That is newer than
+# 261.6 and older than 261.7 for bootctl and for os/files/stop/shared-efi,
 # which replace a loader by its version alone. Raise the number with each
 # change of the patch or of an option here, or computers keep the one before.
 #
@@ -49,7 +49,7 @@ sources:
 - kind: git_repo
   url: github:systemd/systemd.git
   track: v261.*
-  ref: v261.5-0-g2b06553d1d3930be79d68a47998a48a1fb088387
+  ref: v261.6-0-g15e26e8432c41aa1e53730916b379aaa37bdcb06
 - kind: local
   path: patches/systemd
   directory: .rouge-patches
@@ -61,7 +61,7 @@ environment-nocache:
 - JOBS
 
 variables:
-  theirs: '261.5'
+  theirs: '261.6'
   ours: '%{theirs}-2'
   build-dir: _builddir
   loader-dir: '%{indep-libdir}/systemd/boot/efi'

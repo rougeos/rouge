@@ -5,7 +5,7 @@ Files (`com.rougeos.Files`) ships directly in the OS image with Kit
 The [development play set](../../os/elements/kit/play.bst) uses the
 [Files element](../../os/elements/apps/files.bst) on the development
 and test images. Select **Files** on the development strip to browse
-Home (`~/user`). Open folders, filter the listing by name, create a
+the Files folder (`~/files`). Open folders, filter the listing by name, create a
 folder or rename a file or folder.
 
 Use **New Window** (Command+N, or Ctrl+N if Control is your shortcut key)
@@ -17,12 +17,12 @@ serves as Command.
 Choose **Open Folder** in the dock to open that folder in a new window.
 Any Files windows already open keep their place.
 
-Right-click a single folder in Home in List view or its shortcut in the
+Right-click a single folder in Files in List view or its shortcut in the
 sidebar. Choose **Add to Dock** or **Remove from Dock**. Both menus
 follow the dock. Removing a shortcut leaves the folder and Favorites
 alone. The action is hidden when the dock is unavailable.
 
-In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
+In Files, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
 to rename it in place in Large Icons, List or Columns. Return accepts
 the name and Escape cancels.
@@ -34,6 +34,31 @@ as `Lake`, entering `Shore` keeps the original extension. Entering
 `Shore.png` offers `Shore.png` and `Shore.png.jpg`. When `Map.jpg` and
 `Map.pdf` share a folder, both extensions stay visible even if a search
 hides one of the files. Rename selects just `Map`.
+
+On Linux, select one or several items in a folder of Files and choose
+**File → Move to Trash**. With the listing focused, press Delete or Command+Backspace
+(Command+Delete on a Mac keyboard). You can also right-click an item
+and choose **Move to Trash**. On a selected row this moves the whole
+selection. On another row it moves only that item.
+
+Several items go one at a time. Files stops at the first one it cannot
+move, and says how many went and why. It also stops before the next
+item if the folder was changed by something else, or the window closed
+or left the folder. What already moved stays in Trash.
+
+Use **Edit → Undo** in the same window to put back everything from the
+most recent move, last moved first. If another file has taken a name,
+both items are kept and the rest stays in Trash. Rename the new file and
+try Undo again. Closing the window or switching to an external
+drive clears Undo.
+
+Undo selects what it put back and scrolls to the first of them, when
+their folder is still shown and you haven’t selected something else
+since the move. Undo is off while items are still moving.
+
+Browsing Trash and emptying it are still unavailable.
+An account without a private Trash gets an explanation. Files never
+deletes an item in place as a fallback.
 
 ## Offline build
 
@@ -82,7 +107,7 @@ The desktop entry, user unit and manual start all read those defaults.
 /usr/bin/kit-react start --app /usr/lib/rouge/apps/files
 ```
 
-- Read and watch directory listings under `$HOME/user`, including hidden
+- Read and watch directory listings under `$HOME/files`, including hidden
   entries. Linux uses inotify and `/proc/self/fd` to enumerate opened
   directories without following links. For image thumbnails, Files opens
   regular files from the listing and passes their handles to the
@@ -94,7 +119,7 @@ The desktop entry, user unit and manual start all read those defaults.
   thumbnails in `thumbnails.sqlite`. One file per account grows on demand
   up to 100,000,000 bytes including indexes. The least recently used
   pictures go first. All requested pixel sizes share the limit.
-  Only Home reuses entries across openings. Each other root needs a fresh
+  Only the Files folder reuses entries across openings. Each other root needs a fresh
   folder cache on every opening. Before displaying a hit Files rechecks
   the open file and the current directory entry. If the cache folder is
   unavailable, Files keeps thumbnails in memory alone.
@@ -111,14 +136,14 @@ The desktop entry, user unit and manual start all read those defaults.
   set to an existing data folder for the declared ID.
 - Kit owns `com.rougeos.Files` on the session bus for this process.
   Activating an open window leaves its selection intact. Activation
-  without a window opens Home.
+  without a window opens the Files folder.
 - Files declares `inode/directory`. For example, ask it to show a folder
-  with `/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --open "$HOME/user/Work"`.
-  It opens one readable folder in Home. When several windows are open,
+  with `/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --open "$HOME/files/Work"`.
+  It opens one readable folder in Files. When several windows are open,
   the request stays with the one focused when it arrived, even if focus
   moves while Files reads the folder. Closing that window cancels the request.
   A request for the current folder preserves the selection.
-  With `opensWithin` set to `home`, Kit refuses a folder outside Home or
+  With `opensWithin` set to `home`, Kit refuses a folder outside the Files folder or
   a link that leads outside before raising or opening a window. The caller
   gets `com.rougeos.Launch.NotInHome` without a path. Kit also refuses
   regular files before delivery. Files still checks the location and
@@ -127,16 +152,34 @@ The desktop entry, user unit and manual start all read those defaults.
   cache and transfers continue running.
   Quitting or ending the session keeps the saved rows for open browsers.
 
+### Quit
+
+Files runs without a window, so Quit closes its windows and the process
+stays. Kit tells each window why it closes. After a Quit the rows stay,
+with their folders, views, sizes and places, and Files keeps their order
+from front to back in `quit_windows`, since the desktop forgets an app's
+windows at a Quit. The next opening with no window brings them back:
+
+- The dock or the launcher brings back exactly the kept windows.
+- A folder asked for (the dock's Open Folder, another app) or Show in
+  Files opens in its own window first, with the kept windows beside it.
+- Another app's file dialog opens alone. The windows wait.
+
+A window the person closed, and a temporary window, do not come back.
+A crash and the end of the session follow the rules under Restoring a
+window. `quit_windows` is made at the first Quit and is outside the
+schema version: an older Files ignores it.
+
 ## External disks
 
-The Linux app shares Kit’s disk service across windows. Home stays
+The Linux app shares Kit’s disk service across windows. The Files folder stays
 available when the service is absent. Select a volume under External
 Disks to browse it. Each opening gets its own folder reader and navigation
-history. Closing the drive returns the window to its saved Home location.
+history. Closing the drive returns the window to its saved location in Files.
 New Window starts in the same folder on the same opening of the drive.
 It gets its own reader and starts with no selection. The saved row for
-that new window points to Home, so restoring it cannot reopen the drive.
-Volume browsing leaves Home edits, external file requests and the
+that new window points to the Files folder, so restoring it cannot reopen the drive.
+Volume browsing leaves edits in the Files folder, external file requests and the
 Open and Save dialogs unchanged.
 
 Eject in the sidebar or toolbar applies to the entire drive. A spinner
@@ -146,10 +189,10 @@ The desktop handles a drive that an app is using. Files says in a dialog
 that a drive could not be ejected or opened.
 
 The Linux `files-home` checks include the three External disks canvas
-scenes and a test service with different files in Home and on the drive.
+scenes and a test service with different files in the Files folder and on the drive.
 For an installed trial use disposable media. Open one partition, enter
 a folder, then eject from its sibling. Check both rows and the return
-to Home, including a Home folder with the same name. Repeat during a
+to the Files folder, including a folder there with the same name. Repeat during a
 write and after reconnecting a different drive with the same label.
 
 ## Restoring a window
@@ -173,7 +216,7 @@ The store supports all three view names. Each browser currently draws List.
 When a window closes explicitly, Files records its desktop placement ID
 and deletes its row in one transaction. The first new window may reuse
 that ID if no open or saved window holds it. The desktop can then place
-the new window where the old one was. Activation still opens Home and
+the new window where the old one was. Activation still opens the Files folder and
 an Open request still shows the requested folder. Callbacks from the old
 window have only its retired key.
 
@@ -261,7 +304,7 @@ Install `applications/com.rougeos.Files.desktop`,
 `icons/hicolor/scalable/apps/com.rougeos.Files.svg` under `/usr/share`, and
 `systemd/user/app-com.rougeos.Files.service` under `/usr/lib`. The
 desktop entry passes paths with `--files %F`. Keep the generated fields
-unchanged. Files accepts folders in Home, so the entry keeps
+unchanged. Files accepts folders in the Files folder, so the entry keeps
 `DBusActivatable=true`. Kit versions with T1315 also set
 `X-Rouge-OnBus=true` for the desktop launcher.
 
@@ -282,7 +325,7 @@ the state used for a replacement prompt. Only an explicit Replace passes
 
 The caller's abort signal and the dialog's Cancel both cancel the request.
 Dispose of outstanding requests before closing the shared cache on shutdown.
-Confirmation returns one or more Home-relative Files keys. They can
+Confirmation returns one or more Files keys, relative to the Files folder. They can
 contain internal byte names. Never use a display label as a key. The cache
 rechecks the directory identity and timestamps. Changes that leave these
 unchanged can go undetected. The listing check alone cannot pin a file
@@ -297,12 +340,12 @@ window. Its first visible frame signals `presented`. Kit checks the
 input that confirms a choice. Cancel stays available immediately. Only
 the winning pinned choice goes back to Kit.
 
-The injected server supports single and multiple file Open, single Save
-and filters. Folder requests, multiple Save and explicit access choices
-are refused. The Linux entry point leaves registration off until Files
-can display the caller’s access choice and return the person’s answer.
-Without that support Kit can omit the prompt and use the requested
-default.
+Files registers for Open and Save when it starts. The image determines
+whether the desktop forwards these requests. Open accepts one or more
+files or one or more folders under the Files folder and returns the person’s
+“Allow changes” choice when offered. You cannot select the Files folder itself,
+a hidden folder directly under it or any folder beneath such a hidden
+folder. Save accepts one file at a time. Both dialogs support filters.
 
 From the repository root, run `node --test apps/files/test/fileDialog.test.mjs`
 to exercise the windows and their input handlers with a recording host,

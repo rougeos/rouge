@@ -27,7 +27,7 @@ use rouge_power::engine::{HardwareCapabilities, PowerEngine};
 use rouge_power::logind::{DesiredHardwareTargets, LogindEvent, spawn_logind_writer_task};
 use rouge_power::policy::{self, Preferences};
 use rouge_power::profiles::{HardwareProfile, load_profile_for_machine};
-use rouge_power::sensor::{SensorEvent, spawn_sensor_task};
+use rouge_power::sensor::{SensorClaim, SensorEvent, spawn_sensor_task};
 use rouge_power::service::{ServiceChannels, run_service_loop};
 use rouge_power::state::{PersistedState, StateStore, resolve_state_dir};
 use rouge_power::sysfs;
@@ -140,7 +140,8 @@ async fn run() -> ExitCode {
     let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
     let (idle_timeout_tx, idle_timeout_rx) =
         watch::channel(engine.preferences().keyboard_idle_timeout_sec);
-    let (auto_claim_tx, auto_claim_rx) = watch::channel(engine.wants_sensor_claim());
+    let (auto_claim_tx, auto_claim_rx) =
+        watch::channel(SensorClaim::from(engine.wants_sensor_claim()));
 
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(64);
     let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(32);

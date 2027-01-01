@@ -1,4 +1,4 @@
-// One transfer attempt. The queue validates Home-relative keys and keeps the
+// One transfer attempt. The queue validates Files-relative keys and keeps the
 // original selection across waits, retries and a change of target name.
 import type { FileHandle } from "node:fs/promises";
 import { copyWithoutReplacing, identifyEntries, moveWithoutReplacing, type Entry } from "@rouge-kit/fs";

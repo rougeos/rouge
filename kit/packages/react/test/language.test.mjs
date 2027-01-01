@@ -57,11 +57,13 @@ test("the language is sent before the first commit, and again when it changes", 
 
   // The pseudo-language is English to the text engine. The words are in the language they are sent with.
   setLanguage("pseudo-long");
+  await until(() => languages().length === 2, "the language again");
   assert.deepEqual(languages(), ["en", "en"]);
   const { cut } = calls.filter((c) => c.op === "language").at(-1).words;
   assert.ok(cut !== "Cut" && cut.startsWith("⟦"), cut);
   // The same language again changes nothing.
   setLanguage("pseudo-long");
+  await new Promise((r) => setImmediate(r));
   assert.deepEqual(languages(), ["en", "en"]);
   setLanguage("en");
 });

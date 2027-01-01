@@ -4,7 +4,7 @@ import { IconButton, SearchField, Toolbar, ToolbarSpace, ToolbarTitle } from "@r
 import { panelLeft, squarePen } from "@rouge-kit/icons";
 import { plural, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { NewNote } from "./commands.ts";
+import { Find, NewNote } from "./commands.ts";
 
 //
 // Props.
@@ -61,6 +61,7 @@ export const NotesToolbar: FC<NotesToolbarProps> = props => {
           label={t`Search Notes`}
           placeholder={t`Search`}
           variant="light"
+          findCommand={Find}
           testID={`${testID}-search`}
           onChange={search.onChange}
         />

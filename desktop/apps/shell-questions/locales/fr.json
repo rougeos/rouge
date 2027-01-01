@@ -152,8 +152,9 @@
         "src/diskQuestion.tsx:60",
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:57",
+        "src/questions.tsx:58",
         "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
@@ -466,8 +467,9 @@
       "source": "Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:39",
-        "src/questions.tsx:57",
+        "src/questions.tsx:58",
         "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
@@ -477,7 +479,8 @@
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:43",
-        "src/questions.tsx:64",
+        "src/questions.tsx:65",
+        "src/stuckQuestion.tsx:59",
         "src/webLinkQuestion.tsx:45"
       ],
       "state": "draft",
@@ -563,227 +566,6 @@
       "state": "draft",
       "translation": "Cela n’a pas fonctionné. Réessayez."
     },
-    "38_UVd9-": {
-      "source": "Your default",
-      "where": [
-        "src/openWithDialog.tsx:92"
-      ],
-      "state": "draft",
-      "translation": "Votre choix"
-    },
-    "aTKNGUGa": {
-      "source": "Used now",
-      "where": [
-        "src/openWithDialog.tsx:92"
-      ],
-      "state": "draft",
-      "translation": "Utilisée actuellement"
-    },
-    "EdYkfkUc": {
-      "source": "From {$source}",
-      "where": [
-        "src/openWithDialog.tsx:112",
-        "src/questionCard.tsx:219"
-      ],
-      "state": "draft",
-      "translation": "Depuis {$source}"
-    },
-    "QIif0z7M": {
-      "source": "Its ID is {$appId}.",
-      "where": [
-        "src/openWithDialog.tsx:113",
-        "src/questionCard.tsx:196",
-        "src/questionCard.tsx:197",
-        "src/questionNotice.tsx:106"
-      ],
-      "state": "draft",
-      "translation": "Son identifiant est {$appId}."
-    },
-    "fRykXTwz": {
-      "source": "Can’t be opened from a link.",
-      "where": [
-        "src/openWithDialog.tsx:114"
-      ],
-      "state": "draft",
-      "translation": "Impossible à ouvrir depuis un lien."
-    },
-    "nyQWMb8o": {
-      "source": "Suggested",
-      "where": [
-        "src/openWithDialog.tsx:120"
-      ],
-      "state": "draft",
-      "translation": "Suggérées"
-    },
-    "E4m8eDd7": {
-      "source": "Other Apps",
-      "where": [
-        "src/openWithDialog.tsx:121"
-      ],
-      "state": "draft",
-      "translation": "Autres apps"
-    },
-    "LQ_fP_5l": {
-      "source": "File type not listed",
-      "where": [
-        "src/openWithDialog.tsx:121"
-      ],
-      "state": "draft",
-      "translation": "Type de fichier non indiqué"
-    },
-    "l0O2F_U9": {
-      "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
-      "where": [
-        "src/openWithDialog.tsx:130"
-      ],
-      "state": "draft",
-      "translation": "Votre app par défaut n’est pas disponible. Choisissez une autre app pour « {$fileName} »."
-    },
-    "5M9VlQmu": {
-      "source": "Choose an app for “{$fileName}”.",
-      "where": [
-        "src/openWithDialog.tsx:130"
-      ],
-      "state": "draft",
-      "translation": "Choisissez une app pour « {$fileName} »."
-    },
-    "Ggnv1xR6": {
-      "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
-      "where": [
-        "src/openWithDialog.tsx:131"
-      ],
-      "state": "draft",
-      "translation": "Votre app par défaut pour « {$fileName} » n’est pas disponible. Aucune autre app n’indique ce type de fichier."
-    },
-    "8mYrNLb8": {
-      "source": "No installed app lists this file type. One may still open “{$fileName}”.",
-      "where": [
-        "src/openWithDialog.tsx:132"
-      ],
-      "state": "draft",
-      "translation": "Aucune app installée n’indique ce type de fichier. L’une d’elles peut tout de même ouvrir « {$fileName} »."
-    },
-    "-VZmmw7K": {
-      "source": "Can’t read your default app settings, so Always Open is off.",
-      "where": [
-        "src/openWithDialog.tsx:133"
-      ],
-      "state": "draft",
-      "translation": "Impossible de lire vos réglages d’apps par défaut : « Toujours ouvrir » est désactivé."
-    },
-    "skdJl5hw": {
-      "source": "This is already your default app for this file type.",
-      "where": [
-        "src/openWithDialog.tsx:135"
-      ],
-      "state": "draft",
-      "translation": "C’est déjà votre app par défaut pour ce type de fichier."
-    },
-    "ygSwffEj": {
-      "source": "This app may not open this file type.",
-      "where": [
-        "src/openWithDialog.tsx:136"
-      ],
-      "state": "draft",
-      "translation": "Cette app ne peut peut-être pas ouvrir ce type de fichier."
-    },
-    "jPQACEUg": {
-      "source": "Always Open sets the default app for this file type.",
-      "where": [
-        "src/openWithDialog.tsx:137"
-      ],
-      "state": "draft",
-      "translation": "« Toujours ouvrir » définit l’app par défaut pour ce type de fichier."
-    },
-    "N-YfO6ol": {
-      "source": "{$browser} wants to open this app.",
-      "where": [
-        "src/openWithDialog.tsx:140"
-      ],
-      "state": "draft",
-      "translation": "{$browser} veut ouvrir cette app."
-    },
-    "z9CiH_in": {
-      "source": "{$browser} wants to open an app. Choose which one.",
-      "where": [
-        "src/openWithDialog.tsx:140"
-      ],
-      "state": "draft",
-      "translation": "{$browser} veut ouvrir une app. Choisissez laquelle."
-    },
-    "wvVhkwOq": {
-      "source": "From now on, this type of link opens in the chosen app without asking.",
-      "where": [
-        "src/openWithDialog.tsx:142"
-      ],
-      "state": "draft",
-      "translation": "Désormais, ce type de lien s’ouvrira dans l’app choisie sans demander."
-    },
-    "6-d-oOyz": {
-      "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
-      "where": [
-        "src/openWithDialog.tsx:143"
-      ],
-      "state": "draft",
-      "translation": "« Toujours ouvrir » utilise désormais l’app choisie pour ce type de lien, sans demander."
-    },
-    "j9TOKbjA": {
-      "source": "Open With",
-      "where": [
-        "src/openWithDialog.tsx:148"
-      ],
-      "state": "draft",
-      "translation": "Ouvrir avec"
-    },
-    "1TNIigcr": {
-      "source": "Open",
-      "where": [
-        "src/openWithDialog.tsx:150",
-        "src/questionCard.tsx:238"
-      ],
-      "state": "draft",
-      "translation": "Ouvrir"
-    },
-    "woZnDjJ7": {
-      "source": "Open Once",
-      "where": [
-        "src/openWithDialog.tsx:150"
-      ],
-      "state": "draft",
-      "translation": "Ouvrir une fois"
-    },
-    "8cZ2tZgX": {
-      "source": "Always Open",
-      "where": [
-        "src/openWithDialog.tsx:151"
-      ],
-      "state": "draft",
-      "translation": "Toujours ouvrir"
-    },
-    "t58FcjlD": {
-      "source": "File type",
-      "where": [
-        "src/openWithDialog.tsx:163"
-      ],
-      "state": "draft",
-      "translation": "Type de fichier"
-    },
-    "Yu2q-Kpp": {
-      "source": "Link type",
-      "where": [
-        "src/openWithDialog.tsx:163"
-      ],
-      "state": "draft",
-      "translation": "Type de lien"
-    },
-    "VDvaN2bU": {
-      "source": "Apps",
-      "where": [
-        "src/openWithDialog.tsx:168"
-      ],
-      "state": "draft",
-      "translation": "Apps"
-    },
     "0TPEBZqF": {
       "source": {
         "match": [
@@ -840,7 +622,8 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:49"
+        "src/pausedAppRow.tsx:49",
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "Forcer à quitter"
@@ -893,6 +676,16 @@
       "state": "draft",
       "translation": "Ne demande aucune autorisation."
     },
+    "QIif0z7M": {
+      "source": "Its ID is {$appId}.",
+      "where": [
+        "src/questionCard.tsx:196",
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "Son identifiant est {$appId}."
+    },
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
@@ -934,6 +727,14 @@
       "state": "draft",
       "translation": "Empaqueté par {$source}"
     },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/questionCard.tsx:219"
+      ],
+      "state": "draft",
+      "translation": "Depuis {$source}"
+    },
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
@@ -965,6 +766,14 @@
       ],
       "state": "draft",
       "translation": "Ne pas ouvrir"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "Ouvrir"
     },
     "8Cmm9mQB": {
       "source": "{$name} wants to record sound with the microphone",
@@ -1069,6 +878,38 @@
       ],
       "state": "draft",
       "translation": "Une app n’a pas pu s’ouvrir. Control-Command-N mène au message."
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Ne répond pas"
+    },
+    "k0WKIrQ7": {
+      "source": "{$appName} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost.",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$appName} ne répond pas. Vous pouvez attendre ou forcer l’app à quitter. Ce qu’elle n’a pas enregistré sera alors perdu."
+    },
+    "hQOBwUd5": {
+      "source": "Wait",
+      "where": [
+        "src/stuckDialog.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Attendre"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/useStuckQuestion.ts:88"
+      ],
+      "state": "draft",
+      "translation": "Fenêtre"
     }
   }
 }

@@ -327,7 +327,7 @@ impl Refusal {
                 kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
                 opens.join(", ")
             ),
-            Refusal::NotInHome => "this app opens only what is in Home".into(),
+            Refusal::NotInHome => "this app opens only what is in Files".into(),
             Refusal::Unreadable { path } => format!("{} could not be read", printable(path)),
             Refusal::Stalled { path: Some(path) } => format!(
                 "{} did not answer within {} s (a disk or a network folder that does not answer): nothing was opened",

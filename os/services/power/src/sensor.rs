@@ -131,6 +131,37 @@ pub trait SensorTransport {
     fn next_signal(&mut self) -> impl Future<Output = Option<ProxySignal>> + '_;
 }
 
+/// Desired ambient-light claim state sent from the main service loop to the
+/// sensor task.
+///
+/// - `want_claim` is `true` only when the session is active, automatic
+///   brightness is enabled, and an available light has a profile curve.
+/// - `active_epoch` increments whenever `logind` reports the session becoming
+///   active (`SessionActive(true)` or `Reconnected { active: true }`), so a
+///   `ClaimLight` refused before the session reached foreground is retried once
+///   when the session activates without any timer or `SensorProxy` restart,
+///   while a refusal on an already-active session never loops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SensorClaim {
+    pub want_claim: bool,
+    pub active_epoch: u64,
+}
+
+impl SensorClaim {
+    pub const fn new(want_claim: bool, active_epoch: u64) -> Self {
+        Self {
+            want_claim,
+            active_epoch,
+        }
+    }
+}
+
+impl From<bool> for SensorClaim {
+    fn from(want_claim: bool) -> Self {
+        Self::new(want_claim, 0)
+    }
+}
+
 enum OwnerOutcome {
     Done,
     Reappeared,
@@ -143,10 +174,16 @@ enum OwnerOutcome {
 /// - Probes `HasAmbientLight` (read-only, NO `ClaimLight`) once per owner of
 ///   `net.hadess.SensorProxy` and tracks `PropertiesChanged`, whatever
 ///   `auto_claim_rx` says.
-/// - Calls `ClaimLight` ONLY when `has_ambient_light && *auto_claim_rx`.
+/// - Calls `ClaimLight` ONLY when `has_ambient_light && auto_claim.want_claim`.
+/// - Releases the claim (`ReleaseLight`) whenever `want_claim` becomes `false`
+///   (e.g. session becomes inactive on account switch, or automatic brightness
+///   is turned off).
+/// - On `ClaimLight` failure, emits `SensorEvent::NoData` once and does NOT
+///   loop; retries once if `active_epoch` advances (session becomes active),
+///   if `want_claim` cycles `false -> true`, or if `SensorProxy` restarts.
 pub async fn run_sensor_with_transport<T: SensorTransport>(
     mut transport: T,
-    mut auto_claim_rx: watch::Receiver<bool>,
+    mut auto_claim_rx: watch::Receiver<SensorClaim>,
     tx: mpsc::Sender<SensorEvent>,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
@@ -174,7 +211,7 @@ pub async fn run_sensor_with_transport<T: SensorTransport>(
 
 async fn wait_for_service_reappear<T: SensorTransport>(
     transport: &mut T,
-    auto_claim_rx: &mut watch::Receiver<bool>,
+    auto_claim_rx: &mut watch::Receiver<SensorClaim>,
     tx: &mpsc::Sender<SensorEvent>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> bool {
@@ -205,7 +242,7 @@ async fn wait_for_service_reappear<T: SensorTransport>(
 
 async fn run_one_owner_lifecycle<T: SensorTransport>(
     transport: &mut T,
-    auto_claim_rx: &mut watch::Receiver<bool>,
+    auto_claim_rx: &mut watch::Receiver<SensorClaim>,
     tx: &mpsc::Sender<SensorEvent>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> OwnerOutcome {
@@ -226,10 +263,24 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
         return OwnerOutcome::Done;
     }
 
+    // Active epoch at which ClaimLight was last refused for this SensorProxy
+    // owner. Cleared when want_claim turns false, has_als turns false, or a
+    // claim succeeds, so refusal on an already-active session never loops,
+    // while a subsequent SessionActive(true) (new active_epoch) retries once.
+    let mut refused_epoch: Option<u64> = None;
+
     loop {
-        // Read-only watch mode whenever sensor is absent or auto_claim is off:
-        // ZERO ClaimLight calls while tracking HasAmbientLight & owner loss.
-        while !has_als || !*auto_claim_rx.borrow_and_update() {
+        // Read-only watch mode whenever sensor is absent, auto_claim is off, or
+        // ClaimLight was already refused in the current active epoch: ZERO
+        // ClaimLight calls while tracking HasAmbientLight & owner loss.
+        loop {
+            let req = *auto_claim_rx.borrow_and_update();
+            if !req.want_claim || !has_als {
+                refused_epoch = None;
+            }
+            if has_als && req.want_claim && refused_epoch != Some(req.active_epoch) {
+                break;
+            }
             tokio::select! {
                 _ = shutdown_rx.changed() => return OwnerOutcome::Done,
                 res = auto_claim_rx.changed() => {
@@ -241,6 +292,9 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                     Some(ProxySignal::PropertiesChanged { has_ambient_light: Some(v), .. }) => {
                         if v != has_als {
                             has_als = v;
+                            if !has_als {
+                                refused_epoch = None;
+                            }
                             if tx.send(SensorEvent::Present(has_als)).await.is_err() {
                                 return OwnerOutcome::Done;
                             }
@@ -267,39 +321,54 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
             }
         }
 
-        // Claimed mode: has_als == true && *auto_claim_rx == true.
+        // Claimed mode: has_als == true && want_claim == true && refused_epoch != Some(active_epoch).
+        let claim_epoch = auto_claim_rx.borrow().active_epoch;
         let deadline = tokio::time::Instant::now() + CLAIM_TIMEOUT;
-        let claimed = tokio::select! {
-            _ = shutdown_rx.changed() => return OwnerOutcome::Done,
-            res = auto_claim_rx.changed() => {
-                if res.is_err() {
-                    return OwnerOutcome::Done;
+        let claimed = {
+            let mut claim_fut =
+                std::pin::pin!(tokio::time::timeout_at(deadline, transport.claim_light()));
+            loop {
+                tokio::select! {
+                    _ = shutdown_rx.changed() => return OwnerOutcome::Done,
+                    res = auto_claim_rx.changed() => {
+                        if res.is_err() {
+                            return OwnerOutcome::Done;
+                        }
+                        if !auto_claim_rx.borrow_and_update().want_claim {
+                            break None;
+                        }
+                    }
+                    res = &mut claim_fut => break Some(res),
                 }
-                if !*auto_claim_rx.borrow_and_update() {
-                    // C1: release any claim that may have succeeded on the wire.
-                    let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                }
-                continue;
             }
-            res = tokio::time::timeout_at(deadline, transport.claim_light()) => res,
+        };
+        let Some(claimed) = claimed else {
+            // C1: release any claim that may have succeeded on the wire.
+            let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
+            refused_epoch = None;
+            continue;
         };
         match claimed {
-            Ok(Ok(())) => {}
+            Ok(Ok(())) => {
+                refused_epoch = None;
+            }
             Ok(Err(e)) => {
                 log!("rouge-power: ambient light ClaimLight failed ({e})");
                 if tx.send(SensorEvent::NoData).await.is_err() {
                     return OwnerOutcome::Done;
                 }
-                return OwnerOutcome::WaitForReappear;
+                refused_epoch = Some(claim_epoch);
+                continue;
             }
             Err(_) => {
                 log!("rouge-power: ambient light ClaimLight timed out after 3s");
-                // C1: release any late claim before returning to waiting.
+                // C1: release any late claim before returning to watch mode.
                 let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                 if tx.send(SensorEvent::NoData).await.is_err() {
                     return OwnerOutcome::Done;
                 }
-                return OwnerOutcome::WaitForReappear;
+                refused_epoch = Some(claim_epoch);
+                continue;
             }
         }
 
@@ -353,7 +422,7 @@ async fn run_one_owner_lifecycle<T: SensorTransport>(
                     if res.is_err() {
                         return OwnerOutcome::Done;
                     }
-                    if !*auto_claim_rx.borrow_and_update() {
+                    if !auto_claim_rx.borrow_and_update().want_claim {
                         let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                         break;
                     }
@@ -676,7 +745,7 @@ impl SensorTransport for ZbusSensorTransport {
 
 /// Spawn the non-blocking ambient light sensor task on the current Tokio runtime.
 pub fn spawn_sensor_task(
-    auto_claim_rx: watch::Receiver<bool>,
+    auto_claim_rx: watch::Receiver<SensorClaim>,
     tx: mpsc::Sender<SensorEvent>,
     shutdown_rx: watch::Receiver<bool>,
 ) {

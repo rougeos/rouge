@@ -1,7 +1,8 @@
 // Task Manager (T506, T2544). Resource readings come from the desktop.
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import {
-  CloseWindow, CommandWindow, defineShortcuts, Quit, role, STANDARD_SHORTCUTS, useCommandRegistry, type MenuBarMenu,
+  CloseWindow, command, CommandWindow, Copy, Cut, defineShortcuts, item, Paste, Quit, Redo, role, SelectAll, separator,
+  STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import {
   Button, Column, Dialog, SearchField, Table, Toolbar, ToolbarGroup, ToolbarTitle, WindowContent, WindowFrame,
@@ -13,7 +14,7 @@ import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import { type RunningApp } from "./useRunningApps.ts";
-import { includesLaunches, sameLaunches, useTaskManager, type Launch, type TaskManagerActions } from "./useTaskManager.ts";
+import { growsFrom, includesLaunches, sameLaunches, useTaskManager, type Launch, type TaskManagerActions } from "./useTaskManager.ts";
 import { useTaskManagerWindow, type WindowState } from "./useTaskManagerWindow.ts";
 
 //
@@ -26,6 +27,11 @@ interface ActivityRow extends RunningApp {
   readonly isLaunchUnsure?: boolean;
   readonly started?: string;
   readonly children?: readonly ActivityRow[];
+}
+
+interface PickedRow extends ActivityRow {
+  /** When the person pressed it, in milliseconds since 1970. */
+  readonly pickedAt: number;
 }
 
 //
@@ -41,13 +47,30 @@ const rowKey = (row: ActivityRow) => row.key;
 const childRows = (row: ActivityRow) => row.children;
 
 // These commands close Task Manager itself, regardless of the table's selection.
-const KEYMAP = defineShortcuts([CloseWindow, Quit], {
+const Find = command("edit.find", { title: t`Find` });
+const KEYMAP = defineShortcuts([Find, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit], {
+  "edit.find": "Mod+F",
+  "edit.undo": STANDARD_SHORTCUTS["edit.undo"],
+  "edit.redo": STANDARD_SHORTCUTS["edit.redo"],
+  "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
+  "edit.copy": STANDARD_SHORTCUTS["edit.copy"],
+  "edit.paste": STANDARD_SHORTCUTS["edit.paste"],
+  "edit.selectAll": STANDARD_SHORTCUTS["edit.selectAll"],
   "window.close": STANDARD_SHORTCUTS["window.close"],
   "app.quit": STANDARD_SHORTCUTS["app.quit"],
+}, {
+  "edit.redo": STANDARD_ALTERNATES["edit.redo"],
 });
 const MENUS: readonly MenuBarMenu[] = [
   { title: t`Task Manager`, items: [role("quit")] },
   { title: t({ context: "menu title" })`File`, items: [role("close")] },
+  {
+    title: t({ context: "menu title" })`Edit`,
+    items: [
+      role("undo"), role("redo"), separator, role("cut"), role("copy"), role("paste"), role("selectAll"), separator,
+      item(Find),
+    ],
+  },
 ];
 const onClose = () => {};
 
@@ -129,7 +152,8 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const [expanded, setExpanded] = useState<string[]>(() =>
     isSample && activity.kind === "value" ? activity.value.filter(row => (row.launches?.length ?? 0) > 1)
       .slice(0, 1).map(row => row.app.id) : []);
-  const [selection, setSelection] = useState<ActivityRow>();
+  const [selection, setSelection] = useState<PickedRow>();
+  const [hasAskedToQuit, setHasAskedToQuit] = useState(false);
   const [isFollowingQuit, setIsFollowingQuit] = useState(false);
   const [confirmation, setConfirmation] = useState<ActivityRow>();
   const active = useRef<() => void>(undefined);
@@ -227,13 +251,23 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const shown = selection && findRow(selection.key);
   let selected = selection && shown && shown.isLaunchUnsure === selection.isLaunchUnsure
     && sameLaunches(shown.launches, selection.launches) ? selection : undefined;
+  // While an app starts, more becomes known of the launches that were picked. Take that in, but never
+  // under an open question. An empty pick names no run, so it takes only runs older than the press.
+  if (!selected && !confirmation && selection && shown?.launches.length) {
+    const isFirstTold = !selection.launches.length && shown.launches.every(({ startedAt }) =>
+      startedAt !== undefined && startedAt <= selection.pickedAt);
+    const hasGrown = !shown.isLaunchUnsure && !selection.isLaunchUnsure && growsFrom(shown.launches, selection.launches);
+    if (isFirstTold || hasGrown) {
+      selected = { ...shown, pickedAt: selection.pickedAt };
+    }
+  }
   // Copies can exit before Quit replies. Keep only a shrinking group of the
   // same launches, so a departed copy cannot rejoin the selection later.
   if (isFollowingQuit && !confirmation && request && selection && shown && !shown.isLaunchUnsure
     && ["asking", "asked", "askedToClose", "partial", "kept", "stillOpen", "notAnswering", "groupNotAnswering"].includes(request.status)
     && shown.launches.length > 0 && shown.launches.length < selection.launches.length
     && includesLaunches(selection.launches, shown.launches)) {
-    selected = shown;
+    selected = { ...shown, pickedAt: selection.pickedAt };
   }
   const isPending = request?.status === "asking" || request?.status === "forcing";
   const target = !isPending && onQuit && selected?.launches.length ? selected : undefined;
@@ -244,6 +278,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
     }
     active.current = undefined;
     const isGroup = target.key === target.app.id;
+    setHasAskedToQuit(true);
     setIsFollowingQuit(!confirmation && isGroup && !target.isLaunchUnsure && target.launches.length > 1);
     onQuit({ app: target.app, launches: target.launches, isGroup }, confirmation ? "force" : "quit");
     setConfirmation(undefined);
@@ -252,6 +287,12 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   useLayoutEffect(() => {
     active.current = quit;
     if (selection !== selected) {
+      // Say why a pick was let go while its app is still listed. After the person's own Quit or Force
+      // Quit, what that request says stands.
+      if (selection && !selected && !hasAskedToQuit
+        && rows.some(row => row.app.id === selection.app.id && row.launches.length)) {
+        setHasChanged(true);
+      }
       setSelection(selected);
     }
     if (confirmation && confirmation !== target) {
@@ -336,6 +377,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
               label={t`Search apps`}
               placeholder={t`Find`}
               variant="light"
+              findCommand={isAppWindow && !(confirmation && confirmation === target) ? Find : undefined}
               isDisabled={activity.kind !== "value"}
               testID={`${testID}-search`}
               onChange={text => {
@@ -376,8 +418,10 @@ export const TaskManager: FC<TaskManagerProps> = props => {
             onSelectionChange={([key]) => {
               setHasChanged(false);
               setIsFollowingQuit(false);
+              setHasAskedToQuit(false);
               clearRequest?.();
-              setSelection(findRow(key));
+              const row = findRow(key);
+              setSelection(row && { ...row, pickedAt: Date.now() });
             }}
             onExpandedChange={keys => {
               setExpanded(keys);

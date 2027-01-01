@@ -112,7 +112,7 @@ class Trial:
     def __init__(self, user, home):
         self.p = pwd.getpwnam(user)
         self.uid = self.p.pw_uid
-        self.home = home or f"{self.p.pw_dir}/user/.app-folders-test"
+        self.home = home or f"{self.p.pw_dir}/files/.app-folders-test"
         self.apps = f"{self.home}/apps"
         self.session = {
             "PATH": "/usr/bin:/bin", "HOME": self.home, "LANG": "C.UTF-8",
@@ -492,7 +492,7 @@ def full(user, home=None):
     for name, text, mode in (("node", NODE, 0o755), ("state.mjs", STATE, 0o644), ("fill.py", FILL, 0o644)):
         put(f"{work}/{name}", text)
         os.chmod(f"{work}/{name}", mode)
-    t = Trial(user, home or f"{pwd.getpwnam(user).pw_dir}/user/.app-folders-full")
+    t = Trial(user, home or f"{pwd.getpwnam(user).pw_dir}/files/.app-folders-full")
     at, env = f"{t.apps}/{FILES}", {"PATH": "/usr/bin", "HOME": t.home}
     database = f"{at}/reserved/state.db"
     filler = None
@@ -675,7 +675,7 @@ def s_second_start(s):
 
 
 def s_snapshot(s):
-    snap = f"{s.home}/user/.app-folders-snapshot"
+    snap = f"{s.home}/files/.app-folders-snapshot"
     made = s.run("btrfs subvolume snapshot $1/apps $2", s.home, snap)
     at = f"{snap}/{FILES}"
     held = sorted(f for _, _, fs in os.walk(at) for f in fs)
@@ -703,7 +703,7 @@ def s_sign_in(s):
 def s_opens(s, env=None, kind="inode/directory"):
     """Files opens a folder in the program the person chose for folders."""
     d, c = f"{s.env['XDG_DATA_HOME']}/applications", f"{s.env['XDG_CONFIG_HOME']}/mimeapps.list"
-    work, had = f"{s.home}/user/.app-folders-open", get(c)
+    work, had = f"{s.home}/files/.app-folders-open", get(c)
     env = env or environ(s.main_pid(UNIT))
     try:
         s.run('mkdir -p "$1/a folder" "$2" && printf %s "$3" > $1/chosen && chmod 700 $1/chosen && printf %s "$4" > $1/open.mjs && '

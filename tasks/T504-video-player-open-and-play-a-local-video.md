@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T09:19Z
+updated: 2026-12-31T17:04Z
 blocked: Does the bar start moving as soon as you press Play, and does the spacing under “Can’t play this video” look right? In “Local video”, click the picture to play, pause and resume. The bar no longer waits for the first clock update. The picture stays still and there’s no sound. In “Unsupported video”, the title and description now use the same layout as other apps.
 waiting: the owner
 parent: T118
@@ -132,3 +132,7 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-31T09:19Z Iteration 4 is local at 44fd66372c on kit/t504-video. The PlaybackBar file matches Kit’s 7ae9959c9f exactly. Play supplies a start time, a position and a speed. The simulated clip has one timer for the end.
   - Video and Canvas passed type checking. I reviewed both scenes in light and dark. The seek target still measures 644 × 22 points and reads 0:34 of 1:36. EmptyState leaves 6 points between the title and description. The still renders cannot show startup timing.
 - 2026-12-31T09:19Z blocked: Does the bar start moving as soon as you press Play, and does the spacing under “Can’t play this video” look right? In “Local video”, click the picture to play, pause and resume. The bar no longer waits for the first clock update. The picture stays still and there’s no sound. In “Unsupported video”, the title and description now use the same layout as other apps.
+- 2026-12-31T10:49Z Compared Kit’s accepted PlaybackBar at d96463bd24 with the fourth preview’s 7ae9959c9f. The props and drawing are the same. The shared control now sets its binding once instead of asking React again on every pixel.
+  - Use the shared version from desktop 86 when this goes live. Keep the clock stable between changes to playback position and speed, with speed zero during loading. Timing and the unsupported message are still in review.
+- 2026-12-31T17:04Z I compared the PlaybackBar in desktop 86 on main at 77bfc5ef59 with Kit’s first-frame repair at 10a8c659a0. The files match. Video uses the window bar with elapsed and total time. The fourth preview’s 644-point seek target is wider than the changed range. I left that review unchanged.
+  - When integrating Video, check a narrow window on the first frame and after resizing. Below the width for either time the bar keeps 16 points of height. From about 135 to 191 points the line leaves more space for short times.

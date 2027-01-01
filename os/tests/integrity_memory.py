@@ -495,10 +495,10 @@ def t_delivery():
                 "not added; the only key files in the account are Flathub's and Flatport's"),
         "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
                 "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
-                "~/user is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
+                "~/files is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
                 ".local/state, sandbox, cache, tmp, reserved: T756, T2062) are each a mount of its own, where its variables lead, and take a "
                 "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
-                "same seven and still reads and writes ~/user. Files, given a program that crashes before it has the app's name, "
+                "same seven and still reads and writes ~/files. Files, given a program that crashes before it has the app's name, "
                 "answers a launch of it within 10 s with an error whose message is its id (DidNotStart's), and starts again once it has its own program "
                 "(T714). The TEST app, open, refuses as not a copy of it a launch from the ordinary app's sandbox, which the bus "
                 "proxy lets through (T661). A text file given to the TEST app "
@@ -770,7 +770,7 @@ F1_SCRIPTS = {"ar": ("627", "Noto Sans Arabic", "Noto Naskh Arabic"),
 # and an emoji with no family.
 F1_RECORDED = [":charset=76f4", ":charset=1f600"]
 # The sans families with a SemiBold file of their own (rouge/noto-semibold.bst, T374).
-F1_SEMIBOLD = 52
+F1_SEMIBOLD = 51
 F1_CONF = "/etc/fonts/conf.d/52-rouge-fonts.conf"
 F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 
@@ -778,7 +778,11 @@ F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 def f1_cases(families):
     """(pattern, the family it must give)."""
     ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
-    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
+    # The code font (D492) where the image has it; what it lacks is Noto Sans
+    # Mono's, and what that lacks too DejaVu Sans Mono's.
+    code = "CommitMonoV143" if "CommitMonoV143" in families else "Noto Sans Mono"
+    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", code), ("Commit Mono", code),
+             ("monospace:charset=436", "Noto Sans Mono"), ("monospace:charset=276f", "DejaVu Sans Mono"),
              # A bare hyphen starts a size in a pattern: `system-ui` asks for
              # the family "system", and any fallback answers (T341).
              ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
@@ -805,8 +809,9 @@ def t_fonts():
     image carries are valid, so that no program builds its own; and a cache
     made under an older image, with other fonts, hides none of this image's
     and names none that is gone (T1147)."""
-    crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
-            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
+    crit = ("fc-match gives Noto Sans, Noto Serif, Commit Mono (if fontconfig has it) or Noto Sans Mono, and Noto Color "
+            "Emoji for sans-serif, serif, monospace and emoji, Noto Sans Mono and DejaVu Sans Mono in turn for what the "
+            "code font lacks, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
             "one and a Han one in Japanese and in Chinese give Rouge System Thai, Rouge System Korean and the Noto CJK "
             "variant by system-ui and by Rouge System, and a program that is not ours (pango-view) draws Latin, Thai "
             "and Korean in system-ui with the desktop's own files, by their sha256; the file fc-match gives for emoji "

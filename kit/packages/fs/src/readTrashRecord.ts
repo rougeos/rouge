@@ -15,6 +15,10 @@ export interface TrashRecord {
   readonly parent: Uint8Array | undefined;
   /** The item's own, for `putBack`. */
   readonly item: Uint8Array | undefined;
+  /** True: something in it may be gone: a removal of it began and did not end. False means nothing:
+   *  where the record could not be written, nothing on the disk tells a whole folder from a partly
+   *  removed one. What is sure comes only from `removeFromTrash`'s answer: `removed` above 0. */
+  readonly isPartial: boolean;
 }
 
 export type TrashRecordResult =
@@ -53,7 +57,9 @@ export async function readTrashRecord(trash: OpenDirectory, name: EntryName): Pr
   const answer = await host.readTrashRecord(directory, bytes);
   switch (answer.kind) {
     case "read":
-      return { kind: answer.kind, path: answer.path, deletedAt: answer.deletedAt, parent: answer.parent, item: answer.item };
+      return {
+        kind: answer.kind, path: answer.path, deletedAt: answer.deletedAt, parent: answer.parent, item: answer.item, isPartial: answer.isPartial ?? false,
+      };
     case "failed":
       return { kind: answer.kind, code: getSystemErrorName(-answer.errno) };
     default:

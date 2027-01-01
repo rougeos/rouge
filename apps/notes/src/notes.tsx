@@ -108,7 +108,7 @@ export const Notes: FC<NotesProps> = props => {
   const [isListHidden, setListHidden] = useState(false);
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
-  const { notes, note, failure, create, select, change, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
+  const { notes, note, place, failure, create, select, change, keepPlace, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
   const hasDraft = failure === "save" || failure === "conflict";
   const showsList = !isListHidden;
   const items = useMemo(() => notes.flatMap(row => {
@@ -136,14 +136,15 @@ export const Notes: FC<NotesProps> = props => {
     }];
   }), [notes, note, query, hasDraft]);
   const editor = useRef<HostNode>(null);
-  const [createdId, setCreatedId] = useState<string>();
+  // The app's window starts in the note it resumes, then in each new one.
+  const [focusId, setFocusId] = useState(isAppWindow ? note?.noteId : undefined);
 
-  // Selecting with arrows keeps focus in the list. Only a new note asks for it.
+  // Selecting with arrows keeps focus in the list, so selection is not a reason to focus.
   useLayoutEffect(() => {
-    if (createdId && editor.current) {
+    if (focusId && editor.current) {
       native.focus(editor.current);
     }
-  }, [createdId]);
+  }, [focusId]);
 
   return (
     <CommandWindow registry={registry}>
@@ -172,7 +173,7 @@ export const Notes: FC<NotesProps> = props => {
               const id = create();
               if (id) {
                 setSearch("");
-                setCreatedId(id);
+                setFocusId(id);
               }
             }}
           />
@@ -209,9 +210,11 @@ export const Notes: FC<NotesProps> = props => {
                     value={note.document}
                     placeholder={t`Title`}
                     shouldBounce
+                    place={place}
                     testID={`${testID}-editor`}
                     ref={editor}
                     onChange={change}
+                    onPlaceChange={keepPlace}
                   />
                 ) : (
                   <Empty

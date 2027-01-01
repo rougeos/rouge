@@ -23,7 +23,7 @@ if (scene === "service") {
     await writeFile(join(directory, "Photos", "Harbor.jpg"), "sample");
   });
   await opened.folder.close();
-  await startFiles(join(root, "user"), await openFilesDb(), undefined, undefined, undefined, undefined, undefined, fake.disks);
+  await startFiles(join(root, "files"), await openFilesDb(), undefined, undefined, undefined, undefined, undefined, fake.disks);
 } else {
   if (scene !== "browse" && scene !== "matching" && scene !== "busy") throw new Error("Expected a generated disk scene");
   const entry = { browse: Browse, matching: Matching, busy: Busy }[scene];

@@ -1,5 +1,6 @@
-//! `rouge-env serve`: the sessions of the person's environments, for the
-//! Terminal (com.rougeos.Environments.varlink; task T2354).
+//! `rouge-env serve`: the person's environments and their sessions, for
+//! Settings, the desktop and the Terminal (com.rougeos.Environments.varlink;
+//! tasks T2354, T2867).
 //!
 //! A session is held inside its environment (`rouge-session`), not here, so
 //! this process keeps nothing and may be restarted at any time. It passes
@@ -9,8 +10,9 @@
 
 use crate::frame;
 use crate::link::{self, Link};
-use crate::record::{Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
-use crate::{client, main_container, start, state};
+use crate::record::{COLORS, Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
+use crate::{LOOK, add, checked_folders, checked_name, client, first, halt, image, keeps_other_folders, main_container, remove, rename, set_color,
+            set_folders, start, state};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -18,7 +20,7 @@ use std::io::{Error, ErrorKind, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -297,6 +299,10 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
         let _lock = person.lock(id).map_err(failed)?;
         let record = person.load(id).map_err(failed)?;
         start(person, &record).map_err(failed)?;
+        // Not downloaded here, with the lock held and a window waiting.
+        if image::fetch(person, &_lock, id).map_err(failed)? != image::Fetch::Ready {
+            return Err(refused("preparing"));
+        }
         let folders = main_container(person, &record).map_err(failed)?;
         if !crate::holds_sessions(person, id).map_err(failed)? {
             return Err(refused("restart_needed"));
@@ -477,6 +483,118 @@ fn requests(person: &Person) -> Vec<Value> {
         .collect()
 }
 
+/// What the calls of Settings need, checked before anything is changed: the
+/// refusal says which word was wrong.
+fn folders_of(person: &Person, parameters: &Value) -> Result<Vec<PathBuf>, Value> {
+    let folders = parameters.get("folders").and_then(Value::as_array).ok_or_else(bad)?;
+    let folders: Vec<PathBuf> =
+        folders.iter().map(|f| f.as_str().map(PathBuf::from).ok_or_else(bad)).collect::<Result<_, _>>()?;
+    let refusal = |field: &Path| {
+        let mut said = refused("folder");
+        if !field.as_os_str().is_empty() {
+            said["parameters"]["field"] = json!(field);
+        }
+        said
+    };
+    if folders.is_empty() {
+        return Err(refusal(Path::new("")));
+    }
+    for folder in &folders {
+        checked_folders(person, vec![folder.clone()]).map_err(|_| refusal(folder))?;
+    }
+    Ok(folders)
+}
+
+fn name_of(parameters: &Value) -> Result<String, Value> {
+    let name = text(parameters, "name").ok_or_else(bad)?;
+    checked_name(name.to_owned()).map_err(|_| refused("name"))
+}
+
+/// The environment that a call of Settings names.
+fn environment_of<'a>(person: &Person, parameters: &'a Value) -> Result<&'a str, Value> {
+    let id = text(parameters, "environment").ok_or_else(bad)?;
+    person.load(id).map(|_| id).map_err(|_| refused("no_environment"))
+}
+
+fn needs_dev_mode(person: &Person) -> Result<(), Value> {
+    match dev_mode_of(person.uid) {
+        Some(true) => Ok(()),
+        Some(false) => Err(refused("not_in_dev_mode")),
+        // Not known is not off.
+        None => Err(refused("failed")),
+    }
+}
+
+/// The image that `Create` asked for, of the list: the default where `image` is
+/// left out.
+fn image_of(list: Res<Vec<image::Image>>, parameters: &Value) -> Result<Res<String>, Value> {
+    let asked = match parameters.get("image") {
+        None | Some(Value::Null) => None,
+        Some(asked) => Some(asked.as_str().ok_or_else(bad)?),
+    };
+    match list {
+        Ok(list) => image::of_list(list, asked).map(Ok).ok_or_else(|| refused("image")),
+        Err(e) => Ok(Err(e)),
+    }
+}
+
+/// `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove` and `Fetch`.
+fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Value> {
+    // The words go to the log: the caller gets a code.
+    let failed = |e: String| {
+        rouge_peer::log!("rouge-env: {method}: {e}");
+        refused("failed")
+    };
+    if method == "Create" {
+        needs_dev_mode(person)?;
+        let (name, folders) = (name_of(parameters)?, folders_of(person, parameters)?);
+        let image = image_of(image::images(), parameters)?.map_err(failed)?;
+        let id = add(person, name, image, folders).map_err(failed)?;
+        // It is made, whatever comes of its download.
+        if let Err(e) = image::want(person, &id) {
+            rouge_peer::log!("rouge-env: {method}: {e}");
+        }
+        image::by_itself(person, false);
+        return Ok(json!({ "environment": id }));
+    }
+    if matches!(method, "Rename" | "SetColor" | "SetFolders" | "Fetch") {
+        needs_dev_mode(person)?;
+    }
+    let id = environment_of(person, parameters)?;
+    match method {
+        "Rename" => rename(person, id, name_of(parameters)?).map_err(failed)?,
+        "SetColor" => {
+            let color = text(parameters, "color").ok_or_else(bad)?;
+            if !COLORS.contains(&color) {
+                return Err(refused("color"));
+            }
+            set_color(person, id, color).map_err(failed)?;
+        }
+        "SetFolders" => {
+            let folders = folders_of(person, parameters)?;
+            let running = set_folders(person, id, folders).map_err(failed)?;
+            return Ok(json!({ "restart_needed": running }));
+        }
+        "Stop" => halt(person, id).map_err(failed)?,
+        "Remove" => remove(person, id).map_err(failed)?,
+        _ => {
+            let lock = person.lock(id).map_err(failed)?;
+            image::fetch(person, &lock, id).map_err(failed)?;
+        }
+    }
+    Ok(json!({}))
+}
+
+/// `List`'s answer. Where dev mode is not known it is left out: not known is
+/// not off.
+fn list_answer(environments: Vec<Value>, dev_mode: Option<bool>) -> Value {
+    let mut said = json!({ "environments": environments });
+    if let Some(is_on) = dev_mode {
+        said["dev_mode"] = is_on.into();
+    }
+    ok(said)
+}
+
 /// Every call but `Attach`, which takes the connection over.
 fn call(person: &Person, method: &str, parameters: &Value) -> Value {
     if method == "org.varlink.service.GetInfo" {
@@ -487,6 +605,9 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         return ok(json!({ "description": DESCRIPTION }));
     }
     match method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
+        Some(name @ ("Create" | "Rename" | "SetColor" | "SetFolders" | "Stop" | "Remove" | "Fetch")) => {
+            change(person, name, parameters).map_or_else(|refusal| refusal, ok)
+        }
         Some("Link") => match (text(parameters, "app"), text(parameters, "environment")) {
             (Some(app), Some(id)) => answer_link(person, app, Some(id)),
             _ => bad(),
@@ -498,6 +619,20 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         Some("Unlink") => match text(parameters, "app") {
             Some(app) => unlink(person, app, text(parameters, "environment")),
             None => bad(),
+        },
+        Some("Images") => match image::images() {
+            Ok(images) => ok(json!({ "images": images })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Images: {e}");
+                refused("failed")
+            }
+        },
+        Some("Apps") => match link::host_apps() {
+            Ok(apps) => ok(json!({ "apps": apps })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Apps: {e}");
+                refused("failed")
+            }
         },
         Some("Links") => {
             let rows: Vec<Value> = links(person)
@@ -515,6 +650,11 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
             None => bad(),
         },
         Some("List") => {
+            if let Err(e) = first::ensure(person) {
+                rouge_peer::log!("rouge-env: the first environment: {e}");
+            }
+            // One that `rouge-env first` made, or that waited for the line.
+            image::by_itself(person, false);
             let linked = links(person);
             let rows: Vec<Value> = environments(person)
                 .into_iter()
@@ -522,12 +662,14 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
                     let running = state(person, &r.id).is_ok_and(|s| s == "running");
                     let apps: Vec<&String> =
                         linked.iter().filter(|(_, l)| l.environments.contains(&r.id)).map(|(a, _)| a).collect();
-                    json!({"id": r.id, "name": r.name, "folders": r.folders,
+                    json!({"id": r.id, "name": r.name, "color": r.color(), "folders": r.folders, "image": r.image,
+                           "setup": image::setup(person, &r),
                            "state": if running { "running" } else { "stopped" }, "apps": apps,
+                           "restart_needed": keeps_other_folders(person, &r, running, LOOK),
                            "sessions": sessions_of(person, &r.id), "ended": []})
                 })
                 .collect();
-            ok(json!({ "environments": rows }))
+            list_answer(rows, dev_mode_of(person.uid))
         }
         Some("Sessions") => {
             let ids = match text(parameters, "environment") {
@@ -702,10 +844,10 @@ fn next_call(conn: &mut UnixStream, rest: &mut Vec<u8>) -> Option<Vec<u8>> {
 }
 
 /// Asks the holder to take this connection for a window, and gives its first
-/// frame, the size in force, which says that it has.
-fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
+/// frame, a size, which says that it has. `kind`: `ATTACH` or `ATTACH_SIZED`.
+fn let_in(holder: &mut UnixStream, kind: u8, rows: u16, columns: u16) -> Option<[u8; 9]> {
     let mut attach = Vec::new();
-    frame::put(&mut attach, frame::ATTACH, &frame::size(rows, columns));
+    frame::put(&mut attach, kind, &frame::size(rows, columns));
     let began = Instant::now();
     holder.write_all(&attach).ok()?;
     let mut first = [0; 9];
@@ -725,11 +867,30 @@ fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
     (first[..5] == [frame::IN_FORCE, 4, 0, 0, 0] && frame::read_size(&first[5..]).is_some()).then_some(first)
 }
 
+/// The holder's connection that has let the window in, and its first frame. A
+/// holder from before `ATTACH_SIZED` closes at it: it is asked anew as before,
+/// and the window then hears the size in force alone.
+fn let_in_as_asked(
+    mut holder: UnixStream,
+    again: impl FnOnce() -> Option<UnixStream>,
+    is_sized: bool,
+    (rows, columns): (u16, u16),
+) -> Option<(UnixStream, [u8; 9])> {
+    if is_sized {
+        if let Some(first) = let_in(&mut holder, frame::ATTACH_SIZED, rows, columns) {
+            return Some((holder, first));
+        }
+        holder = again()?;
+    }
+    let first = let_in(&mut holder, frame::ATTACH, rows, columns)?;
+    Some((holder, first))
+}
+
 fn answer(conn: &mut UnixStream, reply: &Value) -> bool {
     rouge_peer::write_message(conn, reply.to_string().as_bytes(), CALLER).is_ok()
 }
 
-fn connection(person: &Person, mut conn: UnixStream) {
+fn connection(person: &Person, who: Who, mut conn: UnixStream) {
     if conn.set_read_timeout(Some(CALLER)).is_err() {
         return;
     }
@@ -744,27 +905,38 @@ fn connection(person: &Person, mut conn: UnixStream) {
             answer(&mut conn, &bad());
             return;
         };
+        if !who.may_call(method) {
+            if !answer(&mut conn, &refused("not_allowed")) {
+                return;
+            }
+            continue;
+        }
         if method != format!("{INTERFACE}.Attach") {
             if !answer(&mut conn, &call(person, method, &parameters)) {
                 return;
             }
             continue;
         }
-        let (Some(true), Some((rows, columns))) =
-            (said.get("upgrade").and_then(Value::as_bool), size(&parameters))
+        let is_sized = match parameters.get("sizes") {
+            None | Some(Value::Null) => Some(false),
+            Some(value) => value.as_bool(),
+        };
+        let (Some(true), Some((rows, columns)), Some(is_sized)) =
+            (said.get("upgrade").and_then(Value::as_bool), size(&parameters), is_sized)
         else {
             answer(&mut conn, &bad());
             return;
         };
-        let (id, mut holder) = match named(person, &parameters) {
+        let (id, holder) = match named(person, &parameters) {
             Ok(found) => found,
             Err(refusal) => {
                 answer(&mut conn, &refusal);
                 return;
             }
         };
-        match let_in(&mut holder, rows, columns) {
-            Some(first) => {
+        let again = || named(person, &parameters).ok().map(|(_, holder)| holder);
+        match let_in_as_asked(holder, again, is_sized, (rows, columns)) {
+            Some((holder, first)) => {
                 if answer(&mut conn, &ok(json!({}))) && conn.write_all(&first).is_ok() {
                     let why = || std::fs::read_to_string(person.why_of(&id)).ok().filter(|w| !w.is_empty());
                     relay(conn, holder, rest, why);
@@ -790,11 +962,31 @@ impl Drop for Place {
     }
 }
 
-/// Whom the sessions are for: the person's programs outside a sandbox, and of
-/// the apps the image's Terminal alone (spec 43, section 4). The Terminal gets
-/// every call that there is here: whoever adds one that is not for it refuses it.
-fn is_answered(kind: &Kind, terminal: &Path, reserved: &Path, core: &Path, mounts: &dyn Fn() -> Option<(String, String)>) -> bool {
-    matches!(kind, Kind::User { sandbox: Sandbox::None }) || rouge_peer::is_image_app(kind, terminal, TERMINAL_HEADER, reserved, core, mounts)
+/// Who is answered: the person's programs outside a sandbox, Settings and the
+/// desktop among them, and of the apps the image's Terminal alone (spec 43,
+/// sections 4 and 5).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Who {
+    Person,
+    Terminal,
+}
+
+impl Who {
+    /// The Terminal has the calls of spec 43 section 5 and no other: whatever
+    /// is added here is the person's alone until it is named below.
+    fn may_call(self, method: &str) -> bool {
+        let own = ["List", "Sessions", "NewSession", "EndSession", "Attach"];
+        self == Who::Person
+            || method.starts_with("org.varlink.service.")
+            || method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')).is_some_and(|m| own.contains(&m))
+    }
+}
+
+fn who(kind: &Kind, terminal: &Path, reserved: &Path, core: &Path, mounts: &dyn Fn() -> Option<(String, String)>) -> Option<Who> {
+    if matches!(kind, Kind::User { sandbox: Sandbox::None }) {
+        return Some(Who::Person);
+    }
+    rouge_peer::is_image_app(kind, terminal, TERMINAL_HEADER, reserved, core, mounts).then_some(Who::Terminal)
 }
 
 /// Serves the socket that the person's service manager listens on. A thread is
@@ -811,6 +1003,11 @@ pub fn serve(person: Person) -> Res<()> {
     std::thread::Builder::new()
         .spawn(move || crate::commands::serve(for_commands, commands))
         .map_err(|e| format!("a thread: {e}"))?;
+    // What was wanted and is not there: one try at each start of this.
+    let for_images = Arc::clone(&person);
+    std::thread::Builder::new()
+        .spawn(move || image::by_itself(&for_images, true))
+        .map_err(|e| format!("a thread: {e}"))?;
     let held = Arc::new(AtomicUsize::new(0));
     loop {
         let mut conn = match listener.accept() {
@@ -825,15 +1022,15 @@ pub fn serve(person: Person) -> Res<()> {
         // Asked before anything is read, once, for all that the connection says.
         let terminal = |kind: &Kind| {
             let (reserved, core) = (Path::new(rouge_peer::RESERVED_IDS), Path::new(rouge_peer::IMAGE_APPS));
-            is_answered(kind, Path::new(TERMINAL), reserved, core, &|| rouge_peer::mounts_of(&conn))
+            who(kind, Path::new(TERMINAL), reserved, core, &|| rouge_peer::mounts_of(&conn))
         };
-        match rouge_peer::caller(conn.as_fd()) {
-            Ok(c) if c.uid() == person.uid && terminal(c.kind()) => {}
-            _ => {
+        let who = match rouge_peer::caller(conn.as_fd()).ok().filter(|c| c.uid() == person.uid).and_then(|c| terminal(c.kind())) {
+            Some(who) => who,
+            None => {
                 let _ = rouge_peer::write_message(&mut conn, refused("not_allowed").to_string().as_bytes(), HOLDER);
                 continue;
             }
-        }
+        };
         if held.fetch_add(1, Ordering::Relaxed) >= CONNECTIONS {
             held.fetch_sub(1, Ordering::Relaxed);
             continue;
@@ -842,7 +1039,7 @@ pub fn serve(person: Person) -> Res<()> {
         let person = Arc::clone(&person);
         let made = std::thread::Builder::new().stack_size(512 << 10).spawn(move || {
             let _place = place;
-            connection(&person, conn);
+            connection(&person, who, conn);
         });
         if let Err(e) = made {
             rouge_peer::log!("rouge-env: a thread: {e}");

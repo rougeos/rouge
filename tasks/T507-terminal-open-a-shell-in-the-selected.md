@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T10:24Z
-blocked: Does Terminal’s paste warning explain when a command could run immediately? A pasted line break can act like pressing Return. Try a single command ending in Return and then several lines.
+updated: 2027-01-01T19:30Z
+blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
+waiting: the owner
 parent: T118
-preview: canvas kit/t507-focus: Apps/Terminal/Paste one line; Apps/Terminal/Paste several lines; Apps/Terminal/Restored session; Apps/Terminal/Text size; Apps/Terminal/First shell; Apps/Terminal/Switch sessions
-priority: high
+preview: canvas kit/t507-mono: Apps/Terminal/Text size
 ---
 
 ## Goal
@@ -89,6 +89,31 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - These examples use only a line count. Neither button reads your clipboard or runs a command. The four approved examples are unchanged.
 - 2026-12-31T10:24Z owner: Do we have ways to know when the paste will auto-run or not? I really don't think we should show that every time for no reason. Only when it would actually run. Is that context we can get from the shell? For example if I'm pasting into Claude Code CLI, I really don't want to be interrupted by this dialog.
   - The number of tabs in the dropdown could be lighter. Maybe match the color we use for shortcuts?
+- 2026-12-31T10:33Z agent, state: seen
+- 2026-12-31T10:33Z agent, state: I’m checking what the program tells Terminal before a paste and which cases it can’t predict. I’ll also compare the tab counts with the shortcut labels in the same menu.
+- 2026-12-31T10:33Z agent: Terminal can tell when the program asks to receive a paste as a single block. In that mode even several lines go straight through, with no warning. One line without a final Return also goes straight through.
+  - Without that signal, a line break can act like pressing Return. Terminal can’t tell whether the program would run a command or insert a new line. The program in front can change while the shell stays open.
+  - I’ll check what we can verify for Claude Code and the shell before settling when to interrupt you. The warning is still a preview.
+- 2026-12-31T10:38Z agent, iteration 11: Should Terminal warn only when the paste contains a line break and the program hasn’t asked to handle pasted text as a block?
+  - I checked Claude Code twice. It asked for pastes as a block on startup. With that signal, even a whole paragraph goes straight through. Bash at its prompt also sent the signal. My Claude Code check was offline, so I couldn’t try a signed-in prompt.
+  - Without the signal, Terminal can’t predict every case. A simple shell could run the command. A program that just displays text can look exactly the same. I’d warn in that uncertain case, including a single command ending in Return.
+  - In “Switch sessions”, I made the tab counts slightly lighter. They already matched shortcuts exactly. How does the new shade look?
+- 2026-12-31T10:42Z owner: - Actually it's too busy with the tab count, let's omit that.
+  - Can you ACTUALLY test the signal? You're giving me no info to properly make a call here. Test with codex if claude doesn't work.
+- 2026-12-31T10:42Z agent, state: seen
+- 2026-12-31T10:42Z agent, state: I’ll remove the counts and test a real Codex prompt with two lines and a final Return. I’ll check what the program requests, what reaches the prompt and whether anything is submitted.
+- 2026-12-31T10:44Z agent, iteration 12: I tested the actual Codex prompt. It asked for bracketed paste. I pasted “one” and “two” with a final line break, waited, and typed “three” on the next line. Nothing was submitted. Only after I pressed Return did Codex send all three lines together.
+  - I used Codex 0.180.0 in a terminal with a local recorder in place of the model. The paste used the exact bytes our Terminal tests send. With that signal our Terminal skips the warning.
+  - Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another.
+  - I removed the tab counts in “Switch sessions”.
+- 2026-12-31T10:57Z owner: "Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another." Yes.
+  - Rest looks good. We'll test with new font soon to decide font size. You can check on that task (decision was made).
+- 2026-12-31T10:57Z agent, state: seen
+- 2026-12-31T10:57Z agent: I’ll connect the approved warning. It will appear only for a paste with a line break when the program hasn’t requested bracketed paste. I checked T2870. We’ll compare text sizes with Commit Mono once Kit has it in T2934.
+- 2026-12-31T20:12Z agent, iteration 13: Which text size should Terminal use by default with its new font, Commit Mono?
+  - In the Tasks app, click Open Preview. Both windows show the same command and results. Compare them at 100% zoom on a Retina display, such as a MacBook’s built-in screen. The text looks identical at both sizes on a standard 1× display.
+  - On the left, 12 pt gives you larger letters. In this preview it fits 9 lines of 52 characters each. On the right, the current 11 pt fits 10 lines of 56 characters each.
+  - your turn: Reply in this task’s thread with “11 pt” or “12 pt”.
 
 ## Done when
 
@@ -418,3 +443,125 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T10:12Z Published 3db52b5605 on kit/t507-85 as one signed commit above 70028d1e21. Compared with the tested image trial only the paste callback changed in the app. The install, type check, 45 tests and bundle passed locally. Kit owns the full run on the revision for image 36.
 - 2026-12-31T10:13Z Checking the real linked engine for marked and unmarked pastes on 3db52b5605 in 52945971640 on arm64 and 52945971588 on x86_64. The app check mounts the Terminal view and asks its callback about one line ending in Return and several lines.
 - 2026-12-31T10:15Z I checked both runs for the paste change at 3db52b5605. Each processor passed 46 app tests including the mounted view’s decline, and three linked engine tests. A marked multiline paste went through between its marks. Declining an unmarked paste sent nothing. A final Return was detected. These checks do not use the installed clipboard.
+- 2026-12-31T10:33Z unblocked: The owner asked when a paste will run and requested lighter tab counts. Check the live control and the preview separately.
+- 2026-12-31T10:33Z Owner in the T507 design thread, December 31, 2026
+  - “Do we have ways to know when the paste will auto-run or not? I really don’t think we should show that every time for no reason. Only when it would actually run. Is that context we can get from the shell? For example if I’m pasting into Claude Code CLI, I really don’t want to be interrupted by this dialog.”
+  - “The number of tabs in the dropdown could be lighter. Maybe match the color we use for shortcuts?”
+- 2026-12-31T10:35Z Both the preview and the desktop use the same secondary text color for shortcut keys and menu details. The count is a menu detail. Check the rendered colors and compare a lighter option with Kit.
+  - OS tested terminal behavior on Linux. Bash and the Python prompt enabled bracketed paste. Both cat and less left it off despite treating input differently. I will check the locally installed CLI’s startup signal without accounts, network, clipboard or a prompt.
+- 2026-12-31T10:36Z The installed Claude Code CLI 2.1.358 enabled bracketed paste on startup, on two fresh runs. Both exited after an offline connection error and turned the mode off on exit. No account, prompt, paste or command was supplied. This verifies startup only.
+  - The Terminal control already sends marked multiline text immediately. It asks the app only on an unmarked line break. The lack of a mark alone cannot say whether the receiving program will act on Return.
+- 2026-12-31T10:37Z In the offscreen preview, the original tab counts matched the shortcut keys in the shared File menu at both scales. The darkest gray in light mode was 102 in both. In dark mode the brightest was 181.
+  - I tried 80% opacity on the menu detail alone. The counts now read 131 on 244 in light mode and 149 on 24 in dark mode. The light version has about 3.4 to 1 contrast, so check readability in particular.
+  - Only the three counts changed in Switch sessions. All 28 pictures of the other seven Terminal examples matched the previous renders byte for byte at 1× and 2×, including both download examples. This is a local preview only.
+- 2026-12-31T10:38Z The second preview comparison uses 95% opacity on the existing menu detail color. At both 1× and 2×, the rendered count has 4.70 to 1 contrast in light mode and 7.91 to 1 in dark mode. This keeps the count closer to the shortcut color while making it a little less prominent.
+  - Only the three counts changed. The 28 other Terminal pictures still match the previous version. The 95% comparison is the one left in the preview.
+- 2026-12-31T10:38Z I compared light and dark Switch sessions at d5afc6eeb2 and posted iteration 11. This local preview changes just the shared menu detail drawing. Do not merge the preview. Kit will own any shared control change.
+  - The warning question covers unmarked line breaks only. We cannot infer execution from the absence of a signal, even with the shell name. No change to paste behavior in the image 36 trial.
+- 2026-12-31T10:38Z blocked: Should Terminal warn only for line breaks when it can’t tell whether a paste will run? Claude Code asked for pastes as a block on startup, so with that signal there’s no warning. In “Switch sessions”, check the lighter tab counts too.
+- 2026-12-31T10:42Z unblocked: The owner wants the count removed and an actual prompt test.
+- 2026-12-31T10:42Z Owner in T507, December 31, 2026
+  - “Actually it's too busy with the tab count, let's omit that.”
+  - “Can you ACTUALLY test the signal? You're giving me no info to properly make a call here. Test with codex if claude doesn't work.”
+- 2026-12-31T10:43Z Removed the tab counts from the session menu in Switch sessions. The selected session still has a checkmark and the tab bar still shows both tabs. Restored the shared menu styling to the original version.
+  - The eight preview examples drew in light and dark at 1× and 2×. All 28 pictures outside Switch sessions matched the prior version byte for byte, including First download and Retry download.
+- 2026-12-31T10:43Z The live Terminal change only removes the count from each menu entry. No menu check required a count. The scoped type check and all 45 Terminal tests passed on macOS. The app bundle built with zero warnings. The installed check remains separate.
+- 2026-12-31T10:46Z I tested Codex 0.180.0 at its interactive prompt. It enabled bracketed paste. The first attempt stopped before the prompt when the background service could not start. I reran without the daemon, with only a local recorder in place of the model.
+  - I sent the Terminal engine test bytes for “one”, CRLF, “two” and a final LF inside paste markers. I waited 2.2 seconds, typed “three” and waited 1.2 seconds. There were no requests. After Return the recorder received all three lines as a single draft. This tested a real prompt in a pseudo-terminal. The installed clipboard path still needs checking.
+  - Posted iteration 12 at 3710571e77. The live menu change e4659d5dac only touches Terminal. Both Linux checks are running for image 36.
+- 2026-12-31T10:48Z Read the hosted results at e4659d5dac for arm64 52950644217 and x86_64 52950650505. Both passed the type check and built identical bundles with zero warnings. All 46 tests passed on each processor, including a mounted session with a checkmark and no counts.
+  - The three linked engine tests passed on both. A marked paste skips the warning. The image trial still declines an unmarked paste containing any line break pending review. Sent the menu commit to Kit for image 36. The combined run and installed checks remain.
+- 2026-12-31T10:48Z blocked: Should Terminal warn only when a paste has a line break and the program hasn’t asked for pasted text as a block? Codex asked for a block and kept all three lines in the draft until I pressed Return. Without that signal, a line break could run a command.
+- 2026-12-31T10:51Z Kit took the menu change. I compared the Terminal files in the combined image 36 candidate a5f51c6c77 with e4659d5dac. They match. The combined runs 52949869768 and 52949873917 cover the parent ecfaf25ace. Wait for Kit to name the revision on main before the installed trial.
+- 2026-12-31T10:55Z Desktop run 52949873917 on ecfaf25ace passed all eight parts on each processor. Kit run 52949869768 was still running at 10:55 UTC. The session menu follow-up is covered separately by the two Terminal trials. Await the final revision on main.
+- 2026-12-31T10:57Z Owner in T507, December 31, 2026
+  - "Should we warn only when a paste includes a line break and the program hasn’t requested bracketed paste? Without that signal, the same line break can run a command in one program and simply add a line in another." Yes.
+  - Rest looks good. We'll test with new font soon to decide font size. You can check on that task (decision was made).
+- 2026-12-31T10:58Z unblocked: Paste warning approved. Connect the dialog to live Terminal and check both choices. Revisit text size with Commit Mono in T2934.
+- 2026-12-31T10:58Z Preparing the live warning on kit/t507-paste above a5f51c6c77. Keep the approved title, copy and Cancel default. Check both choices, a canceled request, a disappearing pane and a later request. Kit owns the release timing.
+  - I confirmed the owner chose Commit Mono in T2870. T2934 supplies it. Keep the current sample size until it can be compared with the new font.
+- 2026-12-31T10:59Z The connection can stay live when its tab is hidden. Keeping the confirmation with its visible pane lets a tab change cancel the question without detaching the shell. The tests will drive the real Kit hook with paste events and record the replies at the native boundary.
+- 2026-12-31T10:59Z Kit accepted an app-only change above a5f51c6c77 for image 36 if both processors pass before run 52949869768 finishes. Otherwise join desktop 86 with the resize fix. OS will not hold the image.
+  - T2934 changes the default width from 0.615 to 0.600 of the font size after image 36. Compare real prompt and table text at that point.
+- 2026-12-31T11:00Z All three mounted regressions failed against the interim refusal. They now pass with the approved dialog. A single line ending in Return and a multiline paste both wait. Cancel is the default. The hook reports one answer, and the old button cannot confirm a later request after a drop, tab switch or connection loss.
+- 2026-12-31T11:00Z Connected the approved PasteDialog unchanged to the live shell on kit/t507-paste. Scoped macOS type checking and all 48 Terminal tests passed with no skips. The bundle built with zero warnings. I compared the dialog with the approved preview byte for byte.
+  - The mounted tests use the actual Kit terminal hook and dialog. They simulate the native paste events, including a dropped request, tab switch, unmount and reconnect. Linux, real clipboard and installed checks remain with the coordinator.
+- 2026-12-31T11:01Z I checked the warning against the approved preview and reviewed all three new tests. Signed ccb26e2734 is on kit/t507-paste. Hosted runs 52952546721 on arm64 and 52952553666 on x86_64 exercise the real app, terminal engine, keyboard and clipboard with a test session service.
+- 2026-12-31T11:05Z Kit paused T2934 while the owner compares fonts for the characters missing from Commit Mono in T2870. I have made no fallback choice. Revisit 11 and 12 pt with the selected pair once the real fonts are available.
+- 2026-12-31T11:05Z At four minutes the hosted trials have not returned results. The previous linked-engine trials took 258 and 299 seconds including setup. The app retries a broken connection once, so the disconnect check must cover both that recovery and the loss notice if the second connection fails.
+- 2026-12-31T11:06Z The first two Linux trials failed at reconnect after all paste and cancellation cases passed. I had supplied multiple size changes to a client that asked for only one. It rejected the extra size and the test expected an error on the first loss, before the automatic retry.
+  - Both runs passed 48 app tests, 21 Kit terminal tests and nine linked engine tests. The app bundles and the one-line, three-line split and four-line screenshots matched between processors. I inspected the dialogs. Cancel had focus.
+  - Repeating the same commit in 52953324531 and 52953330473. The test service now sends just the current size. Require the first failure to reconnect without pasting the old text, a fresh paste to work, then a second loss to remove a second question and show the error.
+- 2026-12-31T11:07Z The full Kit run 52949869768 stopped the x86_64 jobs when the arm64 tab check lost keyboard focus after a tab was closed with confirmation. Kit owns this fix in T2814. The paste warning leaves the tab open. The earlier Linux checks found the keyboard back in the terminal after each choice.
+- 2026-12-31T11:10Z OS reports the earlier image 36 trial passed all 20 groups on arm64, including showing an empty environment list and returning to the same shell. The full image run still needs the final revision. Kit will repeat its full run with the shared tabs repair.
+  - Terminal moves a closed tab’s panes back to sessions. It does not ask a close question. Check keyboard focus after canceling Paste and closing a tab, then return to the detached shell.
+- 2026-12-31T11:11Z The corrected arm64 trial 52953324531 passed. A pending paste disappeared on reconnect and the new clipboard content worked. A second interrupted paste left the loss notice and no dialog. The other pane received no input. The x86_64 result is pending at five minutes.
+- 2026-12-31T11:13Z The corrected x86_64 trial 52953330473 passed too. Both processors passed 48 app, 21 control and nine engine tests. The one-line and three-line warnings, reconnected panes and connection loss notice matched pixel for pixel.
+  - With the Linux clipboard and a test session service, Return, Escape and Cancel sent nothing. Paste sent the text once to the chosen pane. Plain text and bracketed paste went straight through. Reconnecting or losing the connection dismissed the warning.
+  - I verified that kit/joint-36 contains the tested Terminal at ccb26e2734. Kit owns the next full run. The installed trials so far used an earlier revision.
+- 2026-12-31T11:13Z blocked: Waiting for Kit to land the warning and OS to publish image 36. Check keyboard and Edit menu Paste, Cancel and tab focus on both processors. Compare 11 and 12 pt after T2870 and T2934.
+- 2026-12-31T11:22Z Kit reports that the repaired tab checks passed on both processors in T2814. Full run 52954528971 is checking the combined image 36 candidate. I compared its Terminal files at 625e50dce7 with the tested paste revision ccb26e2734. They match. Installed verification still waits for the published image.
+- 2026-12-31T11:48Z The owner in T2870 on 2026-12-31 said “Ok. Go for Commit Mono > Noto > DejaVu.” I checked the order in D492 at d13fcf4cf7. Kit resumed T2934. The Terminal size is still open.
+  - The image 36 candidate and the resize change both pass the requested size to Kit. Neither hardcodes the font or the cell width. Kit’s grid calculation at 303ca7d92c predicts the same 7 × 16 pixel cell for 11 and 12 pt at 1× and different widths of 13 and 14 pixels at 2×. Verify those predictions with the actual fonts before showing the size comparison.
+- 2026-12-31T11:48Z blocked: Check Paste and tab focus on the installed image after Kit lands the warning and OS publishes image 36 (T2866). Compare 11 and 12 pt with the chosen fonts when Kit supplies T2934.
+- 2026-12-31T12:27Z Terminal landed on main in 5721de66cb. I compared apps/terminal on the final image 36 desktop revision 08d9aadffa with ccb26e2734, including the Paste warning. They match. Kit run 52954528971 passed on 625e50dce7, whose apps, Kit, desktop and lock file match the landing.
+  - The image 36 trial used an earlier build. The resize fix in T2916 is for image 37.
+- 2026-12-31T12:27Z blocked: Waiting for the published image 36 from T2866 to verify Paste, Close Tab and focus on both processors after a clean install. The 11 and 12 pt comparison needs the fonts from T2934.
+- 2026-12-31T18:40Z OS expects the image 36 TEST artifacts around 21:30 UTC at the earliest after a cache loss. Paste, Close Tab and focus still need the published build on both processors. The earlier trial image lacks the final changes.
+- 2026-12-31T19:58Z unblocked
+- 2026-12-31T19:58Z started
+- 2026-12-31T19:58Z Desktop 87 landed at 8c1d063d72 with the D492 fonts. Compare the approved Terminal sample at 11 and 12 pt with those fonts at 1× and 2×. The installed Paste and focus checks still require image 36.
+- 2026-12-31T20:00Z Created the comparison worktree on 8c1d063d72, preserving iteration 12. The terminal engine for this preview needs its own hosted Mac module. Run 53029557321 uses b98b7a0502, whose Apps, Kit and lock file match the landing. Check by 20:17 UTC.
+- 2026-12-31T20:01Z The preview type check passed. Both panes run the same scripted prompt and aligned test results, including a Cyrillic file name and the ❯ symbol. Only the Text size preview changes. The installed default remains 11 pt while the size is open.
+- 2026-12-31T20:04Z The preview launcher selected terminal-engine for Text size. A fresh reader understood the size choice but found the display instructions unclear. Check the actual 1× and 2× output before posting it. The hosted module has been building for four minutes.
+- 2026-12-31T20:09Z Mac run 53029557321 passed. The module matched the preview branch, inputs and terminal engine. Four entries rendered in both appearances at 1× and 2×. The 1× text matches. At 2× these panes fit 56 columns by 10 rows at 11 pt and 52 by 9 at 12 pt. Removing Noto changes the Cyrillic letters. Removing DejaVu alone did not change the prompt, so I’m checking the fallback before posting.
+- 2026-12-31T20:12Z Saved the Text size comparison locally at d96a2f728d. Commit Mono supplies the Latin text and Noto Sans Mono supplies the Cyrillic letters. At 1× both sizes use 7 × 16 pixel cells. At 2× the 11 pt cells are 13 × 29 pixels and the 12 pt cells are 14 × 32.
+  - The Mac’s Menlo and the bundled DejaVu Sans Mono have identical outlines for ❯. I confirmed that changing only the DejaVu files changed a separate ⟷ sample at both sizes, then removed that sample. The symbol alone cannot identify the face on the Mac. Recheck font selection on the installed system.
+- 2026-12-31T20:12Z preview: canvas kit/t507-mono: Apps/Terminal/Text size
+- 2026-12-31T20:13Z blocked: Waiting for the owner’s size choice in iteration 13 and image 36 for the installed Paste, Close Tab and focus checks on both processors. Check Commit Mono on image 38.
+- 2026-12-31T20:13Z blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
+- 2026-12-31T21:32Z TEST image 36 artifacts arrived in run 53006420722. Desktop 85 at 08d9aadffa includes the approved warning. The build is still under test. The final installation check needs a clean build from main and the Air’s 16 KiB pages. Keep the default size open in iteration 13.
+- 2026-12-31T22:01Z Image 36 landed at ac8e24c499. I checked the Terminal and native module pins at 08d9aadffa. The base run passed 74 jobs, including the x86_64 desktop trial. Eleven jobs were skipped and this run did not exercise apps on arm64. Wait for the clean installation and the 16 KiB variant before judging keyboard focus and Paste.
+- 2027-01-01T00:19Z Kit’s settled tab design (T2814) may join desktop 88. The X moves to the end of a tab, and a tab is at least 100 points wide, so the row scrolls sooner. Terminal needs no change, and none of its checks reads the old places. Look at the tabs and the Close Tab focus on the first installed image with desktop 88.
+- 2027-01-01T00:23Z Correction from Kit on the new tabs (T2814): the least width on main today is 120 points, so with 100 the row scrolls later than now, not sooner. Nothing else in the last entry changes.
+- 2027-01-01T00:39Z TEST image 37 is built (base run 53051025424, desktop 86), not yet green. An agent checks this app on the installed image, x86_64 on a hosted machine and arm64 on a virtual machine with 4 KiB pages. The Air’s 16 KiB pages are not part of it.
+- 2027-01-01T00:44Z Started the installed Terminal trial on TEST image 37 (x86_64 first): resize and reopen, paste, keyboard focus. Script in kit/i37-terminal.
+- 2027-01-01T01:21Z TEST image 37, both processors: paste warnings, Cancel, Escape and Return send nothing; Paste sends once; one line, bracketed paste, copy keys under both shortcut settings, copy from history into Notes, and front program across close and reopen all worked. Arm64 draws Cyrillic and ❯ (4 KiB pages; the M1 Air's 16 KiB is not checked).
+- 2027-01-01T01:21Z TEST image 37: closing a tab behind the one in front leaves the shell without the keyboard (outlined cursor, typed text lost). The Edit menu is not there: sandboxed apps get no menu bar, so Select All and Clear History cannot be reached.
+- 2027-01-01T01:46Z Details of the image 37 check: build/apps/image37-terminal.md in the main checkout. Script on kit/i37-terminal (a trial, not for landing).
+- 2027-01-01T01:47Z The installed Terminal on TEST image 37, x86_64 and arm64 with 4 KiB pages. Paste, its warning, the copy keys, splits and reattaching to a waiting program all work.
+  - Closing the tab behind leaves the shell without the keyboard until a click. I looked at the picture. An agent repairs it for desktop 89.
+  - Edit and File menus do not appear for Terminal on the installed desktop, so Select All and Clear History cannot be reached. Asked Kit.
+- 2027-01-01T01:49Z Started: closing a tab behind leaves the shell without the keyboard. Checking this and the other ways to lose it in a running window on both processors (kit/t507-tabfocus).
+- 2027-01-01T01:49Z Terminal’s missing File and Edit menus are Kit’s T2981, for desktop 89. Nothing to change in the app for it.
+  - Terminal has no context menu either, so Clear History and Select All cannot be reached, and Copy and Paste only by keyboard. A right click in a shell gets a menu with these four, in the words of the Edit menu. Kit agreed. The agent on the keyboard fault does it next, for desktop 89.
+- 2027-01-01T02:04Z Reproduced on both processors in the running window (runs gh-53072476693, gh-53072486742): keys are lost after closing the tab behind, pressing the selected tab, and closing the dropdown with Escape or the session in front. Fix 98fdda5783 is being checked.
+- 2027-01-01T02:17Z Focus fix 98fdda5783 passed all 20 cases with real keys on arm64 (gh-53074084653); x86_64 still running. Choice: after any close, by pointer or key, the keyboard goes to the shell.
+- 2027-01-01T02:33Z Context menu on 88a3d34d6b passed 23 of 24 cases on both processors. One needs Kit: a program that asked for the mouse gets the right click and the menu opens too. Rerunning the focus cases on this head.
+- 2027-01-01T02:42Z Terminal fixes ready on kit/t507-tabfocus at 88a3d34d6b: focus 20 of 20 on arm64 and x86_64 (gh-53076489428, gh-53076495498), context menu 23 of 24 (gh-53075512187, gh-53075518545). Not landed.
+- 2027-01-01T02:43Z The keyboard stays in the shell after closing the tab behind: 98fdda5783 on kit/t507-tabfocus, ready for desktop 89. I read the change and the runs. With real keys in a window, 24 of 24 checks pass on arm64 (53074084653) and x86_64 (53074091446); two cases were red before.
+  - Also repaired: pressing the tab that is already selected, and closing the sessions menu with Escape, give the keyboard back to the shell.
+  - The context menu is built: Copy, Paste, Select All, Clear History. I looked at it in light and dark. It is held back: in a program that uses the mouse, such as vim, it opens on top of the program’s own right click. Kit is asked for the repair.
+  - The owner has not seen the menu yet.
+- 2027-01-01T02:43Z Kit has 98fdda5783 for desktop 89 and works on what the context menu needs (T2989). If the repair for programs that use the mouse is green in time, our two menu commits join 89 right after it, otherwise 90.
+- 2027-01-01T02:53Z The repair of the lost keyboard is in desktop 89's branch (kit/joint-89 at 1cbea48c96), and the Terminal sources there match 98fdda5783. The context menu still waits for T2989.
+- 2027-01-01T04:04Z Kit's T2989 is written and green on arm64. Started the context menu on top of it on kit/t507-menu, from desktop 89's branch: a right press in a program that uses the mouse opens no menu, Copy is on only with a selection, and the arrow keys stay in the tab row.
+- 2027-01-01T04:06Z t507-menu: started the context menu on Kit's T2989 commits (kit/t507-menu). Brought over the two menu commits.
+- 2027-01-01T04:08Z t507-menu: b40a8e4572 on kit/t507-menu uses Kit's selection, menu opening and tab pieces. 78 Terminal tests pass, and each new one fails without its change. Window checks started on both processors: focus gh-53086390022 and gh-53086399362, menu gh-53086408286 and gh-53086417248.
+- 2027-01-01T04:18Z t507-menu: first window runs found that closing a shell's menu gave the keyboard back to the other pane. Fixed at 7cd06bd7aa. The arrow failures were the check's own key input. Reruns: focus gh-53087490860 and gh-53087500156, menu gh-53087509437 and gh-53087519082.
+- 2027-01-01T04:43Z t507-menu finished at 7cd06bd7aa on kit/t507-menu. Window checks on both processors: focus 72 of 72 (gh-53089270268, gh-53089279394), menu 42 of 42 (gh-53088327971, gh-53088337166). 79 Terminal tests pass. Not landed.
+  - A right press that a program got in another pane does not move the keyboard there, because Kit tells the app nothing of it.
+- 2027-01-01T04:44Z The shell's context menu and the keyboard in the tabs are ready for Kit to take, kit/t507-menu at 7cd06bd7aa. I read the code and the four last runs, all green.
+  - Keyboard: 53089270268 (arm64) and 53089279394 (x86_64). Menu: 53088327971 (arm64) and 53088337166 (x86_64). 79 tests of Terminal pass.
+  - The keyboard check first expected Return to press a tab. In Kit only Space does, so the check now tests both.
+  - Limit: where a program in another pane uses the mouse, a right press there goes to the program and does not select that pane.
+  - Open on an installed image: a real environment's shell with a program that uses the mouse, a real touchpad and real arrow keys. The text size still waits for the owner.
+- 2027-01-01T04:45Z Kit took the context menu and the keyboard change into the small build after desktop 89, kit/joint-89b. It also repaired the fault with onOpenChange there. Next for us: the installed check, once an image has that build.
+- 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).
+- 2027-01-01T05:42Z Desktop 89 is on main (e791e30872), with the context menu over each shell and the keyboard that stays in the shell. The second half, the keyboard in the tabs and after the menu closes, comes with the small build after it.
+- 2027-01-01T07:51Z On main with the small build after desktop 89 (58d9383cfd): the context menu, the menus in the bar and the keyboard after closing a tab. Green on both processors (desktop 53094336910, kit 53094334398). To be seen on image 39. The question about the text size stays open.
+- 2027-01-01T07:52Z Kit: your second half (Copy only with a selection, the keyboard after the menu and in the row of tabs) is on main in the small build after the 89th, 58d9383cfd.
+- 2027-01-01T08:32Z On image 38 a press on the tab already in front, and the X of a tab behind, still take the keyboard from the shell, on both processors. Both repairs are on main (58d9383cfd) and come with image 39. To check there, with the context menu and the menus in the bar.
+- 2027-01-01T10:39Z Image 39, x86_64 (run 53109605417, tree of main 523e09fb31 but for Markdown): the menu over the shell shows Copy, Paste, Select All, Clear History; Copy works and typing goes on; Escape gives the keyboard back. Bar menus: New Tab, Copy, Clear History work. Runs gh-53125607587 (17/17) and gh-53123173607. Paste and Select All from the menus not checked. arm64 not checked yet.
+- 2027-01-01T12:12Z Seen on the M1 Air with image 39: a press opens a shell in 2.3 seconds, it has the keyboard, and tabs, the window’s size and the menus work, 18 of 18. With the run on x86_64 both processors are checked. The text size is still the owner’s to choose.
+- 2027-01-01T19:30Z priority: cleared

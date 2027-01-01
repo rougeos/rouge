@@ -1,11 +1,11 @@
 ---
 id: T2903
 title: Files and Dock — Identify the drag that reached Trash
-status: in-progress
-owner: t2888-drag-files
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:04Z
+updated: 2026-12-31T16:42Z
 parent: T2885
 ---
 
@@ -21,8 +21,8 @@ This gates only dropping onto Trash. Opening Trash, moving to it by menu or keyb
 
 ## Done when
 
-- [ ] Give Files a way to match a drop in the dock to the exact drag it started, including a drag from an unselected row. Show how cancellation and completion retire the offer.
-- [ ] Check with generated items on both Linux targets. A different source, a canceled drag and a repeated request do not authorize moving anything. Report what Files can verify and any remaining limits.
+- [x] Give Files a way to match a drop in the dock to the exact drag it started, including a drag from an unselected row. Show how cancellation and completion retire the offer.
+- [x] Check with generated items on both Linux targets. A different source, a canceled drag and a repeated request do not authorize moving anything. Report what Files can verify and any remaining limits.
 
 ## Log
 
@@ -38,3 +38,17 @@ This gates only dropping onto Trash. Opening Trash, moving to it by menu or keyb
 - 2026-12-31T09:52Z started
 - 2026-12-31T10:04Z The proposed patch was tried: with it the row that left the view is told as dropped, and the other 19 checks pass (gh-52943097235, arm64). Head of kit/t2903-own-drag is ready to read.
 - 2026-12-31T10:04Z Read whole by the coordinator. A window now hears when its own drag begins, with exactly what it carries, and how it ends; nobody else does. One fault goes back: if the end of a drag was missed, the next drag of the same row was reported under the old number and stayed open. Repaired, it joins the 86th build.
+- 2026-12-31T10:22Z Repaired after review (head 3b63adc140, kit/joint-85 c17a633701 merged): a drag that begins now ends whatever was still open, as canceled, before its own start. The time after 'dropped' is 2 s in the page.
+  - Both drag parts, 46 checks, pass on arm64 and x86_64 (gh-52945082401, gh-52945131272); cargo test -p kit-core passes on both (gh-52945172487, gh-52945224298); the two new checks are red without the repair (gh-52945272694).
+  - An open drag in a list of 10,000 rows costs 107 ns a batch; 0.21 ms once when rows have moved (gh-52945311205).
+- 2026-12-31T10:44Z Read by the coordinator and accepted for the 86th build.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T16:42Z checked: Give Files a way to match a drop in the dock to the exact drag it started, including a drag from an unselected row. Show how cancellation and completion retire the offer.
+- 2026-12-31T16:42Z checked: Check with generated items on both Linux targets. A different source, a canceled drag and a repeated request do not authorize moving anything. Report what Files can verify and any remaining limits.
+- 2026-12-31T16:42Z done
+
+## Result
+
+A program hears when its own drag begins, with exactly what it carries, and how it ends. The limits are in kit/docs/drags.md, 'Which drag it was'.
+On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).

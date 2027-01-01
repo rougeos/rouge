@@ -1,10 +1,10 @@
 // The person's Documents, Downloads and Projects, read in the app's own process (T660, T689, D407).
 // They are lines of a file any toolkit reads, user-dirs.dirs in the settings folder (XDG_CONFIG_HOME):
-// XDG_DOCUMENTS_DIR="$HOME/user/Documents". Files alone are read, so no helper is started (D228's
+// XDG_DOCUMENTS_DIR="$HOME/files/Documents". Files alone are read, so no helper is started (D228's
 // is for what needs a library or a bus).
 //
 // What an app gets is a real folder: each path is followed from the root, name by name, links
-// included, and counts only where it ends at a directory strictly inside Home ($HOME/user). Each
+// included, and counts only where it ends at a directory strictly inside Files ($HOME/files). Each
 // directory passed is watched, for the one name taken from it, before that name is looked at: so
 // no change falls between the look and the watch, and a change anywhere on the way (the file
 // replaced, a folder above renamed, a link turned elsewhere) reads everything again.
@@ -27,13 +27,17 @@
 // so that nothing is lost and it can be cut and compared as text.
 import type { FSWatcher } from "node:fs";
 
-/** A folder's path from Home, exactly as on disk: names joined with "/", never empty, with no "/"
+/** The folder of the account that holds the person's own files, which they see as Files
+ *  (`~/files`). Its name is here and nowhere else in TypeScript. */
+export const FILES_FOLDER = "files";
+
+/** A folder's path from Files, exactly as on disk: names joined with "/", never empty, with no "/"
  *  at either end and no "." or "..". Text where its bytes are UTF-8, else the bytes themselves,
  *  so that no other folder can be opened in its place. */
 export type FolderPath = string | Uint8Array;
 
 /** The person's standard folders. Each is undefined for none: not set, missing, not a directory,
- *  Home itself, or outside Home. */
+ *  Files itself, or outside Files. */
 export interface StandardFolders {
   readonly documents: FolderPath | undefined;
   readonly downloads: FolderPath | undefined;
@@ -186,13 +190,13 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       }
     };
 
-    /** `path`'s real place from Home, or undefined where that is not a directory inside it. */
-    const inHome = async (path: string | undefined, home: readonly string[]): Promise<string | undefined> => {
+    /** `path`'s real place from Files, or undefined where that is not a directory inside it. */
+    const inFiles = async (path: string | undefined, files: readonly string[]): Promise<string | undefined> => {
       if (path === undefined) return undefined;
       try {
         const real = await follow(path);
-        const isInside = real.length > home.length && home.every((name, i) => real[i] === name);
-        return isInside && (await lstat(bytesOf(`/${real.join("/")}`))).isDirectory() ? real.slice(home.length).join("/") : undefined;
+        const isInside = real.length > files.length && files.every((name, i) => real[i] === name);
+        return isInside && (await lstat(bytesOf(`/${real.join("/")}`))).isDirectory() ? real.slice(files.length).join("/") : undefined;
       } catch {
         return undefined;
       }
@@ -206,12 +210,12 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       const set = process.env.XDG_CONFIG_HOME;
       const settings = set?.startsWith("/") ? heldAs(set) : `${account}/.config`;
       const paths = readUserDirs(await readFile(`/${(await follow(`${settings}/${FILE}`)).join("/")}`), account);
-      const home = await follow(`${account}/user`);
-      documents = await inHome(paths.get("XDG_DOCUMENTS_DIR"), home);
-      downloads = await inHome(paths.get("XDG_DOWNLOAD_DIR"), home);
-      projects = await inHome(paths.get("XDG_PROJECTS_DIR"), home);
+      const files = await follow(`${account}/${FILES_FOLDER}`);
+      documents = await inFiles(paths.get("XDG_DOCUMENTS_DIR"), files);
+      downloads = await inFiles(paths.get("XDG_DOWNLOAD_DIR"), files);
+      projects = await inFiles(paths.get("XDG_PROJECTS_DIR"), files);
     } catch {
-      // No file, or none that can be read, or no Home: no folder is set.
+      // No file, or none that can be read, or no Files: no folder is set.
     }
 
     // What is left is not looked at any more (all of them, where none is kept).

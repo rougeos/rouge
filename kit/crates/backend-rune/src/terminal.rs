@@ -1,8 +1,9 @@
 //! The terminal element (`kit_core::terminal`) drawn with Rune's cell grid: one element for the
 //! whole screen, a row shaped once and kept while it is unchanged.
 //!
-//! A row is its plain letters as one shaped line. A wide letter, one with combining marks and one
-//! that may come from a fallback font is pinned to its own column, so that it cannot move the
+//! A row is its plain letters as one shaped line. Box drawing, blocks and their like are not
+//! taken from the font: `terminal_glyphs` draws them to fit the cell. A wide letter, one with
+//! combining marks and one that may come from a fallback font is pinned to its own column, so that it cannot move the
 //! columns after it. Backgrounds and the selection are fills, the cursor a fill or strokes.
 //!
 //! A cell is a whole number of device pixels, and the font's size is chosen so that its advance is
@@ -28,6 +29,7 @@ use rune::{El, GridRow, Ime, ImePurpose, Span, TextDecoration, TextStyle, Tx, el
 
 use crate::HANDLE;
 use crate::paint::color;
+use crate::terminal_glyphs::{CellPixels, Glyphs, is_ours};
 use crate::view::Host;
 
 /// The font's size before it is fitted to whole pixels, in points, where the view says none.
@@ -59,11 +61,14 @@ struct Place {
     scrolled: f32,
     /// The button that the program was told is down, and the cell it was last told of.
     held: Option<(Button, u16, u16)>,
+    /// The right button's press reached the program, as it went down: its answer may end the way to
+    /// it before the button is let go.
+    is_handed: bool,
 }
 
 impl Default for Place {
     fn default() -> Self {
-        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, told: false, composing: String::new(), scrolled: 0.0, held: None }
+        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, told: false, composing: String::new(), scrolled: 0.0, held: None, is_handed: false }
     }
 }
 
@@ -73,6 +78,29 @@ struct Drawn {
     terminal: Weak<Terminal>,
     screen: Screen<Rc<GridRow>>,
     place: Arc<Mutex<Place>>,
+    /// The last picture of the terminal, drawn again if it is closed under this element.
+    last: Option<Picture>,
+}
+
+/// One drawing of a terminal's screen: rows that are built, and nothing of the terminal itself.
+struct Picture {
+    source: String,
+    size: Size,
+    rows: Vec<Rc<GridRow>>,
+    m: Metrics,
+    is_dark: bool,
+}
+
+impl Picture {
+    fn cells(&self) -> El {
+        grid(self.size.columns, self.m.width, self.m.height, self.rows.clone()).color(color(palette::text(self.is_dark)))
+    }
+
+    /// `cells` in their place in the element.
+    fn placed(&self, cells: El) -> El {
+        let inset = inset(self.m.scale);
+        el().pin(Some(inset), Some(inset), None, None).child(cells)
+    }
 }
 
 thread_local! {
@@ -112,6 +140,11 @@ pub(crate) fn forget_deleted(gone: &[NodeId]) {
 pub fn choose_engine() {
     #[cfg(feature = "terminal-engine")]
     kit_core::terminal::set_engine(kit_terminal_engine::engine);
+}
+
+/// The view of the terminal that `source` names was said to be there: its element is built again.
+pub fn shown(source: &str) {
+    rebuild(source);
 }
 
 /// The inset, its corner on a whole pixel.
@@ -301,10 +334,11 @@ fn rebuild(source: &str) {
 
 /// A cell's width and height in points, and the style of its text.
 #[derive(Clone, Copy)]
-struct Metrics {
-    width: f32,
-    height: f32,
-    text: TextStyle,
+pub(crate) struct Metrics {
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) text: TextStyle,
+    pub(crate) scale: f32,
 }
 
 /// The size that a view asks for.
@@ -321,12 +355,12 @@ fn fit(asked: f32, advance: f32, scale: f32) -> (f32, f32, f32) {
     (pixels / scale, (size * 1.35 * scale).round().max(1.0) / scale, size)
 }
 
-fn metrics(scale: f32, asked: Option<f32>) -> Metrics {
+pub(crate) fn metrics(scale: f32, asked: Option<f32>) -> Metrics {
     let style = |size: f32| TextStyle::new(size, 400.0).mono();
     let asked = text_size(asked);
     let advance = rune::text::measure("0000000000", &[], style(asked), None).0 / 10.0;
     let (width, height, size) = fit(asked, advance, scale);
-    Metrics { width, height, text: style(size) }
+    Metrics { width, height, text: style(size), scale }
 }
 
 /// Whether a cell may be part of its row's one line: a single letter that the monospace font has.
@@ -334,7 +368,7 @@ fn is_plain(text: &str, cell: &Cell) -> bool {
     let mut letters = text.chars();
     match (letters.next(), letters.next()) {
         (None, _) => true,
-        (Some(c), None) => cell.width == 1 && (u32::from(c) < 0x250 || (0x2500..0x25A0).contains(&u32::from(c))),
+        (Some(c), None) => cell.width == 1 && u32::from(c) < 0x250,
         _ => false,
     }
 }
@@ -382,13 +416,18 @@ fn look(cell: &Cell, is_under_block: bool, is_dark: bool) -> Look {
     }
 }
 
-fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_keyboard: bool) -> Rc<GridRow> {
+pub(crate) fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_keyboard: bool) -> Rc<GridRow> {
     let block = cursor.filter(|c| has_keyboard && c.shape == CursorShape::Block);
     let mut line = String::new();
     // The runs of the line, by bytes, and the backgrounds, by columns.
     let mut runs: Vec<(std::ops::Range<usize>, Look)> = Vec::new();
     let mut fills: Vec<(u16, u16, rune::Color)> = Vec::new();
     let mut pinned: Vec<(u16, u16, &str, Look)> = Vec::new();
+    // The characters that are drawn, and the line as a screen reader reads it with them.
+    let pixels = CellPixels::new(m.width, m.height, m.text.size, m.scale);
+    let mut glyphs = Glyphs::default();
+    let mut read = String::new();
+    let mut has_glyphs = false;
     for (column, (text, cell)) in (0u16..).zip(row.cells()) {
         if cell.width == 0 {
             continue;
@@ -403,14 +442,30 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
             }
         }
         let start = line.len();
-        if is_plain(text, cell) {
-            line.push_str(if text.is_empty() { " " } else { text });
+        let mut letters = text.chars();
+        let drawn = match (letters.next(), letters.next()) {
+            (Some(c), None) if cell.width == 1 && is_ours(c) => Some(c),
+            _ => None,
+        };
+        if drawn.is_some() || is_plain(text, cell) {
+            // A drawn character leaves a space in the line, so that its underline is drawn and the
+            // letters after it stay where they are.
+            let shown = if drawn.is_some() || text.is_empty() { " " } else { text };
+            line.push_str(shown);
+            read.push_str(if drawn.is_some() { text } else { shown });
+            if let Some(c) = drawn {
+                glyphs.push(c, column, pixels, l.text);
+                has_glyphs = true;
+            }
             match runs.last_mut() {
                 Some((range, last)) if range.end == start && *last == l => range.end = line.len(),
                 _ => runs.push((start..line.len(), l)),
             }
         } else {
-            (0..width).for_each(|_| line.push(' '));
+            (0..width).for_each(|_| {
+                line.push(' ');
+                read.push(' ');
+            });
             pinned.push((column, width, text, l));
         }
     }
@@ -453,17 +508,23 @@ fn row(row: &Row, cursor: Option<CursorState>, m: Metrics, is_dark: bool, has_ke
             built = built.cell_decoration(column, TextDecoration::strikethrough(0..text.len()).color(l.text));
         }
     }
+    if has_glyphs {
+        built = built.reading_line(read);
+    }
+    let mut shape = glyphs.shape(m.scale);
     // The cursor where it is not a filled block: strokes over the text.
     if let Some(c) = cursor.filter(|_| block.is_none()) {
         let (x, w, h) = (f32::from(c.column) * m.width, m.width, m.height);
         let ink = color(palette::text(is_dark));
-        let shape = rune::Shape::new();
-        built = built.shape(match (has_keyboard, c.shape) {
+        shape = match (has_keyboard, c.shape) {
             (true, CursorShape::Bar) => shape.rect([x, 0.0, 2.0, h], ink),
             (true, _) => shape.rect([x, h - 2.0, w, 2.0], ink),
             // Without the keyboard: an outline, whatever its shape.
             (false, _) => shape.rect([x, 0.0, w, 1.0], ink).rect([x, h - 1.0, w, 1.0], ink).rect([x, 1.0, 1.0, h - 2.0], ink).rect([x + w - 1.0, 1.0, 1.0, h - 2.0], ink),
-        });
+        };
+    }
+    if !shape.is_empty() {
+        built = built.shape(shape);
     }
     Rc::new(built)
 }
@@ -523,7 +584,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
                 rebuild(&name);
             }
         }));
-        let Some(terminal) = terminal else { return outer };
+        let Some(terminal) = terminal else {
+            // A terminal that was closed under its element, as a tab goes: what it drew last, until
+            // the element goes too. No keys, no pointer and no caret.
+            drawn.last.take_if(|l| l.source != source);
+            let Some(last) = &drawn.last else { return outer };
+            return outer.fill(color(palette::background(last.is_dark))).child(last.placed(last.cells()));
+        };
         if is_another {
             drawn.terminal = Arc::downgrade(&terminal);
             let name = source.to_owned();
@@ -543,12 +610,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
         (is_dark, m.width.to_bits(), m.height.to_bits(), m.text.size.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
         let shown = drawn.screen.draw(&terminal, hasher.finish(), |r, cursor| row(r, cursor, m, is_dark, place.has_keyboard));
         outer = input(outer, &terminal, &drawn.place, source, m, shown.size);
-        let mut cells = grid(shown.size.columns, m.width, m.height, shown.rows).color(color(palette::text(is_dark)));
+        let picture = drawn.last.insert(Picture { source: source.to_owned(), size: shown.size, rows: shown.rows, m, is_dark });
+        let mut cells = picture.cells();
         if let Some(c) = shown.cursor {
             cells = cells.grid_caret(c.column, c.row);
         }
         let inset = inset(place.scale);
-        outer = outer.child(el().pin(Some(inset), Some(inset), None, None).child(cells));
+        outer = outer.child(picture.placed(cells));
         // The typing method's list opens at the cursor, and what it composes is shown there.
         if place.has_keyboard {
             let at = shown.cursor.unwrap_or_default();
@@ -592,8 +660,11 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
                 if crate::signals::is_activating(tx) && !crate::shell::active() {
                     return;
                 }
+                crate::signals::forget_secondary();
+                let is_heard = t.hears_input();
                 if t.mouse(event(Pointer::Press)) {
-                    kept.lock().unwrap().held = Some((button, column, row));
+                    let mut place = kept.lock().unwrap();
+                    (place.held, place.is_handed) = (Some((button, column, row)), is_heard);
                 } else if button == Button::Left {
                     if mods.cmd && t.open_link(column, row) {
                         return;
@@ -629,6 +700,12 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
                 None => {}
             },
             rune::Phase::Up => {
+                // The press went to the program: no menu around the terminal is its too (T2989).
+                if let Some((Button::Right, ..)) = held
+                    && kept.lock().unwrap().is_handed
+                {
+                    crate::signals::take_secondary(d.window);
+                }
                 if held.is_some() {
                     kept.lock().unwrap().held = None;
                     t.mouse(event(Pointer::Release));
@@ -895,6 +972,75 @@ mod tests {
         w.draw();
     }
 
+    /// A context menu around the terminal, as an element that listens for one: a secondary press
+    /// that went to the program is not told to it, and every other way to ask for the menu is.
+    #[test]
+    fn a_press_that_the_program_got_opens_no_menu_around_the_terminal() {
+        rune::credentials::scoped_headless(|| {
+            let (menus, asked) = channel();
+            let menus = Mutex::new(menus);
+            *crate::SINK.lock().unwrap() = Some(Arc::new(move |e| {
+                if let kit_core::protocol::Event::Context { id: 1, .. } = e {
+                    _ = menus.lock().unwrap().send(());
+                }
+            }));
+            let mut w = Window::open("menus");
+            patch(&mut w, r#"["u",1,{"ev":2048}]"#);
+            let press = |w: &mut Window| {
+                w.rt.secondary_down(40.0, 20.0);
+                w.draw();
+                w.rt.secondary_up(40.0, 20.0);
+                w.draw();
+                asked.try_iter().count()
+            };
+            let around = |w: &mut Window| w.rt.state.tree().nodes[&1].key.clone();
+            assert_eq!(press(&mut w), 1, "the program asked for nothing");
+            w.quiet();
+            w.shows("\x1b[?1000h\x1b[?1006hasking", "asking");
+            assert_eq!(press(&mut w), 0, "the program got the press");
+            let sent = String::from_utf8(w.sent()).unwrap();
+            assert!(sent.starts_with("\x1b[<2;") && sent.ends_with('M'), "{sent:?}");
+            let released = String::from_utf8(w.sent()).unwrap();
+            assert!(released.starts_with("\x1b[<2;") && released.ends_with('m'), "{released:?}");
+            let shift = Mods { shift: true, ..Mods::default() };
+            w.rt.physical_observation(rune::PhysicalInput::Modifiers(shift));
+            assert_eq!(press(&mut w), 1, "Shift keeps the press the person's");
+            w.quiet();
+            w.rt.physical_observation(rune::PhysicalInput::Modifiers(Mods::default()));
+            w.key(Key::ContextMenu, Mods::default());
+            assert_eq!(asked.try_iter().count(), 1, "the menu key");
+            let key = around(&mut w);
+            assert!(w.rt.accessibility_action(&key, rune::a11y::Action::ShowContextMenu, None));
+            w.draw();
+            assert_eq!(asked.try_iter().count(), 1, "assistive technology");
+            // A finger held still: the runtime times no hold on an element that drags.
+            w.at += 1.0;
+            w.rt.touch(1, rune::TouchPhase::Started, 40.0, 20.0, w.at);
+            w.draw();
+            w.at += 2.0;
+            w.draw();
+            w.rt.touch(1, rune::TouchPhase::Ended, 40.0, 20.0, w.at);
+            w.draw();
+            assert_eq!(asked.try_iter().count(), 0, "press and hold");
+            // The answer to a press ends the way to the program before the button is let go: the press
+            // was the program's all the same. The next one is the person's.
+            w.rt.secondary_down(40.0, 20.0);
+            w.draw();
+            loop {
+                let news = w.heard.recv_timeout(Duration::from_secs(10)).expect("a call");
+                if let News::Call { ticket, call: Call::Input(_) } = news {
+                    w.terminal.answered(ticket, Took::Over);
+                    break;
+                }
+            }
+            w.rt.secondary_up(40.0, 20.0);
+            w.draw();
+            assert_eq!(asked.try_iter().count(), 0, "the program got this press");
+            assert_eq!(press(&mut w), 1, "nothing reaches the program any more");
+            *crate::SINK.lock().unwrap() = None;
+        });
+    }
+
     #[test]
     fn a_terminal_that_is_replaced_never_keeps_the_keyboard() {
         rune::credentials::scoped_headless(|| {
@@ -945,6 +1091,78 @@ mod tests {
             assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
             w.draw();
             assert_eq!(copies(&second, &heard), ["hello"]);
+        });
+    }
+
+    /// Whether a screen reader finds `text` in the window.
+    fn reads(w: &Window, text: &str) -> bool {
+        w.rt.accessibility_tree().nodes.iter().any(|(_, n)| n.value().or_else(|| n.label()).is_some_and(|v| v.contains(text)))
+    }
+
+    /// A tab that closes: the terminal is closed a moment before its element is removed, and a
+    /// frame may come between the two (T3043).
+    #[test]
+    fn a_closed_terminal_keeps_its_text_until_its_element_goes() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("closing");
+            w.shows("kept text", "kept text");
+            assert!(reads(&w, "kept text"));
+            w.quiet();
+            kit_core::terminal::close("closing", &w.terminal);
+            // Anything that builds the element again.
+            let rebuilt = |w: &mut Window| {
+                window_changed();
+                w.draw();
+            };
+            rebuilt(&mut w);
+            assert!(reads(&w, "kept text"), "the first frame after the close");
+            rebuilt(&mut w);
+            assert!(reads(&w, "kept text"), "and the one after");
+            w.key(Key::Text("a".into()), Mods::default());
+            w.quiet();
+            let m = metrics(SCALE, None);
+            let y = inset(SCALE) + m.height / 2.0;
+            w.rt.pointer_down(inset(SCALE) + 1.0, y);
+            w.draw();
+            w.rt.pointer_move(inset(SCALE) + 4.0 * m.width, y);
+            w.draw();
+            w.rt.pointer_up(inset(SCALE) + 4.0 * m.width, y);
+            w.draw();
+            assert!(!w.terminal.has_selection());
+            // Another source that never was there shows nothing, and the text does not come back.
+            patch(&mut w, r#"["u",2,{"source":"never there"}]"#);
+            assert!(!reads(&w, "kept text"));
+            patch(&mut w, r#"["u",2,{"source":"closing"}]"#);
+            assert!(!reads(&w, "kept text"));
+            // The batch as the app's own is applied, which lets the tables by node go.
+            let batch = kit_core::protocol::decode_batch(r#"{"ops":[["d",1,2]]}"#).unwrap();
+            w.rt.update(move |h, tx| _ = h.apply_batch(batch, &Rc::new(crate::host::Landing { input: None, batch: 0 }), tx));
+            w.draw();
+            DRAWN.with_borrow(|all| assert!(!all.contains_key(&2)));
+        });
+    }
+
+    #[test]
+    fn a_new_terminal_of_the_same_name_replaces_a_closed_one_at_once() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("again");
+            w.shows("old text", "old text");
+            kit_core::terminal::close("again", &w.terminal);
+            window_changed();
+            w.draw();
+            let (second, _heard) = other("again");
+            window_changed();
+            w.draw();
+            assert!(!reads(&w, "old text"));
+            second.write(b"new text".to_vec());
+            let began = Instant::now();
+            while !second.screen_text().ends_with("new text") {
+                assert!(began.elapsed() < Duration::from_secs(10), "{:?}", second.screen_text());
+                std::thread::yield_now();
+            }
+            window_changed();
+            w.draw();
+            assert!(reads(&w, "new text"));
         });
     }
 

@@ -16,6 +16,14 @@ interface com.rougeos.Permissions
 #         stands for as long as the app wants it, and goes when it no longer does
 type Kind (first, update, alone)
 
+# A folder of the person's that an app names. name: Flatpak's (xdg-download,
+# xdg-documents/Zoom), ~/files/... for one of the person's own, or files for all
+# of them, which is only asked to read.
+type Folder (
+  name: string,
+  level: (read, write)
+)
+
 type Permission (
   # Today: files, notifications, microphone, reauthentication (the app may ask
   # whether it is the person). To come: camera, location, and in alone also
@@ -26,7 +34,12 @@ type Permission (
   on: bool,
   # Why, in the app's own words and the person's language if it has them: one
   # line, at most 120 characters. The system has not checked it.
-  reason: ?string
+  reason: ?string,
+  # On files alone. There where the app asks for some of the person's folders:
+  # these, in the order to name them, never an empty list. Left out: all of the
+  # person's folders, to read and change. A dialog that does not know it says
+  # that; a yes still keeps these folders alone.
+  folders: ?[]Folder
 )
 
 type Question (
@@ -172,7 +185,9 @@ type Asked (
 # A connection that closes without an answer: there are too many; try again.
 #
 # words: what the app asks for: files, notifications, microphone,
-# reauthentication.
+# reauthentication. In the place of files, one word for each folder where the
+# app asks for some only (com.rougeos.Answers), at most 8. They are one row,
+# files, of the question, and each gets the row's answer.
 #
 # go:   start it, with what com.rougeos.Answers says
 # stop: do not. closed: the person closed the question. nobody-to-ask: nobody can
