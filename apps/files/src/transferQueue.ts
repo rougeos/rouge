@@ -261,6 +261,25 @@ export class TransferQueue {
     return () => { this.listeners.delete(listener); };
   }
 
+  /** The names these pastes arrived under, once all have ended; none unless all of them arrived. */
+  whenCopied(ids: readonly string[]): Promise<readonly string[]> {
+    return new Promise(resolve => {
+      let stop: (() => void) | undefined;
+      const check = () => {
+        const jobs = ids.map(id => this.jobs.get(id));
+        if (jobs.some(job => job && !job.result)) {
+          return false;
+        }
+        stop?.();
+        resolve(jobs.every(job => isWhole(job?.result)) ? jobs.map(job => job!.request.targetName) : []);
+        return true;
+      };
+      if (!check()) {
+        stop = this.subscribe(check);
+      }
+    });
+  }
+
   // Publish a saved sample and its speed together. The SQLite reader is
   // notified inside progress(), just before observe() updates the meter.
   subscribeReadings(notify: () => void) {

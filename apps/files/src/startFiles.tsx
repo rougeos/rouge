@@ -25,6 +25,7 @@ import type { VisitHandler } from "./useNavigation.ts";
 import type { VolumeLocation } from "./useExternalDisks.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
+import { PASTE_WINDOW_DELAY } from "./pasteDelay.ts";
 import { Transfers } from "./transfers.tsx";
 import { VisibleDetails } from "./visibleDetails.ts";
 import { FilesWindows, type SavedWindow } from "./windowState.ts";
@@ -390,7 +391,11 @@ export async function startFiles(
         prepareForOpen: cache.prepareForOpen.bind(cache),
         putBack: cache.putBack.bind(cache),
       } : undefined,
-      clipboard: process.platform === "linux" ? { home, paste: cache.paste.bind(cache) } : undefined,
+      clipboard: process.platform === "linux" ? {
+        home,
+        paste: cache.paste.bind(cache),
+        ...(PASTE_WINDOW_DELAY > 0 && { whenCopied: (ids: readonly string[]) => cache.transfers.whenCopied(ids) }),
+      } : undefined,
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),

@@ -214,7 +214,7 @@
         "src/main.tsx:35",
         "src/places.ts:9",
         "src/saveFields.tsx:89",
-        "src/startFiles.tsx:522",
+        "src/startFiles.tsx:527",
         "src/transferRow.tsx:123",
         "src/transferText.ts:16"
       ],
@@ -1429,7 +1429,7 @@
       "source": "Retry",
       "where": [
         "src/folderStatus.tsx:44",
-        "src/transferRow.tsx:270",
+        "src/transferRow.tsx:271",
         "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
@@ -1785,7 +1785,7 @@
         "other": "Saving {$count} changes"
       },
       "where": [
-        "src/transferQueue.ts:446"
+        "src/transferQueue.ts:470"
       ],
       "state": "draft",
       "translation": {
@@ -1805,7 +1805,7 @@
         "other": "Copying {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:447"
+        "src/transferQueue.ts:471"
       ],
       "state": "draft",
       "translation": {
@@ -1825,7 +1825,7 @@
         "other": "Moving {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:448"
+        "src/transferQueue.ts:472"
       ],
       "state": "draft",
       "translation": {
@@ -1845,7 +1845,7 @@
         "other": "Transferring {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:449"
+        "src/transferQueue.ts:473"
       ],
       "state": "draft",
       "translation": {
@@ -1991,7 +1991,7 @@
     "mu1gVrHM": {
       "source": "Not started",
       "where": [
-        "src/transferRow.tsx:225"
+        "src/transferRow.tsx:226"
       ],
       "state": "draft",
       "translation": "Nicht gestartet"
@@ -1999,7 +1999,7 @@
     "pdHEroId": {
       "source": "Result unknown",
       "where": [
-        "src/transferRow.tsx:226"
+        "src/transferRow.tsx:227"
       ],
       "state": "draft",
       "translation": "Ergebnis unbekannt"
@@ -2007,7 +2007,7 @@
     "2hTAz7lb": {
       "source": "From {$original}/{$file}",
       "where": [
-        "src/transferRow.tsx:232"
+        "src/transferRow.tsx:233"
       ],
       "state": "draft",
       "translation": "Aus „{$original}/{$file}“"
@@ -2015,7 +2015,7 @@
     "6Uau97lH": {
       "source": "Skip",
       "where": [
-        "src/transferRow.tsx:241"
+        "src/transferRow.tsx:242"
       ],
       "state": "draft",
       "translation": "Auslassen"
@@ -2023,7 +2023,7 @@
     "7L6E9JoD": {
       "source": "Keep Both",
       "where": [
-        "src/transferRow.tsx:250"
+        "src/transferRow.tsx:251"
       ],
       "state": "draft",
       "translation": "Beide behalten"
@@ -2031,7 +2031,7 @@
     "4i2XA44m": {
       "source": "Show in Files",
       "where": [
-        "src/transferRow.tsx:259"
+        "src/transferRow.tsx:260"
       ],
       "state": "draft",
       "translation": "In Dateien zeigen"
@@ -2039,7 +2039,7 @@
     "rwaD8bBQ": {
       "source": "Dismiss {$file}",
       "where": [
-        "src/transferRow.tsx:274"
+        "src/transferRow.tsx:275"
       ],
       "state": "draft",
       "translation": "„{$file}“ ausblenden"

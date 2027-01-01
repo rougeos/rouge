@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { CommandScope } from "@rouge-kit/commands";
 import { Column, CutTextTooltip, Dialog, Preview, WindowFrame } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import type { OpenWithFile } from "@rouge-kit/open-with/asked";
@@ -13,6 +14,7 @@ import type { FolderCopyResult } from "./folderCopy.ts";
 import { isConfirmed, numberedName, TransferQueue, type TransferProducer } from "./transferQueue.ts";
 import { TransferRow } from "./transferRow.tsx";
 import { transferCount } from "./transferText.ts";
+import { useIsTransferWindowDue } from "./useIsTransferWindowDue.ts";
 import { useTransfers, type TransferEvidence } from "./useTransfers.ts";
 import { useTransferWindow } from "./useTransferWindow.ts";
 import { renameTarget } from "./folderRows.ts";
@@ -30,6 +32,7 @@ import { useTrashSelection, type TrashSelectionController } from "./useTrashSele
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
 import type { FilesView, WindowState } from "./windowState.ts";
+import { FilesWindowDialog } from "./filesWindow.tsx";
 import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 
 //
@@ -234,6 +237,17 @@ const VOLUMES = new Map([
   })],
 ]);
 
+// Sentences proposed for a refusal of the clipboard (T3076), for the owner's look, in this order:
+// Copy was refused; more was copied than can be read; a copied name is not text; the app that copied
+// did not answer. None is in the app yet: until one is approved, a refusal is said in the words of a
+// change that failed.
+const PROPOSED = [
+  "Files couldn’t copy these items. Try again.",
+  "Too much was copied to paste at once. Copy fewer items and try again.",
+  "One of the copied names can’t be read, so nothing was pasted.",
+  "The app you copied from didn’t answer. Copy again, then paste.",
+];
+
 // T3072. A made-up disk that Copy and Paste work on, with the app's own queue, menus and rows. How a
 // copy goes is chosen by its name: nothing is read or written.
 const TRY: ReadonlyMap<string, readonly FolderEntry[]> = new Map([
@@ -248,7 +262,7 @@ const PROOF = new Uint8Array(1);
 // How long each takes, in steps of a tenth of a second. Anything else is done at once.
 const SLOW = new Map([["Large recording.mov", 100], ["Projects", 150], ["Photos", 30]]);
 
-function sampleWorld() {
+function sampleWorld(delay: number) {
   let folders = TRY;
   let show: ((next: typeof TRY) => void) | undefined;
   const add = (destination: string, source: string, name: string, targetName: string) => {
@@ -297,6 +311,7 @@ function sampleWorld() {
   return {
     home: "/sample",
     queue,
+    ...(delay > 0 && { whenCopied: (ids: readonly string[]) => queue.whenCopied(ids) }),
     watch(next: (folders: typeof TRY) => void) {
       show = next;
       return () => { show = undefined; };
@@ -317,7 +332,7 @@ function sampleWorld() {
           for (let number = 2; taken.has(targetName); number++) targetName = numberedName(name, number, isFolder);
           taken.add(targetName);
         }
-        group.add({ operation: "copy", source, destination, name, targetName },
+        group.add({ operation: "copy", source, destination, name, targetName, ...(isFolder && { isFolder: true as const }) },
           { sourceParent: PROOF, destinationParent: PROOF, item: PROOF });
       }
       const ids = group.admit();
@@ -534,16 +549,7 @@ const TryTransfers: FC<TryTransfersProps> = props => {
   const [notices, setNotices] = useState(cut);
   const { transfers } = useTransfers(queue);
   const { act, clearFinished } = useTransferWindow(queue, false);
-  const hasRows = transfers.length > 0;
-  const [isDue, setDue] = useState(false);
-  useEffect(() => {
-    if (!hasRows) {
-      setDue(false);
-      return;
-    }
-    const timer = setTimeout(() => setDue(true), delay);
-    return () => clearTimeout(timer);
-  }, [hasRows, delay]);
+  const isDue = useIsTransferWindowDue(transfers, notices.length > 0, delay);
   useEffect(() => {
     transfers.filter(row => row.conflict && !row.conflict.proposal).forEach(row => act(row, "suggest"));
     const done = transfers.filter(row => isConfirmed(row.result));
@@ -554,7 +560,7 @@ const TryTransfers: FC<TryTransfersProps> = props => {
     return () => clearTimeout(timer);
   }, [transfers, act, clearFinished]);
   const rows = [...transfers, ...notices];
-  if (!rows.length || !(notices.length > 0 || delay === 0 || isDue || transfers.some(row => row.phase === "failed" || row.phase === "conflict"))) {
+  if (!rows.length || !isDue) {
     return undefined;
   }
   return (
@@ -591,7 +597,7 @@ const TryTransfers: FC<TryTransfersProps> = props => {
 
 const TryPaste: FC<{ readonly delay: number; readonly cut?: readonly TransferEvidence[] }> = props => {
   const { delay, cut } = props;
-  const [world] = useState(sampleWorld);
+  const [world] = useState(() => sampleWorld(delay));
   return (
     <Scene role="none">
       <SampleFiles initial={HOME} folders={TRY} world={world} />
@@ -1039,8 +1045,32 @@ export const OpenDenied = entry("Open: no permission to read", () => (
   />
 ), OPENING);
 
+// One refusal after another, each said as Files says a paste that failed.
+const TryRefusals: FC = () => {
+  const [shown, setShown] = useState(0);
+  return (
+    <FilesWindowDialog.Provider
+      value={
+        <CommandScope name="paste" isModal>
+          <Dialog
+            key={shown}
+            title={t`Couldn’t Make Change`}
+            description={PROPOSED[shown]}
+            testID="proposed-paste-problem"
+            onConfirm={() => setShown((shown + 1) % PROPOSED.length)}
+          />
+        </CommandScope>
+      }
+    >
+      <SampleFiles initial={HOME} folders={TRY} />
+    </FilesWindowDialog.Provider>
+  );
+};
+
+export const ProposedSentences = entry("Proposed: when the clipboard refuses", () => <TryRefusals />, WINDOW);
+
 export const TryCopy = entry("Try Copy and Paste", () => <TryPaste delay={0} />, WINDOW);
 
-export const TryQuietCopy = entry("Try it with no window for a quick paste", () => <TryPaste delay={1000} />, WINDOW);
+export const TryQuietCopy = entry("Try it with no window for a quick paste", () => <TryPaste delay={500} />, WINDOW);
 
 export const TryCutCopy = entry("A folder copy cut off by a sign-out, at the next start", () => <TryPaste delay={0} cut={CUT} />, WINDOW);

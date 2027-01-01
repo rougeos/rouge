@@ -198,7 +198,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const trashFailure = trashProblem(trash.answer);
   const isTrashBusy = trash.isPending || !!trashFailure;
   const pasteWriter = !volume && cache && !("volumeOpening" in cache) ? cache.clipboard : undefined;
-  const clipboard = useFileClipboard(path, snapshot, byName, pasteWriter, isTrashDisabled);
+  const clipboard = useFileClipboard(path, snapshot, byName, pasteWriter, isTrashDisabled, state.selected, select);
   // A refusal is said in the words a change of this folder already has.
   const pasteFailure = clipboard.problem && pasteProblem(clipboard.problem);
   const [hasListFocus, setListFocus] = useState(false);

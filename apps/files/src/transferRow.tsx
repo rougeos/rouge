@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { Button, Column, FileIcon, IconButton, ProgressBar, Row } from "@rouge-kit/components";
+import { Button, Column, FileIcon, FolderIcon, IconButton, ProgressBar, Row } from "@rouge-kit/components";
 import { folderSearch, x } from "@rouge-kit/icons";
 import { select, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -188,7 +188,8 @@ export const TransferRow: FC<TransferRowProps> = props => {
 
   return (
     <Layout role="none" $enter={isNew} testID={`transfer-${id}`}>
-      <FileIcon kind={kind === "file" ? undefined : kind} size={40} testID={`item-${id}`} />
+      {isFolder ? <FolderIcon size={40} testID={`item-${id}`} />
+        : <FileIcon kind={kind === "file" ? undefined : kind} size={40} testID={`item-${id}`} />}
       <Content role="none">
         <Details role="none"><Name>{choice?.title ?? title}</Name></Details>
         {row && (!result || isConfirmed(result)) ? (

@@ -1,8 +1,10 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FC, type ReactNode } from "react";
+import { PASTE_WINDOW_DELAY } from "./pasteDelay.ts";
 import { isConfirmed, type QueuedTransfer, type TransferQueue } from "./transferQueue.ts";
 import { TransferSidebar } from "./transferSidebar.tsx";
 import { notKeptText } from "./transferText.ts";
 import { TransferWindow } from "./transferWindow.tsx";
+import { useIsTransferWindowDue } from "./useIsTransferWindowDue.ts";
 import { useTransferWindow } from "./useTransferWindow.ts";
 import { useTransfers } from "./useTransfers.ts";
 import type { FilesWindows } from "./windowState.ts";
@@ -48,6 +50,7 @@ export const Transfers: FC<TransfersProps> = props => {
   const count = transfers.length + notices.length;
   const hasRows = count > 0 && quit?.phase !== "ended";
   const inSidebar = hasRows && canDock && isDocked && !quit;
+  const isDue = useIsTransferWindowDue(transfers, !!quit || notices.length > 0, PASTE_WINDOW_DELAY);
   useLayoutEffect(() => {
     if (!inSidebar) setDocked(false);
   }, [inSidebar]);
@@ -105,7 +108,7 @@ export const Transfers: FC<TransfersProps> = props => {
       />
     ) : undefined}>
       {children}
-      {hasRows && !inSidebar && (
+      {hasRows && isDue && !inSidebar && (
         <TransferWindow
           key={revision}
           transfers={transfers}
