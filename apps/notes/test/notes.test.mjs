@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { messageId } from "../../../kit/packages/intl/src/transform.mjs";
 import { build } from "esbuild";
 import { addonPath } from "@rouge-kit/react/addon";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
@@ -972,6 +973,36 @@ test("Search finds a note whose accents are apart by typing it, and the other wa
   assert.equal(setLanguage("tr", catalogs), "tr");
   t.after(() => setLanguage("en"));
   assert.deepEqual(find("k\u0131r\u0131k "), ["dotless"]);
+});
+
+test("the words of a note without a title or text follow a change of language while the window is open", async t => {
+  const db = await openFixture(join(dir, "words"));
+  setDb(db);
+  db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'empty', '')", [], ["notes"]);
+  db.run("INSERT INTO selections VALUES (1, 'empty')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  const window = () => createElement(Notes, { isAppWindow: true, testID: "notes" });
+  act(() => { tree = create(window()); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const row = () => {
+    const [first] = tree.root.find(node => node.type === "tlist").props.items;
+    return [first.title, first.subtitle];
+  };
+  assert.deepEqual(row(), ["Untitled", "No additional text"]);
+  const catalogs = join(dir, "words-catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "de.json"), JSON.stringify({ language: "de", isDeclared: true, messages: {
+    [messageId("Untitled")]: "Ohne Titel", [messageId("No additional text")]: "Kein weiterer Text",
+  } }));
+  assert.equal(setLanguage("de", catalogs), "de");
+  t.after(() => setLanguage("en"));
+  // Drawn again, as the renderer does after a change.
+  act(() => tree.update(window()));
+  assert.deepEqual(row(), ["Ohne Titel", "Kein weiterer Text"]);
 });
 
 test("a refused Close keeps the same editor mounted and editable through Retry", async t => {

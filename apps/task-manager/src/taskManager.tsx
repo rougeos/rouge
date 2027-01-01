@@ -38,11 +38,20 @@ interface PickedRow extends ActivityRow {
 // Constants.
 //
 
-const LANGUAGE = languageTag(currentLanguage());
-const NAMES = new Intl.Collator(LANGUAGE, { numeric: true, sensitivity: "base" });
-const CPU = new Intl.NumberFormat(LANGUAGE, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const MEMORY = new Intl.NumberFormat(LANGUAGE, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
-const memoryText = (bytes: number) => MEMORY.format(bytes / 1_000_000);
+// Made for each language as it is first asked for, so that a change is followed.
+const FORMATS = new Map<string, ReturnType<typeof formatsFor>>();
+const formatsFor = (language: string) => ({
+  names: new Intl.Collator(language, { numeric: true, sensitivity: "base" }),
+  cpu: new Intl.NumberFormat(language, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+  memory: new Intl.NumberFormat(language, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 }),
+});
+function formats() {
+  const language = languageTag(currentLanguage());
+  const made = FORMATS.get(language) ?? formatsFor(language);
+  FORMATS.set(language, made);
+  return made;
+}
+const memoryText = (bytes: number) => formats().memory.format(bytes / 1_000_000);
 const rowKey = (row: ActivityRow) => row.key;
 const childRows = (row: ActivityRow) => row.children;
 
@@ -91,7 +100,7 @@ const COLUMNS: readonly TableColumn<ActivityRow>[] = [
   },
   {
     id: "cpu", title: t`CPU`, width: 84, isNumeric: true, isSortable: true,
-    value: row => row.cpu === undefined ? t.string`—` : CPU.format(row.cpu),
+    value: row => row.cpu === undefined ? t.string`—` : formats().cpu.format(row.cpu),
   },
   {
     id: "memory", title: t`Memory`, width: 112, isNumeric: true, isSortable: true,
@@ -168,10 +177,11 @@ export const TaskManager: FC<TaskManagerProps> = props => {
     }
     const direction = sort.direction === "ascending" ? 1 : -1;
     const isCPU = sort.column === "cpu";
-    const format = isCPU ? CPU.format : memoryText;
+    const { names, cpu: percent } = formats();
+    const format = isCPU ? percent.format : memoryText;
     const compare = (a: ActivityRow, b: ActivityRow) => {
       // Processes under one name are distinguished by their start times.
-      const byName = NAMES.compare(a.app.name, b.app.name) || a.app.id.localeCompare(b.app.id)
+      const byName = names.compare(a.app.name, b.app.name) || a.app.id.localeCompare(b.app.id)
         || (a.launches[0]?.startedAt ?? 0) - (b.launches[0]?.startedAt ?? 0) || a.key.localeCompare(b.key);
       if (sort.column === "name") {
         return direction * byName;
