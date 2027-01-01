@@ -33,12 +33,20 @@ def setup(size="24G"):
         f.chmod(0o644)
     pw = Path(f"{HERE}/pw").read_text()
     if subprocess.run(["id", USER], capture_output=True).returncode == 0:
+        import pwd
+        if not os.path.exists(f"/run/user/{pwd.getpwnam(USER).pw_uid}/g38.sock"):
+            # The machine was switched off in between: the same account signs in again.
+            enter(pw)
         return  # a second scenario on the same machine
     # Its output is never shown: it can hold a recovery key.
     r = subprocess.run(["rouge-accounts", "create", USER, "--admin", "--size", size], env={**os.environ, "NEWPASSWORD": pw},
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600)
     if r.returncode:
         sys.exit(f"create: {r.returncode}")
+    enter(pw)
+
+
+def enter(pw):
     r = subprocess.run(["rouge-accounts", "signin", USER], env={**os.environ, "PASSWORD": pw}, capture_output=True, text=True, timeout=600)
     if r.returncode:
         sys.exit(f"signin: {r.returncode}")

@@ -37,7 +37,8 @@ class Hidden:
         self.inner.flush()
 
 
-password = "p" + secrets.token_hex(6)
+kept = f"{TREE}/build/arm-pw"  # untracked, read by its owner alone: a machine switched off keeps its account
+password = open(kept).read().strip() if os.path.exists(kept) else "p" + secrets.token_hex(6)
 guest("mkdir -p /run/g7 && chmod 755 /run/g7")
 for src, dst in ((f"{HERE}/guest.py", "probe.py"), (f"{TREE}/os/tests/first-question-guest.py", "g38.py"), (f"{TREE}/os/tests/guest_lib.py", "guest_lib.py")):
     b = base64.b64encode(open(src, "rb").read()).decode()

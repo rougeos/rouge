@@ -77,8 +77,7 @@ def launch(app, folder=None):
     if app == CODE and not S.get("welcomed") and editor_window(app):
         # Its own welcome at the first start: closed, as its cross.
         p.shot("code-welcome")
-        w = editor_window(app)
-        p.d.click(w["x"] + w["width"] / 2 + 450, w["y"] + w["height"] / 2 - 254)
+        p.d.key("esc")
         time.sleep(5)
         p.shot("code-after-welcome")
         S["welcomed"] = True
@@ -527,6 +526,17 @@ def b8():
     p.d.call("root", "systemctl stop i38-long 2>/dev/null; true")
 
 
+def r1():
+    # After a switch-off: the environments of b1 are there; only their names are looked up.
+    envs = p.envs()
+    S.update(Alpha=envs["Alpha"], Beta=envs["Beta"])
+    p.open_settings()
+    p.open_environment(S["Alpha"]["id"])
+    say("resumed: Alpha's page:", p.texts()[-12:], "record:", record(CODE))
+    if record(CODE).find("environments=") >= 0 and "environments=\n" not in record(CODE):
+        say("a link was left from before the switch-off:", record(CODE))
+
+
 def b7():
     # Developer Mode off while a linked editor runs, and on again.
     no_card()
@@ -597,7 +607,7 @@ def b7():
 WANT = os.environ.get("I38_PARTS", "b1 b2 b3 b4 b5 b6 b7").split()
 
 
-for name, fn in (("b1 environments", b1), ("b2 editors installed", b2), ("b3 link both", b3), ("b4 unlink one", b4),
+for name, fn in (("r1 resumed", r1), ("b1 environments", b1), ("b2 editors installed", b2), ("b3 link both", b3), ("b4 unlink one", b4),
                  ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6), ("b8 hang up", b8), ("b7 Developer Mode off with an editor open", b7)):
     if name.split()[0] in WANT:
         part(p, name, fn)
