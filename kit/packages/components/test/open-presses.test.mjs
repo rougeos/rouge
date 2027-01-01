@@ -20,6 +20,7 @@ await build({
   stdin: {
     contents: `
       export { IconGrid } from "./src/iconGrid.tsx";
+      export { List } from "./src/list.tsx";
       export { Table } from "./src/table.tsx";
       export { render } from "@rouge-kit/react";
       export { file } from "@rouge-kit/icons";`,
@@ -44,7 +45,7 @@ globalThis.__kitHost = {
   request() { return "null"; },
   dropBytes() {},
 };
-const { IconGrid, Table, render, file } = await import(pathToFileURL(join(dir, "open.mjs")).href);
+const { IconGrid, List, Table, render, file } = await import(pathToFileURL(join(dir, "open.mjs")).href);
 
 /** Beside what is under test: tells that the render it is part of is on screen. */
 const Rendered = ({ tell }) => { useEffect(tell); return null; };
@@ -57,19 +58,31 @@ async function shown(element) {
   await new Promise((r) => setImmediate(r));
   const ops = batches.splice(0).flatMap((b) => b.ops);
   const list = ops.findLast((o) => o[0] === "rd")[1];
-  const press = Number(JSON.stringify(ops).match(/"press":(\d+)/)?.[1]);
+  const made = JSON.stringify(ops);
+  const press = Number(made.match(/"press":(\d+)/)?.[1]);
   assert.ok(Number.isInteger(press), "a row's press is in the template");
-  return async (key, count, more = {}) => {
+  const pressed = async (key, count, more = {}) => {
     event({ t: "row", id: list, key, action: press, count, ...more });
     await new Promise((r) => setImmediate(r));
   };
+  pressed.made = made;
+  // The row's action named Open: its number follows the press's.
+  pressed.open = async (key) => {
+    event({ t: "row", id: list, key, action: press + 1 });
+    await new Promise((r) => setImmediate(r));
+  };
+  return pressed;
 }
 
 const ROWS = [{ id: "a", name: "A" }, { id: "b", name: "B" }];
 const keyOf = (row) => row.id;
 const nameOf = (row) => row.name;
 
+const items = ROWS.map((row) => ({ id: row.id, title: row.name }));
+const listOf = (props) => h(List, { label: "Files", items, ...props });
+
 const FORMS = {
+  List: (onOpen) => listOf({ onOpen }),
   Table: (onOpen) => h(Table, { label: "Files", rows: ROWS, rowKey: keyOf, columns: [{ id: "name", title: "Name", value: nameOf }], onOpen }),
   IconGrid: (onOpen) => h(IconGrid, { label: "Files", items: ROWS, itemKey: keyOf, title: nameOf, icon: () => file, onOpen }),
 };
@@ -97,3 +110,43 @@ for (const [name, form] of Object.entries(FORMS)) {
     assert.deepEqual(opened, [["b"], ["b"]]);
   });
 }
+
+test("List: a row that is not openable is selected and no more, and its Open is off", async () => {
+  const opened = [];
+  const selected = [];
+  const press = await shown(listOf({ selectionMode: "multiple", isOpenable: (item) => item.id === "a", onSelectionChange: (ids) => selected.push(ids), onOpen: (ids) => opened.push(ids) }));
+  await press("b", 1);
+  await press("b", 2);
+  await press.open("b");
+  assert.deepEqual(opened, []);
+  assert.deepEqual(selected.at(-1), ["b"]);
+  await press.open("a");
+  assert.deepEqual([opened, selected.at(-1)], [[["a"]], ["a"]]);
+});
+
+test("List: with several rows selected a double press opens the one pressed, as a Table's does", async () => {
+  const opened = [];
+  const press = await shown(listOf({ selectionMode: "multiple", defaultSelected: ["a", "b"], onOpen: (ids) => opened.push(ids) }));
+  await press("b", 1);
+  await press("b", 2);
+  assert.deepEqual(opened, [["b"]]);
+});
+
+test("List: a Shift or Command press opens nothing, and one with no onOpen offers no Open", async () => {
+  const opened = [];
+  const press = await shown(listOf({ selectionMode: "multiple", onOpen: (ids) => opened.push(ids) }));
+  await press("a", 2, { shift: true });
+  await press("a", 2, { cmd: true });
+  assert.deepEqual(opened, []);
+  assert.match(press.made, /"Open"/);
+  assert.doesNotMatch((await shown(listOf({}))).made, /"Open"/);
+});
+
+test("List: while a title is edited nothing opens", async () => {
+  const opened = [];
+  const edit = { item: "a", label: "Name", text: "A", onChange: () => {}, onCommit: () => {}, onCancel: () => {} };
+  const press = await shown(listOf({ edit, onOpen: (ids) => opened.push(ids) }));
+  await press("b", 2);
+  await press.open("b");
+  assert.deepEqual(opened, []);
+});

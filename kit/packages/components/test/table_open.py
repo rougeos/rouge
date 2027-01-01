@@ -16,6 +16,9 @@ a folder is absent (`isAbsent`, T772): all that is held of it here holds of a ro
   row whose answer changes under its key gains and loses the action;
 - one run of quick presses opens once, however long it is; two runs with a pause between them open
   twice; a run that began on another row opens nothing;
+- the plain List under the table: a double press opens, once for a run of four; Return is the
+  window's; a row that does not open is selected and offers no Open; over AT-SPI, Open by name;
+  with two rows selected a double press opens the one pressed;
 - while a name is edited, a client's Open changes nothing: not the draft, the field's focus or the
   selection. After it, the same action opens once.
 
@@ -32,7 +35,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import centre, click, key, typed, wait_for  # noqa: E402
+from driving import centre, click, key, modclick, typed, wait_for  # noqa: E402
 from reading import out  # noqa: E402
 from kitapp import App, pointer  # noqa: E402
 
@@ -225,17 +228,75 @@ def runs(a):
     check("table-open.a-press-of-another-row-is-no-double-press", s["entered"] == before and s["selected"] == "projects", {**s, "before": before})
 
 
+def places(a):
+    """The plain List under the table (`onOpen`, src/list.tsx)."""
+    c = Client(a.p.pid)
+    time.sleep(1.0)
+    now = lambda: {"selected": out(a, "places"), "visited": out(a, "visited")}
+
+    def settled(**want):
+        wait_for(lambda: all(now()[k] == v for k, v in want.items()))
+        return now()
+
+    click(a, "l-albums")
+    s = settled(selected="albums")
+    check("table-open.list.press-selects", s == {"selected": "albums", "visited": ""}, s)
+    quick(a, "l-albums", "l-albums")
+    s = settled(visited="albums")
+    check("table-open.list.double-press-opens", s["visited"] == "albums", s)
+    quick(a, "l-books", "l-books", "l-books", "l-books")
+    s = now()
+    check("table-open.list.four-quick-presses-open-once", s == {"selected": "books", "visited": "albums,books"}, s)
+    quick(a, "l-letter", "l-letter")
+    s = now()
+    check("table-open.list.a-row-that-does-not-open-is-only-selected", s == {"selected": "letter", "visited": "albums,books"}, s)
+
+    # Return with a row chosen presses the window's default button, and the list opens nothing.
+    click(a, "v-projects")
+    becomes(a, selected="projects")
+    click(a, "l-albums")
+    settled(selected="albums")
+    entered = state(a)["entered"]
+    key("Return")
+    s = becomes(a, entered=f"{entered},projects")
+    check("table-open.list.return-is-the-windows", s["entered"] == f"{entered},projects" and out(a, "visited") == "albums,books", {**s, **now()})
+
+    row = lambda name: next((n for n in c.walk() if n["name"] == name and "Action" in n["ifaces"]), None)
+
+    def names(name):
+        n = row(name)
+        return re.findall(r"\('([^']*)', '[^']*', '[^']*'\)", c.call(n["path"], f"{ACTION}.GetActions")) if n else None
+
+    said = {name: names(name) for name in ("Albums", "Books", "Letter")}
+    offers = {name: "Open" in (actions or []) for name, actions in said.items()}
+    check("table-open.list.client-actions", offers == {"Albums": True, "Books": True, "Letter": False} and said["Letter"] is not None, said)
+    if offers["Books"]:
+        c.call(row("Books")["path"], f"{ACTION}.DoAction", str(said["Books"].index("Open")))
+    s = settled(selected="books", visited="albums,books,books")
+    check("table-open.list.client-opens-by-name", s == {"selected": "books", "visited": "albums,books,books"}, s)
+
+    click(a, "l-albums")
+    settled(selected="albums")
+    time.sleep(1.2)
+    modclick(a, "l-books", "ctrl")
+    both = settled(selected="albums,books")
+    quick(a, "l-books", "l-books")
+    s = now()
+    check("table-open.list.a-double-press-among-several-opens-the-one-pressed",
+          both["selected"] == "albums,books" and s == {"selected": "books", "visited": "albums,books,books,books"}, {"both": both, **s})
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("table-open.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     assistive(True)
-    a = App(bundle=BUNDLE, size="460x420", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="460x560", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (pointer_and_keys, client, openable, runs):
+        for part in (pointer_and_keys, client, openable, runs, places):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001
