@@ -174,17 +174,39 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       onOpen(keys);
     }
   };
-  // A first press can move the panes under the pointer: a left column becomes
-  // the current one, and a preview scrolls the strip. The second press must
-  // not open whatever it then lands on.
-  const presses = useRef<{ place: string; key: string; at: number }[]>([]);
+  // A first press can move the panes under the pointer, and a preview scrolls
+  // the strip: the second press must not open another row than the first took.
+  // What was pressed is kept as rendered, before the event that asks to open.
+  const pressed = useRef<{ place: string; key: string; at: number }>(undefined);
+  const rendered = useRef<typeof pressed.current>(undefined);
+  useLayoutEffect(() => {
+    rendered.current = pressed.current;
+  });
   const press = (place: string, keys: readonly string[]) => {
-    presses.current = [...presses.current.slice(-1), { place, key: keys.join("/"), at: Date.now() }];
+    pressed.current = { place, key: keys.join("/"), at: Date.now() };
   };
   const isStray = (place: string, keys: readonly string[]) => {
-    const [before] = presses.current.length > 1 ? presses.current : [];
+    const before = rendered.current;
     return !!before && Date.now() - before.at < RUN_MS && (before.place !== place || before.key !== keys.join("/"));
   };
+  // A press in another column visits it. Its list stays as it is until a double
+  // press could have ended: a list made anew counts no second press.
+  const [held, setHeld] = useState<{ place: string }>();
+  const focusedNow = useRef(focusedPane);
+  focusedNow.current = focusedPane;
+  useEffect(() => {
+    if (!held) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setHeld(undefined);
+      // The keyboard goes on to the list that takes this one's place.
+      if (focusedNow.current === held.place) {
+        setFocus(held.place);
+      }
+    }, RUN_MS);
+    return () => clearTimeout(timer);
+  }, [held]);
   // Open in another column visits it first, then opens in the current one.
   const [wanted, setWanted] = useState<{ place: string; keys: readonly string[] }>();
   // After the visit is committed, the browser's Open included: not a layout effect.
@@ -232,6 +254,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
           if (index < parts.length - visible && (first === undefined || index < first - 1 || index > first + visible)) {
             return <Pane key={place} role="none" />;
           }
+          const isCurrent = place === path && held?.place !== place;
           return (
             <Pane
               key={place}
@@ -247,7 +270,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                 }
               }}
             >
-              {place === path ? (
+              {isCurrent ? (
                 <FilesMenu
                   byName={byName}
                   open={{ canOpen, onOpen: openRows }}
@@ -294,7 +317,11 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                   testID={`${testID}-${index}`}
                   hasFileOpening={hasFileOpening}
                   onVisit={visit}
-                  onPress={keys => press(place, keys)}
+                  chosen={place === path && !isBusy ? { keys: selected, onSelect } : undefined}
+                  onPress={keys => {
+                    press(place, keys);
+                    setHeld({ place });
+                  }}
                   onOpen={keys => {
                     if (canAct && !isStray(place, keys)) {
                       setWanted({ place, keys });

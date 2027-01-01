@@ -202,7 +202,7 @@
         "src/files.tsx:91",
         "src/filesBrowser.tsx:40",
         "src/filesBrowser.tsx:423",
-        "src/filesNeighbor.tsx:39",
+        "src/filesNeighbor.tsx:41",
         "src/main.tsx:35",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:466"
@@ -297,7 +297,7 @@
       "where": [
         "src/fileDialog.tsx:258",
         "src/fileDialog.tsx:477",
-        "src/filesNeighbor.tsx:41"
+        "src/filesNeighbor.tsx:43"
       ],
       "state": "draft",
       "translation": "이 폴더를 열 수 없음"
@@ -431,7 +431,7 @@
       "source": "Opening folder…",
       "where": [
         "src/fileDialog.tsx:477",
-        "src/filesNeighbor.tsx:41"
+        "src/filesNeighbor.tsx:43"
       ],
       "state": "draft",
       "translation": "폴더 여는 중…"
@@ -456,7 +456,7 @@
       "source": "This folder is empty",
       "where": [
         "src/fileDialog.tsx:479",
-        "src/filesNeighbor.tsx:41"
+        "src/filesNeighbor.tsx:43"
       ],
       "state": "draft",
       "translation": "빈 폴더"
