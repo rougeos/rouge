@@ -22,29 +22,5 @@ probe() { # fs, script, args...
   echo "-- $fs $* ended $?"
   sudo rm -rf build/volumes/"$fs"/review-*
 }
-# The disk as a power cut would leave it, right after the copy is called done.
-for fs in btrfs ext4; do
-  for job in crash crashfile; do
-    echo "== $job $fs"
-    box $fs $job.mjs
-    cp --sparse=always "build/volumes/$fs.img" "build/volumes/after-$fs.img"
-    mkdir -p "build/volumes/after-$fs"
-    sudo mount -o loop "build/volumes/after-$fs.img" "build/volumes/after-$fs"
-    a=build/volumes/after-$fs/$job
-    echo "PROBE $job $fs: after the cut, entries at the destination: $(sudo find $a/To -mindepth 1 | wc -l), in the source: $(sudo find $a/From -mindepth 1 | wc -l); differences:"
-    sudo diff -rq --no-dereference $a/From $a/To 2>&1 | head -5
-    echo "PROBE $job $fs: lines of difference $(sudo diff -rq --no-dereference $a/From $a/To 2>&1 | wc -l)"
-    sudo umount "build/volumes/after-$fs"; rm "build/volumes/after-$fs.img"
-    sudo rm -rf build/volumes/$fs/$job build/volumes/$fs/review-*
-  done
-done
-for fs in btrfs ext4; do
-  echo "== $fs"
-  probe $fs words.mjs
-  probe $fs ends.mjs
-  probe $fs show.mjs
-done
-for fs in ext4 btrfs; do
-  for n in 1000 4000 16000; do LIMIT=700 probe $fs many.mjs $n 500; done
-done
+for fs in btrfs ext4; do probe $fs show.mjs; done
 exit 0

@@ -68,12 +68,13 @@ if (process.argv[2] === "child") {
         result = readings.get().evidence?.find(record => record.isCutFolder)?.result;
       }
       const made = await identity(join(h, "To/Photos"));
-      await change(h);
+      let applied = true;
+      await change(h).catch(() => { applied = false; });
       const now = await identity(join(h, "To/Photos"));
       const answer = await press(s, destination, name);
-      say("show", when, "|", what, "| row:", result ? words(result) : "none", "| copy's folder", made.slice(-12),
-        "| at the name now", now.slice(-12), "| press:", answer.replace(/identity (\w+)/, (_, hex) => `identity ${hex.slice(-12)}`),
-        "| saved identity in result:", result?.folder?.item?.slice(-12) ?? "none");
+      say("show", when, "|", what, "| row:", result ? words(result) : "none", 
+        "| at the name now", now === made ? "the same item" : now === "missing" ? "nothing" : "ANOTHER item", applied ? "" : "(change not possible: no folder)", "| press:", answer.replace(/identity (\w+)/, (_, hex) => `identity ${hex === made ? "of the copy's folder" : "NOT the copy's folder"}`),
+        "| saved identity in result:", result?.folder?.item ? (result.folder.item === made ? "the copy's" : "differs") : "none");
       s.cache.close();
     }
   }
