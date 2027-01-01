@@ -379,7 +379,7 @@ interface SampleFilesProps {
   readonly locations?: Fake;
   readonly world?: ReturnType<typeof sampleWorld>;
   /** The sample account's Trash. "unavailable" has none. */
-  readonly trashStage?: "list" | "conflict" | "unavailable" | "delete" | "empty" | "left";
+  readonly trashStage?: "list" | "conflict" | "unavailable" | "delete" | "empty" | "left" | "mixed" | "twin";
 }
 
 interface TryTransfersProps {
@@ -413,6 +413,9 @@ interface EjectPreviewProps {
 function confirmed({ id, name, label, kind }: DiscardedItem) {
   return { key: id, name: label ?? name, isFolder: kind === "directory", proof: "unsupported" as const };
 }
+
+// The second of two reports, told apart by the folder it came from.
+const TWIN = { show: "folder" as const, folder: "Downloads", trashedAt: undefined };
 
 //
 // Style.
@@ -500,11 +503,20 @@ const SampleFiles: FC<SampleFilesProps> = props => {
     fake(useTrashRemoval, function usePreviewRemoval() {
       const [question, ask] = useState<RemovalQuestion | undefined>(() => trashStage === "delete"
         ? { kind: "delete", items: [confirmed(DISCARDED[3])] }
+        : trashStage === "twin" ? { kind: "delete", items: [{ ...confirmed(DISCARDED[1]), twin: TWIN }] }
         : trashStage === "empty" ? { kind: "empty", items: DISCARDED.map(confirmed) } : undefined);
       const [problem, say] = useState(() => trashStage === "left" ? {
         removed: DISCARDED.slice(0, 3).map(confirmed),
         gone: [],
         left: [{ item: confirmed(DISCARDED[3]), reason: "denied" as const, isPartly: true }],
+      } : trashStage === "mixed" ? {
+        removed: [],
+        gone: [confirmed(DISCARDED[2])],
+        left: [
+          { item: { ...confirmed(DISCARDED[1]), twin: TWIN }, reason: "unknown" as const, isPartly: false },
+          { item: confirmed(DISCARDED[3]), reason: "stopped" as const, isPartly: true },
+          { item: confirmed(DISCARDED[4]), reason: "stopped" as const, isPartly: false },
+        ],
       } : undefined);
       return {
         isPending: !!question, isRemoving: false, question, problem,
@@ -978,6 +990,16 @@ export const EmptyTrash = entry("Empty Trash", () => (
 export const LeftInTrash = entry("Part of Trash could not be deleted", () => (
   <Preview>
     <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="left" />
+  </Preview>
+), TRASH_STAGE);
+export const SeveralLeft = entry("Several left in Trash", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="mixed" />
+  </Preview>
+), TRASH_STAGE);
+export const OneOfTwoNames = entry("Delete one of two equal names", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Report 2.pdf"] }} trashStage="twin" />
   </Preview>
 ), TRASH_STAGE);
 export const NoTrash = entry("Trash unavailable", () => (
