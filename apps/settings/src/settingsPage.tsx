@@ -70,7 +70,7 @@ export const SettingsPage: FC<SettingsPageProps> = (props) => {
 
   return (
     <>
-      <Header role="none" style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }} movesWindow>
+      <Header role="none" style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
         {onBack && (
           <IconButton icon={chevronLeft} label={t`Back`} testID="settings-back" onPress={onBack} />
         )}
