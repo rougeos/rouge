@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:02Z
+updated: 2027-01-01T13:27Z
 parent: T851
 ---
 
@@ -38,3 +38,7 @@ Since desktop 91 a list stays while it is read again (T3037). Whether that settl
 - 2027-01-01T13:02Z The list folds an app into one tile: search groups by id (useStoreIndex.ts, GROUP BY id, asked with distinctApps), and Library and Updates come from a map keyed by id (useMarket.ts, installed). So the key needs no source. A test with an app in two sources and installed twice was added.
   - T3063 is now on top of T3051 and T3052: kit/t3063-press is the one head for the three. 336 Software tests and types pass on it.
 - 2027-01-01T13:02Z Settled: an app stands once in each list, also when two sources offer it or two copies are installed; a test holds it. The three repairs in Software (T3051, T3052, T3063) are one branch now, kit/t3063-press, and run together on both processors.
+- 2027-01-01T13:12Z One head for T3051, T3052 and T3063: kit/t3063-press at 76299966c7, hosted run 53143019587 on both processors, asked for at once. The single runs are not what counts any more.
+  - The run of T3051 and T3052 alone (53139191066) is red on one Files check, files-restore.quit-command-q.back, in code the branch does not touch.
+- 2027-01-01T13:27Z kit/joint-92 (50b073839b, Command-F) is merged, and Software's whole window is now inside the commands' window, so its dialogs are too (T3058). One commit for the lines, one for indentation only. Head f81a5ba315, hosted run 53144395278 on both processors, in place of the earlier ones. 337 Software tests and types pass; all 30 stills are byte-identical before and after the window change. Close, Quit, Find and Back with real keys are for the run (the software-window part).
+  - The joined page (9cb8b1b7aa) conflicts in appStore.tsx and test/window.py, also with -Xignore-space-change. Settled in a trial, not merged: in appStore.tsx keep CheckCommand and one StoreCommands with canGoBack and onBack only, without the old child CommandWindow; in window.py keep both docstring sentences; and the rereadPage test line open(t, name, { read }). Then 354 tests and types pass.

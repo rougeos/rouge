@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:35Z
+updated: 2027-01-01T13:41Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T851
 preview: canvas kit/t3053-app-access: Apps/Software/Installed app that asks for much; Apps/Software/Installed app that asks for nothing; Apps/Software/Installed app whose permissions can’t be read
 ---
@@ -19,6 +21,23 @@ Read in the code, not yet watched: the apps service tells Software what an app a
 So the page is to show what the app asks for, and for the person’s own choices lead to Settings, where they are. Only where the service truly gives nothing does it say so.
 
 The words and the place are a design for the owner.
+
+## Choice
+
+An installed app’s page in Software said that its permissions are unavailable. It can now show them, in a section called Permissions:
+
+- what the app has without asking, one line each (Network, Display, Audio, Graphics)
+- one sentence with what it asks you for first: “It asks you first before it uses: files in your folders, the microphone, notifications.”
+- where your answer about the microphone is: in Settings, under App Permissions
+- for an app that asks for nothing, only “This app has no access without asking you.”
+
+The technical names are under Show Permission Details. Open Preview shows three apps. Is this right?
+
+1. Yes, as it is. The page before installing then gets the same words
+2. Yes, as it is, and leave the page before installing alone
+3. Not yet, I write in the thread what to change
+
+Lean: 1
 
 ## Done when
 
@@ -35,3 +54,10 @@ The words and the place are a design for the owner.
   - Canvas entries: much, nothing, and can't be read. Stills looked at in light and dark; the Mac module is built (run 53137874865). Software: 326 tests pass, types pass. Not seen on an installed image.
 - 2027-01-01T12:32Z checked: The cause is seen in a test with the service’s real answer
 - 2027-01-01T12:35Z A trial merge of the design onto the joined page (kit/t3034-t3039-join, 666000423b) has no conflict; there 343 Software tests and types pass.
+- 2027-01-01T13:39Z The coordinator looked at the three entries. What the page says is right now; the words get one more pass before the owner is asked: Graphics stands twice, an app that asks for nothing says so twice, and the sentence about what it asks for reads badly.
+- 2027-01-01T13:40Z Second pass on the design, kit/t3053-app-access: an installed app's page is titled Permissions, says each access once (a partly refused request is in the details), names what the app asks first (files, microphone, notifications, identity; the camera is not a thing the image asks about), says an app with nothing in one line with no details to open, and shows source and branch only in the details. The page before installing is unchanged. 327 Software tests and types pass. Stills in light and dark looked at. Not seen on an installed image.
+- 2027-01-01T13:41Z preview: canvas kit/t3053-app-access: Apps/Software/Installed app that asks for much; Apps/Software/Installed app that asks for nothing; Apps/Software/Installed app whose permissions can’t be read
+- 2027-01-01T13:41Z Second pass looked at by the coordinator, f8068b27a0: 327 tests of Software and types pass. Ready for the owner.
+  - One thing to know: “It asks you first before it uses …” holds on an image that asks. Today’s test images do. A product image does not limit apps yet, and Software is not told which kind it runs on, so this has to be settled before a release.
+  - The page before installing is unchanged. It says “When you open the app, you’ll be asked about …”, which is not exact for the microphone: that is asked when the app first records.
+- 2027-01-01T13:41Z asked: An installed app’s page in Software said that its permissions are unavailable. It can now show them, in a section called Permissions: - what the app has without asking, one line each (Network, Display, Audio, Graphics) - one sentence with what it asks you for first: “It asks you first before it uses: files in your folders, the microphone, notifications.” - where your answer about the microphone is: in Settings, under App Permissions - for an app that asks for nothing, only “This app has no access without asking you.” The technical names are under Show Permission Details. Open Preview shows three apps. Is this right? (1: Yes, as it is. The page before installing then gets the same words; 2: Yes, as it is, and leave the page before installing alone; 3: Not yet, I write in the thread what to change)

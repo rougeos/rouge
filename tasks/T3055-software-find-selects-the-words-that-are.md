@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:08Z
+updated: 2027-01-01T13:41Z
 parent: T3035
 ---
 
@@ -37,3 +37,17 @@ Files, Notes and Task Manager are to be looked at too, so that Find does the sam
   - Settings follows once an open dialog holds back the window’s commands by itself, in every app (T3058, Kit).
 - 2027-01-01T12:36Z t3055-find: Kit's changes made on kit/t3055-find-2 (head 52a65b87). Settings' Find is on kit/t3055-settings and waits for T3058; its test is red at the dialog step until then. Runs: the kit run and Files' whole suite on Linux (gh-53139348148).
 - 2027-01-01T13:08Z t3055-find: one red so far in kit run 53139320445, the window order after Quit in Files, which is Kit's T3057. Reading the rest.
+- 2027-01-01T13:17Z t3055-find: ready at 52a65b87 on kit/t3055-find-2, without Settings.
+  - Kit run 53139320445, both processors: one red, arm64 files-restore.quit-command-q.back (T3057, known). The same check passes on x86_64.
+  - The real-window Find checks of Software pass on both processors.
+  - Files' whole suite on Linux arm64: 1008 of 1009, 1 skipped, 0 failed (gh-53139348148).
+  - Settings' Find is on kit/t3055-settings (5cdffa5b94) and waits for T3058.
+- 2027-01-01T13:17Z Read and accepted by the coordinator for desktop 92: kit/t3055-find-2, 52a65b8792. Command-F in Software, Files, Notes and Task Manager.
+  - Whole kit run 53139320445 on both processors, with one red that is known and not of this piece (the order of windows, T3057). Files’ whole suite on Linux: 1008 passed, 1 skipped.
+  - Notes and Task Manager have the usual Edit menu now.
+  - Settings is built on kit/t3055-settings and waits for T3058.
+  - Left: seen on an installed image.
+- 2027-01-01T13:20Z Read by kit's coordinator and joined into desktop 92 (50b073839b): Software, Files, Notes and Task Manager. Settings' Find waits for T3058
+- 2027-01-01T13:21Z Kit has joined it into desktop 92 (kit/joint-92, 50b073839b).
+- 2027-01-01T13:40Z An open dialog now holds the window’s commands by itself (T3058, in desktop 92), so Find in Settings is being finished for 92 too.
+- 2027-01-01T13:41Z t3055-find: merged joint-92 into kit/t3055-settings (dc865bde). Types pass and Settings' suite passes, 162 of 162, the behind-a-dialog step included. Kit run 53146470306 started, both processors.
