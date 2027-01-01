@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T09:29Z
+updated: 2027-01-01T10:28Z
 blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
@@ -290,3 +290,11 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - One run is left there: plain commands, and Developer Mode turned off with a linked editor open. An early sign is that the open editor keeps its folders. Whether it can still reach the environment is measured apart from that.
   - arm64 follows.
 - 2027-01-01T09:29Z i38-settings: on the coordinator's word, checking Developer Mode off and on with a linked editor open in a run of its own (53119507760); the unlink rerun is 53119210439. arm64 follows when both are read.
+- 2027-01-01T10:03Z Image 39 is on main. The arm64 half of this check is done on 39 and not on 38, with the folders that are had at the next session (T2986) added.
+- 2027-01-01T10:11Z Image 38, x86_64 is done. Developer Mode turned off with a linked VS Code open: nothing gets into the environment any more, and nothing of it is left running. Turned on again, the link is back by itself.
+  - The open editor keeps its linked folders until it is reopened, and the dialog does not say so (T3024).
+  - The system’s question “Link to an Environment?” takes only the second press on Link (T3023, Kit).
+  - The arm64 half runs on image 39.
+- 2027-01-01T10:11Z i38-settings: taking the Mac VM room now (arm64 half on image 39, one start); I will write here when I let it go.
+- 2027-01-01T10:28Z i38-settings: Mac VM room let go at 10:28Z, my VM stopped cleanly, disk kept. arm64 on image 39 done: Settings checks, the new 39 folder and download behaviour, two environments and the editors installed. Left: link, unlink, link card, hang up, Developer Mode off and on. I go on when told the room is free.
+- 2027-01-01T10:28Z arm64 on image 39, half way: areas, folders, the folders at the next session and the editors' install are done. A new environment that downloads says nothing about it on its page yet; that comes with T2987. Left: link and unlink, the system's question, a terminal that hangs up, Developer Mode off and on. Paused while OS uses the room for its own checks of image 39.

@@ -1,11 +1,11 @@
 ---
 id: T3000
 title: Start-up: once, the disk of everyone's folders was not mounted, and nobody could sign in
-status: in-progress
+status: done
 owner: agent-startup-mount
 area: os
 created: 2027-01-01
-updated: 2027-01-01T08:20Z
+updated: 2027-01-01T10:02Z
 ---
 
 ## Goal
@@ -49,3 +49,12 @@ Find the cause by starting the image until it happens again with the reason reco
   - Left: image 39 on main.
 - 2027-01-01T08:20Z checked: The reason is known from a failed start's own journal, or it is said how many starts did not show it
 - 2027-01-01T08:20Z checked: The tests print the journal of every unit that failed at a start
+- 2027-01-01T10:02Z done
+
+## Result
+
+The cause is found and repaired, and it is on main with image 39.
+- Two programs could make the same folder at start-up at the same moment; the disk's mount then failed with "File exists", and nobody could sign in. Shown on the test PC: 1 failure in 1003 mounts with such a second maker, none in 1004 without.
+- The mounts now wait until that folder is made. A test checks the order, and it fails without the repair.
+- Each test now prints the journal of a unit that failed at a start.
+- Trying a failed mount again in the same start was given up on purpose: with the cause gone it would only hide the next fault.

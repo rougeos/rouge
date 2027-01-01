@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T07:54Z
+updated: 2027-01-01T10:02Z
 parent: T2867
 ---
 
@@ -19,8 +19,8 @@ A linked app that vanishes without ending its commands can leave its shells runn
 
 ## Done when
 
-- [ ] The environment answers for the person's account name with a shell that it has; T2939 keeps this with its own user
-- [ ] When an app's end of the terminal is gone, what ran in it is hung up on and ends; commands without a terminal stay as Flatpak has them
+- [x] The environment answers for the person's account name with a shell that it has; T2939 keeps this with its own user
+- [x] When an app's end of the terminal is gone, what ran in it is hung up on and ends; commands without a terminal stay as Flatpak has them
 - [ ] An engine test covers both, and Ghostty opens a shell on the test PC with no setting
 
 ## Log
@@ -38,3 +38,6 @@ A linked app that vanishes without ending its commands can leave its shells runn
   - 53 checks with real containers pass on arm64, each new one seen red without its change. Left: an image, and Ghostty on the test PC with no setting.
 - 2027-01-01T05:55Z assigned: os-coordinator
 - 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).
+- 2027-01-01T10:02Z On main with image 39 (523e09fb31), after a full run with every job green. Left: Ghostty on the test PC opens a shell with no setting, once the PC has 39.
+- 2027-01-01T10:02Z checked: The environment answers for the person's account name with a shell that it has; T2939 keeps this with its own user
+- 2027-01-01T10:02Z checked: When an app's end of the terminal is gone, what ran in it is hung up on and ends; commands without a terminal stay as Flatpak has them

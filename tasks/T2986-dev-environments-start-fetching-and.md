@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T07:54Z
+updated: 2027-01-01T10:02Z
 parent: T2867
 ---
 
@@ -58,3 +58,4 @@ Details:
 - 2027-01-01T04:13Z Repaired and read: folders changed during or after the download are there in the next session, with no restart. Only an environment in which something really runs asks for one, and what runs is never ended by it. 52 checks with real containers, arm64. Left: an image (39), and a look with the Terminal.
 - 2027-01-01T05:55Z assigned: os-coordinator
 - 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).
+- 2027-01-01T10:02Z On main with image 39 (523e09fb31), after a full run with every job green. Left: a Terminal installed on the image, opened while the first download goes on.
