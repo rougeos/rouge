@@ -163,7 +163,22 @@ class Person:
         time.sleep(0.8)
         return [(m[2], "disabled" in m[4]) for m in items], not off
 
+    def close_all(self):
+        for _ in range(5):
+            u = self.ui()
+            if not u["wins"]:
+                return
+            if not any(w["focused"] for w in u["wins"]):
+                w = u["wins"][-1]
+                self.d.click(w["x"] + 300, w["y"] + 10)
+                time.sleep(1)
+            self.d.key("esc")
+            time.sleep(0.5)
+            self.d.key("ctrl+w")
+            time.sleep(1.5)
+
     def open_files(self):
+        self.close_all()
         u = self.until("dock", lambda u: self.shell_node(FILES))
         self.d.click(*self.dock_point(self.shell_node(FILES)))
         return self.until("a Files window", lambda u: u["wins"] and self.row(self.front(u), "Documents"), 40)

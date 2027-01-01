@@ -9,63 +9,111 @@ from start import start  # noqa: E402
 
 d = D  # noqa: F821
 p = start(d)
-d.sh("mkdir -p Documents/trials && cd Documents/trials && for i in $(seq -w 0 19); do mkdir t$i; "
-     "printf 'trial %s\\n' $i > t$i/item.txt; done")
+d.sh("cd Documents && for b in natural quick instant; do mkdir trials-$b; for i in 0 1 2 3 4 5 6 7 8 9; do mkdir trials-$b/t$i; "
+     "printf 'trial %s %s\\n' $b $i > trials-$b/t$i/item.txt; done; done")
 d.sh("printf 'one\\n' > Documents/keep.txt; printf 'two\\n' > Downloads/got.txt")
 FIRST = d.disk()
+WHICH = os.environ.get("I37_WHICH", "once command dock sizes")
 
 
 def at_once():
+    tally = {}
+    for batch in ("natural", "quick", "instant"):
+        root = f"trials-{batch}"
+        p.open_files()
+        p.sidebar("Documents")
+        p.pick(p.front(p.ui()), root, count=2)
+        p.until(root, lambda u: p.row(p.front(u), "t9"))
+        time.sleep(3)
+        for i in range(10):
+            name = f"t{i}"
+            before = d.disk()
+            w = p.front(p.ui())
+            if not p.row(w, name):
+                print(f"{batch} {i}: {name} is not listed", flush=True)
+                continue
+            at = p.centre(w, p.row(w, name), 60)
+            d.events([d.pointer(*at)], 0)
+            time.sleep(0.6)
+            b = lambda down: [{"type": "btn", "data": {"down": down, "button": "left"}}]
+            double = [b(True), b(False), b(True), b(False)]
+            if batch == "instant":
+                d.events(double + d.key_events("down") + d.key_events("delete"), 0)
+            elif batch == "quick":
+                d.events(double, 0.04)
+                time.sleep(0.12)
+                d.keys("down", "delete", gap=0.03)
+            else:
+                d.events(double, 0.06)
+                time.sleep(0.45)
+                d.key("down")
+                time.sleep(0.25)
+                d.key("delete")
+            time.sleep(2.5)
+            w = p.front(p.ui())
+            said = p.dialog(w)
+            disk = d.disk()
+            everything(disk, FIRST)
+            gone = sorted(k for k in before["home"] if k not in disk["home"])
+            here = w["row"]["path"]
+            want = f"Documents/{root}/{name}/item.txt"
+            result = ("refused" if said and any("has changed" in (s or "") for s in said) else "dialog" if said
+                      else "nothing" if not gone else "moved the item in the folder" if gone == [want] else "moved something else")
+            tally[f"{batch}: {result}"] = tally.get(f"{batch}: {result}", 0) + 1
+            print(f"trial {batch} {i}: {result}; gone {gone}; window at {here!r}, dialog {said}", flush=True)
+            if result != "moved the item in the folder":
+                d.shot(f"trial-{batch}-{i}")
+            if said:
+                d.key("ret")
+                time.sleep(1)
+            if result == "moved something else":
+                d.key("ctrl+z")
+                time.sleep(2)
+            if p.front(p.ui())["row"]["path"] != f"Documents/{root}":
+                d.key("ctrl+up")
+            p.until("back", lambda u: p.front(u)["row"]["path"] == f"Documents/{root}" and p.row(p.front(u), "t9"))
+            time.sleep(1)
+    verdict("at once: Delete pressed as a folder first appears is never refused",
+            not any("refused" in k or "dialog" in k for k in tally), tally=tally)
+
+
+def command_keyboard():
     p.open_files()
     p.sidebar("Documents")
-    p.pick(p.front(p.ui()), "trials", count=2)
-    p.until("trials", lambda u: p.row(p.front(u), "t19"))
-    time.sleep(3)
-    tally = {}
-    for i in range(20):
-        name = f"t{i:02d}"
-        fast = i >= 10
-        u = p.ui()
-        w = p.front(u)
-        at = p.centre(w, p.row(w, name), 60)
-        d.events([d.pointer(*at)], 0)
-        time.sleep(0.5)
-        b = lambda down: [{"type": "btn", "data": {"down": down, "button": "left"}}]
-        double = [b(True), b(False), b(True), b(False)]
-        if fast:
-            d.events(double + d.key_events("down") + d.key_events("delete"), 0)
-        else:
-            d.events(double, 0.06)
-            time.sleep(0.45)
-            d.key("down")
-            time.sleep(0.25)
-            d.key("delete")
-        time.sleep(2.5)
-        u = p.ui()
-        w = p.front(u)
-        said = p.dialog(w)
-        disk = d.disk()
-        everything(disk, FIRST)
-        gone = entry(disk, f"Documents/trials/{name}/item.txt") is None
-        here = w["row"]["path"]
-        selected = p.selected(w)
-        result = ("moved" if gone else "refused" if said and any("has changed" in (s or "") for s in said)
-                  else "dialog" if said else "nothing")
-        key = ("fast " if fast else "natural ") + result
-        tally[key] = tally.get(key, 0) + 1
-        print(f"trial {i} {'fast' if fast else 'natural'}: {result}; window at {here!r}, selected {selected}, dialog {said}", flush=True)
-        if result != "moved":
-            d.shot(f"trial-{i}")
-        if said:
-            d.key("ret")
-            time.sleep(1)
-        if p.front(p.ui())["row"]["path"] != "Documents/trials":
-            d.key("ctrl+up")
-        p.until("back in trials", lambda u: p.front(u)["row"]["path"] == "Documents/trials" and p.row(p.front(u), "t19"))
-        time.sleep(1)
-    verdict("at once: Delete pressed as a folder first appears is never refused", not any("refused" in k or "dialog" in k for k in tally), tally=tally)
-    d.key("ctrl+w")
-    p.until("closed", lambda u: not u["wins"])
+    d.sh("printf '{\\"shortcutKey\\":\\"command\\"}\\n' > ~/config/desktop/keyboard.json")
+    time.sleep(5)
+    for chord in ("backspace", "ctrl+backspace"):
+        before = d.disk()
+        p.pick(p.front(p.ui()), "keep.txt")
+        d.key(chord)
+        time.sleep(2)
+        after = d.disk()
+        everything(after, FIRST)
+        verdict(f"Command keyboard: {chord} does nothing", after == before, trash=sorted(after["trash"])[-4:],
+                home_left=entry(after, "Documents/keep.txt") is not None)
+        if after != before:
+            d.key("meta_l+z")
+            time.sleep(2)
+    before = d.disk()
+    p.pick(p.front(p.ui()), "keep.txt")
+    d.key("meta_l+backspace")
+    time.sleep(2)
+    after = d.disk()
+    everything(after, FIRST)
+    good, facts = moved_to_trash(before, after, "Documents/keep.txt", "keep.txt")
+    d.shot("command-moved")
+    verdict("Command keyboard: Command+Backspace moves the file", good, **facts)
+    d.key("meta_l+z")
+    time.sleep(2)
+    after = d.disk()
+    verdict("Command keyboard: Command+Z puts it back", restored(before, after, "Documents/keep.txt"), entry=entry(after, "Documents/keep.txt"))
+    p.pick(p.front(p.ui()), "keep.txt", button="right")
+    time.sleep(1)
+    d.shot("command-row-menu")
+    d.key("esc")
+    d.sh("printf '{\\"shortcutKey\\":\\"control\\"}\\n' > ~/config/desktop/keyboard.json")
+    time.sleep(4)
+    p.close_all()
 
 
 def sizes_of(u):
@@ -116,24 +164,11 @@ def raise_other():
     raise RuntimeError("could not bring the other window forward")
 
 
-def close_all():
-    for _ in range(4):
-        if not p.ui()["wins"]:
-            return
-        if not any(w["focused"] for w in p.u["wins"]):
-            w = p.u["wins"][-1]
-            d.click(w["x"] + 300, w["y"] + 10)
-            time.sleep(1)
-        d.key("ctrl+w")
-        time.sleep(1.5)
-
-
 def window_sizes():
     u = p.open_files()
     print("first", sizes_of(u))
     default = [u["wins"][0]["width"], u["wins"][0]["height"]]
     for number, how in enumerate(("menu", "shortcut", "dock")):
-        close_all()
         p.open_files()
         small = resize(-200 - 20 * number, -90 - 10 * number)
         if how == "menu":
@@ -190,7 +225,6 @@ def window_sizes():
         verdict(f"T2769 {how}, closing the {order}: the size that comes back is the last closed window's",
                 got == want, closed_first=[closing["width"], closing["height"]], closed_last=want, came_back=got, default=default)
     # And the order the other way round for the same pair.
-    close_all()
     p.open_files()
     small = resize(-160, -80)
     d.key("ctrl+n")
@@ -210,7 +244,7 @@ def window_sizes():
     w = p.ui()["wins"][0]
     verdict("T2769 the larger closed first, the smaller last: the smaller comes back", [w["width"], w["height"]] == small,
             came_back=[w["width"], w["height"]], small=small, big=big)
-    close_all()
+    p.close_all()
 
 
 def dock_folder():
@@ -267,7 +301,7 @@ def dock_folder():
                 d.shot(f"refused-{'switch' if switch else 'once'}")
                 # Typing at once: the arrow moves the selection of the window that has the keyboard.
                 was = {w["id"]: p.selected(w) for w in u["wins"]}
-                d.key("up")
+                d.key("down" if switch else "up")
                 time.sleep(0.4)
                 u = p.ui()
                 now = {w["id"]: p.selected(w) for w in u["wins"]}
@@ -281,13 +315,14 @@ def dock_folder():
         d.key("esc")
         time.sleep(3)
     d.sh("rmdir Downloads && mv Held Downloads")
-    close_all()
+    p.close_all()
 
 
 try:
-    part(p, "at once", at_once)
-    part(p, "T2760 dock", dock_folder)
-    part(p, "T2769 sizes", window_sizes)
+    parts = {"once": ("at once", at_once), "command": ("command keyboard", command_keyboard),
+             "dock": ("T2760 dock", dock_folder), "sizes": ("T2769 sizes", window_sizes)}
+    for key in WHICH.split():
+        part(p, *parts[key])
     everything(d.disk(), FIRST)
     verdict("end: no file lost or changed", True)
 finally:
