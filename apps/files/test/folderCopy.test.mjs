@@ -749,42 +749,50 @@ if (isChild) {
   });
 }
 
-// T3079. The group of a copied folder has no more than the group of a new one.
-test("a copied folder's group rights are no wider than a new folder's", { skip }, async t => {
+// T3079. Until Kit's call is on our base, a copied folder has its owner's rights alone.
+test("a copied folder has its owner's rights, and keeps the group bit it was made with", { skip }, async t => {
   const s = await setup(t);
   const source = join(s.from, "Shared");
   await tree(source, { "inner/a": "a" });
-  const before = process.umask(0o022);
-  t.after(() => process.umask(before));
-  await chmod(source, 0o770);
-  await chmod(join(source, "inner"), 0o2771);
+  await chmod(source, 0o775);
+  await chmod(join(source, "inner"), 0o2751);
+  await chmod(s.to, 0o2775);
   const result = await copy(s.from, "Shared", s.to);
   assert.equal(result.kind, "copied", JSON.stringify(result));
   assert.equal(result.notKept, undefined);
-  assert.equal((await stat(join(s.to, "Shared"))).mode & 0o7777, 0o750);
-  assert.equal((await stat(join(s.to, "Shared", "inner"))).mode & 0o7777, 0o2751);
+  // Both were made in a folder that gives its group: the original's own bit does not matter.
+  assert.equal((await stat(join(s.to, "Shared"))).mode & 0o7777, 0o2700);
+  assert.equal((await stat(join(s.to, "Shared", "inner"))).mode & 0o7777, 0o2700);
 });
 
 const hasSetfacl = spawnSync("setfacl", ["--version"]).status === 0;
+const withoutAcl = skip || (!hasSetfacl && "setfacl is not there");
 
-test("a folder with entries for named users arrives with no wider group rights",
-  { skip: skip || (!hasSetfacl && "setfacl is not there") }, async t => {
-    const s = await setup(t);
-    const source = join(s.from, "Named");
-    await tree(source, { "inner/a": "a" });
-    const before = process.umask(0o022);
-    t.after(() => process.umask(before));
-    for (const path of [source, join(source, "inner")]) {
-      await chmod(path, 0o700);
-      execFileSync("setfacl", ["-m", "u:65534:rwx", path]);
-      assert.equal((await stat(path)).mode & 0o070, 0o070);
-    }
-    const result = await copy(s.from, "Named", s.to);
-    assert.equal(result.kind, "copied", JSON.stringify(result));
-    for (const path of ["Named", "Named/inner"]) {
-      assert.equal((await stat(join(s.to, path))).mode & 0o070, 0o050);
-    }
-  });
+test("a folder with entries for named users arrives with its owner's rights alone", { skip: withoutAcl }, async t => {
+  const s = await setup(t);
+  const source = join(s.from, "Named");
+  await tree(source, { "allowed/a": "a", "refused/a": "a" });
+  for (const [path, entry] of [["", "u:65534:rwx"], ["allowed", "u:65534:rwx"], ["refused", "u:65534:---"]]) {
+    await chmod(join(source, path), 0o755);
+    execFileSync("setfacl", ["-m", entry, join(source, path)]);
+  }
+  const result = await copy(s.from, "Named", s.to);
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  for (const path of ["Named", "Named/allowed", "Named/refused"]) {
+    assert.equal((await stat(join(s.to, path))).mode & 0o077, 0, path);
+  }
+});
+
+test("a default list of the destination is left as it is", { skip: withoutAcl }, async t => {
+  const s = await setup(t);
+  await tree(join(s.from, "Plain"), { "inner/a": "a" });
+  execFileSync("setfacl", ["-d", "-m", "u:65534:rx", s.to]);
+  const defaults = path => execFileSync("getfacl", ["-cdpn", path]).toString();
+  const result = await copy(s.from, "Plain", s.to);
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.equal(defaults(join(s.to, "Plain")), defaults(s.to));
+  assert.equal(defaults(join(s.to, "Plain", "inner")), defaults(s.to));
+});
 
 test("what the destination could not hold is said once for the whole folder", { skip }, async t => {
   const s = await setup(t);
