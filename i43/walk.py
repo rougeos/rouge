@@ -73,15 +73,7 @@ def cycle(words, app, mode):
     for again in (1, 2):
         if not wins(p, app)[-1]["focused"]:
             p.dock(app)
-        t = time.monotonic()
-        quit_keys(app)
-        time.sleep(0.3)
-        d.key("meta_l+spc")
-        time.sleep(0.25)
-        p.type(words or "preview")
-        time.sleep(0.1)
-        d.key("ret")
-        say(tag, "reopen", again, "keys within", round(time.monotonic() - t, 2), "s")
+        reopen_fast(p, words, app, settle=0)
         time.sleep(8)
         got = wins(p, app)
         p.shot(f"{tag}-reopen{again}")

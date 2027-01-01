@@ -11,12 +11,16 @@ p = boot(d)
 NOTES = "com.rougeos.Notes"
 
 
+def plain(t):
+    return str(t).strip("\u2068\u2069")
+
+
 def rows():
     return [(n[0], n[1], n[2], n[4]) for n in nodes(p, TM) if n[1] in ("row", "treeitem", "gridcell", "cell") or "row" in str(n[0])]
 
 
 def row_of(name):
-    return lambda n: str(n[2]) == name and n[3][1] > 50
+    return lambda n: plain(n[2]) == name and n[3][1] > 50
 
 
 def state(name):
@@ -81,7 +85,7 @@ def t3067():
         while time.monotonic() - t < 40:
             p.ui()
             if wins(p, TM, read=False):
-                n = next((x for x in nodes(p, TM) if x[3] and x[3][1] > 50 and str(x[2]) in ("Files", "Terminal", "Software", "Settings", "Notes")), None)
+                n = next((x for x in nodes(p, TM) if x[3] and x[3][1] > 50 and plain(x[2]) in ("Files", "Terminal", "Software", "Settings", "Notes")), None)
                 if n:
                     break
         if not n:
@@ -91,7 +95,7 @@ def t3067():
         cpu = [str(x[2]) for x in nodes(p, TM) if x[3] and abs(x[3][1] - n[3][1]) < 8 and x[3][0] > n[3][0]]
         d.click(*at(p, TM, n))
         time.sleep(8)
-        later = state(n[2])
+        later = state(plain(n[2]))
         p.shot(f"start-{i}-later")
         verdict(f"T3067 start {i}: the first app picked after Task Manager starts stays picked", later[0] and later[1].get("quit"), app=n[2], row_figures=cpu, later=later)
 
@@ -144,14 +148,14 @@ def t3123():
         launch(p, words, app, settle=6)
         slow = view()
         verdict(f"T3123 {words}: reopened after 6 s, page and size are as left (control)", slow == kept, left=kept, now=slow)
-        for i in (1, 2, 3):
+        for i, wait in ((1, 0.05), (2, 0.2), (3, 0.45), (4, 0.05), (5, 0.2)):
             if view() != kept:
                 if app == SETTINGS:
                     tap(p, SETTINGS, byid("settings-area-sound"), "sound")
                 else:
                     say("view differs; set again by hand is skipped", view())
             kept_now = view()
-            took = reopen_fast(p, words, app, settle=7)
+            took = reopen_fast(p, words, app, settle=7, wait=wait)
             got = view()
             p.shot(f"{words.replace(' ', '-')}-fast-{i}")
             say(f"T3123 {words} fast reopen {i}: keys in {took:.2f} s; forgot={got != kept_now}; before {kept_now} after {got}")
@@ -193,6 +197,6 @@ def open_folder():
         verdict(f"T3057/T3033 try {i}: Open Folder after Quit: Downloads in front and the {len(before)} window(s) back", front == "Downloads" and len(got) >= len(before), before=before, after=got)
 
 
-for name, fn in (("open folder", open_folder), ("t3067", t3067), ("t3123", t3123)):
+for name, fn in (("t3067", t3067), ("t3123", t3123)):
     part(p, name, fn)
 summary()

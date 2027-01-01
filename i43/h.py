@@ -115,18 +115,29 @@ def quit_(p, app, seconds=20):
     return False
 
 
-def reopen_fast(p, words, app, settle=5):
-    """Control-Q and the next opening inside one second, by keys alone. Returns the seconds between."""
+DOCKED = (FILES, SETTINGS, TERM, "com.rougeos.Notes")
+
+
+def reopen_fast(p, words, app, settle=5, wait=0.2):
+    """Control-Q and the next opening inside one second: a press on its dock icon, else the launcher's keys,
+    sent on one connection. Returns the seconds between."""
+    p.ui()
+    icon = next((n for n in p.u["shell"] if n[0] == "dock-" + app and n[3]), None) if app in DOCKED else None
+    chords = ["spc" if c == " " else c for c in words]
     t = time.monotonic()
-    p.d.key("ctrl+q")
-    time.sleep(0.25)
-    p.d.key("meta_l+spc")
-    time.sleep(0.3)
-    p.type(words)
-    time.sleep(0.15)
-    p.d.key("ret")
+    p.d.key("ctrl+shift+q" if app == TERM else "ctrl+q", 0.02)
+    time.sleep(wait)
+    if icon:
+        x, _, w, _ = icon[3]
+        p.d.click(x + w / 2, p.d.size[1] - 44)
+    else:
+        p.d.key("meta_l+spc", 0.02)
+        time.sleep(0.25)
+        p.d.keys(*chords, gap=0.008)
+        time.sleep(0.1)
+        p.d.key("ret", 0.02)
     took = time.monotonic() - t
-    say("reopen keys of", app, "sent within", round(took, 2), "s of Control-Q")
+    say("reopen of", app, "by", "the dock" if icon else "the launcher", "sent", round(took, 2), "s after Control-Q")
     p.until("a window again of " + app, lambda u: wins(p, app, read=False), 60)
     time.sleep(settle)
     p.ui()
