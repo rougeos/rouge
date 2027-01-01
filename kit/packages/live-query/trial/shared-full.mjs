@@ -1,7 +1,7 @@
 // What a full disk does to a database that two processes share (`LiveDb.open` with `isSmallShared`;
 // T3106). On a small volume of its own, ext4 and then btrfs that compresses as the system's does, the
 // app and the process of its page each hold it open with a live query, and the volume is filled to the
-// last byte. Then once more under a btrfs quota, as an account's folder has (specs/31).
+// last byte. Then once more under a btrfs quota (specs/31), where SQLite does not call the refusal "full".
 //
 //   node shared-full.mjs      as root: it makes loop devices and mounts
 //
@@ -153,6 +153,10 @@ function start(bundle) {
   };
 }
 
+/** Whether a write was refused for want of room. Under a quota SQLite says "cannot open" or "I/O
+ *  error": there any refusal counts, with the old value checked beside it. */
+const isRefused = (said, system) => (system === "quota" ? said.error !== undefined : said.isFull === true);
+
 let failed = 0;
 function say(name, isRight, seen) {
   if (!isRight) failed++;
@@ -188,13 +192,13 @@ async function cases(work, bundle, system) {
     for (const [who, one, other] of [["page", page, app], ["app", app, page]]) {
       const large = await one.ask("set", { name: "note", length: LARGE });
       const theirs = await other.ask("see", { name: "note", value: "old" });
-      say(name(`full.${who}-refused`), large.isFull === true && large.values.note === "old" && theirs.values?.note === "old" && others.every((each) => each.isAlive()), { large, theirs });
+      say(name(`full.${who}-refused`), isRefused(large, system) && large.values.note === "old" && theirs.values?.note === "old" && others.every((each) => each.isAlive()), { large, theirs });
     }
     // One that takes no new page may go through on ext4; either way both read the same, and both live.
     const small = await page.ask("set", { name: "size", value: "11" });
     const expected = small.error ? "10" : "11";
     const theirs = await app.ask("see", { name: "size", value: expected });
-    say(name("full.small"), (!small.error || small.isFull === true) && theirs.values?.size === expected && others.every((each) => each.isAlive()), { small, theirs });
+    say(name("full.small"), (!small.error || isRefused(small, system)) && theirs.values?.size === expected && others.every((each) => each.isAlive()), { small, theirs });
 
     const late = start(bundle);
     const opened = await late.ask("open", { path: volume.path });
@@ -209,7 +213,8 @@ async function cases(work, bundle, system) {
     // same, and neither ends.
     const tally = { writes: 0, saved: 0, refused: 0, other: [] };
     let last = expected;
-    for (let blocks = 1; statSync(slack).size >= blocks * 4096 && others.every((each) => each.isAlive()); blocks = (blocks % 6) + 1) {
+    // Not under a quota, where a file cannot even be made shorter.
+    for (let blocks = 1; system !== "quota" && statSync(slack).size >= blocks * 4096 && others.every((each) => each.isAlive()); blocks = (blocks % 6) + 1) {
       truncateSync(slack, statSync(slack).size - blocks * 4096);
       run("sync", "-f", volume.at);
       const [one, two] = tally.writes % 2 ? [app, page] : [page, app];
@@ -224,7 +229,7 @@ async function cases(work, bundle, system) {
       else if (theirs.values.size !== last) tally.other.push(`${theirs.values.size} where ${last} was saved`);
       if (tally.other.length > 0) break;
     }
-    say(name("almost-full"), tally.other.length === 0 && others.every((each) => each.isAlive()), tally);
+    if (system !== "quota") say(name("almost-full"), tally.other.length === 0 && others.every((each) => each.isAlive()), tally);
 
     empty(volume);
     const again = await page.ask("set", { name: "note", length: LARGE });
@@ -250,7 +255,7 @@ async function afterItsOwnWrite(work, bundle, system) {
     fill(volume);
     const said = await app.ask("set", { name: "size", value: "3" });
     const again = await app.ask("set", { name: "size", value: "4" });
-    say(`${system}.full.after-its-own-write`, said.isFull === true && again.isFull === true && app.isAlive(), { said, again });
+    say(`${system}.full.after-its-own-write`, isRefused(said, system) && isRefused(again, system) && app.isAlive(), { said, again });
   } finally {
     app.end();
     volume.drop();

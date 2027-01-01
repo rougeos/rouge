@@ -1060,8 +1060,9 @@ function isFullOfFiles(folder: string) {
   try {
     writeFileSync(probe, "", { flag: "wx" });
   } catch (error) {
-    const { code } = error as { code?: string };
-    return code === "ENOSPC" || code === "EDQUOT";
+    const { code, errno } = error as { code?: string; errno?: number };
+    // Node has no name for a quota's refusal: only its number.
+    return code === "ENOSPC" || errno === -process.getBuiltinModule("node:os").constants.errno.EDQUOT;
   }
   rmSync(probe, { force: true });
   return false;
