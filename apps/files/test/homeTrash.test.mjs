@@ -479,6 +479,224 @@ test("no substitute Trash when the private view is absent, linked or unrelated",
   assert.deepEqual(await readdir(join(volume, info)), []);
 });
 
+test("Trash lists payloads after reopening and keeps each numbered move separate", async t => {
+  const { cache, volume, root, trash } = await fixture(t);
+  cache.close();
+  await writeFile(join(volume, info, "orphan.trashinfo"), "never listed");
+  await writeFile(join(volume, files, "note 2"), "newer");
+  const next = new FolderCache(root);
+  t.after(() => next.close());
+  const fresh = await next.openHomeTrash(volume, trash.fs);
+  t.after(() => fresh.directory.close());
+  const second = Buffer.of(3);
+  const deletedAt = "2024-02-29T13:04:05";
+  let payload;
+  fresh.fs.identifyEntries = async (folder, names) => {
+    payload = folder;
+    return { directory: identified(parent), entries: names.map(n => identified(String(n) === "note" ? item : second)) };
+  };
+  fresh.fs.readTrashRecord = async (handle, key) => {
+    assert.equal(handle, fresh.directory);
+    assert.ok(["note", "note 2"].includes(String(key)));
+    return String(key) === "note" ? { ...record, deletedAt } : { ...record, item: second, deletedAt: "2023-02-29T13:04:05" };
+  };
+  const rows = await next.listTrash(fresh);
+  assert.equal(payload.fd, -1);
+  assert.notEqual(fresh.directory.fd, -1);
+  assert.deepEqual(rows.toSorted((a, b) => a.key.localeCompare(b.key)), [
+    { key: "note", kind: "file", target: { ...target, key: "note" }, deletedAt },
+    { key: "note 2", kind: "file", target: { ...target, item: second }, deletedAt: undefined },
+  ]);
+});
+
+test("only a matching mark warns about possible missing contents, even without a Put Back path", async t => {
+  const { cache, trash, volume } = await fixture(t);
+  await mkdir(join(volume, files, target.key));
+  let answer = { ...record, isPartial: true };
+  trash.fs.readTrashRecord = async (_, name) => String(name) === target.key ? answer : { kind: "missing" };
+  const row = async () => (await cache.listTrash(trash)).find(entry => entry.key === target.key);
+  const read = () => readTrashItem(trash, target.key);
+  assert.deepEqual(await row(), { kind: "directory", key: target.key, target, deletedAt: undefined, isPartial: true });
+  assert.deepEqual(await read(), { kind: "read", target, isPartial: true });
+
+  for (const field of ["parent", "path"]) {
+    answer = { ...record, isPartial: true, [field]: undefined };
+    assert.deepEqual(await row(), { kind: "directory", key: target.key, target: undefined, deletedAt: undefined, isPartial: true });
+    assert.deepEqual(await read(), { kind: "incomplete", isPartial: true });
+  }
+  for (answer of [{ ...record, isPartial: false }, record]) {
+    assert.equal((await row()).isPartial, undefined);
+    assert.deepEqual(await read(), { kind: "read", target });
+  }
+  for (answer of [{ kind: "missing" }, { kind: "unreadable" }, { ...record, isPartial: true, item: undefined }]) {
+    assert.equal((await row()).isPartial, undefined);
+    assert.equal((await read()).isPartial, undefined);
+  }
+});
+
+test("a fresh marked read checks the current payload and closes only the files folder", async t => {
+  const { cache, trash, volume } = await fixture(t);
+  await mkdir(join(volume, files, target.key));
+  trash.fs.readTrashRecord = async () => ({ ...record, isPartial: true });
+  let current = identified(item);
+  let payload;
+  trash.fs.identifyEntries = async (folder, names) => {
+    payload = folder;
+    return { directory: identified(parent), entries: names.map(() => current) };
+  };
+  const rows = await cache.listTrash(trash);
+  assert.equal(rows.find(row => row.key === target.key).isPartial, true);
+  for (current of [identified(parent), { kind: "unavailable" }, { kind: "failed", code: "EACCES" }, { kind: "missing" }]) {
+    payload = undefined;
+    const read = await readTrashItem(trash, target.key);
+    assert.equal(read.isPartial, undefined);
+    assert.equal(payload.fd, -1);
+    assert.notEqual(trash.directory.fd, -1);
+  }
+  current = identified(parent);
+  assert.ok((await cache.listTrash(trash)).every(row => row.isPartial === undefined && !row.target));
+});
+
+test("a warning cannot follow the files folder when it is replaced during identification", async t => {
+  const { trash, volume } = await fixture(t);
+  const original = join(volume, files);
+  await mkdir(join(original, target.key));
+  trash.fs.readTrashRecord = async () => ({ ...record, isPartial: true });
+  let payload;
+  let checkedNames;
+  trash.fs.identifyEntries = async (folder, names) => {
+    payload = folder;
+    checkedNames = names;
+    await rename(original, join(volume, "previous"));
+    await mkdir(original);
+    await mkdir(join(original, target.key));
+    return { directory: identified(parent), entries: [identified(item)] };
+  };
+  const read = await readTrashItem(trash, target.key);
+  assert.deepEqual(checkedNames, [Buffer.from(target.key)]);
+  assert.deepEqual(await readdir(join(volume, "previous", target.key)), []);
+  assert.deepEqual(await readdir(join(original, target.key)), []);
+  assert.equal(read.isPartial, undefined);
+  assert.equal(payload.fd, -1);
+  assert.notEqual(trash.directory.fd, -1);
+});
+
+test("unverified payloads stay visible without trusting a stale name or following a link", async t => {
+  const { cache, trash, volume, note } = await fixture(t);
+  await mkdir(join(volume, files, "folder"));
+  await symlink(note, join(volume, files, "link"));
+  const deletedAt = "2026-12-30T12:34:56";
+  for (const change of [{ kind: "missing" }, { kind: "unreadable" }, { kind: "failed", code: "EACCES" },
+    { item: parent }, { item: undefined }, { path: Buffer.from("/elsewhere") }, { parent: undefined }]) {
+    trash.fs.readTrashRecord = async () => ({ ...record, deletedAt, ...change });
+    const rows = await cache.listTrash(trash);
+    assert.deepEqual(Object.fromEntries(rows.map(row => [row.key, row.kind])), { folder: "directory", link: "symlink", note: "file" });
+    assert.ok(rows.every(row => !row.target));
+    assert.ok(rows.every(row => row.deletedAt === (Object.hasOwn(change, "path") || Object.hasOwn(change, "parent")
+      ? deletedAt : undefined)));
+  }
+  assert.equal(await readFile(note, "utf8"), "new");
+});
+
+test("empty Trash differs from a missing, replaced or redirected private folder", async t => {
+  const { cache, volume, trash } = await fixture(t);
+  await rm(join(volume, files, "note"));
+  await writeFile(join(volume, info, "orphan.trashinfo"), "unpaired record");
+  trash.fs.readTrashRecord = assert.fail;
+  assert.deepEqual(await cache.listTrash(trash), []);
+  for (const path of [files, info, "trash"]) {
+    const entry = join(volume, path);
+    const saved = entry + "-saved";
+    await rename(entry, saved);
+    assert.equal(await cache.listTrash(trash), undefined);
+    await symlink(saved, entry);
+    assert.equal(await cache.listTrash(trash), undefined);
+    await rm(entry);
+    await rename(saved, entry);
+  }
+});
+
+test("a change during a Trash read invalidates all rows and releases the payload folder", async t => {
+  const { cache, volume, trash } = await fixture(t);
+  let payload;
+  trash.fs.identifyEntries = async folder => {
+    payload = folder;
+    await writeFile(join(volume, files, "arrival"), "more");
+    return { directory: identified(parent), entries: [identified(item)] };
+  };
+  await assert.rejects(cache.listTrash(trash), { code: "ESTALE" });
+  assert.equal(payload.fd, -1);
+});
+
+test("a lost Trash read never produces a partial listing or closes the caller's handle", async t => {
+  const { cache, volume, trash } = await fixture(t);
+  await writeFile(join(volume, files, "another"), "more");
+  trash.fs.readTrashRecord = async (_, name) => String(name) === "note" ? record : { kind: "noTrash" };
+  assert.equal(await cache.listTrash(trash), undefined);
+  const reading = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  trash.fs.readTrashRecord = async () => { reading.resolve(); return reply.promise; };
+  const pending = cache.listTrash(trash);
+  await reading.promise;
+  cache.close();
+  reply.resolve(record);
+  await assert.rejects(pending, { code: "ESTALE" });
+  assert.notEqual(trash.directory.fd, -1);
+});
+
+test("a rejected record waits for the rest of its batch before the caller can close Trash", async t => {
+  const { cache, volume, trash } = await fixture(t);
+  await writeFile(join(volume, files, "another"), "more");
+  const reading = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  const error = Object.assign(new Error("denied"), { code: "EACCES" });
+  trash.fs.readTrashRecord = async (_, name) => {
+    if (String(name) === "note") throw error;
+    reading.resolve();
+    return reply.promise;
+  };
+  let settled = false;
+  const pending = assert.rejects(cache.listTrash(trash), error).finally(() => { settled = true; });
+  await reading.promise;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false);
+  assert.notEqual(trash.directory.fd, -1);
+  reply.resolve(record);
+  await pending;
+  assert.notEqual(trash.directory.fd, -1);
+});
+
+test("canceling during the final identity check drops all Trash rows and releases the folder", async t => {
+  const { cache, trash } = await fixture(t);
+  const controller = new AbortController();
+  let payload;
+  trash.fs.identifyEntries = async folder => {
+    payload = folder;
+    controller.abort();
+    return { directory: identified(parent), entries: [identified(item)] };
+  };
+  await assert.rejects(cache.listTrash(trash, controller.signal), { name: "AbortError" });
+  assert.equal(payload.fd, -1);
+  assert.notEqual(trash.directory.fd, -1);
+});
+
+test("Trash reads every batch, stops on cancellation and never sends the whole bin at once", async t => {
+  const { cache, volume, trash } = await fixture(t);
+  for (let i = 0; i < 50; i++) await writeFile(join(volume, files, String(i)), "");
+  const identify = t.mock.method(trash.fs, "identifyEntries");
+  const rows = await cache.listTrash(trash);
+  assert.equal(rows.length, 51);
+  assert.equal(new Set(rows.map(row => row.key)).size, 51);
+  assert.ok(identify.mock.callCount() > 1);
+  assert.ok(identify.mock.calls.every(call => call.arguments[0].fd === -1));
+  const controller = new AbortController();
+  const read = t.mock.method(trash.fs, "readTrashRecord", async () => { controller.abort(); return record; });
+  await assert.rejects(cache.listTrash(trash, controller.signal), { name: "AbortError" });
+  assert.ok(read.mock.callCount() < rows.length);
+  cache.close();
+  await assert.rejects(cache.listTrash(trash), { code: "ESTALE" });
+});
+
 test("the two views must prove the same folder even with matching stamps", async t => {
   const { cache, volume, trash, listing, note } = await fixture(t);
   const identify = trash.fs.identifyEntries;
@@ -782,7 +1000,7 @@ test("closing during a delayed record read cannot start Put Back", async t => {
 
 test("a byte-named parent and leaf reach the controlled operations exactly on Linux",
   { skip: process.platform !== "linux" }, async t => {
-    const { root, cache, trash } = await fixture(t);
+    const { root, cache, trash, volume } = await fixture(t);
     const folder = Buffer.concat([Buffer.from(root + "/"), Buffer.of(0xff)]);
     const path = Buffer.concat([folder, Buffer.of(47, 0xfe)]);
     await mkdir(folder);
@@ -796,7 +1014,13 @@ test("a byte-named parent and leaf reach the controlled operations exactly on Li
     };
     const move = await cache.moveToTrash(trash, "\0ff", cache.get("\0ff"), "\0fe");
     assert.equal(move.kind, "otherVolume");
-    trash.fs.readTrashRecord = async () => ({ ...record, path: Buffer.of(0xff, 47, 0xfe) });
+    await writeFile(Buffer.concat([Buffer.from(join(volume, files) + "/"), Buffer.of(0xfd)]), "raw");
+    await writeFile(join(volume, files, "\\xFD"), "literal");
+    trash.fs.readTrashRecord = async (_, key) => Buffer.of(0xfd).equals(key)
+      ? { ...record, path: Buffer.of(0xff, 47, 0xfe) } : { kind: "missing" };
+    const rows = await cache.listTrash(trash);
+    assert.deepEqual(rows.find(row => row.key === "\0fd").target, { ...target, key: "\0fd", path: "\0ff", name: "\0fe" });
+    assert.equal(rows.find(row => row.key === "\\xFD").target, undefined);
     trash.fs.putBack = async (_, name, to) => {
       assert.deepEqual(name, Buffer.of(0xfd));
       assert.deepEqual(to.name, Buffer.of(0xfe));
@@ -850,6 +1074,13 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     t.after(() => reopened.close());
     const fresh = await reopened.openHomeTrash(volume);
     t.after(() => fresh.directory.close());
+    const rows = await reopened.listTrash(fresh);
+    assert.equal(rows.length, 2);
+    for (const move of [first, second]) {
+      const row = rows.find(row => row.key === move.undo.key);
+      assert.deepEqual(row.target, move.undo);
+      assert.ok(row.deletedAt);
+    }
     const read = await readTrashItem(fresh, second.undo.key);
     assert.deepEqual(read, { kind: "read", target: second.undo });
     assert.deepEqual(await reopened.putBack(fresh, read.target), { kind: "restored", isRecordLeft: false });
@@ -871,6 +1102,9 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     assert.equal(await readFile(aside, "utf8"), "new");
     assert.equal(await readFile(payload, "utf8"), "replacement");
     assert.equal((await readTrashItem(trash, first.undo.key)).kind, "read");
+    assert.deepEqual(await reopened.listTrash(fresh), [
+      { key: first.undo.key, kind: "file", target: undefined, deletedAt: undefined },
+    ]);
     await assert.rejects(readFile(note), { code: "ENOENT" });
 
     const folder = Buffer.concat([Buffer.from(root + "/"), Buffer.of(0xff)]);

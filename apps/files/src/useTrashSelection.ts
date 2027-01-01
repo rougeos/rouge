@@ -39,6 +39,8 @@ export interface TrashSelectionController {
   readonly move: (keys?: readonly string[]) => Promise<void>;
   readonly undo: () => Promise<void>;
   readonly clearAnswer: () => void;
+  /** An item that left Trash another way leaves this window's Undo. */
+  readonly forget: (item: TrashItem) => void;
 }
 
 // Answers after which Undo can do no more for an item: it went back, it is no longer in
@@ -257,6 +259,17 @@ export const useTrashSelection = controller(function useTrashSelection(
     canMove: canMoveItems(selected), canUndo, isPending, answer: operation?.answer, canMoveItems,
     move: (keys = selected) => run(keys),
     undo: () => run(),
+    forget: ({ key, item }) => {
+      const current = latest.current;
+      if (current?.owner !== owner) {
+        return;
+      }
+      // A later item can be given the same name in Trash.
+      const undo = current.undo.filter(entry => entry.key !== key || !Buffer.from(entry.item).equals(item));
+      if (undo.length !== current.undo.length) {
+        publish(undo, current.isPending, current.answer);
+      }
+    },
     clearAnswer: () => {
       if (operation?.answer && latest.current === operation && active.current?.owner === owner) {
         publish(operation.undo, false);
