@@ -269,7 +269,7 @@ test("T3063 an app that two sources offer, or that is installed twice, has one t
   const second = { ...source, name: "second", title: "Second" };
   await s.watch("v1");
   await s.list([source, second], "v1",
-    [copy, { ...copy, source: "second", branch: "beta", place: "system", installation: "other" }]);
+    [copy, { ...copy, source: "second", branch: "beta", place: "image", installation: "other" }]);
   const names = () => s.screen.root.findAllByType(AppTile).map(tile => tile.props.app.id);
   assert.equal(names().length, 12);
   assert.equal(new Set(names()).size, 12);
