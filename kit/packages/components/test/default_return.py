@@ -90,7 +90,8 @@ def arriving(a, kind):
     a.inspect.act("fill")
     down.wait(timeout=10)
     settle(a)
-    check(f"default-return.{kind}.held.arriving", said(a) == REST, said(a))
+    # The first press, with no row yet, is the window's; those that repeat are the list's.
+    check(f"default-return.{kind}.held.arriving", said(a) == {**REST, "heard": "1"}, said(a))
 
 
 def held(a, kind, case):
