@@ -522,7 +522,7 @@ export const Files: FC<FilesProps> = props => {
                       aria-label={p.name}
                       testID={`${testID}-path-${p.id}`}
                       focusable={false}
-                      onPress={(e) => { if (e.count >= 2) go(p.id); }}
+                      onPress={(e) => { if (e.count === 2) go(p.id); }}
                     >
                       <Icon icon={i === 0 ? hardDrive : folderIcon} size={14} />
                       <CrumbText style={SMALL_TEXT}>{p.name}</CrumbText>

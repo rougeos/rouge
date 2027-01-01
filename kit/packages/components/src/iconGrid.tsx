@@ -178,7 +178,7 @@ export interface IconGridProps<T> {
   readonly onOfferStart?: (offer: Offer, drag: number) => void;
   /** That drag ended: dropped on a receiver that took it (`true`), or canceled. */
   readonly onOfferEnd?: (isDropped: boolean, drag: number) => void;
-  /** An item was pressed twice, or asked to open by assistive technology, which is offered that
+  /** An item was pressed twice (once for a run of quick presses, however long), or asked to open by assistive technology, which is offered that
    *  when this is given as the grid appears. Return is the window's, as in the table. */
   readonly onOpen?: (keys: string[]) => void;
   /** A key the grid takes while it has the focus, before the grid acts on it; return true to say
@@ -600,8 +600,9 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               }
               const key = String(r.key);
               s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
-              // The second press of a double press opens what the first selected.
-              if (e.count >= 2 && !e.shift && !e.cmd) {
+              // The second press of a double press opens what the first selected. A third or a fourth
+              // of the same run opens nothing more.
+              if (e.count === 2 && !e.shift && !e.cmd) {
                 open.current(key);
               }
             }}
