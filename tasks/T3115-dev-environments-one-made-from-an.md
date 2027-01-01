@@ -1,11 +1,11 @@
 ---
 id: T3115
 title: Dev environments: one made from an earlier image keeps its readable name in Settings
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T21:05Z
+updated: 2027-01-01T21:11Z
 parent: T3103
 ---
 
@@ -21,3 +21,10 @@ Apps does the part in Settings once the mark has a name. Not urgent, best in the
 
 - [ ] An environment made from an earlier image shows its readable name in Settings on an installed image
 - [ ] The earlier images are not offered for a new environment
+
+## Log
+
+- 2027-01-01T21:08Z The service's half is made and its unit tests pass: the list of images keeps the names of the earlier ones in a part of its own, which is never offered (image 44). Settings' half is the apps coordinator's, with desktop 95.
+- 2027-01-01T21:08Z OS has done its half for image 44: the service names the images that were offered once in a list of their own, so that no app can offer them by mistake. Settings' half is at work on kit/t3115-past-images, for desktop 95.
+- 2027-01-01T21:08Z started
+- 2027-01-01T21:11Z Settings' part is on branch kit/t3115-past-images: it reads the list of past images, which is never offered for a new environment. Local types and node tests pass; a hosted Linux run is next.
