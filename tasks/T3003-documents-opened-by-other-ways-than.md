@@ -1,11 +1,11 @@
 ---
 id: T3003
 title: Documents opened by other ways than Files keep to reading only too
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T15:37Z
+updated: 2027-01-01T17:08Z
 ---
 
 ## Goal
@@ -45,3 +45,10 @@ Find which ways of opening use it on our image, and have them keep to D239.
 - 2027-01-01T15:37Z Shown on an image: opened by its desktop entry, as gio open does, an app that only shows files reads the file and cannot change, replace or remove it, also when it could write to it before. An editor still saves. Two ways are left to T3068.
   - It goes into image 42, whose full run is under way; the task closes when 42 is on main.
 - 2027-01-01T15:37Z unchecked: An app that only shows files gets reading only by every one of them, shown on an image
+- 2027-01-01T17:08Z done
+
+## Result
+
+On main with image 42 (2a33c949aa): an app that only shows files, as Preview, gets a document for reading alone when it is opened from Files, by its desktop entry, by gio open or xdg-open. Shown on an image: it cannot change, replace or remove the file, and an editor still saves.
+
+The second point stays open on purpose: a file dragged or pasted into such an app, and an app started over the bus, are T3068. Neither concerns Preview as it is today.

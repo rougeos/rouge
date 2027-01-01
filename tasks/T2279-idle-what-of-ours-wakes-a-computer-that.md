@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2027-01-01T15:19Z
+updated: 2027-01-01T17:08Z
 blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.
 parent: T2274
 ---
@@ -89,3 +89,4 @@ Nothing may get slower or less safe by it: what the memory guard and the account
   - The permissions service woke 0 times in a minute; it was 180. The test now asks first and counts after; it runs again on the same image.
 - 2027-01-01T15:19Z The count passes on an image: with a person signed in, the services for permissions, the network and the person's names wake 0 times in a minute, the account service 28 times, the memory service 60 times. All by what each has to look at.
   - It goes into image 42; on the M1 Air it is measured again with that image.
+- 2027-01-01T17:08Z Image 42 is on main (2a33c949aa) with the quieter permissions, accounts and sign-in services and the test that counts them (IW2). Left: the reading with a person signed in, on the test PC and on the M1 Air, once each runs 42.
