@@ -12,7 +12,7 @@ import { diskHoldersOf } from "@rouge-kit/system/disk-holders";
 import { disks, disksAt } from "@rouge-kit/system/disks";
 import { diskFlow, type DiskFlow } from "./diskFlow.ts";
 import { diskSaid, diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
-import { asker } from "./plainText.ts";
+import { asker } from "@rouge-kit/open-with/plain-text";
 
 //
 // Types.

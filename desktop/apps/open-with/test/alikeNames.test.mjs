@@ -1,6 +1,6 @@
 // Which names in one list are shown with their ids (alikeNames.ts).
 //
-//     node --test ../desktop/apps/shell-questions/test/alikeNames.test.mjs
+//     node --test ../desktop/apps/open-with/test/alikeNames.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 import { alikeNames } from "../src/alikeNames.ts";

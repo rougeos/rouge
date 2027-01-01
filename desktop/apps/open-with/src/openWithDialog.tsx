@@ -10,7 +10,7 @@
 // app's source and id are read. Of several apps none is chosen beforehand; one app alone is.
 import { useMemo, useState, type FC } from "react";
 import { Column, Dialog, List, Row, type ListItem, type ListSection } from "@rouge-kit/components";
-import { t, Tr } from "@rouge-kit/intl";
+import { plural, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { alikeNames } from "./alikeNames.ts";
 import type { OpenWithApp, OpenWithAsked, OpenWithLinkApp } from "./openWith.ts";
@@ -25,6 +25,9 @@ interface OpenWithDialogProps {
   /** For the design round, while the owner chooses the buttons of a link: the three of a file, in
    *  place of Cancel and Open, where a yes is kept. */
   readonly hasOpenOnce?: boolean;
+  /** It is drawn in the window of the app that asks, and dims it. Elsewhere it is alone on a surface
+   *  of the desktop's. */
+  readonly isInWindow?: boolean;
   /** `isAlways`: the app is kept for the kind of file or link. */
   readonly onOpen: (id: string, isAlways: boolean) => void;
   readonly onCancel: () => void;
@@ -67,7 +70,7 @@ const Why = tiwi.text`
 //
 
 export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
-  const { asked, hasOpenOnce, onOpen, onCancel } = props;
+  const { asked, hasOpenOnce, isInWindow, onOpen, onCancel } = props;
   const isLink = asked.kind === "link";
   const [chosen, setChosen] = useState(() => asked.kind === "file" ? asked.defaultId
     : asked.apps.length === 1 && asked.apps[0]!.canOpen ? asked.apps[0]!.id : undefined);
@@ -127,7 +130,8 @@ export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
   let why;
   if (asked.kind === "file") {
     const fileName = plain(asked.fileName);
-    description = asked.suggested.length > 0
+    description = asked.fileCount > 1 ? t`Choose an app for ${plural(asked.fileCount, { one: "# file", other: "# files" })}.`
+      : asked.suggested.length > 0
       ? asked.isDefaultGone ? t`Your default app is unavailable. Choose another app for “${fileName}”.` : t`Choose an app for “${fileName}”.`
       : asked.isDefaultGone ? t`Your default app for “${fileName}” is unavailable. No other app lists this file type.`
       : t`No installed app lists this file type. One may still open “${fileName}”.`;
@@ -154,7 +158,7 @@ export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
       shouldFocusButtons={isLink}
       hasNoDefaultButton={isLink}
       isUnasked={isLink}
-      hasOwnSurface
+      hasOwnSurface={!isInWindow}
       testID="open-with"
       onConfirm={() => chosen !== undefined && onOpen(chosen, isKeptByOpen)}
       onCancel={onCancel}

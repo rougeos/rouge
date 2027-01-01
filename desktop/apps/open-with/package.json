@@ -6,7 +6,13 @@
   "license": "GPL-3.0-only",
   "description": "The desktop's Open With dialog (T2658), and the question a system app asks with it about its own files (T2994)",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./asked": "./src/openWith.ts",
+    "./dialog": "./src/openWithDialog.tsx",
+    "./plain-text": "./src/plainText.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@rouge-kit/apps": "workspace:*",
