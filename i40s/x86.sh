@@ -1,6 +1,6 @@
-# A hosted job of os/tools/hosted with --setup vm --image 53138396869:  bash i40s/x86.sh SCENARIO
+# A hosted job of os/tools/hosted with --setup vm --image 53119802786:  bash i40s/x86.sh SCENARIO
 set -euo pipefail
-echo "TEST image 42 x86_64, $(cat "$OS_JOB_IMAGE"/*.digest 2>/dev/null || true)"
+echo "TEST image 40 x86_64, $(cat "$OS_JOB_IMAGE"/*.digest 2>/dev/null || true)"
 w=$(mktemp -d /var/tmp/i40.XXXXXX)
 trap 'sudo rm -rf "$w"' EXIT
 mkdir -p "$OS_JOB_FILES" "$w/tools" "$w/guest"
@@ -15,7 +15,7 @@ sudo podman rmi -af >/dev/null 2>&1 || true
 rm -f "$OS_JOB_IMAGE"/rouge-test-x86_64.oci.tar.zst 2>/dev/null || true
 df -h /var/tmp | tail -1
 st=0
-sudo env PATH="$PATH" I40_ONLY="${I40_ONLY:-h1 h2 h3 h4 h5 h6}" timeout -k 30 "${I40_LIMIT:-33m}" python3 -Bu "i40s/${I40_HOST:-x86.py}" "$w" "$OS_JOB_FILES" "${1:-}" || st=$?
+sudo env PATH="$PATH" I40_ONLY="${I40_ONLY:-}" I40_ROLE="${I40_ROLE:---admin}" I40_PARTS="${I40_PARTS:-force cosmos developer}" timeout -k 30 "${I40_LIMIT:-33m}" python3 -Bu "i40s/${I40_HOST:-x86.py}" "$w" "$OS_JOB_FILES" "${1:-}" || st=$?
 sudo chown -R "$(id -u)" "$OS_JOB_FILES"
 rm -f "$OS_JOB_FILES"/*.ppm
 exit $st

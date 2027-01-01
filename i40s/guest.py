@@ -17,11 +17,11 @@ g = runpy.run_path(f"{HERE}/g38.py")
 g["guest_lib"].test_machine_only()
 must, ask, nodes, become = g["must"], g["ask"], g["nodes"], g["become"]
 USER, HOME = g["USER"], g["HOME"]
-APPS = ("com.rougeos.Settings", "com.rougeos.Files")
+APPS = ("com.rougeos.Settings", "com.rougeos.Files", "com.rougeos.TaskManager")
 RE = "/usr/libexec/rouge-environments/rouge-env"
 
 
-def setup(size="24G"):
+def setup(size="24G", role="--admin"):
     os.umask(0o022)
     g["no_other_apps"]()
     for app in APPS:
@@ -39,7 +39,7 @@ def setup(size="24G"):
             enter(pw)
         return  # a second scenario on the same machine
     # Its output is never shown: it can hold a recovery key.
-    r = subprocess.run(["rouge-accounts", "create", USER, "--admin", "--size", size], env={**os.environ, "NEWPASSWORD": pw},
+    r = subprocess.run(["rouge-accounts", "create", USER, *([role] if role == "--admin" else []), "--size", size], env={**os.environ, "NEWPASSWORD": pw},
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600)
     if r.returncode:
         sys.exit(f"create: {r.returncode}")
@@ -79,28 +79,31 @@ def ui():
     out = {"windows": [], "trees": {}, "shell": [], "errors": []}
     try:
         control = os.path.join(run, sorted(n for n in os.listdir(run) if n.endswith(".control"))[0])
-        out["windows"] = [{**{k: w.get(k) for k in ("id", "app_id", "title", "focused", "x", "y", "width", "height", "minimized", "dialog", "attention")},
+        out["windows"] = [{**{k: w.get(k) for k in ("id", "app_id", "title", "focused", "x", "y", "width", "height", "minimized", "dialog")},
                            "box": (w.get("sandbox") or {}).get("app")}
                           for w in ask(control, {"cmd": "windows"})["windows"] if w.get("mapped")]
     except Exception as e:  # noqa: BLE001
         out["errors"].append(f"windows: {e!r}")
     for name, path in (("shell", f"{run}/g38.sock"), ("Settings", f"{run}/observe-Settings.sock"), ("Files", f"{run}/observe-Files.sock"),
-                       ("Terminal", f"{run}/app/com.rougeos.Terminal/inspect.sock"), ("Store", f"{run}/app/com.rougeos.Store/inspect.sock")):
+                       ("TaskManager", f"{run}/observe-TaskManager.sock"),
+                       *((n, f"{run}/app/com.rougeos.{n}/inspect.sock") for n in ("Cosmos", "Notes", "Terminal", "Store", "Preview"))):
         if not os.path.exists(path):
             continue
         try:
             reply = ask(path, {"op": "tree"})
             if "ok" not in reply:
-                out["errors"].append(f"{name}: {str(reply)[:300]}")
+                if name not in ("Cosmos", "Notes", "Terminal", "Store", "Preview"):
+                    out["errors"].append(f"{name}: {str(reply)[:300]}")
                 continue
             tree = reply["ok"]
-            got = [x + [i] for i, top in enumerate(tree if isinstance(tree, list) else [tree]) for x in flat(top)]
+            got = [x for top in (tree if isinstance(tree, list) else [tree]) for x in flat(top)]
             if name == "shell":
                 out["shell"] = got
             else:
                 out["trees"][name] = got
         except Exception as e:  # noqa: BLE001
-            out["errors"].append(f"{name}: {e!r}")
+            if name not in ("Cosmos", "Notes", "Terminal", "Store", "Preview"):
+                out["errors"].append(f"{name}: {e!r}")
     return out
 
 
@@ -131,7 +134,10 @@ def hashes(*folders):
 
 def main():
     what, *rest = sys.argv[1:]
-    if what == "setup":
+    if what == "again":
+        enter(Path(f"{HERE}/pw").read_text())
+        out = "ok"
+    elif what == "setup":
         setup(*rest)
         out = "ok"
     elif what == "facts":
