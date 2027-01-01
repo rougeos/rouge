@@ -215,7 +215,7 @@ test("the bar says the battery and that there is a network", t => {
 test("on battery the background moves while somebody is there, and stands still a minute after the last thing done (T2837)", t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   // (The battery of `screen` is one that discharges.)
-  const s = screen(t);
+  const s = screen(t, { state: { hasMoves: true } });
   const after = ms => act(() => t.mock.timers.tick(ms));
   // Behind the field and in front of it.
   assert.deepEqual(s.moving(), [true, true]);
@@ -224,14 +224,22 @@ test("on battery the background moves while somebody is there, and stands still 
   after(1);
   assert.deepEqual(s.moving(), [false, false]);
   // Something is done: it moves again, for a minute from then.
-  s.now({ number: 2, typed: 1 });
+  s.now({ number: 2, hasMoves: true, typed: 1 });
   after(59_999);
   assert.deepEqual(s.moving(), [true, true]);
   after(1);
   assert.deepEqual(s.moving(), [false, false]);
   // Nobody sees it.
-  s.now({ number: 3, isResting: true });
+  s.now({ number: 3, hasMoves: true, isResting: true });
   assert.deepEqual(s.moving(), [false, false]);
+});
+
+test("the background stands still for somebody who wants less motion, whom only the compositor knows (T3056)", t => {
+  const s = screen(t, { state: { hasMoves: false } });
+  assert.deepEqual(s.moving(), [false, false]);
+  // Turned off again by the next lock.
+  s.now({ number: 2, hasMoves: true });
+  assert.deepEqual(s.moving(), [true, true]);
 });
 
 test("Tab goes to the menu, which has Sleep, Restart and Shut Down and nothing else; each is asked for once", t => {

@@ -377,6 +377,8 @@ export interface FakeEnvironmentsStart {
   readonly images?: readonly EnvironmentImage[];
   /** What `linkableApps` says; none where left out. */
   readonly linkableApps?: readonly string[];
+  /** Whether the person has Developer Mode on; not told where left out. */
+  readonly isDeveloperModeOn?: boolean;
   /** A service from before image 37: no images, no apps, no colors. `set` does not change it. */
   readonly isOlder?: boolean;
 }
@@ -426,6 +428,7 @@ export async function startFakeEnvironments(
 ): Promise<FakeEnvironments> {
   let images = start.images ?? FAKE_IMAGES;
   let linkableApps = start.linkableApps ?? [];
+  let { isDeveloperModeOn } = start;
   const defaultImage = () => images.find((one) => one.isDefault)?.image;
   /** As the service: one that no other has, while one is left. */
   const freeColor = (others: readonly Environment[]) =>
@@ -489,7 +492,7 @@ export async function startFakeEnvironments(
       case "Apps":
         return call.answer({ apps: [...linkableApps].sort() });
       case "List":
-        return call.answer({ environments: environments.map(wireOf) });
+        return call.answer({ environments: environments.map(wireOf), ...(isDeveloperModeOn !== undefined && { dev_mode: isDeveloperModeOn }) });
       case "Links":
         return call.answer({ links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { ids, isRefused }]) => ({ app: id, environments: ids, refused: isRefused })) });
       case "Requests":
@@ -592,6 +595,7 @@ export async function startFakeEnvironments(
       }
       requests = changes.requests ? [...changes.requests] : requests;
       refusedFolders = changes.refusedFolders ?? refusedFolders;
+      isDeveloperModeOn = changes.isDeveloperModeOn ?? isDeveloperModeOn;
       changed();
     },
     setSetup: (environment, setup) => {
