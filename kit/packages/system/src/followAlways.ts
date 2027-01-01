@@ -2,12 +2,8 @@
 // is asked for again after a pause (1 s, doubling to 30 s; back to 1 s once one has held a minute). A
 // service that is not there is `noService`: found so at the start, or still so after that first pause,
 // as one that starts again takes a moment.
+import { retries, STEADY_MS } from "./retry.ts";
 import { followService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
-
-/** The pauses of whoever asks a service again. */
-export const FIRST_PAUSE_MS = 1000;
-export const LAST_PAUSE_MS = 30_000;
-const STEADY_MS = 60_000;
 
 /** Why there is nothing to ask: no such service here, or none for this app. */
 function isAway(result: ServiceResult<unknown>): boolean {
@@ -40,8 +36,7 @@ export function followAlways<T>(
   { name, onValue, onLost, onNoService, onUnknown, isFinal, follow = followService }: Follower<T>,
 ): () => void {
   const over = new AbortController();
-  let pauseMs = FIRST_PAUSE_MS;
-  let retry: ReturnType<typeof setTimeout> | undefined;
+  const pauses = retries({ signal: over.signal });
   let lastReason: string | undefined;
 
   const ask = async () => {
@@ -58,14 +53,10 @@ export function followAlways<T>(
       lastReason = reason;
     }
     if (isFinal?.(result)) return;
-    if (performance.now() - startedAt > STEADY_MS) pauseMs = FIRST_PAUSE_MS;
-    retry = setTimeout(ask, pauseMs);
-    pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+    if (performance.now() - startedAt > STEADY_MS) pauses.reset();
+    pauses.later(ask);
   };
 
   void ask();
-  return () => {
-    over.abort();
-    clearTimeout(retry);
-  };
+  return () => over.abort();
 }

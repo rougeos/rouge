@@ -11,7 +11,7 @@
 //
 // The value names apps, folders and environments: it is in no log line and no error.
 import type { EnvironmentsRead, EnvironmentsState, LinksRead, LinksState } from "./environments.ts";
-import { FIRST_PAUSE_MS, LAST_PAUSE_MS } from "./followAlways.ts";
+import { retries, type Clock } from "./retry.ts";
 import { followStateFile, type Followed } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 
@@ -21,9 +21,9 @@ const MAX_FILE = 256;
 const FETCH_PAUSE_MS = 1000;
 
 /** The source over `read`, asked again as `file` says. `following` gets each watch of it, for who has
- *  to have it read again (`reread`, stateFile.ts). */
+ *  to have it read again (`reread`, stateFile.ts). `clock` times the next reading. */
 export function environmentsListOf<S extends LinksState | EnvironmentsState>(
-  name: string, file: string, read: () => Promise<S | Exclude<LinksRead | EnvironmentsRead, LinksState | EnvironmentsState>>, following: Set<Followed>,
+  name: string, file: string, read: () => Promise<S | Exclude<LinksRead | EnvironmentsRead, LinksState | EnvironmentsState>>, following: Set<Followed>, clock: Clock,
 ): OwnSource<S> {
   return {
     family: `${name} ${file}`,
@@ -38,8 +38,14 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
       /** Those of the reading that is under way: the watch's end settles them too. */
       let asked: (() => void)[] = [];
       let told: string | undefined;
-      let pauseMs = FIRST_PAUSE_MS;
-      let retry: ReturnType<typeof setTimeout> | undefined;
+      const pauses = retries({ clock });
+      /** Calls off the next look at a download. */
+      let stopLooking: (() => void) | undefined;
+      /** Neither that look nor a retry is waited for any more. */
+      const callOff = () => {
+        pauses.cancel();
+        stopLooking?.();
+      };
       /** The last reading that was understood had a download under way. */
       let isFetching = false;
 
@@ -49,7 +55,7 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
           return;
         }
         if (isOver) return;
-        clearTimeout(retry);
+        callOff();
         isReading = true;
         let isClosedNow = false;
         let isLost = false;
@@ -63,7 +69,7 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
           isLost = answer.kind === "notRead";
           if (answer.kind !== "notRead") isFetching = answer.kind === "read" && answer.environments.some(({ setup }) => setup.kind === "fetching");
           if (answer.kind === "read" || answer.kind === "refused") {
-            pauseMs = FIRST_PAUSE_MS;
+            pauses.reset();
             const text = JSON.stringify(answer);
             if (text !== told) onValue(answer);
             told = text;
@@ -77,10 +83,9 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
         isReading = false;
         // One that was lost during a download is asked again too: nothing else would say its end.
         if (isClosedNow || (isLost && isFetching)) {
-          retry = setTimeout(ask, pauseMs);
-          pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+          pauses.later(ask);
         } else if (!isLost && isFetching) {
-          retry = setTimeout(ask, FETCH_PAUSE_MS);
+          stopLooking = clock.after(FETCH_PAUSE_MS, ask);
         }
       };
 
@@ -90,7 +95,7 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
       const own: Followed = {
         end: () => {
           isOver = true;
-          clearTimeout(retry);
+          callOff();
           followed.end();
           for (const resolve of [...asked, ...waiting]) resolve();
           waiting = [];

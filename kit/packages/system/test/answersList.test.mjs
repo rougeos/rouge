@@ -7,6 +7,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { answersAt } from "../src/answersService.ts";
 import { current, watch } from "../src/family.ts";
+import { testClock } from "../src/testClock.ts";
 import { startFakeAnswers } from "../src/testing.ts";
 
 const MAPS = "org.gnome.Maps";
@@ -308,7 +309,9 @@ test("another person's file is not heeded", async (t) => {
 });
 
 test("a reading that the service fails leaves unknown, is not tried again, and the file or `refresh` ends it", async (t) => {
-  const { fake, list, told, reads, state, word, settled } = await watched(t);
+  const clock = testClock();
+  let answers;
+  const { fake, list, told, reads, state, word, settled } = await watched(t, undefined, (fake) => (answers = answersAt(fake.path, fake.folder, clock)));
   await settled();
   // The service starts again: the file goes, and the one reading fails.
   state.end = (call) => call.fail("Failed");
@@ -316,40 +319,47 @@ test("a reading that the service fails leaves unknown, is not tried again, and t
   t.mock.method(process.stderr, "write", (line) => lines.push(line) && true);
   fake.restart();
   await until(() => told.at(-1) === "unknown", "unknown");
-  await pause(1500);
-  assert.equal(reads(), 2);
+  assert.deepEqual([reads(), clock.waiting()], [2, []], "no try waits");
   state.end = undefined;
   word(41);
   await until(() => told.at(-1) === 41, "back at the file's word, with the number that was held");
   state.end = (call) => call.fail("Failed");
-  await fake.answers.refresh();
+  await answers.refresh();
   assert.equal(current(list).kind, "unknown");
   state.end = undefined;
-  await fake.answers.refresh();
+  await answers.refresh();
   assert.equal(current(list).value.revision, 41);
   assert.ok(lines.length > 0 && lines.every((line) => !line.includes(MAPS)), "no app's name in a log");
 });
 
-test("a reading that is closed with no answer for five seconds comes back by itself", async (t) => {
-  const { fake, list, reads, state, settled } = await watched(t);
+test("a reading that is closed with no answer comes back by itself, after 1, 2 and 4 s", async (t) => {
+  const clock = testClock();
+  let answers;
+  const { list, reads, state, settled } = await watched(t, undefined, (fake) => (answers = answersAt(fake.path, fake.folder, clock)));
   await settled();
-  const backAt = performance.now() + 5000;
+  let closed = 3;
   state.end = (call) => {
-    if (performance.now() < backAt) return call.close();
+    if (closed-- > 0) return call.close();
     state.end = undefined;
     call.answer({ apps: [], revision: 50 });
   };
   t.mock.method(process.stderr, "write", () => true);
-  await fake.answers.refresh();
+  await answers.refresh();
   assert.equal(current(list).kind, "unknown");
   // Nothing more is said by the file.
-  const giveUp = performance.now() + 20_000;
-  while (current(list).kind !== "value") {
-    assert.ok(performance.now() < giveUp, "the list by itself");
-    await pause(50);
+  for (const ms of [1000, 2000, 4000]) {
+    await until(() => clock.waiting().length > 0, "a try that waits");
+    assert.deepEqual(clock.waiting(), [ms]);
+    clock.advance(ms);
   }
+  await until(() => current(list).kind === "value", "the list by itself");
   assert.equal(current(list).value.revision, 50);
   assert.equal(reads(), 5);
+  // It was read: the next one that is closed waits 1 s again.
+  state.end = (call) => call.close();
+  await answers.refresh();
+  await until(() => clock.waiting().length > 0, "a try that waits");
+  assert.deepEqual(clock.waiting(), [1000]);
 });
 
 test("no service at all is `noService`, never an empty list", async (t) => {

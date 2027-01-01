@@ -31,6 +31,8 @@ import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
 import type { AppearanceSettings, ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
 
+export { testClock, type TestClock } from "./testClock.ts";
+
 export { FAKE_CITY_LIST, fakeCities, startFakeCities } from "./citiesTesting.ts";
 export type { FakeCities, FakeCitiesOptions } from "./citiesTesting.ts";
 

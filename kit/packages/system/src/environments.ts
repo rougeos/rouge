@@ -19,6 +19,7 @@
 // No service, no file and no environment are ordinary. No app's, folder's and environment's name is in a
 // log line.
 import { environmentsListOf } from "./environmentsList.ts";
+import { CLOCK, pause, retries, type Clock } from "./retry.ts";
 import { followStateFile, reread, type Followed } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
@@ -313,19 +314,11 @@ export interface Environments {
   readonly dismiss: (app: string) => Promise<LinkEnd>;
 }
 
-/** Time as `waitForSetup` reads it. */
-export interface EnvironmentsClock {
-  /** Milliseconds from any start, never back. */
-  readonly now: () => number;
-  /** Ends after `ms`, or at once when `signal` aborts. */
-  readonly pause: (ms: number, signal?: AbortSignal) => Promise<void>;
-}
-
 export interface EnvironmentsPlaces {
   readonly file: string;
   readonly socket: { readonly path: string } | { readonly perPerson: string };
-  /** A test's own, which it moves itself. */
-  readonly clock?: EnvironmentsClock;
+  /** For every wait here: a test's own, which it moves itself. */
+  readonly clock?: Clock;
 }
 
 const NAME = "com.rougeos.Environments";
@@ -334,8 +327,6 @@ const METHOD_NOT_FOUND = "org.varlink.service.MethodNotFound";
 
 /** Where the service listens, in the person's runtime folder. */
 export const ENVIRONMENTS_SOCKET = "rouge-environments/sessions.sock";
-const FIRST_PAUSE_MS = 1000;
-const LAST_PAUSE_MS = 30_000;
 const NONE: LinkRequests = { apps: [], environments: [] };
 /** How often a download is asked about. */
 const SETUP_PAUSE_MS = 1000;
@@ -343,18 +334,6 @@ const SETUP_PAUSE_MS = 1000;
 const APPS_MS = 60_000;
 /** How long readings may fail in a row before the wait ends: a service that restarts is back well within. */
 const LOST_MS = 15_000;
-const CLOCK: EnvironmentsClock = {
-  now: () => performance.now(),
-  pause: (ms, signal) => new Promise((resolve) => {
-    const end = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", end);
-      resolve();
-    };
-    const timer = setTimeout(end, ms);
-    signal?.addEventListener("abort", end);
-  }),
-};
 
 const READ_REFUSALS: Readonly<Record<string, LinksReadRefusal>> = { not_in_dev_mode: "notInDevMode", not_allowed: "notAllowed", failed: "failed" };
 const SETUP_FAILURES: Readonly<Record<string, SetupFailure>> = {
@@ -451,7 +430,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
         lostSince ??= began;
         if (clock.now() - lostSince >= LOST_MS) return { kind: "unavailable", reason: read.reason };
       }
-      await clock.pause(SETUP_PAUSE_MS, signal);
+      await pause(SETUP_PAUSE_MS, signal, clock);
     }
     return { kind: "aborted" };
   };
@@ -479,11 +458,11 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 
   return {
     links: {
-      list: environmentsListOf("environments.links", file, () => readLinks(), following),
+      list: environmentsListOf("environments.links", file, () => readLinks(), following, clock),
       refresh: refreshOf(following),
     },
     developmentEnvironments: {
-      list: environmentsListOf("environments.list", file, () => readEnvironments(), listFollowing),
+      list: environmentsListOf("environments.list", file, () => readEnvironments(), listFollowing, clock),
       refresh: refreshOf(listFollowing),
     },
     developmentEnvironmentsService: {
@@ -515,33 +494,31 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
       let isOver = false;
       /** Another with each read: an older one says nothing. */
       let turn = 0;
-      let retry: ReturnType<typeof setTimeout> | undefined;
-      let pauseMs = FIRST_PAUSE_MS;
+      const pauses = retries({ clock });
       const read = async () => {
-        clearTimeout(retry);
+        pauses.cancel();
         const mine = ++turn;
         const asked = await callService(requests, {});
         // With no request too: a dialog that says a link was made still names an environment.
         const listed = asked.kind === "done" ? await callService(list, {}) : undefined;
         if (isOver || mine !== turn) return;
         if (asked.kind === "done" && listed?.kind === "done") {
-          pauseMs = FIRST_PAUSE_MS;
+          pauses.reset();
           onRequests({ apps: asked.value, environments: listed.value.environments.map(namedOf) });
         } else {
-          retry = setTimeout(read, pauseMs);
-          pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+          pauses.later(read);
         }
       };
       const none = () => {
         turn += 1;
-        clearTimeout(retry);
+        pauses.cancel();
         onRequests(NONE);
       };
       // The file's content means nothing, but that it is another at each change.
       const followed = followStateFile({ file, maxBytes: 256, read: (text) => text }, () => void read(), none, none);
       return () => {
         isOver = true;
-        clearTimeout(retry);
+        pauses.cancel();
         followed.end();
       };
     },
