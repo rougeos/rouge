@@ -2127,6 +2127,8 @@ impl Moving {
         let mut s = state();
         s.moving.0.push((user.to_string(), out));
         s.moving.1 += 1;
+        drop(s);
+        crate::changed::ring();
         Moving(user.to_string(), out)
     }
 }
@@ -2138,6 +2140,8 @@ impl Drop for Moving {
             s.moving.0.swap_remove(i);
         }
         s.moving.1 += 1;
+        drop(s);
+        crate::changed::ring();
     }
 }
 
