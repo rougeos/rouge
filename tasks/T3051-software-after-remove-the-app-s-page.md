@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:37Z
+updated: 2027-01-01T21:48Z
 parent: T851
 ---
 
@@ -38,3 +38,5 @@ The page is to offer Install as soon as the app is gone and a source still has i
 - 2027-01-01T19:19Z On image 42 (x86_64) the image's own Software shows it: after Remove the page found by search says “App removed.” and asks for Reload, no Install (53183424540). A bundle mounted over the image's is refused by the service, so the repaired one is now built into the image before sealing (running).
 - 2027-01-01T19:37Z Proved on image 42 (x86_64, real service, 53186870309): with the repair's lines added to the image's own Software and built into the image, Install is back after Remove with no word of Reload, twice on the page found by search and once from Library.
 - 2027-01-01T19:37Z Proved on a real image 42 with the repaired program in it: Install is back after Remove without Reload, twice on a page reached by search and once from Library; the same image without the repair shows the fault (53186870309, 53183424540). Handed to Kit for desktop 94, inside T3094’s branch.
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5): a failed install can be tried again. The first image with it is 44.
