@@ -673,6 +673,23 @@ def through_the_clipboard(account, bundle):
         wait_for(lambda: "Documents" in shown()[0], 40)
         above = shown()
         key("ctrl+v")
+        time.sleep(2)
+        if not (home / "Guide.md").is_file():
+            # DIAGNOSIS, not to be committed as it is.
+            rect = window_rect(app.p.pid)
+            pointer("move", int(rect["x"] + rect["width"] * 0.7), int(rect["y"] + rect["height"] - 40))
+            pointer("rclick")
+            time.sleep(1)
+            tree = app.inspect.call("tree", surface=second)
+            print("NOTE diagnosis menu", find(tree, "files-table-context-menu-paste"), os.listdir(home), flush=True)
+            key("Escape")
+            row = find(app.inspect.call("tree", surface=second), "files-table-Z.txt")["bounds"]
+            pointer("move", int(rect["x"] + row[0] + row[2] / 2), int(rect["y"] + row[1] + row[3] / 2))
+            pointer("click")
+            time.sleep(1)
+            key("ctrl+v")
+            time.sleep(2)
+            print("NOTE diagnosis after a click", os.listdir(home), shown(), flush=True)
         check("files-home.paste-second-window", wait_for(lambda: (home / "Guide.md").is_file()
               and (home / "Trip" / "plan.txt").is_file() and (home / "Trip" / "latest").is_symlink(), 60)
               and os.readlink(home / "Trip" / "latest") == "plan.txt",
