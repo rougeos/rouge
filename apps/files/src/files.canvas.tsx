@@ -577,7 +577,7 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
 // Entries.
 //
 
-export const Home = entry("Browse Home", () => <SampleFiles initial={HOME} />, WINDOW);
+export const BrowseFiles = entry("Browse Files", () => <SampleFiles initial={HOME} />, WINDOW);
 
 // Both menus share just this sample list. Downloads starts in the dock.
 const STANDARD = { documents: "Documents", downloads: "Downloads", projects: "Projects" };

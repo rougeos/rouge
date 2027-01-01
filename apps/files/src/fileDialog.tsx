@@ -211,7 +211,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
 
   const { destinations } = useStandardFolders();
   const { folder, places, sections, fullPath, needsPath } = useMemo(() => {
-    const home = t.string`Home`;
+    const root = t.string`Files`;
     const placeNames = destinations.map(({ kind, path }) => ({
       kind, path, label: kind === "documents" ? t.string`Documents` : kind === "downloads" ? t.string`Downloads` : t.string`Projects`,
     }));
@@ -219,11 +219,11 @@ export const FileDialog: FC<FileDialogProps> = props => {
       const role = placeNames.find(place => place.path === key);
       return role?.label ?? displayPath(key.split("/").slice(-2).join("/"));
     };
-    const label = path ? short(path) : home;
+    const label = path ? short(path) : root;
     const destination = displayPath(path);
-    const collides = (value: string) => displayPath(home) === value
+    const collides = (value: string) => displayPath(root) === value
       || placeNames.some(place => place.path !== path && displayPath(place.label) === value);
-    const folder = path && collides(label) ? t`${home} / ${destination}` : label;
+    const folder = path && collides(label) ? t`${root} / ${destination}` : label;
     const places = placeNames.map(place => {
       if (place.path === path || displayPath(place.label) !== label) {
         return place;
@@ -233,11 +233,11 @@ export const FileDialog: FC<FileDialogProps> = props => {
     });
     const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: home, icon: house },
+        { id: "/", label: root, icon: house },
         ...places.map(place => ({ id: place.path, label: place.label, icon: PLACE_ICONS[place.kind] })),
       ],
     }];
-    const fullPath = path ? t`${home} / ${destination}` : home;
+    const fullPath = path ? t`${root} / ${destination}` : root;
     const needsPath = !!path && (path.includes("/") || path.length > 16 || (label !== path && label !== displayPath(path)));
     return { folder, places, sections, fullPath, needsPath };
   }, [destinations, path]);

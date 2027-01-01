@@ -75,7 +75,7 @@ test("Browse Home offers Open on directory rows and only for one selected folder
     await act(() => tree.update(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows: entries, byName: new Map(entries.map(entry => [entry.name, entry])), selected: selection,
-        path: "", title: "Home", emptyContent: undefined, testID: "files",
+        path: "", title: "Files", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: name => opened.push(name), onSelect: names => selected.push(names), onSort: () => {},
       }))));
@@ -172,7 +172,7 @@ test("the Name icon follows the stored suffix when two labels need disambiguatio
     tree = create(createElement(CommandWindow, { registry, isActive: false },
       createElement(FilesTable, {
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [rows[0].name],
-        path: "", title: "Home", emptyContent: undefined, testID: "files",
+        path: "", title: "Files", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
         onOpen: () => {}, onSelect: () => {}, onSort: () => {},
       })));
@@ -301,7 +301,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     return (op[0] === "c" ? op[3] : op[2]).window.title;
   };
   assert.equal(browser[3].window.id, last);
-  assert.equal(title(browser[1]), "Home");
+  assert.equal(title(browser[1]), "Files");
   assert.notEqual(key, last);
   await until(() => replies.length);
   assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
@@ -622,13 +622,13 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
       const button = ops.findLast(op => op[0] === "c" && op[3].id === "files-toolbar-view-" + name);
       send({ t: "press", id: button[1] });
     };
-    assert.equal(title(root), "Home");
+    assert.equal(title(root), "Files");
     rowAction("Study");
     await until(() => row("Study")[4].some(item => item.key === "Study" && item.isSelected));
     view("columns");
     await until(() => title(root) === "Study");
     view("list");
-    await until(() => title(root) === "Home");
+    await until(() => title(root) === "Files");
   });
 
   await t.test("a late restore and Command-N give each browser its own selection and close target", async () => {
@@ -662,7 +662,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     assert.deepEqual(windows.get(other).selected, ["Marker.txt"]);
     send({ t: "windowfocus", root: homeRoot, on: true, ms: 6 });
     assert.equal(windows.get(active()).path, "");
-    assert.equal(title(homeRoot), "Home");
+    assert.equal(title(homeRoot), "Files");
     assert.equal(title(study[1]), "Study");
   });
   send({ t: "closing", reason: "quit" });
