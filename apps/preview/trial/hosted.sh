@@ -25,7 +25,7 @@ git worktree add -q "$w/d86" "$D86"
 )
 sha256sum "$w/push/package/files/lib/app/dist/app.mjs"
 cp -R apps/preview/trial/documents "$w/push/"
-cp apps/preview/trial/guest.py os/tests/dialogs-guest.py "$w/push/"
+cp apps/preview/trial/guest.py apps/preview/trial/probe.sh "$w/push/"
 # The image, sealed with throwaway keys.
 RUNNER_TEMP="$w" GITHUB_ENV="$w/env" GITHUB_PATH="$w/path" os/tools/ci-prepare-vm 45 fsverity e2fsprogs >"$w/prepare.log" 2>&1
 export PATH="$w/venv/bin:$PATH"

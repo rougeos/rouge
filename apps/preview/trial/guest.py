@@ -47,7 +47,10 @@ def sh(command, timeout=600):
 def setup(user, folder):
     password = f"t103-{os.urandom(8).hex()}"
     os.chmod(folder, 0o755)
-    sh(f"NEWPASSWORD={password} rouge-accounts create {user} --size 3G")
+    # Nothing of the account is printed: not its password, and not what `create` answers.
+    r = subprocess.run(["rouge-accounts", "create", user, "--size", "3G"], env={**os.environ, "NEWPASSWORD": password},
+                       capture_output=True, text=True, timeout=600)
+    print(f"create rc={r.returncode}")
     r = subprocess.run(["rouge-accounts", "signin", user], env={**os.environ, "PASSWORD": password}, capture_output=True, text=True, timeout=300)
     print(f"signin rc={r.returncode}")
     sh(f"rouge-session start {user}")
