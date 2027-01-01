@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T19:58Z
+updated: 2027-01-01T07:00Z
 parent: T826
 ---
 
@@ -41,3 +41,4 @@ Likely cause, from the compositor's code: `opens_in_front` compares the client's
   - Left: VS Code itself on an image with 87, with its question after a changed setting.
 - 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
   - Left: VS Code from Flathub on image 38; the checks use stand-in apps.
+- 2027-01-01T07:00Z Seen on the test PC with image 37, by the base system's coordinator: in VS Code from Flathub, Ctrl+K Ctrl+O opens the folder dialog in front, with the keyboard, and Escape gives the keyboard back. Left for image 38: the question after a setting that needs a restart, the press in the Dock, and another app's window that must not come forward.

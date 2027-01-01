@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T21:28Z
+updated: 2027-01-01T02:46Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ Small and seldom seen: after what is waiting for the 84th build.
   - The picture itself outlives the removal: the desktop keeps the icons of open apps decoded, and this keeps the app among them.
   - Left as they are: the list behind the recording sign names a removed app by its id; after a restart of the desktop the old icon is gone. A removed app's kept place in the dock stays reserved for when it is installed again, as before.
   - Not tried: a real removal, on an image.
+- 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.

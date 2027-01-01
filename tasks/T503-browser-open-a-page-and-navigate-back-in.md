@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T08:20Z
+updated: 2027-01-01T03:16Z
 blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.
 parent: T118
 priority: high
@@ -402,3 +402,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T08:20Z Mac verified Cosmos running on the physical M1 Air with 16 KiB pages on signed image 34. The Web revision matches the arm64 virtual machine. Mac observed page processes in nested process namespaces with no new privileges and system call filtering enabled.
   - This was a read-only check of running processes. The desktop 84 Quit change was absent from that image.
 - 2026-12-31T08:20Z blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.
+- 2027-01-01T03:16Z Told Branding (T1959) where Cosmos stands: it runs as a part of signed image 34 and later, on the test PC and on the M1 Air. There is no build that somebody can download by itself. D159 asks for a public build before the application to Google, so that gate stays closed.

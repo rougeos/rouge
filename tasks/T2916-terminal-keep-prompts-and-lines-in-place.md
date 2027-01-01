@@ -1,12 +1,11 @@
 ---
 id: T2916
 title: Terminal — Keep prompts and lines in place after resizing and reopening a shell
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T16:49Z
-blocked: Waiting for image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
+updated: 2027-01-01T08:32Z
 parent: T507
 ---
 
@@ -22,7 +21,7 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 
 - [x] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
 - [x] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
-- [ ] Check both Linux targets and compare the installed pictures and session behavior after the fix.
+- [x] Check both Linux targets and compare the installed pictures and session behavior after the fix.
 
 ## Log
 
@@ -75,3 +74,33 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2026-12-31T12:09Z Kit reports that all unit groups passed for desktop 86. I checked the Terminal tree at 2ed25bb569 against 9a0688740d. They match. The full runs and installed check remain open.
 - 2026-12-31T16:49Z I verified the Terminal tree on main at 77bfc5ef59 matches the tested 9a0688740d. The complete framework and desktop runs passed on both processors. The remaining check needs the installed session service.
 - 2026-12-31T16:49Z blocked: Waiting for image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
+- 2027-01-01T01:21Z TEST image 37, x86_64 and arm64 (4 KiB pages): the fault is still there. After about 30 corner resizes (under 64 size changes), close and reopen: numbered lines stay, but prompts come back indented and split, where before closing they started at the left. Also with over 64 changes. Smallest case still being measured.
+- 2027-01-01T01:46Z Smallest case on x86_64: 1 shrink, 1 grow, 4 drags and up to 16 drags kept every line; 20 drags (about 40 size changes, a command every 4) did not: a line at the left came back indented about 76 columns after reopen. Not fixed; the Done when item stays open.
+- 2027-01-01T01:47Z On TEST image 37 the repair holds for one resize but not for many. After about 20 drags of the corner with commands between, a reopened session shows prompts in pieces and lines indented by 75 to 90 columns, on both processors. Up to 16 drags pass, and no line is lost. I looked at the pictures.
+  - An agent reproduces it outside the image and finds where the first difference enters. The repair is for desktop 89.
+- 2027-01-01T02:23Z Reproduced off the image: the real session holder, bash and the linked engine. Cause: the holder keeps 64 size changes (screen.rs, MARKS); 28 drags are 114, and the dropped ones make the replay differ. The trial counted 57-61 by polling every 0.1 s, which undercounted. With all sizes kept the replay matches live cell for cell.
+  - The fix belongs to the session service (area os), not to Terminal. Test on kit/t2916-sizes, apps/terminal/storm; hosted runs started on both processors.
+- 2027-01-01T02:41Z Hosted runs of the storm at 5d5330ab3d: arm64 53076002829 and x86_64 53076008062. Each: Terminal types and 73 tests pass; holder as it is, 20 of 20 replays differ; with 1024 sizes kept, 0 of 20, and the holder's 38 tests pass.
+  - Copying joins rows partly for another reason: a shell with no terminfo leaves a wrapped mark live too (4 rows live and replayed); the dropped sizes raised it to 8 in the replay.
+  - For os-coordinator (through apps-coordinator): raise MARKS; the cost is about 1 to 1.4 ms a size with a full history (T2918). No change made in os/ or kit/.
+- 2027-01-01T02:41Z Cause found: the session service keeps 64 changes of size for a screen. 28 drags of a corner make about 114, so it drops some, and that output is replayed at the wrong width. This corrects the trial’s count of 57 to 61, which polled too slowly.
+  - With the real session holder, real bash and the linked engine, 20 of 20 replays differ at 64 and none of 20 at 1024, on arm64 (53076002829) and x86_64 (53076008062). I read both outputs.
+  - Nothing to change in Terminal. Sent to OS with the test, kit/t2916-sizes 5d5330ab3d.
+  - Joined rows on copying have this cause in part. The rest comes from a shell without terminfo, as in the trial’s small environment, and shows live too.
+  - Left: the installed check after the service’s change.
+- 2027-01-01T02:43Z OS took the proposal: 512 sizes are kept, about 120 drags, and past that the oldest goes first. Reopening takes at most about 0.7 s longer. It is base/terminal-sizes 236281909e. Our test runs on it on both processors, also with 160 drags. If green it goes into image 38, where the installed check follows.
+- 2027-01-01T03:04Z OS ran the storm test on its 512 sizes: 0 of 20 replays differ on each processor at 28 drags, and 0 on x86_64 at 120 and 128. At 160 drags the oldest prompts far up are broken. It is in image 38, whose first full run is 53078466078. Check it installed there.
+- 2027-01-01T06:42Z Image 38 is on main (dc24ddc4fa), with the 512 sizes. The installed check has begun, with the drags that failed on image 37.
+- 2027-01-01T06:46Z i38-terminal: started the installed check on TEST image 38 (20, 28, 70 and 120 drags) on both processors.
+- 2027-01-01T07:57Z i38-terminal, TEST image 38, x86_64: 20, 28, 70 and 120 drags, close and reopen, every line in place and the picture unchanged (run 53104073894). arm64 not run yet: the Mac's machine room was given to OS.
+- 2027-01-01T07:58Z Image 38, installed, x86_64: after 20, 28, 70 and 120 drags with close and reopen, every line is where it was, with no pixel different (53104073894). On image 37 this failed from 20 drags on. arm64 is still to run; it waits for room on the Mac.
+- 2027-01-01T08:11Z OS's checks are through and the Mac has room again: the arm64 drags run now.
+- 2027-01-01T08:32Z i38-terminal, TEST image 38, arm64: 20, 28, 70 and 120 drags, close and reopen, every line in place and the picture unchanged. With x86_64 (run 53104073894) both processors pass on the installed system up to 120 drags. The third Done-when item is met; closing is the coordinator's. Past 160 drags the oldest prompts are known to break.
+- 2027-01-01T08:32Z checked: Check both Linux targets and compare the installed pictures and session behavior after the fix.
+- 2027-01-01T08:32Z done
+
+## Result
+
+Lines and prompts stay where they are after a window is resized, closed and opened again, on an installed system and on both processors. On image 38, 20, 28, 70 and 120 drags with a command every 4 left no pixel different. On image 37 this failed from 20 drags on.
+  - The session service keeps 512 sizes. From about 160 drags in one session the oldest prompts, far up, can still break.
+  - Not tried on the M1 Air’s 16 KiB pages.

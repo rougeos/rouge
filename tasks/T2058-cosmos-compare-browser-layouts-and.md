@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-31T07:05Z
+updated: 2026-12-31T22:31Z
 blocked: Which combination would you want when you first open the Cosmos browser? Choose tabs above the page or down the side. Should the address bar stay visible, or appear when you click the site name?
 waiting: the owner
 parent: T503
 preview: canvas kit/t2058-cosmos: Apps/Cosmos/Left Tabs and Command Palette; Apps/Cosmos/Top Tabs and Address Bar; Apps/Cosmos/Left Tabs and Address Bar; Apps/Cosmos/Top Tabs and Command Palette
+priority: high
 ---
 
 ## Goal
@@ -68,3 +69,4 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - This is a suggestion for showing the existing preview. The layout and Favorite behavior remain open.
 - 2026-12-30T11:10Z In the installed Cosmos trial on both processors, losing the network showed the browser engine’s own error page. Review how Cosmos should explain that failure and let the person try again in the next design round. T503 and T2777 cover keeping the address available to correct. This does not hold image 33 or change the current preview.
 - 2026-12-31T07:05Z blocked: Which combination would you want when you first open the Cosmos browser? Choose tabs above the page or down the side. Should the address bar stay visible, or appear when you click the site name?
+- 2026-12-31T22:31Z priority: high

@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: check (free), build (paid), build-and-rebuild (paid), compare (free)
+        description: check (free), build (paid), build-and-rebuild (paid), compare (free), start (free)
         type: choice
-        options: [check, build, build-and-rebuild, compare]
+        options: [check, build, build-and-rebuild, compare, start]
         default: check
       target:
         type: choice
@@ -24,7 +24,7 @@ on:
         type: string
         required: false
       first:
-        description: compare, the id of the first run
+        description: compare, the id of the first run; start, of the run whose package to start
         type: string
         required: false
       second:
@@ -88,6 +88,14 @@ jobs:
         m fetch -- python3 -I tools/chromium/fetch.py "$WORK"
         m unpack -- python3 -I tools/chromium/unpack.py "$WORK" --remove-downloads
         for t in x64 arm64; do m "configure $t" -- tools/chromium/box "$WORK" /scripts/configure.sh "$t"; done
+    # configure.sh asks the loader; this builds one of the programs that the
+    # build runs, linked with glib, and starts it.
+    - name: A program the build runs, built and started
+      run: |
+        TARGETS=character_data_generator python3 -I tools/chromium/measure.py "$WORK" "one program" -- tools/chromium/box "$WORK" /scripts/build.sh x64
+        code=0; tools/chromium/box "$WORK" out/x64/character_data_generator > "$WORK/started.txt" 2>&1 || code=$?
+        head -5 "$WORK/started.txt"; echo "ended with $code"
+        [ "$code" != 127 ] && ! grep -q "error while loading shared libraries" "$WORK/started.txt"
     - name: What it took
       if: always()
       run: python3 -I tools/chromium/table.py "$WORK" 0 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -117,6 +125,8 @@ jobs:
       timeout-minutes: 10
       run: |
         mkdir -p "$WORK"; nproc; free -g; df -h "$WORK"
+        # The package is compressed after the build: not found out then.
+        command -v zstd
         # Fail in the first minute on a machine too small for the build.
         [ "$(df -BG --output=avail "$WORK" | tail -1 | tr -dc 0-9)" -ge 200 ] || { echo "::error::under 200 GB free"; exit 1; }
         python3 -I tools/chromium/measure.py "$WORK" machine -- tools/chromium/box "$WORK" make
@@ -135,7 +145,10 @@ jobs:
       run: |
         m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
         m package -- tools/chromium/box "$WORK" python3 -I /scripts/package.py "$TARGET"
-        m compress -- tar -C "$WORK/result" -I 'zstd -T0 -6' -cf "$WORK/result-$TARGET.tar.zst" "$TARGET"
+        # No time, owner or order of the machine's own: two builds with the same
+        # files give the same archive.
+        m compress -- tar -C "$WORK/result" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+          -I 'zstd -T0 -6' -cf "$WORK/result-$TARGET.tar.zst" "$TARGET"
         ls -l "$WORK/result-$TARGET.tar.zst"
     - name: Keep the result, before anything else can fail
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -161,7 +174,7 @@ jobs:
       if: always()
       run: |
         python3 -I tools/chromium/table.py "$WORK" "$PRICE" "$TARGET" | tee -a "$GITHUB_STEP_SUMMARY"
-    # The times of every step of ninja. The object folder (tens of GB) is not
+    # The times of every step of ninja. The object folder (11 to 14 GB) is not
     # kept: it is over the cache's 10 GB, and a new version would reuse little.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
@@ -200,9 +213,49 @@ jobs:
         path: second
         run-id: ${{ inputs.second }}
         github-token: ${{ github.token }}
+    - name: The two archives
+      env:
+        TARGET: ${{ inputs.target }}
+      run: sha256sum "first/result-$TARGET.tar.zst" "second/result-$TARGET.tar.zst" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Bit for bit
       env:
         TARGET: ${{ inputs.target }}
       run: |
         for d in first second; do mkdir "$d/out" && tar -I zstd -xf "$d/result-$TARGET.tar.zst" -C "$d/out"; done
         python3 -I tools/chromium/compare.py "first/out/$TARGET/files" "second/out/$TARGET/files" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The built browser, started on a runner of its own architecture.
+  start:
+    name: start ${{ inputs.target }} (free runner)
+    needs: guard
+    if: ${{ inputs.stage == 'start' && github.repository == 'rougeos/rouge' }}
+    runs-on: ${{ inputs.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: chromium-result-${{ inputs.target }}
+        path: package
+        run-id: ${{ inputs.first }}
+        github-token: ${{ github.token }}
+    - name: Start the browser
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        mkdir package/out && tar -I zstd -xf "package/result-$TARGET.tar.zst" -C package/out
+        tools/chromium/start.sh "package/out/$TARGET/files" "$PWD/seen"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: chromium-start-${{ inputs.target }}
+        path: |
+          seen/*.png
+          seen/*.log
+        retention-days: 3
+        if-no-files-found: warn

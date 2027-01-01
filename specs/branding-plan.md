@@ -1,6 +1,6 @@
 # The Branding part's plan, in order
 
-**Working plan, updated 2026-12-30.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
+**Working plan, updated 2026-12-31.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
 
 ## First review
 
@@ -44,8 +44,8 @@ For Cosmos, try keeping the same page in view as the visitor moves tabs from the
 
 ## What is on main
 
+- T2934 brings [Commit Mono](../decisions/D492-commit-mono-is-the-monospace-font.md) to the website. Keep the shared font file and the fallback order from main when bringing in previews. Include the font in the next page measurements under T2122.
 - T2697 and T2705 put the website and the Tasks preview runtime on the vendored Yarn 4.19.0 release under [D567](../decisions/D567-yarn-package-manager.md). CI checks both installs for warnings, runs Vitest and checks formatting, lint and types with Vite+. Keep the tooling from main when integrating a design preview.
-
 - T2567 applies [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) to the website and its preview tool. The footer names the repository default and the Kit app framework license, and links to the full decision.
 - T2122 keeps page copy with its route, avoids extra font downloads on the home, guide and decision pages and generates decision modules once per build.
 - T1643 and T1644 provide the isolated `web/` workspace, its own lockfile and workflow, and the Cloudflare Workers build. The site uses TanStack Start, Vite, React, Tailwind, Tiwi and Base UI. The brand config and localized strings keep the working name replaceable while Q79 is open.
@@ -58,6 +58,7 @@ For Cosmos, try keeping the same page in view as the visitor moves tabs from the
 2. Revisit the audience pages (T1665) and standalone products (T1663). Verify platform and availability claims with their owners. Check the localized labels against the [feature names](39-website.md#feature-names-and-icons).
 3. Check the loading costs again when the preview routes join the site (T2122). The weekly performance and organization reviews were T2119 and T2120.
 4. Revisit deployment after homepage approval. Check the permanent domain with OS, Apps and Communications before publishing links. Hardware pages follow measured results cleared for publication.
+5. When the Cosmos page is live on the chosen domain and a signed browser preview is public, notify the owner about the Widevine application (T1959, [D159](../decisions/D159-drm-launch-bar-and-first-steps.md)).
 
 ## Design rounds
 

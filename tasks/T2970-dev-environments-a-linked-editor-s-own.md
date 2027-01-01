@@ -1,11 +1,11 @@
 ---
 id: T2970
 title: Dev environments: a linked editor's own terminal opens in the environment
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T02:30Z
+updated: 2027-01-01T07:00Z
 parent: T826
 ---
 
@@ -25,9 +25,9 @@ VS Code's terminal and build task, and Zed's terminal, then ran in the environme
 - [x] A linked app is given `SHELL` and the program at its start; an app that is not linked, or has dev mode off, is not
 - [x] At a terminal the program opens the environment's own shell in the folder it was started from, also where the environment has no bash
 - [x] Without a terminal it runs the app's own shell
-- [ ] Zed starts once linked, and its terminal opens in the environment
+- [x] Zed starts once linked, and its terminal opens in the environment
 - [x] A test on an image covers a linked app, an unlinked one and dev mode off
-- [ ] VS Code and Zed from Flathub are tried on the test PC with no setting changed
+- [x] VS Code and Zed from Flathub are tried on the test PC with no setting changed
 
 ## Log
 
@@ -42,3 +42,13 @@ VS Code's terminal and build task, and Zed's terminal, then ran in the environme
 - 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
 - 2027-01-01T02:30Z checked: A test on an image covers a linked app, an unlinked one and dev mode off
 - 2027-01-01T02:30Z checked: At a terminal the program opens the environment's own shell in the folder it was started from, also where the environment has no bash
+- 2027-01-01T07:00Z Tried on the test PC with image 37, VS Code and Zed from Flathub, both linked, no setting changed in either.
+  - VS Code: its terminal opens in the environment, in the project's folder. A file made there is in the project and belongs to the person.
+  - Zed: starts while linked, opens its project, and its terminals are in the environment.
+- 2027-01-01T07:00Z checked: Zed starts once linked, and its terminal opens in the environment
+- 2027-01-01T07:00Z checked: VS Code and Zed from Flathub are tried on the test PC with no setting changed
+- 2027-01-01T07:00Z done
+
+## Result
+
+A linked editor's own terminal opens in the environment, in the project's folder, with nothing to set up. Tried on the test PC with image 37: VS Code and Zed from Flathub, and a test on the image covers a linked app, an unlinked one and Developer Mode off.

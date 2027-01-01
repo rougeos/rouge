@@ -7,9 +7,16 @@ installed for them (its runtime holds bash).
 
 What it does: made-up players on the user's session bus, one that is an app of the image and one
 inside APP's sandbox, and a request for the picture of each through the socket the image ships, as
-the user. Kit's own checks of the program are in desktop/system/tests/artwork.py, over a stand-in
+the user. For a picture at a web address the test makes the other side itself, since the test machine
+has no internet: a server and a name server in a network namespace of their own, on an address that
+reads as public, which the machine's default route leads to for the test's time, with an authority of
+the test's added to the machine's trust. The installed program is not changed. Kit's own checks of the program are in desktop/system/tests/artwork.py, over a stand-in
 decoder and control groups written by hand; this holds what needs the image: a real sandbox, the
 real decoder, and the unit's limits.
+
+For the time of those rows the test adds a veth pair, a default route before the machine's own, two
+addresses, a name server for one name's zone, a certificate authority and a line of /etc/hosts, and
+takes each away again.
 
 For the time of the test APP has a grant for one folder of the test's, read-only: this machine's
 Python, since the runtime has none. It gives APP nothing of the user's. A grant file that was there
@@ -24,6 +31,7 @@ import json
 import os
 import pwd
 import re
+import resource
 import shutil
 import signal
 import socket
@@ -195,6 +203,84 @@ if os.path.exists("/.flatpak-info"):
 got = {n: can(n) for n in names}
 print(json.dumps({"bus": can(os.environ["DBUS_SESSION_BUS_ADDRESS"].split("path=", 1)[1].split(",")[0]), "reached": sorted(n for n in got if got[n] == "connected"),
                   "tried": len(got), "folder": sorted(os.listdir(run))}))
+'''
+
+
+# The web's side, for a picture at a web address. The addresses are the test's own: none of them leaves
+# the machine. PUBLIC and OWN, and the two ON_LINK, read as the public internet's.
+NET, VETH = "g14web", ("g14a", "g14b")
+NEAR, FAR = "10.214.0.1", "10.214.0.2"
+PUBLIC, OWN, ON_LINK = "93.184.216.34", "93.184.216.50", ("93.184.217.1", "93.184.217.2")
+ZONE = "g14.example.com"
+WEB = "/run/now-playing-web"    # the test's keys and what its servers were asked, root's alone
+ANCHOR = "/etc/pki/ca-trust/source/anchors/g14-test.pem"
+
+# Run inside the far namespace: a name server on FAR (the names are in WEB/dns.json; A only) and a TLS
+# server on every address, which answers any path ending .png with WEB/cover.png, after two seconds
+# for a path under /slow/. Each name asked and each connection is a line in WEB/asked.
+SERVER = r'''
+import json, socket, ssl, struct, sys, threading, time
+folder, far = sys.argv[1], sys.argv[2]
+names = json.load(open(folder + "/dns.json"))
+lock = threading.Lock()
+
+def note(**said):
+    with lock, open(folder + "/asked", "a") as f:
+        f.write(json.dumps(said) + "\n")
+
+def dns():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind((far, 53))
+    print("dns", flush=True)
+    while True:
+        asked, who = s.recvfrom(4096)
+        at, labels = 12, []
+        while asked[at]:
+            labels.append(asked[at + 1:at + 1 + asked[at]].decode("latin-1"))
+            at += 1 + asked[at]
+        name, kind = ".".join(labels).lower(), struct.unpack_from(">H", asked, at + 1)[0]
+        address = names.get(name)
+        answer = b""
+        if address and kind == 1:
+            answer = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 30, 4) + socket.inet_aton(address)
+        note(dns=name, kind=kind)
+        head = asked[:2] + struct.pack(">HHHHH", 0x8580 if address else 0x8583, 1, 1 if answer else 0, 0, 0)
+        s.sendto(head + asked[12:at + 5] + answer, who)
+
+def one(raw):
+    to, sni, request = raw.getsockname()[0], [None], None
+    try:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(folder + "/server.pem", folder + "/server.key")
+        context.sni_callback = lambda c, name, _: sni.__setitem__(0, name)
+        raw.settimeout(10)
+        with context.wrap_socket(raw, server_side=True) as c:
+            head = b""
+            while b"\r\n\r\n" not in head:
+                more = c.recv(4096)
+                if not more:
+                    break
+                head += more
+            if head:
+                request = head.decode("latin-1").split("\r\n")
+                path = request[0].split(" ")[1]
+                note(to=to, sni=sni[0], request=[l for l in request if l])
+                if path.startswith("/slow/"):
+                    time.sleep(2)
+                body = open(folder + "/cover.png", "rb").read()
+                c.sendall(("HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)).encode() + body)
+                return
+    except (OSError, ssl.SSLError, ValueError, IndexError):
+        pass
+    if request is None:
+        note(to=to, sni=sni[0], request=None)
+
+threading.Thread(target=dns, daemon=True).start()
+listening = socket.create_server(("0.0.0.0", 443), backlog=32)
+print("tls", flush=True)
+while True:
+    raw, _ = listening.accept()
+    threading.Thread(target=one, args=(raw,), daemon=True).start()
 '''
 
 
@@ -492,7 +578,7 @@ def players():
         for where, folder in (("its data folder", "$XDG_DATA_HOME"), ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
             link = f"{folder}/link.png"
             one(f"a sandboxed app: a link in {where} to that file", app.says("link", f"file://{link}", link=[mine, link]), b"none\n")
-        web(app)
+        web(outside)
         one("a song with artists, an album and an address", app.says("all of it", INSIDE, ["B", "\u00e9"], "C" * 5000, "file:///m/1.flac"), "picture")
         app.says("one", INSIDE)
         old = app.request()
@@ -543,25 +629,337 @@ def others_files(app):
         if made:
             shutil.rmtree(other)
 
-def web(app):
-    """No address of the web is followed, this machine's own included."""
-    listener = socket.create_server(("127.0.0.1", 0))
-    port = listener.getsockname()[1]
+def root(*command):
+    subprocess.run(command, check=True, capture_output=True, text=True, timeout=60)
+
+
+def asked():
+    """What the test's two servers were asked so far."""
     try:
-        for address in (f"http://127.0.0.1:{port}/a.png", f"https://127.0.0.1:{port}/a.png", f"https://localhost:{port}/a.png"):
-            one(f"an address of the web: {address.replace(str(port), 'PORT')}", app.says("web", address), b"none\n")
-        listener.settimeout(0.2)
-        try:
-            listener.accept()
-            asked = True
-        except TimeoutError:
-            asked = False
-        socket.create_connection(("127.0.0.1", port), 5).close()
-        listener.settimeout(5)
-        listener.accept()
-        CHECKS["and nobody came to that port, which the test itself then reached"] = not asked
+        with open(f"{WEB}/asked") as f:
+            return [json.loads(line) for line in f]
+    except FileNotFoundError:
+        return []
+
+
+@contextlib.contextmanager
+def the_web():
+    """The other side, and the machine's way to it: taken away again, whatever happens."""
+    names = {f"{n}.{ZONE}": a for n, a in (("cover", PUBLIC), ("untrusted", PUBLIC), ("outside", PUBLIC), ("offline", PUBLIC), ("plain", PUBLIC),
+                                          ("slow", PUBLIC), ("crash", PUBLIC), ("self", OWN), ("onlink", ON_LINK[1]), ("private", FAR))}
+    shutil.rmtree(WEB, ignore_errors=True)
+    os.makedirs(WEB, mode=0o700)
+    with open("/etc/hosts", "rb") as f:
+        hosts = f.read()
+    server, undo = None, []
+    try:
+        for name, data in (("dns.json", json.dumps(names).encode()), ("cover.png", COVER), ("server.py", SERVER.encode()),
+                           ("server.ext", f"subjectAltName=DNS:*.{ZONE}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n".encode())):
+            with open(f"{WEB}/{name}", "wb") as f:
+                f.write(data)
+        key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
+        root("openssl", "req", "-x509", *key, "-days", "3650", "-subj", "/CN=G14 test", "-addext", "basicConstraints=critical,CA:TRUE",
+             "-addext", "keyUsage=critical,keyCertSign", "-keyout", f"{WEB}/ca.key", "-out", f"{WEB}/ca.pem")
+        root("openssl", "req", *key, "-subj", "/CN=covers", "-keyout", f"{WEB}/server.key", "-out", f"{WEB}/server.csr")
+        root("openssl", "x509", "-req", "-in", f"{WEB}/server.csr", "-CA", f"{WEB}/ca.pem", "-CAkey", f"{WEB}/ca.key", "-CAcreateserial",
+             "-days", "3650", "-extfile", f"{WEB}/server.ext", "-out", f"{WEB}/server.pem")
+        # `ip` leaves a mount at this folder, writable, also in the view of every
+        # service that has /run read-only, where G22 finds it.
+        undo.append(("umount", "/run/netns"))
+        root("ip", "netns", "add", NET)
+        undo.append(("ip", "netns", "del", NET))
+        root("ip", "link", "add", VETH[0], "type", "veth", "peer", "name", VETH[1], "netns", NET)
+        undo.append(("ip", "link", "del", VETH[0]))
+        # So that nothing of the machine's own takes the link's settings over.
+        if shutil.which("nmcli"):
+            subprocess.run(["nmcli", "device", "set", VETH[0], "managed", "no"], capture_output=True, timeout=30)
+        there = ("ip", "-n", NET)
+        for address, far in ((f"{NEAR}/30", f"{FAR}/30"), (f"{ON_LINK[0]}/24", f"{ON_LINK[1]}/24")):
+            root("ip", "address", "add", address, "dev", VETH[0])
+            root(*there, "address", "add", far, "dev", VETH[1])
+        for link in ("lo", VETH[1]):
+            root(*there, "link", "set", link, "up")
+        root(*there, "address", "add", f"{PUBLIC}/32", "dev", "lo")
+        root("ip", "link", "set", VETH[0], "up")
+        root("ip", "address", "add", f"{OWN}/32", "dev", "lo")
+        undo.append(("ip", "address", "del", f"{OWN}/32", "dev", "lo"))
+        # Before the machine's own default: the program follows the default route alone.
+        root("ip", "route", "add", "default", "via", FAR, "dev", VETH[0], "metric", "1")
+        server = subprocess.Popen(["ip", "netns", "exec", NET, "python3", "-I", f"{WEB}/server.py", WEB, FAR], stdout=subprocess.PIPE, text=True)
+        ready = {server.stdout.readline().strip(), server.stdout.readline().strip()}
+        if ready != {"dns", "tls"}:
+            raise RuntimeError(f"the test's servers did not start: {ready}")
+        root("resolvectl", "dns", VETH[0], FAR)
+        root("resolvectl", "domain", VETH[0], f"~{ZONE}")
+        root("resolvectl", "dnssec", VETH[0], "no")
+        root("resolvectl", "dnsovertls", VETH[0], "no")
+        root("resolvectl", "flush-caches")
+        yield
     finally:
-        listener.close()
+        if os.path.exists(ANCHOR):
+            os.unlink(ANCHOR)
+            subprocess.run(["update-ca-trust", "extract"], capture_output=True, timeout=60)
+        with open("/etc/hosts", "wb") as f:
+            f.write(hosts)
+        if server is not None:
+            server.kill()
+            server.wait()
+        for command in reversed(undo):
+            # Deleting the namespace takes the link and its route with it, so a later one may find nothing.
+            subprocess.run(command, capture_output=True, timeout=30)
+        subprocess.run(["resolvectl", "flush-caches"], capture_output=True, timeout=30)
+        shutil.rmtree(WEB, ignore_errors=True)
+
+
+def came(listener):
+    """Whether anybody connected to it, without waiting long."""
+    listener.settimeout(0.2)
+    try:
+        listener.accept()[0].close()
+        return True
+    except TimeoutError:
+        return False
+
+
+def reaches(address, port):
+    try:
+        socket.create_connection((address, port), 5).close()
+        return True
+    except OSError:
+        return False
+
+
+def heard(is_so, within=5.0):
+    """What the servers were asked, once `is_so` of it, or at the end of the wait."""
+    end = time.monotonic() + within
+    while not is_so(said := asked()) and time.monotonic() < end:
+        time.sleep(0.05)
+    return said
+
+
+def reached(address):
+    """The test's own connection to the server there, and that the server has written it down: so
+    that "nobody came" is a reading, and this one is in no later row."""
+    before = len(asked())
+    if not reaches(address, 443):
+        return False
+    came_to = lambda said: any(a.get("to") == address for a in said[before:])
+    return came_to(heard(came_to))
+
+
+def refused(name, player, address, looked=None, to=None, listener=None):
+    """`none`; the name looked up or not, as `looked` has it; and no connection to the address `to`, or
+    to `listener`, which the test itself then reaches."""
+    before = len(asked())
+    one(f"a web address refused: {name}", player.says(name, address), b"none\n")
+    time.sleep(0.3)  # for the server to write down a connection, had one been made
+    since = asked()[before:]
+    host = address.split("/")[2].split(":")[0]
+    if looked is not None:
+        CHECKS[f"a web address refused: {name}: {'looked up first' if looked else 'not even looked up'}"] = any(a.get("dns") == host for a in since) == looked
+    if to is not None:
+        nobody = not any(a.get("to") == to for a in since)
+        CHECKS[f"a web address refused: {name}: nobody came there, which the test itself then reached"] = nobody and reached(to)
+    if listener is not None:
+        nobody = not came(listener)
+        where = listener.getsockname()
+        CHECKS[f"a web address refused: {name}: nobody came there, which the test itself then reached"] = nobody and reaches(*where) and came(listener)
+    SEEN.setdefault("refused", {})[name] = since[:6]
+
+
+def alone(player, title, address):
+    """The player's new song, and no run left of those that the session's own bar asks for it, so that
+    the run that is looked at next is the test's."""
+    player.says(title, address)
+    time.sleep(0.5)
+    quiet()
+    return player
+
+
+def web_processes():
+    """The processes of the run there is: the program, and the web client it starts (its first word `web`)."""
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        run, client, unit = None, None, None
+        for group in runs():
+            with contextlib.suppress(OSError), open(f"{group}/cgroup.procs") as f:
+                for pid in f.read().split():
+                    with contextlib.suppress(OSError), open(f"/proc/{pid}/cmdline", "rb") as c:
+                        words = c.read().split(b"\0")
+                        if words[1:2] == [b"web"]:
+                            client, unit = pid, os.path.basename(group)
+                        else:
+                            run = pid
+        if run and client and status_of(client).get("Seccomp_filters") == str(int(status_of(run).get("Seccomp_filters", "0")) + 1):
+            return run, client, unit
+        time.sleep(0.01)
+    return None, None, None
+
+
+def status_of(pid):
+    with contextlib.suppress(OSError), open(f"/proc/{pid}/status") as f:
+        return {k: v.strip() for k, v in (l.split(":", 1) for l in f if ":" in l)}
+    return {}
+
+
+def unit_lines(unit):
+    """What the journal has of one run's unit."""
+    subprocess.run(["journalctl", "--sync"], timeout=60)
+    return subprocess.run(["journalctl", "--no-pager", "-o", "cat", f"--since=@{int(BEGAN)}", f"USER_UNIT={unit}", "+",
+                           f"_SYSTEMD_USER_UNIT={unit}"], capture_output=True, text=True, timeout=60).stdout.splitlines()
+
+
+def cores_kept():
+    return set(glob.glob("/var/lib/systemd/coredump/*"))
+
+
+def handler_entries(since, pids):
+    """The crash handler's entries for `pids`, and whether it wrote one for a program of the test's own,
+    aborted after them with the same limit of no core: so that "no entry" is a reading. None where the
+    handler is not this machine's own (a container)."""
+    if subprocess.run(["systemd-detect-virt", "--container", "--quiet"]).returncode == 0:
+        return None, None
+
+    def of(pid):
+        text = subprocess.run(["journalctl", "--no-pager", "-o", "json", f"--since=@{since}", f"COREDUMP_PID={pid}"],
+                              capture_output=True, text=True, timeout=60).stdout
+        return [json.loads(l) for l in text.splitlines()]
+
+    control = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+    time.sleep(0.2)
+    control.send_signal(signal.SIGABRT)
+    control.wait()
+    end = time.monotonic() + 60
+    while not (heard := of(control.pid)) and time.monotonic() < end:
+        time.sleep(1)
+    while time.monotonic() < end and subprocess.run(["systemctl", "list-units", "-q", "--plain", "--state=activating,active", "systemd-coredump@*"],
+                                                    capture_output=True, text=True, timeout=30).stdout.strip():
+        time.sleep(1)
+    return [e for pid in pids for e in of(pid)], bool(heard)
+
+
+def web(outside):
+    """A picture at a web address: fetched with the image's libcurl for a sandboxed app that has the
+    network, and refused for everyone and everywhere else. No address of this machine or of its network
+    is connected to."""
+    online = Player(f"{APP}.web", in_app("--share=network"), THERE, f"{WORK}/player.py")
+    offline = None
+    try:
+        offline = Player(f"{APP}.offline", in_app("--unshare=network"), THERE, f"{WORK}/player.py")
+        with the_web():
+            web_rows(online, offline, outside)
+    finally:
+        for p in (online, offline):
+            if p is not None:
+                with contextlib.suppress(Exception):
+                    p.ends()
+
+
+def web_rows(online, offline, outside):
+    at = lambda name, path="cover.png": f"https://{name}.{ZONE}/{path}"
+    # An authority the computer does not know, then the same once it does.
+    before = len(asked())
+    one("a web picture, its server's authority unknown to the computer: none", online.says("untrusted", at("untrusted")), b"none\n")
+    said = [a for a in heard(lambda all_: any("to" in a for a in all_[before:]))[before:] if "to" in a]
+    CHECKS["and the client had come to that server, and sent no request"] = bool(said) and all(a["request"] is None and a["to"] == PUBLIC for a in said)
+    shutil.copyfile(f"{WEB}/ca.pem", ANCHOR)
+    os.chmod(ANCHOR, 0o644)
+    root("update-ca-trust", "extract")
+
+    before, watch = len(asked()), Watch()
+    one("a web picture for a sandboxed app that has the network", online.says("cover", at("cover")), "picture")
+    taken, since = watch.end(), asked()[before:]
+    requests = [a["request"] for a in since if a.get("request")]
+    CHECKS["its name was asked of the name server, by way of systemd-resolved"] = any(a.get("dns") == f"cover.{ZONE}" for a in since)
+    CHECKS["its request is for the address's path, and names the host and nothing of the computer or the person"] = (
+        bool(requests) and all(r[0] == "GET /cover.png HTTP/1.1" and {l.split(":")[0].lower() for l in r[1:]} <= {"host", "accept"} for r in requests))
+    SEEN["a web picture"] = [since[:6], taken]
+
+    # A name that only the computer's own file has: the C library would answer it, the program asks DNS alone.
+    with open("/etc/hosts", "a") as f:
+        f.write(f"{PUBLIC} onlyhere.{ZONE}\n")
+    # systemd-resolved reads the file again at most every few seconds, so it is waited for.
+    end = time.monotonic() + 15
+    while not (known := PUBLIC in subprocess.run(["resolvectl", "query", "-4", f"onlyhere.{ZONE}"], capture_output=True, text=True, timeout=30).stdout):
+        if time.monotonic() > end:
+            break
+        time.sleep(0.5)
+    CHECKS["a name of /etc/hosts alone: systemd-resolved answers it to others"] = known
+    refused("a name of /etc/hosts alone", online, at("onlyhere"), to=PUBLIC)
+
+    refused("a program outside every sandbox", outside, at("outside"), looked=False, to=PUBLIC)
+    refused("a sandboxed app without the network", offline, at("offline"), looked=False, to=PUBLIC)
+    refused("http", online, f"http://plain.{ZONE}/cover.png", looked=False, to=PUBLIC)
+    with socket.create_server(("127.0.0.1", 80)) as plain, socket.create_server(("127.0.0.1", 443)) as tls, socket.create_server((OWN, 443)) as public:
+        refused("http to this machine", online, "http://127.0.0.1/a.png", listener=plain)
+        refused("this machine by number", online, "https://127.0.0.1/a.png", listener=tls)
+        refused("this machine by name", online, "https://localhost/a.png", listener=tls)
+        refused("an address of this machine that reads as public", online, at("self"), looked=True, listener=public)
+    refused("a private address of the local network", online, at("private"), looked=True, to=FAR)
+    refused("an address of the local network that reads as public", online, at("onlink"), looked=True, to=ON_LINK[1])
+
+    web_client(online)
+    web_crashes(online)
+
+
+def web_client(online):
+    """The web client on the image's kernel, while its server is slow to answer."""
+    alone(online, "slow", f"https://slow.{ZONE}/slow/cover.png")
+    with connect() as s:
+        s.sendall(online.request())
+        run, client, unit = web_processes()
+        of, parent, limits, rest = status_of(client), status_of(run), None, None
+        if client:
+            with contextlib.suppress(OSError):
+                with open(f"/proc/{client}/limits") as f:
+                    limits = re.search(r"^Max core file size +(\S+) +(\S+)", f.read(), re.M).groups()
+                with open(f"/proc/{client}/environ", "rb") as f:
+                    rest = [f.read(), os.readlink(f"/proc/{client}/cwd"), sorted(os.listdir(f"/proc/{client}/fd"))]
+        got = b""
+        while chunk := s.recv(65536):
+            got += chunk
+    SEEN["the web client"] = [{k: of.get(k) for k in ("Seccomp", "Seccomp_filters", "NoNewPrivs", "CapEff", "Threads")},
+                              parent.get("Seccomp_filters"), limits, str(rest)]
+    CHECKS["the web client: a filter of its own beside the unit's, one thread, no new privileges, no capability"] = (
+        of.get("Seccomp") == "2" and of.get("NoNewPrivs") == "1" and of.get("Threads") == "1" and of.get("CapEff") == "0" * 16
+        and of.get("Seccomp_filters") == str(int(parent.get("Seccomp_filters", "0")) + 1))
+    CHECKS["the web client: no core, no environment, and / for its folder"] = limits == ("0", "0") and rest is not None and rest[:2] == [b"", "/"]
+    CHECKS["and it gave the picture"] = shown(got)
+    lines = None
+    if unit:
+        quiet()
+        lines = unit_lines(unit)
+    SEEN["the journal of a run that fetched"] = lines
+    CHECKS["a run that fetched leaves no line in the journal, at its start or its end"] = lines == []
+
+
+def web_crashes(online):
+    """A fault in the web client, then in the run while its client fetches: neither is kept, nor told of."""
+    since, before, pids = int(time.time()), cores_kept(), []
+    for target in ("client", "run"):
+        alone(online, f"a crash of the {target}", f"https://crash.{ZONE}/slow/{target}.png")
+        with connect() as s:
+            s.sendall(online.request())
+            run, client, unit = web_processes()
+            victim = client if target == "client" else run
+            if victim:
+                pids.append(victim)
+                os.kill(int(victim), signal.SIGABRT)
+            got = b""
+            with contextlib.suppress(OSError):
+                got = s.recv(100)
+        CHECKS[f"a crash of the web {target}: {'none is answered' if target == 'client' else 'the connection closes'}"] = (
+            bool(victim) and got == (b"none\n" if target == "client" else b""))
+        quiet()
+        if target == "client":
+            lines = unit_lines(unit) if unit else None
+            CHECKS["a crash of the web client leaves no line in the journal"] = lines == []
+            SEEN["the journal of a crashed client's run"] = lines
+    entries, heard = handler_entries(since, pids)
+    SEEN["crashes of the web part"] = {"killed": pids, "kept": sorted(cores_kept() - before), "the handler": str(entries)[:600], "it heard the control": heard}
+    CHECKS["crashes of the web part: no core is kept"] = len(pids) == 2 and cores_kept() == before
+    if heard is not None:
+        CHECKS["crashes of the web part: the crash handler, which hears other programs, has no entry of them"] = heard and entries == []
 
 
 def through_the_helper(app):
@@ -603,9 +1001,8 @@ def decoding():
 
 def crash(player):
     """The program ends as a fault in it would end it, with a song and its picture in its memory: none of
-    that is kept. That the base's handler keeps a crash where the limit allows it is MS3's to show."""
-    since, kept = int(time.time()), lambda: set(glob.glob("/var/lib/systemd/coredump/*"))
-    before, limits = kept(), []
+    that is kept. The run is not dumpable, so the base's handler is not given it at all."""
+    since, before, limits = int(time.time()), cores_kept(), []
     with connect() as s:
         s.sendall(player.says("a song and a crash", JPEG_HEAD).request())
         run = decoding()
@@ -617,23 +1014,13 @@ def crash(player):
             with contextlib.suppress(OSError):
                 os.kill(int(pid), signal.SIGABRT)
         got = s.recv(100)
-    # In a container the kernel gives a crash to the machine's handler, not to this one's.
-    here = subprocess.run(["systemd-detect-virt", "--container", "--quiet"]).returncode != 0
-    entries, end = [], time.monotonic() + (60 if here else 0)
-    while ours:
-        text = subprocess.run(["journalctl", "--no-pager", "-o", "json", f"--since=@{since}", f"COREDUMP_PID={ours[0]}"], capture_output=True, text=True).stdout
-        entries = [json.loads(l) for l in text.splitlines()]
-        if entries or time.monotonic() > end:
-            break
-        time.sleep(1)
-    SEEN["a crash"] = {"the run": run, "killed": ours, "answer": got[:40].decode("latin-1"), "limits": sorted(set(limits)), "kept": sorted(kept() - before),
-                       "the handler": [str(e.get("MESSAGE"))[:200] for e in entries], "judged by the handler": here}
+    entries, heard = handler_entries(since, ours)
+    SEEN["a crash"] = {"the run": run, "killed": ours, "answer": got[:40].decode("latin-1"), "limits": sorted(set(limits)), "kept": sorted(cores_kept() - before),
+                       "the handler": [str(e.get("MESSAGE"))[:200] for e in entries or []], "it heard the control": heard}
     CHECKS["a crash: no process of the run may leave a file of its memory"] = len(limits) >= 3 and set(limits) == {("0", "0")}
-    CHECKS["a crash: the connection closes, and no file is kept"] = bool(ours) and got == b"" and kept() == before
-    if here:
-        CHECKS["a crash: the handler saw it and kept nothing, nor a word of the song"] = (
-            len(entries) == 1 and "COREDUMP_FILENAME" not in entries[0] and "without generating a coredump" in str(entries[0].get("MESSAGE"))
-            and "a song and a crash" not in json.dumps(entries))
+    CHECKS["a crash: the connection closes, and no file is kept"] = bool(ours) and got == b"" and cores_kept() == before
+    if heard is not None:
+        CHECKS["a crash: the crash handler, which hears other programs, has no entry of the run"] = heard and entries == []
 
 
 def skips(player):
@@ -693,11 +1080,11 @@ JPEG_HEAD = "data:image/jpeg;base64," + text64(b"\xff\xd8\xff\xe0" + b"\0" * 400
 def limits(player):
     """The unit's: the largest picture fits, and what goes past ends with an answer and leaves nothing."""
     unit = dict(l.split("=", 1) for l in user(
-        "systemctl", "--user", "show", "-p", "MemoryMax,MemorySwapMax,TasksMax,RuntimeMaxUSec,LimitCORE,NoNewPrivileges,OOMPolicy,CollectMode,DropInPaths",
+        "systemctl", "--user", "show", "-p", "MemoryHigh,MemoryMax,MemorySwapMax,TasksMax,RuntimeMaxUSec,LimitCORE,NoNewPrivileges,OOMPolicy,CollectMode,DropInPaths",
         f"{NAME}@1.service").stdout.splitlines())
     SEEN["the unit"] = unit
     CHECKS["the unit's limits are the ones shipped"] = (
-        all(unit[k].isdigit() for k in ("MemoryMax", "TasksMax")) and unit["MemorySwapMax"] == "0" and unit["RuntimeMaxUSec"] == "6s"
+        all(unit[k].isdigit() for k in ("MemoryHigh", "MemoryMax", "TasksMax")) and unit["MemorySwapMax"] == "0" and unit["RuntimeMaxUSec"] == "6s"
         and unit["LimitCORE"] == "0" and unit["NoNewPrivileges"] == "yes" and unit["OOMPolicy"] == "continue" and unit["DropInPaths"] == "")
     most = int(unit["MemoryMax"])
     for name, picture in LARGE.items():
@@ -708,12 +1095,17 @@ def limits(player):
         CHECKS[f"{name}: a fifth of the memory limit is left, and half of the tasks"] = (
             0 < taken.get("not files", 0) <= most * 0.8 and 0 < taken.get("pids.peak", 0) <= int(unit["TasksMax"]) / 2)
         SEEN[name] = [got[:8].decode("latin-1"), s, taken]
+    since = int(time.time())
     with Instead(LOADER, GREEDY):
         watch = Watch()
         got, s = ask(player.says("greedy", INSIDE))
         taken = watch.end()
         SEEN["a decoder that takes all the memory"] = [got[:40].decode("latin-1"), s, taken]
-        CHECKS["a decoder over the memory limit is ended, and the answer is none"] = got == b"none\n" and taken.get("ended for memory", 0) >= 1
+        CHECKS["a decoder that takes all the memory: slowed down until its time is over, and the answer is none"] = (
+            got == b"none\n" and s < 5 and taken.get("ended for memory", 1) == 0 and int(unit["MemoryHigh"]) * 0.9 < taken.get("not files", 0) < most)
+        subprocess.run(["journalctl", "--sync"], timeout=60)
+        kernel = subprocess.run(["journalctl", "-k", "--no-pager", "-o", "cat", f"--since=@{since}"], capture_output=True, text=True, timeout=60).stdout
+        CHECKS["and the kernel says nothing of it"] = not re.search(rf"{NAME}|Killed process", kernel)
         CHECKS["nothing of it is left"] = quiet() is not None
     with Instead(JPEG, ENDLESS):
         got, s = ask(player.says("endless", JPEG_HEAD))
@@ -766,9 +1158,9 @@ def large_answer(player):
     taken = watch.end()
     killed = taken["ended for memory"]
     was = ("refused" if got == b"none\n" and killed == 0 else
-           "the run ended" if got in (b"", b"<ConnectionResetError>") and killed >= 1 else "neither")
+           "the run ended" if got in (b"", b"<ConnectionResetError>") else "neither")
     SEEN["a player's very large answer"] = [was, got[:40].decode("latin-1"), s, taken, before, others()]
-    CHECKS["a player's very large answer: refused, or the run ended, and no picture"] = was != "neither" and s < 5
+    CHECKS["a player's very large answer: refused, or the run ended, and no picture"] = was != "neither" and s < 6.5
     CHECKS["and nothing else: the bus is the same process, the player is there, no run is left"] = (
         len(before) == 2 and int(before[0]) > 0 and others() == before and player.proc.poll() is None and quiet() is not None)
     player.says("a small answer", INSIDE)
@@ -865,11 +1257,16 @@ def journal(them):
     text = subprocess.run(["journalctl", "--no-pager", "-o", "json", f"--since={since}", f"_UID={UID}"], capture_output=True, text=True, timeout=60).stdout
     lines = [json.loads(l) for l in text.splitlines()]
     says = lambda l: l["MESSAGE"] if isinstance(l.get("MESSAGE"), str) else repr(l.get("MESSAGE"))
-    runs_ = [says(l) for l in lines if f"{NAME}@" in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
+    runs_ = [says(l) for l in lines if NAME in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
     told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", "a song and a crash", *(f"{p.unique} {p.request().split()[1].decode()[:16]}" for p in them)))]
+    everyone = subprocess.run(["journalctl", "--no-pager", "-o", "cat", f"--since={since}"], capture_output=True, text=True, errors="replace", timeout=60).stdout
+    # But for what the resolver says of the test's own setting (the_web).
+    named = [l[:200] for l in everyone.splitlines() if ZONE in l and "set search domain list" not in l]
+    CHECKS["no line of anybody's in the journal names a web address that a player said"] = not named
+    SEEN["the journal, lines with a web address"] = named[:5]
     SEEN["the journal"] = {"lines": len(lines), "of the runs": sorted(set(runs_))[:20], "how many": len(runs_), "of a song": told[:5]}
     CHECKS["the journal has the person's other units, and names no song, address or path"] = bool(lines) and not told
-    CHECKS["a run that went well leaves no line in it"] = not [l for l in runs_ if re.search(r"Start|Deactivated|Consumed|Finish", l)]
+    CHECKS["no run leaves a line in it, one that failed, ran out of time or was killed included, and no refused connection"] = not runs_
 
 
 def main():

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T16:46Z
+updated: 2027-01-01T10:39Z
 blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -358,3 +358,22 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-31T16:44Z The two Linux runs 53001954484 and 53001962146 include a new check for focus after New Note. Check any delay by 16:57 UTC.
 - 2026-12-31T16:46Z I checked six launches in each run. Both sets of 39 tests passed. The editor filled the pane, and a new note took typing immediately. Switching notes restored 700 points of scrolling on the first note and none on the second. Quitting and opening a narrower window restored 430 points and the selection. Edits in the earlier and newer versions survived.
   - All 14 Software and Notes pictures agreed across processors. The trials used generated documents. Kit has the T791 results. The installed check remains.
+- 2027-01-01T00:39Z TEST image 37 is built (base run 53051025424, desktop 86), not yet green. An agent checks this app on the installed image, x86_64 on a hosted machine and arm64 on a virtual machine with 4 KiB pages. The Air’s 16 KiB pages are not part of it.
+- 2027-01-01T00:40Z i37-notes: checking Notes on TEST image 37 (run 53051025424), x86_64 on a hosted VM and arm64 on a virtual machine. Making the disks.
+- 2027-01-01T01:07Z arm64 on TEST image 37: new notes take typing with no click, text, selection and scroll position survive note switch, close, sign-out and a narrower window, and all words typed 2 s before a kill are kept. On reopening the editor does not have the keyboard: typing does nothing until a click. x86_64 run under way.
+- 2027-01-01T01:18Z x86_64 on TEST image 37 matches arm64 (hosted run 53066380636): same text, selection, first visible line and width after note switch, close and reopen, Sign Out from the system menu; open at Sign Out it comes back by itself, closed it does not. Words typed 2 s before a kill are kept. Typing after reopen goes nowhere until the editor is clicked.
+- 2027-01-01T01:58Z Check on TEST image 37 finished on x86_64 and arm64. Kept: text, selection, first visible line, narrower width, through note switch, close, Sign Out and a kill 2 s after typing. One fault on both: a reopened Notes does not have the keyboard, so typing needs a click first.
+- 2027-01-01T01:59Z I read the result of TEST image 37 on x86_64 (53066380636) and arm64. Text, selection and the first visible line came back after closing, after a narrower window and after signing out. All words typed up to 2 s before a forced stop were kept.
+  - One fault on both: a reopened Notes has no keyboard. Typing does nothing until a click. In the code only a new note asks for it.
+  - An agent repairs it for desktop 89. Power loss and the Air were not checked.
+- 2027-01-01T02:02Z Notes on kit/t496-reopen: the app's window now asks for the keyboard once, for the note it resumes. The new test fails without the change and passes with it; all 40 Notes tests and types pass. Next, real keys in a running window on both processors.
+- 2027-01-01T02:19Z Real keys in a running window, runs 53074289719 (arm64) and 53074295290 (x86_64), at 29451a185d: all 15 checks pass with the change; without it the typing after reopen is lost.
+  - Checked: type, close, reopen, type; the kept selection drawn and replaced by one letter; the first visible line unchanged, also with the selection out of view; search used at once; arrows in the list; empty and unreadable libraries.
+  - Not checked: an installed image, a window restored behind another.
+- 2027-01-01T02:19Z kit/t496-reopen 29451a185d is ready for desktop 89. A reopened Notes window has the keyboard in the note it resumes. I read the change and both runs.
+  - With real keys in a running window on arm64 (53074289719) and x86_64 (53074295290): typing after a reopen was lost before and is saved now. One letter replaced exactly the kept selection in a long note. The first visible line stayed. Search and the list keep the keyboard, and opening writes nothing.
+  - All 40 tests pass.
+  - Not checked: an installed image, the window that comes back at sign-in, one that comes back behind another, and the Air.
+- 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Notes sources there match 29451a185d. Check typing after reopening on image 39.
+- 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Notes opens with the keyboard in its note. Next is the check on an image that has it, image 39.
+- 2027-01-01T10:39Z Image 39, x86_64: typing with no click reaches the note after close and reopen, after sign-out and sign-in with Notes open, and after Control-W then sign-out and sign-in; text kept after a kill (gh-53124970987, gh-53123179581). arm64 not checked yet.

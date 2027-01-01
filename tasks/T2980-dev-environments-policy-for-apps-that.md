@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T02:07Z
+updated: 2027-01-01T02:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T826
@@ -111,3 +111,7 @@ Lean: 1
   - Ghostty 1.4.0 has a fault of its own, already repaired by its project; our catalog takes the repair over.
   - Where an app ends without a window, the desktop says so by its name.
   - The question to the owner was read by Apps, Kit and Flatpak, and twice by a reader who knew nothing of it.
+- 2027-01-01T02:41Z Ghostty again on the test PC, with the repair of our catalog.
+  - Not linked: it is refused for the right reason now, and the system's question Link to an Environment comes by itself. Ghostty's own window speaks of configuration errors, which is not true.
+  - Linked: its request is taken, but it asks for the shell of an account that the environment does not know, gets nothing and closes. With a shell named by hand it opens in the environment, in Projects.
+  - The part that is ours is a task of its own.

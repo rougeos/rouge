@@ -31,8 +31,9 @@ const SEQUENCE: usize = 256;
 const LINE: usize = 4 << 10;
 /// Changes of size that are kept for the normal screen, and for the full one.
 /// Each makes a window reflow all it has (1 to 1.4 ms with 10,000 lines), and
-/// they take nothing of the output's room.
-pub const MARKS: usize = 64;
+/// they take nothing of the output's room. Dragging a window's corner makes
+/// about four (T2916).
+pub const MARKS: usize = 512;
 
 /// Rows and columns.
 pub type Size = (u16, u16);
@@ -526,23 +527,14 @@ impl Kept {
             self.first = size;
         } else if self.size() != size {
             self.marks.push_back((at, size));
-            if self.marks.len() > MARKS {
-                self.thin();
+            // The oldest goes, and what was written before it is read at its
+            // size: a shell draws its line anew at each size, so a size that
+            // is missing among the newest breaks the lines on the screen.
+            if self.marks.len() > MARKS
+                && let Some((_, size)) = self.marks.pop_front()
+            {
+                self.first = size;
             }
-        }
-    }
-
-    /// Drops the mark, the newest apart, at whose size the least was written:
-    /// a window reads that at the size before. Dragging a window's corner makes
-    /// many such.
-    fn thin(&mut self) {
-        let written = |i: &usize| self.marks[i + 1].0 - self.marks[*i].0;
-        let Some(least) = (0..self.marks.len() - 1).min_by_key(written) else { return };
-        self.marks.remove(least);
-        let before = if least == 0 { self.first } else { self.marks[least - 1].1 };
-        // The next one may now change nothing.
-        if self.marks[least].1 == before {
-            self.marks.remove(least);
         }
     }
 

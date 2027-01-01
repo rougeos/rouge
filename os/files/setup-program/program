@@ -1,0 +1,4 @@
+#!/bin/sh
+# The first start's setup: Apps' program, at the path that the setup's unit
+# starts (os/docs/setup.md). No arguments.
+exec /usr/bin/kit-react start --app /usr/lib/rouge/apps/onboarding --bundle /usr/lib/rouge/apps/onboarding/dist/app.mjs

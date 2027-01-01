@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T02:30Z
+updated: 2027-01-01T03:03Z
 parent: T2916
 ---
 
@@ -40,3 +40,7 @@ The sizes are kept in order with the output and are told to the window as the ou
   - All 130 tests of the service pass on arm64; both processors run again on GitHub.
 - 2026-12-31T10:34Z Coordinator: the session tests are green on both processors with the limit of 64 (run 52948490052).
 - 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
+- 2027-01-01T02:42Z Apps found why prompts are still broken after many resizes: 64 changes of size were kept, and about 20 drags of a window's corner make more.
+  - Now 512 are kept, about 120 drags, and beyond that the oldest goes first, so that what is on the screen stays right.
+  - The service's 38 tests pass. Apps' test with the real terminal runs on both processors now, also with 160 drags.
+- 2027-01-01T03:03Z Apps' test with the real terminal, with 512 sizes: on both processors 20 of 20 come back as they were after 28 drags, and on x86_64 also after 120 and 128. After 160 drags the oldest lines far up come back broken, as expected; before, that was so after about 20. In image 38.
