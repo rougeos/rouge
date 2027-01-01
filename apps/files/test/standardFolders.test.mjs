@@ -236,18 +236,21 @@ test("something arriving in Files while the first place is read leaves none of t
   await configure('XDG_DOCUMENTS_DIR="$HOME/files/Documents"\nXDG_DOWNLOAD_DIR="$HOME/files/Downloads"\nXDG_PROJECTS_DIR="$HOME/files/Projects"\n');
   const preload = cache.preload.bind(cache);
   const asked = [];
+  let hasArrived = false;
+  const isListed = () => !!cache.get("", true)?.entries.some(entry => entry.name === "Arrived.txt");
   t.mock.method(cache, "preload", async path => {
     asked.push(path);
     await preload(path);
     if (asked.length === 1) {
       await writeFile(join(home, "Arrived.txt"), "");
       // Until the window has the new listing.
-      for (let i = 0; i < 300 && !cache.get("", true)?.entries.some(entry => entry.name === "Arrived.txt"); i++) await delay(10);
-      assert.ok(cache.get("", true)?.entries.some(entry => entry.name === "Arrived.txt"), "the new listing arrived");
+      for (let i = 0; i < 300 && !isListed(); i++) await delay(10);
+      hasArrived = isListed();
     }
   });
   await mount();
-  await until(() => PLACES.every(path => cache.get(path)));
+  // The stand-in's own wait too: nothing of it may outlast the test.
+  await until(() => hasArrived && PLACES.every(path => cache.get(path)));
   // The one already read is not read again.
   assert.deepEqual(asked, PLACES);
 });
