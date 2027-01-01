@@ -28,7 +28,8 @@ def leaves(hc, renderer, target, work, how):
     say = lambda ok, what: hc.check(ok, f"{renderer}: leaving, {how}: {what} (T3004)")
     name = f"wayland-leaving-{how}"
     # Told to end, it does not: the compositor waits for it until it kills it.
-    args = ("--no-shell-folders", "--shell", "trap '' TERM; exec sleep 20")
+    # (The compositor puts `exec` before a command of `--shell`.)
+    args = ("--no-shell-folders", "--shell", "/bin/sh -c 'trap \"\" TERM; exec sleep 20'")
     if how == "locked":
         comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, name, extra_args=args)
     else:
@@ -56,7 +57,7 @@ def leaves(hc, renderer, target, work, how):
         other("sync")
         time.sleep(0.3)
         before = shown(hc.ask(ctl, {"cmd": "picture"}))
-        hc.ask(ctl, {"cmd": "test_key", "code": HELD, "state": "pressed"})
+        hc.ask(ctl, {"cmd": "test_key", "code": HELD, "state": "press"})
         keys = count(there)
         say(before == ([OLD] if how == "open" else []) and keys == ((1, 0) if how == "open" else (0, 0)),
             f"before, the window is {'seen and has the key that is held' if how == 'open' else 'not seen and has no key'}: {before}, {keys} (set-up)")
@@ -72,7 +73,7 @@ def leaves(hc, renderer, target, work, how):
         say(kfocus == "kfocus none", f"it no longer has the keyboard, so a key that was held repeats nowhere: {kfocus}")
 
         asked({"cmd": "test_key", "code": TYPED})
-        asked({"cmd": "test_key", "code": HELD, "state": "released"})
+        asked({"cmd": "test_key", "code": HELD, "state": "release"})
         after = count(there)
         say(let_go is not None and after == let_go and after[0] == keys[0], f"what is typed reaches no window: {keys}, then {let_go}, then {after}")
 
