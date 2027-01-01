@@ -1060,7 +1060,10 @@ const TryRefusals: FC = () => {
         </CommandScope>
       }
     >
-      <SampleFiles initial={HOME} folders={TRY} />
+      {/* A dialog of Files' own draws over its window only inside a preview. */}
+      <Preview>
+        <SampleFiles initial={HOME} folders={TRY} />
+      </Preview>
     </FilesWindowDialog.Provider>
   );
 };
