@@ -1146,3 +1146,61 @@ test("only a blank library is initialized, and its format marker must match on r
   assert.throws(() => prepareLibrary(db), /Unsupported/);
   assert.equal(db.get("SELECT document FROM notes").document, doc);
 });
+
+test("Find gives the search field the keyboard with its words selected, and what was typed in the note stays", async t => {
+  const db = await openFixture(join(dir, "find"));
+  setDb(db);
+  db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'a', 'Walk')", [], ["notes"]);
+  db.run("INSERT INTO selections VALUES (1, 'a')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  const asked = [];
+  // Whether the field's words are selected is what typing goes by.
+  let isSelected = false;
+  t.mock.method(native, "focus", node => asked.push(["focus", node.testID]));
+  t.mock.method(native, "edit", (node, edit) => { isSelected = edit === "selectAll"; asked.push([edit, node.testID]); });
+  let tree;
+  act(() => {
+    tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" }), {
+      createNodeMock: element => element.type === "input" ? { testID: element.props.testID } : null,
+    });
+  });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const key = () => {
+    let took;
+    act(() => { took = registry.key({ key: "f", shift: false, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false }); });
+    return took;
+  };
+  const search = () => tree.root.find(node => node.type === "input" && node.props.testID === "notes-toolbar-search").props;
+  const editor = () => tree.root.find(node => node.type === "input" && node.props.document).props;
+  const type = text => act(() => {
+    search().onChangeText(isSelected ? text : search().value + text);
+    isSelected = false;
+  });
+
+  assert.deepEqual(registry.resolveMenuBar().map(menu => String(menu.title)), ["Notes", "File", "Edit"]);
+  assert.equal(registry.resolveMenuBar()[2].items.find(item => item.id === "edit.find").shortcut, "Mod+F");
+  act(() => editor().onChangeText("Walk\nBring water"));
+  type("walk");
+  // From the list or the note, and from the search field itself.
+  for (const [isInField, words] of [[false, "water"], [true, "bring"]]) {
+    act(() => registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
+    asked.length = 0;
+    assert.equal(key(), true);
+    assert.deepEqual(asked, [["focus", "notes-toolbar-search"], ["selectAll", "notes-toolbar-search"]]);
+    type(words);
+    assert.equal(search().value, words);
+  }
+  assert.equal(editor().value, "Walk\nBring water");
+  assert.equal(db.get("SELECT document FROM notes").document, "Walk\nBring water");
+
+  // With the list hidden the field is still in the toolbar, and typing in it brings the list back.
+  act(() => tree.root.find(node => typeof node.type === "string" && node.props.testID === "notes-toolbar-toggle").props.onPress());
+  assert.equal(tree.root.findAllByType(List).length, 0);
+  assert.equal(key(), true);
+  type("walk");
+  assert.equal(tree.root.findAllByType(List).length, 1);
+});

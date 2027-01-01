@@ -18,6 +18,9 @@ export interface StoreUpdatesController {
   /** Only our acknowledged group. Each app's result stays in useStoreJobs,
    *  including failures when the group as a whole succeeded. */
   readonly job: AppJob | undefined;
+  /** A press while the service updates by itself is given that group, which stays the service's:
+   *  it is ours to tell of, and not ours to cancel. */
+  readonly joined: AppJob | undefined;
   readonly updateAll: (() => void) | undefined;
   readonly updateNow: (() => void) | undefined;
   readonly cancel: (() => void) | undefined;
@@ -163,7 +166,8 @@ export const useStoreUpdates = controller(function useStoreUpdates(
         if (!signal.aborted) setRequest(last => last?.isPending && last.reply === request.reply ? { ...last, cancelReply } : last);
       });
     } : undefined;
-  const actions = { request, job, updateAll, updateNow, cancel };
+  const joined = job ? undefined : acknowledged;
+  const actions = { request, job, joined, updateAll, updateNow, cancel };
   useLayoutEffect(() => {
     ready.current = actions;
     return () => { ready.current = undefined; };

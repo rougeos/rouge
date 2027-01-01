@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
+
+// The whole page over a fake service, once a job has ended (T3051, T3052).
+const { folder, controllers } = await bundleControllers("after-job", `
+  export { LiveDb, setDb } from "@rouge-kit/live-query";
+  export { appsService } from "@rouge-kit/system";
+  export { fake, realOf, Fakes, SurfaceContext } from "@rouge-kit/react";
+  export { createStoreIndex } from "./src/useStoreIndex.ts";
+  export { AppStore } from "./src/appStore.tsx";
+  export { AppTile } from "./src/appTile.tsx";
+  export { useMarket, marketSession } from "./src/useMarket.ts";
+`, [styleCompilerEsbuild()]);
+const { LiveDb, setDb, appsService, fake, realOf, Fakes, SurfaceContext, createStoreIndex,
+  AppStore, AppTile, useMarket, marketSession } = controllers;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const id = "org.example.Map";
+const source = { name: "primary", title: "Primary", ours: true, state: "on", branch: "stable", mark: "first",
+  catalogue: { path: "/generated/catalog", asked: 50, mark: "edition", source_mark: "first" } };
+const copy = { id, name: "Maps", source: "primary", branch: "stable", commit: "c1", place: "account",
+  installation: "first", disk: 32, in_image: false, running: false, update: false, others: [] };
+const offer = { id, source: "primary", branch: "stable", commit: "c1", name: "Maps", version: "1", can: "yes",
+  disk: 400, download: 120, brings: [] };
+
+async function open(t, name, props, rows = [{ bundle: `app/${id}/ARCH/stable`, name: "Maps" }]) {
+  const db = await LiveDb.open(join(folder, name));
+  createStoreIndex(db);
+  setDb(db);
+  const calls = [];
+  function call(method, args, { signal, onProgress }) {
+    const { promise, resolve } = Promise.withResolvers();
+    calls.push({ method, args, signal, onProgress, resolve });
+    return promise;
+  }
+  const read = async (_, arch) => rows.map(row => ({ ...row, bundle: row.bundle.replace("ARCH", arch) }));
+  const services = marketSession("manage", call, call, read);
+  await mkdir(folder, { recursive: true });
+  let screen;
+  await act(() => {
+    screen = create(createElement(SurfaceContext.Provider, { value: {} },
+      createElement(Fakes, { fakes: [fake(useMarket, route => realOf(useMarket)(route, services))] },
+        createElement(AppStore, { testID: "software", ...props }))));
+  });
+  t.after(async () => {
+    await act(() => screen.unmount());
+    db.raw.close();
+  });
+  const pending = method => calls.filter(c => c.method === method && !c.done && !c.signal.aborted);
+  async function answer(method, fields) {
+    const next = pending(method)[0];
+    assert.ok(next, "expected a pending call");
+    next.done = true;
+    await act(async () => next.resolve({ kind: "done", value: method.read(fields) }));
+  }
+  const [watcher] = calls.filter(c => c.method === appsService.watch);
+  const watch = (...jobs) => act(() => watcher.onProgress(
+    appsService.watch.read({ jobs, updates: "on", sources_mark: "v1" })));
+  const list = (apps, sources = [source]) =>
+    answer(appsService.list, { apps, sources, image_apps: "known", sources_mark: "v1" });
+  const textOf = node => typeof node === "string" ? node : node.children.map(textOf).join("");
+  const button = label => screen.root.findAll(n => typeof n.type !== "string" && n.props.onPress && textOf(n) === label)[0];
+  const press = async label => {
+    assert.ok(button(label), `a button ${label}`);
+    await act(() => button(label).props.onPress());
+  };
+  const says = text => textOf(screen.root).includes(text);
+  /** Opens the app's page from its tile, and removes the app by the page's own button. */
+  async function remove(sources) {
+    await act(() => screen.root.findAllByType(AppTile)[0].props.onPress());
+    while (pending(appsService.list).length) await list([copy], sources);
+    await press("Remove…");
+    await act(() => screen.root.find(n => n.props.confirmLabel && n.props.onConfirm).props.onConfirm());
+    await answer(appsService.remove, { job: "r1" });
+    const done = { job: "r1", kind: "remove", id, source: "primary", by: "person", step: "done", changed: true, restart: false };
+    await watch(done);
+    while (pending(appsService.list).length) await list([], sources);
+    await watch(done);
+    while (pending(appsService.list).length) await list([], sources);
+  }
+  return { screen, calls, pending, answer, watch, list, button, press, says, remove };
+}
+
+for (const section of ["library", "discover"]) {
+  test(`T3051 Install is offered once the app is removed, from ${section}`, async t => {
+    const s = await open(t, section, { defaultSection: section });
+    await s.watch();
+    await s.list([copy]);
+    await s.remove();
+    assert.ok(s.pending(appsService.look).length, "the page asks the source for its offer");
+    await s.answer(appsService.look, offer);
+    assert.ok(s.button("Install"), "Install");
+    assert.ok(!s.button("Remove…"), "no Remove");
+  });
+}
+
+test("T3051 a removed app that no source has: the page says so", async t => {
+  const other = [{ bundle: "app/org.example.Other/ARCH/stable", name: "Other" }];
+  const s = await open(t, "gone", { defaultSection: "library" }, other);
+  await s.watch();
+  await s.list([copy]);
+  await s.remove();
+  assert.ok(s.says("No source currently offers this app."));
+  assert.ok(!s.button("Install"));
+});
+
+const ACCEPTED = "Job accepted. Its current status is unavailable.";
+const UNCONFIRMED = "Software couldn’t confirm the result. Reload to check before trying again.";
+const group = { job: "group", kind: "update_all", id_missing: "many", by: "itself", step: "waiting" };
+const done = { ...group, step: "done", changed: true, restart: false };
+const behind = { ...copy, update: true };
+
+async function updating(t, name) {
+  const s = await open(t, name, { defaultSection: "updates" });
+  await s.watch(group);
+  await s.list([behind]);
+  await s.press("Update All");
+  return s;
+}
+
+/** The job is over: its List, and the one more Watch that is asked for a lost row. */
+async function settle(s, apps, ...jobs) {
+  await s.watch(...jobs);
+  while (s.pending(appsService.list).length) await s.list(apps);
+  for (const check of s.pending(appsService.watch).slice(1)) {
+    await act(async () => check.resolve({ kind: "done",
+      value: appsService.watch.read({ jobs, updates: "on", sources_mark: "v1" }) }));
+  }
+  while (s.pending(appsService.list).length) await s.list(apps);
+}
+
+test("T3052 a press that joins the automatic update says nothing about an unknown job", async t => {
+  const s = await updating(t, "joined");
+  await s.answer(appsService.updateAll, { job: "group" });
+  assert.ok(!s.says(ACCEPTED) && !s.says(UNCONFIRMED), "while it is at work");
+  await settle(s, [copy], done);
+  assert.ok(!s.says(ACCEPTED) && !s.says(UNCONFIRMED), "once it has ended");
+});
+
+test("T3052 a job that is not seen again, and the app up to date: no line", async t => {
+  const s = await updating(t, "lost-current");
+  await s.answer(appsService.updateAll, { job: "another" });
+  await settle(s, [copy]);
+  assert.ok(!s.says(ACCEPTED) && !s.says(UNCONFIRMED));
+});
+
+test("T3052 a result that is truly not known says what to do", async t => {
+  const s = await updating(t, "lost-behind");
+  await s.answer(appsService.updateAll, { job: "another" });
+  await settle(s, [behind]);
+  assert.ok(!s.says(ACCEPTED));
+  assert.ok(s.says(UNCONFIRMED));
+});
+
+test("T3052 the joined update that failed is said to have failed", async t => {
+  const s = await updating(t, "joined-failed");
+  await s.answer(appsService.updateAll, { job: "group" });
+  await settle(s, [behind], { ...group, step: "failed", error: "Offline" });
+  assert.ok(s.says("You’re offline. Try again when you’re connected."));
+});

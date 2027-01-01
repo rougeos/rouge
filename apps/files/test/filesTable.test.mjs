@@ -77,7 +77,7 @@ test("Browse Home offers Open on directory rows and only for one selected folder
         rows: entries, byName: new Map(entries.map(entry => [entry.name, entry])), selected: selection,
         path: "", title: "Files", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
-        onOpen: name => opened.push(name), onSelect: names => selected.push(names), onSort: () => {},
+        hasFileOpening: false, canOpenSelection: false, onOpen: keys => opened.push(...keys), onSelect: names => selected.push(names), onSort: () => {},
       }))));
     return tree.root.findByType(Table).props;
   };
@@ -135,7 +135,7 @@ test("the Name column requests a middle cut and keeps the full text and selectio
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [names[2]],
         path: "", title: "Maps", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
-        onOpen: () => {}, onSelect: keys => selected.push(keys), onSort: () => {},
+        hasFileOpening: false, canOpenSelection: false, onOpen: () => {}, onSelect: keys => selected.push(keys), onSort: () => {},
       })));
   });
   const { columns } = tree.root.findByType(Table).props;
@@ -174,7 +174,7 @@ test("the Name icon follows the stored suffix when two labels need disambiguatio
         rows, byName: new Map(rows.map(row => [row.name, row])), selected: [rows[0].name],
         path: "", title: "Files", emptyContent: undefined, testID: "files",
         sort: { column: "name", direction: "ascending" },
-        onOpen: () => {}, onSelect: () => {}, onSort: () => {},
+        hasFileOpening: false, canOpenSelection: false, onOpen: () => {}, onSelect: () => {}, onSort: () => {},
       })));
   });
   const { items } = tree.root.findByType("tlist").props;

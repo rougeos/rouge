@@ -78,6 +78,29 @@ struct Drawn {
     terminal: Weak<Terminal>,
     screen: Screen<Rc<GridRow>>,
     place: Arc<Mutex<Place>>,
+    /// The last picture of the terminal, drawn again if it is closed under this element.
+    last: Option<Picture>,
+}
+
+/// One drawing of a terminal's screen: rows that are built, and nothing of the terminal itself.
+struct Picture {
+    source: String,
+    size: Size,
+    rows: Vec<Rc<GridRow>>,
+    m: Metrics,
+    is_dark: bool,
+}
+
+impl Picture {
+    fn cells(&self) -> El {
+        grid(self.size.columns, self.m.width, self.m.height, self.rows.clone()).color(color(palette::text(self.is_dark)))
+    }
+
+    /// `cells` in their place in the element.
+    fn placed(&self, cells: El) -> El {
+        let inset = inset(self.m.scale);
+        el().pin(Some(inset), Some(inset), None, None).child(cells)
+    }
 }
 
 thread_local! {
@@ -561,7 +584,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
                 rebuild(&name);
             }
         }));
-        let Some(terminal) = terminal else { return outer };
+        let Some(terminal) = terminal else {
+            // A terminal that was closed under its element, as a tab goes: what it drew last, until
+            // the element goes too. No keys, no pointer and no caret.
+            drawn.last.take_if(|l| l.source != source);
+            let Some(last) = &drawn.last else { return outer };
+            return outer.fill(color(palette::background(last.is_dark))).child(last.placed(last.cells()));
+        };
         if is_another {
             drawn.terminal = Arc::downgrade(&terminal);
             let name = source.to_owned();
@@ -581,12 +610,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
         (is_dark, m.width.to_bits(), m.height.to_bits(), m.text.size.to_bits(), place.scale.to_bits(), place.has_keyboard).hash(&mut hasher);
         let shown = drawn.screen.draw(&terminal, hasher.finish(), |r, cursor| row(r, cursor, m, is_dark, place.has_keyboard));
         outer = input(outer, &terminal, &drawn.place, source, m, shown.size);
-        let mut cells = grid(shown.size.columns, m.width, m.height, shown.rows).color(color(palette::text(is_dark)));
+        let picture = drawn.last.insert(Picture { source: source.to_owned(), size: shown.size, rows: shown.rows, m, is_dark });
+        let mut cells = picture.cells();
         if let Some(c) = shown.cursor {
             cells = cells.grid_caret(c.column, c.row);
         }
         let inset = inset(place.scale);
-        outer = outer.child(el().pin(Some(inset), Some(inset), None, None).child(cells));
+        outer = outer.child(picture.placed(cells));
         // The typing method's list opens at the cursor, and what it composes is shown there.
         if place.has_keyboard {
             let at = shown.cursor.unwrap_or_default();
@@ -1061,6 +1091,78 @@ mod tests {
             assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
             w.draw();
             assert_eq!(copies(&second, &heard), ["hello"]);
+        });
+    }
+
+    /// Whether a screen reader finds `text` in the window.
+    fn reads(w: &Window, text: &str) -> bool {
+        w.rt.accessibility_tree().nodes.iter().any(|(_, n)| n.value().or_else(|| n.label()).is_some_and(|v| v.contains(text)))
+    }
+
+    /// A tab that closes: the terminal is closed a moment before its element is removed, and a
+    /// frame may come between the two (T3043).
+    #[test]
+    fn a_closed_terminal_keeps_its_text_until_its_element_goes() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("closing");
+            w.shows("kept text", "kept text");
+            assert!(reads(&w, "kept text"));
+            w.quiet();
+            kit_core::terminal::close("closing", &w.terminal);
+            // Anything that builds the element again.
+            let rebuilt = |w: &mut Window| {
+                window_changed();
+                w.draw();
+            };
+            rebuilt(&mut w);
+            assert!(reads(&w, "kept text"), "the first frame after the close");
+            rebuilt(&mut w);
+            assert!(reads(&w, "kept text"), "and the one after");
+            w.key(Key::Text("a".into()), Mods::default());
+            w.quiet();
+            let m = metrics(SCALE, None);
+            let y = inset(SCALE) + m.height / 2.0;
+            w.rt.pointer_down(inset(SCALE) + 1.0, y);
+            w.draw();
+            w.rt.pointer_move(inset(SCALE) + 4.0 * m.width, y);
+            w.draw();
+            w.rt.pointer_up(inset(SCALE) + 4.0 * m.width, y);
+            w.draw();
+            assert!(!w.terminal.has_selection());
+            // Another source that never was there shows nothing, and the text does not come back.
+            patch(&mut w, r#"["u",2,{"source":"never there"}]"#);
+            assert!(!reads(&w, "kept text"));
+            patch(&mut w, r#"["u",2,{"source":"closing"}]"#);
+            assert!(!reads(&w, "kept text"));
+            // The batch as the app's own is applied, which lets the tables by node go.
+            let batch = kit_core::protocol::decode_batch(r#"{"ops":[["d",1,2]]}"#).unwrap();
+            w.rt.update(move |h, tx| _ = h.apply_batch(batch, &Rc::new(crate::host::Landing { input: None, batch: 0 }), tx));
+            w.draw();
+            DRAWN.with_borrow(|all| assert!(!all.contains_key(&2)));
+        });
+    }
+
+    #[test]
+    fn a_new_terminal_of_the_same_name_replaces_a_closed_one_at_once() {
+        rune::credentials::scoped_headless(|| {
+            let mut w = Window::open("again");
+            w.shows("old text", "old text");
+            kit_core::terminal::close("again", &w.terminal);
+            window_changed();
+            w.draw();
+            let (second, _heard) = other("again");
+            window_changed();
+            w.draw();
+            assert!(!reads(&w, "old text"));
+            second.write(b"new text".to_vec());
+            let began = Instant::now();
+            while !second.screen_text().ends_with("new text") {
+                assert!(began.elapsed() < Duration::from_secs(10), "{:?}", second.screen_text());
+                std::thread::yield_now();
+            }
+            window_changed();
+            w.draw();
+            assert!(reads(&w, "new text"));
         });
     }
 
