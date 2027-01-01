@@ -3548,18 +3548,6 @@ pub struct HeldPress {
     pub client: smithay::reexports::wayland_server::backend::ClientId,
     pub buttons: Vec<u32>,
     pub on: (WlSurface, Point<f64, Logical>),
-    /// The press was on a shell piece's own surface, not on a popup: while
-    /// the left button of it is down, that surface hears the pointer also
-    /// over the piece's popups, and the release.
-    pub is_pieces: bool,
-}
-
-impl HeldPress {
-    /// Whether the pointer over `under` is told to the surface pressed on.
-    fn keeps(&self, under: Option<&WlSurface>) -> bool {
-        const BTN_LEFT: u32 = 0x110;
-        (self.is_pieces && self.buttons.contains(&BTN_LEFT)) || !under.is_some_and(|s| s.client().is_some_and(|c| c.id() == self.client))
-    }
 }
 
 /// A first click whose window waits for its release (`Comp::activating`).
@@ -4463,10 +4451,7 @@ impl Comp {
     /// the pointer, the events go to the surface it was pressed on, as the
     /// protocol's implicit grab has it, which the popup grab replaced. So the
     /// client hears the release wherever it is: a menu pressed open, dragged
-    /// away from and let go. For a shell piece they go there also over the
-    /// piece's own popups, with the left button (`HeldPress::is_pieces`): a
-    /// menu of the bar is a surface of its own, and the press on its title
-    /// chooses the row it is let go on (T3019).
+    /// away from and let go.
     pub(crate) fn pointer_motion(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>, pos: Point<f64, Logical>, under: Option<(WlSurface, Point<f64, Logical>)>, time: smithay::backend::input::InputTime) {
         // While the pointer is locked no motion is sent. If that ends here, the end has told the
         // pointer's place already, so a motion to where it stood would take it back.
@@ -4481,7 +4466,7 @@ impl Comp {
         if self.motion_waits(pos, under.as_ref().map(|u| &u.0), time) {
             return;
         }
-        let kept = self.held_down().filter(|h| h.on.0.alive() && h.keeps(under.as_ref().map(|(s, _)| s)));
+        let kept = self.held_down().filter(|h| h.on.0.alive() && !under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == h.client)));
         let under = kept.map(|h| h.on.clone()).or(under).map(|(s, p)| (s.into(), p));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -4939,10 +4924,7 @@ impl XdgShellHandler for Comp {
             if self.held_press.as_ref().is_none_or(|h| h.client != c.id()) {
                 let buttons: Vec<u32> = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b)).collect();
                 let on = start.filter(|(under, _)| under.0.client().is_some_and(|o| o.id() == c.id()));
-                self.held_press = on.filter(|_| !buttons.is_empty()).map(|(under, at)| {
-                    let is_pieces = crate::shell::is_shell(&c) && !self.in_popup(&under.0);
-                    HeldPress { client: c.id(), buttons, on: (under.0, at), is_pieces }
-                });
+                self.held_press = on.filter(|_| !buttons.is_empty()).map(|(under, at)| HeldPress { client: c.id(), buttons, on: (under.0, at) });
             }
             given.push(surface.clone());
             self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, drag: None, given });
