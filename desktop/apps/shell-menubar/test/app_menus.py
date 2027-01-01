@@ -289,7 +289,7 @@ def held_row(d, w):
 
     # The system menu's too: Settings, which here only says that it was started.
     command, told = d.marks("com.rougeos.Settings")
-    d.install("com.rougeos.Settings", "Settings", command)
+    d.install("com.rougeos.Settings", "Settings", command, image=True)
     said = []
     for press, over in (("mark", ()), ("Text", ("name", "mark"))):
         if os.path.exists(told):
