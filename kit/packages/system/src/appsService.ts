@@ -217,7 +217,7 @@ export interface AppPermission {
   /** `unknown`: a kind that the service, or this file, does not have. */
   readonly kind:
     | "share" | "socket" | "device" | "feature" | "folder" | "session_name" | "system_name" | "accessibility_name" | "policy" | "usb" | "unknown";
-  /** `network`, `wayland`, `dri`, `~/user`, `org.example.Name`. */
+  /** `network`, `wayland`, `dri`, `~/files`, `org.example.Name`. */
   readonly name: string;
   /** A folder's: `read`, `write` (and read), `create` (and write). A name's: `see`, `talk`, `own`. For
    *  `policy` and `unknown`, the value. */

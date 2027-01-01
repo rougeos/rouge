@@ -71,7 +71,7 @@ def run(program, front_end, work):
         has_files = desk.bus.call("org.freedesktop.DBus", "org.freedesktop.DBus", "NameHasOwner", __import__("gi.repository.GLib", fromlist=["Variant"]).Variant("(s)", (FILES,)), path="/org/freedesktop/DBus")[0]
         check("portal.available", first is True and not has_files, (first, has_files))
 
-        home = desk.work / "home/user"
+        home = desk.work / "home/files"
         (home / "Photos a%20 é").mkdir(parents=True)
         app.choose(json.dumps(["Photos a%20 é"]), str(home))
         answer = app.hear("answer")

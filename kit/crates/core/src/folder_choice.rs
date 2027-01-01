@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn a_choice_is_one_local_address_with_every_byte_of_it() {
-        assert_eq!(said(0, &["file:///home/ada/user/Projects"]), folder(b"/home/ada/user/Projects"));
+        assert_eq!(said(0, &["file:///home/ada/files/Projects"]), folder(b"/home/ada/files/Projects"));
         assert_eq!(said(0, &["file:///a%20b/100%25/two%0Alines/%3F%23"]), folder(b"/a b/100%/two\nlines/?#"));
         assert_eq!(said(0, &["file:///home/%FF%FE"]), folder(b"/home/\xff\xfe"));
     }

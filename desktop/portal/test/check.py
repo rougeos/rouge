@@ -764,7 +764,7 @@ def disks(bus):
     """An external disk is to be taken out: the grants for its files are given again as they are."""
     volume, other = "/run/media/ann/3f9a1c2b-41-p1-417", "/run/media/ann/3f9a1c2b-42-p1-418"
     bus.documents.update({"a1": (f"{volume}/report.txt", {"org.example.One": ["read"], "org.example.Two": ["read", "write"]}), "b2": (f"{volume}/in/deep", {"org.example.One": ["read"]}),
-                          "c3": (f"{other}/report.txt", {"org.example.One": ["read"]}), "d4": ("/home/ann/user/x", {"org.example.One": ["read"]})})
+                          "c3": (f"{other}/report.txt", {"org.example.One": ["read"]}), "d4": ("/home/ann/files/x", {"org.example.One": ["read"]})})
     ours = sorted([("a1", "org.example.One", []), ("a1", "org.example.Two", []), ("b2", "org.example.One", [])])
 
     def write(eject=None, state="open", folder=volume):
@@ -795,7 +795,7 @@ def disks(bus):
     bus.read_all()
     check("the program started again while a disk is closing: once more", (seen := granted(len(ours))) == ours, seen)
     few = dict(bus.documents)
-    bus.documents.update({f"n{i}": (f"/home/ann/user/{i:040}", {"org.example.One": ["read"]}) for i in range(30_000)})
+    bus.documents.update({f"n{i}": (f"/home/ann/files/{i:040}", {"org.example.One": ["read"]}) for i in range(30_000)})
     seconds = timed(lambda: (write(10, "closing"), until(lambda: len(bus.granted) == len(ours))))
     check("with 30,000 documents, a list of 2 MB: the same", (seen := granted(len(ours))) == ours, (seen, f"{seconds * 1000:.0f} ms"))
     print(f"      after {seconds * 1000:.0f} ms, most of it to make the list", flush=True)

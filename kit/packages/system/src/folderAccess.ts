@@ -15,16 +15,16 @@ export interface FolderAccessWords {
 /** U+200E. Every language we ship is written left to right. */
 const LTR = "\u200E";
 
-/** The person's standard folders, as Flatpak names them and as folders of theirs (`~/user/…`). */
+/** The person's standard folders, as Flatpak names them and as folders of theirs (`~/files/…`). */
 function standardName(base: string): Msg | undefined {
   switch (base) {
-    case "xdg-documents": case "~/user/Documents": return t`Documents`;
-    case "xdg-download": case "~/user/Downloads": return t`Downloads`;
-    case "~/user/Projects": return t`Projects`;
-    case "xdg-pictures": case "~/user/Pictures": return t({ context: "folder" })`Pictures`;
-    case "xdg-music": case "~/user/Music": return t({ context: "folder" })`Music`;
-    case "xdg-videos": case "~/user/Videos": return t({ context: "folder" })`Videos`;
-    case "xdg-desktop": case "~/user/Desktop": return t({ context: "folder" })`Desktop`;
+    case "xdg-documents": case "~/files/Documents": return t`Documents`;
+    case "xdg-download": case "~/files/Downloads": return t`Downloads`;
+    case "~/files/Projects": return t`Projects`;
+    case "xdg-pictures": case "~/files/Pictures": return t({ context: "folder" })`Pictures`;
+    case "xdg-music": case "~/files/Music": return t({ context: "folder" })`Music`;
+    case "xdg-videos": case "~/files/Videos": return t({ context: "folder" })`Videos`;
+    case "xdg-desktop": case "~/files/Desktop": return t({ context: "folder" })`Desktop`;
     default: return undefined;
   }
 }
@@ -42,7 +42,7 @@ const held = (text: string): string => `${LTR}${text}${LTR}`;
 
 function folderName(name: string): string {
   const parts = name.split("/").filter(part => part !== "");
-  const isOwn = parts.length > 2 && parts[0] === "~" && parts[1] === "user";
+  const isOwn = parts.length > 2 && parts[0] === "~" && parts[1] === "files";
   const depth = isOwn ? 3 : 1;
   const standard = standardName(parts.slice(0, depth).join("/"));
   const below = parts.slice(depth).join("/");
@@ -54,7 +54,7 @@ function folderName(name: string): string {
     const folder = String(standard);
     return held(t.string`“${inner}” in ${folder}`);
   }
-  // A folder of the person's that is no standard one is said without `~/user`; anything else as it is.
+  // A folder of the person's that is no standard one is said without `~/files`; anything else as it is.
   if (!isOwn) {
     return held(appText(name));
   }
@@ -68,13 +68,13 @@ function folderName(name: string): string {
 
 /** Whether the question is about all of the person's folders. */
 export const isEveryFolder = (folders: readonly AskedFolder[] | undefined): boolean =>
-  folders === undefined || folders.length === 0 || folders.some(folder => folder.name === "user");
+  folders === undefined || folders.length === 0 || folders.some(folder => folder.name === "files");
 
 /** `folders` is the permission service's list: none twice, none inside another of the same or a
- *  higher level, in the order to show them. `user` stands for all. Left out: all, to see and change. */
+ *  higher level, in the order to show them. `files` stands for all. Left out: all, to see and change. */
 export function folderAccessWords(folders: readonly AskedFolder[] | undefined): FolderAccessWords {
-  const every = folders?.find(folder => folder.name === "user");
-  const named = folders?.filter(folder => folder.name !== "user") ?? [];
+  const every = folders?.find(folder => folder.name === "files");
+  const named = folders?.filter(folder => folder.name !== "files") ?? [];
   const changed = named.filter(folder => folder.level === "write");
   const seen = named.filter(folder => folder.level === "read");
   const list = new Intl.ListFormat(languageTag(currentLanguage()));
