@@ -497,9 +497,9 @@ def ee7(env):
     env_cmd("stop", env)
     dev_mode(False)
     rc, out = env_cmd("run", env, "--", "true")
-    checks["dev mode off: run is refused"] = rc != 0 and "dev mode is off" in out
+    checks["dev mode off: run is refused"] = rc != 0 and "Developer Mode is off" in out
     rc, out = env_cmd("create", "--name", "off", "--image", IMAGE, "--folder", WORK)
-    checks["dev mode off: create is refused"] = rc != 0 and "dev mode is off" in out
+    checks["dev mode off: create is refused"] = rc != 0 and "Developer Mode is off" in out
     os.unlink(ACCOUNT)
     rc, out = env_cmd("socket", env)
     checks["not known: nothing begins"] = rc != 0 and "not known" in out
@@ -856,7 +856,7 @@ def ee16():
     checks["no unit runs"] = until(lambda: all(
         ctl("is-active", f"rouge-environments-engine@{e}.service")[1] != "active" for e in envs), 10)
     rows = [state_of(e) for e in envs]
-    checks["list says why"] = all(r["engine"] == "stopped" and "dev mode is off" in r.get("why", "") for r in rows)
+    checks["list says why"] = all(r["engine"] == "stopped" and "Developer Mode is off" in r.get("why", "") for r in rows)
     checks["a call gets no answer, and starts nothing"] = not ping(one, 20) and running(one) == []
     checks["records and stores stay"] = all(
         os.path.exists(f"{HOME}/config/environments/{e}/environment.json")
@@ -1726,7 +1726,7 @@ def ee32():
     three = attach(env, third)
     dev_mode(False)
     checks["dev mode off: the stream stops and its last line says why"] = (
-        three.until(lambda c: c.over, 15) and b"dev mode is off" in three.output() and holders() == [])
+        three.until(lambda c: c.over, 15) and b"Developer Mode is off" in three.output() and holders() == [])
     checks["and no new one"] = refusal(ask("NewSession", environment=env, rows=24, columns=80)) == "not_in_dev_mode"
     dev_mode(True)
     checks["an environment there is none of"] = refusal(ask("NewSession", environment="0123456789ab", rows=24,
