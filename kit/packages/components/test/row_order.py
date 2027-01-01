@@ -66,6 +66,64 @@ def judge(name, told, want):
         check(f"roworder.{name}.{kind}.places", bool(ys) and names == want and ys == sorted(ys), {"rows": rows, "drawn": want})
 
 
+def selected(c, holder):
+    """The names of the rows that a client is told are selected (state 23)."""
+    out = []
+
+    def go(path):
+        n = c.node(path)
+        name = next((x for x in NAMES if n["name"].startswith(x)), None)
+        if name:
+            if 23 in n["states"]:
+                out.append(name)
+            return
+        for _, p in c.children(path):
+            go(p)
+
+    go(holder)
+    return out
+
+
+def by_action():
+    """A row kept from before a change of order, pressed through the bus's own action."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "rowOrder.mjs"), size="700x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        for kind, label in (("table", "Turned table"), ("list", "Turned list")):
+            holder = c.find(label)["path"]
+            kept = {}
+
+            def go(path):
+                n = c.node(path)
+                name = next((x for x in NAMES if n["name"].startswith(x)), None)
+                if name:
+                    kept[name] = (path, n["ifaces"], n["role"])
+                    return
+                for _, p in c.children(path):
+                    go(p)
+
+            go(holder)
+            print(f"SEEN action {kind}: kept={json.dumps(kept)}", flush=True)
+            for i, name in enumerate(["Bravo", "Charlie", "Alpha", "Bravo", "Charlie", "Alpha"]):
+                before = {r[0]: r[1] for r in rows_of(c, holder)}
+                a.action("turn")
+                a.inspect.idle(5)
+                time.sleep(1.0)
+                after = {r[0]: r[1] for r in rows_of(c, holder)}
+                said = c.call(kept[name][0], "org.a11y.atspi.Action.DoAction", "0")
+                a.inspect.idle(5)
+                time.sleep(1.0)
+                got = selected(c, holder)
+                check(f"roworder.action.{kind}.{i}-{name}", got == [name] and before[name] != after[name],
+                      {"asked": name, "selected": got, "reply": said, "place before": before[name], "after": after[name]})
+    finally:
+        a.stop()
+
+
 def run(listens, presses):
     mode = "listening" if listens else "afterwards"
     a = App(bundle=os.path.join(HERE, "app", "dist", "rowOrder.mjs"), size="700x400")
@@ -135,6 +193,9 @@ def asked(listens):
 
 
 os.makedirs(OUT, exist_ok=True)
+by_action()
+if os.environ.get("ONLY_ACTION"):
+    sys.exit(len(failures))
 for listens in (True, False):
     asked(listens)
 for listens in (True, False):

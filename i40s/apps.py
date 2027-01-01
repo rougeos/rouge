@@ -482,9 +482,13 @@ def probe():
         p.shot(f"probe-{n}-{tag}")
         say("probe", n, tag, "picture taken by", round(time.monotonic() - zero, 2))
         rows(tag + "-dump2")
-    for i in range(10):
-        time.sleep(1)
-        rows(f"quiet{i}")
+    for k in range(12):
+        # At rest: the same order 2 s apart, then the picture, then the same order again.
+        rows(f"rest{k}-dumpA")
+        time.sleep(2)
+        rows(f"rest{k}-dumpB")
+        p.shot(f"probe-{n}-rest{k}")
+        rows(f"rest{k}-dumpC")
     p.ui()
     say("probe", n, "every app was read, done at", round(time.monotonic() - zero, 2))
     for i in range(8):
