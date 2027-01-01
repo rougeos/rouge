@@ -62,10 +62,10 @@ const Clip = tiwi.view<{ $isClipped: boolean }>`
   ${{ $isClipped: { true: "w-100", false: "w-180" } }}
 `;
 
-// Drawn over the page, at (330, 500) of it.
+// Drawn over the page, at (500, 500) of it.
 const Badge = tiwi.view`
   absolute
-  left-[330px]
+  left-[500px]
   top-[500px]
   w-4
   h-4
