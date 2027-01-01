@@ -18,6 +18,8 @@ interface ShellProps {
   /** Each new number asks the pane in use to take the keyboard back. */
   readonly focusRequest: number;
   readonly isInactive?: boolean;
+  /** The keyboard is in use beside the shells: a shell that comes to the front does not take it. */
+  readonly isKeyboardElsewhere?: boolean;
   readonly onRefresh?: () => void;
 }
 
@@ -47,13 +49,13 @@ const Notice = tiwi.text`
 //
 
 export const Shell: FC<ShellProps> = props => {
-  const { shell, environment, testID, textSize, focusRequest, isInactive, onRefresh } = props;
+  const { shell, environment, testID, textSize, focusRequest, isInactive, isKeyboardElsewhere, onRefresh } = props;
   const { status, terminal, onResize } = shell;
   const [isRefused, setIsRefused] = useState(false);
   const [paste, setPaste] = useState<{ lines: number; answer: (shouldPaste: boolean) => void }>();
   const cancelPaste = useRef<(() => void) | undefined>(undefined);
   const area = useRef<HostNode>(null);
-  const shouldFocus = !isInactive && !!onRefresh;
+  const shouldFocus = !isInactive && !isKeyboardElsewhere && !!onRefresh;
   useLayoutEffect(() => {
     if (shouldFocus && area.current) {
       void native.focusFirst(area);
