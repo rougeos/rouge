@@ -194,7 +194,7 @@ def to_start(app):
     """The window back in the Files folder by the Left key, its first column in view: one scrolled
     out of view lies under the sidebar."""
     def there():
-        found = node(app, "files-columns-0-pane")
+        found = node(app, "files-columns-0")
         strip = node(app, "files-columns")
         return focused(app) == ["files-columns-0"] and found and found["bounds"][0] >= strip["bounds"][0]
     for _ in range(6):
@@ -202,7 +202,7 @@ def to_start(app):
             return
         key("Left")
         wait_for(there, 3)
-    raise AssertionError(["the first column did not come back", focused(app)])
+    raise AssertionError(["the first column did not come back", focused(app), node(app, "files-columns-0"), node(app, "files-columns")["bounds"]])
 
 
 def in_columns(app, home, log):
