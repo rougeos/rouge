@@ -3,7 +3,7 @@ import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/comm
 import {
   Button, Checkbox, Column, Dialog, QuickLook, Row, SCALE, Select, Sidebar, TITLE_BAR_HEIGHT, WindowContent, WindowFrame, type SidebarSection,
 } from "@rouge-kit/components";
-import { plural, t, Tr, type Text } from "@rouge-kit/intl";
+import { plural, t, Tr, useLocale, type Text } from "@rouge-kit/intl";
 import { native, type HostNode, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { destinationName, isTextName } from "./byteNames.ts";
@@ -208,6 +208,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
   }, [check]);
 
   const { destinations } = useStandardFolders();
+  const { language } = useLocale();
   const { folder, places, sections, fullPath, needsPath } = useMemo(() => {
     const root = t.string`Files`;
     const [top, ...placeNames] = placesOf(destinations);
@@ -234,7 +235,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
     const fullPath = path ? t`${root} / ${destination}` : root;
     const needsPath = !!path && (path.includes("/") || path.length > 16 || (label !== path && label !== displayPath(path)));
     return { folder, places, sections, fullPath, needsPath };
-  }, [destinations, path]);
+  }, [destinations, path, language]);
 
   const selectedCount = selected.length;
   const hasOnlyReadOnlyFiles = !!access && selectedCount > 0 && selected.every(key => view.readOnlyFiles?.has(key));

@@ -65,12 +65,27 @@ export function notKeptText(result: TransferResult | undefined) {
   return result?.kind === "copied" && result.notKept?.length ? t`Not all permissions and details were kept` : undefined;
 }
 
+/** The rows that say what could not be kept: the last such row of each paste. */
+export function notKeptRows(rows: readonly QueuedTransfer[]): ReadonlySet<QueuedTransfer> {
+  const last = new Map<number | string, QueuedTransfer>();
+  for (const row of rows) {
+    if (notKeptText(row.result)) last.set(row.paste ?? row.id, row);
+  }
+  return new Set(last.values());
+}
+
 /** The first thing a folder copy could not put there, and how many more. */
 export function missingText(result: TransferResult | undefined) {
   const first = result?.folder?.missing[0];
   if (!first) { return undefined; }
   const path = first.path.split("/").map(displayName).join("/");
   const more = result!.folder!.failures - 1;
+  // First, so that a long path does not hide it.
+  if (result!.folder!.isNotKept) {
+    return more > 0
+      ? t`Some permissions not kept. Not copied: ${path} and ${plural(more, { one: "# more", other: "# more" })}`
+      : t`Some permissions not kept. Not copied: ${path}`;
+  }
   return more > 0
     ? t`Not copied: ${path} and ${plural(more, { one: "# more", other: "# more" })}`
     : t`Not copied: ${path}`;

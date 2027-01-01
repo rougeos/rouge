@@ -36,6 +36,8 @@ export interface FolderCounts {
   readonly missing: readonly { readonly path: string; readonly reason: string }[];
   /** The identity of the folder made, in hex, to find it again (Show in Files). */
   readonly item?: string;
+  /** Said of an incomplete copy: permissions or details are not all there either. */
+  readonly isNotKept?: true;
 }
 
 // `copied` means the whole walk was verified. Every other answer with
@@ -155,6 +157,8 @@ export function folderCopier(ops: typeof kit = kit) {
     const counted = new Map<string, Buffer>();
     const missing: { path: string; reason: string }[] = [];
     let failures = 0;
+    // The folders made that lack something, at any depth, as `pathKey` gives them.
+    const lacking = new Set<string>();
     const notKept = new Set<NotKept>();
     let special = 0;
     let copied = 0;
@@ -208,6 +212,7 @@ export function folderCopier(ops: typeof kit = kit) {
 
     function lose(path: readonly Buffer[], reason: string) {
       failures++;
+      for (let depth = 0; depth < path.length; depth++) lacking.add(pathKey(path.slice(0, depth)));
       if (missing.length < MISSING_AT_MOST) missing.push({ path: path.map(nameKey).join("/"), reason });
     }
 
@@ -434,20 +439,36 @@ export function folderCopier(ops: typeof kit = kit) {
       return folder;
     }
 
+    function loseKept() {
+      notKept.add("attributes").add("accessList");
+    }
+
+    // A folder that lacks something stays as its owner can complete it, and that is said. So is what
+    // Stop leaves undone, and a folder whose original was moved or removed since it was read.
     async function keepWaiting(source: Folder, target: Folder) {
       for (const { path, source: from, made: identity } of later) {
-        const original = await openAt(source, path, from);
-        const folder = original && await openAt(target, path, identity);
+        if (signal.aborted) return loseKept();
+        if (lacking.has(pathKey(path))) {
+          loseKept();
+          continue;
+        }
+        const folder = await openAt(target, path, identity);
+        // The copy's own folder was moved since it was filled.
+        if (!folder) {
+          isMoved = true;
+          continue;
+        }
+        let original: Folder | undefined;
         try {
-          // Moved since it was copied.
-          if (!original || !folder) {
-            isMoved = true;
+          original = await openAt(source, path, from);
+          if (!original) {
+            loseKept();
             continue;
           }
           await keepAttributes(original, folder);
           await keep(folder);
         } finally {
-          if (path.length) await Promise.allSettled([original?.close(), folder?.close()]);
+          if (path.length) await Promise.allSettled([original?.close(), folder.close()]);
         }
       }
     }
@@ -579,12 +600,14 @@ export function folderCopier(ops: typeof kit = kit) {
       stopIfAsked();
       phase = "finalizing";
       report(true);
-      // An incomplete copy is left as its owner can delete it.
-      if (!failures) await keepWaiting(source, target);
+      await keepWaiting(source, target);
       // The new folder's own entries, then its name in the folder it is in.
       await keep(target);
       await keep(to);
-      if (failures) return end({ kind: "failed" });
+      if (failures) {
+        const result = end({ kind: "failed" });
+        return notKept.size ? { ...result, folder: { ...counts(), isNotKept: true } } : result;
+      }
 
       // The copy is whole. Whether it is still under its name is another matter.
       const { entries: [named] } = await ops.identifyEntries(to, [copyName]);

@@ -321,8 +321,8 @@ test("a cut-off folder copy offers Show in Files only where a folder was made, a
   assert.ok(text(missing));
 });
 
-test("what a paste could not keep is said once, not for each item", { timeout: 60000 }, async t => {
-  const { calls, start, until, ops } = await transferHost(t);
+test("what could not be kept is said once for each paste, and the sidebar does not call it just finished", { timeout: 60000 }, async t => {
+  const { queue, calls, until, ops, group, close, text } = await transferHost(t);
   const sentence = "Not all permissions and details were kept";
   // The texts as they are now, by element.
   const shown = () => {
@@ -334,11 +334,33 @@ test("what a paste could not keep is said once, not for each item", { timeout: 6
     }
     return Array.from(texts.values()).filter(value => value?.replace(/[\u2066-\u2069]/gu, "") === sentence).length;
   };
-  start("Report.pdf");
-  start("Draft.txt");
-  await until(() => calls.length === 2);
-  for (const call of calls) call.finish({ kind: "copied", completedBytes: 1, isShared: false, notKept: ["attributes"] });
-  await until(() => shown() === 1);
-  await delay(50);
-  assert.equal(shown(), 1);
+  const proof = { sourceParent: Uint8Array.of(1), destinationParent: Uint8Array.of(2), item: Uint8Array.of(3) };
+  const paste = (destination, ...names) => queue.enqueueAll(
+    names.map(name => ({ request: { name, operation: "copy", source: "", destination }, binding: proof })));
+  const finish = async () => {
+    for (let done = 0; done < 3; done++) {
+      await until(() => calls[done]);
+      calls[done].finish({ kind: "copied", completedBytes: 1, isShared: false, notKept: ["attributes"] });
+    }
+  };
+  paste("First", "Holiday", "Photos");
+  paste("Second", "Draft.txt");
+  await finish();
+  await until(() => shown() === 2);
+  // Past the time a finished row stays.
+  await delay(3600);
+  assert.equal(shown(), 2);
+  assert.deepEqual(queue.snapshot().transfers.map(row => row.destination), ["First", "Second"]);
+  close(group());
+  await until(() => !group());
+  assert.ok(text("Review transfers"));
+});
+
+test("an incomplete folder says that permissions are not all there, before what is missing", { timeout: 60000 }, async t => {
+  const { calls, start, until, text } = await transferHost(t);
+  start("Archive");
+  await until(() => calls.length === 1);
+  const folder = { copied: 1, total: 2, special: 1, failures: 1, missing: [{ path: "s", reason: "special" }], isNotKept: true };
+  calls[0].finish({ kind: "failed", folder });
+  await until(() => text("Some permissions not kept. Not copied: s"));
 });

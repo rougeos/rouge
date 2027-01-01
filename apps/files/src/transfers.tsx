@@ -2,7 +2,7 @@ import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState,
 import { PASTE_WINDOW_DELAY } from "./pasteDelay.ts";
 import { isConfirmed, type QueuedTransfer, type TransferQueue } from "./transferQueue.ts";
 import { TransferSidebar } from "./transferSidebar.tsx";
-import { notKeptText } from "./transferText.ts";
+import { notKeptRows, notKeptText } from "./transferText.ts";
 import { TransferWindow } from "./transferWindow.tsx";
 import { useIsTransferWindowDue } from "./useIsTransferWindowDue.ts";
 import { useTransferWindow } from "./useTransferWindow.ts";
@@ -65,11 +65,11 @@ export const Transfers: FC<TransfersProps> = props => {
     const pending = new Map<QueuedTransfer, number>();
     const now = performance.now();
     let earliest = Infinity;
-    // What could not be kept is said once for all: by the last such row, which stays.
-    const said = transfers.findLast(row => notKeptText(row.result));
+    // What could not be kept is said once for each paste, by a row that stays.
+    const said = notKeptRows(transfers);
     for (const row of transfers) {
       if (row.conflict && !row.conflict.proposal) act(row, "suggest");
-      if (!isConfirmed(row.result) && (row === said || !notKeptText(row.result))) continue;
+      if (!isConfirmed(row.result) && (said.has(row) || !notKeptText(row.result))) continue;
       const until = deadlines.current.get(row) ?? now + FINISHED_MS;
       pending.set(row, until);
       earliest = Math.min(earliest, until);
