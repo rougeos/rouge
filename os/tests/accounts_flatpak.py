@@ -1007,7 +1007,7 @@ def part_fp():
                 and "org.rouge" not in o_inst and "/config/flatpak" in o_inst and f"{h}/" not in o_inst)
     record("F2", "An app installs into the user's folder, nothing is written outside it, another user sees nothing",
            "from a signed repository made in the machine: the two apps and their runtime install into "
-           "config/flatpak (the user installation); the folder's root is still exactly apps, config, user; "
+           "config/flatpak (the user installation); the folder's root is still exactly apps, config, files, trash; "
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
@@ -1112,7 +1112,7 @@ def part_fp():
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
            "gets only ~/files (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
            "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
-           "file in it); the folder's root is still apps, config, user; removing the app (spec 03 section 9) "
+           "file in it); the folder's root is still apps, config, files, trash; removing the app (spec 03 section 9) "
            "leaves no file that names it (empty directories of the OSTree repository are listed); every malformed "
            "FLATPAK_APP_DATA_DIR (an empty, . or .. component, a trailing slash, {id} twice, inside a component, "
            "first or missing, a relative path) is refused with a warning and the run fails without making anything; "
@@ -1542,7 +1542,7 @@ def part_fp():
            "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
            "in config/xdg/config; a desktop entry in the person's own applications folder and their list of default "
-           "apps; and one in ~/user. Run by the person, every write succeeds, and the service manager "
+           "apps; and one in ~/files. Run by the person, every write succeeds, and the service manager "
            "and the bus know the unit, the drop-in, the autostart entry and the export's service file once they have "
            "looked again, GIO takes the entry that the list names, and the bus does not know the data folder's (which of the others they know is recorded). "
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
@@ -1822,7 +1822,7 @@ ASK_KINDS = ["None", "SessionBus", "FlatpakTalk", "SystemBus", "Devices", "X11",
 
 def ask_table(ak):
     """F8's table: one row per kind, from what the probe printed inside
-    and what host processes it started wrote into ~/user."""
+    and what host processes it started wrote into ~/files."""
     rows = ["| Asked for | Got inside | Markers directly | Host process (how) | Devices readable / writable |",
             "| --- | --- | --- | --- | --- |"]
     kinds = ak.get("kinds") or {}

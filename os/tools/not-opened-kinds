@@ -332,8 +332,12 @@ def check():
         text = sorted(derive(f"/{MIME}")[1])
         print(f"text_kinds={len(text)} {' '.join(text)}")
 
+        # Without the image's own app installation: a TEST image has an app in it that
+        # opens plain text, for tests, and is no editor.
+        bare = {**env, "XDG_DATA_DIRS": "/usr/share"}
+
         def default(kind):
-            first = (run([GIO, "mime", kind], env)[1].splitlines() or [""])[0]
+            first = (run([GIO, "mime", kind], bare)[1].splitlines() or [""])[0]
             return first.rsplit(": ", 1)[1] if first.startswith("Default application") else "none"
 
         before = {k: default(k) for k in text}

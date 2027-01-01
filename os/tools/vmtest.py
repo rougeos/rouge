@@ -180,6 +180,12 @@ class VM:
             time.sleep(0.1)
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.connect(sockpath)
+        # QEMU waits for that connection before it makes its control socket,
+        # which a test may want at once.
+        for _ in range(100):
+            if os.path.exists(self.monitor):
+                break
+            time.sleep(0.1)
         self.start_time = time.time()
         threading.Thread(target=self._reader, daemon=True).start()
         return self

@@ -546,7 +546,7 @@ def rp4(repo, d):
     system = "/tmp/rp-system"  # with the 500 MB that Flatpak wants free
     env = f"FLATPAK_SYSTEM_DIR={system}"
     # With the image's overrides: it is by one that an app which asks for "home"
-    # asks for ~/user.
+    # asks for ~/files.
     must(f"rm -rf {system}; mkdir {system}; cp -a /var/lib/flatpak/overrides {system}/; export {env}; flatpak remote-add --system --gpg-import={repo.dir}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/ && "
          f"flatpak install --system -y --noninteractive {SOURCE} {app('Shared')}", 300)
     must("systemctl start user@0.service")

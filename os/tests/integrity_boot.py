@@ -1451,7 +1451,9 @@ def t_update_from_old():
             "run's image B and a restart: the system runs B, the area is open, key slot 1 is there (and slot 0 too, if "
             "main's image made the area before machine-secret), the marker is there, u3 signs in with its password "
             "(its folder opens); after one more restart, the same. After `bootc rollback` and a restart: main's "
-            "image runs, the area is open, the marker is there, u3 signs in")
+            "image runs, the area is open, the marker is there, u3 signs in. Where main's image still makes accounts of the "
+            "earlier layout (D577), B refuses u3 both times and says why, and that main's image opens it again after "
+            "the rollback shows that nothing in it was changed")
     if not (A.old_disk and A.image_b):
         record("U3", "Update from main's image: the machine area and an account kept", crit, False,
                f"no disk from main's image ({A.old_disk!r}) or no image B ({A.image_b})")
@@ -1466,9 +1468,13 @@ def t_update_from_old():
              "journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep 'rouge-machine-area:' | tail -6")
 
     def judged(out, image_b=True):
-        return (("image B" in out) == image_b and re.search(rf"^slots {re.escape(slots_after)}$", out, re.M)
-                is not None and "area open" in out and "marker u3" in out and "before closed" in out
-                and re.search(r"^signin 0$", out, re.M) is not None and "folder open" in out)
+        if image_b and is_earlier:
+            account = (re.search(r"^signin 1$", out, re.M) is not None and "folder closed" in out
+                       and "was made by an earlier version of the system" in out)
+        else:
+            account = re.search(r"^signin 0$", out, re.M) is not None and "folder open" in out
+        return (account and ("image B" in out) == image_b and re.search(rf"^slots {re.escape(slots_after)}$", out, re.M)
+                is not None and "area open" in out and "marker u3" in out and "before closed" in out)
 
     def restart(v, what):
         m = v.mark()
@@ -1490,6 +1496,9 @@ def t_update_from_old():
                       "echo u3 > /var/lib/rouge/area/shared/rouge-u3-marker && sync && echo marker-written", timeout=300)
         ev.append(f"-- main's image:\n{s0}")
         ok &= "create 0" in s0 and "marker-written" in s0
+        is_earlier = '"root":["apps","config","user"]' in s0
+        ev.append("main's image makes accounts of the earlier layout: B has to refuse u3" if is_earlier else
+                  "main's image makes accounts of this layout: B has to open u3")
         # Main's image before machine-secret makes slot 0 (A), and the update
         # adds slot 1 and keeps 0; one with machine-secret makes slot 1.
         if re.search(r"^slots 0:$", s0, re.M):
