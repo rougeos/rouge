@@ -700,7 +700,7 @@ session comes back: somebody asked for it.
 Flatpak's portal, is never asked about: it always starts, with what the app has.
 
 - The portal says so with an option of `flatpak run` of its own,
-  `--running-copy=INSTALL`. Nothing else in the image passes it.
+  `--running-copy=INSTALL`. Besides it only `settings-page` passes it ([apps-service.md](apps-service.md), "Settings of our own apps"), with no install of that name, so that its sandbox is asked about nothing and given nothing that the person allowed.
 - `INSTALL` is the install that the running app is from. Flatpak writes it at
   the app's start into the file that says who the app is (`/.flatpak-info`,
   `rouge-app-install`), which the portal reads and the app cannot write. A copy

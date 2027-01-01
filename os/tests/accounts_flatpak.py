@@ -30,6 +30,7 @@ APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
 KEPT_CHECKS = 21  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
+APPS_PAGES = os.path.join(HERE, "apps-pages-guest.py")
 APPS_CHECKS = 97  # so that one that is not reached fails
 MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
 SOFTWARE_CHECKS = 21
@@ -1662,6 +1663,7 @@ def part_fp():
     b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     b.push(APPS_SOFTWARE, "/run/ag/software.py")
+    b.push(APPS_PAGES, "/run/ag/pages.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
@@ -1670,7 +1672,7 @@ def part_fp():
         b.push(None, f"/run/ag/{name}", json.dumps(examples).encode())
     # Ended a little before the machine's own limit, it still says what it found
     # and where it was; if it cannot, each check is in what it wrote until then.
-    rc, out = b.run("timeout -s INT -k 30 840 python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
+    rc, out = b.run("timeout -s INT -k 30 960 python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=1020)
     try:
         s = last_json(out)
     except ValueError:
@@ -1685,6 +1687,14 @@ def part_fp():
            "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
            len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
+    pages = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F40: ")}
+    record("F40", "Settings is told what each of our apps says of its settings, and an app's settings page runs with its data folder and nothing else",
+           "an app of the test's where the image's apps are, and a newer build of it from a source that stands in for ours: SettingsPages gives the "
+           "description of the copy that an ordinary start takes, and settings-page runs that build, before and after the account's copy is removed; "
+           "the page has no network, bus, display, device, environment or file of the person's but the app's data folder, and no open file but three; "
+           "it ends with its starter, one at a time, and shares a database with the app, whose locks count between them (os/docs/apps-service.md, T3108)",
+           len(pages) == 23 and all(pages.values()),
+           f"{pages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F40: " in e.split("\n")[0]))
     software = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F31: ")}
     record("F31", "Software in its sandbox shows, installs, updates and removes apps through the App Store's service, and nothing else is taken for it",
            "a stand-in with Software's id, installed where the image's own apps are, has the one socket of the service by the image's "

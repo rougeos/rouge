@@ -1955,7 +1955,7 @@ fn software_may_show_and_change_apps() {
     // What Software has no use for, and could only harm with.
     for (method, parameters) in [
         ("About", json!({"id": id})), ("Read", json!({"id": id})), ("Links", json!({"scheme": "example"})),
-        ("Settings", json!({})), ("SetUpdates", json!({"on": false})),
+        ("Settings", json!({})), ("SetUpdates", json!({"on": false})), ("SettingsPages", json!({})),
     ] {
         assert_eq!(of(Who::Software, method, parameters), [fails("NotAllowed")], "{method}");
     }

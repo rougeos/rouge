@@ -5,6 +5,8 @@ part, whose signed repository and helpers it uses (/run/fg/repo-dir;
 flatpak-guest.py as fg.py beside this file). What changes an app is in
 apps-jobs-guest.py, beside it as jobs.py. F31, what Software gets from inside
 its sandbox (T516), is in apps-software-guest.py, beside it as software.py.
+F40, the settings of our own apps (D578), is in apps-pages-guest.py, beside it
+as pages.py.
 
     apps-service-guest.py USER
 
@@ -39,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fg  # noqa: E402
 import guest_lib  # noqa: E402
 import jobs  # noqa: E402
+import pages  # noqa: E402
 import software  # noqa: E402
 
 WORK = "/run/as"
@@ -979,6 +982,7 @@ def run(user):
     killed, sockets = s.read(out), fg.as_user(user, f"systemctl --user show -P ActiveState {UNIT.replace('.service', '.socket')} rouge-apps-rules.socket")[1].split()
     note("killed six times in a row, each is there for the next call", killed.get("apps") == ['{"parameters'] * 6 and killed.get("rules") == ["Ok"] * 6
          and killed.get("after 300") == "Ok" and sockets == ["active"] * 2, (out, sockets))
+    pages.run(user, note, s.one, s.restart)
     evidence.append("--- left as it was\n" + str([
         fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {SOURCE}; systemctl --user stop {UNIT}"),

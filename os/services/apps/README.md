@@ -12,6 +12,8 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/worker.rs` | the process of its own that answers each call, and its time limits |
 | `src/wire.rs` | the calls and answers, held to the interface file by a test |
 | `src/apps.rs` | List, Look, Access, About and Refresh |
+| `src/description.rs` | what an app says of its settings (D578): the reader of `SettingsPages` and the image build's check |
+| `src/page.rs` | `settings-page`, this program under another name: the sandbox of an app's settings page |
 | `src/links.rs` | which names are an app's own kind of link, and which desktop entries declare one (`Links`, D473) |
 | `src/open.rs` | which apps are open, and the mark of it that `List` and `Watch` carry |
 | `src/changed.rs` | the marks of the sources and their catalogues, and which source supplied each |
