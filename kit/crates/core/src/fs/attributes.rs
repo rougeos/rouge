@@ -120,18 +120,16 @@ pub(super) fn carry(from: &File, to: &File, facts: &Metadata) -> (NotKept, u32) 
             (true, from.metadata().is_ok_and(|facts| facts.is_dir()))
         }
     };
-    if has_default {
-        not_kept.access_list |= match list_of(from, DEFAULT_LIST) {
+    let is_default_lost = has_default
+        && match list_of(from, DEFAULT_LIST) {
             Ok(None) => false,
             Ok(Some(list)) => !carried_list(list, is_same_group).is_some_and(|(list, _)| sys::set(to, DEFAULT_LIST, &list).is_ok()),
             Err(_) => true,
         };
-    }
     let without_list = if is_same_group { mode } else { for_another_group(mode) };
-    if !has_list {
-        return (not_kept, without_list);
-    }
-    let permissions = match list_of(from, ACCESS_LIST) {
+    // Nothing is asked of a file without a list.
+    let list = if has_list { list_of(from, ACCESS_LIST) } else { Ok(None) };
+    let permissions = match list {
         Ok(None) => without_list,
         Ok(Some(list)) => match carried_list(list, is_same_group) {
             // The mode's group bits are the list's mask, and its others' the list's.
@@ -147,7 +145,9 @@ pub(super) fn carry(from: &File, to: &File, facts: &Metadata) -> (NotKept, u32) 
             mode & 0o700
         }
     };
-    (not_kept, permissions)
+    // What would have been made in the folder by its list is shut in with it.
+    not_kept.access_list |= is_default_lost;
+    (not_kept, if is_default_lost { permissions & 0o700 } else { permissions })
 }
 
 /// The mode of a file without a list, for a copy of another group.

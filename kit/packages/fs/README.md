@@ -219,7 +219,7 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
   about 4 kB for each file, btrfs 16 kB for each value), or one could not be read. At most 64 kB is
   read of one value and 1 MiB of all.
 - `accessList`: the destination takes none. The copy is then the person's alone: its group and others
-  have no rights.
+  have no rights. So too a folder whose default list did not come.
 
 A copy is its own file: to move to another volume by copying, say what `notKept` holds before the first
 file is removed.

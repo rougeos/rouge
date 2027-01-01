@@ -967,12 +967,13 @@ mod tests {
         for (name, list) in [("access", "system.posix_acl_access"), ("default", "system.posix_acl_default")] {
             fs::create_dir(work.path(name.as_bytes())).unwrap();
             fs::create_dir(to.path(name.as_bytes())).unwrap();
+            fs::set_permissions(work.path(name.as_bytes()), Permissions::from_mode(0o755)).unwrap();
             set(&work.path(name.as_bytes()), list.as_bytes(), &access_list(7, 7, 0, 7, 0));
             let open = |path: PathBuf| File::open(path).unwrap();
             let not_kept = copy_attributes(open(work.path(name.as_bytes())).as_fd(), open(to.path(name.as_bytes())).as_fd()).unwrap();
             assert_eq!(not_kept, NotKept { attributes: false, access_list: true }, "{name}");
         }
-        assert_eq!(mode(&to.path(b"access")), 0o700);
+        assert_eq!((mode(&to.path(b"access")), mode(&to.path(b"default"))), (0o700, 0o700));
         println!("on a stick or a plain volume: folders told");
     }
 
