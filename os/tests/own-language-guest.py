@@ -290,7 +290,7 @@ def shapes(user, uid, name, alone):
     None. The words of the window stay English in both."""
     program = f"{as_person(uid)} systemd-run --user -q --pipe --wait --expand-environment=no"
     home = out(f"getent passwd {user} | cut -d: -f6")
-    folder, unit = f"{home}/user/han", f"app-{FILES}.service"
+    folder, unit = f"{home}/files/han", f"app-{FILES}.service"
     drop = f"/run/user/{uid}/systemd/user/{unit}.d"
 
     def control(ask):

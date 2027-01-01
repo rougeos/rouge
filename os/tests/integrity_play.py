@@ -330,7 +330,7 @@ echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
 # database (apps/files/src/windowState.ts at the pin: the table open_windows,
-# one row a window, its folder `path` relative to Files' Home, $HOME/user)
+# one row a window, its folder `path` relative to Files' Home, $HOME/files)
 # with Node's SQLite, as the user. A running app keeps the file for itself
 # (T1694), so a copy is read: the log first, so that what goes from it into
 # the database meanwhile is in one of the two. One JSON line: {"ok": true,
@@ -1430,7 +1430,7 @@ def t_play():
              "glib's gio-tool-mime.c does, 'Default application for “inode/directory”: com.rougeos.Files.desktop', then "
              "'Registered applications:' with com.rougeos.Files.desktop among its tab-indented lines, then the "
              "recommended applications' heading (any other text fails); and `gio open /usr`, a folder outside Files' "
-             "Home ($HOME/user), is refused by the framework (kit.opensWithin, T630): gio prints that "
+             "Home ($HOME/files), is refused by the framework (kit.opensWithin, T630): gio prints that "
              "this app opens only what is in Home and exits 2; read every 2 s for 10 s, "
              "no window of com.rougeos.Files is listed (each a checked reading that lists another window) while the "
              "same single process keeps the unit and the name. "
@@ -1439,7 +1439,7 @@ def t_play():
              "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
              "name (within 60 s): the window that was open at the first session's end is back within 60 s (T426), the only one of "
              "com.rougeos.Files, with the same row in Files' database and the keyboard; a press on its close button "
-             "closes it, its row goes, and the same process goes on. Then a new folder $HOME/user/g8-open-<hex> made as the user; a checked reading lists no "
+             "closes it, its row goes, and the same process goes on. Then a new folder $HOME/files/g8-open-<hex> made as the user; a checked reading lists no "
              "window of com.rougeos.Files; `gio open` of that folder exits 0, and within 30 s one window of "
              "com.rougeos.Files is listed, "
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
@@ -2818,7 +2818,7 @@ def t_play():
         checks8["gio names Files the default for folders, and among the registered"] = (
             rc_m == 0 and m_default == "com.rougeos.Files.desktop" and "com.rougeos.Files.desktop" in (m_registered or []))
         ev8.append(f"--- gio mime inode/directory (rc {rc_m}): default {m_default}, registered {m_registered}\n{o_m}")
-        # A folder outside Files' Home ($HOME/user), with no window open:
+        # A folder outside Files' Home ($HOME/files), with no window open:
         # Files declares that it opens only what is in Home (kit.opensWithin,
         # T630), so the framework refuses the call before any of the app's
         # code runs and says why (com.rougeos.Launch.NotInHome), and gio
@@ -3042,7 +3042,7 @@ def t_play():
 
         # G8, an open that reaches Files (apps T557, T576), in this second
         # session, once the window that came back is closed. A
-        # folder made for it under Files' Home ($HOME/user), so that the path
+        # folder made for it under Files' Home ($HOME/files), so that the path
         # shows it reached Files: a plain Activate opens Home itself. The
         # window's folder is read from Files' own database, the row the open
         # made; the compositor's listing gives a window's id, app id and
@@ -3172,7 +3172,7 @@ def t_play():
         g21_offered(v, u, checks21, ev21)
 
         child = f"g8-open-{os.urandom(4).hex()}"
-        rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
+        rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/files/{child}", timeout=60, lines=3)
         # The name can be owned before Files has made its table: a reading
         # that fails is tried again for 20 s, and its error kept if it stays.
         rows_before, end_rb = rows(), time.time() + 20
@@ -3181,7 +3181,7 @@ def t_play():
             rows_before = rows()
         f_2b = files_state()
         no_window_2 = f_2b.get("windows_ok") is True and f_2b["windows"] == []
-        rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/user/{child}", timeout=60, lines=4)
+        rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/files/{child}", timeout=60, lines=4)
         end, f_o2 = time.time() + 30, {}
         while time.time() < end:
             f_o2 = files_state()
@@ -3205,7 +3205,7 @@ def t_play():
             and new_rows is not None and [r.get("path") for r in new_rows] == [child])
         titles = [w.get("title") for w in windows() if w.get("app_id") == "com.rougeos.Files"]
         ev8.append(f"--- the next session: Files at sign-in {f_2}\n--- mkdir {child} (rc {rc_d})\n{o_d}\n"
-                   f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
+                   f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/files/{child} "
                    f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
                    f"the window's title (recorded) {titles}")
 
@@ -3213,7 +3213,7 @@ def t_play():
         # window is there, is refused as a whole; then a valid folder alone is
         # taken, by the same window. gdbus waits, and names the error.
         child2 = f"g8-open-{os.urandom(4).hex()}"
-        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/user/{child2}", timeout=60, lines=3)
+        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/files/{child2}", timeout=60, lines=3)
 
         def open_call(*paths):
             uris = ",".join(f"'file://{p}'" for p in paths)
@@ -3221,14 +3221,14 @@ def t_play():
                          f"--object-path /com/rougeos/Files --method org.freedesktop.Application.Open "
                          f"\"[{uris}]\" '@a{{sv}} {{}}'", timeout=60, lines=4)
         was, f_was = rows(), files_state()
-        rc_o3, o_o3 = open_call(f"/home/{u}/user/{child2}", "/usr")
+        rc_o3, o_o3 = open_call(f"/home/{u}/files/{child2}", "/usr")
         time.sleep(10)
         still, f_still = rows(), files_state()
         checks8["one Open of a folder in Home and one outside: NotInHome, the same window, folder and selection"] = (
             rc_d2 == 0 and rc_o3 != 0 and "com.rougeos.Launch.NotInHome" in o_o3
             and was.get("ok") is True and still == was and f_was["windows_ok"] and f_still["windows_ok"]
             and len(f_was["windows"]) == 1 and f_still["windows"] == f_was["windows"] and same_2(f_still))
-        rc_o4, o_o4 = open_call(f"/home/{u}/user/{child2}")
+        rc_o4, o_o4 = open_call(f"/home/{u}/files/{child2}")
         end, now, f_now = time.time() + 30, {}, {}
         while time.time() < end:
             now, f_now = rows(), files_state()
@@ -3623,7 +3623,7 @@ def t_play():
         checks["a sandboxed app is given our emoji font for emoji"] = (
             rc_e == 0 and f"emoji=/run/host/fonts/noto-emoji/NotoColorEmoji.ttf|{EMOJI_VERSION}" in o_e)
         ev.append(f"--- the sandbox's emoji font (rc {rc_e})\n{o_e}")
-        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/user/Emoji", timeout=120, lines=3)
+        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/files/Emoji", timeout=120, lines=3)
 
         def is_gtk(w):
             return "zenity" in str(w.get("app_id", "")).lower() and w.get("mapped")
@@ -3686,9 +3686,9 @@ def t_play():
         words = o_e.split()
         arch = [w for w in words if w.startswith("--arch=")][:1]
         branch = [w.removeprefix("--branch=") for w in words if w.startswith("--branch=")][:1]
-        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/user/Ordinary", timeout=60, lines=3)
+        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/files/Ordinary", timeout=60, lines=3)
         rows_asked = []
-        for folder in (f"/home/{u}/user", f"/home/{u}/user/Ordinary"):
+        for folder in (f"/home/{u}/files", f"/home/{u}/files/Ordinary"):
             question = " ".join(["flatpak info", f"--file-access={folder}", *arch, "--", sample, *branch])
             rc_q, o_q = rcrun(f"{mgr} {question}", timeout=60, lines=3)
             rows_asked.append((question, rc_q, o_q))
@@ -4389,7 +4389,7 @@ def t_play():
             screendump(qsock, "G7-password-done")
         set_close()
 
-        kept, text = f"/home/{u}/user/before-the-new-password", f"kept-{random.getrandbits(32):08x}"
+        kept, text = f"/home/{u}/files/before-the-new-password", f"kept-{random.getrandbits(32):08x}"
         rc_m, _ = rcrun(f"{mgr} sh -c 'echo {text} > {kept}'", timeout=60, lines=3)
 
         def pass_signin(secret):

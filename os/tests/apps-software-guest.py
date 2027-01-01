@@ -274,7 +274,7 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
     back."""
     user, home = s.user, f"/home/{s.user}"
     share, image = f"{work}/share-software", f"{fg.CEIL_SHARE}/core"
-    out_file = f"{home}/user/fg-software.out"
+    out_file = f"{home}/files/fg-software.out"
 
     named = fg.sh(f"sed '1d; /^#/d; /^$/d' {fg.CEIL_SHARE}/software; stat -c '%U %a %F' {fg.CEIL_GRANTS}/{STORE} && "
                   f"cmp {fg.CEIL_SHARE}/grants/{STORE} {fg.CEIL_GRANTS}/{STORE} && echo same")
@@ -345,12 +345,12 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
         return {"raw": said}
 
     def clean():
-        cleared = fg.sh(f"umount {image} {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {DEV} {CONF} {out_file} {mine} {home}/user/fg-software.text")
+        cleared = fg.sh(f"umount {image} {fg.CEIL_SHARE} && rm -rf {share} {work}/store {work}/large {DEV} {CONF} {out_file} {mine} {home}/files/fg-software.text")
         note("F31: nothing of the stand-in is left", cleared[0] == 0, cleared)
         s.restart()
 
     # A file of the person's, which the sandbox must not show.
-    mine = f"{home}/user/fg-software.mine"
+    mine = f"{home}/files/fg-software.mine"
     fg.as_user(user, f"touch {mine}")
     seen = run("look", mine)
     note("F31: its sandbox has the one socket of the service, and nothing of the person's folder",
@@ -404,13 +404,13 @@ def sandboxed(s, note, evidence, grant, source, repo, work):
         f.write(os.urandom(LARGE))
     os.chmod(f"{work}/large", 0o644)
     was = os.readlink(active) if os.path.islink(active) else os.path.basename(catalogue.get("path", ""))
-    fg.as_user(user, f"cp {text_file} {home}/user/fg-software.text && cp {work}/large {text_file}")
+    fg.as_user(user, f"cp {text_file} {home}/files/fg-software.text && cp {work}/large {text_file}")
     measured = run("measure")
     begin("slow", used.get("marks"))
     first = wait('"first"')
     fg.as_user(user, f"cd {os.path.dirname(active)} && cp -a {was} fg-other && ln -sfn fg-other active")
     slow = wait('"text"').get("text", {})
-    fg.as_user(user, f"cd {os.path.dirname(active)} && ln -sfn {was} active && rm -r fg-other && cp {home}/user/fg-software.text {was}/appstream.xml.gz")
+    fg.as_user(user, f"cd {os.path.dirname(active)} && ln -sfn {was} active && rm -r fg-other && cp {home}/files/fg-software.text {was}/appstream.xml.gz")
     note("F31: a catalogue replaced while its text is read ends with changed",
          first.get("first", 0) > 0 and slow.get("end") == "changed", (first, slow))
 

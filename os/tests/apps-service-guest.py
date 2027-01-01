@@ -219,7 +219,7 @@ put $r "[Runtime]\nname=$r\nruntime=$r/$arch/1\nsdk=$r/$arch/1\n\n[Extension $r.
 put $r.Locale "[Runtime]\nname=$r.Locale\n\n[ExtensionOf]\nref=runtime/$r/$arch/1\n" 1 --runtime --files=files
 put org.rouge.Test.Words "[Application]\nname=org.rouge.Test.Words\nruntime=$r/$arch/1\nsdk=$r/$arch/1\ncommand=x\n" stable
 p=org.rouge.Test.Platform/$arch/1 many="" big=$(printf '%070000d' 0)
-for ((i = 0; i < 501; i++)); do many+="~/user/$i;"; done
+for ((i = 0; i < 501; i++)); do many+="~/files/$i;"; done
 put $3 "[Application]\nname=$3\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=$many\n" stable
 put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\nBIG=$big\n" stable
 put $5 "[Application]\nname=$5\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=home;\nsockets=session-bus;\n" stable
@@ -544,7 +544,7 @@ def permissions(s, test):
     # A file of the person's that is not one of the rules is closed to it: the
     # app's override, a link out of its folder, is followed by Flatpak's own
     # program and not by the service. And while it waits for a question:
-    out_of = f"/home/{user}/user/as-override"
+    out_of = f"/home/{user}/files/as-override"
     link = f"/home/{user}/config/flatpak/overrides/{apps['all']}"
     fg.as_user(user, f"mkdir -p $(dirname {link}) && printf '[Context]\\nshared=!network;\\n' > {out_of} && ln -s {out_of} {link}")
     followed = fg.as_user(user, f"flatpak info --user --show-permissions {apps['all']}")
@@ -566,7 +566,7 @@ def permissions(s, test):
     # once more with nothing but its filter taken away.
     with open(f"{WORK}/changes.py", "w") as f:
         f.write(CHANGES)
-    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/user/to-change"
+    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/files/to-change"
     fg.as_user(user, f"mkdir -p {drop}; echo mine > {target}")
     changes, modes = {}, {}
     for how, line in (("its filter", ""), ("no filter", "SystemCallFilter=\\n")):
