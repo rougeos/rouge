@@ -1470,7 +1470,12 @@ impl Dialogs {
                 }
                 "ok".into()
             }
-            ["show", name] => {
+            // `w h`: at that size, not the one it had.
+            ["show", name, size @ ..] => {
+                if let [w, h] = size {
+                    let win = &mut self.windows.get_mut(*name).unwrap().win;
+                    (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                }
                 cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
                 "ok".into()
             }
