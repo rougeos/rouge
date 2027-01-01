@@ -51,6 +51,7 @@ use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use super::attributes;
 use super::{Item, OpenError, RenameError, Which, entry_name, identify_open, is_refused, open_regular_file, rename_without_replacing, stat_at};
 
 /// What is read, written, waited for and counted at a time, with a look for a cancel each time. Only
@@ -389,7 +390,7 @@ fn copy(
     if !is_same || (!is_shared && bytes != before.len()) {
         return Err(CopyError::SourceChanged);
     }
-    keep(&unfinished.file, &before);
+    keep(&unfinished.file, &source, &before);
     unfinished.file.sync_all().map_err(refused)?;
     control.go_on()?;
     unfinished.name(to, &name)?;
@@ -412,9 +413,9 @@ fn refused(e: io::Error) -> CopyError {
 /// The permissions (never the bits that lend the owner's rights) and the modification time. A volume
 /// that cannot hold them, as FAT, refuses: the copy is then as private as it was made, for the
 /// person alone.
-fn keep(file: &File, source: &Metadata) {
-    let _ = file.set_permissions(Permissions::from_mode(source.permissions().mode() & 0o777));
-    if let Ok(modified) = source.modified() {
+fn keep(file: &File, source: &File, before: &Metadata) {
+    let _ = file.set_permissions(Permissions::from_mode(attributes::permissions(source, before.permissions().mode())));
+    if let Ok(modified) = before.modified() {
         let _ = file.set_times(FileTimes::new().set_modified(modified));
     }
 }
@@ -744,6 +745,40 @@ mod tests {
             // Two files from here on, shared or not.
             File::options().write(true).open(archive.path(b"Film copy.mov")).unwrap().write_all_at(b"changed", 0).unwrap();
             assert!(fs::read(work.path(b"Film.mov")).unwrap() == content, "the source changed with its copy");
+        }
+    }
+
+    /// An access list as the system takes it: the owner may read and write, the named person and the
+    /// owning group have `person` and `group`, and the others `others`.
+    #[cfg(target_os = "linux")]
+    fn give_list(path: &Path, person: u16, group: u16, mask: u16, others: u16) {
+        const NONE: u32 = u32::MAX;
+        let mut list = 2u32.to_le_bytes().to_vec();
+        for (tag, rights, number) in [(0x01u16, 6u16, NONE), (0x02, person, 4242), (0x04, group, NONE), (0x10, mask, NONE), (0x20, others, NONE)] {
+            list.extend(tag.to_le_bytes());
+            list.extend(rights.to_le_bytes());
+            list.extend(number.to_le_bytes());
+        }
+        let path = CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: both names are NUL-terminated, and the value has the length given.
+        let r = unsafe { libc::setxattr(path.as_ptr(), c"system.posix_acl_access".as_ptr(), list.as_ptr().cast(), list.len(), 0) };
+        assert_eq!(r, 0, "{}", io::Error::last_os_error());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copys_permissions_come_from_the_access_list() {
+        // The named person's, the group's, the mask and the others', and what the copy has.
+        let cases = [((6, 0, 6, 0), 0o600), ((6, 6, 4, 0), 0o640), ((0, 6, 6, 4), 0o600), ((4, 6, 6, 6), 0o644)];
+        for way in WAYS {
+            for ((person, group, mask, others), mode) in cases {
+                let (work, archive) = folders("list");
+                work.write(b"a", "mine");
+                give_list(&work.path(b"a"), person, group, mask, others);
+                go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
+                let is = fs::metadata(archive.path(b"b")).unwrap().permissions().mode() & 0o777;
+                assert_eq!(is, mode, "{way:?}: {person} {group} {mask} {others}: {is:o}");
+            }
         }
     }
 
