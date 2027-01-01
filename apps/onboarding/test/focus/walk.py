@@ -1,0 +1,324 @@
+"""The setup with the keyboard alone (T2999): the program of app.tsx, real keys, under the test
+session's compositor (sway) and under ours (desktop/compositor, headless, with its test input).
+
+Every step prints who has the keyboard: ids, roles and the names of controls, never a value that
+was typed and nothing of the recovery key. The checks are the PASS and FAIL lines; the exit status
+is the number of failures.
+
+    node kit/packages/cli/node/cli.mjs build --entry test/focus/app.tsx --css src/app.css \\
+        --out test/focus/dist/app.mjs                                 # in apps/onboarding
+    python3 apps/onboarding/test/focus/walk.py                        # in a headless session
+"""
+import json, os, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.abspath(os.path.join(HERE, "..", ".."))
+REPO = os.path.abspath(os.path.join(APP, "..", ".."))
+KIT = os.path.join(REPO, "kit")
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import App  # noqa: E402
+from checks import check, failures  # noqa: E402
+import focus_at_start as host_of  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "dist", "app.mjs")
+ZONES = ["Africa/Cairo", "America/New_York", "Etc/UTC", "Europe/London", "Europe/Zurich"]
+# evdev codes.
+CODES = {"Escape": 1, "Tab": 15, "Return": 28, "space": 57, "shift": 42, "Down": 108, "Up": 103, "Left": 105, "Right": 106}
+LETTERS = {c: code for row, first in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44))
+           for code, c in enumerate(row, first)}
+
+
+def wait(pred, timeout):
+    return host_of.wait(pred, timeout)
+
+
+class Keys:
+    def __init__(self, host):
+        self.host = host
+
+    def ours(self, **req):
+        return host_of.ask(self.host.ctl, req)
+
+    def state(self, name, state):
+        """`press` or `release` of one key, alone."""
+        if self.host.name == "ours":
+            self.ours(cmd="test_key", code=CODES[name], state=state)
+        else:
+            # wtype lets go of what it holds when it ends: the key stays down for its sleep.
+            if state == "press":
+                self.held = subprocess.Popen(["wtype", "-P", name, "-s", "1200", "-p", name])
+            else:
+                self.held.wait(5)
+
+    def key(self, name, shift=False):
+        if self.host.name == "ours":
+            if shift:
+                self.ours(cmd="test_key", code=CODES["shift"], state="press")
+            self.ours(cmd="test_key", code=CODES[name])
+            if shift:
+                self.ours(cmd="test_key", code=CODES["shift"], state="release")
+        else:
+            mods = (["-M", "shift"], ["-m", "shift"]) if shift else ([], [])
+            subprocess.run(["wtype", *mods[0], "-k", name, *mods[1]], check=True, timeout=5)
+        time.sleep(0.12)
+
+    def text(self, text):
+        if self.host.name == "ours":
+            for c in text:
+                self.ours(cmd="test_key", code=LETTERS[c])
+                time.sleep(0.03)
+        else:
+            subprocess.run(["wtype", "-d", "30", text], check=True, timeout=10)
+        time.sleep(0.2)
+
+    def click(self, x, y):
+        if self.host.name == "ours":
+            self.ours(cmd="test_click", x=int(x), y=int(y))
+        else:
+            for command in (f"set {int(x)} {int(y)}", "press button1", "release button1"):
+                subprocess.run(["swaymsg", "seat", "-", "cursor", *command.split()], check=True, capture_output=True, timeout=5)
+        time.sleep(0.12)
+
+
+class Setup:
+    def __init__(self, host, mode="computer"):
+        self.host, self.keys = host, Keys(host)
+        self.work = tempfile.mkdtemp(prefix="setup-walk-")
+        plan = os.path.join(self.work, "plan.json")
+        with open(plan, "w") as f:
+            json.dump({"turn": 0, "told": [], "timeZones": {"kind": "listed", "zones": ZONES},
+                       "name": {"inForce": "", "defaultName": "sample-pc", "kept": {"kind": "unanswered"}}}, f)
+        env = {"KIT_SYSTEM_HELPER": os.path.join(KIT, "packages", "system", "src", "fakeSetupHelper.mjs"),
+               "KIT_FAKE_COMPUTER_PLAN": plan, "KIT_APP_ID": "com.rougeos.Onboarding", "SETUP_WALK": mode,
+               "SETUP_DISPLAY": "HEADLESS-1", "SETUP_WALLPAPERS": os.path.join(APP, "wallpapers"), "LANG": "en_US.UTF-8",
+               **host.env()}
+        self.a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=APP, env=env)
+        self.a.wait_first_frame(60)
+        self.a.wait_sockets()
+
+    def stop(self):
+        self.a.stop()
+
+    def nodes(self):
+        out, stack = [], [self.a.tree()]
+        while stack:
+            n = stack.pop()
+            out.append(n)
+            stack += n.get("children") or []
+        return out
+
+    def node(self, id):
+        return next((n for n in self.nodes() if n.get("id") == id), None)
+
+    def focused(self):
+        """What has the keyboard: the innermost nodes with the state."""
+        found = [n for n in self.nodes() if "focused" in (n.get("states") or [])]
+        return [(n.get("id"), n.get("role"), n.get("label") if n.get("role") not in ("text", "paragraph") else None,
+                 "disabled" if "disabled" in (n.get("states") or []) else "enabled") for n in found]
+
+    def at(self):
+        return [f[0] for f in self.focused()]
+
+    def say(self, step):
+        print(f"STEP {self.host.name} {step}: keyboard at {self.focused()}", flush=True)
+
+    def page(self, name, then=0.9):
+        """Waits for a panel, and past the half second in which nothing on it confirms."""
+        came = wait(lambda: self.node(f"setup-page-{name}") is not None, 8)
+        time.sleep(then)
+        if not came:
+            raise RuntimeError(f"no panel {name}: {[n.get('id') for n in self.nodes() if str(n.get('id')).startswith('setup-page-')]}")
+        self.say(f"panel {name} came")
+
+    def tab_order(self, step, limit=24):
+        """What Tab reaches from here, once around."""
+        seen = []
+        for _ in range(limit):
+            self.keys.key("Tab")
+            at = self.at()
+            if at and at[-1] in seen:
+                break
+            seen.append(at[-1] if at else None)
+        print(f"ORDER {self.host.name} {step}: {seen}", flush=True)
+
+    def tab_to(self, id, shift=False, limit=24):
+        for _ in range(limit):
+            if id in self.at():
+                return
+            self.keys.key("Tab", shift)
+        raise RuntimeError(f"Tab does not reach {id}; keyboard at {self.focused()}")
+
+    def value(self, id):
+        return (self.node(id) or {}).get("value")
+
+    def click(self, id):
+        x, y, w, h = self.node(id)["bounds"]
+        self.keys.click(x + w / 2, y + h / 2)
+
+    # The way to Privacy, by Tab and Space or Return.
+    def to_privacy(self):
+        self.page("welcome")
+        self.tab_order("welcome")
+        self.tab_to("setup-start")
+        self.keys.key("space")
+        self.page("language")
+        self.tab_order("language")
+        wait(lambda: "disabled" not in ((self.node("setup-next") or {}).get("states") or []), 5)
+        self.tab_to("setup-next")
+        self.keys.key("space")
+        self.page("network")
+        self.tab_order("network")
+        self.tab_to("setup-next")
+        self.keys.key("Return")
+        self.page("zone")
+        self.tab_order("zone")
+        self.tab_to("setup-city")
+        self.keys.text("utc")
+        time.sleep(0.5)
+        self.keys.key("Return")
+        time.sleep(0.5)
+        self.say("zone chosen")
+        wait(lambda: "disabled" not in ((self.node("setup-next") or {}).get("states") or []), 5)
+        self.tab_to("setup-next")
+        self.keys.key("space")
+        self.page("privacy")
+
+    def arrives(self, name):
+        """On the account panel, Full name has the keyboard and takes what is typed."""
+        self.page("account", then=0.1)
+        there = wait(lambda: "setup-full-name" in self.at(), 5)
+        before = self.value("setup-full-name") or ""
+        self.say(f"account after {name}")
+        self.keys.text("hi")
+        typed = wait(lambda: self.value("setup-full-name") == before + "hi", 3)
+        check(f"setup-focus.{self.host.name}.account.{name}", bool(there and typed),
+              {"keyboard": self.focused(), "typing arrived": bool(typed)})
+        time.sleep(0.7)
+
+    def back_to_privacy(self):
+        self.tab_to("setup-back", shift=True)
+        self.keys.key("space")
+        self.page("privacy")
+
+
+def computer(host):
+    s = Setup(host)
+    try:
+        s.to_privacy()
+        s.tab_order("privacy")
+        # The case OS saw: Space on Continue, reached with Tab. Looked at while the key is down too.
+        s.tab_to("setup-next")
+        s.keys.state("space", "press")
+        time.sleep(0.5)
+        s.say("Space down on Continue")
+        s.keys.state("space", "release")
+        s.arrives("space")
+        s.back_to_privacy()
+        s.tab_to("setup-next")
+        s.keys.key("Return")
+        s.arrives("return")
+        s.back_to_privacy()
+        s.say("before a press by pointer, nothing was asked to move")
+        s.click("setup-next")
+        s.arrives("pointer")
+        s.back_to_privacy()
+        s.tab_to("setup-location")
+        s.click("setup-next")
+        s.arrives("pointer-from-a-switch")
+        s.back_to_privacy()
+        s.tab_to("setup-location")
+        s.keys.key("space")
+        s.tab_to("setup-place")
+        s.click("setup-next")
+        s.arrives("pointer-from-a-field")
+        s.back_to_privacy()
+        s.tab_to("setup-access")
+        s.click("setup-next")
+        s.arrives("pointer-from-the-bar")
+        # Every later step of the account panel, and a redraw leaves the keyboard where it is.
+        s.tab_order("account")
+        s.tab_to("setup-password")
+        s.keys.text("qwertyuiop")
+        check(f"setup-focus.{host.name}.account.typing-keeps-the-field", "setup-password" in s.at(), s.focused())
+        s.tab_to("setup-repeat")
+        s.keys.text("qwertyuiop")
+        s.tab_to("setup-next")
+        s.keys.key("space")
+        s.page("recovery")
+        s.tab_order("recovery")
+        s.tab_to("setup-back")
+        s.keys.key("space")
+        time.sleep(1)
+        s.say("recovery, Back: the question")
+        s.keys.key("Escape")
+        time.sleep(1)
+        s.say("recovery, the question dismissed")
+        s.tab_to("setup-kept")
+        s.keys.key("space")
+        s.tab_to("setup-next")
+        s.keys.key("space")
+        wait(lambda: s.node("setup-page-confirming") or s.node("setup-page-signing-in"), 8)
+        time.sleep(1.5)
+        s.say("confirming or signing in")
+    finally:
+        s.stop()
+
+
+def wifi_password(host):
+    s = Setup(host)
+    try:
+        s.page("welcome")
+        s.tab_to("setup-start")
+        s.keys.key("Return")
+        s.page("language")
+        s.tab_to("setup-next")
+        s.keys.key("Return")
+        s.page("network")
+        s.tab_to("setup-network")
+        s.keys.key("Up")
+        s.keys.key("Return")
+        time.sleep(1)
+        s.say("network, a protected one chosen")
+        s.keys.key("Escape")
+        time.sleep(1)
+        s.say("network, the password question dismissed")
+        s.tab_to("setup-back", shift=True)
+        s.keys.key("space")
+        s.page("language")
+        s.tab_to("setup-back", shift=True)
+        s.keys.key("space")
+        s.page("welcome")
+    finally:
+        s.stop()
+
+
+def personal(host):
+    s = Setup(host, "personal")
+    try:
+        s.page("personal", then=1.5)
+        s.tab_order("personal")
+    finally:
+        s.stop()
+
+
+def main():
+    hosts = [host_of.Sway]
+    if os.access(host_of.COMPOSITOR, os.X_OK):
+        hosts.append(host_of.Ours)
+    else:
+        print("UNJUDGED setup-focus.ours: no compositor binary", flush=True)
+    for make in hosts:
+        for walk in (computer, wifi_password, *((personal,) if make is host_of.Sway else ())):
+            host = make()
+            try:
+                walk(host)
+            except Exception as e:
+                check(f"setup-focus.{host.name}.{walk.__name__}", False, {"error": str(e)[:1200]})
+            finally:
+                host.stop()
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
