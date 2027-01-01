@@ -106,25 +106,25 @@ def ui():
 def person(code, timeout=200):
     """Shell code in the person's own session, as their own programs run."""
     become()
-    os.chdir(f"{HOME}/user")
-    r = subprocess.run(["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--", "sh", "-c", f"cd ~/user; {code}"],
+    os.chdir(f"{HOME}/files")
+    r = subprocess.run(["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--", "sh", "-c", f"cd ~/files; {code}"],
                        capture_output=True, text=True, timeout=timeout)
     return {"rc": r.returncode, "out": (r.stdout + r.stderr)[-6000:]}
 
 
 def hashes(*folders):
-    """path -> [inode, sha256, mode] of every file below each of ~/user/FOLDER."""
+    """path -> [inode, sha256, mode] of every file below each of ~/files/FOLDER."""
     become()
     out = {}
     for folder in folders:
-        for at, _, files in os.walk(f"{HOME}/user/{folder}"):
+        for at, _, files in os.walk(f"{HOME}/files/{folder}"):
             for n in files:
                 if n == "beat":  # a check's own running program writes it
                     continue
                 p = os.path.join(at, n)
                 s = os.lstat(p)
                 if stat.S_ISREG(s.st_mode):
-                    out[os.path.relpath(p, f"{HOME}/user")] = [s.st_ino, hashlib.sha256(open(p, "rb").read()).hexdigest()[:16], oct(s.st_mode)]
+                    out[os.path.relpath(p, f"{HOME}/files")] = [s.st_ino, hashlib.sha256(open(p, "rb").read()).hexdigest()[:16], oct(s.st_mode)]
     return out
 
 

@@ -291,7 +291,7 @@ def start(d):
     p = Person(d)
     d.call("setup", getattr(d, "account_size", "24G"), timeout=900)
     f = d.call("facts")
-    pin = getattr(d, "pin", "ab0611d25c")
+    pin = getattr(d, "pin", "72fe67ec1c")
     verdict(f"the image is the one under test (kit {pin})", f["pin"].startswith(pin), **f)
     p.sh("mkdir -p Projects Alpha Beta Gamma Beside && echo project-file > Projects/projects.txt && echo alpha-file > Alpha/alpha.txt "
          "&& mkdir -p Alpha/deep && echo deep-file > Alpha/deep/deep.txt && echo beta-file > Beta/beta.txt && echo gamma-file > Gamma/gamma.txt "

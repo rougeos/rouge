@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *  # noqa: E402,F401,F403
 
 p = start(D)  # noqa: F821
-U = "/home/g38/user"
+U = "/home/g38/files"
 CODE, ZED = "com.visualstudio.code", "dev.zed.Zed"
 S = {}
 
