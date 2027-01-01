@@ -322,8 +322,19 @@ def h9():
     p.open_settings()
     p.open_environment(S["Alpha"]["id"])
     verdict("a) before: Settings is on the environment's page with no switch", not there(), windows=windows())
-    p.sh("busctl --user --timeout=60 call com.rougeos.Store /com/rougeos/Store org.freedesktop.Application Activate 'a{sv}' 0")
-    p.until("Software's window", lambda u: p.window("com.rougeos.Store") and store("software-search"), 90)
+    p.dock("launcher")
+    time.sleep(4)
+    p.shot("sw-launcher")
+    p.type("software")
+    time.sleep(2)
+    p.d.key("ret")
+    try:
+        p.until("Software's window", lambda u: p.window("com.rougeos.Store") and store("software-search"), 90)
+    except Exception:
+        p.shot("sw-not-open")
+        say("windows:", windows(), "errors:", p.u.get("errors"))
+        say("units:", p.sh("systemctl --user list-units 'app-*' --no-legend --plain | cut -c1-120", check=False))
+        raise
     time.sleep(5)
     p.ui()
     if not p.window("com.rougeos.Store")["focused"]:
