@@ -1,4 +1,4 @@
-// T3041. The question before removing an environment: what goes, what stays and what loses it.
+// T3041. The question before removing an environment: what goes and stays, and what is in use.
 import type { FC } from "react";
 import { Dialog } from "@rouge-kit/components";
 import { languageTag, plural, t, useLocale } from "@rouge-kit/intl";
@@ -29,37 +29,40 @@ interface EnvironmentRemoveDialogProps {
 
 export const EnvironmentRemoveDialog: FC<EnvironmentRemoveDialogProps> = (props) => {
   const { name, removal, testID, onConfirm, onCancel } = props;
-  const { folders, shells, isRunning, apps, hasOpenApp } = removal;
+  const { folders, shells, isRunning, apps } = removal;
   const { language } = useLocale();
+  const listOf = (words: readonly string[]) =>
+    new Intl.ListFormat(languageTag(language)).format(words.map((word) => isolated(cleaned(word))));
   const first = folders.length === 1 ? isolated(cleaned(folders[0]!)) : undefined;
-  const list = new Intl.ListFormat(languageTag(language)).format(
-    folders.map((folder) => isolated(cleaned(folder))),
-  );
+  const list = listOf(folders);
+  const unlinked = apps?.length ? listOf(apps) : undefined;
+  const kept =
+    first !== undefined
+      ? t.string`Your ${first} folder will stay.`
+      : folders.length > 3
+        ? t.string`Your folders will stay.`
+        : t.string`Your folders ${list} will stay.`;
+  const lost = [
+    shells > 0 &&
+      t.string`${plural(shells, { one: "# shell will end.", other: "# shells will end." })}`,
+    isRunning && shells === 0 && t.string`What runs in it will stop.`,
+    apps === undefined && t.string`Apps linked to it will be unlinked.`,
+    unlinked !== undefined && t.string`${unlinked} will be unlinked.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <Dialog
-      title={t`Remove Environment?`}
-      // Each line is a whole sentence of its own.
+      title={t`Remove “${name}”?`}
+      // Two paragraphs of whole sentences: what goes and stays, then what is in use.
       description={[
-        t.string`${name} will be removed.`,
-        t.string`Software, settings and files saved only inside it will be deleted.`,
-        first !== undefined
-          ? t.string`Your ${first} folder and everything in it will stay.`
-          : t.string`Your folders ${list} and everything in them will stay.`,
-        shells > 0 &&
-          t.string`${plural(shells, { one: "# shell will end, with what runs in it.", other: "# shells will end, with what runs in them." })}`,
-        isRunning && (shells === 0 || hasOpenApp) && t.string`Programs that still run there will stop.`,
-        apps === undefined && t.string`Apps linked to it will be unlinked from it.`,
-        ...(apps ?? []).map(({ name: app, next }) =>
-          next === undefined
-            ? t.string`${app} will be unlinked from it.`
-            : t.string`${app} will be unlinked from it, and its commands will run in ${next}.`,
-        ),
-        hasOpenApp && t.string`Open apps can use the folders until they quit.`,
+        `${t.string`Software and files saved only inside it will be deleted.`} ${kept}`,
+        lost,
       ]
         .filter(Boolean)
-        .join("\n")}
-      confirmLabel={t`Remove Environment`}
+        .join("\n\n")}
+      confirmLabel={t`Remove`}
       isDestructive
       isWide
       testID={`${testID}-confirm`}

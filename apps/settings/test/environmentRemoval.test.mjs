@@ -40,8 +40,7 @@ const { EnvironmentRemoveDialog, Dialog } = await import(pathToFileURL(bundle).h
 const environment = (folders, sessions = 0, state = "stopped") => ({
   id: "a", folders, state, sessions: Array.from({ length: sessions }, () => ({})),
 });
-const linked = (name, ids, isRunning) => ({ id: name, name, linked: ids, isRunning });
-const others = [{ id: "b", name: "Tools" }];
+const linked = (name, ids) => ({ id: name, name, linked: ids, isRunning: false });
 
 async function asked(t, removal) {
   let tree;
@@ -51,49 +50,55 @@ async function asked(t, removal) {
     }));
   });
   t.after(() => act(() => tree.unmount()));
-  return String(tree.root.findByType(Dialog).props.description).replaceAll(/[\u2066-\u2069]/g, "").split("\n").slice(2);
+  const { title, description } = tree.root.findByType(Dialog).props;
+  const plain = (text) => String(text).replaceAll(/[\u2066-\u2069]/g, "");
+  return [plain(title), ...plain(description).split("\n\n")];
 }
+const GOES = "Software and files saved only inside it will be deleted.";
 
-test("every app linked to it loses it, and one whose commands ran there has the next named", () => {
+test("every app linked to it is unlinked, and no other", () => {
   const removal = whatRemoves(environment(["/u/Projects", "/u/Downloads"]), "ready", [
-    linked("First", ["a", "b"], false),
-    linked("Second", ["b", "a"], false),
-    linked("Only", ["a"], false),
-    linked("Elsewhere", ["b"], true),
-  ], others);
-  assert.deepEqual(removal.folders, ["Projects", "Downloads"]);
-  assert.deepEqual(removal.apps, [
-    { name: "First", next: "Tools" },
-    { name: "Second", next: undefined },
-    { name: "Only", next: undefined },
+    linked("First", ["a", "b"]),
+    linked("Second", ["b", "a"]),
+    linked("Elsewhere", ["b"]),
   ]);
-  assert.equal(removal.hasOpenApp, false);
+  assert.deepEqual(removal.folders, ["Projects", "Downloads"]);
+  assert.deepEqual(removal.apps, ["First", "Second"]);
 });
 
 test("two folders of one name are said by their paths, and unread links are not none", () => {
   const paths = ["/u/a/Assets", "/u/b/Assets"];
-  assert.deepEqual(whatRemoves(environment(paths), "ready", [], []).folders, paths);
-  assert.equal(whatRemoves(environment(paths), "failed", [], []).apps, undefined);
-  assert.deepEqual(whatRemoves(environment(paths), "unsupported", [], []).apps, []);
+  assert.deepEqual(whatRemoves(environment(paths), "ready", []).folders, paths);
+  assert.equal(whatRemoves(environment(paths), "failed", []).apps, undefined);
+  assert.deepEqual(whatRemoves(environment(paths), "unsupported", []).apps, []);
 });
 
-test("an idle environment's question names its folder and nothing that runs", async (t) => {
-  const removal = whatRemoves(environment(["/u/Projects"]), "ready", [], []);
-  assert.deepEqual(await asked(t, removal), ["Your Projects folder and everything in it will stay."]);
+test("an idle environment's question is one paragraph", async (t) => {
+  const removal = whatRemoves(environment(["/u/Projects"]), "ready", []);
+  assert.deepEqual(await asked(t, removal), [
+    "Remove “Website”?",
+    `${GOES} Your Projects folder will stay.`,
+  ]);
 });
 
-test("the question says what runs and which apps lose it only when there are any", async (t) => {
+test("one in use has a second paragraph: what ends and who is unlinked", async (t) => {
   const removal = whatRemoves(
     environment(["/u/Projects", "/u/Downloads"], 1, "running"),
     "ready",
-    [linked("Zed", ["a", "b"], true)],
-    others,
+    [linked("Zed", ["a", "b"]), linked("Code", ["a"])],
   );
   assert.deepEqual(await asked(t, removal), [
-    "Your folders Projects and Downloads and everything in them will stay.",
-    "1 shell will end, with what runs in it.",
-    "Programs that still run there will stop.",
-    "Zed will be unlinked from it, and its commands will run in Tools.",
-    "Open apps can use the folders until they quit.",
+    "Remove “Website”?",
+    `${GOES} Your folders Projects and Downloads will stay.`,
+    "1 shell will end. Zed and Code will be unlinked.",
+  ]);
+});
+
+test("programs with no shell are said to stop, and many folders are not listed", async (t) => {
+  const removal = whatRemoves(environment(["/u/A", "/u/B", "/u/C", "/u/D"], 0, "running"), "ready", []);
+  assert.deepEqual(await asked(t, removal), [
+    "Remove “Website”?",
+    `${GOES} Your folders will stay.`,
+    "What runs in it will stop.",
   ]);
 });

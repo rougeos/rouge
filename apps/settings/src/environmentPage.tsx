@@ -102,7 +102,7 @@ export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
   const isBusy = isSaving || !!links.saving;
   const stopState = item && stopRequest?.environment === item.id ? stopRequest.state : undefined;
   const ending = item && whatStops(item, links.status, links.apps);
-  const removal = item && whatRemoves(item, links.status, links.apps, links.environments);
+  const removal = item && whatRemoves(item, links.status, links.apps);
   const removeState =
     item && removeRequest?.environment === item.id && removeRequest.state !== "removed"
       ? removeRequest.state
