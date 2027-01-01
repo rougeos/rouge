@@ -260,3 +260,22 @@ test("T3063 a result that the new answer no longer has opens nothing, then or la
   await p.s.list(p.edition("later"), "v3");
   assert.equal(p.s.shows().tiles, 2);
 });
+
+// T3063: rows are keyed by the app alone, so a list has one tile for an app however many copies.
+test("T3063 an app that two sources offer, or that is installed twice, has one tile", async t => {
+  const s = await open(t, "one-tile");
+  const copy = { id: "org.example.Map0", name: "Map 0", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: false, others: [] };
+  const second = { ...source, name: "second", title: "Second" };
+  await s.watch("v1");
+  await s.list([source, second], "v1",
+    [copy, { ...copy, source: "second", branch: "beta", place: "system", installation: "other" }]);
+  const names = () => s.screen.root.findAllByType(AppTile).map(tile => tile.props.app.id);
+  assert.equal(names().length, 12);
+  assert.equal(new Set(names()).size, 12);
+  const sidebar = () => s.screen.root.find(n => typeof n.type === "string" && n.props.role === "tree");
+  await act(() => sidebar().props.onFocus({ isFromKeyboard: true }));
+  await act(() => sidebar().props.onKeyDown({ key: "ArrowDown" }));
+  await act(() => sidebar().props.onKeyDown({ key: "Enter" }));
+  assert.deepEqual(names(), ["org.example.Map0"]);
+});
