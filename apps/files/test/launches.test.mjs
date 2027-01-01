@@ -58,7 +58,7 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          import { createContext, createElement, useContext, useLayoutEffect, useRef } from "react";
+          import { createContext, createElement, useContext, useEffect, useLayoutEffect, useRef } from "react";
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
@@ -82,8 +82,15 @@ await build({
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
           export const useViewSize = () => host.shownSize;
-          export const Window = ({ id, children, isRestorable = true, initialSize, onResizeEnd, onClose, isShown = true }) => {
+          // The ids as Files raises them: the last one is in front.
+          export const bringForward = id => { (host.raised ??= []).push(id); return true; };
+          export const Window = ({ id, children, isRestorable = true, initialSize, onShown, onResizeEnd, onClose, isShown = true }) => {
             const surface = useRef({}).current;
+            useEffect(() => {
+              if (!children || surface.isOnScreen) return;
+              surface.isOnScreen = true;
+              onShown?.();
+            });
             useLayoutEffect(() => {
               if (!isShown) return;
               host.windows.set(id, surface);
@@ -3788,8 +3795,10 @@ for (const frontFirst of [true, false]) {
       assert.equal(host.windows.size, 0);
       assert.equal(windows.keys().length, 2);
 
+      host.raised = [];
       assert.equal(await reopen(activate, 2), second.id);
       assert.deepEqual([...host.windows.values()].map(state), want);
+      assert.deepEqual(host.raised.slice(-2), [first.id, second.id]);
 
       // Nothing is left over for a later opening, and a close is a close again.
       const [front, behind] = [...host.windows.values()];
@@ -3838,6 +3847,7 @@ for (const isInNewWindow of [true, false]) {
       const session = await quitSession(t);
       const { windows, user, first, second } = session;
       await quitAll(second, first);
+      host.raised = [];
       const reply = reopen({ kind: "open", paths: [join(user, "Other")], isInNewWindow }, 3);
       await reply;
       const [asked, ...kept] = [...host.windows.values()];
@@ -3845,6 +3855,7 @@ for (const isInNewWindow of [true, false]) {
       assert.equal(asked.window.get().path, "Other");
       assert.deepEqual(kept.map(state), expected(session));
       assert.equal(windows.keys().length, 3);
+      assert.deepEqual(host.raised.slice(-3), [first.id, second.id, asked.id]);
     });
 }
 
@@ -3894,6 +3905,7 @@ test("Show in Files after Quit shows the item first, with the kept windows besid
   const [asked, ...kept] = [...host.windows.values()];
   assert.deepEqual(asked.window.get().selected, ["note"]);
   assert.deepEqual(kept.map(surface => surface.id), [second.id, first.id]);
+  assert.deepEqual(host.raised.slice(-3), [first.id, second.id, asked.id]);
 });
 
 test("Quit while a kept window is still loading keeps it", { timeout: 5000 }, async t => {
