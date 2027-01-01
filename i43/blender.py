@@ -40,6 +40,11 @@ def parts(tag):
     say(tag, "shared parts:", p.sh("flatpak list --runtime --columns=application,branch,origin,installation,size", check=False))
 
 
+def shared():
+    out = p.sh("flatpak list --runtime --columns=application,branch,origin,installation", check=False)
+    return {tuple(line.split()) for line in out.splitlines() if line.strip()}
+
+
 def app(name, term, appid, shortname):
     if not wins(p, STORE):
         launch(p, "software", STORE, settle=8)
@@ -68,6 +73,7 @@ def app(name, term, appid, shortname):
     say(shortname, "remote-info:", p.sh(f"flatpak remote-info flatport {appid} 2>&1 | head -20", check=False, timeout=200))
     disk()
     since = now_()
+    had = shared()
     t0 = time.monotonic()
     tap(p, STORE, bytext("Install", "button"), "install", 60)
     seen, last = [], None
@@ -96,6 +102,11 @@ def app(name, term, appid, shortname):
     parts(shortname)
     disk()
     verdict(f"{shortname}: installs from Flatport", done, seconds=took, failed=failed, last=last)
+    if shortname == "stremio" and done:
+        new = sorted(shared() - had)
+        again = [r for r in new if any(r[:2] == o[:2] for o in had)]
+        verdict("stremio: five shared parts fetched, all from Flatport, none from Flathub", len(new) == 5 and all(r[2] == "flatport" for r in new), new=new)
+        verdict("stremio: no second copy of a part the computer has (GL.default 26.08)", not again, again=again, had=sorted(had))
     if not done:
         return
     say(shortname, "info:", p.sh(f"flatpak info {appid} 2>&1", check=False))
