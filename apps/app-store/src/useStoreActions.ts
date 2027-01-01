@@ -23,6 +23,8 @@ interface Request {
   readonly kind: "install" | "update" | "remove";
   readonly build: Pick<OfferedApp, "id" | "source" | "commit">;
   readonly reply: { readonly kind: "sending" } | ServiceResult<{ readonly job: string }>;
+  /** How its job failed. */
+  readonly failed?: AppJob;
   /** An answer to Cancel says nothing about the outcome of the job. */
   readonly cancelReply?: { readonly kind: "sending" } | ServiceResult<Record<string, never>>;
   readonly isPending: boolean;
@@ -106,7 +108,7 @@ export function storeRequests() {
       listeners.add(notify);
       return () => { listeners.delete(notify); };
     },
-    revise(request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending" | "completed">>) {
+    revise(request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending" | "completed" | "failed">>) {
       const latest = byId.get(request.build.id);
       if (latest?.build !== request.build || (change.isPending === false && !latest.isPending)) return;
       put({ ...latest, ...change }, change.isPending === false ? request.build.id : undefined);
@@ -171,8 +173,8 @@ export function storeRequests() {
   };
 }
 
-// Why a job failed that says nothing against the offer it was made from.
-const MAY_PASS: readonly string[] = ["Offline", "SourceDown", "NoRoom", "NoFramework", "Interrupted", "Failed"];
+// What says that the person has a copy already: List shows it, and no offer would help.
+const HAS_COPY: readonly string[] = ["AlreadyInstalled", "OtherSource", "InImage"];
 
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
@@ -194,7 +196,7 @@ export const useStoreActions = controller(function useStoreActions(
   }), [requests]);
   const request = useSyncExternalStore(subscribe, () => selectedId ? requests.get(selectedId) : undefined);
   const jobId = request?.reply.kind === "done" ? request.reply.value.job : undefined;
-  const job = request?.completed?.job ?? (jobId ? jobs?.find(item => item.job === jobId) : undefined);
+  const job = request?.completed?.job ?? request?.failed ?? (jobId ? jobs?.find(item => item.job === jobId) : undefined);
   const isBusy = !id || !jobs || busy(jobs, id);
 
   // A completion may be the first we hear about work from another window.
@@ -217,6 +219,12 @@ export const useStoreActions = controller(function useStoreActions(
     for (const item of jobs) {
       if (!finished(item)) continue;
       next.add(item.job);
+      // A failure is kept with its request: it is still said when the person comes
+      // back to the page, also after Watch no longer names the job (T3094).
+      const asked = item.step === "failed" && item.appId.kind === "value" ? requests.get(item.appId.value) : undefined;
+      if (asked && !asked.failed && asked.reply.kind === "done" && asked.reply.value.job === item.job) {
+        requests.revise(asked, { failed: item });
+      }
       if (ended.current?.has(item.job)) continue;
       // A round can skip an open app without posting a job for it.
       // Either change can land during List, even before our first Watch.
@@ -244,16 +252,13 @@ export const useStoreActions = controller(function useStoreActions(
     const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
     if (shouldRead && request?.isPending && job && finished(job)) {
       requests.revise(request, { isPending: false });
-      // Removed by the person on this page: the source is asked again, so that
-      // Install follows from permissions read anew (T3051).
-      if (request.kind === "remove" && job.step === "done") {
+      // The person's own install that ended without the app, or their removal: the
+      // source is asked again, so that Install follows from permissions read anew
+      // (T3051, T3074, T3094).
+      const lacksApp = job.step === "cancelled" || (job.step === "failed" && !HAS_COPY.includes(job.error));
+      if (request.kind === "install" ? lacksApp : request.kind === "remove" && job.step === "done") {
         affected.current = new Set();
         lookAgain();
-      } else if (job.step === "cancelled" || (job.step === "failed" && MAY_PASS.includes(job.error))) {
-        // Canceled, or stopped by what passes: the offer still fits, so the page
-        // looks again and the person may press once more (T3074).
-        affected.current = new Set();
-        recheckLocal();
       } else reconcile();
     } else if ((didReconnect && !id) || (shouldRead && !request?.isPending)) {
       reconcile();
@@ -333,7 +338,16 @@ export const useStoreActions = controller(function useStoreActions(
       if (!started.current.has(request.build)) started.current.set(request.build, reading);
       return;
     }
-    const finish = () => requests.revise(request, { isPending: false });
+    const finish = () => {
+      requests.revise(request, { isPending: false });
+      // Refused by the call itself because the offer had changed (T3094).
+      if (request.kind === "install" && request.reply.kind === "failed" &&
+          appsServiceError(request.reply.error) === "Changed") {
+        // In place of the local reread that a settled request asks for.
+        affected.current = new Set();
+        lookAgain();
+      }
+    };
     if (request.reply.kind === "unknown" || (jobId && !job && started.current.get(request.build) !== reading)) {
       if (isBusy) return;
       return requests.verify(request, call, () => {
@@ -343,7 +357,7 @@ export const useStoreActions = controller(function useStoreActions(
     }
     // Watch can report the end before the start call answers.
     if (!jobId || (job && finished(job))) finish();
-  }, [request, jobId, job, isBusy, reading, source, call, isCurrent, requests]);
+  }, [request, jobId, job, isBusy, reading, source, call, isCurrent, requests, lookAgain]);
 
   // Taking either Update or Remove must also retire the other action
   // before React renders the pending request.

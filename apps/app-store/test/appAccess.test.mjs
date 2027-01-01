@@ -449,7 +449,7 @@ test("the exact Install job finishes on either side of the reply, then only List
   }
 });
 
-test("a Changed reply or early Changed job requires a new Look and deliberate press", async t => {
+test("a Changed reply or early Changed job looks anew by itself and waits for a deliberate press", async t => {
   for (const early of [false, true]) {
     const s = await installing(t);
     const press = s.current.install;
@@ -463,9 +463,11 @@ test("a Changed reply or early Changed job requires a new Look and deliberate pr
     }
     await s.calls.at(-1).answer(available);
     if (early) assert.equal(s.current.job.error, "Changed");
-    assert.equal(s.current.store.page.offered, undefined);
+    // Looked up anew without a press (T3094), and nothing is installed by that.
+    assert.equal(s.calls.at(-1).method, "Look");
     assert.equal(s.current.install, undefined);
-    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List"]);
+    await act(press);
+    assert.equal(s.calls.filter(c => c.method === "Install").length, 1);
     await s.select({ id, offer: { source: offer.source } });
     await act(() => s.current.store.reload());
     await s.calls.at(-1).answer(available);
@@ -4213,15 +4215,15 @@ test("an older Look can offer the build without proving the name, developer or v
   }
 });
 
-test("T851 an install that found no room offers Install again, with no new Look", async t => {
+test("T851 an install that found no room offers Install again, looked up anew", async t => {
   const s = await installing(t);
   await act(s.current.install);
   await s.calls.at(-1).answer({ job: "ours" });
   await s.calls[1].progress(snapshot({ ...selectedJob, step: "failed", error: "NoRoom" }));
   await s.calls.at(-1).answer(available);
   assert.equal(s.current.job.error, "NoRoom");
-  assert.equal(s.current.store.page.isLookDeferred, false);
+  await s.calls.at(-1).answer(offered);
   await act(s.current.install);
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List", "Install"]);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List", "Look", "Install"]);
   assert.deepEqual(s.calls.at(-1).parameters, { id, ...offer });
 });

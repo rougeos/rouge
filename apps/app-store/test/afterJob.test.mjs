@@ -85,7 +85,8 @@ async function open(t, name, props, rows = [{ bundle: `app/${id}/ARCH/stable`, n
     await watch(done);
     while (pending(appsService.list).length) await list([], sources);
   }
-  return { screen, calls, pending, answer, watch, list, button, press, says, remove };
+  const said = () => textOf(screen.root);
+  return { screen, calls, pending, answer, watch, list, button, press, says, said, textOf, remove };
 }
 
 for (const section of ["library", "discover"]) {
@@ -281,3 +282,57 @@ test("T3074 Update All: a press that follows it at once does not cancel, and bac
   await s.press("Update All");
   assert.equal(sent(appsService.updateAll), 2);
 });
+
+// What the service can answer for a job that failed (T3094). The three that say the person has a
+// copy are left to what List shows.
+const ERRORS = ["Offline", "SourceDown", "BadSignature", "UnknownSource", "SourceOff", "UnknownApp", "NoCatalogue",
+  "NoRoom", "NotInstalled", "Changed", "Busy", "UnknownJob", "TooLate", "NoRuntime", "NoFramework", "Interrupted",
+  "BadRequest", "NotAllowed", "Failed", "SomethingNewer"];
+const FAILURE = /Software couldn’t|You’re offline|enough space/;
+
+for (const error of ERRORS) {
+  test(`T3094 after an install that failed with ${error}: the line, and Install again`, async t => {
+    const s = await installing(t, `failed-${error}`);
+    const fields = error === "NoFramework" ? { error, too_old: "framework" } : { error };
+    await s.watch({ ...install, step: "failed", ...fields });
+    while (s.pending(appsService.list).length) await s.list([]);
+    assert.match(s.said(), FAILURE, "before the source answered");
+    if (s.pending(appsService.look).length) await s.answer(appsService.look, offer);
+    assert.match(s.said(), FAILURE, "and after");
+    assert.ok(s.button("Install"), "Install");
+    assert.ok(!s.says("Reload this page"), "nothing to do by hand");
+    s.now.at += 2000;
+    await s.press("Install");
+    assert.equal(s.sent(appsService.install), 2);
+    assert.doesNotMatch(s.said(), FAILURE, "gone at the next press");
+  });
+}
+
+for (const isAway of [false, true]) {
+  test(`T3094 the failure is still there on coming back${isAway ? ", also when it came while away" : ""}`, async t => {
+    const s = await installing(t, `kept-${isAway}`);
+    const failed = { ...install, step: "failed", error: "Failed" };
+    const leave = () => act(() => s.screen.root.find(n => n.props.onPress && String(n.props.label) === "Back").props.onPress());
+    const back = async () => {
+      await act(() => s.screen.root.findAllByType(AppTile)[0].props.onPress());
+      while (s.pending(appsService.list).length) await s.list([]);
+      if (s.pending(appsService.look).length) await s.answer(appsService.look, offer);
+    };
+    if (isAway) await leave();
+    await s.watch(failed);
+    while (s.pending(appsService.list).length) await s.list([]);
+    if (s.pending(appsService.look).length) await s.answer(appsService.look, offer);
+    if (!isAway) {
+      await act(() => new Promise(resolve => setTimeout(resolve, 1100)));
+      await leave();
+    }
+    // The service no longer names the job.
+    await s.watch();
+    await back();
+    assert.match(s.said(), FAILURE);
+    assert.ok(s.button("Install"), "Install");
+    const line = s.screen.root.findAll(n => typeof n.type !== "string" && n.props.role === "status")
+      .filter(n => FAILURE.test(s.textOf(n)));
+    assert.equal(line.length === 0, !isAway, "announced once");
+  });
+}
