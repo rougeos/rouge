@@ -23,6 +23,7 @@ set +e
 export KIT_COMPOSITOR=$T/desktop/compositor/target/checked/rouge-compositor
 cd "$T/kit"
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { tail -30 /tmp/addon.log; exit 1; }
+mkdir -p target/addon; (cd ../desktop/system && cargo build --release --locked -q --bin kit-system) && install -m 755 ../desktop/system/target/release/kit-system target/addon/ || echo "FAIL no system helper"
 packages/components/test/behaviour.sh --only link-question > /tmp/b.log 2>&1 || true
 grep -E "^(PASS|FAIL|UNJUDGED)" /tmp/b.log | cut -c1-600; tail -25 /tmp/b.log | cut -c1-300
 eval "$(tests/lib/session.sh start 1)"
