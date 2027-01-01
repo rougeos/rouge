@@ -1,5 +1,5 @@
 // One app's page, one step in from the list of apps: everything about that app in one place (D143:
-// "one obvious place to change their mind"). What it can use (camera, microphone, your files,
+// "one obvious place to change their mind"). Its own settings first, where it has any (D578). What it can use (camera, microphone, your files,
 // notifications), whether it opens at sign-in, its size under its name, and at the bottom, apart,
 // the actions that remove something. No switch to keep it running (owner, 2026-12-30: an app runs
 // only with a window or a status icon). The same switches are
@@ -8,11 +8,12 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow } from "@rouge-kit/icons";
 import { Column, Section, SectionRow } from "@rouge-kit/components";
-import type { Setting } from "./catalog.ts";
+import { SETTINGS, type Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { useSystem } from "./useSystem.ts";
 import { AreaTile } from "./areaTile.tsx";
 import { SettingRow } from "./settingRow.tsx";
+import { AppSettings } from "./appSettings.tsx";
 import { strings } from "./strings.ts";
 
 //
@@ -48,6 +49,7 @@ const Layout = tiwi(Column)`
 export const AppPage: FC<AppPageProps> = props => {
   const { appId, values, markedId, testID, onChange } = props;
   const app = useSystem().apps.find((a) => a.id === appId)!;
+  const ownSettings = SETTINGS.filter((p) => p.setting.app === appId).map((p) => p.setting);
   const own = (id: string) => `${id}@${app.id}`;
   const start: Record<string, SettingValue> = {
     "app.camera": app.camera === true, "app.microphone": app.microphone === true, "app.files": "All Your Files", "app.notifications": app.id !== "music",
@@ -77,6 +79,9 @@ export const AppPage: FC<AppPageProps> = props => {
       <Section testID={`${testID}-card`}>
         <SectionRow label={app.name} detail={app.size} picture={<AreaTile icon={appWindow} hue="indigo" size="large" />} testID={`${testID}-card-row`} />
       </Section>
+      {ownSettings.length > 0 ? (
+        <AppSettings appId={app.id} appName={app.name} settings={ownSettings} values={values} markedId={markedId} testID={`${testID}-own`} onChange={onChange} />
+      ) : null}
       {groups.map((g, gi) => (
         <Section key={gi} title={g.title} testID={`${testID}-g${gi}`}>
           {g.items.map((s) => (

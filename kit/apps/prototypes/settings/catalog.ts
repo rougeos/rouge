@@ -44,6 +44,8 @@ export interface Setting {
   readonly also?: readonly string[];
   /** It sits one step further in than its group (inside a list's row: an app's page, a network's). */
   readonly isDeeper?: boolean;
+  /** One of an app's own settings (D578): its id in the list of apps. Drawn on that app's page. */
+  readonly app?: string;
   /** Shown only on a computer with a battery. */
   readonly needsBattery?: boolean;
   /** Shown only on a computer known to have none. */
@@ -390,6 +392,7 @@ export const THINGS: readonly Thing[] = [
     groups: [
       { items: [
         { id: "apps.list", title: "Installed Apps", control: custom, also: ["uninstall", "remove app", "delete app", "app size", "installed"] },
+        { id: "terminal.textSize", title: "Text Size", control: select("11 pt", ["10 pt", "11 pt", "12 pt", "13 pt", "14 pt"]), isDeeper: true, app: "terminal", also: ["terminal text size", "terminal font size", "bigger text", "smaller text", "font size"] },
         { id: "app.camera", title: "Camera", control: off(), isDeeper: true, also: ["allow camera"] },
         { id: "app.files", title: "Your Files", control: select("All Your Files", ["All Your Files", "Only What You Choose", "None"]), isDeeper: true, also: ["folder access", "allow folder", "file permission"] },
         { id: "app.uninstall", title: "Uninstall", control: button("Uninstall…", true), isDeeper: true, also: ["uninstall app", "remove app"] },

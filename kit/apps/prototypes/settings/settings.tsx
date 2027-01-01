@@ -66,6 +66,8 @@ export interface SettingsProps {
   readonly width?: number;
   readonly height?: number;
   readonly isAppWindow?: boolean;
+  /** Told of each value chosen (a canvas entry that shows the app the setting is for). */
+  readonly onValueChange?: (id: string, value: SettingValue) => void;
   readonly testID?: string;
 }
 
@@ -156,7 +158,7 @@ const PANE_TOP = 54;
 const SIDEBAR_WIDTH = 200, MIN_SIDEBAR_WIDTH = 160, MAX_SIDEBAR_WIDTH = 320;
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, isPageCrossFaded, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, isPageCrossFaded, width = 980, height = 680, isAppWindow, onValueChange, testID = "settings" } = props;
   const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
@@ -171,7 +173,11 @@ export const Settings: FC<SettingsProps> = props => {
   };
   const areas = areasOf(structure).map(named);
   const isHome = structure.nav === "home";
-  const { values, setValue } = useSettingValues(initialValues);
+  const { values, setValue: keepValue } = useSettingValues(initialValues);
+  const setValue = (id: string, value: SettingValue) => {
+    keepValue(id, value);
+    onValueChange?.(id, value);
+  };
   // A page opened directly (a canvas entry) has the page that holds it behind it: the app's list,
   // the area, home.
   const [start] = useState((): readonly Place[] => {
@@ -244,6 +250,11 @@ export const Settings: FC<SettingsProps> = props => {
     if (!at) {
       return thing.title;
     }
+    // An app's own setting is on that app's page.
+    const app = system.apps.find((a) => a.id === placedOf(id).setting.app);
+    if (app != null) {
+      return `${at.area.title} › ${app.name}`;
+    }
     const holder = areas.find((a) => a.id === at.area.id) ?? at.area;
     const block = partsOf(holder).find((b) => b.thing === thing.id);
     if (block != null && layout !== "page" && !isSplit(holder)) {
@@ -265,7 +276,7 @@ export const Settings: FC<SettingsProps> = props => {
     setQuery("");
     setMark(id);
     if (setting.isDeeper) {
-      pages.show({ area: at.area.id, thing: "apps", app: "calls" });
+      pages.show({ area: at.area.id, thing: "apps", app: setting.app ?? "calls" });
     } else {
       pages.show({ area: at.area.id, thing: isFurther ? thing.id : undefined });
     }
