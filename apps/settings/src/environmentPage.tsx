@@ -19,6 +19,9 @@ import { EnvironmentApps } from "./environmentApps.tsx";
 import { EnvironmentColors } from "./environmentColors.tsx";
 import { EnvironmentDialog } from "./environmentDialog.tsx";
 import { EnvironmentFolders } from "./environmentFolders.tsx";
+import { EnvironmentRemoveDialog } from "./environmentRemoveDialog.tsx";
+import { EnvironmentRemoveSection } from "./environmentRemoveSection.tsx";
+import { whatRemoves } from "./environmentRemoval.ts";
 import { SettingsPage } from "./settingsPage.tsx";
 import { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
 import { useEnvironments } from "./useEnvironments.ts";
@@ -31,9 +34,16 @@ import { useProjectsFolder } from "./useProjectsFolder.ts";
 export interface EnvironmentPageProps {
   readonly environmentsService: Pick<
     DevelopmentEnvironmentsService,
-    "create" | "rename" | "setColor" | "setFolders"
+    "create" | "rename" | "setColor" | "setFolders" | "remove"
   >;
   readonly linksService: Pick<EnvironmentLinksService, "link" | "unlink">;
+}
+
+interface EnvironmentPageViewProps extends EnvironmentPageProps {
+  /** The environment whose page is shown first. */
+  readonly defaultSelected?: string;
+  /** The question before removing that environment is open. */
+  readonly isInitiallyAskingRemoval?: boolean;
 }
 
 //
@@ -46,8 +56,9 @@ export interface EnvironmentPageProps {
 // Component.
 //
 
-export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
-  const { environmentsService, linksService } = props;
+export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
+  const { environmentsService, linksService, defaultSelected, isInitiallyAskingRemoval } =
+    props;
   const {
     environments,
     images,
@@ -57,6 +68,8 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
     refusedFolder,
     isSaving,
     restartNeeded,
+    removeRequest,
+    remove,
     create,
     rename,
     setFolders,
@@ -69,10 +82,18 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
   const [{ selected, editing }, navigate] = useState<{
     readonly selected?: string;
     readonly editing?: { readonly before: DevelopmentEnvironment | undefined };
-  }>({});
+  }>({ selected: defaultSelected });
+  const [isAskingRemoval, setAskingRemoval] = useState(!!isInitiallyAskingRemoval);
   const item = environments.find((one) => one.id === selected);
+  // One that went while its removal was being followed leaves the list, not a page about nothing.
+  const isRemovedHere = !item && !!removeRequest && removeRequest.environment === selected;
   const environmentName = item && isolated(cleaned(item.name));
   const isBusy = isSaving || !!links.saving;
+  const removal = item && whatRemoves(item, links.status, links.apps);
+  const removeState =
+    item && removeRequest?.environment === item.id && removeRequest.state !== "removed"
+      ? removeRequest.state
+      : undefined;
   const hasImages = imagesStatus === "ready" && images.some((image) => image.isDefault);
   const testID = "settings-environments";
 
@@ -136,6 +157,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
 
   const open = (id?: string) => {
     clearProblem();
+    setAskingRemoval(false);
     navigate({ selected: id });
   };
   const edit = () => {
@@ -152,6 +174,13 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
     if (id) {
       // Hiding an in-flight request leaves the person on the page they chose.
       navigate((current) => (current.editing === editing ? { selected: id } : current));
+    }
+  };
+
+  const removeShown = async (id: string) => {
+    if (await remove(id)) {
+      // A page that the person went to in the meantime stays.
+      navigate((current) => (current.selected === id ? {} : current));
     }
   };
 
@@ -247,13 +276,30 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                 onChangeLink={links.changeLink}
               />
             )}
+            <EnvironmentRemoveSection
+              name={environmentName}
+              state={removeState}
+              isDisabled={isBusy}
+              testID={`${testID}-remove`}
+              onRemove={() => setAskingRemoval(true)}
+              onCheck={() => {
+                clearProblem();
+                refresh();
+              }}
+            />
           </>
-        ) : selected ? (
+        ) : selected && !isRemovedHere ? (
           <Section>
             <SectionRow label={t`This environment is no longer available.`} isStatus />
           </Section>
         ) : (
-          <Section>
+          <Section
+            note={
+              environments.length === 0
+                ? t`Terminal and apps that run commands need an environment.`
+                : undefined
+            }
+          >
             <SectionRow
               label={t`Add an Environment`}
               detail={imageProblem}
@@ -310,6 +356,21 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
           </Section>
         )}
       </SettingsPage>
+      {isAskingRemoval && item && environmentName && removal && (
+        <EnvironmentRemoveDialog
+          name={environmentName}
+          removal={removal}
+          testID={`${testID}-remove`}
+          onConfirm={() => {
+            if (!mayConfirm()) {
+              return;
+            }
+            setAskingRemoval(false);
+            void removeShown(item.id);
+          }}
+          onCancel={() => setAskingRemoval(false)}
+        />
+      )}
       {editing && (
         <EnvironmentDialog
           environment={editing.before}

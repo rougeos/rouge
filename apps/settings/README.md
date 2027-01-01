@@ -30,6 +30,13 @@ appear. An app’s commands run in the first environment you linked.
 Switching it off in one environment keeps its other links. An open app
 keeps access to the old folders until it quits.
 
+**Remove…**, at the end of an environment’s page, asks first. Software and
+files saved only inside it are deleted; your folders are not touched. Open
+shells end, and linked apps are unlinked. An app that is also linked to
+another environment runs its commands there from then on, and an app that
+is open keeps access to the folders until it quits. The first environment,
+Development, is like any other, and is not made again once removed.
+
 The Password page follows the signed-in account’s allowed actions. Kit
 keeps the current password, the new one and its repetition in
 [native fields](../../kit/docs/proposals/password-field.md). The window
