@@ -81,6 +81,7 @@ function theFlow(): StartFailFlow {
       return () => clearTimeout(timer);
     },
     now: Date.now,
+    log,
   }));
 }
 

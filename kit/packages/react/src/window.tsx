@@ -14,9 +14,9 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC, type R
 import type { Text } from "@rouge-kit/intl";
 import { newSurface } from "./displayScale.ts";
 import { log } from "./platform.ts";
-import { addWindowSignalListener, claimWindow, releaseWindow, showWindow, type HostNode, type WindowClaim } from "./reconciler.ts";
+import { addWindowSignalListener, claimWindow, releaseWindow, showWindow, type HostNode, type WindowClaim, type CloseReason } from "./reconciler.ts";
 import { mountSurface, SurfaceContext } from "./surfaces.ts";
-import { closeWindow, WindowActionsContext } from "./unfinishedWork.ts";
+import { closeWindow, holdOthersDialog, WindowActionsContext } from "./unfinishedWork.ts";
 
 //
 // Props.
@@ -96,15 +96,19 @@ export interface WindowProps {
   readonly isClosable?: boolean;
   /** Whether the person may minimize the window; default true, as `isClosable`. */
   readonly isMinimizable?: boolean;
-  /** The person closed the window (its close button, the window menu, a shortcut). Its content
-   *  has been taken down; the app removes the `<Window>` here, and forgets the window if it keeps
-   *  windows (D501: a close the person asks for retires it). Until it is removed and rendered
+  /** The window is closed, and why. `closed`: the person closed this window (its close button, the
+   *  window menu, a shortcut, Close Window). `quit`: they quit the app (its Quit command, Command-Q,
+   *  the menu bar, the dock), or the session is ending; an app that stays without a window hears
+   *  this for each of its windows, one that ends with its windows for each but the last, whose
+   *  `onClosing` says `quit`. Its content has been taken down; the app removes the `<Window>` here.
+   *  An app that keeps its windows (D501) forgets one that is `closed`, and keeps one that is `quit`,
+   *  to open it again at the next start. Until it is removed and rendered
    *  again, it draws nothing.
    *
    *  While the app has work under way (`setUnfinishedWork`), the window stays on screen until the
    *  app has answered, at most half a second: a commit that takes this `<Window>` away and renders
    *  another, with a key of its own, has the new content in the same window. */
-  readonly onClose: () => void;
+  readonly onClose: (reason: CloseReason) => void;
   /** Whether the app shows the window; default true. False hides it, and its content is not
    *  mounted meanwhile (the children render only while it is shown); at a visible start it keeps
    *  the window the process started with from showing (the app wants none for that start). Set
@@ -204,7 +208,7 @@ export const Window: FC<WindowProps> = props => {
         isClosedRef.current = true;
         setOpen(false);
       },
-      told: () => latest.current.onClose(),
+      told: reason => latest.current.onClose(reason),
       resized: size => latest.current.onResizeEnd?.(size),
     }, isClosedRef.current);
     claimRef.current = claim;
@@ -229,7 +233,8 @@ export const Window: FC<WindowProps> = props => {
   // (A dialog over another program's window is no place to quit this one from: Command-Q there would
   // close other windows than the one in front.)
   const isOthersDialog = parent !== undefined;
-  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id), isQuitByClose: !isOthersDialog && around.isQuitByClose }, [around, isOthersDialog]);
+  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id), isQuitByClose: !isOthersDialog && around.isQuitByClose, isQuitByKey: !isOthersDialog && around.isQuitByKey }, [around, isOthersDialog]);
+  useLayoutEffect(() => (isOthersDialog ? holdOthersDialog(surface) : undefined), [isOthersDialog, surface]);
 
   if (!isDrawn) return null;
   return (

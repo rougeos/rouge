@@ -59,6 +59,7 @@ await build({
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const FileDialogs = () => null;
           export const isWindowlessStart = () => false;
+          export const bringForward = () => true;
           export const render = element => host.render(element);
           export const log = () => {};
           export const Window = ({ children }) => children;

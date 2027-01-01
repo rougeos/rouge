@@ -58,8 +58,10 @@ export type EnvironmentSetup =
   /** Not there yet, and nothing is being downloaded. `isMetered`: the download waits for a
    *  connection that is not metered; left out for any other reason, and for none. */
   | { readonly kind: "waiting"; readonly isMetered?: true }
-  /** Bytes of the parts known so far, so `total` can grow. Each is left out while not known. */
-  | { readonly kind: "fetching"; readonly received?: number; readonly total?: number }
+  /** Bytes of the parts known so far, so `total` can grow. Each is left out while not known.
+   *  `isWaitingForNetwork`: nothing has come for a while, for want of a network. That is no failure: the download
+   *  goes on by itself once there is one, and it is left out again then. */
+  | { readonly kind: "fetching"; readonly received?: number; readonly total?: number; readonly isWaitingForNetwork?: true }
   | { readonly kind: "ready" }
   /** Nothing is left half made: a new session, or `fetch`, tries again. */
   | { readonly kind: "failed"; readonly reason: SetupFailure };
@@ -82,6 +84,9 @@ export interface EndedSession {
 export interface DevelopmentEnvironment extends Environment {
   readonly folders: readonly string[];
   readonly state: "stopped" | "running";
+  /** Whether what runs there has other folders than `folders`: they come with its next start. False again as soon
+   *  as they are in force. Left out by a service from before it, which says it in the answer to `setFolders` alone. */
+  readonly isRestartNeeded?: boolean;
   readonly sessions: readonly EnvironmentSession[];
   readonly ended: readonly EndedSession[];
   /** The full name of the image it was made with, which never changes. The list of images may no longer
@@ -538,7 +543,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 }
 
 function environmentOf(item: unknown): DevelopmentEnvironment {
-  const { id, name, color, folders, state, sessions, ended, image, setup } = fieldsOf(item);
+  const { id, name, color, folders, state, restart_needed, sessions, ended, image, setup } = fieldsOf(item);
   const known = ENVIRONMENT_COLORS.find((one) => one === color);
   if (state !== "running" && state !== "stopped") throw new Error("not a state");
   return {
@@ -548,6 +553,7 @@ function environmentOf(item: unknown): DevelopmentEnvironment {
     ...(image != null && { image: textOf(image) }),
     folders: listOf(folders, textOf),
     state,
+    ...(restart_needed != null && { isRestartNeeded: truthOf(restart_needed) }),
     sessions: listOf(sessions, (row) => {
       const { id, name, windows, folder } = fieldsOf(row);
       return { id: textOf(id), name: textOf(name), windows: countOf(windows), ...(folder != null && { folder: textOf(folder) }) };
@@ -578,7 +584,12 @@ function setupOf(v: unknown): EnvironmentSetup {
     case "waiting": return reason === "metered" ? { kind: state, isMetered: true } : { kind: state };
     case "ready": return { kind: state };
     case "fetching":
-      return { kind: state, ...(received != null && { received: countOf(received) }), ...(total != null && { total: countOf(total) }) };
+      return {
+        kind: state,
+        ...(received != null && { received: countOf(received) }),
+        ...(total != null && { total: countOf(total) }),
+        ...(reason === "no_network" && { isWaitingForNetwork: true }),
+      };
     case "failed": return { kind: state, reason: SETUP_FAILURES[String(reason)] ?? "failed" };
     default: throw new Error("not a setup");
   }
