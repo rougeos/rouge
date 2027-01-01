@@ -19,10 +19,10 @@ interface ConnectionProps {
 
 export const Connection: FC<ConnectionProps> = props => {
   const { pair, connect, onChange } = props;
-  const { status, terminal, onResize } = useShell(pair, connect);
+  const { status, isLive, terminal, onResize } = useShell(pair, connect);
   useLayoutEffect(() => {
-    onChange(pair, { status, terminal, onResize });
+    onChange(pair, { status, isLive, terminal, onResize });
     return () => onChange(pair, undefined);
-  }, [pair, status, terminal, onResize, onChange]);
+  }, [pair, status, isLive, terminal, onResize, onChange]);
   return undefined;
 };

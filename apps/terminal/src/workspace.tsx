@@ -2,14 +2,14 @@
 import { useCallback, useRef, useState, type FC } from "react";
 import { Copy, Paste, SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import {
-  Button, Column, Icon, IconButton, JoinedButtons, Menu, Pressable, Row, SplitView, Tabs, Toolbar,
+  Button, Column, CommandContextMenu, Icon, IconButton, JoinedButtons, Menu, Pressable, Row, SplitView, Tabs, Toolbar,
   WindowContent, WindowFrame, useMetrics, type MenuEntry, type SplitViewPane,
 } from "@rouge-kit/components";
 import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
-import { ClearHistory, NewSession, NewTab, Refresh } from "./commands.ts";
+import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
 import { Connection } from "./connection.tsx";
 import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
@@ -296,10 +296,12 @@ export const Workspace: FC<WorkspaceProps> = props => {
   useCommandHandler(NewTab, () => add("tab"), { isEnabled: canCreate && !!tab });
   useCommandHandler(NewSession, () => host && start(host.id), { isEnabled: canCreate && !!host });
   useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });
-  useCommandHandler(Copy, () => active?.terminal.copy(), { isEnabled: !!active });
-  useCommandHandler(Paste, () => active?.terminal.paste(), { isEnabled: !!active && !active.status });
-  useCommandHandler(SelectAll, () => active?.terminal.selectAll(), { isEnabled: !!active });
-  useCommandHandler(ClearHistory, () => active?.terminal.clearHistory(), { isEnabled: !!active });
+  // While the history is still arriving, the terminal does none of these.
+  const hasScreen = !!active && (active.isLive || !!active.status);
+  useCommandHandler(Copy, () => active?.terminal.copy(), { isEnabled: hasScreen });
+  useCommandHandler(Paste, () => active?.terminal.paste(), { isEnabled: !!active?.isLive });
+  useCommandHandler(SelectAll, () => active?.terminal.selectAll(), { isEnabled: hasScreen });
+  useCommandHandler(ClearHistory, () => active?.terminal.clearHistory(), { isEnabled: hasScreen });
 
   function sessionTitle(item: WorkspaceSession) {
     const number = sessions.filter(other => other.environment === item.environment).indexOf(item) + 1;
@@ -376,8 +378,12 @@ export const Workspace: FC<WorkspaceProps> = props => {
                     updateTab({ ...tab, activePane: pair.session });
                   }
                 }}>
-                {shell && <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
-                  textSize={11} focusRequest={focusRequest} isInactive={!isSelected} onRefresh={refresh} />}
+                {shell && (
+                  <CommandContextMenu label={EDIT_TITLE} items={EDIT_ITEMS} shouldFill testID={`terminal-menu-${pair.session}`}>
+                    <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
+                      textSize={11} focusRequest={focusRequest} isInactive={!isSelected} onRefresh={refresh} />
+                  </CommandContextMenu>
+                )}
               </Pane>
             );
           })}

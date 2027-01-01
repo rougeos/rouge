@@ -5,6 +5,8 @@ import type { connectTerminal, Session, TerminalConnection } from "./sessions.ts
 
 export interface ShellData extends Pick<TerminalViewProps, "terminal" | "onResize"> {
   readonly status: "ended" | "lost" | "missing" | "refused" | undefined;
+  /** The history is drawn and the shell takes input. */
+  readonly isLive: boolean;
 }
 
 export const useShell = controller(function useShell(
@@ -17,6 +19,7 @@ export const useShell = controller(function useShell(
     onBell: () => {},
   });
   const [status, setStatus] = useState<ShellData["status"]>();
+  const [isLive, setIsLive] = useState(false);
 
   useLayoutEffect(() => {
     if (!connect) {
@@ -39,7 +42,7 @@ export const useShell = controller(function useShell(
       if (!size || lifetime.signal.aborted) {
         return;
       }
-      client = connect(pair, terminal, size, lifetime.signal, () => {});
+      client = connect(pair, terminal, size, lifetime.signal, () => {}, setIsLive);
       connection.current = client;
       const end = await client.finished;
       if (connection.current !== client) {
@@ -69,6 +72,7 @@ export const useShell = controller(function useShell(
 
   return {
     status,
+    isLive: isLive && !status,
     terminal,
     onResize: useCallback<ShellData["onResize"]>(async size => connection.current?.onResize(size) ?? "over", []),
   };
