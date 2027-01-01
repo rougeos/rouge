@@ -9,7 +9,7 @@ import type { Disks } from "@rouge-kit/system/disks";
 import {
   crashedRun, currentRun, forgetCrashedWindow, isWindowlessStart, log, onClosing, onLaunch, quit,
   render, setUnfinishedWork, Window,
-  type ClosingReason, type WindowSize,
+  type ClosingReason, type CloseReason, type WindowSize,
 } from "@rouge-kit/react";
 import { destinationName } from "./byteNames.ts";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
@@ -270,7 +270,7 @@ export async function startFiles(
         log("[Files] Unable to remove the saved window");
       }
     };
-    const close = (browser: Browser, instance: number, reason: Exclude<ClosingReason, "ended"> = "closed") => {
+    const close = (browser: Browser, instance: number, reason: CloseReason) => {
       if (finished || browser.instance !== instance) {
         return;
       }

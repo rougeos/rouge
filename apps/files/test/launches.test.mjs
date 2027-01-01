@@ -90,7 +90,8 @@ await build({
               return () => { host.windows.delete(id); };
             }, [id, isShown]);
             useLayoutEffect(() => {
-              const controls = { isRestorable, initialSize, resize: onResizeEnd, close: onClose };
+              const close = (reason = "closed") => onClose(reason);
+              const controls = { isRestorable, initialSize, resize: onResizeEnd, close };
               Object.assign(surface, controls, { id });
               Object.assign(host, controls, { isShown, window: surface, browserId: id });
             });
