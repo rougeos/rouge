@@ -190,6 +190,18 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
     { isInstalled: true, report: page?.access, isVisible: !!page?.installed },
   ];
 
+  // An installed app with nothing to list has no details to open. The page before installing keeps them.
+  const hasDetails = reports.some(({ isInstalled, report, isVisible }) => {
+    if (!isVisible || report?.kind !== "done") {
+      return false;
+    }
+    if (!isInstalled) {
+      return true;
+    }
+    const rights = "access" in report.value ? report.value.access : undefined;
+    return rights?.kind === "value" && rights.value.gets.length + rights.value.refused.length > 0;
+  });
+
   return (
     <Layout>
       {reports.filter(copy => copy.isVisible).map(({ isInstalled, report }) => {
@@ -204,13 +216,19 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
         const pending = app?.asks.kind === "value" &&
           ("permissions" in app || isUntold || (app.isFirstStart.kind === "value" && app.isFirstStart.value))
           ? [...new Set(app.asks.value)] : [];
-        const questions = pending.length > 0 && new Intl.ListFormat(languageTag(language)).format(pending.map(word => {
+        // For an installed app the sentence names only what the image asks about
+        // (os/services/answers/words), so that it is true of each one.
+        const named = isUntold
+          ? pending.filter(word => ["files", "microphone", "notifications", "reauthentication"].includes(word)) : pending;
+        const questions = named.length > 0 && new Intl.ListFormat(languageTag(language), { type: isUntold ? "unit" : "conjunction" }).format(named.map(word => {
           switch (word) {
             case "notifications": return t.string`notifications`;
-            case "files": return isInstalled && !isUntold ? t.string`files` : t.string`seeing and changing files in your folders`;
+            case "files": return isUntold ? t.string`files in your folders`
+              : isInstalled ? t.string`files` : t.string`seeing and changing files in your folders`;
             case "camera": return t.string`camera`;
-            case "microphone": return t.string`microphone`;
-            case "reauthentication": return t.string`letting the computer confirm it’s you`;
+            case "microphone": return isUntold ? t.string`the microphone` : t.string`microphone`;
+            case "reauthentication": return isUntold ? t.string`the computer’s check that it’s you`
+              : t.string`letting the computer confirm it’s you`;
             case "location": return t.string`location`;
             default: return field(word);
           }
@@ -223,9 +241,11 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
           <Report key={isInstalled ? "installed" : "offered"}>
             <Label>
               <Icon icon={shieldCheck} size={19} className="text-primary" />
-              <Heading role="heading">{isInstalled && !isUntold ? t`Current Access` : t`Permission Requests`}</Heading>
+              <Heading role="heading">{!isInstalled ? t`Permission Requests`
+                : app && !isUntold ? t`Current Access` : t`Permissions`}</Heading>
             </Label>
-            {app && (
+            {/* The page's head names an installed app's source already. */}
+            {app && (!isInstalled || isExpanded) && (
               <Meta>{isInstalled ? t`Installed from ${source} · ${branch}` : t`Package from ${source} · ${branch}`}</Meta>
             )}
             {isExpanded && app && <Meta><Tr>Build {commit}</Tr></Meta>}
@@ -238,10 +258,11 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
               </Body>
             ) : (
               <>
-                <Meta>{!rights.value.gets.length ? t`No access without asking. The app may request access as you use it.`
+                <Meta>{!rights.value.gets.length ? isUntold ? t`This app has no access without asking you.`
+                  : t`No access without asking. The app may request access as you use it.`
                   : isInstalled ? t`This version has the following access without asking. It may ask for more as you use it.`
                   : t`This version would have the following access without asking. It may ask for more as you use it.`}</Meta>
-                {app?.hasRequests === false && <Body><Tr>This package lists no permission requests for automatic access.</Tr></Body>}
+                {app?.hasRequests === false && !isUntold && <Body><Tr>This package lists no permission requests for automatic access.</Tr></Body>}
                 {visible?.map(({ what, from, isAsked }, index) => (
                   <Column key={index}>
                     {permission(what)}
@@ -258,7 +279,10 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
                 {grants && visible && grants.length > visible.length && <Meta><Tr>Shared appearance files · Read only</Tr></Meta>}
                 {rights.value.refused.map(({ what, part }, index) => {
                   const isPending = (!isInstalled || isUntold) && part.length === 0 && isPendingRequest(what, pending);
-                  if (isPending && !isExpanded) {
+                  // What an installed app gets of a request may stand above already.
+                  const isListed = isUntold && part.length > 0 &&
+                    part.every(item => visible?.some(grant => JSON.stringify(grant.what) === JSON.stringify(item)));
+                  if ((isPending || isListed) && !isExpanded) {
                     return undefined;
                   }
                   return (
@@ -277,7 +301,7 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
               </>
             )}
             {questions && (isUntold
-              ? <Body><Tr>The app asks for your permission for {questions}.</Tr></Body>
+              ? <Body><Tr>It asks you first before it uses: {questions}.</Tr></Body>
               : <Body><Tr>When you open the app, you’ll be asked about {questions}.</Tr></Body>)}
             {/* Settings has a page for these two answers and for no other yet. */}
             {isUntold && (pending.includes("microphone") || pending.includes("reauthentication")) && (
@@ -292,7 +316,7 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
           </Report>
         );
       })}
-      {reports.some(copy => copy.isVisible && copy.report?.kind === "done") && (
+      {hasDetails && (
         <Button isBare icon={isExpanded ? chevronDown : chevronRight} onPress={() => setExpanded(!isExpanded)}>
           {isExpanded ? t`Hide Permission Details` : t`Show Permission Details`}
         </Button>

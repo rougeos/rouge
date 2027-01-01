@@ -47,7 +47,7 @@ function installedPage(name: string, answer: object): Fake {
 
 const share = { kind: "share", name: "network" };
 const MUCH = installedPage("Video Room", {
-  asks: ["files", "camera", "microphone", "notifications"],
+  asks: ["files", "microphone", "notifications"],
   access: {
     gets: [
       { what: share, from: "app", asked: true },
