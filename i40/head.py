@@ -13,7 +13,9 @@ OUT_DIR = [None]
 
 def begin(d, out):
     OUT_DIR[0] = out
-    return Steps(start(d).d)
+    s = Steps(start(d).d)
+    print("booted", d.call("root", "bootc status --format json 2>/dev/null | head -c 1500; echo; head -3 /etc/os-release")["out"], flush=True)
+    return s
 
 
 def windows(u, app):

@@ -38,7 +38,7 @@ try:
     guest("mkdir -p /run/g7 && chmod 755 /run/g7")
     for src, dst in ((f"{HERE}/guest.py", "probe.py"), ("os/tests/first-question-guest.py", "g38.py"), ("os/tests/guest_lib.py", "guest_lib.py"), ("os/tests/dialogs-guest.py", "dialogs.py")):
         lib.push_file(v, src, f"/run/g7/{dst}")
-    guest("chmod 644 /run/g7/*.py /run/g7/*.sh")
+    guest("chmod 644 /run/g7/*.py")
     D = Desk(guest, q, str(out))
     runpy.run_path(f"{HERE}/{scenario}", init_globals={"D": D, "OUT": str(out)}, run_name="scenario")
 except Exception:  # noqa: BLE001
