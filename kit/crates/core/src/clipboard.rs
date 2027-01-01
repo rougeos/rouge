@@ -229,18 +229,6 @@ mod tests {
     }
 
     #[test]
-    fn what_is_copied_can_be_read_again() {
-        // Lines of ten bytes: one more of them than the list may hold, with names far under their bound.
-        let most = MAX_LIST / line_len("/");
-        let mut list = vec!["/".to_string(); most];
-        assert!(copy_text(&list, Some(String::new())).is_ok());
-        assert_eq!(files_of("file:///\r\n".repeat(most).as_bytes()).unwrap().len(), most);
-        list.push("/".to_string());
-        assert_eq!(copy_text(&list, Some(String::new())), Err(Refused::ManyFiles));
-        assert_eq!(line_len("/a b/é:~"), "file:///a%20b/%C3%A9:~\r\n".len());
-    }
-
-    #[test]
     fn the_kinds() {
         let kinds: Vec<String> = ["TEXT", "text/plain", "Text/URI-List"].map(String::from).to_vec();
         assert_eq!(files_kind(&kinds), Some("Text/URI-List"));

@@ -165,7 +165,7 @@ fn begin(is_again: bool, tx: &mut Tx) {
 }
 
 fn read_files(this: Try, kinds: Vec<String>, tx: &mut Tx) {
-    let Some(kind) = files_kind(&kinds).filter(|_| !is_sandboxed()) else {
+    let Some(kind) = files_kind(&kinds).filter(|_| !is_sandboxed()).map(str::to_string) else {
         return read_text(this, &kinds, Vec::new(), tx);
     };
     tx.read_clipboard_format(kind, move |_: &mut Host, list, tx| {
