@@ -575,7 +575,8 @@ if (opened instanceof LiveDb) {
 ```
 
 It keeps SQLite's rollback journal, which maps no file, so a full disk is an error of the one write and
-the old value stays. The price is that a reading and a commit shut each other out:
+the old value stays. Do not ask `isDiskFull` alone: where a quota is what is full, SQLite says "unable to
+open database file". The price is that a reading and a commit shut each other out:
 
 - **Only for something tiny that is written seldom.** Never the app's main database, and never window
   places or drafts: those are written often, by one process (`open`, `openState`). A database that keeps
