@@ -368,7 +368,7 @@ fn each_listen_bit_is_one_event_s() {
         ("onChangeText", "input"), ("onChange", "input"), ("onBlur", "focus"), ("onHoverChange", "hover"),
         ("onHoverIn", "hover"), ("onHoverOut", "hover"), ("onKeyDown", "key"), ("onContextMenu", "context"),
         ("onPointerMove", "pointer"), ("onSelectionChange", "selection"), ("onOfferStart", "offer_drag"),
-        ("onOfferEnd", "offer_drag"), ("onTextTopChange", "text_top"),
+        ("onOfferEnd", "offer_drag"), ("onTextTopChange", "text_top"), ("onUnusedKey", "focus"),
     ];
     let start = RECONCILER.find("const EV: ").expect("the reconciler's table of events");
     let table = &RECONCILER[start..start + RECONCILER[start..].find("\n];").expect("its end")];

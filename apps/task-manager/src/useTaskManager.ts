@@ -62,6 +62,12 @@ export function sameLaunches(a: readonly Launch[], b: readonly Launch[]) {
   return a.length === b.length && includesLaunches(b, a);
 }
 
+// The same launches, none of which lost a unit. An app's sandbox is told a moment after its launch.
+export function growsFrom(group: readonly Launch[], launches: readonly Launch[]) {
+  return group.length === launches.length && launches.every(copy => group.some(other =>
+    other.id === copy.id && copy.starts.every(start => other.starts.includes(start))));
+}
+
 function launchesOf(group: readonly AppCopy[]) {
   const starts = group.flatMap(copy => copy.starts);
   if (!group.length || group.some(copy => !copy.start || !copy.starts.length) || starts.some(start => !start)

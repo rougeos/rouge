@@ -304,6 +304,11 @@ if (SOCK) {
         answer({});
       } else if (cmd === "bring") {
         answer({ isOpen: ((ids ?? [id]) as string[]).map((one) => bringForward(one)).every(Boolean) });
+      } else if (cmd === "bring-close") {
+        // Asked forward and taken away in the same turn: the answer to the asking comes after.
+        bringForward(id);
+        fromSocket.set(ids);
+        answer({});
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
         answer({});

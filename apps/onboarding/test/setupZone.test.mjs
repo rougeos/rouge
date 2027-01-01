@@ -10,11 +10,13 @@ import {
   current,
   fake,
   Fakes,
+  focused,
   ids,
   nodes,
   render,
   send,
   ShellSurface,
+  under,
   useComputerSetup,
   useSetupNetwork,
   useSetupZone,
@@ -321,3 +323,53 @@ test("offline setup waits for the exact zone, keeps Privacy separate and resumes
   assert.ok(node("setup-page-zone"));
   assert.deepEqual(settings.writes, [india]);
 });
+
+for (const isMoved of [false, true]) {
+  const name = isMoved ? "stays where the person moved it" : "goes to the search field";
+  test(`the keyboard ${name} when the zones come after the panel (T2999)`, async (t) => {
+    const settings = fixture();
+    // No list yet: the panel shows with no field, and Back is all it has.
+    settings.timeZones.observe = (publish) => {
+      settings.publish = publish;
+      return () => {};
+    };
+    const keyboard = { layout: "us", variant: "" };
+    const fakes = [
+      fake(useComputerSetup, function useReading() {
+        const zone = useSystemValue(settings.timeZone);
+        return {
+          account: { kind: "ready", create() {} },
+          reading: { language: kept("en_US.UTF-8"), keyboard: kept(keyboard), timeZone: zone.value },
+          layouts: [keyboard],
+        };
+      }),
+      fake(useSetupNetwork, () => ({ state: { kind: "unknown" }, rows: [], password: { isEmpty: true } })),
+    ];
+    const h = createElement;
+    ids.clear();
+    nodes.clear();
+    t.after(async () => act(async () => render(null)));
+    await act(async () =>
+      render(
+        h(Fakes, { fakes }, h(ShellSurface, { name: "setup", level: "aboveAll", keyboard: "whileShown" },
+          h(ComputerSetup, { draft: computerDraft(), settings, suggestions: {}, isFrozen: true }))),
+      ),
+    );
+    await act(async () => send({ t: "press", id: ids.get("setup-next") }));
+    assert.ok(nodes.get(ids.get("setup-page-zone")));
+    assert.equal(ids.has("setup-city"), false);
+    if (isMoved) {
+      // The keyboard goes from the buttons to something else: the row hears that it left.
+      await act(async () => {
+        for (const [id, props] of nodes) {
+          if (under(ids.get("setup-back"), id) && props.ev & 131072) send({ t: "focuswithin", id, on: false });
+        }
+      });
+    }
+    focused.length = 0;
+    await act(async () => settings.publish(listed(utc, india)));
+    const field = ids.get("setup-city");
+    assert.ok(field);
+    assert.equal(focused.some((id) => under(field, id)), !isMoved);
+  });
+}

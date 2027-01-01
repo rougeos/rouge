@@ -176,7 +176,7 @@ test("installed apps, including a refusal and no answer, follow renames and inst
   fake.set({ linkableApps: ["another"] });
   state.installed = [installed("another")];
   await act(async () => state.changed());
-  await ready();
+  await until(() => state.page.apps[0]?.id === "another");
   assert.deepEqual(
     state.page.apps.map((app) => app.id),
     ["another"],
@@ -219,8 +219,7 @@ test("unlink names just one environment, promotes the next, and linking again ap
   assert.equal(fake.calls.filter((name) => name === "Apps").length, 1);
   state.installed = [installed(editor)];
   await act(async () => state.page.refresh());
-  await ready();
-  assert.equal(state.page.apps[0].isRunning, undefined);
+  await until(() => state.page.apps[0].isRunning === undefined);
   assert.equal(fake.calls.filter((name) => name === "Apps").length, 2);
 });
 
@@ -251,8 +250,7 @@ test("an empty eligible list differs from an older service, refusal, read failur
   ]) {
     state.onApps = async () => answer;
     await act(async () => state.page.refresh());
-    await until(() => state.page.status !== "loading");
-    assert.equal(state.page.status, status);
+    await until(() => state.page.status === status);
     assert.equal(state.page.refusal, answer.reason === "notAllowed" ? answer.reason : undefined);
     assert.deepEqual(state.page.apps, []);
     state.page.changeLink(editor, "a", false);
@@ -260,8 +258,7 @@ test("an empty eligible list differs from an older service, refusal, read failur
   }
   state.onApps = undefined;
   await act(async () => state.page.refresh());
-  await ready();
-  assert.equal(state.page.apps.length, 3);
+  await until(() => state.page.apps.length === 3);
 });
 
 test("a newer installation reading and Close retire pending eligibility answers", async (t) => {
@@ -273,11 +270,10 @@ test("a newer installation reading and Close retire pending eligibility answers"
     return pending.promise;
   };
   await act(async () => state.changed());
-  await until(() => signals.length === 1 || state.page.status === "ready");
-  assert.equal(signals.length, 1);
+  await until(() => signals.length === 1);
   state.onApps = async () => ({ kind: "read", apps: ["new"] });
   await act(async () => state.changed());
-  await ready();
+  await until(() => state.page.apps[0]?.id === "new");
   assert.equal(signals[0].aborted, true);
   await act(async () => pending.resolve({ kind: "read", apps: [editor] }));
   assert.deepEqual(
@@ -318,9 +314,8 @@ test("a read refusal, failed reading, missing service and empty inventory all di
   state.installed = [];
   fake.set({ environments: [], links: {} });
   await act(async () => state.page.refresh());
-  await ready();
+  await until(() => state.page.status === "ready" && state.page.environments.length === 0);
   assert.deepEqual(state.page.apps, []);
-  assert.deepEqual(state.page.environments, []);
 });
 
 test("an uncertain reply reads back the actual links without repeating a change", async (t) => {
@@ -407,4 +402,38 @@ test("an environment added, renamed or removed and a link made elsewhere reload 
   await until(() => state.page.status === "ready" && String(state.page.apps[1].linked) === tools.id);
   assert.equal(state.lists, lists + 1);
   await ready();
+});
+
+test("reading again leaves the page, its questions and a press on a switch as they are (T3064)", async (t) => {
+  const { state, fake, ready } = await fixture(t);
+  const before = state.page;
+  state.statuses.length = 0;
+  const lists = state.lists;
+  await act(async () => state.changed());
+  await until(() => state.lists > lists);
+  await act(async () => sleep(20));
+  assert.equal(state.statuses.includes("loading"), false);
+  assert.equal(state.page.changeLink, before.changeLink);
+  assert.equal(state.page.apps[0].linked, before.apps[0].linked);
+  // Pressed while the next reading is still out.
+  const slow = Promise.withResolvers();
+  state.refresh = slow.promise;
+  await act(async () => state.changed());
+  assert.equal(state.page.status, "ready");
+  state.refresh = undefined;
+  await act(async () => state.page.changeLink(editor, "b", false));
+  await ready();
+  assert.deepEqual(state.writes, [["Unlink", { app: editor, environment: "b" }]]);
+  assert.deepEqual(state.page.apps[0].linked, ["a"]);
+  assert.equal(state.statuses.includes("loading"), false);
+  await act(async () => slow.resolve({ isCurrent: true }));
+  // The page still reads after the press cut a reading short.
+  state.installed = [...state.installed, installed("removed")];
+  fake.set({ linkableApps: [editor, "refused", "removed", "new"] });
+  await act(async () => state.changed());
+  await until(() => state.page.apps.some((app) => app.id === "removed"));
+  state.installed = state.installed.filter((app) => app.id !== "removed");
+  await act(async () => state.changed());
+  await until(() => !state.page.apps.some((app) => app.id === "removed"));
+  assert.equal(state.statuses.includes("loading"), false);
 });

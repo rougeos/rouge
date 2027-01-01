@@ -436,6 +436,10 @@ def step(hc, renderer, target, work):
             bus.sleeps(True)
             gone = bool(select.select([bus.sleep_lines[-1]], [], [], 2.5)[0])
             took = time.monotonic() - t0
+            if not gone:
+                # (Seen once, and not in 546 rounds after it. Whether it heard of the sleep is in its log: T3069.)
+                print(*(f"  log: {line}" for line in c.logged().splitlines()[-40:]), sep="\n", flush=True)
+                print(f"  lines {len(bus.sleep_lines)}, told of the lock {bus.locked}, of nobody {bus.hints}, the sleep at {t0:.2f}", flush=True)
             if is_lit and wait_for(is_dark, 0.15, 0.01):
                 say(gone and 0.25 <= took <= 0.44, f"the dark that comes while the machine goes to sleep gives a program that does not come to rest no more time: {took:.2f} s")
             else:
