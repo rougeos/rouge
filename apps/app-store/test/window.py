@@ -1,9 +1,11 @@
 """Software's keys in a window, pressed for real (T3035): Find puts the keyboard in the search field,
-Back goes back with the field in use and without, and Close Window and Quit end the app from both."""
+Back goes back with the field in use and without, and Close Window and Quit end the app from both. Then the same on our desktop, under our
+compositor, where the key is Command (T1796): UNJUDGED without its binary (KIT_COMPOSITOR)."""
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
@@ -11,10 +13,13 @@ BUILD = KIT.parent / "build"
 sys.path.insert(0, str(KIT / "packages/components/test"))
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR, ask  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
 from kitapp import App, find  # noqa: E402
 
 SEARCH = "software-search"
+# The kernel's numbers of the keys.
+LOGO, Q, W, F = 125, 16, 17, 33
 
 
 def nodes(value):
@@ -109,6 +114,52 @@ def ends(n, name, stroke, isSearching):
         app.stop()
 
 
+def command_ends(work, n, name, code, isSearching):
+    """One start under a compositor of its own, ended by Command with the key `code`."""
+    rt = os.path.join(work, name)
+    os.mkdir(rt, 0o700)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    control = os.path.join(rt, name + ".control")
+    with open(os.path.join(rt, "compositor.log"), "w") as log:
+        compositor = subprocess.Popen(
+            [COMPOSITOR, "--headless", "--size", "1280x800", "--renderer", "pixman", "--socket", name, "--control",
+             "--no-shell-folders", "--wallpaper", "none"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    app = None
+
+    def command(key_code):
+        ask(control, {"cmd": "test_key", "code": LOGO, "state": "press"})
+        ask(control, {"cmd": "test_key", "code": key_code})
+        ask(control, {"cmd": "test_key", "code": LOGO, "state": "release"})
+
+    try:
+        if not wait_for(lambda: os.path.exists(control), tries=60):
+            raise RuntimeError("the compositor did not start")
+        token = ask(control, {"cmd": "test_token"})["token"]
+        app = App(bundle=str(BUILD / "software-window/app.mjs"), cwd=APP, size="1024x724", n=n,
+                  args=("--title-bar", "hidden"), env={
+                      "KIT_LANG": "en", "XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name,
+                      "XDG_ACTIVATION_TOKEN": token, "XDG_CURRENT_DESKTOP": "Rouge"})
+        app.wait_first_frame(30)
+        app.wait_sockets()
+        app.inspect.idle(5)
+        if isSearching:
+            command(F)
+            check(f"software.command.{name}.field", wait_for(lambda: searching(app)), focused(app))
+        command(code)
+        try:
+            app.p.wait(5)
+        except subprocess.TimeoutExpired:
+            pass
+        check(f"software.command.{name}", app.p.poll() is not None, "the app is still running")
+    finally:
+        if app:
+            app.stop()
+        compositor.terminate()
+        compositor.wait(10)
+
+
 def main():
     app = start(70)
     try:
@@ -120,6 +171,14 @@ def main():
         ("quit", "ctrl+q", False), ("quit-in-field", "ctrl+q", True),
     ], 71):
         ends(n, name, stroke, isSearching)
+    if not os.path.exists(COMPOSITOR):
+        print(f"UNJUDGED software.command: no compositor at {COMPOSITOR}", flush=True)
+        return len(failures)
+    with tempfile.TemporaryDirectory(prefix="sw-") as work:
+        for n, (name, code, isSearching) in enumerate([
+            ("quit", Q, False), ("quit-in-field", Q, True), ("close", W, False), ("close-in-field", W, True),
+        ], 75):
+            command_ends(work, n, name, code, isSearching)
     return len(failures)
 
 
