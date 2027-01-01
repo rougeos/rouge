@@ -150,7 +150,7 @@ impl Locale {
     }
 
     /// How good a language is, 0 the best; None for one not looked for.
-    pub(crate) fn rank(&self, language: &str) -> Option<usize> {
+    fn rank(&self, language: &str) -> Option<usize> {
         self.0.iter().position(|l| l == language)
     }
 }

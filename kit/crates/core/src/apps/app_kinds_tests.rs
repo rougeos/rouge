@@ -51,7 +51,7 @@ impl Service {
 }
 
 fn kind(app: &str, kind: &str, extensions: &[&str], name: &str) -> serde_json::Value {
-    serde_json::json!({ "app": app, "kind": kind, "extensions": extensions, "name": { "en": name, "fr": format!("{name} (fr)") } })
+    serde_json::json!({ "app": app, "kind": kind, "extensions": extensions, "name": { "en": name, "fr-FR": format!("{name} (fr)") } })
 }
 
 fn answer(kinds: &[serde_json::Value]) -> Option<String> {
@@ -179,12 +179,12 @@ fn the_list_of_kinds_has_an_apps_kind_with_its_name_and_endings() {
     let w = world("ak-list");
     let service = Service::new(&w, effect());
     let mut places = places(&w);
-    places.locale = crate::entries::Locale::new("fr_FR.UTF-8");
+    places.locale = crate::entries::Locale::new("fr_FR.UTF-8@euro");
     let rows = kinds::openable(&places, &Disks::default()).unwrap();
     let row = rows.iter().find(|row| row.found.kind == "application/x-effect").expect("listed");
-    assert_eq!(row.name.as_ref().map(|n| (n.text.as_str(), n.language.as_deref())), Some(("Effect project (fr)", Some("fr"))));
+    assert_eq!(row.name.as_ref().map(|n| (n.text.as_str(), n.language.as_deref())), Some(("Effect project (fr)", Some("fr-FR"))));
     assert_eq!(row.extensions, ["ecproj", "ecprojx"]);
-    assert!(service.said.lock().unwrap().contains(r#""languages":["fr_FR","fr"]"#), "{}", service.said.lock().unwrap());
+    assert!(service.said.lock().unwrap().contains(r#""languages":["fr-FR","fr"]"#), "{}", service.said.lock().unwrap());
     assert!(kinds::for_kind("Application/X-Effect", &places, &Disks::default()).unwrap().is_some());
     let asked = service.calls();
     for known in ["image/png", "x-scheme-handler/https", "inode/directory"] {

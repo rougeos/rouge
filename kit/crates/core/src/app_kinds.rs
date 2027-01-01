@@ -46,7 +46,7 @@ const LANGUAGES: usize = 8;
 #[derive(Default)]
 struct AppKind {
     extensions: Vec<String>,
-    /// By the language tag as a locale writes it (`pt_BR`).
+    /// By language tag, as asked (`pt-BR`), and `en`.
     names: BTreeMap<String, String>,
 }
 
@@ -106,7 +106,7 @@ impl AppKinds {
     }
 
     fn ask_at(socket: &Path, locale: &Locale, system: &MimeDb, within: Duration) -> AppKinds {
-        let languages: Vec<&str> = locale.tags().take(LANGUAGES).collect();
+        let languages = tags(locale);
         let call = serde_json::json!({ "method": "com.rougeos.Apps.FileKinds", "parameters": { "languages": languages } }).to_string();
         let socket = socket.to_path_buf();
         // On a thread of its own, so that the time holds for the connection too; one that is left
@@ -162,7 +162,7 @@ impl AppKinds {
             for (language, name) in found.name.unwrap_or_default() {
                 let name = entries::clean(&name);
                 if !name.is_empty() {
-                    own.names.entry(language.replace('-', "_")).or_insert(name);
+                    own.names.entry(language).or_insert(name);
                 }
             }
         }
@@ -184,17 +184,23 @@ impl AppKinds {
         self.kinds.get(kind).map(|k| &k.extensions[..])
     }
 
-    /// What `kind` is called, in the best language it has for `locale`.
+    /// What `kind` is called: in the first of the person's languages that it has, else in English.
     pub fn name(&self, kind: &str, locale: &Locale) -> Option<Text> {
         let names = &self.kinds.get(kind)?.names;
-        let best = names.iter().filter_map(|(language, name)| Some((locale.rank(language)?, language, name))).min_by_key(|(rank, ..)| *rank);
-        if let Some((_, language, name)) = best {
-            return Some(Text { text: name.clone(), language: entries::language_tag(language) });
-        }
-        // English, or the one without a language.
-        let (language, name) = ["en", ""].into_iter().find_map(|l| names.get_key_value(l))?;
+        let (language, name) = tags(locale).iter().map(String::as_str).chain(["en"]).find_map(|tag| names.get_key_value(tag))?;
         Some(Text { text: name.clone(), language: entries::language_tag(language) })
     }
+}
+
+/// The person's languages as the service takes them: BCP 47 tags, the best first.
+fn tags(locale: &Locale) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for tag in locale.tags().filter_map(entries::language_tag) {
+        if !tags.contains(&tag) && tags.len() < LANGUAGES {
+            tags.push(tag);
+        }
+    }
+    tags
 }
 
 fn is_extension(e: &str) -> bool {
