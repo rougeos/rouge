@@ -1,0 +1,328 @@
+//! What an app in a sandbox is given of another app's drag and copy (T3147; README, "Dragging into a
+//! sandboxed app").
+//!
+//! **A drag.** Over a window of such an app the drag is a copy and nothing else, and what the window
+//! asks to read is answered at the drop: its pipe is held until then, and then handed to the program
+//! that drags, as if the window had asked at that moment. A drag that leaves, or is cancelled, closes
+//! the pipes with nothing written. `HOLDS` are held at once; one more is closed as it is asked.
+//!
+//! **A copy.** The types that hand over files (`FILE_TYPES`) are not among those such an app is told of.
+//!
+//! "Another app" is any program but the client that drags or copies, and the other clients of the same
+//! app. A program outside a sandbox is given all as before.
+
+use std::{
+    os::fd::OwnedFd,
+    sync::{Arc, Mutex},
+};
+
+use smithay::{
+    input::dnd::{DndAction, Source, SourceMetadata},
+    reexports::wayland_server::{
+        Client, DisplayHandle, Resource,
+        backend::ClientId,
+        protocol::{wl_data_source::WlDataSource, wl_surface::WlSurface},
+    },
+    utils::IsAlive,
+};
+
+use crate::{clients, state::ClientState};
+
+/// Reads of one drag held at once. There is one drag at a time, and only the window under it may
+/// ask, so this bounds all that are held.
+const HOLDS: usize = 8;
+
+/// The types that hand over files, of a copy: one list, in one place. Compared without case.
+pub const FILE_TYPES: [&str; 6] = [
+    "text/uri-list",
+    "application/vnd.portal.filetransfer",
+    "application/vnd.portal.files",
+    "x-special/gnome-copied-files",
+    "x-special/mate-copied-files",
+    "application/x-kde4-urilist",
+];
+
+/// Who drags or copies, as it was when it did: it may be gone when the other asks.
+#[derive(Clone)]
+pub struct From {
+    client: Option<ClientId>,
+    app: Option<clients::Key>,
+}
+
+impl From {
+    pub fn new(dh: &DisplayHandle, client: Option<ClientId>) -> Self {
+        let data = client.clone().and_then(|id| dh.backend_handle().get_client_data(id).ok());
+        let app = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()).and_then(clients::key_of);
+        From { client, app }
+    }
+
+    /// Whether `reader` is in a sandbox and this is another app's.
+    fn is_anothers(&self, reader: &Client) -> bool {
+        let Some(data) = reader.get_data::<ClientState>() else { return false };
+        data.app.is_some() && self.client != Some(reader.id()) && (self.app.is_none() || self.app != clients::key_of(data))
+    }
+}
+
+/// The types of a copy by `from` that `reader` is told of. What it is not told of it cannot ask for:
+/// the library answers only for those.
+pub fn copy_types(dh: &DisplayHandle, from: Option<ClientId>, reader: &ClientId, mut types: Vec<String>) -> Vec<String> {
+    let from = From::new(dh, from);
+    if Client::from_id(dh, reader.clone()).is_ok_and(|reader| from.is_anothers(&reader)) {
+        types.retain(|t| !is_file_type(t));
+    }
+    types
+}
+
+fn is_file_type(mime: &str) -> bool {
+    FILE_TYPES.iter().any(|t| t.eq_ignore_ascii_case(mime))
+}
+
+#[derive(Default)]
+struct State {
+    /// The window under the drag is held to the drop.
+    is_held: bool,
+    is_dropped: bool,
+    held: Vec<(String, OwnedFd)>,
+}
+
+/// The reads of one drag.
+#[derive(Default)]
+pub struct Reads(Mutex<State>);
+
+impl Reads {
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The drag is over a window, held to the drop or not.
+    fn over(&self, is_held: bool) {
+        let mut state = self.state();
+        state.is_held = is_held;
+        state.held.clear();
+    }
+
+    /// The drag left the window, or was cancelled: what was held is closed with nothing written.
+    pub fn close(&self) {
+        self.over(false);
+    }
+
+    fn is_waiting(&self) -> bool {
+        let state = self.state();
+        state.is_held && !state.is_dropped
+    }
+
+    /// The descriptor back if it is to be answered now; else it is kept, or closed here.
+    fn take(&self, mime: &str, fd: OwnedFd) -> Option<OwnedFd> {
+        let mut state = self.state();
+        if !state.is_held || state.is_dropped {
+            return Some(fd);
+        }
+        if state.held.len() < HOLDS {
+            state.held.push((mime.to_owned(), fd));
+        }
+        None
+    }
+
+    fn drop_made(&self) -> Vec<(String, OwnedFd)> {
+        let mut state = self.state();
+        state.is_dropped = true;
+        std::mem::take(&mut state.held)
+    }
+}
+
+/// The drag comes over `surface`: said before the library offers its client anything. A drag with no
+/// source of another program's (within one app) is not one of ours.
+pub fn over<S: Source>(source: &S, surface: &WlSurface) {
+    if let Some(drag) = (source as &dyn std::any::Any).downcast_ref::<Held<WlDataSource>>() {
+        drag.over(surface.client());
+    }
+}
+
+/// A drag's source, as the library is given it.
+pub struct Held<S> {
+    source: S,
+    from: From,
+    reads: Arc<Reads>,
+}
+
+impl<S> Held<S> {
+    pub fn new(source: S, from: From) -> (Self, Arc<Reads>) {
+        let reads = Arc::new(Reads::default());
+        (Held { source, from, reads: reads.clone() }, reads)
+    }
+
+    /// The drag comes over a window of `reader`: said before the library offers it anything.
+    pub fn over(&self, reader: Option<Client>) {
+        self.reads.over(reader.is_some_and(|r| self.from.is_anothers(&r)));
+    }
+}
+
+impl<S: Source> IsAlive for Held<S> {
+    fn alive(&self) -> bool {
+        self.source.alive()
+    }
+}
+
+impl<S: Source> Source for Held<S> {
+    fn is_client_local(&self, target: &dyn std::any::Any) -> bool {
+        self.source.is_client_local(target)
+    }
+
+    fn metadata(&self) -> Option<SourceMetadata> {
+        let mut metadata = self.source.metadata()?;
+        // A move would have the source delete what the other may not have yet.
+        if self.reads.state().is_held {
+            metadata.dnd_actions.retain(|a| *a == DndAction::Copy);
+        }
+        Some(metadata)
+    }
+
+    fn accepted(&self, mime_type: Option<String>) {
+        self.source.accepted(mime_type);
+    }
+
+    fn choose_action(&self, action: DndAction) {
+        self.source.choose_action(action);
+    }
+
+    fn send(&self, mime_type: &str, fd: OwnedFd) {
+        if let Some(fd) = self.reads.take(mime_type, fd) {
+            self.source.send(mime_type, fd);
+        }
+    }
+
+    fn drop_performed(&self) {
+        self.source.drop_performed();
+        for (mime, fd) in self.reads.drop_made() {
+            self.source.send(&mime, fd);
+        }
+    }
+
+    fn cancel(&self) {
+        self.reads.close();
+        self.source.cancel();
+    }
+
+    fn finished(&self) {
+        self.source.finished();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+
+    use super::*;
+
+    /// A program that drags: it answers each read with the type's name.
+    #[derive(Default)]
+    struct Dragging(Mutex<Vec<String>>);
+
+    impl IsAlive for Dragging {
+        fn alive(&self) -> bool {
+            true
+        }
+    }
+
+    impl Source for Dragging {
+        fn metadata(&self) -> Option<SourceMetadata> {
+            let dnd_actions = [DndAction::Copy, DndAction::Move, DndAction::Ask].into_iter().collect();
+            Some(SourceMetadata { mime_types: vec!["text/uri-list".into()], dnd_actions })
+        }
+        fn choose_action(&self, _: DndAction) {}
+        fn send(&self, mime_type: &str, fd: OwnedFd) {
+            self.0.lock().unwrap().push(mime_type.into());
+            std::io::Write::write_all(&mut std::fs::File::from(fd), mime_type.as_bytes()).unwrap();
+        }
+        fn drop_performed(&self) {}
+        fn cancel(&self) {}
+        fn finished(&self) {}
+    }
+
+    fn drag() -> Held<Dragging> {
+        Held::new(Dragging::default(), From { client: None, app: None }).0
+    }
+
+    fn ask(drag: &Held<Dragging>) -> std::io::PipeReader {
+        let (read, write) = std::io::pipe().unwrap();
+        drag.send("text/uri-list", write.into());
+        read
+    }
+
+    /// All there is to read, of a pipe whose other end is closed.
+    fn all(mut read: std::io::PipeReader) -> String {
+        let mut said = String::new();
+        read.read_to_string(&mut said).unwrap();
+        said
+    }
+
+    fn asked(drag: &Held<Dragging>) -> usize {
+        drag.source.0.lock().unwrap().len()
+    }
+
+    fn actions(drag: &Held<Dragging>) -> Vec<DndAction> {
+        drag.metadata().unwrap().dnd_actions.to_vec()
+    }
+
+    #[test]
+    fn a_read_is_answered_at_the_drop() {
+        let drag = drag();
+        drag.reads.over(true);
+        let read = ask(&drag);
+        assert_eq!(asked(&drag), 0);
+        drag.drop_performed();
+        assert_eq!(all(read), "text/uri-list");
+        // One asked after the drop is answered at once.
+        assert_eq!(all(ask(&drag)), "text/uri-list");
+    }
+
+    #[test]
+    fn leaving_and_cancelling_close_what_is_held() {
+        let drag = drag();
+        for end in [|d: &Held<Dragging>| d.reads.close(), |d: &Held<Dragging>| d.cancel(), |d: &Held<Dragging>| d.reads.over(true)] {
+            drag.reads.over(true);
+            let read = ask(&drag);
+            end(&drag);
+            assert_eq!(all(read), "");
+        }
+        assert_eq!(asked(&drag), 0);
+    }
+
+    #[test]
+    fn a_window_that_is_not_held_is_answered_at_once() {
+        let drag = drag();
+        drag.reads.over(false);
+        assert_eq!(all(ask(&drag)), "text/uri-list");
+        assert_eq!(actions(&drag), [DndAction::Copy, DndAction::Move, DndAction::Ask]);
+    }
+
+    #[test]
+    fn a_held_window_is_offered_a_copy_alone() {
+        let drag = drag();
+        drag.reads.over(true);
+        assert_eq!(actions(&drag), [DndAction::Copy]);
+        drag.drop_performed();
+        assert_eq!(actions(&drag), [DndAction::Copy]);
+    }
+
+    #[test]
+    fn reads_past_the_bound_are_closed() {
+        let drag = drag();
+        drag.reads.over(true);
+        let reads: Vec<_> = (0..HOLDS + 2).map(|_| ask(&drag)).collect();
+        drag.drop_performed();
+        let said: Vec<String> = reads.into_iter().map(all).collect();
+        assert_eq!(said.iter().filter(|s| !s.is_empty()).count(), HOLDS);
+        assert_eq!(said[HOLDS..], ["", ""]);
+    }
+
+    #[test]
+    fn the_types_that_hand_over_files() {
+        for t in FILE_TYPES {
+            assert!(is_file_type(t) && is_file_type(&t.to_uppercase()), "{t}");
+        }
+        for t in ["text/plain", "text/plain;charset=utf-8", "UTF8_STRING", "image/png", "text/html"] {
+            assert!(!is_file_type(t), "{t}");
+        }
+    }
+}

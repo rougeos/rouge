@@ -247,6 +247,7 @@ impl Comp {
         };
         if let Some(to) = self.clipboard.reader.clone() {
             let types = source.metadata().map(|m| m.mime_types).unwrap_or_default();
+            let types = crate::held::copy_types(&self.dh, source.client().map(|c| c.id()), &to, types);
             let kept = Arc::new(());
             if self.keeps(&to, &types, &kept) {
                 set_data_device_selection(&self.dh, &self.seat, types, Offered { source, to, _kept: kept });

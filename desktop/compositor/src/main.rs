@@ -65,6 +65,7 @@ mod greet;
 mod guard;
 mod grips;
 mod grips_show;
+mod held;
 mod held_screens;
 mod hiding;
 mod idle;

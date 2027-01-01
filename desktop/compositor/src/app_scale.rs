@@ -536,6 +536,7 @@ impl DndFocus<Comp> for Under {
     ) -> Option<Self::OfferData<S>> {
         crate::behind::keep_more(&data.dh, &self.0);
         data.behind.left_or_entered(&self.0);
+        crate::held::over(&*source, &self.0);
         DndFocus::<Comp>::enter(&self.0, data, dh, source, seat, div(location, of(&self.0)), serial)
     }
     fn motion<S: Source>(
@@ -552,6 +553,9 @@ impl DndFocus<Comp> for Under {
     }
     fn leave<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
         data.behind.left_or_entered(&self.0);
+        if let Some(drag) = &data.drag {
+            drag.reads.close();
+        }
         DndFocus::<Comp>::leave(&self.0, data, offer, seat)
     }
     fn drop<S: Source>(&self, data: &mut Comp, mut offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
