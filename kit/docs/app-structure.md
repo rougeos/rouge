@@ -493,6 +493,23 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+### Text that is held as it is typed
+
+The template above is for a short draft in one composer. Where the text is long, or shown in more than
+one place, hold it as Notes does (`apps/notes/src/heldEdits.ts`; why: specs/10, "Typed text is held for
+a moment before it is saved"):
+
+- **Write after a pause of 400 ms, and at the latest 2 s after the first key that waits,** by a clock
+  that the computer's time does not move (`performance.now`).
+- **Write at once before anything leaves the text or reads the saved row:** another item, a new one, a
+  search, Retry, Save a Copy, the window losing the keyboard, the editor going, Close, Quit, the
+  session's end. Quit asks the person only if that write fails.
+- **One held edit for a row,** shared by every editor of it and drawn by every view that shows it.
+- **A write that is refused stays on screen until it is drawn as a draft.** It never outlives that draft
+  being saved, nor its editor: a held edit that stays too long hides what is saved and swallows the
+  keys after it. In Notes that lost 555 of 1,501 keys in one window before it was repaired.
+- **Test two things:** a key that comes before a refusal is drawn, and a process that is killed.
+
 ## After a crash
 
 An app whose run crashed with windows open can offer them at the next start that a person asks for.

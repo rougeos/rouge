@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { createElement as h } from "react";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
@@ -42,6 +43,13 @@ globalThis.__kitHost = {
 const { render, native, addMenuItemListener, addKeyListener, ClipboardError, useClipboard } = await import(pathToFileURL(join(dir, "react.mjs")).href);
 
 const after = (ms) => new Promise((done) => setTimeout(done, ms));
+/** Waits for what `read` gives to be `wanted`, and fails with the difference after 5 s. A fixed wait is too short
+ *  on a busy machine. */
+const settles = async (read, wanted) => {
+  const end = performance.now() + 5000;
+  while (!isDeepStrictEqual(read(), wanted) && performance.now() < end) await after(5);
+  assert.deepEqual(read(), wanted);
+};
 let kinds;
 const Kinds = () => {
   kinds = useClipboard();
@@ -105,31 +113,28 @@ test("a copy of files answers as a copy of text, and rejects a mistake of the ca
 test("the kinds are watched while someone asks", async () => {
   asked.length = 0;
   render(h(Kinds));
-  await after(30);
-  assert.deepEqual(asked, [{ op: "watchClipboard", on: true }]);
-  assert.deepEqual(kinds, { hasFiles: false, hasText: false });
+  await settles(() => asked, [{ op: "watchClipboard", on: true }]);
+  await settles(() => kinds, { hasFiles: false, hasText: false });
   send({ t: "clipboard", hasFiles: true, hasText: false });
-  await after(30);
-  assert.deepEqual(kinds, { hasFiles: true, hasText: false });
+  await settles(() => kinds, { hasFiles: true, hasText: false });
   render(h("view"));
-  await after(30);
-  assert.deepEqual(asked.at(-1), { op: "watchClipboard", on: false });
+  await settles(() => asked.at(-1), { op: "watchClipboard", on: false });
 });
 
 test("what was heard before the last listener left is not said to the next", async () => {
+  asked.length = 0;
   render(h(Kinds));
-  await after(30);
+  await settles(() => asked.at(-1), { op: "watchClipboard", on: true });
   send({ t: "clipboard", hasFiles: true, hasText: true });
-  await after(30);
-  assert.deepEqual(kinds, { hasFiles: true, hasText: true });
+  await settles(() => kinds, { hasFiles: true, hasText: true });
   render(h("view"));
-  await after(30);
+  await settles(() => asked.at(-1), { op: "watchClipboard", on: false });
   // An answer to the question asked before it left.
   send({ t: "clipboard", hasFiles: true, hasText: false });
   kinds = undefined;
   render(h(Kinds));
-  await after(30);
-  assert.deepEqual(kinds, { hasFiles: false, hasText: false });
+  await settles(() => asked.at(-1), { op: "watchClipboard", on: true });
+  await settles(() => kinds, { hasFiles: false, hasText: false });
   render(h("view"));
-  await after(30);
+  await settles(() => asked.at(-1), { op: "watchClipboard", on: false });
 });

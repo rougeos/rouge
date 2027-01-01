@@ -80,6 +80,16 @@ For a reply, identify the account, source and conversation. A new composition ne
 - When sending, put the outgoing payload and stable operation ID into the outbox and consume the matching draft revision in one transaction. Clear the editor only after success. An old callback must never overwrite a newer edit or recreate a sent or explicitly discarded draft. Two editors need revision checks.
 - Restoring a selected thread is a read. It must not send a message or mark it read merely because the app restarted out of sight. If the account or thread is unavailable, preserve unfinished work under the correct identity and show a recovery path consistent with current access.
 
+### Typed text is held for a moment before it is saved
+
+Writing long text to the database on each key can take longer than the key itself. In Notes, with 1,000 notes and one of 200 KB open, a key took up to 148 ms to be seen, and 12 ms once its text was held in memory and written after a pause (T3099). So typed text may wait, within these bounds:
+
+- It is written 400 ms after the last key, and at the latest 2 s after the first key that waits. A crash can lose those last 2 s, and the app's README says so.
+- It is written at once before anything leaves the text or reads what is saved.
+- Every view that shows the text draws what is held, and not what is saved.
+
+How an app does it: [app-structure](../kit/docs/app-structure.md#text-that-is-held-as-it-is-typed).
+
 ### What belongs to the app and the desktop
 
 Keep a stable opaque key for each open window, including two views of the same document. Save each window's tabs, selection, content size, panel preferences and scroll anchor with an offset. Clamp the visible layout to the space available. Keep the preferred split so a temporary narrow layout does not replace it. An explicit close retires the window from the open set. Quitting or restarting the process preserves that set.
