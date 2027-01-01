@@ -18,10 +18,10 @@ const H = 900;
 
 const MOTIONS: { value: LightMotion; label: string }[] = [
   { value: "shipped", label: "Today" },
-  { value: "sway", label: "Swaying fan" },
-  { value: "breathe", label: "Breathing rays" },
-  { value: "layers", label: "Crossing layers" },
-  { value: "mix", label: "Calm mix" },
+  { value: "sway", label: "1 Swaying fan" },
+  { value: "breathe", label: "2 Breathing rays" },
+  { value: "layers", label: "3 Crossing layers" },
+  { value: "mix", label: "4 Calm mix" },
 ];
 const ACCENTS = [
   { value: "#c48a2f", label: "Gold" },
