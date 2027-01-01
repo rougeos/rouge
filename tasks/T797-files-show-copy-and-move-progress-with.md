@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:25Z
+updated: 2027-01-01T15:02Z
 blocked: Waiting for review of the interrupted transfer notice in T1689. Apply the approved layout to real transfers and repeat both Linux checks before landing.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
@@ -477,3 +477,4 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T23:12Z Reviewing the combined branch after the T1689 feedback, I confirmed that conflict rows have only Skip and Keep Both. The third line can still extend under the buttons. On reopening Files the same branch can show “Result unknown” for a saved transfer. Keep the T1689 review attached to the integration check.
 - 2026-12-30T23:25Z Desktop 82 is on main at 3fe5ae3bbe. Kit confirmed the Apps group is clear to land once the T1689 issue is resolved. The green run at 219fab65c9 still has the old notice.
 - 2026-12-30T23:25Z blocked: Waiting for review of the interrupted transfer notice in T1689. Apply the approved layout to real transfers and repeat both Linux checks before landing.
+- 2027-01-01T15:02Z Image 40 (desktop 90): no person can start a transfer in the installed Files (no menu item, shortcut or drag; useTransferSelection has no caller). The installed check of the accepted design waits for that piece.

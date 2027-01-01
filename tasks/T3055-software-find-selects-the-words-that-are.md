@@ -1,11 +1,11 @@
 ---
 id: T3055
 title: Software: Find selects the words that are already in the search field
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:41Z
+updated: 2027-01-01T15:07Z
 parent: T3035
 ---
 
@@ -17,8 +17,8 @@ Files, Notes and Task Manager are to be looked at too, so that Find does the sam
 
 ## Done when
 
-- [ ] In each of our apps with a search field, Command-F selects what is in it, and typing replaces it
-- [ ] A test in each app, seen to fail where it was not so
+- [x] In each of our apps with a search field, Command-F selects what is in it, and typing replaces it
+- [x] A test in each app, seen to fail where it was not so
 
 ## Log
 
@@ -51,3 +51,12 @@ Files, Notes and Task Manager are to be looked at too, so that Find does the sam
 - 2027-01-01T13:21Z Kit has joined it into desktop 92 (kit/joint-92, 50b073839b).
 - 2027-01-01T13:40Z An open dialog now holds the window’s commands by itself (T3058, in desktop 92), so Find in Settings is being finished for 92 too.
 - 2027-01-01T13:41Z t3055-find: merged joint-92 into kit/t3055-settings (dc865bde). Types pass and Settings' suite passes, 162 of 162, the behind-a-dialog step included. Kit run 53146470306 started, both processors.
+- 2027-01-01T14:20Z t3055-find: read kit run 53146470306 on dc865bde. arm64 and macOS all green, and the desktop run 53146470208 passes. One red on x86_64: files-restore.quit-desktop.back, Files' window order after Quit (the T3057 family). The branch changes only Settings.
+- 2027-01-01T14:20Z Settings’ part is done and read by the coordinator: kit/t3055-settings, dc865bde57. Its window checks pass on both processors (53146470306); the one red is the order of Files’ windows after the desktop’s Quit (T3057). Handed to Kit as the last piece of desktop 92.
+- 2027-01-01T15:07Z checked: In each of our apps with a search field, Command-F selects what is in it, and typing replaces it
+- 2027-01-01T15:07Z checked: A test in each app, seen to fail where it was not so
+- 2027-01-01T15:07Z done
+
+## Result
+
+Command-F goes to the search field and selects its words in Software, Files, Notes, Task Manager and Settings. Notes, Task Manager and Settings have the usual Edit menu. On main with desktop 92 (466f14c760), checked in real windows on both processors.

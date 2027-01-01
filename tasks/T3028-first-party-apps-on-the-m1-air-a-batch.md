@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:48Z
+updated: 2027-01-01T14:50Z
 ---
 
 ## Goal
@@ -95,3 +95,16 @@ It never touches the account or the files of the person whose computer it is, pl
   - First windows: Files, Notes and Software after 0.2 s, Terminal after 0.7 s.
   - Memory 10 s after the start: Notes 72 MB, Terminal 75, Software 146, Settings 147, Files 150, Task Manager 203.
   - Two checks are being corrected, the one of the sound and the press on Open Folder.
+- 2027-01-01T13:50Z Image 40 stands on the M1 Air, and the whole batch runs there now, as the test account.
+- 2027-01-01T14:03Z Run on the M1 Air with image 40, every part and a real deep sleep: 112 checks passed, 4 failed, 2 skipped, no crash, nothing left but the test account. Pictures looked at by the coordinator.
+  - Three of the four are known: Software’s Quit by keys (T3035) and Files’ windows after Quit (T3033), both in image 41, and Return on Open Folder (T2760, T3048).
+  - The fourth is open: once, Task Manager’s Force Quit brought no question, on Notes that had just started. The part is repeated with pictures.
+  - After the sleep, 13 of 13: clock, network, the running command, the note, the windows with their sizes and places, Files, and typing. The sleep was started directly, so this says nothing about the lock after a wake.
+  - The press on Open Folder missed: the card of an empty folder is shorter than the batch reckons.
+  - Developer Mode’s download: 0.9 GB in 16 s, started with no app open.
+- 2027-01-01T14:07Z Second turn on the M1 Air, image 40: a sleep made by the login service, as the menu makes it. The screen was locked after the wake, the account’s password opened it, and 14 of 14 checks passed after it.
+  - Force Quit in Task Manager brought no question again, at the same step: 2 of 2 on the Air, never in a virtual machine or on the test PC. Being looked into under T2895.
+- 2027-01-01T14:22Z Part f with Force Quit's story is green (head 0d328a2c27, run 53149437049), sent for the Air; the --sleep-by login check is in rehearsal.
+- 2027-01-01T14:26Z Third turn on the M1 Air, image 40, Task Manager alone: the missing question is explained. An app picked in its first 2 to 3 seconds does not stay picked. 10 of 10 later tries asked, and Force Quit ends the app.
+- 2027-01-01T14:49Z Head 26e8ad3723 rehearsed (run 53151753693): part f and the sleep halves with --sleep-by login pass; the dropped selection is named as T3067. The batch's work is done until the Air runs again.
+- 2027-01-01T14:50Z The batch’s last head for now, 26e8ad3723, rehearsed for the parts that changed (53151753693). Next on the Air with image 41, then with the first image that has desktop 93.

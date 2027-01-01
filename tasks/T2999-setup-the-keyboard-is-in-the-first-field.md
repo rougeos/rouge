@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:46Z
+updated: 2027-01-01T14:03Z
 parent: T2944
 ---
 
@@ -46,3 +46,4 @@ The field already asks for the keyboard as it appears, so the cause is not known
 - 2027-01-01T13:29Z Seen on image 40, x86_64: Setup goes from the first panel to a signed-in desktop by keyboard alone, with and without a network. One panel is still wrong: on the time zone’s the search field does not get the keyboard, which stays on Back; three Tabs reach the cities. Likely the list of zones loads after the panel has placed the keyboard. Being repaired for desktop 92.
 - 2027-01-01T13:36Z i38-settings: repair on kit/t2999-zone (a8a2feb44a): the panel gives the keyboard to the search field when the zones come later, unless the person moved it off the buttons (test failed before; 89 tests and types pass). Hosted: kit run 53145721363, and the real-program keyboard walk with late zones on x86_64 53145760925 and aarch64 53145772159. The Language menu's missing ring: to be settled from the walk's picture.
 - 2027-01-01T13:46Z i38-settings: the Language menu's ring is the library's rule, nothing changed in Setup. Reached by Tab and Space it draws the ring; left from Welcome by Return alone, no key has moved the keyboard yet and no ring is drawn (pictures from run 53145760925, our compositor). The late-zones cases passed in it on both compositors; its one failure was my walk reusing a compositor, repaired (3f693e4770).
+- 2027-01-01T14:03Z Setup itself was not part of the batch on the M1 Air.
