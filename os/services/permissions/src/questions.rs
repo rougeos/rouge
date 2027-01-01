@@ -94,6 +94,11 @@ impl Questions {
         Questions { times, first_half, made: 0, line: Vec::new(), anew: now, answered: 0, watch: None, watches: 0 }
     }
 
+    /// Whether no start and no app waits for one: then none has a time.
+    pub fn is_empty(&self) -> bool {
+        self.line.is_empty()
+    }
+
     /// How many questions were answered so far, for `join`.
     pub fn answered_so_far(&self) -> u64 {
         self.answered

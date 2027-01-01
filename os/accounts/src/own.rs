@@ -2302,7 +2302,7 @@ pub fn state(name: &str) -> &'static str {
     if space::leaving(name) {
         return "closing";
     }
-    let (Ok(closing), Ok(open)) = (folder::is_closing(name), folder::is_open(name)) else { return "unknown" };
+    let (Ok(closing), Ok(open)) = (folder::is_closing_if_known(name), folder::is_open(name)) else { return "unknown" };
     if closing {
         "closing"
     } else if mounts::is_mounted(&folder::home_of(name)) {

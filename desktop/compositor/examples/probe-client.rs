@@ -1470,12 +1470,19 @@ impl Dialogs {
                 }
                 "ok".into()
             }
-            ["show", name] => {
+            // `w h`: at that size, not the one it had.
+            ["show", name, size @ ..] => {
+                if let [w, h] = size {
+                    let win = &mut self.windows.get_mut(*name).unwrap().win;
+                    (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                }
                 cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
                 "ok".into()
             }
             // Drawn at the size it was last told.
             ["fit", name] => {
+                // What was asked of it meanwhile is read first.
+                cx.told();
                 let wn = &mut self.windows.get_mut(*name).unwrap().win;
                 (wn.w, wn.h) = cx.state.size;
                 cx.draw(wn);

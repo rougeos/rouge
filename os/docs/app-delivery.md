@@ -140,7 +140,7 @@ Flathub is the person's to set: its entry is written once, when the account gets
 Every sandboxed app gets `~/files`, by an override for all apps in the image (`os/elements/rouge/flatpak-config.bst`; D26). An app of ours that needs none does not: its id is a line of `os/files/flatpak/no-folders.list`, and the image then carries an override of its own for it, which takes the folder away (T701). It keeps [its own six folders](apps.md#the-folders-of-an-installed-app) in `~/apps/<id>/` (T756), and reads the documents it is given.
 
 - Flatpak applies the system's override for one app after the one for all, and the person's own after both. So the person can still give the app a folder.
-- A file opened through the app's menu entry comes through the document portal: the app reads that file and sees nothing beside it. It may also **write** to it: Flatpak always asks for both when an entry forwards a file.
+- A file opened through the app's menu entry comes through the document portal: the app reads that file and sees nothing beside it. It may also **write** to it: Flatpak asks for both when an entry forwards a file, except for an app whose package carries the tag `opens-read-only`, which gets reading alone (D239; our patch 0025, T3003).
 - The list holds the TEST app. `com.rougeos.Preview` joins it with its first package.
 
 ## Publishing a version

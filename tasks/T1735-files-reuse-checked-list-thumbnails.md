@@ -1,12 +1,11 @@
 ---
 id: T1735
 title: Files — Reuse checked List thumbnails after signing out
-status: in-progress
+status: done
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T21:06Z
-blocked: Waiting for the installed cache limit and eviction checks and List thumbnail reuse across sign-out alongside T1678. The window placement check passed.
+updated: 2027-01-01T16:21Z
 parent: T524
 ---
 
@@ -19,7 +18,7 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 ## Done when
 
 - [x] Reopen over generated images and show that a cache hit avoids decoding only after the current original is checked. Cover a replacement, an edit, loss of access, different scales, cancellation and an unreadable cache. No cache directory means memory only.
-- [ ] Confirm the measured cache budget, eviction order and cold and warm reads with the installed dependencies. Check the Files launch and account restore after sign-out. Keep failed or delayed writes out of the browsing path.
+- [x] Confirm the measured cache budget, eviction order and cold and warm reads with the installed dependencies. Check the Files launch and account restore after sign-out. Keep failed or delayed writes out of the browsing path.
 
 ## Log
 
@@ -63,3 +62,11 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-28T03:51Z Reviewed the per-read timings and retained sizes from OS. Both repeated reads delivered the correct picture sooner than decoding the original. Replacement during a hit and denied access published no picture. The journal refusal preserved the database and the following read hit the cache.
   - The installed session also restored one Files window after sign-out. That separate check did not measure thumbnail reuse across the sign-out. The cache limit and eviction order still need an installed check.
 - 2026-12-28T21:06Z blocked: Waiting for the installed cache limit and eviction checks and List thumbnail reuse across sign-out alongside T1678. The window placement check passed.
+- 2027-01-01T15:54Z Image 40, x86_64 (runs 53158024523 and 53159870758): the store stayed at 99,999,744 bytes of its 100,000,000 budget and dropped the two least recently used entries first; thumbnails were reused by a new Files and after sign-out without being saved again; first picture 1.9 to 3.0 s cold and about 0.8 s warm.
+  - With the store read-only, not a database, or a folder in its place, the folder still listed and showed its picture in under 3 s. A delayed write was not tried on this image (the desktop 45 reader covered a late failure). arm64 not seen.
+- 2027-01-01T15:54Z checked: Confirm the measured cache budget, eviction order and cold and warm reads with the installed dependencies. Check the Files launch and account restore after sign-out. Keep failed or delayed writes out of the browsing path.
+- 2027-01-01T16:21Z done
+
+## Result
+
+Pictures of files are kept within their budget, used again after signing out, and made anew where the original changed. Seen on an installed image 40 on x86_64, with a store that could not be used too (53158024523, 53159870758). A write that comes late was checked in the earlier reader only.

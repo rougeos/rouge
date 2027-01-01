@@ -468,14 +468,18 @@ impl Area {
         // Also for one a killed service made and did not sync.
         fsync_dir(&self.root)?;
         let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost, "areaKey": note.area_key})).map_err(|e| e.to_string())?;
-        write_atomic(&self.note_path(name), &data, 0o600)
+        let written = write_atomic(&self.note_path(name), &data, 0o600);
+        crate::changed::ring();
+        written
     }
 
     pub fn remove_note(&self, name: &str) -> Res<bool> {
         if !self.note_path(name).exists() {
             return Ok(false);
         }
-        remove_durable(&self.note_path(name))
+        let removed = remove_durable(&self.note_path(name));
+        crate::changed::ring();
+        removed
     }
 
     fn events_path(&self, name: &str) -> PathBuf {
@@ -529,11 +533,15 @@ impl Area {
 
     pub fn write_record(&self, r: &Record) -> Res<()> {
         let data = serde_json::to_vec_pretty(&r.to_json()).map_err(|e| e.to_string())?;
-        write_atomic(&self.user_path(&r.user_name), &data, 0o600)
+        let written = write_atomic(&self.user_path(&r.user_name), &data, 0o600);
+        crate::changed::ring();
+        written
     }
 
     pub fn remove_record(&self, name: &str) -> Res<bool> {
-        remove_durable(&self.user_path(name))
+        let removed = remove_durable(&self.user_path(name));
+        crate::changed::ring();
+        removed
     }
 
     /// The names that have a record file, whether it parses or not.
@@ -879,6 +887,20 @@ mod tests {
         assert_eq!(a.all_records().unwrap().len(), 1);
         fs::write(dir.join("users/u2.json"), "{").unwrap();
         assert!(a.all_records().is_err());
+    }
+
+    /// The sign-in screen's list is made of both (changed.rs).
+    #[test]
+    fn a_record_or_a_note_that_is_written_or_removed_rings_the_list() {
+        use crate::changed::tests::rings;
+        let d = temp_dir("rings");
+        let a = Area::open(&d).unwrap();
+        assert_eq!(rings(|| a.write_record(&crate::record::sample("u1")).unwrap()), 1);
+        assert_eq!(rings(|| a.write_note("u1", &Note { signin: Some(1), ..Note::default() }).unwrap()), 1);
+        assert_eq!(rings(|| a.change_note("u1", |_| {}).unwrap()), 0, "nothing differs");
+        assert_eq!(rings(|| assert!(a.remove_note("u1").unwrap())), 1);
+        assert_eq!(rings(|| assert!(a.remove_record("u1").unwrap())), 1);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

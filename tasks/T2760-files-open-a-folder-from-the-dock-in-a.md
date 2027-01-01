@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T12:16Z
+updated: 2027-01-01T15:19Z
 blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.
 parent: T1709
 ---
@@ -17,7 +17,7 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 ## Done when
 
 - [x] Identify the request and agree with Kit how to distinguish it from ordinary launches and other folder requests.
-- [ ] Check the first window, a second one with the original selection intact, and an unavailable folder. Check launching Files normally still works.
+- [x] Check the first window, a second one with the original selection intact, and an unavailable folder. Check launching Files normally still works.
 
 ## Log
 
@@ -98,3 +98,5 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2027-01-01T10:35Z i39-files, TEST image 39 x86_64 (run 53123342089): Open Folder with no window (Files running unseen, and not running) opens one Downloads window; with one open, a second one, the first keeping folder and selection. A folder gone while the card is up: its tile leaves the dock at once, nothing opens, nothing is said (twice, both cases). arm64 not run yet.
 - 2027-01-01T12:12Z On the M1 Air, image 39: the card opens and offers Open Folder. Return on it does nothing, in virtual machines too; the pointer works. With Kit: T3048.
 - 2027-01-01T12:16Z i39-files, TEST image 39 arm64: Open Folder with no window, with one and with the folder gone behaves as on x86_64 (9 of 9).
+- 2027-01-01T15:19Z Line 2 is true on both processors by what was already seen: TEST image 38 (run 53102511466 and an arm64 VM) for the first and second window, kept selection and an unreadable folder; image 39 both for a gone folder; image 40 x86_64 (53135060070) for Open Folder with the renamed folders. What is left, the Air and Return (T3048), is not a Done when line.
+- 2027-01-01T15:19Z checked: Check the first window, a second one with the original selection intact, and an unavailable folder. Check launching Files normally still works.

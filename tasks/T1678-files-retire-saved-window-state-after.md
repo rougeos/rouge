@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-31T10:21Z
+updated: 2027-01-01T16:21Z
 blocked: Coordinate installed expiry, a refused write and a crash during restore with T2370. Preserve pending offers through the version mismatch in T2920. A normal sign-out and sign-in passed on the image 35 PC.
 parent: T1490
 ---
@@ -232,3 +232,4 @@ Lean: 1
 - 2026-12-31T10:21Z On image 35 the OS coordinator signed out and back in on the x86_64 PC. Files had the keyboard after three seconds. Typing selected a file with no earlier click. Six other windows came back without focus (T2827).
   - This check did not cover a crash. In the separate rollback test the saved Projects row survived but Files received no usable restore on return. Preserve uncertain rows while following T2920.
 - 2026-12-31T10:21Z blocked: Coordinate installed expiry, a refused write and a crash during restore with T2370. Preserve pending offers through the version mismatch in T2920. A normal sign-out and sign-in passed on the image 35 PC.
+- 2027-01-01T16:21Z Image 40, x86_64 (run 53151555182): after the Files unit was killed (SIGKILL, SIGSEGV) no window or offer came back by itself, and the dock opened a fresh window with all saved rows kept. Whether a unit killed this way counts as a crash was not established, so this settles nothing; expiry and a refused save were not tried.
