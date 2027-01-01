@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T18:23Z
+updated: 2027-01-01T19:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2986
@@ -118,3 +118,5 @@ If you stop a download yourself, Settings shows nothing about it today. The next
 - 2027-01-01T17:28Z Made ready for the owner's answer, nothing landed: the built version is on desktop 93 on kit/t2987-offline-on93 (4f5b81f0ca); types and the Settings and Terminal tests pass on the Mac. Hosted runs and pictures follow.
 - 2027-01-01T18:21Z Built version on desktop 93, kit/t2987-offline-on93 (4f5b81f0ca): types and Settings and Terminal tests pass on both processors (53173154467, 53173176918), Settings' header window check with the compositor too (53176102943, 53176113803). Stills with the preview's sample entries match the preview but for the folder name of desktop 90 and spinner positions. The product canvas does not carry the two 'Download waits for the network' entries; the product draws them the same. Nothing landed.
 - 2027-01-01T18:23Z Ready to land the day it is answered: kit/t2987-offline-on93 (4f5b81f0ca), on desktop 93, the same as the preview but for the folder’s newer name. Tests pass on both processors.
+- 2027-01-01T19:29Z Seen on the M1 Air with image 42, after Developer Mode was turned off with a shell open: the shell’s last line is “[dev mode is off for this account]”, and under it Terminal says “Connection lost. Refresh to check whether the shell is still running.” with Refresh Sessions over the whole width. The first is true but not in our words (Developer Mode), and the second is not true. Both belong to this task’s words.
+- 2027-01-01T19:31Z Developer Mode off and on again on the M1 Air keeps the folder and the environment, with no new download.

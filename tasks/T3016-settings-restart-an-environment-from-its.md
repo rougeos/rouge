@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T18:23Z
+updated: 2027-01-01T19:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2726
 preview: canvas kit/t3016-restart: Apps/Settings/Folder changes waiting; Apps/Settings/Question before stopping; Apps/Settings/Stopping; Apps/Settings/Environment stopped; Apps/Settings/Stopping failed; Apps/Settings/List with folder changes waiting
+priority: high
 ---
 
 ## Goal
@@ -65,3 +66,4 @@ Lean: 1
 - 2027-01-01T17:28Z Made ready, nothing landed: kit/t3016-restart-on93 (903904d1f9) is this design alone on desktop 93, without T2987 which waits for its own answer; it includes the list's restart note of T3040. Hosted runs and pictures follow.
 - 2027-01-01T18:21Z kit/t3016-restart-on93 (903904d1f9): types, tests and window checks pass on both processors (53173154467, 53173176918, 53176102943, 53176113803). Stills match the preview but for spinner positions. Nothing landed.
 - 2027-01-01T18:23Z Ready to land the day it is answered: kit/t3016-restart-on93 (903904d1f9), on desktop 93, the same as the preview. Tests pass on both processors. With T3041 or T2987 answered too, the joins are prepared.
+- 2027-01-01T19:30Z priority: high

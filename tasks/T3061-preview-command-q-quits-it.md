@@ -1,11 +1,11 @@
 ---
 id: T3061
 title: Preview: Command-Q quits it
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T18:09Z
+updated: 2027-01-01T19:31Z
 parent: T103
 ---
 
@@ -18,7 +18,7 @@ Read in the code: Preview’s table names Quit with its key, and nothing in Prev
 ## Done when
 
 - [x] The cause is named, by comparing with an app where the key works
-- [ ] Command-Q quits Preview with one and two windows, by real keys, on both processors, and every other app of ours is checked for the same
+- [x] Command-Q quits Preview with one and two windows, by real keys, on both processors, and every other app of ours is checked for the same
 
 ## Log
 
@@ -34,3 +34,9 @@ Read in the code: Preview’s table names Quit with its key, and nothing in Prev
 - 2027-01-01T15:36Z Seen on image 41, x86_64 hosted (run 53157634097), real keys: Control-Q quits Preview with one and with two document windows, and so does Quit Preview under its name. Notes, Settings, Task Manager, Software and Files quit too; Terminal keeps Control-Q for the shell and is being checked by Control-Shift-Q. arm64 not seen.
 - 2027-01-01T17:34Z Image 42, x86_64 hosted (run 53171655252): Control-Q and Quit Preview quit Preview with one and two document windows open. Right.
 - 2027-01-01T18:09Z Image 42, x86_64: Control-Q quits Preview with one and two windows, and with a document open. The M1 Air does the same with the next batch, then this can be closed.
+- 2027-01-01T19:31Z checked: Command-Q quits Preview with one and two windows, by real keys, on both processors, and every other app of ours is checked for the same
+- 2027-01-01T19:31Z done
+
+## Result
+
+Command-Q quits Preview with one and two windows, on the M1 Air and on x86_64, and every other app of ours that is in the image quits by it too. Image 42.

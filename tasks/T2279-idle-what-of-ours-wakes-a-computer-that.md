@@ -2,10 +2,10 @@
 id: T2279
 title: Idle: what of ours wakes a computer that does nothing
 status: in-progress
-owner: agent-idle-wakes
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2027-01-01T17:08Z
+updated: 2027-01-01T19:53Z
 blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.
 parent: T2274
 ---
@@ -90,3 +90,11 @@ Nothing may get slower or less safe by it: what the memory guard and the account
 - 2027-01-01T15:19Z The count passes on an image: with a person signed in, the services for permissions, the network and the person's names wake 0 times in a minute, the account service 28 times, the memory service 60 times. All by what each has to look at.
   - It goes into image 42; on the M1 Air it is measured again with that image.
 - 2027-01-01T17:08Z Image 42 is on main (2a33c949aa) with the quieter permissions, accounts and sign-in services and the test that counts them (IW2). Left: the reading with a person signed in, on the test PC and on the M1 Air, once each runs 42.
+- 2027-01-01T19:53Z assigned: os-coordinator
+- 2027-01-01T19:53Z Measured again at rest with a person signed in, image 42, on both machines.
+  - Wakes a minute on the M1 Air, image 41 and then 42: permissions 180 and 0; the session's service 251 and 0; accounts 84 and 24; the power part of the session 78 and 4; the system's message bus 267 and 97; battery service 116 and 34; sign-in service 85 and 16. The test PC shows the same drop.
+  - With the screen dark and locked the Air takes 0.77 W.
+  - Left, each to get a named reason or a repair, in a later image:
+  - The apps service: 60 for each app that follows its list of installs (two did). The cause is known: it looks once a second whether the app is still there and which apps are open.
+  - The power service: 54, the document portal: 86, the proxy of Bluetooth players: 26. Not read yet.
+  - The network relay, the search of the home network and the light sensor: their reasons are written above.

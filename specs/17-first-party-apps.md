@@ -484,13 +484,12 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## Not decided (the owner's words)
 
 - **Music:** "I haven't decided yet between one app with adapters vs. ports of Spotify and Apple music based on our UI framework. We'll see." (Q207)
-- **Configuration in Settings:** "Most of these apps get configured from the centralized settings (haven't 100% decided on this)." (Q208)
 
 ## Open
 
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
-- **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
+- **Q208** covers how the accounts section of Settings works. The settings of our own apps stand in Settings ([D578](../decisions/D578-settings-of-our-apps-inside-settings.md), [spec](18-settings.md#settings-of-our-own-apps)).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
 - **Q212:** can the store ship as a signed Flatpak with the permissions it needs, update independently and remain available to every account? See Q176 and T288.

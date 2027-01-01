@@ -5,9 +5,10 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T17:00Z
+updated: 2027-01-01T19:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -55,3 +56,4 @@ Lean: 1
 - 2027-01-01T16:58Z First outline, comparison and questions handed to the coordinator, privately; not yet read by the owner
 - 2027-01-01T17:00Z checked: An outline tells the story for a person, for a developer and for the system, with what other stores do and what each choice costs
 - 2027-01-01T17:00Z asked: Paid apps: a first outline and six questions are ready for you to read. They are on this Mac, in the folder build/t3078 of the project: start with questions.md, about five minutes. outline.md tells the whole story. Nothing of it is public yet. This board and the specs are public, so one thing first: where may the plan stand? (1) The technical part is public, as our other specs: what a person sees, how an app asks for a purchase, how it is checked. What we take, which payment companies we talk to, and the figures stay private until you announce them. (2) All of it is public from the start. (3) All of it stays private until you announce it. I recommend (1): developers can read and criticize the technical part early, and talks with payment companies are easier when our figures are not on the web. Your answers to the six questions can go to me directly in my session, by letter; they need not stand here. (1: Technical part public, money private; 2: All public; 3: All private)
+- 2027-01-01T19:30Z priority: high

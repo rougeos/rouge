@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D579]
 refines: [D127, D458]
 specs:
   - specs/03-app-model.md
@@ -17,7 +17,7 @@ specs:
 
 A new computer of a person's own knows three sources of apps from the start: Rouge's own, Flatport, and Flathub. Where two of them have the same app, the first in that order is the one a person gets.
 
-**Status:** decided on 2026-12-28 by the owner, answering task T1600. On `main` since 2026-12-28, in the test and development images.
+**Status:** decided on 2026-12-28 by the owner, answering task T1600. On `main` since 2026-12-28, in the test and development images. Since 2027-01-01 the same order counts for the parts that apps share ([D579](D579-shared-parts-come-from-flatport-first.md)).
 
 ## Context
 
