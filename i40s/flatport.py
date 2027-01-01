@@ -105,7 +105,20 @@ def h10():
             back = store(text="Hide Permission Details")
             if back:
                 hit(back)
+    end = time.monotonic() + 60
+    while time.monotonic() < end and not store(text="Install", role="button"):
+        time.sleep(4)
+        p.ui()
     button = store(text="Install", role="button")
+    if not button:
+        p.shot("fp-sw-no-button")
+        say("no Install button:", [t for t in p.texts("Software") if t][:40])
+        back = store(text="Visual Studio Code")
+        if back:
+            hit(back)
+            time.sleep(6)
+            p.ui()
+        button = store(text="Install", role="button")
     hit(button)
     end = time.monotonic() + 900
     while time.monotonic() < end and "com.visualstudio.code" not in host("flatpak list --app --columns=application"):
