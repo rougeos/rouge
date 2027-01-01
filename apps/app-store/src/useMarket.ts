@@ -125,7 +125,9 @@ export const useMarket = controller(function useMarket(route: Route, services = 
   const architecture = process.arch === "arm64" ? "aarch64" : "x86_64";
   const locale = languageTag(currentLanguage());
   const local = route.section === "library" || route.section === "updates";
-  const store = useStoreInventory(mode, route.selection, call, follow, shared, local ? undefined : { architecture, locale });
+  // A page needs the sources' offers wherever it was opened: a removed app is installed from it.
+  const store = useStoreInventory(mode, route.selection, call, follow, shared,
+    local && !route.selection ? undefined : { architecture, locale });
   const actions = useStoreActions(store, source, call);
   const catalog = useStoreRefresh(store, actions.catalogs, shared);
   const updates = useStoreUpdates(store, source, call);
