@@ -58,7 +58,7 @@ export const EnvironmentDownload: FC<EnvironmentDownloadProps> = props => {
   if (isHeld(setup)) {
     return (
       <Section testID={`${testID}-download`}>
-        <SectionRow label={t`Download on hold`} detail={t`Downloads on first use, to save data on this connection.`} isStatus>
+        <SectionRow label={t`Download on hold`} detail={t`To save data, waits for another network.`} isStatus>
           {onDownload && (
             <Button isDisabled={isDisabled} testID={`${testID}-download-anyway`} onPress={onDownload}>
               <Tr>Download Anyway</Tr>
