@@ -49,6 +49,10 @@ Of 65 signs that prompts and command-line tools use, Commit Mono and Noto Sans M
 
 The coordinator recommended this order, because both fonts are in the system's image already and fill each other's gaps. The owner chose it. An earlier version of this record named JetBrains Mono; that was the coordinator's choice, made without asking, and not a decision of the owner.
 
+## Open Mono, compared afterwards
+
+On 2027-01-01 the owner asked about a seventh font, Open Mono, and saw it beside Commit Mono (T3022). It has three times as many characters, Cyrillic among them, and an italic with letter shapes of its own. But 341 of its signs, arrows and dots among them, are two columns wide, and run into the next letter in a terminal. The owner kept Commit Mono: "No change. I prefer the one we already have."
+
 ## What it costs
 
 - Cyrillic code and text in a terminal is drawn in another design than the Latin letters beside it.

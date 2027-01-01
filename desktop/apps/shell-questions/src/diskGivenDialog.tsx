@@ -28,6 +28,6 @@ export const DiskGivenDialog: FC<DiskGivenDialogProps> = props => {
     : t`Apps that are still running were given files on “${disk}”. If you eject now, they may not be able to save those files.`;
 
   return (
-    <Dialog title={t`Eject Disk?`} description={description} confirmLabel={t`Eject Anyway`} isDestructive testID="disk-given" onConfirm={onEject} onCancel={onCancel} />
+    <Dialog title={t`Eject Disk?`} description={description} confirmLabel={t`Eject Anyway`} loss="warned" testID="disk-given" onConfirm={onEject} onCancel={onCancel} />
   );
 };

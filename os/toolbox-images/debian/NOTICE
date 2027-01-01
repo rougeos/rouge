@@ -1,0 +1,6 @@
+The files in this folder are not under the licence of Rouge's own code.
+
+Dockerfile comes from devcontainers/images (https://github.com/devcontainers/images,
+src/base-debian), Copyright (c) Microsoft Corporation, under the MIT License (LICENSE, as that
+repository ships it). Our changes to it are marked "Rouge" and are under the same licence. The
+note `upstream` says which commit it was copied from and what was changed.

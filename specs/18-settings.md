@@ -8,7 +8,9 @@
 
 [D500](../decisions/D500-account-providers-and-protocol-adapters.md) adds a distinction between an account package and a reusable protocol adapter. Apple and Google each have an account package. Users can add several accounts from one provider where supported. Our own future services use the signed-in system account without a second setup. Mail reaches the protocol components selected for its accounts. See [how an account connects to several apps](19-adapters.md).
 
-The owner chose a trial with native Kit rows and a separately updated test Flatpak on 2026-12-22 (T398). The production interface, placement of ordinary app preferences and service design are still proposals.
+The owner chose a trial with native Kit rows and a separately updated test Flatpak on 2026-12-22 (T398). The production interface and service design are still proposals.
+
+[D578](../decisions/D578-settings-of-our-apps-inside-settings.md) places the settings of our own apps in Settings, under Apps and the app’s name (owner, 2027-01-01, T3098). How that is done is proposed in [Settings of our own apps](#settings-of-our-own-apps).
 
 ## Automatic sleep
 
@@ -101,4 +103,101 @@ Use one signed test Flatpak with fake data and no optional permissions. The [gue
 2. Install a second version that adds Calendar with Settings open. Confirm the old process loses its session. Search for the new row and reopen it without restarting Settings or changing the OS.
 3. Try a timeout, a crash, an oversized reply, an incompatible protocol, removal and rollback. Check that the rest of Settings still works, stale events do nothing and the user can stop the integration.
 
-Use the results to judge whether the row vocabulary is sufficient. Placement of ordinary app preferences (Q208) and the architecture for adapters (Q209) remain open.
+Use the results to judge whether the row vocabulary is sufficient. The architecture for adapters (Q209) remains open.
+
+## Settings of our own apps
+
+**Decided** ([D578](../decisions/D578-settings-of-our-apps-inside-settings.md), owner, 2027-01-01):
+
+- An app’s settings stand in Settings, under **Apps** and the app’s name, beside its permissions, storage, defaults and environments.
+- They are rows of the same kind as an account’s page. A way for an app to draw more than rows waits until an app needs it.
+- The command for settings in an app, Command-comma, brings the one Settings window forward at that app’s page.
+
+**Everything below is a proposal (T3098).** Kit and OS have read it, and their answers are in the text (2027-01-01). Nothing of it is built or tried.
+
+### What a person sees
+
+In Terminal, a person presses Command-comma. Settings comes forward at Apps, Terminal. They choose a larger text, and the open Terminal window behind it changes at once. They close Settings, and the keyboard is back in the shell.
+
+Searching Settings for “text size” finds the same row without starting Terminal. An app with no settings of its own has no such section, and its menu has no Settings item.
+
+### What differs from an account’s page
+
+| | An account’s page | An app’s settings |
+| --- | --- | --- |
+| What a change does | Asks a service, which may take time or refuse | Writes a value on this computer |
+| Who else uses the values | The account’s service | The app itself, often open at that moment |
+| Secrets and network | Possible | None. A row that needs either belongs to an account’s page |
+
+The steps of [From search to a running page](#from-search-to-a-running-page) hold for both: a description read at install, a fixed command in the app’s package started without extra permissions, private pipes, checked messages, and a failure that stays on its page.
+
+### Where the values are kept
+
+An app’s database belongs to one process at a time. `LiveDb.open` refuses a second one, since sharing the file can end an app when the disk is full ([app structure](../kit/docs/app-structure.md#the-apps-database), T1694). So the page’s process cannot write to the app’s main database while the app is open.
+
+**Proposed: a small database of its own, `settings.sqlite`, in the app’s data folder.** It holds settings and nothing else. The app and the page’s process both open it as shared.
+
+- **The app follows a change at once.** Kit’s `watchExternal` already runs live queries again after another process has written.
+- **A full disk must not end the app.** This is the fault that sharing has today: a file mapped into memory ends the app when it cannot grow. SQLite’s rollback journal has no such file, so a full disk refuses the one write and the old value stays. Writes are rare and small, so its lower speed does not matter. Kit teaches `watchExternal` to follow such a database and tries a full disk on both processors. The pilot waits for this.
+- **Two versions can meet.** After an update the page’s process may be newer than the open app. An account can also go back to the image’s older copy when an update is removed. So the file only ever gains settings. None is renamed, removed or given another meaning, and a value that a version does not know is left alone and read as the default.
+- **Settings never opens the file.** Only the app’s own code reads and writes it.
+- **It holds no secret.** The file lies in the app’s folder in plain form.
+- A missing or damaged file means the defaults. The app starts all the same.
+
+Two other ways were considered. The open app could answer for its page itself, which needs a second channel to a running app and a hand-over each time it starts or quits. Or Settings could write the values, which would put every app’s rules into Settings.
+
+### Who starts the page
+
+Settings starts one small program of the image, `settings-page`, with the app’s name, and holds both pipes. That program decides the rest:
+
+- **Which copy:** the one that an ordinary start of the app would take ([D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md)), by its exact build, so that page and description belong to one version.
+- **Whether it may run:** only an app of the image or a copy from the source we sign, and only the command `/app/bin/settings-page`, which has the same name in every app. A description names no command.
+- **How:** in a sandbox with no network, devices, bus, environments or folders of the person’s. It reaches the app’s `data` folder alone, at the same path as in the app. Flatpak’s `--sandbox` takes the app’s whole folder away, so `settings-page` hands that one folder back; a write there reached the disk in OS’s trial (2027-01-01, T3108). An app keeps no setting in its `config` folder, as the page cannot see it.
+
+It ends when the page closes. The service for apps reads each description once for a build, in a process of its own with limits on size and number, and gives Settings all of them in one call. A bad description in an app of the image stops the image’s build. Descriptions of apps that are not ours are ignored.
+
+**An app can be newer than the image,** since it is updated by itself. So the build refuses a key or a kind of row that it does not know, and the reader on a computer leaves out only that row or key and keeps the rest. Otherwise one new row would take an app’s whole section away on an older image.
+
+The rows are switches, choices, status rows and buttons, as on an account’s page. The description gives each row’s kind, label, search words and, where it has one, its second line, so that every row has its place before the page answers. Values come from the page alone, as one JSON object a line (T3108).
+
+### Who may open which page
+
+A link to Settings carries no proof of who wrote it, and any app or web page can send one ([D234](../decisions/D234-an-app-invites-to-a-page-of-settings.md)). It changes nothing, so the worst it can do is show a page. Still, an app should lead only to its own.
+
+- **“My settings” is a call, not a link.** The app sends at most the name of one row. A service of the desktop takes the app’s name from the kernel’s record of the caller, asks for the person’s press as links do ([D255](../decisions/D255-web-pages-inside-apps.md)), and opens Settings there.
+- **Why not a link:** the portal passes an address on as the app wrote it. Our part behind it can refuse an address and cannot add to it.
+- **A link to an app’s page is refused** when it comes from a sandbox. That includes one from a web page, as a browser is a sandboxed app.
+- **A program outside a sandbox names itself** in the same call, and is believed. It can read and write the person’s files already, and the call only shows a page.
+- **Settings checks the rest**: the app is installed, it describes settings, and the row is in that description. Otherwise it shows the app’s page without going to a row, and never any text that was sent.
+- **When the call is refused or Settings cannot open,** nothing opens, and the app says so in its own window. The system shows no dialog.
+- Settings’ own pages and search reach every app’s page directly.
+
+### The pilot
+
+**Terminal.** It is one of the image’s sandboxed apps, so it tries the real path, and it is open while its settings change. It may open environments and its page may not, which tests the page’s sandbox. It saves no setting today, so nothing has to be moved.
+
+Its first row is the text size. The default is being settled in T507. A second row is added only when the owner wants it. Notes has no setting to offer yet. Files runs outside a sandbox and would prove less.
+
+The pilot is done when these hold on an installed image, on both processors:
+
+1. Command-comma in Terminal opens its page, with Settings closed, open on another page, and open with an unfinished dialog, which stays.
+2. A new text size reaches an open Terminal without a restart, and is there after signing in again.
+3. Closing Settings gives the keyboard to the window used last, which is the shell it came from. Try it also with Settings open before, and with Terminal minimized meanwhile.
+4. Search finds the row with Terminal not running and does not start it.
+5. The page’s process crashes, hangs and is updated while open. Settings and Terminal go on.
+6. A full disk refuses the change with a sentence. Neither app ends, and the old value stays.
+7. Another app cannot open Terminal’s page by naming it.
+
+### What it needs first
+
+| From | What |
+| --- | --- |
+| Kit | The shared database that survives a full disk (T3106); the call for “my settings”, the refusal of links to an app’s page, and the standard Settings command with its key on our desktop (T3107) |
+| OS | `settings-page` and the reader of descriptions |
+| Apps | The Apps section of Settings with a page for each app; the rows; Terminal’s settings |
+
+### Open
+
+- Whether an app that is not ours may describe settings this way. Nobody has asked for it, and the first version does not offer it.
+- A button that puts all of an app’s settings back to the defaults. It is a matter of design, for the owner, once a page has more than a few rows.
+

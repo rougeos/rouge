@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-01T19:31Z
 parent: T506
 ---
 
@@ -35,3 +35,4 @@ The selection is held against the processes that the row had when it was pressed
 - 2027-01-01T17:54Z Seen once more, this time in a virtual machine with image 42 (x86_64, 53173267963): the first pick after the start was let go silently, and the second stayed. So it is no matter of the M1 Air, and desktop 93 can be tried against it there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T19:31Z Seen once more on the M1 Air with image 42, which does not have the repair yet: the first app picked after Task Manager's start is dropped. It is in desktop 93, so image 43 must show it right

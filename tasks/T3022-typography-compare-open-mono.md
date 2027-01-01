@@ -1,13 +1,13 @@
 ---
 id: T3022
 title: Typography: compare Open Mono completeness and preview against Commit Mono
-status: in-progress
+status: done
 owner: t3022-open-mono
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:17Z
-waiting: the owner
+updated: 2027-01-01T21:37Z
 preview: canvas kit/t2870-mono-fonts: Commit Mono and Open Mono; Commit Mono and Open Mono side by side; Monospace fonts; Monospace fonts side by side; Monospace fallback fonts; Monospace fallback fonts side by side
+priority: high
 ---
 
 ## Goal
@@ -37,6 +37,8 @@ Owner (2027-01-01): "Did we consider this when we compared fonts? https://openmo
   - Letters and figures are equally wide in both, so no layout would move. The steps between weights are nearly the same.
   - My pick: keep Commit Mono. The wide arrows and dots are a real fault in a terminal, and what Commit Mono lacks is already drawn by the fonts behind it. Open Mono would be the choice if Russian and English in one design, and the italic, matter more to you.
   - Your turn: keep Commit Mono, or switch?
+- 2027-01-01T21:37Z owner: No change. I prefer the one we already have.
+- 2027-01-01T21:37Z agent, state: Commit Mono stays
 
 ## Done when
 
@@ -110,3 +112,10 @@ Owner (2027-01-01): "Did we consider this when we compared fonts? https://openmo
   - Letters and figures are one column in all four.
 - 2027-01-01T10:17Z checked: Open Mono license, weights/italics, metrics vs Inter, and complete glyph/Unicode coverage table compared directly against Commit Mono (and fallback chain) are posted in the task
 - 2027-01-01T10:17Z checked: Open Mono is added to the monospace compare preview (both in-place switcher and side-by-side views) with Open Preview wired via tools/task preview for the owner to compare
+- 2027-01-01T19:30Z priority: high
+- 2027-01-01T21:37Z The owner, in the thread, 2027-01-01T21:37Z: “No change. I prefer the one we already have.”
+- 2027-01-01T21:37Z done
+
+## Result
+
+Commit Mono stays our monospace font (D492). Open Mono was compared and not taken: 341 of its signs, arrows and dots among them, are two columns wide and run into the next letter in a terminal. The owner saw both and prefers the one we have.

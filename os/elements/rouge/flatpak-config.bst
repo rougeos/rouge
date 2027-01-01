@@ -184,6 +184,11 @@ config:
     for name in flatport; do
       grep -q '^Url=https://.' "$name.flatpakrepo"
       grep -q '^Title=.' "$name.flatpakrepo"
+      # The one spelling of a collection that the account and the service read.
+      if [ "$(grep -v '^#' "$name.flatpakrepo" | grep -c 'CollectionID')" != "$(grep -cE '^CollectionID=[A-Za-z0-9._-]+$' "$name.flatpakrepo")" ] ||
+        [ "$(grep -c '^CollectionID=' "$name.flatpakrepo")" -gt 1 ]; then
+        echo "$name: name its collection once, as CollectionID=NAME and nothing after it"; exit 1
+      fi
       # Empty when all its keys are withdrawn, and never without the line.
       grep -q '^GPGKey=' "$name.flatpakrepo"
       sed -n 's/^GPGKey=//p' "$name.flatpakrepo" | base64 -d > "keys/$name.gpg"

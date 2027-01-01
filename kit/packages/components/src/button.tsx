@@ -20,7 +20,7 @@ import { isMsg, type Text } from "@rouge-kit/intl";
 // Types.
 //
 
-export type ButtonVariant = "light" | "base" | "primary";
+export type ButtonVariant = "light" | "base" | "primary" | "danger";
 
 //
 // Props.
@@ -69,6 +69,14 @@ const ButtonFrame = tiwi.view`
       `,
       base: `
         text-primary
+        bg-fill-2
+        active:bg-fill-4
+        open:bg-fill-4
+      `,
+      // Red words on the base fill: what loses something nobody asked to lose (dialog.tsx).
+      danger: `
+        text-danger-label
+        active:text-danger-label-pressed
         bg-fill-2
         active:bg-fill-4
         open:bg-fill-4

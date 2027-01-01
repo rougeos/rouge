@@ -78,7 +78,7 @@ export const SetupRecovery: FC<SetupRecoveryProps> = props => {
       </Confirmation>
       {isLeaving && (
         <Dialog title={t`Go back to account setup?`} description={t`This recovery key will no longer work.`}
-          confirmLabel={t`Go Back`} isDestructive testID="setup-discard" onCancel={() => setLeaving(false)}
+          confirmLabel={t`Go Back`} loss="warned" testID="setup-discard" onCancel={() => setLeaving(false)}
           onConfirm={() => {
             if (mayConfirm()) {
               account.leave();

@@ -19,7 +19,7 @@ interface Kind {
   readonly confirm: Message;
   readonly cancel?: Message;
   readonly body: Body;
-  readonly isDestructive?: boolean;
+  readonly loss?: "chosen" | "warned";
   readonly isAlternateDisabled?: boolean;
   readonly isConfirmDisabled?: boolean;
   readonly hasNoCancel?: boolean;
@@ -39,12 +39,14 @@ const KINDS: Readonly<Record<string, Kind>> = {
   wraps: { alternate: "Immer mit dieser App öffnen", confirm: "Einmal öffnen", cancel: "Abbrechen", body: "none" },
   cut: { alternate: "Alle Textdokumente dieser Art künftig immer mit dieser Anwendung öffnen", confirm: "Einmal öffnen", body: "none" },
   stacks: { alternate: "Immer mit dieser App öffnen", confirm: "Mit dieser Anwendung einmal öffnen", cancel: "Öffnen doch lieber abbrechen", body: "none" },
-  destructive: { ...SHORT, body: "none", isDestructive: true },
+  chosen: { ...SHORT, body: "none", loss: "chosen" },
+  warned: { ...SHORT, body: "none", loss: "warned" },
   noAlternate: { ...SHORT, body: "none", isAlternateDisabled: true },
   noConfirm: { ...SHORT, body: "none", isConfirmDisabled: true },
   oneButton: { ...SHORT, body: "none", hasNoCancel: true },
   oneButtonDisabled: { ...SHORT, body: "none", hasNoCancel: true, isConfirmDisabled: true },
-  oneButtonDestructive: { ...SHORT, body: "none", hasNoCancel: true, isDestructive: true },
+  oneButtonChosen: { ...SHORT, body: "none", hasNoCancel: true, loss: "chosen" },
+  oneButtonWarned: { ...SHORT, body: "none", hasNoCancel: true, loss: "warned" },
 };
 
 //
@@ -77,14 +79,14 @@ const Page = tiwi(Row)`
 
 const One: FC<OneProps> = props => {
   const { kind, hasAlternate, onPress } = props;
-  const { alternate, confirm, cancel, body, isDestructive, isAlternateDisabled, isConfirmDisabled } = kind;
+  const { alternate, confirm, cancel, body, loss, isAlternateDisabled, isConfirmDisabled } = kind;
   return (
     <Dialog
       title="Open With"
       description="Choose an app for “Quarterly Report.txt”."
       confirmLabel={confirm}
       cancelLabel={cancel}
-      isDestructive={isDestructive}
+      loss={loss}
       isConfirmDisabled={isConfirmDisabled}
       alternate={hasAlternate ? { label: alternate, isDisabled: isAlternateDisabled, onPress: () => onPress("alternate") } : undefined}
       onConfirm={() => onPress("confirm")}

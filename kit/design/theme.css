@@ -194,6 +194,10 @@
   /* ------------------------------------------------------------------ status */
   --color-positive: light-dark(#18864b, #3fb950);
   --color-danger: light-dark(#c53a3a, #f85149);
+  /* The words of a red button, which stand on fill-2 and, pressed, on fill-4 over a dialog:
+     `danger` is 3.1:1 there in dark. Each is 4.5:1 or more (contrast ratios in tokens.md). */
+  --text-color-danger-label: light-dark(#c53a3a, #ff8a84);
+  --text-color-danger-label-pressed: light-dark(#a82a2a, #ffbab6);
   --color-warning: light-dark(#9a6700, #d29922);
   --color-status-violet: light-dark(#8250df, #a371f7);
 

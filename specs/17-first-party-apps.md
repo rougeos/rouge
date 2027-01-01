@@ -42,13 +42,25 @@ Across the apps:
 
 ## Cosmos
 
-**First window ([D555](../decisions/D555-cosmos-window.md), T2058).** Cosmos should work for people coming from either Arc or Chrome. Choose tabs on the left or across the top. Independently choose an address bar or a command palette. Swipe the sidebar to switch profiles. Leave out Easels.
+**Decided: two layouts ([D581](../decisions/D581-two-layouts-for-cosmos.md), T2058).** Cosmos should work for people coming from either Arc or Chrome.
+
+- **Tabs on top** have an address bar.
+- **Tabs on the left** have a command palette. The address stands in the sidebar as a pill, and the page has the full height of the window. A swipe across the sidebar switches profiles, with another way for people who cannot swipe.
+- The choice is made at first setup and later in settings. The browser’s window has no switch for it.
+- The tabs are the component library’s standard tab control. Easels are left out.
+
+Which layout a new person starts with is open.
 
 **Speed bar (owner, 2026-12-28): Ardia.** The browser speed and responsiveness target for Cosmos is **Ardia** (Rust GPU-accelerated UI on GPUI over a stripped-down Chromium engine): fast cold startup, native frame-rate sidebar/tab switching and command palette, low memory overhead, and smooth responsiveness even with hundreds of tabs open. Benchmark Cosmos's UI interactions, startup, tab switching, and memory against Ardia once the real web view integration (`T503`, `T2054`) is up.
 
-**In design.** Try all four combinations with the same example pages. Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
+**In design.** Try both layouts with the same example pages. The owner named Ardia as the reference for how the whole should work (2027-01-01). Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
 
-**Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) compares three ways for Favorites and tabs to work together (T2059, T2064). In the first trial a Favorite can remember an address while returning to a tab that has moved on. Compare this with an ordinary bookmark. Whether a profile needs more than one set of tabs, how to handle inactive tabs and the default layout are open.
+**Decided: pinned tabs and bookmarks ([D582](../decisions/D582-pinned-tabs-and-bookmarks-in-cosmos.md), T2064).** Pinned tabs are the small cards at the top of the sidebar. Bookmarks are the full tree with its folders. By default:
+
+- With tabs on the left, a pinned tab and a bookmark are each one lasting item: the saved page and its open tab in one. Choosing it resumes the page the person went on to. Closing it leaves the item, which opens its saved page the next time.
+- With tabs on top, a pinned tab works the same way, and a bookmark is ordinary: it opens its saved page.
+
+**Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) holds the other workflows to choose from (T2059). Whether a profile needs more than one set of tabs, how to handle inactive tabs, the default layout, and whether the behavior of pinned tabs and bookmarks is a setting are open.
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
@@ -484,13 +496,12 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## Not decided (the owner's words)
 
 - **Music:** "I haven't decided yet between one app with adapters vs. ports of Spotify and Apple music based on our UI framework. We'll see." (Q207)
-- **Configuration in Settings:** "Most of these apps get configured from the centralized settings (haven't 100% decided on this)." (Q208)
 
 ## Open
 
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
-- **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
+- **Q208** covers how the accounts section of Settings works. The settings of our own apps stand in Settings ([D578](../decisions/D578-settings-of-our-apps-inside-settings.md), [spec](18-settings.md#settings-of-our-own-apps)).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
 - **Q212:** can the store ship as a signed Flatpak with the permissions it needs, update independently and remain available to every account? See Q176 and T288.

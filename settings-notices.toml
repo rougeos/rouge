@@ -873,3 +873,29 @@ keeper = "branding"
 lock = "os/who/Cargo.lock"
 ships = true
 keeper = "os"
+
+# The definitions of the toolbox images (T3103), which we publish and no computer's image holds.
+
+[[notice]]
+name = "devcontainers' base images (Debian, Ubuntu) and common-utils"
+license = "MIT"
+used = "the Debian and Ubuntu toolbox images of dev environments"
+keeper = "os"
+text = [
+    "os/toolbox-images/debian/NOTICE",
+    "os/toolbox-images/debian/LICENSE",
+    "os/toolbox-images/ubuntu/NOTICE",
+    "os/toolbox-images/ubuntu/LICENSE",
+    "os/toolbox-images/features/NOTICE",
+    "os/toolbox-images/features/LICENSE",
+]
+ships = false
+
+[[notice]]
+name = "Fedora's image description (the toolbox package list)"
+license = "GPL-3.0-or-later"
+used = "the Fedora toolbox image of dev environments"
+keeper = "os"
+text = ["os/toolbox-images/fedora/NOTICE", "os/toolbox-images/fedora/COPYING"]
+decision = "D477"
+ships = false

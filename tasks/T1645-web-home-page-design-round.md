@@ -5,7 +5,7 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-31T06:57Z
+updated: 2027-01-01T20:49Z
 waiting: the owner
 preview: web branding/t1645-directions: /
 ---
@@ -145,3 +145,8 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
 - 2026-12-31T00:56Z Checked the homepage proposals, Cosmos copy and website previews against the owner’s T2096 answer (D572). None claims that agents already run on local models.
   - The website may describe “Help that stays on your computer” as a goal. The plan includes using downloaded models in Agents, subject to hardware limits, with no automatic switch to an online service. No release date or promise that every model works.
   - The separate desktop in story A describes where the agent works. It makes no promise about where the model runs. The preview stays unchanged until the owner approves the story.
+- 2027-01-01T20:45Z Owner, 2027-01-01
+  - "Interesting websites for reference: https://blood-lang.org/ https://bleed.build/"
+- 2027-01-01T20:49Z Reviewed Blood and Bleed at 1360 and 390 pixels wide. Both make the words that introduce a feature part of the demonstration.
+  - Blood links to examples from its opening lines. Bleed uses the names of the editor modes to switch the view. Its phone layout crops the editor around the work.
+  - Keep the whole desktop and menu bar in our opening. Save close-ups for later in the story. The references and two possible examples are in the branding plan. The preview and story choice are unchanged.

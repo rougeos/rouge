@@ -5,8 +5,8 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T03:25Z
-blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
+updated: 2027-01-01T18:40Z
+blocked: Behind the M1 laptop's needs. Next: a switch for each app, and the repaired translator checked on an image.
 parent: T1954
 ---
 
@@ -164,3 +164,5 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
   - Under Wine's stable branch Notepad, Notepad++, 7-Zip and the settings window open and draw. Work there takes up to 2.5 times as long.
   - Wine's default branch does not start a 32-bit program yet: its 64-bit part makes a 32-bit request by itself, which the sandbox ends.
 - 2026-12-30T03:25Z The owner chose to carry on (D568, 2026-12-29). The translator is in image 31, switched off.
+- 2027-01-01T18:40Z The line above is out of date: the owner answered T1954 on 2026-12-29 (carry on, D568). What is left here: the switch for each app, and the trial on an image with the repaired translator, before Steam is tried (T2701).
+- 2027-01-01T18:40Z blocked: Behind the M1 laptop's needs. Next: a switch for each app, and the repaired translator checked on an image.
