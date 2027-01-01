@@ -5,7 +5,7 @@ import socket
 import struct
 import time
 
-SECONDS = (3, 3)  # pixman and gles on a hosted runner
+SECONDS = (5, 5)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 KDE = "org_kde_kwin_appmenu_manager"
@@ -145,6 +145,14 @@ def step(hc, renderer, target, work):
         is_last = becomes((":1.7", "/flood/20000"))
         took, n = time.monotonic() - start, len(lines(bar)) - n
         say(is_last and 0 < n <= 5 * took + 3, f"an app in a sandbox: 20000 addresses in {took:.2f} s are {n} lines: {menus()} (T2981)")
+        # Nor do addresses said a few at a time, which no one turn of the compositor brings together.
+        n, start = len(lines(bar)), time.monotonic()
+        for i in range(60):
+            c(f"app-menus set 0 :1.9 /Slowly/{i}")
+            time.sleep(0.02)
+        is_last = becomes((":1.9", "/Slowly/59"))
+        took, n = time.monotonic() - start, len(lines(bar)) - n
+        say(is_last and 0 < n <= 5 * took + 3, f"an app in a sandbox: 60 addresses, one after another in {took:.2f} s, are {n} lines: {menus()} (T2981)")
         # 256 objects at once, and one more does nothing until one of them goes.
         # (It has 7 of them: the one above, two for each of the two names, the long path's and the last.)
         for i in range(7, 256):
