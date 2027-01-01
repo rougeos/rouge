@@ -307,13 +307,10 @@ test("T3039 an installed app's Install leaves its place to nothing, never to Rem
   await s.watch("v1", [job]);
   await s.list([source], "v1", [copy]);
   await s.answer(appsService.access, access);
-  const remove = button(s, "Remove…");
-  assert.ok(!remove.props.isDisabled);
-  let above = remove.parent;
-  while (above) {
-    assert.ok(above._fiber.stateNode !== place, "Remove is outside the place of Install");
-    above = above.parent;
-  }
+  assert.ok(!button(s, "Remove…").props.isDisabled);
+  // The same element as before, and now without a button.
+  const slot = s.screen.root.find(node => typeof node.type === "string" && node._fiber.stateNode === place);
+  assert.equal(slot.findAllByType(Button).length, 0);
 });
 
 const updates = async (t, name, jobs = []) => {
