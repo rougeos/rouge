@@ -718,7 +718,7 @@ export const DialogLoss = entry("Dialog: what the main button loses", () => (
       </JudgeRow>
     </Stage>
   </Preview>
-), { group: "Components/Dialog", size: [1420, 500] });
+), { group: "Components/Dialog", size: [1420, 520] });
 
 export const DialogRegular = entry("Dialog: regular controls", () => (
   <Preview><DialogStage>
