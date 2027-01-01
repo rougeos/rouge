@@ -213,7 +213,9 @@
         "src/main.tsx:35",
         "src/places.ts:9",
         "src/saveFields.tsx:89",
-        "src/startFiles.tsx:510"
+        "src/startFiles.tsx:510",
+        "src/transferRow.tsx:106",
+        "src/transferText.ts:16"
       ],
       "state": "draft",
       "translation": "파일"
@@ -1843,15 +1845,6 @@
         ],
         "other": "{$count}개 항목 전송 중"
       }
-    },
-    "i0qMbrOo": {
-      "source": "Home",
-      "where": [
-        "src/transferRow.tsx:106",
-        "src/transferText.ts:16"
-      ],
-      "state": "draft",
-      "translation": "홈"
     },
     "EIYwM0bw": {
       "source": "Keep both as {$stem}{$suffix}",

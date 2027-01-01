@@ -214,7 +214,9 @@
         "src/main.tsx:35",
         "src/places.ts:9",
         "src/saveFields.tsx:89",
-        "src/startFiles.tsx:510"
+        "src/startFiles.tsx:510",
+        "src/transferRow.tsx:106",
+        "src/transferText.ts:16"
       ],
       "state": "draft",
       "translation": "Dateien"
@@ -1853,15 +1855,6 @@
         "one": "{$count} Objekt wird übertragen",
         "other": "{$count} Objekte werden übertragen"
       }
-    },
-    "i0qMbrOo": {
-      "source": "Home",
-      "where": [
-        "src/transferRow.tsx:106",
-        "src/transferText.ts:16"
-      ],
-      "state": "draft",
-      "translation": "Persönlicher Ordner"
     },
     "EIYwM0bw": {
       "source": "Keep both as {$stem}{$suffix}",

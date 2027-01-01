@@ -103,7 +103,7 @@ const Speed = tiwi.text`
 // Show the root only when a child called Home would be ambiguous.
 // A focused button always describes both full paths.
 function conflictFolder(folder: string) {
-  const home = t.string`Home`;
+  const home = t.string`Files`;
   const path = location(folder);
   const full = folder ? `${home}/${path}` : home;
   return { full, short: path === home || path.startsWith(`${home}/`) ? full : path };

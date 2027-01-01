@@ -13,7 +13,7 @@ export function displayName(name: string) {
 }
 
 export function location(folder: string) {
-  return folder ? folder.split("/").map(displayName).join("/") : t.string`Home`;
+  return folder ? folder.split("/").map(displayName).join("/") : t.string`Files`;
 }
 
 export function activeTransferTitle(operation: QueuedTransfer["operation"], name: string, destination: string) {
