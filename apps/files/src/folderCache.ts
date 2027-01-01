@@ -1,7 +1,7 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { constants, fstat, watch, type BigIntStats, type FSWatcher } from "node:fs";
 import { access, lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
@@ -19,6 +19,7 @@ import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, trashEntry, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
 import { accountFolder } from "../../accountFolders.ts";
 import type { ThumbnailStore } from "./visiblePictures.ts";
+import { TRASH_PATH } from "./trashPath.ts";
 import type { WindowState } from "./windowState.ts";
 
 import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
@@ -2120,7 +2121,19 @@ export class FolderCache extends FolderListings {
   async prepareRequest(paths: readonly FilePath[], signal: AbortSignal): Promise<string | undefined> {
     if (!Array.isArray(paths) || paths.length !== 1) return;
     if (typeof paths[0] !== "string" && !types.isUint8Array(paths[0])) return;
+    if (this.isTrash(paths[0])) {
+      // A window on Trash holds the top of Files while it opens.
+      return await this.prepareFolderHint(this.home, signal) === undefined ? undefined : TRASH_PATH;
+    }
     return this.prepareFolderHint(paths[0], signal);
+  }
+
+  // The account's Trash stands beside Files, and is asked for by its own name and no other.
+  private isTrash(target: FilePath) {
+    const named = Buffer.from(join(dirname(this.home), "trash"));
+    const bytes = Buffer.from(target);
+    const end = bytes.length > named.length && bytes.at(-1) === 47 ? bytes.length - 1 : bytes.length;
+    return bytes.subarray(0, end).equals(named);
   }
 
   // Test the root before splitting components. Never resolve away a parent step,

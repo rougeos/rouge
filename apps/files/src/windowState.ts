@@ -3,6 +3,7 @@ import { tellReaders, type LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
+import { TRASH_PATH } from "./trashPath.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
 import { FILES_DB_VERSION, requireFilesVersion, writeFilesDb } from "./writeFilesDb.ts";
 
@@ -31,8 +32,7 @@ interface SidebarLayout {
   readonly isCollapsed: boolean;
 }
 
-// Trash is not a folder in Files. No relative path starts with a slash.
-export const TRASH_PATH = "/trash";
+export { TRASH_PATH };
 
 /** The folder of Files that a window reads while it shows a location. */
 export function folderPath(path: string) {

@@ -905,6 +905,20 @@ test("a removal waits for a Put Back that is under way", async t => {
   assert.equal((await removal).removed.length, 1);
 });
 
+test("a request for ~/trash is for the Trash view, and for nothing else beside Files", async t => {
+  const account = await home(t);
+  const cache = account.openCache();
+  const asked = path => cache.prepareRequest([path], new AbortController().signal);
+  const trash = join(account.volume, "trash");
+  assert.equal(await asked(trash), "/trash");
+  assert.equal(await asked(trash + "/"), "/trash");
+  assert.equal(await asked(Buffer.from(trash)), "/trash");
+  for (const path of [join(trash, "files"), trash + "x", join(account.volume, "config"), account.volume]) {
+    assert.equal(await asked(path), undefined, path);
+  }
+  assert.equal(await asked(account.files), "");
+});
+
 test("nothing outside Trash can be removed", async t => {
   const account = await home(t);
   await writeFile(join(account.files, "Keep.txt"), "keep");
