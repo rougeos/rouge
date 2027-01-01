@@ -15,7 +15,7 @@ sudo podman rmi -af >/dev/null 2>&1 || true
 rm -f "$OS_JOB_IMAGE"/rouge-test-x86_64.oci.tar.zst 2>/dev/null || true
 df -h /var/tmp | tail -1
 st=0
-sudo env PATH="$PATH" I43_H="${I43_H:-800}" timeout -k 30 "33m" python3 -Bu i43/x86.py "$w" "$OS_JOB_FILES" "${1:-}" || st=$?
+sudo env PATH="$PATH" I43_H="${I43_H:-800}" I43_PIN="${I43_PIN:-28792d7962}" timeout -k 30 "33m" python3 -Bu i43/x86.py "$w" "$OS_JOB_FILES" "${1:-}" || st=$?
 sudo chown -R "$(id -u)" "$OS_JOB_FILES"
 rm -f "$OS_JOB_FILES"/*.ppm
 exit $st
