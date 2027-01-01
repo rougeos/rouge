@@ -5,11 +5,11 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use super::super::message::tests::{Chance, alone};
-use super::super::message::{ADDRESS, Command, Life, ToApp, ToEngine, WORDS};
+use super::super::message::{ADDRESS, Command, Life, ToApp, ToEngine, WORDS, cursor_parts};
 use super::super::{HANDLES, MESSAGE_BYTES, PAGES, Picture, Pixels, Plane, WAITING, WAITING_BYTES, pair};
 use super::super::socket::check;
 use super::*;
-use kit_core::surface::{Cursor, Input, Layer, Mods, SurfaceSize};
+use kit_core::surface::{Cursor, CursorPicture, Input, Layer, Mods, SurfaceSize};
 
 type AppSide = Line<ToEngine, ToApp>;
 type EngineSide = Line<ToApp, ToEngine>;
@@ -320,6 +320,24 @@ fn how_a_page_is_now_waits_once() {
     engine.send(cursor(20_000), vec![]).unwrap();
     let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, ..)| m.clone()).collect();
     assert_eq!(waiting, [caret(19_999), visit(), cursor(20_000)]);
+    drop(app);
+}
+
+#[test]
+fn a_picture_of_the_pointer_waits_once_with_all_its_parts() {
+    let (app, engine) = joined();
+    let picture = |shade: u8| CursorPicture::new(256, 256, [0, 0], 2.0, vec![shade; 256 * 256 * 4]).unwrap();
+    // More than the line holds for an app that reads nothing.
+    for shade in 0..200 {
+        cursor_parts(1, &picture(shade)).for_each(|part| engine.send(part, vec![]).unwrap());
+    }
+    // What went out before there was no room stays; of what waits, only the newest.
+    let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, ..)| m.clone()).collect();
+    assert!(!waiting.is_empty(), "the line has room for not one of them");
+    assert!(waiting.len() <= 6 && waiting == cursor_parts(1, &picture(199)).skip(6 - waiting.len()).collect::<Vec<_>>());
+    engine.send(ToApp::Cursor { page: 1, cursor: Cursor::Text }, vec![]).unwrap();
+    let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, ..)| m.clone()).collect();
+    assert_eq!(waiting, [ToApp::Cursor { page: 1, cursor: Cursor::Text }]);
     drop(app);
 }
 
