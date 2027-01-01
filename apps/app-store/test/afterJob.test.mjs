@@ -305,7 +305,7 @@ for (const error of ERRORS) {
     if (s.pending(appsService.look).length) await s.answer(appsService.look, offer);
     assert.match(s.said(), FAILURE, "and after");
     assert.ok(s.button("Try Again"), "Try Again");
-    assert.ok(s.says("Nothing was installed."));
+    assert.ok(!s.says("Nothing was installed"), "a job can fail after the app is in place");
     assert.ok(!s.says("Reload this page"), "nothing to do by hand");
     s.now.at += 2000;
     await s.press("Try Again");
@@ -337,7 +337,7 @@ for (const isAway of [false, true]) {
     await back();
     assert.match(s.said(), FAILURE);
     assert.ok(s.button("Try Again"), "Try Again");
-    assert.ok(s.says("Nothing was installed."));
+    assert.ok(!s.says("Nothing was installed"), "a job can fail after the app is in place");
     const line = s.screen.root.findAll(n => typeof n.type !== "string" && n.props.role === "status")
       .filter(n => FAILURE.test(s.textOf(n)));
     assert.equal(line.length === 0, !isAway, "announced once");

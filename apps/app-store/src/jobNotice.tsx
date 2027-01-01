@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type FC } from "react";
 import { Icon, Row } from "@rouge-kit/components";
 import { triangleAlert } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
+import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { appsServiceError } from "@rouge-kit/system";
 import type { StoreActionsController } from "./useStoreActions.ts";
@@ -105,7 +105,7 @@ export const JobNotice: FC<JobNoticeProps> = props => {
     return (
       <Failure role={role}>
         <Icon icon={triangleAlert} size={16} className="text-danger" />
-        <Problem>{reason} <Tr>Nothing was installed.</Tr></Problem>
+        <Problem>{reason}</Problem>
       </Failure>
     );
   }

@@ -551,7 +551,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                         return (
                           <Install key={app.id} $failed={isFailed ? "yes" : "no"}>
                             <AppTile app={app} isBusy={!isFailed} isFailed={isFailed} isGrouped={isFailed} percent={percent} showsPublisher
-                              status={stage ? stageName(stage) : t`Couldn’t install. Nothing was installed.`} onPress={open} />
+                              status={stage ? stageName(stage) : t`Couldn’t install.`} onPress={open} />
                             {isFailed && <Button onPress={open}><Tr>Try Again</Tr></Button>}
                             {isFailed && <IconButton label={t`Dismiss ${name}`} icon={x} onPress={dismiss} />}
                           </Install>
