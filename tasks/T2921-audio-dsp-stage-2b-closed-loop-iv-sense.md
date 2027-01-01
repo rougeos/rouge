@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2026-12-31T13:58Z
+updated: 2026-12-31T22:49Z
 parent: T600
 ---
 
@@ -98,3 +98,4 @@ Scope:
   - Restored ReadOnlyPaths=/run alongside RuntimeDirectory=rouge-audio-dsp in units/rouge-audio-dsp.service (verified with systemd: own runtime folder stays writable for the latch while the rest of /run stays read-only).
   - Registered os/files/variants/apple/audio-dsp/NOTICE in settings-notices.toml (keeper mac).
   - Note for future Mac branches: always run python3 -I os/tools/check-sources before handing off to os-coordinator.
+- 2026-12-31T22:49Z Image 37's first full run stopped on both processors while building the speaker protection: a test inside it still refused the read-only run folder that the unit has again since today. The test now asks for it; all of the service's tests pass, and 37 runs again.

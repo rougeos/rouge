@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T21:57Z
+updated: 2027-01-01T01:52Z
 parent: T935
 ---
 
@@ -36,3 +36,11 @@ They come together with a Files that serves them, first in image 37, after a tri
 - 2026-12-31T21:27Z Trial started: writing the image test of the agreed rows (arm64, on image 36).
 - 2026-12-31T21:37Z The disk of image 36 is made; the guest half of the test is written. Waiting for room for a virtual machine to try the dialogs by hand first.
 - 2026-12-31T21:57Z Trial VM on image 36: newer Files and the switch laid over it, the sandboxed test app installs. Now working out the keys of each row. (Found on the way and fixed by the coordinator: the test repository script was broken on the image 37 branch.)
+- 2026-12-31T22:36Z G53 (os/tests/integrity_dialogs.py) passes all rows on image 36 arm64 with the newer Files and the switch laid over the machine: 383 s, 3072 MB. With the switch out every row is red. Now: the run with image 36's own Files.
+- 2026-12-31T22:40Z G53 is committed on base/file-dialogs-trial (local), check-sources green. Red with the switch out (all rows) and with image 36's own Files (first rows, run cut short for another test's turn). Left for image 37: the run without the overlay, and x86_64.
+- 2026-12-31T22:42Z The file dialogs are on in image 37's branch, for the TEST image alone; the product image's check refuses them until T1701 is closed.
+  - Tried on image 36 for arm64 with the newer Files: an app's Open and Save, several files, a folder, Cancel, and Files ended or standing still, from an app in a sandbox and from a program outside one. All 25 rows pass (G53); with the switch out, all are red.
+  - Home itself and hidden folders of Home are not given, and an app given one folder does not reach the one beside it.
+  - Left: the same rows on a built image, on x86_64, in 37's run. And one look: a dialog once opened behind other windows, without the keyboard, and did not do so the second time.
+- 2027-01-01T00:40Z Image 37's full run on x86_64: the file dialogs' own test passes on a built image (G53, all rows). One older check was red: it made an Open that was not well formed, which was enough as long as it had to be refused. Repaired, and running again.
+- 2027-01-01T01:52Z All 39 rows for sandboxed apps pass on image 37 (run 53068177072), the file dialog's row with them: an app's question for a dialog is answered at once, and refused within a second where the portal's service is switched off.

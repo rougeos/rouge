@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T17:55Z
+updated: 2027-01-01T02:17Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Just before that step the test restarts NetworkManager. The report does not show
 
 ## Done when
 
-- [ ] NW8 shows both journals from the sleep on when this row is red
-- [ ] The cause is shown by a run that has it, and not only guessed
+- [x] NW8 shows both journals from the sleep on when this row is red
+- [x] The cause is shown by a run that has it, and not only guessed
 - [ ] It is repaired where it belongs, and the step passes many times in a row
 
 ## Log
@@ -39,3 +39,10 @@ Just before that step the test restarts NetworkManager. The report does not show
   - Our network service now ends such a join itself and answers "interrupted". It needs no new right. A saved network that joins by itself still does so after waking.
   - Its three new tests are red without the repair. The proof on an image runs now (53011976175): the same step for 30 minutes.
 - 2026-12-31T17:55Z The branch to land is ready, local only: from main, the journals and the repair, no trial commit; source checks and the 121 service tests green on it. Waiting for the two runs
+- 2026-12-31T23:37Z The run that should prove the repair did not reach its test: the image build was cut by our time limit, since the branch had to build everything once after the move to the new base. What it built is saved, and the same commit runs again.
+- 2027-01-01T01:09Z Proven on an image with the repair: the computer was put to sleep in the middle of joining a network 191 times, with busy processors, and every join ended as interrupted; each time the computer was back on its network about 9 seconds after the sleep.
+  - In 64 of the 191 rounds NetworkManager dropped its own step for going to sleep, which is what broke the old version: 8 of 33 rounds under the same load.
+  - The repair is in image 37's branch and goes through its next full run.
+- 2027-01-01T02:17Z checked: NW8 shows both journals from the sleep on when this row is red
+- 2027-01-01T02:17Z checked: The cause is shown by a run that has it, and not only guessed
+- 2027-01-01T02:17Z Image 37's second full run carries the repair: the groups with this row, network-life and sleep, are green in it (53067251393).

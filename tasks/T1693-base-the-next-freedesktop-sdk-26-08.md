@@ -1,11 +1,11 @@
 ---
 id: T1693
 title: Base: the next freedesktop-sdk 26.08 release
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T22:28Z
+updated: 2027-01-01T01:30Z
 ---
 
 ## Goal
@@ -16,10 +16,10 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 
 ## Done when
 
-- [ ] The pin is on the new tag; what changed in it is read, and named in the commit
-- [ ] A full run on both architectures and the Mac variant are green; size, start-up time and the first build's length are written down
-- [ ] Firmware updates (fwupd) are tried once with the new systemd, which closes more of the kernel's files to it
-- [ ] The workarounds that it makes needless are taken out
+- [x] The pin is on the new tag; what changed in it is read, and named in the commit
+- [x] A full run on both architectures and the Mac variant are green; size, start-up time and the first build's length are written down
+- [x] Firmware updates (fwupd) are tried once with the new systemd, which closes more of the kernel's files to it
+- [x] The workarounds that it makes needless are taken out
 
 ## Log
 
@@ -78,3 +78,18 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
   - Setup (G30): all 40 of its checks were green, then the test missed the automatic login, because two lines of the kernel's fell into the middle of it. The tests now know the login there too: tried on the text of that run, where the old mark finds nothing.
   - Credentials: one start took 20.9 s of 18, on a machine whose disk stood still for 2.2 s.
   - Both groups are green in image 36's full run on the same base. The task closes with main's run of 36 (53044526551).
+- 2027-01-01T01:30Z Main's run of image 36 on this base is green in full: 84 jobs (53044526551). The test PC runs it.
+  - Size, x86_64: 1,860 MB to download for the whole image, 1,920 MB before. An update from image 35 is 1,400 MB, since nearly every element changed.
+  - Start-up on the test PC: 18.2 s from the power key to the sign-in screen, of which 9.5 s are its firmware. Five starts on the old base: 17.0 to 18.2 s.
+  - First build: everything of ours is built again. Node took 75 to 103 minutes, the framework's module 46; arm64 needed a second run to end.
+  - Firmware updates: fwupd starts with the new systemd and lists 21 devices, 12 of them updatable, with no error. No update was installed.
+  - Workarounds: none could go. PipeWire is still 1.6.11, so the second permission call in the portal's sound rule stays (T2057); our own portal front end stays for T1701.
+- 2027-01-01T01:30Z checked: The pin is on the new tag; what changed in it is read, and named in the commit
+- 2027-01-01T01:30Z checked: A full run on both architectures and the Mac variant are green; size, start-up time and the first build's length are written down
+- 2027-01-01T01:30Z checked: Firmware updates (fwupd) are tried once with the new systemd, which closes more of the kernel's files to it
+- 2027-01-01T01:30Z checked: The workarounds that it makes needless are taken out
+- 2027-01-01T01:30Z done
+
+## Result
+
+The base is on its current release branch (54059bef8, 240 commits after 26.08.6), ahead of its next tag. It is on main and green on both processors and the Mac variant, and the test PC runs it: 60 MB smaller, start-up unchanged. No workaround became needless. What waits for the next tag: PipeWire 1.6.12 (T2057, T2299), dav1d 1.6.0 (T2071).

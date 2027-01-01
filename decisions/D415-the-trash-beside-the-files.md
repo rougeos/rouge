@@ -1,11 +1,11 @@
 ---
 id: D415
 title: The Trash stands beside a person's files, not inside them
-status: decided
+status: superseded
 date: 2026-12-24
 decided_by: orchestrator
 supersedes: []
-superseded_by: []
+superseded_by: [D577]
 refined_by: []
 refines: [D516]
 specs:
@@ -14,6 +14,8 @@ specs:
 ---
 
 # D415: The Trash stands beside a person's files, not inside them
+
+> **Superseded on 2026-12-31 by [D577](D577-home-holds-files-apps-config-and-trash.md):** the Trash still stands beside the files, but in a place that the person sees, `~/trash`, and the hidden second place goes.
 
 A person's files and their Trash are two folders side by side on one encrypted volume. `~/user`, the folder that apps can be given, shows only the first. So no rule has to hide the Trash from an app: it is not in anything the app was given.
 

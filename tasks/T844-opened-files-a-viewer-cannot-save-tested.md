@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-31T17:06Z
+updated: 2027-01-01T01:19Z
 ---
 
 ## Goal
@@ -41,3 +41,5 @@ Waits for Kit's opener (T625) or the file dialog in the portal service (T340), w
 - 2026-12-31T17:06Z Read and accepted: G12 now opens a file in a viewer and in an editor as Files does, and checks that the viewer cannot change it.
   - In a container all 9 rows pass; without the viewer's tag six are red.
   - It is in image 37's branch and has not run on an image yet, so the item stays open until 37's run.
+- 2027-01-01T00:40Z Image 37's full run on x86_64: a viewer opened from Files reads its file and can neither write, shorten, replace nor remove it; an editor saves its own. One row was red by the test alone: it looked for the apps' entries in Flatpak's usual folder and not in the image's. Repaired, and running again on the built image.
+- 2027-01-01T01:19Z Passes on image 37 (G12, all rows, run 53063612373): the viewer's tag is in its entry alone, the viewer cannot change its file, the editor can.

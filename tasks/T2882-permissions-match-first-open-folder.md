@@ -5,11 +5,12 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2026-12-31T10:35Z
+updated: 2027-01-01T01:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
 preview: canvas kit/t2882-folder-permission: App’s first dialog: folders; App’s first dialog: every folder case
+priority: high
 ---
 
 ## Goal
@@ -110,3 +111,6 @@ Lean: 1
   - An app that names one folder is asked about that folder and gets it alone. What you set yourself for an app still wins, for each folder.
   - It goes into image 37, not 36: the desktop that shows the question by folder comes with build 86, and the two must arrive together.
   - Left: its run on GitHub on both processors, and the owner's answer about a folder that is not there.
+- 2026-12-31T22:31Z priority: high
+- 2027-01-01T00:40Z Image 37's full run: two checks of the apps service were red because the tests still asked its rules program in the old form, without the new field. Repaired, and running again on the built image.
+- 2027-01-01T01:19Z The apps service's checks pass on image 37 with the questions in their new form (F14, 97 checks, run 53063707336).
