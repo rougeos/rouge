@@ -82,7 +82,7 @@ def run(m):
     time.sleep(1)
     ed = m.node(APP, "notes-editor")
     ex, ey = m.center(APP, ed)
-    m.wheel(ex, ey, -4)
+    m.wheel(ex, ey, -2)
     time.sleep(3)
     before = pic("n1-before")
     s0 = state("selected and scrolled")
@@ -115,9 +115,11 @@ def run(m):
         say("undo: back to the same text:", m.value(APP, "notes-editor") == v0)
 
     # Narrower, then sign out and in.
+    say("focus by accessibility:", m.guest("op", m.sock(APP), json.dumps({"op": "act", "id": "notes-editor", "action": "focus"})))
+    time.sleep(2)
+    same(before, pic("n4b-reopened-focused"), "after reopen, editor given the keyboard by accessibility (selection drawn)")
+    state("reopened, focused")
     w = m.window(APP)
-    f = w.get("frame") or w
-    say("window frame", json.dumps(w))
     m.drag(w["x"] + w["w"] + 1, w["y"] + w["h"] / 2, w["x"] + w["w"] - 220, w["y"] + w["h"] / 2)
     time.sleep(2)
     n = m.window(APP)
@@ -129,12 +131,32 @@ def run(m):
     same(before, pic("n5-narrower"), "narrower, live")
     m.key("w", "ctrl")
     say("closed:", bool(m.gone(APP)))
-    m.signout()
-    m.signin()
+    def cycle(how):
+        m.signout()
+        m.signin()
+        time.sleep(15)
+        w = m.window(APP)
+        say(f"RESTORE after {how}, sign-out and sign-in, nothing pressed: Notes window", json.dumps(w),
+            "| flatpak:", m.run(f"{m.mgr} flatpak ps --columns=application 2>&1")[1].split())
+        m.shot("restore-" + how.split()[0])
+        if w:
+            # Started by the desktop without the inspect socket: closed, and opened again with it.
+            m.move(w["x"] + w["w"] / 2, w["y"] + 22)
+            m.click(w["x"] + w["w"] / 2, w["y"] + 22)
+            m.key("w", "ctrl")
+            say("closed the restored window:", bool(m.gone(APP)))
+        return w
+
+    cycle("Control-W")
     w = m.launch(APP, "notes")
     s3 = state("after sign-out and sign-in")
     same(before, pic("n6-signed-in"), "after sign-out, sign-in, narrower")
     say("window width before narrowing / narrowed / after sign-in:", s1["w"].get("w"), s2["w"].get("w"), s3["w"].get("w"))
+    m.key("q", "ctrl")
+    say("quit by Control-Q:", bool(m.gone(APP)))
+    cycle("Control-Q")
+    m.launch(APP, "notes")
+    state("opened after the Control-Q cycle")
 
     # The selection as the editor really holds it: give the editor the keyboard without a pointer and type one letter.
     v0 = m.value(APP, "notes-editor")
