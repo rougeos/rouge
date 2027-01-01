@@ -19,6 +19,8 @@ try:
     say("login after", round(v.login(300), 1))
     m = Machine(SerialBox(v, qsock), out)
     m.setup()
+    m.size = "8G" if what == "software" else "2G"
+    what = "software" if what == "software_small" else what
     m.create()
     m.signin()
     importlib.import_module(what).run(m)

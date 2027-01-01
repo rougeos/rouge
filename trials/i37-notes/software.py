@@ -74,6 +74,11 @@ def run(m):
     jobs = m.run("journalctl -b --no-pager -o cat | grep -E '(install|update|remove) org.rouge.Test.Keeper' | tail -5")[1]
     say("service said:", jobs.strip()[-500:])
     see("s3-installed")
+    say("apps service in the journal:", m.run(f"journalctl -b --no-pager -o cat _UID={m.uid} | grep -iE 'rouge-apps|room|space' | tail -8")[1].strip()[-1500:])
+    say("room:", m.run(f"df -h /home/{u} | tail -1")[1].strip())
+    if inst() == "not installed":
+        say("STEP5 NOT installed; stopping here")
+        return
 
     press(find("Library"), 3)
     see("s4-library")

@@ -37,6 +37,7 @@ class SerialBox:
 class Machine:
     def __init__(self, box, out, user="trial"):
         self.box, self.out, self.user = box, out, user
+        self.size = "2G"
         self.pw = "Aa1-" + secrets.token_hex(8)
         os.makedirs(out, exist_ok=True)
 
@@ -170,7 +171,7 @@ class Machine:
         self.push(f"{HERE}/guest.py", "/run/i37/guest.py")
 
     def create(self):
-        rc, out = self.run(f"NEWPASSWORD='{self.pw}' rouge-accounts create {self.user} --size 2G >/dev/null 2>&1", 300)
+        rc, out = self.run(f"NEWPASSWORD='{self.pw}' rouge-accounts create {self.user} --size {self.size} >/dev/null 2>&1", 300)
         say("account created rc", rc)
         _, o = self.run(f"id -u {self.user}; id -g {self.user}")
         self.uid, gid = o.split()[-2:]
