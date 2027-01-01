@@ -89,12 +89,19 @@ def leaves(hc, renderer, target, work, how):
         say(not got, f"a new program is not taken: {len(got)} bytes in answer")
 
         mapped = other("toplevel 300 200 c03090", 0.3)
-        time.sleep(0.05)
-        picture = asked({"cmd": "picture"})
-        seen = shown(picture) if picture and picture.get("ok") else []
-        say(NEW not in seen, f"a window that maps is not shown: {mapped}, seen {seen}")
+        # Again and again, to most of the grace: a picture there is to have, and what a key does.
+        seen, typed = set(), count(there)
+        while time.monotonic() - told < 1.1:
+            asked({"cmd": "test_key", "code": TYPED})
+            picture = asked({"cmd": "picture"})
+            if picture and picture.get("ok"):
+                seen.update(shown(picture))
+            time.sleep(0.05)
+        last = count(there)
+        say(NEW not in seen, f"a window that maps is not shown: {mapped}, seen {sorted(seen)}")
         if how == "locked":
-            say(not seen, f"no window is ever seen: {seen}")
+            say(not seen, f"no window is ever seen: {sorted(seen)}")
+        say(typed is not None and last == typed and last[0] == keys[0], f"nor does what is typed later reach one: {typed}, then {last}")
         say(comp.poll() is None, f"all that while it was still leaving (set-up): {comp.poll()}, {time.monotonic() - told:.2f} s")
         rc = comp.wait(10)
         took = time.monotonic() - told

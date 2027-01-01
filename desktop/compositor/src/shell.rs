@@ -816,8 +816,7 @@ pub fn stop_all(event_loop: &mut EventLoop<'static, Comp>, state: &mut Comp) {
     state.feed_detach_all();
     state.lock_program_gone();
     // FAULT, on purpose: the lock is taken away as we leave.
-    state.lock = crate::lock::Lock::new(crate::lock::Start::Open, None);
-    state.schedule_redraw();
+    state.lock_on(crate::lock::Event::Right, "the fault");
     let mut children: Vec<Child> = Vec::new();
     for p in state.shell.iter_mut() {
         p.stopped = true;
