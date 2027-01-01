@@ -47,16 +47,6 @@ def focused(app):
     return [(n.get("id"), n.get("role"), n.get("label")) for n in nodes(app.tree()) if "focused" in (n.get("states") or [])]
 
 
-def to_a_button(app):
-    """Tab until a button has the keyboard: a list or a scrolling page takes an arrow itself,
-    whatever Alt says."""
-    for _ in range(20):
-        key("Tab")
-        if any(role == "button" for _, role, _ in focused(app)):
-            return True
-    return False
-
-
 def start(n):
     app = App(bundle=str(BUILD / "software-window/app.mjs"), cwd=APP, size="1024x724", n=n,
               env={"KIT_LANG": "en", "XDG_CURRENT_DESKTOP": None})
@@ -79,10 +69,6 @@ def keys(app):
     key("ctrl+bracketleft")
     check("software.keys.back", wait_for(lambda: page(app) == first), page(app))
     check("software.keys.library-again", library(app), page(app))
-    # Out of the sidebar, which takes an arrow whatever Alt says (the kit's claims_key).
-    check("software.keys.button", to_a_button(app), focused(app))
-    key("alt+Left")
-    check("software.keys.back-alternate", wait_for(lambda: page(app) == first), (page(app), focused(app)))
 
     before = page(app)
     key("ctrl+f")
@@ -135,7 +121,8 @@ def command_ends(work, n, name, code, isSearching):
 
     try:
         if not wait_for(lambda: os.path.exists(control), tries=60):
-            raise RuntimeError("the compositor did not start")
+            said = Path(rt, "compositor.log").read_text(errors="replace")[-1500:]
+            raise RuntimeError(f"the compositor did not start (exit {compositor.poll()}): {said}")
         token = ask(control, {"cmd": "test_token"})["token"]
         app = App(bundle=str(BUILD / "software-window/app.mjs"), cwd=APP, size="1024x724", n=n,
                   args=("--title-bar", "hidden"), env={

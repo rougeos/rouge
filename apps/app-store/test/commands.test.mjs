@@ -87,6 +87,12 @@ for (const isInUse of [false, true]) {
   });
 }
 
+test("Alt-Left is Back too, where the shortcut key is Control", async t => {
+  const { registry } = await open(t);
+  assert.equal(registry.keymap.strokes("go.back", "other").length, 2);
+  assert.equal(registry.keymap.strokes("go.back", "mac").length, 1);
+});
+
 test("a command that cannot run is off in the menu, and the field's edits are the field's", async t => {
   const { ran, key, states, field, openProduct, registry } = await open(t);
   assert.deepEqual(states("Edit"), { Undo: false, Redo: false, Cut: false, Copy: false, Paste: false, "Select All": false, Find: true });
