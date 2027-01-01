@@ -2,7 +2,7 @@
 // "Ask" has the program ask for the mouse; after "End" the app answers that its input is over. Each
 // thing that happens is a line on the error output, "tm: {…}".
 import { useEffect, useRef, useState, type FC } from "react";
-import { command, item, useCommandHandler } from "@rouge-kit/commands";
+import { command, CommandWindow, item, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import {
   Button, CommandContextMenu, Tabs, TerminalView, useHasTerminalSelection, useTerminal, type TerminalHandle,
 } from "@rouge-kit/components";
@@ -62,7 +62,13 @@ const send = (terminal: TerminalHandle, text: string) => void terminal.write(new
 const nothing = () => {};
 const refused = async () => false;
 
-const App: FC = () => {
+// The command's handler is under the window's registry.
+const Handled: FC = () => {
+  useCommandHandler(Mark, nothing);
+  return null;
+};
+
+const Contents: FC = () => {
   const [tab, setTab] = useState("one");
   const engine = useRef<Engine>(undefined);
   const isOver = useRef(false);
@@ -82,8 +88,6 @@ const App: FC = () => {
       }
     },
   });
-  useCommandHandler(Mark, nothing);
-
   useEffect(() => send(terminal, ASKING), [terminal]);
 
   return (
@@ -108,5 +112,12 @@ const App: FC = () => {
     </Page>
   );
 };
+
+const App: FC = () => (
+  <CommandWindow registry={useCommandRegistry()}>
+    <Handled />
+    <Contents />
+  </CommandWindow>
+);
 
 render(<App />);
