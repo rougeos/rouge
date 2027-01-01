@@ -89,9 +89,9 @@ def says(app, words):
 
 
 def tab_to(app, label):
-    """Tab until the button of this name has the keyboard."""
+    """Tab until the button whose name starts so has the keyboard."""
     for _ in range(40):
-        if any(seen == label for _, _, seen in focused(app)):
+        if any(str(seen).startswith(label) for _, _, seen in focused(app)):
             return True
         key("Tab")
     return False
@@ -100,7 +100,7 @@ def tab_to(app, label):
 def presses(app):
     """Open and Check for Updates by the keyboard (T3034), from the Library and from Updates."""
     check("software.keys.open.library", library(app), page(app))
-    check("software.keys.open.focus", tab_to(app, "Open"), focused(app))
+    check("software.keys.open.focus", tab_to(app, "Open "), focused(app))
     key("Return")
     check("software.keys.open", wait_for(lambda: says(app, "Couldn’t open")), focused(app))
     item = next(n for n in nodes(app.tree()) if n.get("label") == "Updates" and n.get("id"))
