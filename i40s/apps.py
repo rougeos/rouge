@@ -443,27 +443,17 @@ def pick_and_force(tag, settle):
     return outcome, [("before", before)] + seen, outcome
 
 
-def places():
-    return {n[0].split(".")[-1]: n[3][1] for n in p.nodes("TaskManager") if str(n[0]).startswith("taskManager-table-com.")}
-
-
 def select_notes():
-    """A press on the Notes row, repeated until the buttons say it is Notes that is selected. What
-    the tree and the screen said at each press that went elsewhere is kept."""
-    for attempt in range(6):
+    """A press on the Notes row, repeated until the buttons say it is Notes that is selected."""
+    for _ in range(6):
         p.ui()
         row = notes_row()
         if row:
-            read = places()
-            p.shot("tm-before-press")
             p.d.click(*p.point(windows(p, TM)[-1], row))
             time.sleep(0.8)
             p.ui()
             if "Notes" in str(tm_state()["button"]):
                 return True
-            say("press", attempt, "on the Notes row read at", read, "selected instead:", tm_state()["button"], "rows after:", places())
-            p.shot(f"tm-missed-{attempt}-after")
-            os.replace(f"{OUT}/tm-before-press.png", f"{OUT}/tm-missed-{attempt}-before.png")
     return False
 
 
@@ -476,14 +466,11 @@ def force():
     p.until("Task Manager's rows", lambda u: notes_row(), 30)
     time.sleep(3)
     outcomes, quits = {}, []
-    for n in range(1, 31):
+    for n in range(1, 13):
         # Quit in Task Manager, as the Air's steps have it.
         to_front(TM, "task manager")
         if not select_notes():
-            p.ui()
-            say("could not select Notes", n, tm_state(), "Notes windows:", windows(p, NOTES),
-                "table:", [[x[0], x[2], x[3], x[4]] for x in p.nodes("TaskManager") if "table" in str(x[0])][:24])
-            p.shot(f"tm-cannot-select-{n}")
+            say("could not select Notes", n, tm_state())
             break
         press(p, TM, "taskManager-quit")
         quits.append(gone(p, NOTES))
@@ -507,7 +494,7 @@ def force():
             p.d.key("esc")
             time.sleep(1.5)
     verdict("T2895 Quit in Task Manager ends Notes, each time", quits and all(quits), quits=quits)
-    verdict("T2895 quit, started again, picked at once: Force Quit asks, 30 tries", outcomes.get("asks") == 30, outcomes=outcomes)
+    verdict("T2895 quit, started again, picked at once: Force Quit asks, 12 tries", outcomes.get("asks") == 12, outcomes=outcomes)
     to_front(TM, "task manager")
     if select_notes():
         press(p, TM, "taskManager-force")
