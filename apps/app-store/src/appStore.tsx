@@ -207,6 +207,7 @@ export const AppStore: FC<AppStoreProps> = props => {
   const scroll = useRef<HostNode>(null);
   const offset = useRef(0);
   const page = JSON.stringify([section, query, item, publisher]);
+  const [pressed, setPressed] = useState<{ id: string; page: string }>();
   useLayoutEffect(() => {
     if (isBrowsing) return;
     // Back can disable its own button. Give the keyboard to the restored page,
@@ -245,7 +246,9 @@ export const AppStore: FC<AppStoreProps> = props => {
   }
   function select(app: Listing) {
     const selection = live?.selectionFor(app);
-    if (live && !selection) return;
+    // While the list is read again there is no offer to open. The press waits for the answer.
+    if (live && !selection) return setPressed({ id: app.id, page });
+    setPressed(undefined);
     visit({ ...current, item: app.id, selection, top: 0 });
   }
   function request(app: Listing, action: Action) {
@@ -361,6 +364,15 @@ export const AppStore: FC<AppStoreProps> = props => {
     : selected === sample.items[0] ? [sample.art.CHART, sample.art.ECLIPSE] : sample.art.SCREENS[selected.category];
   // Opening a confirmation causes a render, so the action itself is
   // renewed. Dismiss the sheet if the original installed copy went away.
+  // What was pressed during a reread opens with the answer's offer. An app that the answer no
+  // longer has opens nothing, and neither does a row of a page that the person has left.
+  useLayoutEffect(() => {
+    if (!pressed) return;
+    const app = pressed.page === page ? matches.find(app => app.id === pressed.id) : undefined;
+    const selection = app && live?.selectionFor(app);
+    if (selection) visit({ ...current, item: pressed.id, selection, top: 0 });
+    if (selection || pressed.page !== page || !live?.isHeld) setPressed(undefined);
+  }, [pressed, page, matches, live]);
   useLayoutEffect(() => {
     if (live && confirmation && (confirmation.copy !== live.store.page?.installed || !live.actions.remove)) {
       setConfirmation(undefined);

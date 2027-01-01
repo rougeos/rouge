@@ -94,9 +94,6 @@ test("T3037 the page stays when the window comes to the front while a source is 
   assert.equal(s.all(appsService.list).length, 2, "the front asked for a List");
   assert.deepEqual(s.shows(), before);
   assert.ok(s.element() === element, "the same element");
-  // A press finds no offer to go to until the new answer.
-  await act(() => s.screen.root.findAllByType(AppTile)[0].props.onPress());
-  assert.deepEqual(s.shows(), before);
   await s.list([source, offline], "v1");
   assert.deepEqual(s.shows(), before);
   assert.ok(s.element() === element, "the same element");
@@ -238,4 +235,28 @@ test("T3063 a press holds while a new edition of the catalogue replaces the resu
   await act(async () => importing.resolve());
   await p.release();
   assert.ok(p.opened());
+});
+
+test("T3063 a release while the results are read again opens the page with their answer", async t => {
+  const p = await pressed(t, "press-reading");
+  await p.s.watch("v2");
+  await p.release();
+  assert.equal(p.opened(), false);
+  await p.s.list([source], "v2");
+  assert.ok(p.opened());
+});
+
+test("T3063 a result that the new answer no longer has opens nothing, then or later", async t => {
+  let apps = [0, 1];
+  const p = await pressed(t, "press-gone", async (from, arch) => apps.map(n =>
+    ({ bundle: `app/org.example.Map${n}/${arch}/stable`, name: "Map " + n })));
+  await p.s.watch("v2");
+  await p.release();
+  apps = [0];
+  await p.s.list(p.edition("next"), "v2");
+  assert.equal(p.s.shows().tiles, 1);
+  apps = [0, 1];
+  await p.s.watch("v3");
+  await p.s.list(p.edition("later"), "v3");
+  assert.equal(p.s.shows().tiles, 2);
 });

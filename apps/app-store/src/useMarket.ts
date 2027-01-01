@@ -108,6 +108,8 @@ export interface LiveMarket {
   /** The selected app was removed and the last List says that it is still open. */
   readonly isRemovedButOpen: boolean;
   readonly selectionFor: (app: Listing) => Selection | undefined;
+  /** The list is the last reading's, shown while the next one is on its way. */
+  readonly isHeld: boolean;
   readonly stateOf: ReturnType<typeof updateStatus>["stateOf"];
 }
 
@@ -160,7 +162,7 @@ export const useMarket = controller(function useMarket(route: Route, services = 
   const isReadOnly = !store.canManage || page?.isLookDeferred;
   // A List that is read again, and the catalog's import after it, would empty the page for a
   // moment and lose the person's place. The last rows stay meanwhile, unless a source is
-  // another one. A press on them does nothing, as selectionFor answers from the new reading.
+  // another one. A press on them waits, as selectionFor answers from the new reading.
   const view = JSON.stringify([route.section, route.query, route.limit]);
   const marks = JSON.stringify(store.inventory?.sources.map(item =>
     [item.name, item.isOn, item.mark.kind === "value" && item.mark.value]));
@@ -224,7 +226,7 @@ export const useMarket = controller(function useMarket(route: Route, services = 
     }),
     group: group && { isAutomatic: group.isAutomatic, updateNow: updates.updateNow, cancel: updates.cancel },
     live: {
-      store: catalog, actions, updates, selected, selectionFor, stateOf,
+      store: catalog, actions, updates, selected, selectionFor, stateOf, isHeld: !!shown,
       total: (shown ?? now).total, isReading, hasMissing: (shown ?? now).hasMissing,
       missingReason: (shown ?? now).missingReason,
       hasActiveUpdate: updating.size > 0,
