@@ -1,6 +1,7 @@
 // What a full disk does to a database that two processes share (`LiveDb.open` with `isSmallShared`;
-// T3106). On a small volume of its own, ext4 and then btrfs, the app and the process of its page each
-// hold it open with a live query, and the volume is filled to the last byte.
+// T3106). On a small volume of its own, ext4 and then btrfs that compresses as the system's does, the
+// app and the process of its page each hold it open with a live query, and the volume is filled to the
+// last byte.
 //
 //   node shared-full.mjs      as root: it makes loop devices and mounts
 //
@@ -51,7 +52,7 @@ async function holder(bundle) {
     },
     set({ name, value, length }) {
       try {
-        db.run("INSERT INTO setting VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", [name, length ? "x".repeat(length) : value], ["setting"]);
+        db.run("INSERT INTO setting VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", [name, length ? randomBytes(length).toString("base64").slice(0, length) : value], ["setting"]);
         return { values: values() };
       } catch (error) {
         return { ...said(error), values: values() };
@@ -82,7 +83,7 @@ function makeVolume(work, system) {
   mkdirSync(at);
   run("truncate", "-s", system === "btrfs" ? "256M" : "64M", image);
   run(`mkfs.${system}`, "-q", system === "btrfs" ? "-f" : "-F", image);
-  run("mount", "-o", "loop", image, at);
+  run("mount", "-o", system === "btrfs" ? "loop,compress=zstd:1" : "loop", image, at);
   mkdirSync(join(at, "data"));
   mkdirSync(join(at, "files"));
   return { at, path: join(at, "data", "settings.sqlite"), drop: () => run("umount", "-l", at) };
