@@ -184,6 +184,8 @@ config:
     for name in flatport; do
       grep -q '^Url=https://.' "$name.flatpakrepo"
       grep -q '^Title=.' "$name.flatpakrepo"
+      # The one spelling of a collection that the account and the service read.
+      if grep -qE '^Deploy(Sideload)?CollectionID=' "$name.flatpakrepo"; then echo "$name: name its collection CollectionID="; exit 1; fi
       # Empty when all its keys are withdrawn, and never without the line.
       grep -q '^GPGKey=' "$name.flatpakrepo"
       sed -n 's/^GPGKey=//p' "$name.flatpakrepo" | base64 -d > "keys/$name.gpg"

@@ -39,6 +39,9 @@ pub fn reason(e: &Error, is_offline: impl FnOnce() -> bool) -> Reason {
     const NO_SPACE: i32 = 12;
     match (e.domain.as_str(), e.code) {
         ("flatpak-error-quark", 12) | ("OstreeGpgError", _) => Reason::BadSignature,
+        // What came was not published under the name that the source has
+        // (its collection): both libraries say it in these words only.
+        ("flatpak-error-quark", 11) | ("g-io-error-quark", 0) if e.message.contains("collection ID ") => Reason::BadSignature,
         ("flatpak-error-quark", 18) | ("g-io-error-quark", NO_SPACE) => Reason::NoRoom,
         // A server answered: there is a network.
         ("g-io-error-quark", _) if e.message.contains("Server returned ") => Reason::SourceDown,
@@ -97,6 +100,14 @@ mod tests {
         assert_eq!(of(&e("flatpak-error-quark", 18, "x"), true), Reason::NoRoom);
         assert_eq!(of(&e("flatpak-error-quark", 12, "x"), true), Reason::BadSignature);
         assert_eq!(of(&e("OstreeGpgError", 0, "x"), true), Reason::BadSignature);
+        for (domain, code, message) in [
+            ("g-io-error-quark", 0, "While pulling x: Commit a: Commit has collection ID \u{2018}\u{2019} in collection binding metadata"),
+            ("g-io-error-quark", 0, "Commit a: Expected commit metadata to have collection ID binding information, found none"),
+            ("flatpak-error-quark", 11, "Configured collection ID \u{2018}a.b\u{2019} not in binding metadata"),
+        ] {
+            assert_eq!(of(&e(domain, code, message), false), Reason::BadSignature, "{message}");
+        }
+        assert_eq!(of(&e("flatpak-error-quark", 11, "Summary has invalid or corrupted data"), false), Reason::Failed);
         assert_eq!(of(&e("flatpak-error-quark", 1, "x"), true), Reason::Failed);
     }
 }
