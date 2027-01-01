@@ -5,11 +5,11 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T21:31Z
+updated: 2027-01-01T21:39Z
 blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
 waiting: the owner
 parent: T498
-preview: canvas kit/t802-storage-preview: Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
+preview: canvas kit/t802-storage-preview: Storage when space is low; Storage when the disk is almost full; The notification when space is low; Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
 ---
 
 ## Goal
@@ -252,3 +252,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2027-01-01T21:31Z The notice for low disk space is in the preview (T3118): “Storage when space is low” with 7.4 GB left and “Storage when the disk is almost full” with 1.2 GB left. I looked at both, light and dark, and the figures agree with the bar and the rows.
   - Changed after that: while sizes are being measured, the notice no longer says that the largest files are below.
   - The round goes to the owner as soon as Kit’s picture of the notification is here, so that one answer covers both.
+- 2027-01-01T21:39Z preview: canvas kit/t802-storage-preview: Storage when space is low; Storage when the disk is almost full; The notification when space is low; Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
