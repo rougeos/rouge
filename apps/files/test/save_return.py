@@ -1,6 +1,6 @@
 """Return in the Save dialog after Browse (T3071), with real keys in Kit's headless Linux session:
-with nothing picked it saves under the name shown; on a picked folder it goes into it; a name that is
-refused, or none, saves nothing."""
+with nothing picked it saves under the name shown; on a picked folder it goes into it; on a picked file
+it takes that name and saves nothing yet; a name that is refused, or none, saves nothing."""
 import json
 import os
 import sys
@@ -84,6 +84,15 @@ def main():
                 check(f"files.save-return.{case}-saves-nothing", count == 2 and len([e for e in events(root) if "result" in e]) == turn, events(root))
                 press(app, "Escape")
                 closed(root, turn)
+
+            browse(app, root, 4)
+            press(app, "Down")
+            press(app, "Down")
+            press(app, "Return")
+            field = find(app.tree(), "file-dialog-name") or {}
+            check("files.save-return.picked-file-gives-its-name",
+                  field.get("value") == "other.txt" and len(chosen(root)) == 2 and len([e for e in events(root) if "result" in e]) == 4,
+                  {"field": field.get("value"), "events": events(root)[-3:]})
         finally:
             app.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
