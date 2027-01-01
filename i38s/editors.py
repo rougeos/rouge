@@ -46,15 +46,27 @@ def ran():
 
 def launch(app, folder=None):
     p.sh(f"systemd-run --user --quiet --collect --unit=i38-{app.split('.')[-1]}-{int(time.time())} flatpak run {app} {folder or ''}")
-    end = time.monotonic() + 90
+    end = time.monotonic() + 120
     while time.monotonic() < end:
         u = p.ui()
         if any(w["box"] == app for w in u["windows"]):
             break
-        time.sleep(2)
+        card = [n for n in u["shell"] if (n[0] or "").startswith("question-")]
+        if card:
+            # The system's question at an app's first start: its defaults, and Open.
+            button = next((n for n in card if n[1] == "button" and n[2] and n[2].strip("\u2068\u2069") == "Open"), None)
+            say("first start question:", [(n[0], n[1], n[2], n[4]) for n in card if n[2]])
+            p.shot("question-" + app.split(".")[-1])
+            if button:
+                time.sleep(2)
+                x, y, w, h = button[3]
+                p.d.click(x + w / 2, y + h / 2)
+        time.sleep(3)
     time.sleep(15)
     p.ui()
     say("windows:", [(w["box"] or w["app_id"], w["title"], w["focused"]) for w in p.u["windows"]])
+    if not flatpak_pid(app):
+        say(app, "is not running:", p.sh("journalctl --user -o cat --since=-3min | grep -i -E 'code|zed' | tail -15", check=False))
 
 
 def editor_window(app):
