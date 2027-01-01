@@ -5,7 +5,7 @@ import { activity, bell, camera, folder, mapPin, mic, userRoundCheck, type Icon 
 import { t, type Msg } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { AskedPermission } from "@rouge-kit/system";
-import { quoted } from "./plainText.ts";
+import { quoted } from "@rouge-kit/open-with/plain-text";
 import { DRAWN_WORDS } from "./questionFlow.ts";
 
 //

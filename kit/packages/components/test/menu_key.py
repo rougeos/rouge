@@ -7,6 +7,8 @@
 - `menu-key.escape`: Escape closes it, nothing is chosen, and the field has the keyboard again.
 - `menu-key.same-key`: the key again closes it, and the field has the keyboard again.
 - `menu-key.again`: after that the key opens it again.
+- `menu-key.bar`: a menu bar's key opens its first menu, and Return takes the first entry that can be chosen.
+- `menu-key.bar-closes`: the same key closes it, and the field has the keyboard again.
 
 Linux, in the headless session: python3 menu_key.py. Exit status: the number of failures."""
 import os, sys, time
@@ -63,10 +65,28 @@ def mounted():
         a.stop()
 
 
+def bar_opens():
+    a = App(bundle=BUNDLE, size="400x300")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        start = focused(a)
+        press(a, "ctrl+comma")
+        opened = bool(find(a.tree(), "bar-app-menu"))
+        press(a, "ctrl+comma")
+        check("menu-key.bar-closes", opened and not find(a.tree(), "bar-app-menu") and focused(a) == start, [opened, focused(a)])
+        press(a, "ctrl+comma", "Return")
+        check("menu-key.bar", picked(a) == "about" and not find(a.tree(), "bar-app-menu"), [picked(a)])
+    finally:
+        a.stop()
+
+
 def main():
     mounted()
     check("menu-key.first", *chosen("about", "Return"))
     check("menu-key.arrows", *chosen("settings", "Down", "Return"))
+    bar_opens()
     a = App(bundle=BUNDLE, size="400x300")
     try:
         a.wait_first_frame()

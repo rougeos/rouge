@@ -64,7 +64,7 @@ gh workflow run chromium.yml --ref $R -f stage=compare -f target=x64 -f first=RU
 
 **Guards** ([guard.py](guard.py), on a free runner before the paid one is asked for): this repository only, started by hand, on a branch, never `main`, a label that is in the list, and a job whose time limit costs $30 at most (180 minutes, $29.16). Whoever may push a branch may change the list on it: the guards stop mistakes, not a person with that right. One paid build runs at a time unless `alongside` is set. GitHub keeps only one run waiting in such a group, and a third cancels it.
 
-**A job that is killed** leaves its table, if it got as far as that step, and ninja's times. It leaves no objects and no compiler cache: the object folder is tens of GB, the repository's cache holds 10 GB before GitHub bills for more, and as an artifact it would cost $0.25 per GB and month for something no later version can much use. So a build that stops at its limit is paid for and lost. The package (about 0.2 GB compressed) is kept 3 days, a few cents at most.
+**A job that is killed** leaves its table, if it got as far as that step, and ninja's times. It leaves no objects and no compiler cache: the object folder is 11 GB for x86_64 and 14 GB for arm64, and the repository's cache holds 10 GB before GitHub bills for more. So a build that stops at its limit is paid for and lost. The package (about 0.2 GB compressed) is kept 3 days, a few cents at most.
 
 ## Price
 
@@ -174,4 +174,4 @@ Step 4 as planned, on 32 processors: each target once with the two rebuilds and 
 
 ### What is kept
 
-The package (tens to hundreds of MB) for 3 days, the times for 14 days. Nothing goes into the Actions cache. GitHub's cache holds 10 GB a repository without charge, more at $0.07 per GB and month, and drops an entry nobody has read for 7 days. The objects of a whole build are probably 40 to 90 GB (from 2.4 and 3.7 GB for a tenth of the steps or less): keeping them would cost a few dollars a month and was not tried.
+The package (tens to hundreds of MB) for 3 days, the times for 14 days. Nothing goes into the Actions cache. GitHub's cache holds 10 GB a repository without charge, more at $0.07 per GB and month, and drops an entry nobody has read for 7 days. The objects of a whole build are 11 GB for x86_64 and 14 GB for arm64, not compressed (the disk in use after the build less that after configuring, runs 53070578835 and 53078572047). Keeping them between jobs was not tried (T3001).

@@ -41,6 +41,9 @@ hunspell = ["kit-backend-rune/hunspell"]
 # with KIT_OVERLAY_SURFACES=1. The image's build names its own features (os/elements/kit/node-host.bst).
 overlay-surfaces = ["kit-backend-rune/overlay-surfaces"]
 web = ["dep:kit-web", "dep:serde_json"]
+# The terminal control's engine (crates/terminal-engine). It needs libghostty-vt built
+# (docs/terminal.md); without it the control runs on its scripted stand-in.
+terminal-engine = ["kit-backend-rune/terminal-engine"]
 # Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
 frame-profile = ["kit-backend-rune/frame-profile"]
 # What the behaviour checks set that a shipped app must never read (crates/backend-rune/Cargo.toml):

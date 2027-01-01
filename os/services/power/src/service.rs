@@ -18,7 +18,7 @@ use tokio::time::Instant;
 
 use crate::engine::{BrightnessWrite, FADE_STEP_MS, PowerEngine, PowerStateSnapshot};
 use crate::logind::{DesiredHardwareTargets, LogindEvent, WriteReport};
-use crate::sensor::SensorEvent;
+use crate::sensor::{SensorClaim, SensorEvent};
 use crate::state::{CommitError, SaveFinish, StateSaver};
 use crate::varlink::{
     IncomingCommand, VarlinkReply, VarlinkRequest, effective_reply_json, state_reply_json,
@@ -35,7 +35,7 @@ pub struct ServiceChannels {
     pub desired_tx: watch::Sender<DesiredHardwareTargets>,
     pub state_tx: watch::Sender<PowerStateSnapshot>,
     pub idle_timeout_tx: watch::Sender<u32>,
-    pub auto_claim_tx: watch::Sender<bool>,
+    pub auto_claim_tx: watch::Sender<SensorClaim>,
     pub cmd_rx: mpsc::Receiver<IncomingCommand>,
     pub logind_rx: Option<mpsc::Receiver<LogindEvent>>,
     pub sensor_rx: Option<mpsc::Receiver<SensorEvent>>,
@@ -68,13 +68,17 @@ pub async fn run_service_loop(
     let abs_instant = |ms: u64| start_instant + Duration::from_millis(ms);
 
     let mut write_seq: u64 = 0;
+    let mut active_epoch: u64 = 0;
     let mut fade_deadline: Option<Instant> = None;
     let mut exit_failure = false;
 
     let startup_writes = engine.flush_writes(now_ms());
     push_writes(&ch.desired_tx, &mut write_seq, &startup_writes);
     sync_watch(&ch.idle_timeout_tx, engine.preferences().keyboard_idle_timeout_sec);
-    sync_watch(&ch.auto_claim_tx, engine.wants_sensor_claim());
+    sync_watch(
+        &ch.auto_claim_tx,
+        SensorClaim::new(engine.wants_sensor_claim(), active_epoch),
+    );
     sync_watch(&ch.state_tx, engine.snapshot());
     sync_fade_deadline(&mut fade_deadline, &engine);
 
@@ -137,16 +141,30 @@ pub async fn run_service_loop(
                 let t = now_ms();
                 match ev {
                     LogindEvent::SessionActive(active) => {
+                        if active {
+                            active_epoch = active_epoch.wrapping_add(1);
+                        }
                         let writes = engine.set_session_active(active, t);
                         push_writes(&ch.desired_tx, &mut write_seq, &writes);
+                        sync_watch(
+                            &ch.auto_claim_tx,
+                            SensorClaim::new(engine.wants_sensor_claim(), active_epoch),
+                        );
                     }
                     LogindEvent::LidClosed(closed) => {
                         let writes = engine.set_lid_closed(closed, t);
                         push_writes(&ch.desired_tx, &mut write_seq, &writes);
                     }
                     LogindEvent::Reconnected { active, lid_closed } => {
+                        if active {
+                            active_epoch = active_epoch.wrapping_add(1);
+                        }
                         let writes = engine.on_logind_reconnected(active, lid_closed, t);
                         push_writes(&ch.desired_tx, &mut write_seq, &writes);
+                        sync_watch(
+                            &ch.auto_claim_tx,
+                            SensorClaim::new(engine.wants_sensor_claim(), active_epoch),
+                        );
                     }
                     LogindEvent::Write(WriteReport::Written { target, raw }) => {
                         engine.on_write_succeeded(target, raw);
@@ -155,6 +173,10 @@ pub async fn run_service_loop(
                     }
                     LogindEvent::Write(WriteReport::EnteredInactive) => {
                         engine.on_inactive_session_race(t);
+                        sync_watch(
+                            &ch.auto_claim_tx,
+                            SensorClaim::new(engine.wants_sensor_claim(), active_epoch),
+                        );
                     }
                     LogindEvent::Write(WriteReport::Failed { target, message }) => {
                         log!("rouge-power: SetBrightness({target:?}) failed: {message}");
@@ -215,6 +237,7 @@ pub async fn run_service_loop(
                     &mut saver,
                     &ch,
                     &mut write_seq,
+                    active_epoch,
                     &mut fade_deadline,
                     t,
                 )
@@ -246,12 +269,14 @@ pub async fn run_service_loop(
     exit_failure
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn handle_varlink_command(
     cmd: IncomingCommand,
     engine: &mut PowerEngine,
     saver: &mut StateSaver,
     ch: &ServiceChannels,
     write_seq: &mut u64,
+    active_epoch: u64,
     fade_deadline: &mut Option<Instant>,
     now_ms: u64,
 ) -> bool {
@@ -292,7 +317,10 @@ async fn handle_varlink_command(
             );
             push_writes(&ch.desired_tx, write_seq, &writes);
             sync_watch(&ch.idle_timeout_tx, engine.preferences().keyboard_idle_timeout_sec);
-            sync_watch(&ch.auto_claim_tx, engine.wants_sensor_claim());
+            sync_watch(
+                &ch.auto_claim_tx,
+                SensorClaim::new(engine.wants_sensor_claim(), active_epoch),
+            );
             sync_watch(&ch.state_tx, engine.snapshot());
             sync_fade_deadline(fade_deadline, engine);
             if let Some(ack) = saver.schedule_preferences(engine.persisted_state(), cmd.reply_tx) {

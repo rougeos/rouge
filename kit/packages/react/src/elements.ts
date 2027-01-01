@@ -9,7 +9,7 @@ import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { Password } from "./password.ts";
 import type { RecoveryKey } from "./recoveryKey.ts";
-import type { HostNode } from "./reconciler.ts";
+import type { HostNode, KeyPress } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -133,6 +133,9 @@ export interface BaseProps {
   /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
   keys?: string[];
   onKeyDown?: (e: KeyDownEvent) => void;
+  /** While this element has the focus: a key that neither it (`keys`), the default button nor anything
+   *  else in the renderer took, before the window's commands hear it. True: used. */
+  onUnusedKey?: (e: KeyPress) => boolean;
   /** Option (Alt) goes down or up while this element has the focus. For what shows something else while it is held (a menu's alternate). */
   onAltKey?: (isHeld: boolean) => void;
   /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
@@ -153,6 +156,8 @@ export interface BaseProps {
   /** Shared-element transition id: an element leaving and one arriving with the same id morph into each other. */
   matched?: string;
   bind?: Binding[];
+  /** Drawn, and passed through by the pointer, the keyboard and assistive tools. */
+  inert?: boolean;
   /** Drag this element; it springs back on release and publishes its travel as `value`. */
   drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
   /** The user drags this element (docs/drags.md): the interface thread draws it where its
@@ -209,6 +214,16 @@ export interface BaseProps {
   takes?: readonly ("files" | "text")[];
   /** Something `takes` names was let go over the element. */
   onDrop?: (dropped: Dropped) => void;
+  /** A drag from outside the window that the element would take (`takes`, with `onDrop`) came
+   *  over it (`true`), or left it (`false`): it moved away, was dropped, was ended by Escape or ended
+   *  elsewhere. To show that it would take it. Nothing is said of what is dragged before the drop. */
+  onDragOver?: (isOver: boolean) => void;
+  /** A drag that carries an `offer` began, here or on a row of the list. `offer` is exactly what
+   *  it carries, `drag` numbers it. Called before any receiver can have it; only this app hears it. */
+  onOfferStart?: (offer: Offer, drag: number) => void;
+  /** The drag numbered `drag` ended: a receiver took what it carried (`true`), or it was canceled
+   *  (`false`: Escape, let go where nothing takes it, refused, or its row or window went away). */
+  onOfferEnd?: (isDropped: boolean, drag: number) => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
    *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
    *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
@@ -223,6 +238,10 @@ export interface BaseProps {
   onAdjust?: (e: AdjustEvent) => void;
   /** The pointer pressed on the element, followed until it is released. */
   onTrack?: (e: TrackEvent) => void;
+  /** Two fingers on a trackpad swiped sideways along the element: the stroke began over it, and is
+   *  its until they lift (it then scrolls nothing). A mouse's wheel is none, and what coasts after
+   *  the lift is told to no one. */
+  onSwipe?: (e: SwipeEvent) => void;
   /** The pointer moved over the element, to a point in the window (window points). */
   onPointerMove?: (at: { x: number; y: number }) => void;
   /** In a window opened without its title bar (`titleBar: "hidden"`, docs/protocol.md, "The
@@ -291,6 +310,15 @@ export interface AdjustEvent {
   value?: number;
 }
 
+/** A sideways stroke of two fingers along an element (protocol event `swipe`). */
+export interface SwipeEvent {
+  phase: "down" | "move" | "up";
+  /** The fingers' travel since the stroke began, in window points, rightward. */
+  dx: number;
+  /** The element's width. */
+  w: number;
+}
+
 /** A pointer press followed until release (protocol event `track`), in the element's own points. */
 export interface TrackEvent {
   phase: "down" | "move" | "up";
@@ -337,6 +365,8 @@ export interface OverlaySpec {
   outside?: boolean;
   /** Focus goes back to the anchor when it closes (default true). */
   restore?: boolean;
+  /** The key of the control that opened it, where that is not its anchor: focus goes back to it. */
+  opener?: string;
   /** Pointer and keyboard pass through it (a tooltip). */
   passive?: boolean;
 }
@@ -383,6 +413,9 @@ export interface PressEvent {
   /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
    *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
   count: number;
+  /** An arrow key, Home or End moved to this element in a group whose choice follows the focus (tabs,
+   *  radio buttons). `false` for the pointer, Return, Space and assistive technology. */
+  isByArrow: boolean;
   /** The pointer's press that brought its window forward. It acts as any other, except on text
    *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
    *  on a shell surface. */
@@ -439,6 +472,14 @@ export interface TextSelection {
   readonly end: number;
 }
 
+/** What is at the top of a multi-line field's text: the line that holds offset `at` (as a
+ *  selection's), `into` of the line's height above the field's top edge (negative: that much room
+ *  above it). It says the place in the text, so it holds at another width or text size. */
+export interface TextTop {
+  readonly at: number;
+  readonly into: number;
+}
+
 /** Where a field's caret is, in its text and in the window (`native.caret`). */
 export interface TextCaret extends TextSelection {
   /** The caret's line, `[x, y, width, height]` in the window's points, as last drawn. With a
@@ -464,8 +505,19 @@ export interface InputProps extends BaseProps {
    *  its own. */
   password?: Password;
   multiline?: boolean;
+  /** A multi-line field whose text is a document: its first line is drawn as the title, and the value
+   *  carries its lists as marks at a line's start, two spaces before them for each level: `- `, `1. `,
+   *  `- [ ] ` and `- [x] `. The field draws them, and typing one starts a list. A backslash before what
+   *  looks like a mark says that it is text. The value is this field's own to read: it looks like
+   *  Markdown and is not, so give it to no Markdown reader. Every offset (`initialSelection`,
+   *  `onSelectionChange`) is the value's. */
+  document?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
+  /** A multi-line field where Tab types a tab, as in a document, and Control-Tab goes on to the next
+   *  control (Shift-Tab or Shift-Control-Tab to the one before). A person cannot guess that, so say
+   *  it in `aria-description`. Nothing in a one-line or a secure field. */
+  insertsTab?: boolean;
   /** What the field does with misspelled words, with the platform's spell checker: nothing
    *  (`off`, the default here), mark them (`check`), or also correct a typing slip when the
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
@@ -478,8 +530,13 @@ export interface InputProps extends BaseProps {
    *  (a render, a new object, a new value) sets it again. */
   initialSelection?: TextSelection;
   /** Where a multi-line field shows from when it is built, before its first frame is drawn. Read
-   *  then only: `native.scrollTo` moves it later. */
-  initialScroll?: ScrollPlace;
+   *  then only: `native.scrollTo` moves it later. `{ line }` is a place in its text, as
+   *  `onTextTopChange` tells it. */
+  initialScroll?: ScrollPlace | { readonly line: TextTop };
+  /** What is at the top of a multi-line field's text changed, as it scrolled or was laid out anew;
+   *  `undefined` where it is not scrolled at all. At most once a frame, never for the first frame,
+   *  and never for a secure field. */
+  onTextTopChange?: (top: TextTop | undefined) => void;
   /** The caret moved or the selection changed, however it did: typing, a key, a press, undo, a
    *  text the app gave. At most once a frame, after the `onChangeText` of the same edit; never for
    *  a secure field. What it gives, `initialSelection` takes back. */
@@ -515,20 +572,29 @@ export interface FocusPlace {
  *  the content's. */
 export type Zoom = "fit" | number;
 
+/** A `Zoom`, or all of the content's width in view, for a column that is read downward. A type of
+ *  its own, so that code that knows the two others still holds. */
+export type ZoomOrWidth = Zoom | "fit-width";
+
 /** The `zoomable` prop of a scroll area (docs/protocol.md). Its content is laid out once, at `size`. */
 export interface Zoomable {
   readonly size: readonly [width: number, height: number];
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly min: number;
   readonly max: number;
   readonly inset: number;
   readonly starts: "center" | "top";
-  readonly place?: { readonly zoom: Zoom; readonly center: readonly [x: number, y: number] };
+  readonly place?: { readonly zoom: ZoomOrWidth; readonly center: readonly [x: number, y: number] };
+  /** Where each part of the content begins, down it, and where one after the last would: a new size
+   *  keeps what is at the top of the view. */
+  readonly parts?: readonly number[];
+  /** `onZoomMoved` is told. */
+  readonly moves?: boolean;
 }
 
 /** What a zoomable area shows, at rest. Places are the content's own points. */
 export interface ZoomShown {
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly scale: number;
   readonly visible: readonly [x: number, y: number, width: number, height: number];
   readonly center: readonly [x: number, y: number];
@@ -536,9 +602,10 @@ export interface ZoomShown {
 
 /** Where a zoomable area is going, or stands (`native.zoom`). */
 export interface ZoomTarget {
-  readonly zoom: Zoom;
+  readonly zoom: ZoomOrWidth;
   readonly scale: number;
   readonly fit: number;
+  readonly fitWidth: number;
   readonly commands: number;
 }
 
@@ -556,6 +623,8 @@ export interface ScrollProps extends BaseProps {
   zoomable?: Zoomable;
   /** A `zoomable` area came to rest and shows something else than last told. */
   onZoomSettled?: (shown: ZoomShown) => void;
+  /** What a `zoomable` area with `moves` has in view while it moves, at most once a frame. */
+  onZoomMoved?: (visible: ZoomShown["visible"]) => void;
   /** Where it shows from when it is built, before its first frame is drawn. Without it, one built
    *  under the `testID` another just had starts where that one was left (docs/lists.md). */
   initialScroll?: ScrollPlace;
@@ -564,6 +633,11 @@ export interface ScrollProps extends BaseProps {
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
+  /** Ends shown by strips this many points high, as a long menu's: no bounce and nothing passed
+   *  on; under a strip at an end with more, nothing is drawn; a row brought into view stops clear
+   *  of them; and the points hidden at each end are the shared values `<scrollValue>.above` and
+   *  `.below`. */
+  endStrips?: number;
   /** It scrolled: how far its content is from its start, each way. `initialScroll` takes it back as
    *  `{ offset: pos }`. */
   onScroll?: (pos: { x: number; y: number }) => void;
@@ -610,6 +684,13 @@ export interface SurfaceProps extends BaseProps {
   source: string;
 }
 
+/** A terminal's screen: the grid of the terminal open under the name `source` (docs/terminal.md). */
+export interface TerminalElementProps extends BaseProps {
+  source: string;
+  /** In points (docs/terminal.md, "Text size"). */
+  textSize?: number;
+}
+
 /** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
  *  a wallpaper's background), chosen by name with numbers by name; each scene documents the
  *  numbers it reads (docs/scenes.md). It takes no input; where there is no GPU it draws a still
@@ -641,7 +722,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "shouldAnimateResize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable" | "isHiddenFromCaptures">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
@@ -672,6 +753,7 @@ export interface TextProps extends BaseProps {
 
 export interface Intrinsics {
   surface: SurfaceProps;
+  terminal: TerminalElementProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;

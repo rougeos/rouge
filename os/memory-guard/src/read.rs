@@ -1,5 +1,6 @@
 //! The kernel's figures.
 
+use crate::disk::{oomd_limit, Disk, GROWABLE_AGE};
 use crate::rule::{Reading, MIB};
 use std::fs;
 use std::io;
@@ -52,6 +53,34 @@ fn bad(what: &str) -> io::Error {
 }
 
 impl Sources {
+    /// MemTotal; None when it cannot be read.
+    pub fn total_memory(&self) -> Option<u64> {
+        meminfo(&read(&self.proc.join("meminfo")).ok()?, "MemTotal")
+    }
+
+    /// Where a swap area is a file: the figures the room is judged by there
+    /// (disk.rs), with what `growable` says the swap service can still add.
+    /// None without a swap file, or where a figure cannot be read.
+    pub fn disk(&self, growable: &Path, systemd: &[PathBuf]) -> Option<Disk> {
+        let swaps = read(&self.proc.join("swaps")).ok()?;
+        swaps.lines().skip(1).find(|l| l.split_whitespace().nth(1) == Some("file"))?;
+        let m = read(&self.proc.join("meminfo")).ok()?;
+        let get = |n: &str| meminfo(&m, n);
+        let zswap = |n: &str| read(&self.sys.join("module/zswap/parameters").join(n)).unwrap_or_default();
+        let percent: u64 = if zswap("enabled").trim() == "Y" { zswap("max_pool_percent").trim().parse().unwrap_or(0) } else { 0 };
+        let fresh = fs::metadata(growable).and_then(|f| f.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age <= GROWABLE_AGE));
+        Some(Disk {
+            available: get("MemAvailable")?,
+            anon: get("Active(anon)")?.saturating_add(get("Inactive(anon)")?),
+            swap_total: get("SwapTotal")?,
+            swap_free: get("SwapFree")?,
+            pool: get("Zswap").unwrap_or(0),
+            pool_most: get("MemTotal")? / 100 * percent,
+            growable: if fresh { read(growable).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0) } else { 0 },
+            oomd: oomd_limit(systemd),
+        })
+    }
+
     pub fn reading(&self) -> io::Result<Reading> {
         let m = read(&self.proc.join("meminfo"))?;
         let get = |n: &str| meminfo(&m, n).ok_or_else(|| bad(n));
@@ -112,6 +141,7 @@ mod tests {
         assert_eq!((r.available, r.swap_total, r.swap_free, r.zram, r.full_us), (102400, 2048000, 1024000, Some((900, 400)), Some(1234)));
         assert_eq!(r.anon, 42 * 1024);
         // No sample, not a sample of zero.
+        assert_eq!(s.total_memory(), Some(4_096_000_000));
         fs::remove_file(s.proc.join("pressure/memory")).unwrap();
         assert_eq!(s.reading().unwrap().full_us, None);
         fs::write(s.proc.join("swaps"), "Filename\n/dev/zram0 partition 1 0 100\n/dev/sda2 partition 1 0 1\n").unwrap();
@@ -121,5 +151,7 @@ mod tests {
         fs::write(s.proc.join("swaps"), "Filename\n/dev/zram0 partition 1 0 100\n").unwrap();
         fs::remove_file(s.sys.join("block/zram0/mm_stat")).unwrap();
         assert!(s.reading().is_err(), "not a reading with no room");
+        fs::write(s.proc.join("meminfo"), "MemTotal: what\n").unwrap();
+        assert_eq!(s.total_memory(), None);
     }
 }

@@ -1,6 +1,6 @@
 # Small static configuration files of the Apple Silicon hardware variant:
 # modprobe, udev, bootc kargs, dracut, systemd units, sysusers, machine-area
-# limits, audio-dsp/PipeWire/WirePlumber/UCM2 audio profiles, and power profiles.
+# limits, audio-dsp/WirePlumber/UCM2 audio profiles, and power profiles.
 # License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: import
 
@@ -30,9 +30,6 @@ sources:
   path: files/variants/apple/audio-dsp
   directory: usr/share/rouge/variants/apple/audio-dsp
 - kind: local
-  path: files/variants/apple/pipewire
-  directory: usr/share/pipewire/pipewire.conf.d
-- kind: local
   path: files/variants/apple/wireplumber
   directory: usr/share/wireplumber/wireplumber.conf.d
 - kind: local
@@ -44,3 +41,6 @@ sources:
 - kind: local
   path: files/variants/apple/power
   directory: usr/share/rouge/variants/apple/power
+- kind: local
+  path: files/variants/apple/dictation
+  directory: usr/share/rouge/variants/apple/dictation

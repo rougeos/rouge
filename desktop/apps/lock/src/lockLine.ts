@@ -14,7 +14,7 @@
 // level. What the line says is never written to a log.
 import { Socket } from "node:net";
 import { log, shellLock } from "@rouge-kit/react/platform";
-import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
+import { changeOfLevel, type SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import { cleaned } from "@rouge-kit/system";
 
 //
@@ -98,6 +98,8 @@ export interface SignInPerson extends NamedPerson {
   readonly isSigningOut: boolean;
   /** Their last sign-out could not save everything. */
   readonly hasUnsaved: boolean;
+  /** An earlier version of the system made their account, and this one cannot open it (`old_layout`). */
+  readonly isFromEarlierVersion: boolean;
 }
 
 /** What the sign-in screen has beside the lock's state (T2326). */
@@ -197,6 +199,9 @@ export interface LockState {
   /** The screen comes and goes with a move. Not with reduced motion, nor where there is no graphics card: the
    *  compositor fades it then, in its place. */
   readonly hasMoves: boolean;
+  /** This person has just signed in: their desktop is about to come to the front, or opens now. The picture is the
+   *  one that the sign-in screen left, which the move then takes away (T2765). */
+  readonly isArriving: boolean;
   /** The displays, by name: the main one first, which has the time and the person. */
   readonly screens: readonly string[];
   readonly typed: number;
@@ -223,6 +228,9 @@ export interface LockState {
   readonly between: Between | undefined;
   /** Over the open desktop. */
   readonly question: AskedQuestion | undefined;
+  /** While the screen reader is on: how often it has come on. What this screen has to be heard is then said,
+   *  and all of it again as the number changes (heard.tsx). Undefined: it is off. */
+  readonly readerTurn: number | undefined;
 }
 
 //
@@ -230,6 +238,9 @@ export interface LockState {
 //
 
 const VERSION = 1;
+/** The bytes of a sentence to be said that the voice takes. With no control character in it, its line is
+ *  within what the compositor takes of one, whatever it holds. */
+const SAID_MOST = 1000;
 /** The compositor tells of no more characters. */
 const TYPED_MOST = 13;
 /** In a state's text. (In a name the quotes would be escaped.) */
@@ -310,10 +321,10 @@ function sharedOf(people: readonly { readonly name: string }[]): readonly boolea
 }
 
 function personOf(v: unknown): SignInPerson | undefined {
-  const { user, name, state: session, unsaved } = (v ?? {}) as Record<string, unknown>;
+  const { user, name, state: session, unsaved, old_layout } = (v ?? {}) as Record<string, unknown>;
   // (The service may say more of a session than the two that count here: whoever it says that of has a password.)
   return typeof user === "string" && isTextOrNull(name) && typeof session === "string" && typeof unsaved === "boolean"
-    ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved }
+    ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved, isFromEarlierVersion: old_layout === true }
     : undefined;
 }
 
@@ -333,7 +344,9 @@ function signInOf({ people: all, chosen, step, why, check, field, change }: Reco
     isNobodyIn: people.length > 0 && (all as { state: string }[]).every(p => p.state === "inactive"),
     chosen: chosen ?? undefined,
     // As the compositor counts it for its own field (greet.rs, `has_field`), which a `field` of false takes away.
-    hasField: field !== false && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
+    // No line says `field` where the account service has no words between people, so an account that cannot be
+    // opened is known here too.
+    hasField: field !== false && !person?.isFromEarlierVersion && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
     canContinue: field === false && change !== true && person?.isSignedIn === true,
     isStarting: step === "starting" || step === "showing",
     isBusy: check === "checking" || change === true,
@@ -388,7 +401,7 @@ function questionOf(value: unknown): AskedQuestion | undefined {
 
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
-  const { n, stage, rests, moves, screens, typed, caps, layout, layouts, check, until, leave, join } = line;
+  const { n, stage, rests, moves, arriving, screens, typed, caps, layout, layouts, check, until, leave, join, reader } = line;
   const isStage = STAGES.find(s => s === stage);
   const signIn = signInOf(line);
   const between = "field" in line ? betweenOf(line) : undefined;
@@ -400,7 +413,7 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
     && "field" in line === (between !== undefined) && "question" in line === (question !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, isArriving: arriving === true, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question, readerTurn: typeof reader === "number" ? reader : undefined } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */
@@ -411,15 +424,6 @@ function wordsOf(text: string): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** What a line says of a level, from 0 to 10,000; undefined for one that says nothing of it. */
-function changeOf({ level: kind, at, muted }: Record<string, unknown>): SystemChange | undefined {
-  if (!isCount(at) || at > 10_000 || typeof muted !== "boolean") {
-    return undefined;
-  }
-  const level = at / 10_000;
-  return kind === "volume" ? { kind, level, isMuted: muted } : kind === "brightness" || kind === "keyboard" ? { kind, level } : undefined;
 }
 
 function openLine(): void {
@@ -457,7 +461,7 @@ function openLine(): void {
       state = told;
       listeners.forEach(listener => listener(told));
     }
-    const change = level === undefined ? undefined : changeOf(wordsOf(level) ?? {});
+    const change = level === undefined ? undefined : changeOfLevel(wordsOf(level) ?? {});
     if (change) {
       levelListeners.forEach(listener => listener(change));
     }
@@ -492,6 +496,25 @@ const say = (line: object): void => void socket?.write(`${JSON.stringify(line)}\
 
 /** The pictures of a state are with the compositor, on every display. */
 export const sayDrawn = (number: number): void => say({ drawn: number });
+
+/** What is there to hear of the state `of`, in the language `lang`: the compositor has it said, while the screen
+ *  reader is on, at the lock and at the sign-in screen (spoken.rs). */
+export const sayAloud = (of: number, lang: string, text: string): void => say({ say: { of, lang, text: cutToBytes(text.replace(/\p{Cc}/gu, " ").replace(/\p{Surrogate}/gu, ""), SAID_MOST) } });
+
+/** The longest start of `text` in whole characters that UTF-8 writes in `most` bytes. */
+function cutToBytes(text: string, most: number): string {
+  let bytes = 0;
+  let end = 0;
+  for (const c of text) {
+    const at = c.codePointAt(0)!;
+    bytes += at < 0x80 ? 1 : at < 0x800 ? 2 : at < 0x10000 ? 3 : 4;
+    if (bytes > most) {
+      break;
+    }
+    end += c.length;
+  }
+  return text.slice(0, end);
+}
 
 /** Return, by the pointer, at the lock or at a question for an administrator: it counts once for a press on this program that the compositor saw. */
 export const askForCheck = (): void => say({ submit: "now" });

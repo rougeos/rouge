@@ -11,12 +11,13 @@ process.env.XDG_RUNTIME_DIR = "/none";
 
 const STAND_INS = {
   "@rouge-kit/react": "export const controller = hook => hook; export const log = () => {};",
-  "@rouge-kit/system": "export const folders = { standard: {} }; export const useSystemValue = () => globalThis.dock.standard;",
+  "@rouge-kit/system": "export const FILES_FOLDER = 'files'; export const folders = { standard: {} }; export const useSystemValue = () => globalThis.dock.standard;",
   "@rouge-kit/shell-db": "export const rowsAtStart = () => []; export const giveTables = () => Promise.resolve(globalThis.dock.store);",
   // A query shows what the store has at the next drawing.
   "@rouge-kit/live-query": "export const useLiveQuery = (sql, values, [table]) => globalThis.dock.rows(table);",
   "@rouge-kit/fs": "export const openRegularFile = undefined, identifyEntries = undefined;",
   "@rouge-kit/pictures": "export const readPicture = undefined;",
+  "@rouge-kit/shell-feed": "export const leaveDock = undefined, sayStarting = undefined;",
   "@rouge-kit/apps": "export const appsForFile = undefined, openFile = undefined, openFileWith = undefined, showInFiles = undefined;",
   "./foldersService.ts": "export const DOCK_INTERFACE = 'com.rougeos.Dock'; export const serveFolders = given => globalThis.dock.serve(given);",
   "./folderItems.ts": "export const MOST_ITEMS = 60; export const followFolder = (path, onReading) => { queueMicrotask(() => onReading({ kind: 'read', count: 0, items: [] })); return { end: () => {} }; };",

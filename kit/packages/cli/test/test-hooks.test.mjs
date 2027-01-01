@@ -25,7 +25,11 @@ test("the image's build of the native module does not name the checks' hooks", (
 test("the image's build of the native module names the menus' surfaces and the spelling", () => {
   const element = read("../../../../os/elements/kit/node-host.bst");
   const build = element.split("\n").find((l) => /cargo build\b.*-p kit-node-host/.test(l));
-  const features = build.match(/--features[= ]["']?([a-z,-]+)/)?.[1].split(",") ?? [];
+  // The list, or the element's variable that holds it (T2811).
+  const said = build.match(/--features[= ]["']?(%\{[a-z-]+\}|[a-z,-]+)/)?.[1] ?? "";
+  const variable = said.match(/^%\{(.+)\}$/)?.[1];
+  const list = variable ? element.match(new RegExp(`^  ${variable}: ([a-z,-]+)$`, "m"))?.[1] ?? "" : said;
+  const features = list.split(",");
   assert.ok(features.includes("overlay-surfaces"), `overlay-surfaces in ${features}`);
   assert.ok(features.includes("hunspell"), `hunspell in ${features}`);
 });

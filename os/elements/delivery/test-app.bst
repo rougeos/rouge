@@ -7,7 +7,9 @@
 # declares a helper (kit T2067), for which it carries Software's catalog
 # reader (delivery/app-store-catalog-reader.bst, T2068), with a few lines of
 # its own that call appHelper() and say what the reader made of a catalogue
-# (files/delivery/helper-check.ts), for test DL1.
+# (files/delivery/helper-check.ts), for test DL1. For that test too it can show
+# the framework's terminal control over a real program in place of its own
+# window (files/delivery/terminal-check.tsx, T2811).
 #
 # Built offline as kit/play.bst and apps/files.bst are, from our repository
 # at the commit kit/node-host.bst is pinned to: the refs are moved together.
@@ -21,7 +23,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: cbceefe867dc0af019d0b96f9eeecf51c98747e2
+  ref: 28792d7962a5e446a4a06b97a926b2fe7a8dbc3c
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -35,7 +37,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 - rouge/nodejs.bst
-# The catalogue's icons (os/tools/app-catalogue).
+# The catalogue's entry and icons (os/tools/app-catalogue).
 - freedesktop-sdk.bst:components/librsvg.bst
 - freedesktop-sdk.bst:components/python3.bst
 # For its source-commit: the bundle and the module must come from one commit.
@@ -86,11 +88,20 @@ config:
     printf 'import "./helperCheck.ts";\n' >> apps/sample/src/main.tsx
   - |
     set -eu
+    cp os-delivery/terminal-check.tsx apps/sample/src/terminalCheck.tsx
+    node -e '
+      const fs = require("fs"), f = "apps/sample/src/main.tsx", old = "render(<AppWindow />);";
+      const s = fs.readFileSync(f, "utf8");
+      if (s.split(old).length !== 2) throw new Error("main.tsx no longer reads " + old);
+      fs.writeFileSync(f, "import { isTerminalCheck, TerminalCheck } from \"./terminalCheck.tsx\";\n" +
+        s.replace(old, "render(isTerminalCheck ? <TerminalCheck /> : <AppWindow />);"));'
+  - |
+    set -eu
     cd apps/sample
     node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
       --arch %{arch} --out ../../flatpak \
       --helper /delivery/catalog-reader/catalog-reader --helper-licenses /delivery/catalog-reader/licenses
-  - python3 -I os-catalogue/app-catalogue icons flatpak %{appid}
+  - python3 -I os-catalogue/app-catalogue pack flatpak %{appid}
   - cat flatpak/metadata
 
   install-commands:

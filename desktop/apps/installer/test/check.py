@@ -188,9 +188,11 @@ def heard():
         reader = Client(s.a.p.pid)
         with reader.events() as events:
             s.press("installer-continue")
-            wait_for(lambda: "Where should Rouge go?" in said(events.lines), 60)
+            wait_for(lambda: any(w.startswith("Where should Rouge go?") for w in said(events.lines)), 60)
         told = said(events.lines)
-        check("installer.heard.a-new-page-says-its-title", "Where should Rouge go?" in told, {"told": told})
+        # With the title, the disks that no key reaches, each with why it cannot be chosen.
+        check("installer.heard.a-new-page-says-its-title",
+              any(w.startswith("Where should Rouge go?") and "too small" in w and "STANDIN14" in w and "STANDIN11" not in w for w in told), {"told": told})
         nodes = {d: find(s.a.tree(), f"installer-choose-{d}") or {} for d in (11, 12)}
         names = {d: str(n.get("label")) for d, n in nodes.items()}
         about = str(nodes[12].get("description"))

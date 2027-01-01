@@ -1,0 +1,16 @@
+# The GPUI window of the toolkit check (T2908): a list that says where it is.
+# Not part of any build. `run.sh` builds it, once for each GPUI it measures,
+# with `@REPO@` and `@REV@` filled in and that repository's own Cargo.lock.
+[package]
+name = "gpui-list"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+gpui = { git = "@REPO@", rev = "@REV@" }
+gpui_platform = { git = "@REPO@", rev = "@REV@", features = ["font-kit", "wayland"] }
+libc = "0.2"
+
+[workspace]

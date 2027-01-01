@@ -3,10 +3,11 @@
 use crate::flatpak::{self, Act, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{bus, changed, framework, languages, reasons, reserved, rules, settings};
+use crate::data::{self, Has};
+use crate::{bus, changed, framework, languages, links, reasons, records, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, KindOf, LinksAnswer, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -29,12 +30,18 @@ const IMAGE: &str = "/usr/share/rouge/flatpak/core";
 pub struct Apps {
     /// The account's installation.
     pub account: PathBuf,
+    /// The person's home, which has the apps' folders (records.rs).
+    pub home: PathBuf,
     /// The image's.
     pub image: PathBuf,
     pub folders: Folders,
+    /// Where an entry is looked for by its name (`links::data_folders`).
+    pub data: Vec<PathBuf>,
     /// The sockets of rouge-apps-rules and rouge-apps-bus.
     pub rules: PathBuf,
     pub bus: PathBuf,
+    /// The second half's, which also says what apps have data (data.rs).
+    pub place: PathBuf,
     /// rouge-apps-names.
     pub helper: PathBuf,
     /// The list of the ids kept for the system.
@@ -54,10 +61,13 @@ impl Apps {
     pub fn of_account(account: PathBuf, sockets: &Path) -> Apps {
         Apps {
             account,
+            home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
             image: IMAGE.into(),
             folders: Folders::of_image(),
+            data: links::data_folders(std::env::var_os("XDG_DATA_DIRS")),
             rules: sockets.join("rules"),
             bus: sockets.join("bus"),
+            place: sockets.join("place"),
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
             reserved: reserved::LIST.into(),
             settings: settings::LIST.into(),
@@ -119,7 +129,17 @@ impl Apps {
     /// The installations of these branches, as `List` gives them. One that has
     /// none is there by its branch, which no caller can name.
     pub fn installations(&self, branches: &[&Installed]) -> BTreeSet<String> {
-        branches.iter().map(|i| install_of(&self.folder(&i.piece)).map_or_else(|_| i.piece.to_string(), |(name, _)| name)).collect()
+        let records = records::copy(&self.account).unwrap_or_default();
+        branches.iter().map(|i| self.identified(&records, i).map_or_else(|_| i.piece.to_string(), |(name, _)| name)).collect()
+    }
+
+    /// An install of a branch of the account, and when it was made: by the
+    /// identifier of its record, or while it has none by Flatpak's mark.
+    fn identified(&self, records: &records::All, app: &Installed) -> Or<(String, u64)> {
+        let (mark, born) = install_of(&self.folder(&app.piece))?;
+        let branches = records.get(&app.piece.id).into_iter().flat_map(|r| &r.branches);
+        let known = branches.into_iter().find(|b| b.branch == app.piece.branch && b.flatpak == mark);
+        Ok((known.map_or(mark, |b| b.installation.clone()), born))
     }
 
     /// What is installed and has more at its source, as the source answered the
@@ -363,6 +383,32 @@ impl Apps {
         Ok((source, remote))
     }
 
+    /// Which installed apps declare a kind of link (D473): each app once, the
+    /// account's copy before the image's, by what its installed build exports.
+    /// It fails when the image's apps cannot be read: a second app that
+    /// declares the kind could be one of them.
+    pub fn links(&self, scheme: &str) -> Result<LinksAnswer, Reason> {
+        let answer = |kind, apps| Ok(LinksAnswer { scheme: scheme.into(), kind, apps });
+        if links::is_system(scheme) {
+            return answer(KindOf::System, Vec::new());
+        }
+        let (account, image) = (self.in_account()?, self.in_image().map_err(|_| Reason::Failed)?);
+        let (ours, theirs) = (current(&account), current(&image));
+        let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
+        let claimant = |id: &str| {
+            let (app, place) = ours.get(id).map_or_else(|| (theirs[id], Place::Image), |app| (*app, Place::Account));
+            let installation = if place == Place::Account { &self.account } else { &self.image };
+            let build = installation.join(app.piece.to_string()).join(&app.commit);
+            let entries = links::declaring(&build, id, scheme, &self.data)?;
+            let installation = match place {
+                Place::Account => install_of(&self.folder(&app.piece)).map(|(name, _)| name),
+                Place::Image => Err("not-recorded"),
+            };
+            Ok((!entries.is_empty()).then(|| links::claimant(id, app.name.as_deref(), &app.source, place, installation, entries)))
+        };
+        answer(KindOf::App, links::gather(ids, claimant)?)
+    }
+
     pub fn list(&self) -> Result<ListAnswer, Reason> {
         self.list_and(&|| {})
     }
@@ -370,6 +416,23 @@ impl Apps {
     /// `list`, with something done between the look for the marks and the
     /// reading of what they are of: a change then, in a test.
     pub fn list_and(&self, meanwhile: &dyn Fn()) -> Result<ListAnswer, Reason> {
+        self.listed(None, meanwhile)
+    }
+
+    /// One app, read now: installed, or removed with its data kept.
+    pub fn read(&self, id: &str) -> Result<ReadAnswer, Reason> {
+        let mut all = self.listed(Some(id), &|| {})?;
+        let (app, kept) = (all.apps.pop(), all.kept.pop());
+        match (&app, &kept) {
+            // The system's may have it, or the kept ones, and they cannot be read.
+            (None, None) if all.image_apps != "known" || all.kept_apps != "known" => Err(Reason::Failed),
+            (None, None) => Err(Reason::UnknownApp),
+            _ => Ok(ReadAnswer { app, kept, image_apps: all.image_apps, kept_apps: all.kept_apps, open_mark: all.open_mark }),
+        }
+    }
+
+    /// `List`, of all apps or of the one that is named.
+    fn listed(&self, only: Option<&str>, meanwhile: &dyn Fn()) -> Result<ListAnswer, Reason> {
         // Before anything is read: a change while this reads gives a mark that
         // is older than the answer, and the reader asks again.
         let known = sources::of_image(&self.folders);
@@ -417,14 +480,20 @@ impl Apps {
             }
         };
 
+        let copy = records::copy(&self.account);
+        let kept_apps = if copy.is_ok() { "known" } else { "not-known" };
+        let records = copy.unwrap_or_default();
         // One reading for the mark and for what is said of each app.
         let running = open::now();
         let open_mark = running.as_deref().map(open::mark).map_err(|why| *why);
         let running = running.unwrap_or_default();
         let (ours, theirs) = (current(&account), current(image.as_deref().unwrap_or_default()));
         let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
-        let apps = ids
-            .into_iter()
+        let is_asked = |id: &str| only.is_none_or(|one| one == id);
+        let mut apps: Vec<App> = ids
+            .iter()
+            .copied()
+            .filter(|id| is_asked(id))
             .map(|id| {
                 let (app, place) = match ours.get(id) {
                     Some(app) => (*app, Place::Account),
@@ -443,7 +512,7 @@ impl Apps {
                     find(&account).or_else(|| find(image.as_deref().unwrap_or_default()))
                 };
                 let (open, restart) = self.open_builds(app, &running, &installed, &part);
-                let made = |i: &Installed| install_of(&self.folder(&i.piece));
+                let made = |i: &Installed| self.identified(&records, i);
                 let (date, install) = match place {
                     Place::Account => (Build::read(&self.folder(&app.piece).join(&app.commit)).map(|b| b.date).ok_or("not-given"), made(app)),
                     // Not true in the image yet (T515).
@@ -468,6 +537,7 @@ impl Apps {
                     open,
                     // Nothing seen is not nothing open.
                     restart: if open_mark.is_err() { Err("not-known") } else { restart },
+                    has_data: "not-known",
                 }
             })
             .collect();
@@ -483,10 +553,31 @@ impl Apps {
                 is_on: on(&s.name).is_some(),
                 branch: remotes.iter().find(|r| r.name == s.name).and_then(|r| r.default_branch.clone()).ok_or("not-given"),
                 catalogue: remotes.iter().find(|r| r.name == s.name).and_then(|r| catalogue(r, seen.catalogue)).ok_or("never-fetched"),
+                fetch: seen.fetch,
                 mark: seen.mark,
             })
             .collect();
-        Ok(ListAnswer { apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
+        // The service's own home, where the folders of the apps are.
+        let mut kept = records::kept(&records, &self.home, &ids);
+        kept.retain(|k| is_asked(&k.id));
+        let asked = apps.iter().map(|a| a.id.clone()).chain(kept.iter().map(|k| k.id.clone())).collect();
+        let data = data::ask(&self.place, asked);
+        let has_data = |id: &str| match data.get(id) {
+            Some(Has::Yes) => "yes",
+            Some(Has::No | Has::NoFolder) => "no",
+            Some(Has::NotKnown) | None => "not-known",
+        };
+        apps.iter_mut().for_each(|a| a.has_data = has_data(&a.id));
+        // One whose folder the person deleted is gone.
+        kept.retain(|k| data.get(&k.id) != Some(&Has::NoFolder));
+        kept.iter_mut().for_each(|k| {
+            k.has_data = has_data(&k.id);
+            // An old build may stay open after its program is gone.
+            k.running = running.iter().any(|r| r.id == k.id);
+        });
+        let kept_left_out = kept.len().saturating_sub(records::KEPT_MAX) as u64;
+        kept.truncate(records::KEPT_MAX);
+        Ok(ListAnswer { apps, kept, kept_left_out, kept_apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark, sources_mark: look.all })
     }
 
     pub fn look(&self, id: &str, source: &str) -> Result<LookAnswer, Reason> {
@@ -552,7 +643,10 @@ impl Apps {
                 (false, true) => Can::Yes,
             }),
         };
-        let (declares, permissions) = if metadata.is_empty() { (Err("not-given"), Err("not-given")) } else { rules::ask_both(&self.rules, id, metadata, Vec::new()) };
+        // Nothing is looked at: what Software is told must not say which
+        // folders the person has.
+        let (declares, folders, permissions) =
+            if metadata.is_empty() { (Err("not-given"), None, Err("not-given")) } else { rules::ask_both(&self.rules, id, metadata, Vec::new(), false) };
         // Look has no first start to say whether this image asks at all.
         let asked = self.folders.asked();
         Ok(Ok(LookAnswer {
@@ -568,6 +662,7 @@ impl Apps {
             brings,
             can,
             permissions,
+            folders: folders.filter(|_| asked.iter().any(|word| word == "files")),
             asks: declares.map(|words| words.into_iter().filter(|word| asked.contains(word)).collect()),
         }))
     }
@@ -728,22 +823,25 @@ impl Apps {
         })
     }
 
-    pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
+    /// `is_bare`: what the app gets before any answer of the person's, and
+    /// nothing of whether they were asked.
+    pub fn access(&self, id: &str, is_bare: bool) -> Result<AccessAnswer, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
         let (app, place) = Self::installed(id, &account, &image)?;
         let metadata = app.metadata().map_err(|e| {
             rouge_peer::log!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
             "not-readable"
         });
-        let allowed = self.allowed(id, place);
-        let (asks, gets) = match metadata {
+        let allowed = if is_bare { Ok(None) } else { self.allowed(id, place) };
+        let (asks, folders, gets) = match metadata {
             Ok(metadata) => {
                 let words = allowed.clone().ok().flatten().unwrap_or_default();
-                let (asks, gets) = rules::ask_both(&self.rules, id, metadata, words);
+                // Nothing of the person's folders for Software.
+                let (asks, folders, gets) = rules::ask_both(&self.rules, id, metadata, words, !is_bare);
                 // Not known without the answers.
-                (asks, allowed.clone().and(gets))
+                (asks, folders, allowed.clone().and(gets))
             }
-            Err(why) => (Err(why), Err(why)),
+            Err(why) => (Err(why), None, Err(why)),
         };
         Ok(AccessAnswer {
             id: id.into(),
@@ -752,8 +850,9 @@ impl Apps {
             branch: app.piece.branch.clone(),
             commit: app.commit.clone(),
             access: gets,
-            first_start: allowed.map(|words| words.is_none()),
+            first_start: if is_bare { Err("not-for-you") } else { allowed.map(|words| words.is_none()) },
             asks,
+            folders,
         })
     }
 
@@ -876,7 +975,7 @@ pub fn languages(installation: &Installation) -> Option<Vec<String>> {
 /// updates, and takes it away with the app. So its number and its birth say
 /// which one this is, also for an install from a terminal, and nothing has to
 /// be written down.
-fn install_of(folder: &Path) -> Or<(String, u64)> {
+pub fn install_of(folder: &Path) -> Or<(String, u64)> {
     let of = || {
         let folder = std::fs::symlink_metadata(folder).ok()?;
         let born = folder.created().ok()?.duration_since(UNIX_EPOCH).ok()?;

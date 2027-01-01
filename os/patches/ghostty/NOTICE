@@ -1,0 +1,13 @@
+The patches in this folder are not under the licence of Rouge's own code.
+
+They change Ghostty's terminal library, libghostty-vt (https://ghostty.org, version 1.1.0), which is
+under the MIT licence. Our changes are under the same licence. Its text is in COPYING, as the
+project ships it.
+
+What each patch changes, and why, is written at its head. In short:
+
+  0001  the shared library is linked without LLD, which our Zig does not have
+  0002  the check of the public headers is left to the system's clang
+  0003  one check of one test is skipped where libc is not linked
+
+They are applied when the library is built (os/elements/rouge/libghostty-vt.bst).

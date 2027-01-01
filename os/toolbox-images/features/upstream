@@ -1,0 +1,20 @@
+Upstream of common-utils
+
+URL      https://github.com/devcontainers/features
+Path     src/common-utils
+Version  2.7.2, as published: ghcr.io/devcontainers/features/common-utils@sha256:08e5a6ad4b672301c2010944217aeea4f428a87f4349d9bbf8bc97211238674b
+         (the version that base-debian and base-ubuntu lock)
+Commit   0eba3ba986dfe43c13cf9adb780f8c9d74055bae (2026-12-15): the published files are its files
+Licence  MIT (LICENSE, NOTICE)
+
+Changed by us: nothing. README.md and NOTES.md are not copied.
+
+The feature git (src/git, 1.3.8) is not copied: our Dockerfiles do its work with the distribution's
+packages. When it changes, look whether the packages its install.sh installs for a build changed.
+
+How to pull changes
+    git clone https://github.com/devcontainers/features /tmp/features
+    git -C /tmp/features diff 0eba3ba986dfe43c13cf9adb780f8c9d74055bae HEAD -- src/common-utils src/git/install.sh
+    cp -R /tmp/features/src/common-utils/{install.sh,main.sh,devcontainer-feature.json,bin,scripts} os/toolbox-images/features/common-utils/
+Read the diff for new downloads at build time: pin each or switch it off. Then write the new
+version, commit and date here.

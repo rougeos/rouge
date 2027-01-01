@@ -1,12 +1,11 @@
 ---
 id: T2619
 title: Session: how much of the message bus one app may use
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T04:53Z
-blocked: Finished and green; it lands with image 31.
+updated: 2026-12-30T14:39Z
 ---
 
 ## Goal
@@ -18,7 +17,7 @@ First a page: where such a limit belongs, what the usual apps need, and the smal
 ## Done when
 
 - [x] It is decided where the limit is kept, with figures from ten common apps
-- [ ] An app that reaches it is refused, and the desktop and other apps go on, shown on an image
+- [x] An app that reaches it is refused, and the desktop and other apps go on, shown on an image
 
 ## Log
 
@@ -48,3 +47,9 @@ First a page: where such a limit belongs, what the usual apps need, and the smal
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
 - 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
 - 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: An app that reaches it is refused, and the desktop and other apps go on, shown on an image
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). An app is stopped at each of its limits on the message bus, while the desktop and other apps go on.

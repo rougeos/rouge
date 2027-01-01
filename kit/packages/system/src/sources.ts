@@ -174,8 +174,13 @@ export interface SoundDevice {
 
 /** The outputs and inputs there are now. */
 export interface SoundDevices {
+  /** Those that can be chosen. */
   readonly outputs: readonly SoundDevice[];
   readonly inputs: readonly SoundDevice[];
+  /** Sockets with nothing connected: none can be chosen. A plug moves one between these and the
+   *  lists above, and its `number` stays. Left out where the helper does not name them. */
+  readonly disconnectedOutputs?: readonly SoundDevice[];
+  readonly disconnectedInputs?: readonly SoundDevice[];
 }
 
 /** What a write chooses: the output or the input of that id. The session manager keeps the choice. */
@@ -196,7 +201,13 @@ const devices: WritableSource<SoundDevices, SoundDevicesWrite> = {
   isOnDemand: true,
   read: (json) => {
     const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
-    return { outputs: readDeviceList(o.outputs), inputs: readDeviceList(o.inputs) };
+    return {
+      outputs: readDeviceList(o.outputs),
+      inputs: readDeviceList(o.inputs),
+      // Left out, not empty, where the helper says nothing of them: an empty list says there are none.
+      ...(Array.isArray(o.disconnectedOutputs) && { disconnectedOutputs: readDeviceList(o.disconnectedOutputs) }),
+      ...(Array.isArray(o.disconnectedInputs) && { disconnectedInputs: readDeviceList(o.disconnectedInputs) }),
+    };
   },
   write: (value) => ("output" in value ? { output: value.output } : { input: value.input }),
 };
@@ -229,6 +240,9 @@ export interface NamedApp {
   readonly isSystem: boolean;
   /** Left out of a list of apps to start. It still has windows to name. */
   readonly isUnlisted: boolean;
+  /** One of ours that stays running with no window (`kit.runsWithoutWindow`): with none, it is shown
+   *  as one that does not run. */
+  readonly staysWithoutWindow: boolean;
 }
 
 /** The apps installed: ours by their declarations, every other by its desktop entry. */
@@ -260,7 +274,7 @@ function readAppNames(json: unknown): AppNames {
     names.set(id, name);
     // The helper's bits: an app's own id, an app of the image, one that is not listed.
     if (typeof kind === "number" && (kind & 1) !== 0) {
-      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0 });
+      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0, staysWithoutWindow: (kind & 8) !== 0 });
     }
     const folder = typeof at === "number" ? folders[at] : undefined;
     if (typeof folder === "string" && typeof file === "string" && typeof stamp === "string") {
@@ -619,8 +633,11 @@ function readAppRuns(json: unknown): AppRuns {
   return { runs, ends };
 }
 
-/** Written to, it ends the start named (`forceQuit`). */
-const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+/** Written to, it ends the start named (`forceQuit`), or asks it to end (`askToEnd`). */
+const runs: WritableSource<AppRuns, string | { readonly start: string; readonly isGentle: true }> = {
+  family: "units", name: "apps.runs", read: readAppRuns,
+  write: (value) => (typeof value === "string" ? { end: value } : { end: value.start, gently: true }),
+};
 
 const copies: OwnSource<AppCopies> = {
   family: "copies", name: "apps.copies",
@@ -716,6 +733,11 @@ export interface AppearanceSettings {
   readonly colorScheme: "dark" | "light" | undefined;
   /** `#rrggbb`. */
   readonly accentColor: string | undefined;
+  /** Whether the accent takes its color from the wallpaper. Undefined is nobody has chosen, which
+   *  is as false. While true, the computer gives the accent its color with each picture chosen;
+   *  turning it on matches the picture there is; a write of `accentColor`, also of the color there
+   *  is, turns it off. A picture with no clear color, and the gradient, leave the accent. */
+  readonly accentFollowsWallpaper: boolean | undefined;
   readonly contrast: "high" | "normal" | undefined;
   readonly isMotionReduced: boolean | undefined;
   /** Our colors in the apps built on libadwaita. Those that run keep what they have. */
@@ -726,6 +748,7 @@ export interface AppearanceSettings {
 export type AppearanceWrite =
   | { readonly colorScheme: AppearanceSettings["colorScheme"] }
   | { readonly accentColor: AppearanceSettings["accentColor"] }
+  | { readonly accentFollowsWallpaper: AppearanceSettings["accentFollowsWallpaper"] }
   | { readonly contrast: AppearanceSettings["contrast"] }
   | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] }
   | { readonly isColoringOtherApps: AppearanceSettings["isColoringOtherApps"] };
@@ -735,6 +758,7 @@ function readAppearance(json: unknown): AppearanceSettings {
   return {
     colorScheme: o.colorScheme === "dark" || o.colorScheme === "light" ? o.colorScheme : undefined,
     accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
+    accentFollowsWallpaper: typeof o.accentFollowsWallpaper === "boolean" ? o.accentFollowsWallpaper : undefined,
     contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
     isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
     isColoringOtherApps: typeof o.isColoringOtherApps === "boolean" ? o.isColoringOtherApps : undefined,
@@ -822,10 +846,41 @@ const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
  *  and on a Mac. */
 export const screenLock = { settings: screenFile } as const;
 
+/** Whether the apps that were open are opened again at the next sign-in. Undefined is not set:
+ *  they are. */
+export interface ReopenSettings {
+  readonly isReopeningApps: boolean | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ReopenWrite {
+  readonly isReopeningApps: ReopenSettings["isReopeningApps"];
+}
+
+function readReopenSettings(json: unknown): ReopenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isReopeningApps: typeof o.isReopeningApps === "boolean" ? o.isReopeningApps : undefined };
+}
+
+const reopenFile: WritableSource<ReopenSettings, ReopenWrite> = {
+  family: "reopen",
+  name: "reopen.settings",
+  read: readReopenSettings,
+  write: (value) => ({ isReopeningApps: value.isReopeningApps ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The reopen family: whether the apps that were open are opened again. `noService` where there is
+ *  no helper: in a sandbox, and on a Mac. */
+export const appReopening = { settings: reopenFile } as const;
+
 /** The desktop's wallpaper: the desktop's own copy of the picture chosen, by its path, to show it.
  *  Undefined is the desktop's gradient. */
 export interface WallpaperSettings {
   readonly picture: string | undefined;
+  /** What the person has chosen. Undefined is nobody has: the gradient is shown, as when it is
+   *  chosen. */
+  readonly choice: "picture" | "gradient" | undefined;
 }
 
 /** The picture to take, by its path from the root: text, or the path's bytes where they are not
@@ -855,7 +910,10 @@ export type WallpaperRefusal =
 
 function readWallpaper(json: unknown): WallpaperSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
-  return { picture: typeof o.picture === "string" ? o.picture : undefined };
+  return {
+    picture: typeof o.picture === "string" ? o.picture : undefined,
+    choice: o.choice === "picture" || o.choice === "gradient" ? o.choice : undefined,
+  };
 }
 
 const wallpaperSettings: WritableSource<WallpaperSettings, WallpaperWrite> = {
@@ -929,7 +987,7 @@ function readName(json: unknown): string | undefined {
   return typeof json === "string" && json !== "" ? json : undefined;
 }
 
-function remembered<T>(name: string, read: (json: unknown) => T | undefined): WritableSource<Remembered<T>, T> {
+function remembered<T>(name: string, read: (json: unknown) => T | undefined): WritableHelperSource<Remembered<T>, T> {
   return {
     family: "computer",
     name,
@@ -947,13 +1005,65 @@ function remembered<T>(name: string, read: (json: unknown) => T | undefined): Wr
   };
 }
 
-/** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`) and time
- *  zone (`Europe/Zurich`; offer and send `Etc/UTC`, never `UTC`). A write is `done` once the choice
- *  is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept` or `unknown`. */
+/** The zones the computer accepts, once it has answered: `zones` holds at least one, in the
+ *  system's spelling and order, older spellings of a place among them (`Asia/Calcutta` beside
+ *  `Asia/Kolkata`). `failed`: it was asked and no list came; stop reading and read again to ask
+ *  once more. */
+export type TimeZoneList =
+  | { readonly kind: "listed"; readonly zones: readonly string[] }
+  | { readonly kind: "failed" };
+
+// The rule for UTC (os/docs/computer-answers.md), for what is offered here: `Etc/UTC` is the choice.
+// The bare `UTC` is what the system says with nothing chosen, and a write of it may change nothing,
+// so it is not offered beside `Etc/UTC`.
+function readTimeZones(json: unknown): TimeZoneList {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const given = Array.isArray(o.zones) ? o.zones.filter((zone): zone is string => typeof zone === "string" && zone !== "") : [];
+  const zones = given.includes("Etc/UTC") ? given.filter((zone) => zone !== "UTC") : given;
+  return o.kind === "listed" && zones.length > 0 ? { kind: "listed", zones } : { kind: "failed" };
+}
+
+// Served only while watched: the list is long, and few apps offer it.
+const timeZones: HelperSource<TimeZoneList> = {
+  family: "computer", name: "computer.timeZones", read: readTimeZones, isOnDemand: true, isAbsentWithoutHelper: true,
+};
+
+/** The computer's name, the static one. */
+export interface ComputerName extends Remembered<string> {
+  /** `""` where no name was ever set, which is no error; undefined where the service does not say. */
+  readonly inForce: string | undefined;
+  /** What the system calls a computer that was never named (`rouge-d60f`): the name to offer then. */
+  readonly defaultName: string | undefined;
+}
+
+function computerName(): WritableSource<ComputerName, string> {
+  const source = remembered("computer.name", readName);
+  return {
+    ...source,
+    read: (json, at) => {
+      const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+      return {
+        ...source.read(json, at),
+        inForce: typeof o.inForce === "string" ? o.inForce : undefined,
+        defaultName: readName(o.defaultName),
+      };
+    },
+  };
+}
+
+/** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`), time
+ *  zone (`Europe/Zurich`) and name (`checkComputerName` says what can be one). A write is `done`
+ *  once the choice is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept`
+ *  or `unknown`. `timeZones` is read only: the zones there are to choose from.
+ *
+ *  UTC: offer and send `Etc/UTC`, never `UTC` (`timeZones` does so). `timeZone` in force as `UTC`
+ *  with `kept` `unanswered` is a new computer where nobody chose: ask, do not show it as chosen. */
 export const computer = {
   keyboard: remembered("computer.keyboard", readKeyboard),
   language: remembered("computer.language", readName),
   timeZone: remembered("computer.timeZone", readName),
+  timeZones,
+  name: computerName(),
 } as const;
 
 /** What the account service says to a session at its start (T1621). */

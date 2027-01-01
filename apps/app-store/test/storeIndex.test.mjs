@@ -7,6 +7,7 @@ import { bundleControllers } from "./bundleControllers.mjs";
 
 const { folder, controllers } = await bundleControllers("index", `
   export { LiveDb, setDb } from "@rouge-kit/live-query";
+  export { SurfaceContext } from "@rouge-kit/react";
   export { appsService } from "@rouge-kit/system";
   export { catalogKey, createStoreIndex, publishCatalog, useStoreIndex } from "./src/useStoreIndex.ts";
   export { prepareListings, prepareSearch, resolveListings } from "./src/listings.ts";
@@ -726,6 +727,11 @@ async function windows(t, name, withChoices = false) {
   const jobs = storeJobs(follow);
   const shared = storeRefreshes(jobs, follow, "manage");
   const clients = [client(0), client(1)];
+  const surfaces = [{}, {}];
+  function listen(hear, surface) {
+    surface.hear = hear;
+    return () => { delete surface.hear; };
+  }
   const read = async source => entries(source);
   function Direct({ store, actions }) {
     const search = useStoreCatalogs(store, actions.catalogs, "x86_64", read, "fr-CA");
@@ -742,12 +748,13 @@ async function windows(t, name, withChoices = false) {
     const inventory = useStoreInventory("manage", selection, clients[win], follow, shared,
       withChoices && win === 1 ? { architecture: "x86_64", locale: "fr-CA" } : undefined);
     const actions = useStoreActions(inventory, jobs, clients[win]);
-    const store = useStoreRefresh(inventory, actions.catalogs, shared);
+    const store = useStoreRefresh(inventory, actions.catalogs, shared, listen);
     return createElement(win === 0 ? Direct : Saved, { store, actions, sources: inventory.inventory?.sources });
   }
   let root;
   const render = () => act(() => root.update([0, 1].map(win =>
-    createElement(Window, { key: win, win, selection: selections[win] }))));
+    createElement(controllers.SurfaceContext.Provider, { key: win, value: surfaces[win] },
+      createElement(Window, { win, selection: selections[win] })))));
   const all = method => calls.filter(c => c.method === method);
   async function answer(method, win, fields) {
     const call = all(method).find(c => c.win === win && !c.done && !c.signal.aborted);
@@ -755,8 +762,8 @@ async function windows(t, name, withChoices = false) {
     call.done = true;
     await act(async () => call.resolve(fields ? { kind: "done", value: method.read(fields) } : { kind: "unknown", reason: "closed" }));
   }
-  const watch = (jobs = [], mark) => act(() => all(appsService.watch)[0].onProgress(appsService.watch.read({
-    jobs, updates: "on", sources_mark: mark, sources_mark_missing: mark ? undefined : "not-known",
+  const watch = (jobs = [], mark, updates = "on") => act(() => all(appsService.watch)[0].onProgress(appsService.watch.read({
+    jobs, updates, sources_mark: mark, sources_mark_missing: mark ? undefined : "not-known",
   })));
   const list = (win, source, apps = [], mark) => answer(appsService.list, win, {
     apps, sources: [source, other], image_apps: "known", sources_mark: mark,
@@ -769,6 +776,7 @@ async function windows(t, name, withChoices = false) {
   t.after(async () => {
     await act(() => root.unmount());
     db.raw.close();
+    assert.ok(surfaces.every(surface => !surface.hear));
     assert.equal(all(appsService.watch).length, 1);
     assert.ok(calls.every(c => c.done || c.signal.aborted));
   });
@@ -779,6 +787,8 @@ async function windows(t, name, withChoices = false) {
   for (const { search } of live) assert.deepEqual(search.matches.map(row => row.source), ["main", "other"]);
   return {
     live, all, answer, watch, list, look,
+    signal: (win, kind) => act(() => surfaces[win].hear({ kind })),
+    close: () => act(() => root.unmount()),
     reload: () => act(() => live.forEach(w => w.store.reload())),
     publish: () => act(() => publish(db, fetched, entries(fetched))),
     async show(win) {
@@ -791,11 +801,102 @@ async function windows(t, name, withChoices = false) {
   };
 }
 
+test("a metered catalog waits for a press across windows, delayed replies and Watch changes", async t => {
+  const s = await windows(t, "metered.db");
+  const missing = { ...main, catalogue: undefined, catalogue_missing: "never-fetched" };
+  const metered = { ...missing, catalogue_fetch: "metered" };
+  await s.reload();
+  await s.list(1, metered);
+  await s.list(0, missing);
+  const stale = s.live[1].store.refresh;
+  await s.watch([], "waiting");
+  // Matching answers delivered in reverse order must still allow a press.
+  for (const win of [1, 0]) await s.list(win, metered, [], "waiting");
+  await act(() => stale("main"));
+  assert.equal(s.all(appsService.refresh).length, 0);
+  await act(() => s.live.forEach(w => w.store.refresh("main")));
+  assert.deepEqual(s.all(appsService.refresh).map(call => call.args), [{ source: "main" }]);
+  await s.answer(appsService.refresh, -1);
+  for (const win of [0, 1]) await s.list(win, metered, [], "waiting");
+  await s.watch([], "retry");
+  for (const win of [0, 1]) await s.list(win, metered, [], "retry");
+  assert.equal(s.all(appsService.refresh).length, 1);
+});
+
+test("service fetch states keep the matching catalog and never refresh a changed supplier", async t => {
+  const s = await windows(t, "fetch-states.db");
+  for (const word of ["fetching", "offline", "failed", "metered", "future"]) {
+    for (const source of [main, moved]) {
+      const mark = word + source.mark;
+      await s.watch([], mark);
+      for (const win of [0, 1]) await s.list(win, { ...source, catalogue_fetch: word }, [], mark);
+      for (const { search } of s.live) {
+        assert.deepEqual(search.matches.map(row => row.source), source === main ? ["main", "other"] : ["other"]);
+      }
+      assert.equal(s.all(appsService.refresh).length, 0);
+    }
+  }
+});
+
+test("an unresolved supplier gets a local List on refocus, Watch and once at five minutes", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await windows(t, "unresolved.db");
+  const lists = () => s.all(appsService.list).map(call => call.win);
+  await s.reload();
+  for (const win of [0, 1]) await s.list(win, moved);
+  for (const { search } of s.live) {
+    assert.deepEqual(search.matches.map(row => row.source), ["other"]);
+    assert.equal(search.selectionFor(search.matches[0]).offer.source, "other");
+  }
+  await s.signal(0, "focus");
+  assert.equal(lists().length, 4);
+  await s.signal(0, "blur");
+  await s.signal(0, "focus");
+  await s.signal(0, "focus");
+  assert.deepEqual(lists().slice(4), [0]);
+  await s.list(0, moved);
+  await s.watch([], undefined, "off");
+  for (const win of [0, 1]) await s.list(win, moved);
+  await s.watch([], "changed");
+  for (const win of [0, 1]) await s.list(win, moved, [], "changed");
+  await act(() => t.mock.timers.tick(299_999));
+  assert.equal(lists().length, 9);
+  await act(() => t.mock.timers.tick(1));
+  for (const win of [0, 1]) await s.list(win, moved, [], "changed");
+  await act(() => t.mock.timers.tick(600_000));
+  assert.equal(lists().length, 11);
+  assert.equal(s.all(appsService.refresh).length, 0);
+});
+
+test("a missing supplier mark stops waiting on metered status and after the last window closes", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await windows(t, "no-supplier.db");
+  const missing = { ...main, catalogue: { ...main.catalogue, source_mark: undefined } };
+  await s.reload();
+  for (const win of [0, 1]) await s.list(win, missing);
+  const stale = s.live[1].store.refresh;
+  for (const { search } of s.live) assert.deepEqual(search.matches.map(row => row.source), ["other"]);
+  await s.signal(0, "blur");
+  await s.signal(0, "focus");
+  await s.list(0, { ...missing, catalogue_fetch: "metered" });
+  await act(() => stale("main"));
+  await act(() => t.mock.timers.tick(300_000));
+  assert.equal(s.all(appsService.list).length, 5);
+  await s.reload();
+  for (const win of [0, 1]) await s.list(win, missing);
+  await s.close();
+  await act(() => t.mock.timers.tick(300_000));
+  assert.equal(s.all(appsService.list).length, 7);
+  assert.equal(s.all(appsService.refresh).length, 0);
+});
+
 test("shared Store withholds a disputed listing during Refresh and retains another source", async t => {
   const s = await windows(t, "disputed.db");
   const previous = s.live[1].search;
   await s.reload();
   await s.list(0, moved);
+  assert.equal(s.all(appsService.refresh).length, 0);
+  await act(() => s.live[0].store.refresh("main"));
   await s.list(1, main);
   for (const { search } of s.live) {
     assert.deepEqual(search.matches.map(row => row.source), ["other"]);
@@ -809,6 +910,7 @@ test("shared Store does not repeat a failed Refresh after a conflicting List", a
   const s = await windows(t, "retry.db");
   await s.reload();
   await s.list(0, moved);
+  await act(() => s.live[0].store.refresh("main"));
   await s.list(1, main);
   await s.answer(appsService.refresh, -1);
   for (const win of [0, 1]) await s.list(win, moved);

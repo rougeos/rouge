@@ -34,15 +34,17 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [app-helper.md](app-helper.md) | The one compiled program an app may carry (`kit.helper`): declaring, finding, starting and packaging it | `packages/cli/node/declaration.mjs`, `package.mjs`, `packages/system/src/appHelper.ts` |
 | [review-checklist.md](review-checklist.md) | The rules for a new component, app or canvas entry, one line each, answered yes or no, each pointing to where it is explained; what the structure check covers; conventions no document states yet | every `*.tsx` and app under `kit/` |
 | [motion.md](motion.md) | The standard motion (D229): six purposes, each a spring with no bounce, as classes (`motion-*`) and tokens (`--motion-*`); reduced motion; what the framework cannot do yet | `design/theme.css`, `packages/style/utilities.css`, `apps/canvas/entries/motion-set.ts` |
-| [drags.md](drags.md) | Elements the user drags (`Draggable`): the constraints they declare, how the interface thread draws them ahead of the app and how the app keeps the last word, the checks | `crates/core/src/drag.rs`, `crates/backend-rune/src/draggable.rs`, `drags.rs`, `packages/react/src/drag.ts`, `packages/components/src/draggable.tsx` |
+| [drags.md](drags.md) | Elements the user drags (`Draggable`): the constraints they declare, how the interface thread draws them ahead of the app and how the app keeps the last word, the checks; and what is dragged out of a window to another app (`offer`, `takes`) | `crates/backend-rune/src/carried.rs`, `crates/core/src/drag.rs`, `crates/backend-rune/src/draggable.rs`, `drags.rs`, `packages/react/src/drag.ts`, `packages/components/src/draggable.tsx` |
 | [scenes.md](scenes.md) | Scenes: moving pictures drawn on the GPU by our own code, as an element (`SceneView`) | `packages/react/src/sceneView.tsx`, `crates/backend-rune/src/scene.rs`, `scene/` |
 | [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
 | [zoom.md](zoom.md) | A view that zooms and pans what is in it (`ZoomView`): using it, what moves how, why each drawn frame is within the edges, its check | `crates/core/src/zoom_view.rs`, `crates/backend-rune/src/zoom_view.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
 | [video.md](video.md) | `useVideo` and `<Video>`: what an app is told, how the picture is fitted, what plays (T2632) | `packages/components/src/useVideo.ts`, `video.tsx`, `crates/node-host/src/video.rs`, `crates/video` |
+| [terminal.md](terminal.md) | A terminal inside an app: the control, its contract, what is built | `crates/core/src/terminal`, `crates/backend-rune/src/terminal.rs` |
 | [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
 | [canvas-control.md](canvas-control.md) | The canvas's control API, the protocol under the agents' guide | `packages/canvas/node/control`, `packages/inspect` |
 | [environment.md](environment.md) | Every environment variable, by group | the whole tree |
+| [installer-by-ear.md](installer-by-ear.md) | What the screen reader says on each page of the installer, and how it is walked (T2710) | `desktop/apps/installer`, `desktop/apps/installer/test/orca-walk.py` |
 | [on-our-image.md](on-our-image.md) | What the apps and a compositor of ours need from our OS image, checked against it; the plan for kit as image elements (a proposal) | `os/elements` (the image), `crates/node-host` |
 
 Package and crate references live beside their code: `packages/style/README.md` (styling and the
@@ -85,6 +87,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [renderer-upstream/2026-12-27.md](renderer-upstream/2026-12-27.md) | What the renderer's upstream did since 2026-12-24, which of its open reports concern our pin, and why the move stays in January (T1950) |
 | [renderer-upstream/2026-12-24.md](renderer-upstream/2026-12-24.md) | What the renderer's upstream did since 2026-12-21, a trial of our patches on its head, and when to move (T385) |
 | [renderer-upstream/2026-12-21.md](renderer-upstream/2026-12-21.md) | Where the renderer's upstream went in a week, against what we build on it (T042) |
+| [proposals/databases-going-back.md](proposals/databases-going-back.md) | What an app of the version before does with a database a newer one wrote: today's files, the rule for the version number, what "only adds" means, two-image changes, the check (T2919) |
 | [proposals/pill-ends.md](proposals/pill-ends.md) | The longer end of a pill, as designed with the owner (T347) |
 | [proposals/wallpaper-tint.md](proposals/wallpaper-tint.md) | The round on windows tinted by the wallpaper (T612); how the tint works is in [protocol.md](protocol.md) |
 | [proposals/wide-gamut.md](proposals/wide-gamut.md) | A study of P3 color (T531): what each of our colors gains, a form for the tokens, what the renderer, the compositor and other toolkits' apps do with color, memory, the order of the work and the owner's question |

@@ -1,5 +1,5 @@
 // A minimized window's small picture (T2393): the window as it was last seen, whole and at its own
-// proportions, with its app's icon at the corner. The compositor has the picture and draws it here; the dock
+// proportions, with its app's icon at the corner, which comes as the window arrives. The compositor has the picture and draws it here; the dock
 // knows its size and no more.
 import type { FC } from "react";
 import { AppIcon } from "@rouge-kit/components";
@@ -22,6 +22,8 @@ interface WindowPictureProps {
   readonly tile: number;
   /** The pointer is pressed on it. */
   readonly isHeld: boolean;
+  /** The window is still on its way here: the icon comes once it is near. */
+  readonly isComing: boolean;
   readonly testID: string;
 }
 
@@ -48,6 +50,14 @@ const Place = tiwi(WindowPicturePlace)`
 
 const Badge = tiwi.view`
   absolute
+  motion-appear
+
+  ${{
+    shown: {
+      no: "opacity-0",
+      yes: "",
+    },
+  }}
 `;
 
 /** As the dock's tiles darken (dockItem.tsx, `Press`). */
@@ -58,7 +68,7 @@ const PRESSED = 0.3;
 //
 
 export const WindowPicture: FC<WindowPictureProps> = props => {
-  const { window, size: [w, h], icon, tile, isHeld, testID } = props;
+  const { window, size: [w, h], icon, tile, isHeld, isComing, testID } = props;
   const { direction } = useLocale();
 
   const share = tile / Math.max(w, h);
@@ -79,7 +89,7 @@ export const WindowPicture: FC<WindowPictureProps> = props => {
       <Frame role="none" style={{ abs: [start, top], w: width, h: height }}>
         <Place window={window} front={front} shade={isHeld ? PRESSED : 0} testID={testID} />
       </Frame>
-      <Badge role="none" style={{ abs: [badgeStart, badgeTop], w: side, h: side }}><AppIcon icon={icon} size={side} /></Badge>
+      <Badge role="none" $shown={isComing ? "no" : "yes"} style={{ abs: [badgeStart, badgeTop], w: side, h: side }}><AppIcon icon={icon} size={side} /></Badge>
     </>
   );
 };

@@ -263,6 +263,22 @@
       ],
       "state": "draft",
       "translation": "훑어보기 닫기"
+    },
+    "r75i--C4": {
+      "source": "Previous Page",
+      "where": [
+        "src/standard.ts:37"
+      ],
+      "state": "draft",
+      "translation": "이전 페이지"
+    },
+    "Sg72K-qk": {
+      "source": "Next Page",
+      "where": [
+        "src/standard.ts:38"
+      ],
+      "state": "draft",
+      "translation": "다음 페이지"
     }
   }
 }

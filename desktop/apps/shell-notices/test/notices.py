@@ -691,13 +691,22 @@ def checks_of_apps(n):
     # Accents stacked on a letter, up in the title and down in the body (a Thai vowel): they cover nothing
     # beside the two.
     wait_for(lambda: not n.banners(), 12, 0.2)
-    pictures = []
+    pictures, shots = [], {}
     for name, title, body in (("plain", "Mia", "Lunch?"), ("stacked", "M" + "\u0301" * 60 + "ia", "Lunch \u0e01" + "\u0e38" * 60 + "?")):
         r.send(CHAT, "accents", title, body)
         card = n.says(title)
+        # At rest: a slow machine still moves the banner after any fixed time.
+        still = []
+
+        def rests():
+            shots[name] = ask(d.ctl, {"cmd": "picture"})["png"]
+            still.append(png_rows(shots[name], 200))
+            return len(still) > 1 and all(near(pixel(still[-1], c, r), pixel(still[-2], c, r)) for r in range(0, 200, 5) for c in range(0, len(still[-1][0]) // 4, 5))
+
         time.sleep(0.8)
+        wait_for(rests, 3, 0.2)
         n.keep(f"accents-{name}")
-        pictures.append((card, png_rows(ask(d.ctl, {"cmd": "picture"})["png"], 200)))
+        pictures.append((n.says(title) or card, still[-1]))
     (first, plain), (second, stacked) = pictures
     beside, within, lines = set(), set(), range(1)
     if first and second:
@@ -709,9 +718,18 @@ def checks_of_apps(n):
         # But for the time, which may be another minute by then.
         for row in range(BAR_HEIGHT, y + h + 40):
             for column in range(x - 8, x + w - 80):
-                if pixel(plain, column, row) != pixel(stacked, column, row):
+                # The banner's fill over the blur is a level off here and there from one picture to the next.
+                if not near(pixel(plain, column, row), pixel(stacked, column, row)):
                     (within if row in lines else beside).add((column, row))
-    check("notices.stacked-accents-cover-nothing-beside-them", bool(within) and not beside, {"within": len(within), "over": sum(row < lines[0] for _, row in beside), "under": sum(row > lines[-1] for _, row in beside)})
+    alike = bool(within) and not beside
+    if not alike and os.environ.get("KIT_CI_LOGS"):
+        # Red twice on 2027-01-01, in whole runs alone, over more than the banner: the two pictures that were compared.
+        for name, png in shots.items():
+            with open(os.path.join(os.environ["KIT_CI_LOGS"], f"notices-accents-{name}.png"), "wb") as f:
+                f.write(png)
+    check("notices.stacked-accents-cover-nothing-beside-them", alike,
+          {"within": len(within), "over": sum(row < lines[0] for _, row in beside), "under": sum(row > lines[-1] for _, row in beside),
+           **({} if alike else {"banners": [(node or {}).get("bounds") for node in (first, second)]})})
 
     os.unlink(n.mail)
     gone = wait_for(lambda: not n.banners() and not any(key.startswith(MAIL) for key in n.kept()), 12)

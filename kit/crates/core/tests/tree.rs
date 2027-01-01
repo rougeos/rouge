@@ -399,19 +399,19 @@ fn a_list_is_built_at_its_place_and_shown_by_op() {
     apply(&mut t, r#"[["c",1,"scroll",{"id":"thread","scroll_start":"end"}],["c",2,"scroll",{"scroll_start":{"row":"k7"}}],["c",3,"scroll",{}]]"#);
     assert_eq!(t.nodes[&1].props.scroll_start, Some(ScrollPlace::End));
     let k2 = t.nodes[&2].key.clone();
-    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()))]);
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End, false), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()), false)]);
     // A multi-line input opens where the person left it, so many points from its start.
     apply(&mut t, r#"[["c",4,"input",{"id":"body","multiline":true,"scroll_start":{"offset":240.5}}]]"#);
-    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(ScrollOffset::Along(240.5)))));
+    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(ScrollOffset::Along(240.5)), false)));
     // An area that scrolls both ways takes back what its `scroll` event told.
     apply(&mut t, r#"[["c",5,"scroll",{"id":"map","horizontal":true,"vertical":true,"scroll_start":{"offset":{"x":12,"y":240.5}}}]]"#);
-    assert_eq!(t.take_effects(), vec![Effect::Show("map".into(), 5, ScrollPlace::Offset(ScrollOffset::Both { x: 12.0, y: 240.5 }))]);
+    assert_eq!(t.take_effects(), vec![Effect::Show("map".into(), 5, ScrollPlace::Offset(ScrollOffset::Both { x: 12.0, y: 240.5 }), false)]);
     // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
     apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
-    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start, false)]);
     // A row as the first in view, with and without a distance of its own from the edge.
     apply(&mut t, r#"[["sh",1,{"top":{"key":"k7","inset":8}}],["sh",1,{"top":{"key":"k7"}}]]"#);
-    let top = |inset| Effect::Show("thread".into(), 1, ScrollPlace::Top { key: "k7".into(), inset });
+    let top = |inset| Effect::Show("thread".into(), 1, ScrollPlace::Top { key: "k7".into(), inset }, false);
     assert_eq!(t.take_effects(), vec![top(Some(8.0)), top(None)]);
     assert!(decode_batch(r#"{"ops": [["sh",1,"middle"]]}"#).is_err());
 }
@@ -421,7 +421,29 @@ fn a_node_is_brought_into_view_by_op() {
     let mut t = Tree::default();
     // With the change that adds it: the op names a node of the same batch.
     apply(&mut t, r#"[["c",1,"scroll",{"horizontal":true}],["c",2,"view",{"id":"column"}],["a",1,2,0],["rv",2],["rv",9]]"#);
-    assert_eq!(t.take_effects(), vec![Effect::Reveal("column".into())]);
+    assert_eq!(t.take_effects(), vec![Effect::Reveal("column".into(), false)]);
+}
+
+#[test]
+fn what_is_brought_into_view_moves_there_only_where_the_area_stood() {
+    let mut t = Tree::default();
+    let moves = |t: &mut Tree| t.take_effects().into_iter().filter_map(|e| match e {
+        Effect::Show(.., moves) | Effect::Reveal(_, moves) => Some(moves),
+        _ => None,
+    }).collect::<Vec<_>>();
+    // A new area, and its first rows: at once.
+    t.animate(true);
+    t.note_standing();
+    apply(&mut t, r#"[["c",1,"scroll",{}],["c",2,"view",{}],["a",0,1,0],["a",1,2,0],["rv",2],["sh",1,{"visible":"b"}]]"#);
+    assert_eq!(moves(&mut t), vec![false, false]);
+    // It had something in it: a row moves unless the app says not, an end only where it asks.
+    t.note_standing();
+    apply(&mut t, r#"[["rv",2],["sh",1,{"visible":"b"}],["sh",1,{"visible":"b"},false],["sh",1,"end"],["sh",1,"end",true]]"#);
+    assert_eq!(moves(&mut t), vec![true, true, false, false, true]);
+    // A change that lands at once.
+    t.note_standing();
+    apply(&mut t, r#"[["an",false],["rv",2]]"#);
+    assert_eq!(moves(&mut t), vec![false]);
 }
 
 #[test]
@@ -532,7 +554,7 @@ fn a_list_that_follows_its_end_opens_there_and_reports_new_records() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"tlist",{"id":"thread","follow_end":true,"template":{"kind":"view"},"key":"id"}]]"#);
     t.take_warnings();
-    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End)]);
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End, false)]);
     apply(&mut t, r#"[["rd",1,0,0,[{"id":"a"}]]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Follow("thread".into(), 1)]);
 }

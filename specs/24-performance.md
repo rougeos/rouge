@@ -475,7 +475,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `systemd-tpm2-clear.service` | systemd | Clears the TPM on a factory reset | – | unsure: a factory reset that clears the TPM must fit the machine area's design (D110); in systemd's preset |
 | `apparmor.service` | apparmor | Loads AppArmor profiles | – | unsure: it did not run (its condition needs AppArmor active in the kernel); whether we use AppArmor is not decided |
 | `auditd.service`, `audit-rules.service`, `systemd-journald-audit.socket` | audit, systemd | Kernel audit log | 24 ms, 83 ms | unsure: nothing reads the audit log; costs a little at boot and in the kernel |
-| `polkit-agent-helper.socket` | polkit | polkit's authentication helper | 1 ms | needed |
+| `polkit-agent-helper.socket` | polkit | polkit's authentication helper | 1 ms | not enabled in the product image: no account there has a password that it could check (T2530); the TEST image has it for G16 |
 | **Storage, boot loader, updates** | | | | |
 | `rouge-machine-area.service` | ours | Opens the machine area (D110) | 773 ms | needed |
 | `rouge-accounts.service` | ours | The account service (D114) | – | needed |
@@ -500,7 +500,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `filter-chain.service` | pipewire | PipeWire filter-chain daemon | – | unsure: no filter is configured |
 | `gamemoded.service` | gamemode | GameMode | – | removed (T140, section 12.10) |
 | `mpris-proxy.service` | bluez | Media keys from Bluetooth headsets | – | needed if Bluetooth audio is |
-| `xdg-user-dirs.service` | xdg-user-dirs | Creates `Desktop`, `Documents` and the like in the home folder | – | not needed, and against the home layout: each user's folder holds exactly `apps`, `config` and `user` (vision, D25) |
+| `xdg-user-dirs.service` | xdg-user-dirs | Creates `Desktop`, `Documents` and the like in the home folder | – | not needed, and against the home layout: each user's Home holds exactly `files`, `apps`, `config` and `trash` (vision, D577) |
 | `xdg-desktop-portal-rewrite-launchers.service` | xdg-desktop-portal | Fixes Flatpak launchers | – | needed |
 | `podman.socket`, `podman.service`, `podman-restart`, `podman-auto-update` (+ timer), `podman-clean-transient` | podman | Rootless podman, per user | – | unsure for the socket (dev environments); not needed for the others today |
 | `systemd-tmpfiles-setup`, `systemd-tmpfiles-clean.timer` | systemd | Per-user temporary files | – | needed |

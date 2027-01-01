@@ -44,6 +44,7 @@ ABSENT = [
         f"{d}/dbus-1/system.d/{f}.conf" for d in ("usr/share", "etc") for f in ("org.freedesktop.NetworkManager", "wpa_supplicant")]),
     ("networkd's own bus file beside ours (T2345)", [f"{d}/dbus-1/system.d/org.freedesktop.network1.conf" for d in ("usr/share", "etc")]),
     ("BlueZ's own bus file beside ours (T2246)", [f"{d}/dbus-1/system.d/bluetooth.conf" for d in ("usr/share", "etc")]),
+    ("Zig, a tool of the build alone (T2734)", ["usr/lib/*/rouge-zig", "usr/lib/*/rouge-zig/*"]),
     ("Python's -O and -OO bytecode", ["usr/*.opt-1.pyc", "usr/*.opt-2.pyc"]),
 ]
 
@@ -99,6 +100,28 @@ def firmware_problems(root, paths):
     return bad
 
 
+# The screens before sign-in (task T2650): where the image has their sound (rouge-voice.target), each of
+# these units' own user has its file in screen-users, or its sound would be a person's.
+VOICE_TARGET = "usr/lib/systemd/user/rouge-voice.target"
+VOICE_USERS = "usr/share/rouge/voice/screen-users"
+SCREENS = ("usr/lib/systemd/system/rouge-greeter.service", "usr/lib/systemd/system/rouge-setup-first.service")
+
+
+def voice_problems(root, paths):
+    if VOICE_TARGET not in paths:
+        return []
+    bad = []
+    for unit in SCREENS:
+        if not resolves(root, unit):
+            bad.append(f"sound before sign-in without its screen: {unit}")
+            continue
+        with open(os.path.join(root, unit)) as f:
+            users = re.findall(r"^User=(\S+)$", f.read(), re.M)
+        if len(users) != 1 or not resolves(root, f"{VOICE_USERS}/{users[0]}"):
+            bad.append(f"{unit} runs as {users}: no file of that name in {VOICE_USERS}")
+    return bad
+
+
 def check(root):
     paths = sorted(walk(root))
     bad = []
@@ -118,7 +141,7 @@ def check(root):
             own = RUNTIME.match(p)
             if m and not (own and any(q.startswith(own.group()) and m.group().decode() in q for q in paths)):
                 bad.append(f"{p} names what is not in the image ({m.group().decode()})")
-    return bad + firmware_problems(root, paths)
+    return bad + firmware_problems(root, paths) + voice_problems(root, paths)
 
 
 def self_test():
@@ -173,6 +196,13 @@ def self_test():
          run({**good, f"{runtime}/a/x86_64/1/c/files/lib/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n",
               f"{runtime}/a/x86_64/1/c/files/lib/libRusticlOpenCL.so.1": ""}), None),
     ]
+    voice = {VOICE_TARGET: "", SCREENS[0]: "[Service]\nUser=a\n", SCREENS[1]: "[Service]\nUser=b\n",
+             f"{VOICE_USERS}/a": "", f"{VOICE_USERS}/b": ""}
+    cases.append(("the screens' users", run({**good, **voice}), None))
+    for u in ("a", "b"):
+        cases.append((f"no file for the screen user {u}", run({**good, **voice}, drop=(f"{VOICE_USERS}/{u}",)),
+                      "no file of that name"))
+    cases.append(("a screen that runs as another user", run({**good, **voice, SCREENS[0]: "User=c\n"}), "no file of that name"))
     failed = 0
     for name, bad, expect in cases:
         ok = not bad if expect is None else any(expect in b for b in bad)

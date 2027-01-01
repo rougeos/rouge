@@ -1,13 +1,11 @@
 ---
 id: T2189
 title: Cosmos — Try three ways to return to a Favorite
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T02:51Z
-blocked: Waiting for the owner to compare the three Journal examples and choose in T2064.
-waiting: the owner
+updated: 2027-01-01T20:57Z
 parent: T2064
 preview: canvas kit/t2189-favorites: Apps/Cosmos/Shortcut to a live tab; Apps/Cosmos/One persistent item; Apps/Cosmos/Ordinary bookmark
 ---
@@ -47,3 +45,10 @@ Use the T2058 window, local stories and sample profiles in a separate design rou
 - 2026-12-27T20:30Z blocked: Waiting for the owner to compare the three Journal examples and choose in T2064.
 - 2026-12-28T02:17Z Both the toolbar star and the custom palette can remove a Favorite or bookmark directly. On integration with Kit T2210, mark the removal action on each control. Adding a Favorite should still work on the first click. Check both profile states, including the same site saved in just one. The comparison is unchanged.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-31T00:26Z blocked: Waiting for the owner's choice in T2064 (3-way Open Preview consolidated onto T2064).
+- 2027-01-01T20:57Z unblocked
+- 2027-01-01T20:57Z done
+
+## Result
+
+The three examples were compared in T2064, and the owner chose by layout (D582). They go on in the second design of Cosmos, T2058.

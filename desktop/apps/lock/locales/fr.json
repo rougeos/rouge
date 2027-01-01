@@ -4,7 +4,7 @@
     "WXrsKqoD": {
       "source": "Is It Really You?",
       "where": [
-        "src/askedQuestion.tsx:45"
+        "src/askedQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "Est-ce bien vous ?"
@@ -12,7 +12,7 @@
     "Dy-iW5j2": {
       "source": "Unlock with Your Password?",
       "where": [
-        "src/askedQuestion.tsx:46"
+        "src/askedQuestion.tsx:51"
       ],
       "state": "draft",
       "translation": "Déverrouiller avec votre mot de passe ?"
@@ -20,7 +20,7 @@
     "pZdWn1mN": {
       "source": "Allow a Command in a Terminal?",
       "where": [
-        "src/askedQuestion.tsx:47"
+        "src/askedQuestion.tsx:52"
       ],
       "state": "draft",
       "translation": "Autoriser une commande dans un terminal ?"
@@ -28,7 +28,7 @@
     "nFa4Gpjy": {
       "source": "Allow the Use of a Key?",
       "where": [
-        "src/askedQuestion.tsx:48"
+        "src/askedQuestion.tsx:53"
       ],
       "state": "draft",
       "translation": "Autoriser l’utilisation d’une clé ?"
@@ -36,7 +36,7 @@
     "dEB_2KYP": {
       "source": "Enter Your Password?",
       "where": [
-        "src/askedQuestion.tsx:49"
+        "src/askedQuestion.tsx:54"
       ],
       "state": "draft",
       "translation": "Saisir votre mot de passe ?"
@@ -44,7 +44,7 @@
     "_JSe1gFY": {
       "source": "Restart the Computer?",
       "where": [
-        "src/askedQuestion.tsx:50"
+        "src/askedQuestion.tsx:55"
       ],
       "state": "draft",
       "translation": "Redémarrer l’ordinateur ?"
@@ -52,7 +52,7 @@
     "N9YMxBpQ": {
       "source": "Shut Down the Computer?",
       "where": [
-        "src/askedQuestion.tsx:51"
+        "src/askedQuestion.tsx:56"
       ],
       "state": "draft",
       "translation": "Éteindre l’ordinateur ?"
@@ -60,7 +60,7 @@
     "S1ooy4ZJ": {
       "source": "Forget Network?",
       "where": [
-        "src/askedQuestion.tsx:52"
+        "src/askedQuestion.tsx:57"
       ],
       "state": "draft",
       "translation": "Oublier le réseau ?"
@@ -68,7 +68,7 @@
     "bNBWSqQP": {
       "source": "Forget Device?",
       "where": [
-        "src/askedQuestion.tsx:53"
+        "src/askedQuestion.tsx:58"
       ],
       "state": "draft",
       "translation": "Oublier l’appareil ?"
@@ -76,7 +76,7 @@
     "OnFsEIwb": {
       "source": "Show App Data?",
       "where": [
-        "src/askedQuestion.tsx:54"
+        "src/askedQuestion.tsx:59"
       ],
       "state": "draft",
       "translation": "Afficher les données des apps ?"
@@ -84,7 +84,7 @@
     "bVZh1j01": {
       "source": "“{$name}” wants to check that it is you.",
       "where": [
-        "src/askedQuestion.tsx:65"
+        "src/askedQuestion.tsx:70"
       ],
       "state": "draft",
       "translation": "« {$name} » veut vérifier que c’est bien vous."
@@ -92,7 +92,7 @@
     "H4pCZYqc": {
       "source": "An app wants to check that it is you.",
       "where": [
-        "src/askedQuestion.tsx:66"
+        "src/askedQuestion.tsx:71"
       ],
       "state": "draft",
       "translation": "Une app veut vérifier que c’est bien vous."
@@ -100,7 +100,7 @@
     "-iFW-X_1": {
       "source": "A program on this computer wants to check that it is you.",
       "where": [
-        "src/askedQuestion.tsx:67"
+        "src/askedQuestion.tsx:72"
       ],
       "state": "draft",
       "translation": "Un programme de cet ordinateur veut vérifier que c’est bien vous."
@@ -108,7 +108,7 @@
     "B9zblFdU": {
       "source": "“{$name}” asks for your password to unlock.",
       "where": [
-        "src/askedQuestion.tsx:69"
+        "src/askedQuestion.tsx:74"
       ],
       "state": "draft",
       "translation": "« {$name} » demande votre mot de passe pour se déverrouiller."
@@ -116,7 +116,7 @@
     "R-y2kGGe": {
       "source": "An app asks for your password to unlock.",
       "where": [
-        "src/askedQuestion.tsx:70"
+        "src/askedQuestion.tsx:75"
       ],
       "state": "draft",
       "translation": "Une app demande votre mot de passe pour se déverrouiller."
@@ -124,7 +124,7 @@
     "2bq9-w8p": {
       "source": "A program on this computer asks for your password to unlock.",
       "where": [
-        "src/askedQuestion.tsx:71"
+        "src/askedQuestion.tsx:76"
       ],
       "state": "draft",
       "translation": "Un programme de cet ordinateur demande votre mot de passe pour se déverrouiller."
@@ -132,7 +132,7 @@
     "rujxCR_c": {
       "source": "“{$name}” wants to let a command typed in a terminal use it.",
       "where": [
-        "src/askedQuestion.tsx:73"
+        "src/askedQuestion.tsx:78"
       ],
       "state": "draft",
       "translation": "« {$name} » veut qu’une commande saisie dans un terminal puisse l’utiliser."
@@ -140,7 +140,7 @@
     "I4I2rssN": {
       "source": "An app wants to let a command typed in a terminal use it.",
       "where": [
-        "src/askedQuestion.tsx:74"
+        "src/askedQuestion.tsx:79"
       ],
       "state": "draft",
       "translation": "Une app veut qu’une commande saisie dans un terminal puisse l’utiliser."
@@ -148,7 +148,7 @@
     "fi_Twd_W": {
       "source": "A program on this computer wants to let a command typed in a terminal use it.",
       "where": [
-        "src/askedQuestion.tsx:75"
+        "src/askedQuestion.tsx:80"
       ],
       "state": "draft",
       "translation": "Un programme de cet ordinateur veut qu’une commande saisie dans un terminal puisse l’utiliser."
@@ -156,7 +156,7 @@
     "PQwMPmz5": {
       "source": "“{$name}” wants to use one of your keys to sign in to another computer.",
       "where": [
-        "src/askedQuestion.tsx:77"
+        "src/askedQuestion.tsx:82"
       ],
       "state": "draft",
       "translation": "« {$name} » veut utiliser l’une de vos clés pour se connecter à un autre ordinateur."
@@ -164,7 +164,7 @@
     "mBty-iE7": {
       "source": "An app wants to use one of your keys to sign in to another computer.",
       "where": [
-        "src/askedQuestion.tsx:78"
+        "src/askedQuestion.tsx:83"
       ],
       "state": "draft",
       "translation": "Une app veut utiliser l’une de vos clés pour se connecter à un autre ordinateur."
@@ -172,7 +172,7 @@
     "JncNNtZK": {
       "source": "A program on this computer wants to use one of your keys to sign in to another computer.",
       "where": [
-        "src/askedQuestion.tsx:79"
+        "src/askedQuestion.tsx:84"
       ],
       "state": "draft",
       "translation": "Un programme de cet ordinateur veut utiliser l’une de vos clés pour se connecter à un autre ordinateur."
@@ -180,7 +180,7 @@
     "5dkozk8s": {
       "source": "“{$name}” asks you to type your password.",
       "where": [
-        "src/askedQuestion.tsx:81"
+        "src/askedQuestion.tsx:86"
       ],
       "state": "draft",
       "translation": "« {$name} » vous demande de saisir votre mot de passe."
@@ -188,7 +188,7 @@
     "DP8H5bAO": {
       "source": "An app asks you to type your password.",
       "where": [
-        "src/askedQuestion.tsx:82"
+        "src/askedQuestion.tsx:87"
       ],
       "state": "draft",
       "translation": "Une app vous demande de saisir votre mot de passe."
@@ -196,7 +196,7 @@
     "mOfSb7PN": {
       "source": "A program on this computer asks you to type your password.",
       "where": [
-        "src/askedQuestion.tsx:83"
+        "src/askedQuestion.tsx:88"
       ],
       "state": "draft",
       "translation": "Un programme de cet ordinateur vous demande de saisir votre mot de passe."
@@ -210,7 +210,7 @@
         "other": "{$all} and {$morePeople} more people"
       },
       "where": [
-        "src/askedQuestion.tsx:91"
+        "src/askedQuestion.tsx:97"
       ],
       "state": "draft",
       "translation": {
@@ -225,7 +225,7 @@
     "9ZFLMJ6N": {
       "source": "This needs an administrator’s password.",
       "where": [
-        "src/askedQuestion.tsx:94"
+        "src/askedQuestion.tsx:100"
       ],
       "state": "draft",
       "translation": "Cette action nécessite le mot de passe d’un administrateur."
@@ -233,7 +233,7 @@
     "xNAv5qeq": {
       "source": "Forgetting it needs an administrator’s password.",
       "where": [
-        "src/askedQuestion.tsx:97"
+        "src/askedQuestion.tsx:103"
       ],
       "state": "draft",
       "translation": "L’oublier nécessite le mot de passe d’un administrateur."
@@ -241,7 +241,7 @@
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/askedQuestion.tsx:98",
+        "src/askedQuestion.tsx:104",
         "src/lockLeave.tsx:102"
       ],
       "state": "draft",
@@ -250,7 +250,7 @@
     "wwLHiUva": {
       "source": "{$who} saved “{$thing}”. {$needed}",
       "where": [
-        "src/askedQuestion.tsx:99"
+        "src/askedQuestion.tsx:105"
       ],
       "state": "draft",
       "translation": "« {$thing} » a été enregistré par : {$who}. {$needed}"
@@ -258,7 +258,7 @@
     "Yi35G_As": {
       "source": "{$who} paired “{$thing}”. {$needed}",
       "where": [
-        "src/askedQuestion.tsx:99"
+        "src/askedQuestion.tsx:105"
       ],
       "state": "draft",
       "translation": "« {$thing} » a été jumelé par : {$who}. {$needed}"
@@ -272,7 +272,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/askedQuestion.tsx:101"
+        "src/askedQuestion.tsx:107"
       ],
       "state": "draft",
       "translation": {
@@ -292,7 +292,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/askedQuestion.tsx:105"
+        "src/askedQuestion.tsx:111"
       ],
       "state": "draft",
       "translation": {
@@ -306,7 +306,7 @@
     "4dLm9fxI": {
       "source": "{$needed} {$then}",
       "where": [
-        "src/askedQuestion.tsx:107"
+        "src/askedQuestion.tsx:113"
       ],
       "state": "draft",
       "translation": "{$needed} {$then}"
@@ -320,7 +320,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/askedQuestion.tsx:109"
+        "src/askedQuestion.tsx:115"
       ],
       "state": "draft",
       "translation": {
@@ -335,7 +335,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/askedQuestion.tsx:110"
+        "src/askedQuestion.tsx:116"
       ],
       "state": "draft",
       "translation": "{$signedIn} {$needed} {$then}"
@@ -343,7 +343,7 @@
     "r6tdhq01": {
       "source": "There is not enough memory to check the password. Close something and try again.",
       "where": [
-        "src/askedQuestion.tsx:116"
+        "src/askedQuestion.tsx:122"
       ],
       "state": "draft",
       "translation": "Mémoire insuffisante pour vérifier le mot de passe. Fermez quelque chose et réessayez."
@@ -351,7 +351,7 @@
     "S3miadsO": {
       "source": "The account of {$name} cannot be checked ({$why}).",
       "where": [
-        "src/askedQuestion.tsx:120"
+        "src/askedQuestion.tsx:126"
       ],
       "state": "draft",
       "translation": "Impossible de vérifier le compte de {$name} ({$why})."
@@ -359,7 +359,7 @@
     "XoeQdNcy": {
       "source": "{$name} is no longer an administrator.",
       "where": [
-        "src/askedQuestion.tsx:121"
+        "src/askedQuestion.tsx:127"
       ],
       "state": "draft",
       "translation": "{$name} ne peut plus administrer cet ordinateur."
@@ -367,7 +367,7 @@
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/askedQuestion.tsx:122",
+        "src/askedQuestion.tsx:128",
         "src/lockPassword.tsx:32"
       ],
       "state": "draft",
@@ -376,7 +376,7 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/askedQuestion.tsx:290",
+        "src/askedQuestion.tsx:307",
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
@@ -385,7 +385,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/askedQuestion.tsx:290",
+        "src/askedQuestion.tsx:307",
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
@@ -394,7 +394,7 @@
     "7QjEsVrl": {
       "source": "Too many attempts. Try again later.",
       "where": [
-        "src/askedQuestion.tsx:292",
+        "src/askedQuestion.tsx:309",
         "src/lockPassword.tsx:108"
       ],
       "state": "draft",
@@ -403,7 +403,7 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/askedQuestion.tsx:294",
+        "src/askedQuestion.tsx:311",
         "src/lockPassword.tsx:109"
       ],
       "state": "draft",
@@ -412,7 +412,7 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/askedQuestion.tsx:295",
+        "src/askedQuestion.tsx:312",
         "src/lockPassword.tsx:110"
       ],
       "state": "draft",
@@ -421,7 +421,7 @@
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/askedQuestion.tsx:296",
+        "src/askedQuestion.tsx:313",
         "src/lockPassword.tsx:113"
       ],
       "state": "draft",
@@ -430,7 +430,7 @@
     "N4q4QgZA": {
       "source": "Click here to type your password.",
       "where": [
-        "src/askedQuestion.tsx:299"
+        "src/askedQuestion.tsx:316"
       ],
       "state": "draft",
       "translation": "Cliquez ici pour saisir votre mot de passe."
@@ -438,7 +438,7 @@
     "KwdX8Wf6": {
       "source": "It never sees your password.",
       "where": [
-        "src/askedQuestion.tsx:301"
+        "src/askedQuestion.tsx:318"
       ],
       "state": "draft",
       "translation": "Elle ne voit jamais votre mot de passe."
@@ -446,7 +446,7 @@
     "Z3Q-huvb": {
       "source": "The app gives no name of its own.",
       "where": [
-        "src/askedQuestion.tsx:304"
+        "src/askedQuestion.tsx:322"
       ],
       "state": "draft",
       "translation": "L’app ne donne pas de nom."
@@ -454,7 +454,7 @@
     "AYodlw8M": {
       "source": "The app calls itself “{$appName}”. Only the app says so.",
       "where": [
-        "src/askedQuestion.tsx:305"
+        "src/askedQuestion.tsx:323"
       ],
       "state": "draft",
       "translation": "L’app se nomme elle-même « {$appName} ». Elle seule le dit."
@@ -468,7 +468,7 @@
         "other": "{$moreAdministrators} more administrators can do this from their own account."
       },
       "where": [
-        "src/askedQuestion.tsx:307"
+        "src/askedQuestion.tsx:325"
       ],
       "state": "draft",
       "translation": {
@@ -496,7 +496,7 @@
         "other": "Forget"
       },
       "where": [
-        "src/askedQuestion.tsx:308"
+        "src/askedQuestion.tsx:326"
       ],
       "state": "draft",
       "translation": {
@@ -517,7 +517,7 @@
     "9TO8nTka": {
       "source": "Your password",
       "where": [
-        "src/askedQuestion.tsx:309"
+        "src/askedQuestion.tsx:327"
       ],
       "state": "draft",
       "translation": "Votre mot de passe"
@@ -525,9 +525,9 @@
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/askedQuestion.tsx:309",
+        "src/askedQuestion.tsx:327",
         "src/lockPassword.tsx:118",
-        "src/lockPassword.tsx:138"
+        "src/lockPassword.tsx:141"
       ],
       "state": "draft",
       "translation": "Mot de passe de {$name}"
@@ -535,8 +535,8 @@
     "uxe6oA9d": {
       "source": "Administrator: {$name}",
       "where": [
-        "src/askedQuestion.tsx:320",
-        "src/askedQuestion.tsx:356"
+        "src/askedQuestion.tsx:338",
+        "src/askedQuestion.tsx:380"
       ],
       "state": "draft",
       "translation": "Administrateur : {$name}"
@@ -544,8 +544,8 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/askedQuestion.tsx:321",
-        "src/askedQuestion.tsx:393",
+        "src/askedQuestion.tsx:339",
+        "src/askedQuestion.tsx:417",
         "src/lockLeave.tsx:109",
         "src/lockLeave.tsx:126"
       ],
@@ -555,7 +555,7 @@
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/askedQuestion.tsx:327",
+        "src/askedQuestion.tsx:345",
         "src/lockStatus.tsx:142",
         "src/lockStatus.tsx:146",
         "src/lockStatus.tsx:173"
@@ -566,7 +566,7 @@
     "KzuNQWsU": {
       "source": "App ID: {$id}",
       "where": [
-        "src/askedQuestion.tsx:329"
+        "src/askedQuestion.tsx:347"
       ],
       "state": "draft",
       "translation": "ID de l’app : {$id}"
@@ -574,8 +574,8 @@
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/askedQuestion.tsx:343",
-        "src/askedQuestion.tsx:346"
+        "src/askedQuestion.tsx:367",
+        "src/askedQuestion.tsx:370"
       ],
       "state": "draft",
       "translation": "Administrateur"
@@ -583,7 +583,7 @@
     "jWIftGiA": {
       "source": "Keyboard Layout",
       "where": [
-        "src/askedQuestion.tsx:368",
+        "src/askedQuestion.tsx:392",
         "src/lockStatus.tsx:142"
       ],
       "state": "draft",
@@ -592,8 +592,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/askedQuestion.tsx:375",
-        "src/lockPassword.tsx:139",
+        "src/askedQuestion.tsx:399",
+        "src/lockPassword.tsx:142",
         "src/lockStatus.tsx:169"
       ],
       "state": "draft",
@@ -712,6 +712,14 @@
       ],
       "state": "draft",
       "translation": "Un nouveau mot de passe a été défini le {$date}."
+    },
+    "Gn3l8znc": {
+      "source": "Screen reader on",
+      "where": [
+        "src/heard.tsx:63"
+      ],
+      "state": "new",
+      "translation": "Lecteur d’écran activé"
     },
     "fvg2KTA4": {
       "source": "Restarting…",
@@ -971,6 +979,14 @@
       "state": "draft",
       "translation": "Ouverture de session…"
     },
+    "qBKxTxGz": {
+      "source": "This account was made with an earlier version of the system and can’t be opened by this one.",
+      "where": [
+        "src/lockPassword.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "Ce compte a été créé avec une version antérieure du système et ne peut pas être ouvert par celle-ci."
+    },
     "WjpNYxlG": {
       "source": "One moment…",
       "where": [
@@ -1007,7 +1023,7 @@
       "source": "Continue as {$name}",
       "where": [
         "src/lockPassword.tsx:118",
-        "src/lockPassword.tsx:134"
+        "src/lockPassword.tsx:137"
       ],
       "state": "draft",
       "translation": "Continuer en tant que {$name}"
@@ -1015,7 +1031,7 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:140",
+        "src/lockPassword.tsx:143",
         "src/lockScreen.tsx:75"
       ],
       "state": "draft",
@@ -1247,7 +1263,7 @@
     "SeKdpzpu": {
       "source": "{$label}, button",
       "where": [
-        "src/useHeard.ts:22"
+        "src/useHeard.ts:26"
       ],
       "state": "draft",
       "translation": "{$label}, bouton"
@@ -1255,7 +1271,7 @@
     "s6AU5rIj": {
       "source": "{$label}, menu",
       "where": [
-        "src/useHeard.ts:23"
+        "src/useHeard.ts:27"
       ],
       "state": "draft",
       "translation": "{$label}, menu"
@@ -1263,7 +1279,7 @@
     "w3gbewhL": {
       "source": "{$label}, selected",
       "where": [
-        "src/useHeard.ts:24"
+        "src/useHeard.ts:28"
       ],
       "state": "draft",
       "translation": "{$label}, sélectionné"

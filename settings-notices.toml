@@ -37,12 +37,14 @@ text = [
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/cable-write/LICENSE",
+    "os/services/dictation/LICENSE",
     "os/services/disks/LICENSE",
     "os/services/bluetooth/LICENSE",
     "os/services/environments/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
+    "os/services/media/LICENSE",
     "os/services/network/LICENSE",
     "os/services/online/LICENSE",
     "os/services/permissions/LICENSE",
@@ -79,6 +81,26 @@ text = [
 decision = "D477"
 
 [[notice]]
+name = "What a program says to the video and AAC decoder"
+license = "MIT OR Apache-2.0"
+used = "the decoder's interface, which the framework's player speaks"
+keeper = "os"
+text = [
+    "os/services/media/protocol/LICENSE",
+    "os/services/media/protocol/LICENSE-MIT",
+    "os/services/media/protocol/LICENSE-APACHE",
+]
+decision = "D477"
+
+[[notice]]
+name = "FFmpeg, its H.264, H.265 and AAC decoders alone"
+license = "LGPL-2.1-or-later"
+used = "playing video and sound (the test image only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-media/ffmpeg on the image; the source is the commit of os/elements/services/media/ffmpeg.bst"
+decision = "D479"
+
+[[notice]]
 name = "Rouge's rule on programs from outside the system, its one file in the kernel"
 license = "MIT OR GPL-2.0-only"
 used = "every image"
@@ -97,13 +119,31 @@ files = ["kit/fonts/files/InterVariable.ttf", "kit/fonts/files/InterVariable-Ita
 decision = "D97"
 
 [[notice]]
-name = "Fira Code"
+name = "Commit Mono"
 license = "OFL-1.1"
 used = "the code font, on the image and in every app"
 keeper = "kit"
-text = ["kit/fonts/files/FiraCode-LICENSE.txt"]
-files = ["kit/fonts/files/FiraCode-VF.ttf"]
-decision = "D97"
+text = ["kit/fonts/files/CommitMono-LICENSE.txt"]
+files = ["kit/fonts/files/CommitMono-VF.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "Noto Sans Mono"
+license = "OFL-1.1"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/NotoSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/NotoSansMono-Regular.ttf", "kit/fonts/files/mac/NotoSansMono-Bold.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "DejaVu Sans Mono"
+license = "Bitstream-Vera"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/DejaVuSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/DejaVuSansMono.ttf", "kit/fonts/files/mac/DejaVuSansMono-Bold.ttf"]
+decision = "D492"
 
 [[notice]]
 name = "Inter Thai, cut and named Rouge System"
@@ -161,6 +201,14 @@ used = "inside the native module"
 keeper = "kit"
 text = ["kit/patches/rune/NOTICE"]
 elsewhere = "the crate's own files"
+
+[[notice]]
+name = "zypak, with nickle"
+license = "BSD-3-Clause"
+used = "the web engine's extension, on the development image: the helper that shuts its pages in"
+keeper = "os"
+text = ["os/patches/zypak/NOTICE", "os/patches/zypak/COPYING"]
+elsewhere = "the extension's share/licenses/zypak"
 
 [[notice]]
 name = "Chromium pointer pictures, in the renderer"
@@ -311,6 +359,22 @@ elsewhere = "/usr/share/licenses/freedesktop-sdk/<component>/ on the image (a ge
 decision = "D018"
 
 [[notice]]
+name = "GeoNames (the list of towns)"
+license = "CC-BY-4.0"
+used = "/usr/share/rouge-cities/cities.tsv, TEST/dev image"
+keeper = "os"
+text = ["os/files/cities/NOTICE", "os/files/cities/CC-BY-4.0.txt"]
+files = ["os/files/cities/cities.tsv.xz"]
+undecided = true
+
+[[notice]]
+name = "Unihan database (simplified forms of Chinese names in the list of towns)"
+license = "Unicode-3.0"
+used = "os/files/cities/cities.tsv.xz"
+keeper = "os"
+text = ["os/files/cities/NOTICE"]
+
+[[notice]]
 name = "The Linux kernel"
 license = "GPL-2.0-only"
 used = "the base"
@@ -341,6 +405,32 @@ used = "apps"
 keeper = "os"
 text = ["os/patches/flatpak/NOTICE", "os/patches/flatpak/COPYING"]
 elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
+decision = "D423"
+
+[[notice]]
+name = "libghostty-vt, with our changes"
+license = "MIT"
+used = "the engine of the Terminal"
+keeper = "os"
+text = ["os/patches/ghostty/NOTICE", "os/patches/ghostty/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/libghostty-vt on the image"
+image = "not in the image until the framework's module links it (T2721)"
+
+[[notice]]
+name = "Zig, with our change"
+license = "MIT"
+used = "the compiler that libghostty-vt is built with"
+keeper = "os"
+text = ["os/patches/zig/NOTICE", "os/patches/zig/COPYING"]
+ships = false
+
+[[notice]]
+name = "xdg-dbus-proxy, with our patch"
+license = "LGPL-2.1-or-later"
+used = "what stands between a sandboxed app and the message buses"
+keeper = "os"
+text = ["os/patches/xdg-dbus-proxy/NOTICE", "os/patches/xdg-dbus-proxy/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/xdg-dbus-proxy on the image"
 decision = "D423"
 
 [[notice]]
@@ -471,6 +561,13 @@ used = "the Apple variant"
 keeper = "mac"
 elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
 
+[[notice]]
+name = "speakersafetyd's speaker data for the M1 MacBook Air"
+license = "MIT"
+used = "the Apple variant's speaker protection"
+keeper = "mac"
+text = ["os/files/variants/apple/audio-dsp/NOTICE"]
+
 # The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
 # with the package that does.
 
@@ -495,10 +592,10 @@ ships = false
 [[notice]]
 name = "Yarn"
 license = "BSD-2-Clause"
-used = "the vendored package manager for JavaScript and TypeScript"
+used = "installs the repository's JavaScript and TypeScript packages, the website's too; in nothing we ship"
 keeper = "kit"
 text = [".yarn/LICENSE.md"]
-files = ["web/.yarn/releases/yarn-4.19.0.cjs"]
+files = [".yarn/releases/yarn-4.19.0.cjs", "web/.yarn/releases/yarn-4.19.0.cjs"]
 ships = false
 
 [[notice]]
@@ -524,7 +621,7 @@ decision = "D97"
 # cargo's own: the packages and features that the image builds.
 
 [[packages]]
-lock = "package-lock.json"
+lock = "yarn.lock"
 ships = true
 keeper = "kit"
 
@@ -613,6 +710,11 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/dictation/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/disks/Cargo.lock"
 ships = true
 keeper = "os"
@@ -634,6 +736,11 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/bluetooth/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/media/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -709,7 +816,7 @@ keeper = "kit"
 
 [[packages]]
 # Draws the cursor theme; only our own drawings come out of it.
-lock = "kit/design/cursors/tools/package-lock.json"
+lock = "kit/design/cursors/tools/yarn.lock"
 ships = false
 keeper = "kit"
 
@@ -766,3 +873,29 @@ keeper = "branding"
 lock = "os/who/Cargo.lock"
 ships = true
 keeper = "os"
+
+# The definitions of the toolbox images (T3103), which we publish and no computer's image holds.
+
+[[notice]]
+name = "devcontainers' base images (Debian, Ubuntu) and common-utils"
+license = "MIT"
+used = "the Debian and Ubuntu toolbox images of dev environments"
+keeper = "os"
+text = [
+    "os/toolbox-images/debian/NOTICE",
+    "os/toolbox-images/debian/LICENSE",
+    "os/toolbox-images/ubuntu/NOTICE",
+    "os/toolbox-images/ubuntu/LICENSE",
+    "os/toolbox-images/features/NOTICE",
+    "os/toolbox-images/features/LICENSE",
+]
+ships = false
+
+[[notice]]
+name = "Fedora's image description (the toolbox package list)"
+license = "GPL-3.0-or-later"
+used = "the Fedora toolbox image of dev environments"
+keeper = "os"
+text = ["os/toolbox-images/fedora/NOTICE", "os/toolbox-images/fedora/COPYING"]
+decision = "D477"
+ships = false

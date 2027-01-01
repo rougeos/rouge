@@ -218,7 +218,7 @@ fn cut(a: &Args) -> Res<()> {
                     Some((el, sig)) => {
                         let same = if e.is_reg() {
                             r.data(&e, &mut buf)?;
-                            *sig == format!("f:{:x}", Sha256::digest(&buf))
+                            *sig == format!("f:{}", oci::hex(&Sha256::digest(&buf)))
                         } else {
                             r.skip(&e)?;
                             if e.is_symlink() {

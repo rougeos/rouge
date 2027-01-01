@@ -48,6 +48,7 @@ test("List: the page's example", async (t) => {
     sources: [{
       name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
       catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200, mark: { kind: "value", value: "4c1f" }, sourceMark: { kind: "value", value: "a07b" } } },
+      catalogueFetch: undefined,
       mark: { kind: "value", value: "a07b" },
     }],
     openMark: { kind: "value", value: "5e1f" },
@@ -77,7 +78,28 @@ test("List: no apps is an empty list, and what is left out says why", () => {
   ]);
   const { catalogue, branch, mark, ...source } = SOURCE;
   assert.deepEqual(read({ apps: [], sources: [{ ...source, state: "off", branch_missing: "not-given", catalogue_missing: "never-fetched" }] }).sources[0],
-    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" }, mark: UNKNOWN });
+    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" }, catalogueFetch: undefined, mark: UNKNOWN });
+});
+
+test("List: why there is no catalogue yet, or no newer one; an older service says nothing", () => {
+  const read = (fields) => appsService.list.read({ apps: [], sources: [{ ...SOURCE, ...fields }] }).sources[0];
+  for (const word of ["fetching", "offline", "failed", "metered"]) {
+    const missing = read({ catalogue: undefined, catalogue_missing: "never-fetched", catalogue_fetch: word });
+    assert.deepEqual([missing.catalogue, missing.catalogueFetch], [{ kind: "missing", reason: "never-fetched" }, word]);
+    // An old catalogue is still there beside it.
+    const old = read({ catalogue_fetch: word });
+    assert.deepEqual([old.catalogue.kind, old.catalogueFetch], ["value", word]);
+  }
+  assert.equal(read({}).catalogueFetch, undefined);
+  assert.equal(read({ catalogue_fetch: "a word of tomorrow" }).catalogueFetch, "not-known");
+  for (const catalogue_fetch of [null, 1, true]) assert.throws(() => read({ catalogue_fetch }), `${catalogue_fetch}`);
+});
+
+test("Access, as Software is answered: the person was asked or not is not known, never a no", () => {
+  const { isFirstStart, asks } = appsService.access.read({
+    id: "a", place: "account", source: "s", branch: "stable", commit: "c", first_start_missing: "not-for-you", asks: ["files"],
+  });
+  assert.deepEqual([isFirstStart, asks], [UNKNOWN, { kind: "value", value: ["files"] }]);
 });
 
 test("the apps that come with the system: read, none, not readable, and an older service", async (t) => {
@@ -403,7 +425,7 @@ const permission = (kind, name, level) => ({ kind, name, ...(level && { level })
 const NETWORK = permission("share", "network"), SOUND = permission("socket", "pulseaudio"), WAYLAND = permission("socket", "wayland");
 const DRI = permission("device", "dri"), ALL_DEVICES = permission("device", "all");
 const given = (...whats) => whats.map((what) => ({ what, from: "app", asked: true }));
-const EVERY_APP = { what: permission("folder", "~/user", "write"), from: "image", asked: false };
+const EVERY_APP = { what: permission("folder", "~/files", "write"), from: "image", asked: false };
 const WOULD_GET = {
   all: { gets: [...given(NETWORK, SOUND, WAYLAND, DRI), EVERY_APP], refused: [] },
   part: { gets: [...given(NETWORK, WAYLAND, DRI), EVERY_APP], refused: [{ what: ALL_DEVICES, part: [DRI] }] },
@@ -424,15 +446,15 @@ test("what an app gets: all, a part or none of what it asks, and what an install
   const look = async (id) => (await callService(fake.at(appsService.look), { id, source: "test" })).value;
   const names = (list) => list.map(({ what }) => what.name);
   const all = (await look("org.example.All")).permissions.value;
-  assert.deepEqual([names(all.gets), all.refused], [["network", "pulseaudio", "wayland", "dri", "~/user"], []]);
-  assert.deepEqual(all.gets.at(-1), { what: { kind: "folder", name: "~/user", level: "write", onlyIf: [] }, from: "image", isAsked: false });
+  assert.deepEqual([names(all.gets), all.refused], [["network", "pulseaudio", "wayland", "dri", "~/files"], []]);
+  assert.deepEqual(all.gets.at(-1), { what: { kind: "folder", name: "~/files", level: "write", onlyIf: [] }, from: "image", isAsked: false });
 
   const offered = await look("org.example.Part"), dri = { kind: "device", name: "dri", level: undefined, onlyIf: [] };
   assert.deepEqual(offered.permissions.value.refused, [{ what: { ...dri, name: "all" }, part: [dri] }]);
   // Installed, and granted all devices: another build, and nothing refused.
   const installed = (await callService(fake.at(appsService.access), { id: "org.example.Part" })).value;
   assert.deepEqual([offered.commit, installed.commit, installed.source, installed.place], ["new", "old", "test", "account"]);
-  assert.deepEqual([names(installed.access.value.gets), installed.access.value.refused], [["network", "wayland", "all", "~/user"], []]);
+  assert.deepEqual([names(installed.access.value.gets), installed.access.value.refused], [["network", "wayland", "all", "~/files"], []]);
 
   const none = (await look("org.example.None")).permissions.value;
   assert.deepEqual(none.refused.map(({ what, part }) => [what.kind, what.name, what.level, part.length]),
@@ -711,9 +733,10 @@ test("what changes something: the call as the service takes it, its job, and its
 //
 
 const SERVICE = new URL("../../../../os/", import.meta.url);
+const INTERFACE = readFileSync(new URL(`services/apps/${appsService.list.service.interface}.varlink`, SERVICE), "utf8");
 
 test("the readers and the interface file name the same fields, words and errors", () => {
-  const { name, types, methods, errors } = readInterface(readFileSync(new URL(`services/apps/${appsService.list.service.interface}.varlink`, SERVICE), "utf8"));
+  const { name, types, methods, errors } = readInterface(INTERFACE);
   const read = new Set(), declared = new Set();
 
   /** An answer of `type`, that notes in `read` each field looked at. `pick` chooses the word of the
@@ -736,6 +759,7 @@ test("the readers and the interface file name the same fields, words and errors"
     }
     if (path === "List.image_apps") return pick.words[path] ?? "known";
     if (path.endsWith(".has_data")) return "yes";
+    if (path.endsWith(".catalogue_fetch")) return "fetching";
     if (path.endsWith(".kept_apps")) return "known";
     return { string: "text", int: 7, bool: true, object: {} }[type.name] ?? make(types[type.name], path, pick);
   };
@@ -752,11 +776,21 @@ test("the readers and the interface file name the same fields, words and errors"
   // one of their first drafts not the later ones. Once it has one, it is held to it.
   const isOlder = !methods.List.answer.fields.kept;
   const later = [
+    // The folders of `files` (T2882), until the interface file has them.
+    ...["Look", "Access"].filter((method) => !methods[method].answer.fields.folders).map((method) => `${method}.folders`),
     ...(isOlder ? ["List.apps.has_data", "List.kept", "List.kept_left_out"] : []),
     ...(methods.List.answer.fields.kept_apps ? [] : ["List.kept_apps"]),
     ...(types.Kept?.fields.running ? [] : ["List.kept.running", "Read.kept.running"]),
     ...(methods.Read?.answer.fields.image_apps ? [] : ["Read.image_apps", "Read.kept_apps", "Read.open_mark", "Read.open_mark_missing"]),
   ];
+  // `catalogue_fetch` has no `_missing` beside it: its words are in its own comment.
+  const fetches = types.Source.fields.catalogue_fetch.above.replace(/\([^)]*\)/g, "").split(":")[1].split(".")[0].split(/,| or /).map((w) => w.trim());
+  assert.deepEqual(fetches, ["fetching", "offline", "failed", "metered"]);
+  for (const catalogue_fetch of fetches) {
+    assert.equal(appsService.list.read({ apps: [], sources: [{ ...SOURCE, catalogue_fetch }] }).sources[0].catalogueFetch, catalogue_fetch);
+  }
+  // Software is not told the person's answers: nothing that an app must tell apart from not known.
+  const untold = { "Access.first_start_missing": "not-for-you" };
   // Their words are not in a `_missing` field's comment as the others are: without a hyphen.
   const plain = { "Watch.jobs.id_missing": ["many", "shared"] };
   for (const method of Object.values(appsService)) {
@@ -795,12 +829,17 @@ test("the readers and the interface file name the same fields, words and errors"
     assert.ok(all.length > 0);
     for (const [path, words] of all) {
       if (plain[path]) for (const word of plain[path]) assert.ok(methods[method.method].answer && says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
-      for (const word of words ?? []) assert.ok(says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
+      for (const word of words ?? []) {
+        if (untold[path] === word) assert.deepEqual(ask({ isMissing: true, words: { [path]: word } }).isFirstStart, UNKNOWN);
+        else assert.ok(says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
+      }
     }
   }
   // What only a NoFramework failure has.
   appsService.watch.read(make(methods.Watch.answer, "Watch", { words: { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } }));
-  assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
+  // `Look` has the folder's type of `Access`, but never says which folders the person has.
+  const unsaid = ["Look.folders.missing"];
+  assert.deepEqual([...declared].filter((f) => !read.has(f)), unsaid, "fields of the file that are not read");
   assert.deepEqual([...read].filter((f) => !declared.has(f) && !later.includes(f)), [], "fields read that the file does not have");
   for (const [name, parameters] of [
     ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["About", ["id"]], ["Refresh", ["source"]], ["Watch", []],

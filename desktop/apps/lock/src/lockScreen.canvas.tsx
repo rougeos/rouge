@@ -37,8 +37,8 @@ const W = 1440;
 const H = 900;
 
 const LOCKED: LockState = {
-  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
-  leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined,
+  number: 1, stage: "locked", isResting: false, hasMoves: false, isArriving: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
+  leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined, readerTurn: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
 
@@ -62,8 +62,10 @@ const useOpened = (menu: string): BarKeysController => {
   return { keys: { stop: menu, request: { stop: menu, number }, menuKeys, room: SCREEN, onOpenChange: noop }, menu, highlight: undefined };
 };
 
+const ADA = { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false };
+
 const fakes = [
-  fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false } })),
+  fake(usePerson, () => ({ person: ADA, hasOtherAccount: true })),
   fake(useRecording, () => ({ state: "recording" as const, recorders: [], spoken: undefined })),
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
@@ -89,6 +91,8 @@ interface ScreenProps {
   /** How far it is on its way into the desktop, 0 to 1. The compositor fades all of it over that. */
   readonly gone?: number;
   readonly isOther?: boolean;
+  /** The computer has one account. */
+  readonly isAlone?: boolean;
   /** Given: the menu of the networks is open, with these. */
   readonly networks?: KnownNetworksController;
   /** The menu of the keyboard layouts is open. */
@@ -100,13 +104,15 @@ interface ScreenProps {
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, between, gone, isOther, networks, isChoosingLayout } = props;
+  const { state, change, between, gone, isOther, isAlone, networks, isChoosingLayout } = props;
   const leaving = gone === undefined ? undefined : { ...SIGN_IN, at: gone, isFadedAround: true };
   const opened = networks ? [fake(useKnownNetworks, () => networks), fake(useBarKeys, () => useOpened("lock-network"))]
     : isChoosingLayout ? [fake(useBarKeys, () => useOpened("lock-layout"))] : [];
 
+  const alone = isAlone ? [fake(usePerson, () => ({ person: ADA, hasOtherAccount: false }))] : [];
+
   return (
-    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened]}>
+    <Fakes fakes={[...fakes, ...alone, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened]}>
       <Preview>
         <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
       </Preview>
@@ -155,6 +161,7 @@ export const HalfGone = entry("Half way into the desktop", () => <Screen gone={0
 export const Gone = entry("While the desktop is open: as the next lock begins", () => <Screen gone={1} state={{ stage: "open", isResting: true }} />, OPTIONS);
 
 export const Others = entry("Somebody else can come", () => <Screen between={{}} />, OPTIONS);
+export const Alone = entry("One person: nothing for somebody else", () => <Screen between={{}} isAlone />, OPTIONS);
 export const Unpicked = entry("Nobody picked it: no field", () => <Screen between={{ hasField: false }} />, OPTIONS);
 export const Changing = entry("Somebody else is asked for", () => <Screen state={{ check: "wait" }} between={{ hasField: false, isChanging: true }} />, OPTIONS);
 export const Silent = entry("The change came to nothing: no answer", () => <Screen state={{ check: "cannot" }} between={{ hasField: false, why: "silent" }} />, OPTIONS);

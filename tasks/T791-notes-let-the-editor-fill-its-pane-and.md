@@ -1,12 +1,11 @@
 ---
 id: T791
 title: Notes â€” Let the editor fill its pane and return to the saved caret
-status: in-progress
-owner: t317-spell
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:10Z
-waiting: the owner
+updated: 2026-12-31T16:47Z
 parent: T496
 preview: canvas kit/t791-editor: Components/Document/Document editor; Components/Document/Lists; Components/Document/Empty; Components/Document/Long title
 ---
@@ -52,11 +51,13 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - Tested on Linux with a real keyboard. On the Mac I have checked pictures only, so tell me if something feels wrong as you type.
   - This is a new build: close the preview and open it again.
   - your turn: is the editor right now, or is there something else to change before I finish it?
+- 2026-12-30T15:28Z agent: The editor is ready and comes with the next build but one (Build 82). One small change since you saw it: the gray "Title" in an empty note is now the same gray as in every other field. Nothing to do for you.
+- 2026-12-31T06:55Z agent, state: no answer needed: the editor is built and on main with the 82nd desktop build. Anything that feels wrong in it is welcome here at any time
 
 ## Done when
 
-- [ ] Try a document field that follows the available height and scrolls internally. Let Notes move focus to a new note.
-- [ ] Expose and restore selection and scroll position per note without applying late changes to another note. Review the design with Apps before visual checks.
+- [x] Try a document field that follows the available height and scrolls internally. Let Notes move focus to a new note.
+- [x] Expose and restore selection and scroll position per note without applying late changes to another note. Review the design with Apps before visual checks.
 
 ## Log
 
@@ -276,3 +277,45 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-27T03:10Z Apps agree with the string's syntax and with plainDocument and readDocument, for their trial in Notes.
   - They convert only the old plain strings, keep the editor's output as it is, and guard a title with a line break on their side.
   - Waiting: the owner's answer to iteration 3.
+- 2026-12-30T11:23Z assigned: Kit agent (editor landing)
+- 2026-12-30T11:23Z The owner approved the design in Notes and said to ship it (T496, 2026-12-30). The editor is now brought up to Build 81's code for Build 82: the renderer's two lines joined in one revision, then what was left (the Tab checks, the README, the change note) and a full run on both processors.
+- 2026-12-30T11:26Z The editor is joined to Build 81's code on kit/t791-land (89da6dfd1), on one new renderer revision 7070a906d (tag pin-2026-12-30b): the newest pin, T2749's commit included, and the editor's four commits, which went on without a conflict. Next: core tests, lints and module on hosted runners.
+- 2026-12-30T14:31Z Head 2feba179b on kit/t791-land: joined to kit/joint-81 (23b208f79), the document's one sentence in the seven catalogs, its Tab checks, README and change note.
+  - The 17 field and list parts passed on Linux arm64 at a5f92db45 (710 checks, two compositor cases not judged).
+  - Core tests, lints, package tests and the Mac module of this head are running.
+- 2026-12-30T15:28Z Tested head for Apps: 208d2966e on kit/t791-land (kit/joint-81 at 23b208f79 joined; one later checks-only commit of joint-81 is not).
+  - Linux arm64: core tests 770 of 770, lints, type check, 17 field and list parts 710 checks with no failure (at e163618f8), all package tests 4094 of 4095; the one failure, a Korean form of address, is fixed in the head and its test passes.
+  - The Mac module of its Rust is kept (run 52770560518). Not yet: x86_64, the Mac checks, a full run.
+- 2026-12-30T15:28Z The coordinator has read the code and looked at the pictures: accepted for desktop 82 at 208d2966ea. Still to come: x86_64, the Mac's own checks and the full run, with that build.
+- 2026-12-30T15:28Z started
+- 2026-12-30T19:22Z The check of the keys that leave a document's text ran on macOS for the first time (run 52817658088): Control-Tab and Shift-Tab stay in the text there. On Linux both work. It is looked into now, before the 82nd build lands.
+- 2026-12-30T19:24Z Mac document-tab follow-up: likely cause is the check, not the keys. A Mac's Tab stops at buttons only with "Keyboard navigation" on (the renderer follows the setting), so from the editor there was nowhere to go. The check now has text fields around the editor (kit/t791-mac-tab, 48ad5d7672). Trial on a hosted Mac shows both variants: gh-52822865471.
+- 2026-12-30T19:39Z Mac follow-up done, kit/t791-mac-tab at 48ad5d7672. Cause: the check, not the keys or the editor. A Mac's Tab stops at buttons only with "Keyboard navigation" on, so from the editor there was no other stop. The check now has text fields around the editor. Hosted Mac gh-52823052453: 6 of 6 green as committed, 2 more with the setting on; the old buttons fail with it off (2 of 2) and pass with it on (3 of 3). Linux arm64 document_tab.py 11 of 11 (gh-52822901888); typecheck passes (gh-52825112130). No renderer change. Ready to be joined into joint-82.
+- 2026-12-30T19:39Z The Mac check is corrected and joined into the 82nd build's branch (4f623821d3): the editor was right, the check asked for buttons, where a Mac's Tab stops only with a setting that is off by default.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
+- 2026-12-31T06:55Z no answer needed: the editor is built and on main with the 82nd desktop build. Anything that feels wrong in it is welcome here at any time
+- 2026-12-31T08:35Z assigned: kit-coordinator
+- 2026-12-31T08:35Z No agent is at work on this now. The editor that fills its pane is on main since the 82nd build, and Notes uses it. Still to build: the editor opens a note where its caret and its scrolling were left. DocumentEditor has no way for Notes to give or keep that place yet. It is among Kit's next free pieces.
+- 2026-12-31T08:35Z assigned: t791-note-place
+- 2026-12-31T08:42Z kit/t791-note-place 59625a4779: DocumentEditor takes place and onPlaceChange (caret or selection, and the line at the top with how far into it). Hosted trials started, both processors, with and without the change.
+- 2026-12-31T09:03Z First trials of the place (59625a4779): on arm64, place checks 18 of 20; field-caret, document-tab and document-lists green; the Mac's document-tab green. Both fails were the check's own (frames watched by a key the recorder lacks; a width change does move what is at the top). Fixed, running again at 287d1ad682 on arm64, x86_64 and macOS, with runs without the change.
+- 2026-12-31T09:33Z texttop's listen bit is now 16777216, as the coordinator asked. The first green runs on both processors: every place check passes (22), the editor's parts too; without the change 19 fail. Running kit-core whole and the typecheck at fffe766dbf, and the workspace tests at the base to compare.
+- 2026-12-31T09:45Z Head fffe766dbf on kit/t791-note-place. At it: kit-core tests whole pass, typecheck passes, place checks pass on arm64, the Mac's input-free place checks (8) and document-tab pass. x86_64 and the other parts ran at 287d1ad682; since then only the wire word (line) and the listen bit changed. Workspace tests fail alike at the base (matchFilters, openFile). Ready for the coordinator's review.
+- 2026-12-31T09:46Z Read whole by the coordinator (fffe766dbf) and accepted for the 86th desktop build. A note opens at its caret and at the line that was at the top, also at another window width. Four small points are finished first; then Notes can use it.
+  - After a crash the last few seconds of movement can be lost, never text.
+- 2026-12-31T10:10Z Head 72e94a41fc. The four points: the comment says { line }; without the change 19 of 22 place checks fail on arm64, the tightened first-frame check among them (gh-52942353712); x86_64 kit-core whole and 22 place checks pass (gh-52942368717); canvas 'Places' rendered on a hosted runner and looked at, vp lint has the same 8 warnings as the base and no new one (gh-52945411455). yarn test's openFile and matchFilters pass with the checks' hooks built in; remote.md says so.
+- 2026-12-31T10:10Z Finished and accepted for the 86th build: a note opens again where it was left, with the first picture already there. 22 checks of it are green on both processors, and 19 of them are red without the change.
+- 2026-12-31T11:50Z assigned: kit-coordinator
+- 2026-12-31T11:50Z The work is finished and joined with the other pieces of the next desktop build (86). It waits for that build's full runs and its landing; no agent is at work on it.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: Apps' use of it in Notes.
+- 2026-12-31T16:46Z I ran Notes from main at 3b0e815221 on arm64 and x86_64 (53001954484 and 53001962146). The editor filled 498 points vertically in a window 550 points high. New Note took typing without a click.
+  - The first note returned to 700 points after switching and the second opened at the start. After a quit the narrower window restored 430 points. I compared the pictures, selected text replacements and saved edits. All 39 tests passed per processor, including separate positions for the same note ID in two libraries. The installed package is tracked in T496.
+- 2026-12-31T16:46Z checked: Try a document field that follows the available height and scrolls internally. Let Notes move focus to a new note.
+- 2026-12-31T16:46Z checked: Expose and restore selection and scroll position per note without applying late changes to another note. Review the design with Apps before visual checks.
+- 2026-12-31T16:47Z done
+
+## Result
+
+A document field fills its pane and scrolls inside it, and an app can keep and give back the selection and the place in the text.
+On main in build 86 (77bfc5ef59). Checked by Apps in the running Notes on both processors, also after a restart; the check on an installed computer is part of T496.

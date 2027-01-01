@@ -11,7 +11,7 @@
 #            in the journal
 #   after    (at the next start) signs in again and prints what is there,
 #            and what the journal of the start before says
-u=lv1; pw=lv1-password; f=/home/$u/user
+u=lv1; pw=lv1-password; f=/home/$u/files
 as_user() { systemd-run -q -M "$u@" --user "$@"; }
 case "$1" in
 before)

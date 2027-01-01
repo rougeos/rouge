@@ -22,9 +22,9 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | [Video player](#video-player) | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
-| [Terminal](#terminal-and-development-environments) | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
+| [Terminal](#terminal-and-development-environments) | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). It is built on Ghostty's text engine ([D483](../decisions/D483-the-terminal-is-built-on-ghosttys-engine.md)); built-in multiplexing like Rex is a candidate (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
 | [Bootable USB tool](#bootable-usb) | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
-| Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
+| Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. Let people use a downloaded model through the system’s shared copy. A local request never switches to an online service by itself. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Local models are a goal under [D572](../decisions/D572-models-that-run-on-the-computer.md) (T2836). Model imports, provider support, permissions and the scope of automatic switching are open. |
 | Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
 | [Software](../decisions/D552-software-name.md) | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 
@@ -42,13 +42,25 @@ Across the apps:
 
 ## Cosmos
 
-**First window ([D555](../decisions/D555-cosmos-window.md), T2058).** Cosmos should work for people coming from either Arc or Chrome. Choose tabs on the left or across the top. Independently choose an address bar or a command palette. Swipe the sidebar to switch profiles. Leave out Easels.
+**Decided: two layouts ([D581](../decisions/D581-two-layouts-for-cosmos.md), T2058).** Cosmos should work for people coming from either Arc or Chrome.
+
+- **Tabs on top** have an address bar.
+- **Tabs on the left** have a command palette. The address stands in the sidebar as a pill, and the page has the full height of the window. A swipe across the sidebar switches profiles, with another way for people who cannot swipe.
+- The choice is made at first setup and later in settings. The browser’s window has no switch for it.
+- The tabs are the component library’s standard tab control. Easels are left out.
+
+Which layout a new person starts with is open.
 
 **Speed bar (owner, 2026-12-28): Ardia.** The browser speed and responsiveness target for Cosmos is **Ardia** (Rust GPU-accelerated UI on GPUI over a stripped-down Chromium engine): fast cold startup, native frame-rate sidebar/tab switching and command palette, low memory overhead, and smooth responsiveness even with hundreds of tabs open. Benchmark Cosmos's UI interactions, startup, tab switching, and memory against Ardia once the real web view integration (`T503`, `T2054`) is up.
 
-**In design.** Try all four combinations with the same example pages. Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
+**In design.** Try both layouts with the same example pages. The owner named Ardia as the reference for how the whole should work (2027-01-01). Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
 
-**Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) compares three ways for Favorites and tabs to work together (T2059, T2064). In the first trial a Favorite can remember an address while returning to a tab that has moved on. Compare this with an ordinary bookmark. Whether a profile needs more than one set of tabs, how to handle inactive tabs and the default layout are open.
+**Decided: pinned tabs and bookmarks ([D582](../decisions/D582-pinned-tabs-and-bookmarks-in-cosmos.md), T2064).** Pinned tabs are the small cards at the top of the sidebar. Bookmarks are the full tree with its folders. By default:
+
+- With tabs on the left, a pinned tab and a bookmark are each one lasting item: the saved page and its open tab in one. Choosing it resumes the page the person went on to. Closing it leaves the item, which opens its saved page the next time.
+- With tabs on top, a pinned tab works the same way, and a bookmark is ordinary: it opens its saved page.
+
+**Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) holds the other workflows to choose from (T2059). Whether a profile needs more than one set of tabs, how to handle inactive tabs, the default layout, and whether the behavior of pinned tabs and bookmarks is a setting are open.
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
@@ -115,7 +127,7 @@ After a refusal, silence can also mean the system denied access. When the person
 The following reasons are proposed for translation with the app.
 
 ```ini
-[X-Rouge-Permissions]
+[X-Sandbox-Permissions]
 microphone=To let you speak on calls and record voice messages on sites you allow
 camera=To let you join video calls and take photos on sites you allow
 ```
@@ -173,11 +185,13 @@ A partially written drive started in one virtual firmware trial. If verification
 The first person sees one continuous flow ([D528](../decisions/D528-first-setup-handoff.md), T864).
 
 1. Welcome shares the lock screen’s top bar and accessibility controls. Offer detected language and keyboard choices where available. Show nearby Wi-Fi networks immediately, with an equally visible way to continue offline.
-2. Offer a time zone suggestion when available. Let the person search a list of cities and override the choice offline as well. Start with a default computer name that can be changed in Settings.
-3. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
-4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. Show the selected wallpaper immediately, then use the lock screen’s transition into the desktop.
+2. Offer a time zone suggestion when available. Let the person search a list of cities and override the choice offline as well.
+3. Suggest a computer name. Let the person edit it here or later in Settings. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
+4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. As Personal setup opens, fade into the wallpaper with the blur used when switching profiles on the lock screen (owner, T497, December 31). Show each new wallpaper choice immediately, then use the lock screen’s transition into the desktop.
 
-Offer [location services](#vpn-and-location-in-settings) during setup ([D467](../decisions/D467-finding-where-the-computer-is.md), T497, T2056). Explain what the computer sends and who receives it before asking. A person can leave the service off and enter a place manually. The wording and position in the sequence remain open.
+After the time zone, show [location services](#vpn-and-location-in-settings), sharing usage data and sending error reports on one page (owner approved T497 iteration 11 on December 31). [All three switches start on](../decisions/D576-first-setup-privacy.md) and can be turned off independently. Explain what the computer sends and who receives it before the person continues. A person can turn location services off and enter a place manually ([D467](../decisions/D467-finding-where-the-computer-is.md), T2056).
+
+**Open.** Whether later accounts see Privacy before appearance is open (T2945). What reports contain, who receives them and how to protect personal data remain open ([Q129](open-questions.md), [D138](../decisions/D138-telemetry-and-error-reporting.md)).
 
 Ask about mail and calendar when first used. Offer a choice of app when a file needs one. Backup belongs later. Matching the accent to the wallpaper by default and offering a reminder about backup after a few days are proposals.
 
@@ -191,15 +205,31 @@ At Actual Size (100%), [one image pixel occupies one screen point](../decisions/
 
 Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
 
-Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. Keep the image in view throughout a fast zoom out. Snap to 100% when the pinch approaches actual size. Require a little more movement to leave 100% than to enter it. With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
+Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. Keep the image in view throughout a fast zoom out. Pinch continuously through 100%. The owner withdrew the stop at actual size on December 28 and approved the continuous motion on December 30 (T643). With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
 
-[Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a square maximum, allowing for the window controls and available work area. Try the limit with both portrait and landscape pages before picking a side length. A restored window uses its saved placement where it fits (D501).
+[Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a 728-point square, allowing for the window controls and available work area. The owner approved both orientations in T643. A restored window uses its saved placement where it fits (D501).
+
+The first PDF page fills the content area without an extra margin. Scroll through the pages, keeping Page Up and Page Down available. Remove the page arrows from the toolbar. Offer an optional sidebar using the same page thumbnails as Peek (owner, T643, 2026-12-30).
 
 ## Terminal and development environments
 
+Open directly in a terminal. Start in the first session on a fresh open or restore the previous session and its workspace. Each development environment is a host in the dropdown, with its sessions listed underneath. A session starts with one tab and can have more. Each tab can be split into panes (owner, T507, December 30, 2026).
+
+Use Kit’s shared tabs and animate the addition of a new tab (T2814). The dropdown shows the environment above the session name and has the same height as a tab. Mark the current session with a check and omit tab counts from the menu (owner, T507, December 31, 2026). Each terminal uses the standard content panel and text colors for the window’s appearance. Leave the window material visible between panes (T2815, owner clarification in T507 on 2026-12-30).
+
 In Terminal, Control-C copies selected text. With no selection, send Control-C to the foreground program so the person can interrupt it. Control-V pastes. These keys work even when Control is the desktop shortcut key (owner, T1796, 28 December 2026). A program may copy text. A request from the program to read the clipboard gets an immediate empty reply ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)).
 
+Warn before pasting only when the text contains a line break and the program has not requested bracketed paste (owner, T507, December 31, 2026). A single command ending in a line break counts. Show the number of lines and make Cancel the default. Only Paste sends the waiting text. Drop the request if its pane or connection goes away.
+
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
+
+In Settings, Developer Mode belongs to the current administrator. Establish the signed-in account before showing Settings (owner, T2868, December 31). Put the switch in Account. Before enabling it, warn administrators to proceed only if they understand the commands they run (owner, T2868, December 31).
+
+Organize development settings by environment (owner, T2726, December 31). Enabling Developer Mode creates Development with Projects. Keep the Add row at the top of the list. Use Add Environment for the dialog title and Add to confirm. Use regular controls for the name, base image, folders and buttons. Start the list with Projects. Let the person add or remove folders during creation and later in the environment’s settings. Use a full-width field in Rename. Use the same folder icons as Files and show the path beside the name. Show only the name and switch for each installed app that requests permission to run host commands. Use the system’s list of eligible apps (T2937).
+
+In the list, show counts of folders and linked apps. Give each environment its own randomly chosen, editable color on the terminal icon (owner, T2726, December 31). Show the same color in Terminal. How it appears on an app linked to several environments is open.
+
+When folders change, explain that a running environment keeps its old folders until it restarts. An open linked app gets the new folders when it reopens.
 
 Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
 
@@ -223,6 +253,12 @@ Keep the resource readings read-only (D523). The desktop checks the original lau
 
 ## Notes
 
+**Libraries (T496, owner, 30 December 2026).** The first interface shows a single local library. The database must distinguish multiple libraries so each note belongs to the right one. The shared adapter design remains open in Q209.
+
+**Reopening a note (T496, T791, T2919).** Save the selection and the first visible line for each library and note. Apply them when the editor opens. Two windows can be at different places. The last reported position is the one used next time. Moving through a note leaves its text and revision unchanged. A missing or unreadable position opens the note at the start. A failed position write leaves an unsaved edit available for Retry.
+
+The optional `places` table keeps the library at version 3. The earlier app can read and edit the same notes. Removing a note removes its saved position. This compatible addition leaves the previous backup in place ([D282](../decisions/D282-an-app-keeps-its-last-database-before-a-change.md)). The trial at `6788653b96` kept both documents through edits in each version on arm64 and x86_64.
+
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
 
 **Opening old notes in the single editor (T496, T791, T2241).** A line beginning with `- [x]` can be literal text in an older note or a checked task in an editor document. Two examples had identical title and body bytes. The trial knew each format in advance. It used `plainDocument` once for known plain text and kept the editor’s value intact on later saves. It left three titles with line breaks untouched.
@@ -234,6 +270,8 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 ## Browsing Software
 
 [Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). The app ID is `com.rougeos.Store`, matching its [icon](../kit/design/app-icons/com.rougeos.Store.svg) and the name proposed in T1903. Keep the package identifier `@rouge-apps/app-store`. The T2004 trial uses a separate test ID.
+
+On a metered connection, offer Load Anyway separately for each catalog (T508). Loading one leaves the others paused. Keep a matching saved catalog available offline.
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
 
@@ -249,9 +287,11 @@ If Flatport is off, Flathub can be the default for LibreOffice. If Flatport is o
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
 
-**Before installation (T508, T2441).** Software’s browse mode has no permission to call [`Look`](../os/docs/apps-service.md#software-in-its-sandbox). Once the service permits that call, use the selected build’s `asks` in order. For example, if the app will ask about files on first launch, show that question beside the matching folder requests in `permissions.refused`. Keep unrelated refusals visible. Installation grants no extra access by itself.
+**Before installation (T508, T2441).** Software can call [`Look`](../os/docs/apps-service.md#software-in-its-sandbox) for the selected offer. Use that build’s `asks` in order. For example, if the app will ask about files on first launch, show that question beside the matching folder requests in `permissions.refused`. Keep unrelated refusals visible. Installation grants no extra access by itself.
 
-An empty list rules out permission questions. The system may still ask about the publisher. If the list is missing or unreadable, retain the permission report and leave the first-launch questions unknown.
+An empty `asks` list rules out permission questions. The system may still ask about the publisher. If the list is missing or unreadable, retain the permission report and leave the first-launch questions unknown.
+
+**Folder requests under review (T2891, T2882).** When `asks` includes `files`, use the same folder names and read or write descriptions as the first-launch dialog. With that request, an omitted `folders` list means all folders. Software sees the request. The service withholds the person’s answers from Software. Show those choices in [Settings](#app-permissions-in-settings).
 
 **Cached catalogs (T851).** Display a saved listing, its details and its icon only while `List` reports an enabled source and the matching catalog. Match both the catalog’s own mark and its supplier’s mark. Replacing the signing keys can leave the source mark unchanged while removing the catalog. When `List` reports `never-fetched`, hide the saved entries until a matching catalog is available again.
 
@@ -384,6 +424,18 @@ For each installed app, use [Access](../os/docs/apps-service.md#accessid) to fin
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
+**Folder choices under review (T2891, T2882).** Compare the installed build’s request from `Access` with the saved choice from `Answers`. A newer offer can ask for different folders. For example, an older installation may still have access to all folders even though the app now asks only for Downloads. Let the person keep that access, limit it to Downloads or turn it off. Once narrowed, offer only what the app requests.
+
+For an older grant to all folders, show that access while the installed build still requests any folder. For individual folder grants, show only the folders and actions that both the saved choice and the installed build cover. For example, permission to read one subfolder of Documents does not give access to the rest of Documents. A build that requests no folder gets none.
+
+Save the change in one call with the revision read, clearing older grants outside the choice. Keep the previous setting on screen until the service confirms the change. It takes effect on the next launch. The handling of a requested folder that does not exist remains open in T2882.
+
+**Devices on the Same Network ([D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), T498, T2719).** On the app’s page, explain in one sentence that any device on the same network can connect to the app, even on public Wi-Fi. Show the switch on for `reached: yes` and off for `no` or `unanswered`. A person can turn it on here even if the app never triggered a question. An unavailable answer leaves the choice unavailable.
+
+This switch covers incoming TCP connections on ports 1024 and above. It leaves UDP and discovery by name unchanged. Apps with internet access can find and connect to devices on the same network even when this switch is off. A separate permission for finding and contacting devices is under review (T2820).
+
+Keep Open at Sign-In separate from permissions. Omit Keep Running in the Background from app pages. An app that stays open needs a window or a status icon (T498, T372).
+
 **Permission to request an identity check ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md), T2559).** The switch starts on in the first permission dialog. In Settings, list an installed app if it declares `reauthentication` or has a saved answer for it. A saved choice applies to the app on its next launch.
 
 **Images 27 and 28 (T2530).** The dialog and Settings can save this permission. The desktop still needs the separate password prompt. Until it ships, no app can get an identity check result. Once available, the computer will handle the password and tell the app only whether the check passed.
@@ -435,7 +487,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
-- Under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md), an app in our registry that records sound or video declares `microphone` or `camera` in `[X-Rouge-Permissions]` with a localized reason for each input it uses. Keep the ordinary Linux recording path so the same Flatpak works on other distributions.
+- Under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md), an app in our registry that records sound or video declares `microphone` or `camera` in `[X-Sandbox-Permissions]` with a localized reason for each input it uses. Keep the ordinary Linux recording path so the same Flatpak works on other distributions.
 - On Rouge, most apps ship individually as signed Flatpaks from our own source, in Flatpak's native format as plain files on Cloudflare ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)). Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
 - First-party releases carry two signatures for key rotation. The source's format is settled ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)); OS T245 builds it. Use local signed repositories in the same format until it publishes.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
@@ -444,13 +496,12 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## Not decided (the owner's words)
 
 - **Music:** "I haven't decided yet between one app with adapters vs. ports of Spotify and Apple music based on our UI framework. We'll see." (Q207)
-- **Configuration in Settings:** "Most of these apps get configured from the centralized settings (haven't 100% decided on this)." (Q208)
 
 ## Open
 
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
-- **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
+- **Q208** covers how the accounts section of Settings works. The settings of our own apps stand in Settings ([D578](../decisions/D578-settings-of-our-apps-inside-settings.md), [spec](18-settings.md#settings-of-our-own-apps)).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
 - **Q212:** can the store ship as a signed Flatpak with the permissions it needs, update independently and remain available to every account? See Q176 and T288.

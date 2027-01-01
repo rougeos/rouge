@@ -76,7 +76,9 @@ export const useTaskManagerWindow = controller(function useTaskManagerWindow(sav
     setView(next);
     try {
       saved?.db.run(
-        "INSERT OR REPLACE INTO windows (id, search, sort_column, direction, width, height) VALUES (1, ?, ?, ?, ?, ?)",
+        `INSERT INTO windows (id, search, sort_column, direction, width, height) VALUES (1, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET search = excluded.search, sort_column = excluded.sort_column,
+           direction = excluded.direction, width = excluded.width, height = excluded.height`,
         [search, sort.column, sort.direction, size?.width ?? null, size?.height ?? null],
         ["windows"],
       );

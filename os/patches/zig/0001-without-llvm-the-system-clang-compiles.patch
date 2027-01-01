@@ -1,0 +1,88 @@
+Subject: Without the LLVM libraries, the system's clang compiles our bitcode
+
+A Zig built from its source alone, without the LLVM libraries, writes code
+with compilers of its own. The one for arm64 is young in 0.17.1 and corrupts
+its own memory on the first program (with gcc and with clang alike), and no
+compiler of this Zig can hand LLVM bitcode to anybody: it stops after writing
+it. With this patch such a Zig uses its LLVM backend, which writes bitcode,
+and calls the `clang` on PATH to make the object; its own linker links. Every
+object of a build is then compiled by one LLVM, the base's.
+
+clang must be of the LLVM release whose bitcode Zig writes, or newer.
+
+---
+diff -ru a/src/Compilation/Config.zig b/src/Compilation/Config.zig
+--- a/src/Compilation/Config.zig	2026-12-29 22:47:57
++++ b/src/Compilation/Config.zig	2026-12-29 22:47:57
+@@ -354,7 +354,8 @@
+         // If we cannot use LLVM libraries, then our own backends will be a
+         // better default since the LLVM backend can only produce bitcode
+         // and not an object file or executable.
+-        if (!use_lib_llvm and options.emit_bin) break :b false;
++        // Without the LLVM libraries the system's clang compiles our bitcode (codegen/llvm.zig).
++        if (!use_lib_llvm and options.emit_bin) break :b true;
+ 
+         // Prefer LLVM for release builds.
+         if (root_optimize_mode != .debug) break :b true;
+@@ -371,12 +372,6 @@
+     const backend = target_util.zigBackend(target, use_llvm);
+ 
+     if (options.emit_bin and options.have_zcu) {
+-        if (!use_lib_llvm and use_llvm) {
+-            // Explicit request to use LLVM to produce an object file, but without
+-            // using LLVM libraries. Impossible.
+-            return error.EmittingBinaryRequiresLlvmLibrary;
+-        }
+-
+         if (backend == .other) {
+             // There is no compiler backend available for this target.
+             return error.ZigLacksTargetSupport;
+diff -ru a/src/codegen/llvm.zig b/src/codegen/llvm.zig
+--- a/src/codegen/llvm.zig	2026-12-29 22:47:57
++++ b/src/codegen/llvm.zig	2026-12-29 22:47:57
+@@ -346,6 +346,32 @@
+         lto: std.zig.LtoMode,
+     };
+ 
++    fn writeBitcode(comp: *Compilation, path: []const u8, bitcode: []const u32) link.Error!void {
++        var file = Io.Dir.cwd().createFile(comp.io, path, .{}) catch |err|
++            return comp.link_diags.fail("failed to create '{s}': {t}", .{ path, err });
++        defer file.close(comp.io);
++        file.writeStreamingAll(comp.io, @ptrCast(bitcode)) catch |err|
++            return comp.link_diags.fail("failed to write to '{s}': {t}", .{ path, err });
++    }
++
++    /// Without the LLVM libraries, the object is made by the system's clang from our bitcode.
++    fn clangObject(o: *Object, path: []const u8, bitcode: []const u32, triple: []const u8, options: EmitOptions) link.Error!void {
++        const comp = o.zcu.comp;
++        const diags = &comp.link_diags;
++        const bc_path = std.fmt.allocPrint(o.gpa, "{s}.bc", .{path}) catch return error.OutOfMemory;
++        defer o.gpa.free(bc_path);
++        try writeBitcode(comp, bc_path, bitcode);
++        const level = if (options.is_debug) "-O0" else if (options.is_small) "-Oz" else "-O3";
++        const pic = if (comp.root_mod.pic) "-fPIC" else "-fno-pic";
++        const result = std.process.run(o.gpa, comp.io, .{
++            .argv = &.{ "clang", "-c", "-target", triple, level, pic, "-Wno-override-module", "-x", "ir", bc_path, "-o", path },
++        }) catch |err| return diags.fail("failed to run clang: {t}", .{err});
++        defer o.gpa.free(result.stdout);
++        defer o.gpa.free(result.stderr);
++        if (result.term != .exited or result.term.exited != 0)
++            return diags.fail("clang failed: {s}", .{result.stderr});
++    }
++
+     pub fn emit(o: *Object, pt: Zcu.PerThread, options: EmitOptions) link.Error!void {
+         const zcu = o.zcu;
+         const comp = zcu.comp;
+@@ -551,7 +577,11 @@
+                 options.post_ir_path == null and options.post_bc_path == null) return;
+ 
+             if (!build_options.have_llvm or !comp.config.use_lib_llvm) {
+-                return diags.fail("emitting without libllvm not implemented", .{});
++                if (options.asm_path != null or options.post_ir_path != null)
++                    return diags.fail("emitting assembly or IR needs libllvm", .{});
++                if (options.post_bc_path) |path| try writeBitcode(comp, path, bitcode);
++                if (options.bin_path) |path| try clangObject(o, path, bitcode, target_triple_sentinel, options);
++                return;
+             }
+ 
+             initializeLLVMTarget(io, comp.root_mod.resolved_target.result.cpu.arch);

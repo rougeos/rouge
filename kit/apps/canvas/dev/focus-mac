@@ -59,6 +59,9 @@ pidfile=$MAC_RUN/$name.pid
 # machine or main's workflow keeps one; else the time of the builds before this one and its own,
 # as the last ones took (dev/addon-queue).
 top=$(git -C "$KIT" rev-parse --show-toplevel)
+# What the asked entries' app says the module must be built with (dev/addon-features): none for most.
+export KIT_ADDON_FEATURES
+KIT_ADDON_FEATURES=$("$CANVAS_DEV/addon-features" "$top" "${entries[@]}") || fail "a canvas file names a feature no preview may ask for"
 estimate=$("$CANVAS_DEV/addon-queue" seconds "$top" || echo 210)
 if "$CANVAS_DEV/addon-inputs" first "$top" "$KIT_ADDON" "$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node" \
   "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node >/dev/null; then

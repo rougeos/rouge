@@ -2,10 +2,10 @@
 id: T1118
 title: Kit — Shared animated zoom and two-finger pan for Preview
 status: in-progress
-owner: t1118-zoom
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-30T05:03Z
+updated: 2026-12-30T22:19Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -26,8 +26,8 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 
 ## Done when
 
-- [ ] Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
-- [ ] Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.
+- [x] Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
+- [x] Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.
 - [ ] After design approval check the shared behavior on both Linux targets. Record actual touchpad coverage separately from synthetic events, publish the change for apps and land it.
   - Open: with the pointer over a scroll bar that shows, Control with the wheel scrolls and does not zoom.
   - Open: a second command while one is under way starts again from no speed.
@@ -344,3 +344,30 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - B: 28 core tests green; zoom-pixels red in one line (at scale 1.5 a fitted picture sits one pixel left); zoom-jump 2 of 200 random sequences red.
   - C: the renderer patch's own test is red with the patch.
   - Merged the 79th joint branch (d16e3253e9), brought docs/zoom.md in line (eaa1478900), repaired the pixel to the left (1921cc8894). Two jobs run on that head.
+- 2026-12-30T06:07Z Round 4: jobs on the merged branch.
+  - zoom-pixels green at scales 1, 1.5 and 2; core tests green, the new one red without its repair.
+  - zoom-jump: the joint branch alone is green with 200 and 250 sequences; ours was red in 2 and 1.
+  - One was real: a pinch beside the content, panned on the way, zoomed about where the middle had been. Repaired.
+  - One was the check, which did not know the way back after a pinch. Changed.
+  - Two more (one random, one named case) failed once and not again alone: put down to timing, not proven.
+  - The paint fault shows on macOS only: no Linux check or renderer test is red without the repair.
+- 2026-12-30T06:39Z Round 4, head 6beab48ef5 on kit/t1118-round4: green on arm64 (hosted gh-52692006354).
+  - zoom-pixels at scales 1, 1.5 and 2; zoom-jump with 40, 200 and 250 (seed 7) sequences; 30 core tests, the new one red without its repair.
+  - Not tried on macOS since the merge and the last two repairs.
+- 2026-12-30T06:40Z The coordinator looked at the frames from the macOS test machine: the point holds under the fingers and the picture settles in the middle. One repair before the owner tries it: no scroll bar where the whole picture fits. Then the final head once on macOS, and it goes to Apps for T643.
+- 2026-12-30T06:45Z Zoom view: no scroll bar along a side whose content is all in view, with a line in zoom-pixels for it (766072a32). The hosted check and the branch's module are running.
+- 2026-12-30T07:16Z Round 4, the head for the owner is 9051bece7 on kit/t1118-round4 (code as 766072a32).
+  - No scroll bar where the content fits: red without the repair and green with it (gh-52696955198, zoom-pixels, zoom-jump 200 and 250 sequences).
+  - On the macOS test machine: posted pinches, scroll and Fit in the glide are as expected, and no bar in any frame where the content fits.
+  - Found there too, also with main's module: after some posted pointer moves a zoom view's picture is not painted until the next pinch. Not seen with moves within one posting process; not tried with a real pointer.
+- 2026-12-30T07:18Z Round 4 accepted at 9051bece7e: read by the coordinator, its frames looked at. A side whose content fits has no scroll bar any more. It goes to Apps for the owner's look at Preview (T643) once it is known whether a real pointer can bring the blank picture (T2749), which main shows too.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T18:52Z assigned: kit-coordinator
+- 2026-12-30T18:52Z On main with the 81st build. Apps measured it in the macOS machine (T643): the point stays under the fingers within 0.6 points. Waits for the owner's fingers on a real trackpad.
+- 2026-12-30T21:51Z The zoom's check was red once in the 82nd build's run, and once before in a branch's run: "jumped" on the way back after a pinch. The zoom is right, the check was not.
+  - What a frame shows of a way was worked out right after the frame before it was drawn. The check compared it with the wrong frame's time, so a long frame followed by a short one looked like a jump.
+  - On generated frames with the red run's figures the old check was red in 185 of 400 clean ways, the repaired one in none. Both still catch each of 400 jumps of 60 points.
+- 2026-12-30T22:19Z The owner tried the zoom in Preview on a real trackpad and approved it, in T643's thread, 2026-12-30T22:17Z: "Yes, that works. Ship it!"
+  - It is on main with the 81st build. The three small open points under the last item stay.
+- 2026-12-30T22:19Z checked: Agree the public Kit interface and share a local sample with Apps for T643. Reuse existing input, motion and reduced motion support. Keep app commands, scale limits and document decoding with the app.
+- 2026-12-30T22:19Z checked: Show animated in and out and direct two-finger zoom and pan, including a diagonal gesture and all four edges. Let a new gesture interrupt motion. Keep the point under the pinch stable wherever the bounds allow it.

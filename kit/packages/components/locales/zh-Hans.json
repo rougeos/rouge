@@ -20,7 +20,7 @@
     "zga9sToA": {
       "source": "OK",
       "where": [
-        "src/dialog.tsx:276"
+        "src/dialog.tsx:278"
       ],
       "state": "draft",
       "translation": "好"
@@ -28,17 +28,59 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/dialog.tsx:276"
+        "src/dialog.tsx:278"
       ],
       "state": "draft",
       "translation": "取消"
     },
+    "0aDkK3Bo": {
+      "source": "Press Control-Tab to leave the text.",
+      "where": [
+        "src/documentEditor.tsx:180"
+      ],
+      "state": "draft",
+      "translation": "按 Control-Tab 离开文本。"
+    },
+    "bFK9bZwB": {
+      "source": {
+        "match": [
+          "word"
+        ],
+        "red": "Red",
+        "orange": "Orange",
+        "yellow": "Yellow",
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "purple": "Purple",
+        "pink": "Pink",
+        "other": "Default"
+      },
+      "where": [
+        "src/environmentColorName.ts:9"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "word"
+        ],
+        "red": "红色",
+        "orange": "橙色",
+        "yellow": "黄色",
+        "green": "绿色",
+        "teal": "青色",
+        "blue": "蓝色",
+        "purple": "紫色",
+        "pink": "粉色",
+        "other": "默认"
+      }
+    },
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/iconGrid.tsx:400",
-        "src/list.tsx:745",
-        "src/table.tsx:962"
+        "src/iconGrid.tsx:411",
+        "src/list.tsx:846",
+        "src/table.tsx:971"
       ],
       "state": "draft",
       "translation": "无项目"
@@ -46,9 +88,9 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/iconGrid.tsx:592",
-        "src/quickLookContent.tsx:150",
-        "src/table.tsx:1367"
+        "src/iconGrid.tsx:608",
+        "src/listFramedRows.tsx:319",
+        "src/table.tsx:1383"
       ],
       "state": "draft",
       "translation": "打开"
@@ -64,8 +106,8 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/menuList.tsx:707",
-        "src/slider.tsx:279"
+        "src/menuList.tsx:819",
+        "src/slider.tsx:326"
       ],
       "state": "draft",
       "translation": "{$percent}%"
@@ -78,10 +120,101 @@
       "state": "draft",
       "translation": "导航"
     },
+    "CrqWBpdR": {
+      "source": "{$name}, page {$page} of {$count}",
+      "where": [
+        "src/pageColumn.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "{$name}，第 {$page} 页，共 {$count} 页"
+    },
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/pageColumn.tsx:107",
+        "src/quickLook.tsx:336",
+        "src/quickLookContent.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "正在载入…"
+    },
+    "KGbms4m7": {
+      "source": "This page is damaged.",
+      "where": [
+        "src/pageColumn.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "此页已损坏。"
+    },
+    "OCWbjFQK": {
+      "source": "This page is too large to preview.",
+      "where": [
+        "src/pageColumn.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "此页过大，无法预览。"
+    },
+    "hfBoxxJg": {
+      "source": "This page can’t be shown.",
+      "where": [
+        "src/pageColumn.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "无法显示此页。"
+    },
+    "VWjN5vru": {
+      "source": "Page {$current} of {$count}",
+      "where": [
+        "src/pageThumbnails.tsx:207"
+      ],
+      "state": "draft",
+      "translation": "第 {$current} 页，共 {$count} 页"
+    },
+    "12YlunUr": {
+      "source": "Page {$page}",
+      "where": [
+        "src/pageThumbnails.tsx:224"
+      ],
+      "state": "draft",
+      "translation": "第 {$page} 页"
+    },
+    "qyhTvqRs": {
+      "source": "{$page}",
+      "where": [
+        "src/pageThumbnails.tsx:228"
+      ],
+      "state": "draft",
+      "translation": "{$page}"
+    },
+    "Yl0ACEo0": {
+      "source": "{$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:453"
+      ],
+      "state": "draft",
+      "translation": "{$time}，共 {$total}"
+    },
+    "eWLlenW_": {
+      "source": "{$name}, {$time} of {$total}",
+      "where": [
+        "src/playbackBar.tsx:502"
+      ],
+      "state": "draft",
+      "translation": "{$name}，{$time}，共 {$total}"
+    },
+    "4ANpCfLz": {
+      "source": "{$name}, {$time}",
+      "where": [
+        "src/playbackBar.tsx:502"
+      ],
+      "state": "draft",
+      "translation": "{$name}，{$time}"
+    },
     "fVQqads3": {
       "source": "Quick Look",
       "where": [
-        "src/quickLook.tsx:147"
+        "src/quickLook.tsx:312",
+        "src/quickLook.tsx:334"
       ],
       "state": "draft",
       "unsure": "A name of a feature, taken from no desktop in particular.",
@@ -90,7 +223,8 @@
     "GDVE5ZWp": {
       "source": "Close Quick Look",
       "where": [
-        "src/quickLookContent.tsx:143"
+        "src/quickLook.tsx:335",
+        "src/quickLookContent.tsx:205"
       ],
       "state": "draft",
       "unsure": "A name of a feature, taken from no desktop in particular.",
@@ -99,36 +233,53 @@
     "AD7DrIOh": {
       "source": "{$width} × {$height}",
       "where": [
-        "src/quickLookContent.tsx:145"
+        "src/quickLookContent.tsx:193"
       ],
       "state": "draft",
       "translation": "{$width} × {$height}"
     },
-    "Pwqkdw1v": {
-      "source": "Loading…",
+    "nEMSjjyr": {
+      "source": "Page {$page} of {$count}",
       "where": [
-        "src/quickLookContent.tsx:146"
+        "src/quickLookContent.tsx:194"
       ],
       "state": "draft",
-      "translation": "正在载入…"
+      "translation": "第 {$page} 页，共 {$count} 页"
     },
-    "DHhJ7smD": {
-      "source": "Previous",
+    "W2nQ8iYj": {
+      "source": "Thumbnails",
       "where": [
-        "src/quickLookContent.tsx:148"
+        "src/quickLookContent.tsx:208",
+        "src/quickLookContent.tsx:232"
       ],
       "state": "draft",
-      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
-      "translation": "上一个"
+      "translation": "缩略图"
     },
-    "hXzOVomn": {
-      "source": "Next",
+    "-HwLQ_Ax": {
+      "source": {
+        "match": [
+          "failure"
+        ],
+        "unsupported": "There is no preview for this file.",
+        "corrupt": "This PDF is damaged.",
+        "tooLarge": "This PDF is too large to preview.",
+        "locked": "This PDF needs a password.",
+        "other": "This file can’t be read."
+      },
       "where": [
-        "src/quickLookContent.tsx:149"
+        "src/quickLookContent.tsx:244"
       ],
       "state": "draft",
-      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
-      "translation": "下一个"
+      "translation": {
+        "match": [
+          "failure"
+        ],
+        "unsupported": "无法预览此文件。",
+        "corrupt": "此 PDF 已损坏。",
+        "tooLarge": "此 PDF 过大，无法预览。",
+        "locked": "此 PDF 需要密码。",
+        "other": "无法读取此文件。"
+      }
     },
     "2zUkLuvG": {
       "source": {
@@ -141,7 +292,7 @@
         "other": "This file can’t be read."
       },
       "where": [
-        "src/quickLookContent.tsx:156"
+        "src/quickLookContent.tsx:250"
       ],
       "state": "draft",
       "translation": {
@@ -154,6 +305,14 @@
         "other": "无法读取此文件。"
       }
     },
+    "wRR604zR": {
+      "source": "Pages",
+      "where": [
+        "src/quickLookPages.tsx:97"
+      ],
+      "state": "draft",
+      "translation": "页面"
+    },
     "A1taO8QU": {
       "source": "Search",
       "where": [
@@ -165,7 +324,7 @@
     "wP70B1Vi": {
       "source": "{$detail}, {$value}",
       "where": [
-        "src/sectionRow.tsx:224"
+        "src/sectionRow.tsx:235"
       ],
       "state": "draft",
       "translation": "{$detail}，{$value}"
@@ -180,7 +339,7 @@
         "other": "{$chosen} chosen"
       },
       "where": [
-        "src/selectable.ts:126"
+        "src/selectable.ts:113"
       ],
       "state": "draft",
       "translation": {
@@ -194,7 +353,7 @@
     "xhlGME_L": {
       "source": "{$name} added, {$count}",
       "where": [
-        "src/selectable.ts:129"
+        "src/selectable.ts:142"
       ],
       "state": "draft",
       "translation": "已添加“{$name}”，{$count}"
@@ -202,15 +361,23 @@
     "16-luW6m": {
       "source": "{$name} removed, {$count}",
       "where": [
-        "src/selectable.ts:129"
+        "src/selectable.ts:142"
       ],
       "state": "draft",
       "translation": "已取消“{$name}”，{$count}"
     },
+    "9dH8Zbyl": {
+      "source": "{$name}: {$tooltip}",
+      "where": [
+        "src/sidebar-tooltip.tsx:167"
+      ],
+      "state": "draft",
+      "translation": "{$name}：{$tooltip}"
+    },
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:713"
+        "src/sidebar.tsx:759"
       ],
       "state": "draft",
       "translation": "{$name}，第 {$at} 项，共 {$of} 项"
@@ -218,8 +385,8 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:769",
-        "src/table.tsx:1232"
+        "src/sidebar.tsx:820",
+        "src/table.tsx:1247"
       ],
       "state": "draft",
       "translation": "收起“{$name}”"
@@ -227,8 +394,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:769",
-        "src/table.tsx:1232"
+        "src/sidebar.tsx:820",
+        "src/table.tsx:1247"
       ],
       "state": "draft",
       "translation": "展开“{$name}”"
@@ -236,7 +403,7 @@
     "yQE2r9rW": {
       "source": "Loading",
       "where": [
-        "src/spinner.tsx:101"
+        "src/spinner.tsx:106"
       ],
       "state": "draft",
       "translation": "正在载入"
@@ -245,15 +412,31 @@
       "source": "{$title} Width",
       "where": [
         "src/splitView.tsx:361",
-        "src/table.tsx:1504"
+        "src/table.tsx:1520"
       ],
       "state": "draft",
       "translation": "“{$title}”宽度"
     },
+    "t2TMzsW9": {
+      "source": "Close Tab",
+      "where": [
+        "src/tabs.tsx:646"
+      ],
+      "state": "draft",
+      "translation": "关闭标签页"
+    },
+    "Db-TX4nT": {
+      "source": "New Tab",
+      "where": [
+        "src/tabs.tsx:661"
+      ],
+      "state": "draft",
+      "translation": "新建标签页"
+    },
     "xCJdfgN0": {
       "source": "Clear",
       "where": [
-        "src/textInput.tsx:246"
+        "src/textInput.tsx:302"
       ],
       "state": "draft",
       "translation": "清除"

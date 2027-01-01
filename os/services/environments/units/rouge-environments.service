@@ -1,6 +1,7 @@
 # Answers org.freedesktop.Flatpak for one person, in place of Flatpak's session
-# helper, and runs no command for anybody (os/services/environments/README.md;
-# task T2355). Started by the bus, at the first start of an app.
+# helper, and runs no command: a host command is refused, or passed on to
+# rouge-environments-sessions.service (os/services/environments/README.md;
+# tasks T2355, T2356). Started by the bus, at the first start of an app.
 [Unit]
 Description=Rouge dev environments: what starting an app asks of the session
 PartOf=graphical-session.target
@@ -9,6 +10,10 @@ PartOf=graphical-session.target
 # have them still answers, without the socket.
 Wants=rouge-environments-certs.socket rouge-environments-certs.service
 After=rouge-environments-certs.socket
+# The sessions of environments are asked for at a socket of their own, which
+# listens from the first start of an app on; so does the socket where host
+# commands are passed on.
+Wants=rouge-environments-sessions.socket rouge-environments-commands.socket
 StartLimitIntervalSec=0
 
 [Service]
@@ -49,6 +54,9 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-MemoryMax=32M
+# A message of the bus is read whole before anything can be said to it: the
+# largest a call can be, two 63 MB values, took 202 MB (2026-12-29). Its words
+# and variables are read no further than a command may be long.
+MemoryMax=384M
 MemorySwapMax=0
 TasksMax=16

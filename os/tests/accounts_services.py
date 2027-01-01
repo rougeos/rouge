@@ -1,4 +1,4 @@
-"""accounts_services.py: the parts of the accounts test for services: SV, AN, RP, AD and SP. Part of
+"""accounts_services.py: the parts of the accounts test for services: SV, AN, RP, AD, DT and SP. Part of
 accounts.py, which lists its files."""
 import os
 import time
@@ -12,7 +12,7 @@ from accounts_lib import *  # noqa: E402,F401,F403
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16", "SV17", "SV18"]
 SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
@@ -74,11 +74,17 @@ SV_TITLES = {
     "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
              "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
              "that can be opened are seen"),
+    "SV17": ("A service that cannot start costs little and comes back", "its start made to fail by a drop-in and the "
+             "socket called without pause for a minute: no call is answered, at most 30 starts and 10 s of processor "
+             "time over the idle machine's; the reason taken away, one call is answered, the socket never stopped"),
+    "SV18": ("A start stopped before the program costs little", "by an assert, then by a required unit that fails, the "
+             "socket called without pause for 20 s: at most 40 tries and 5 s of processor time over the idle machine's; "
+             "the reason taken away, a call is answered; the machine area's unit is paced the same way"),
 }
 
 
 def part_sv():
-    """SV1 to SV15: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV18: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -142,7 +148,8 @@ AN_TITLES = {
             "area, 0700, with a declared limit of 1 MiB"),
     "AN2": ("Each person has their own answers", "with two people signed in: what one saves the other's calls do not have; "
             "the question alone is answered once; a switch drawn before a change, or before the app was removed, changes "
-            "nothing (Changed); all of it is there in the next process after a kill"),
+            "nothing (Changed); all of it is there in the next process after a kill; "
+            "an app chosen for a kind of link is that person's alone, and goes when it is forgotten"),
     "AN3": ("Calls at once, and a person who takes all their places", "nobody can list or read the service's folder; of two "
             "switches at the same moment, drawn alike, one is kept and the other gets Changed; a person's fifth connection is "
             "closed without an answer while another person is served, and the first is served again after it; stopped, the "
@@ -376,4 +383,63 @@ def part_sp():
         b.poweroff()
         return
     record("SP-time", "Part SP's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
+# --- Confined on-device dictation service (T2621) ---------------------------------
+
+DTG = os.path.join(HERE, "dictation-guest.py")
+DT_IDS = ["DT1", "DT2", "DT3"]
+DT_TITLES = {
+    "DT1": ("Identity, hardening, and generic no-profile status",
+            "rouge-dictation user/group 863 with no home and nologin shell; rouge-accel group 846 with zero static "
+            "members in /etc/group; /run/rouge-dictation/socket mode 0666; systemd unit hardening properties and "
+            "systemd-analyze security <= 1.5; no maker dictation profile on generic TEST image; root and active "
+            "seat0 person ann receive available=false, accelerator='none', models=[]"),
+    "DT2": ("Caller refusal matrix on the booted image",
+            "active seat0 person ann succeeds as control; second signed-in person bob (background session), "
+            "non-root transient system unit (nobody), and a real offline Flatpak app running as ann even when "
+            "granted /run/rouge-dictation are all refused with com.rougeos.Dictation.NotAllowed; fails if DT1 failed"),
+    "DT3": ("Audio descriptor that never ends and worker cleanup",
+            "oversized regular file and endless-writer pipe FD are rejected promptly with audio_oversized; silent "
+            "stalled pipe FD times out cleanly with audio_timeout; client disconnect mid-job SIGKILLs and reaps the "
+            "worker subprocess promptly leaving zero leftover workers and NRestarts=0; follow-up GetStatus succeeds"),
+}
+
+
+def part_dt():
+    """DT1 to DT3: generic VM verification of rouge-dictation (T2621) on the
+    TEST image. Single boot, no outside network, two signed-in people (ann
+    active on seat0, bob in a background session) plus offline Flatpak repo."""
+    t0 = time.time()
+    b = Box("DT")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/dt && chmod 1777 /run/dt", check=True)
+        b.push(DTG, "/run/dt/dt.py")
+        b.push(FG_REPO, "/run/dt/flatpak-repo.sh")
+        b.run("chmod 644 /run/dt/dt.py /run/dt/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "ann", "bob").get("result", {})
+        if not all(isinstance(made.get(u), dict) and made[u].get("uid") for u in ("ann", "bob")):
+            raise RuntimeError(f"setup: {made}")
+        for u in ("ann", "bob"):
+            r = b.ag("prep", u, "in").get("result", {})
+            if r.get("ok") is not True:
+                raise RuntimeError(f"prep {u}: {r}")
+        rc, out = b.run("python3 -I /run/dt/dt.py run ann bob 2>/run/dt/dt.err", timeout=600)
+        if rc != 0:
+            raise RuntimeError(f"DT: the guest script ended with {rc}")
+        res, _ = sv_take(out, DT_IDS, "DT")
+        for tid, passed, evidence in res:
+            record(tid, *DT_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/dt/dt.err", timeout=60)
+        record("DT", "Dictation service (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("DT-time", "Part DT's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
     b.poweroff()

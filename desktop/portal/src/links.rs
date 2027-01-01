@@ -8,12 +8,13 @@
 //!   (`is_of_kind`). The front end has it and hands it on; nothing here logs or keeps it.
 //! - **Everything else is answered "cancelled"**: files, folders, no press.
 //!
-//! **The question of an app's own link is not drawn yet**, and nothing keeps a choice: [`Real`] says
-//! no to the first, so no such link is opened.
+//! **The question of an app's own link** is drawn by the desktop's program, which takes it from a socket
+//! of ours (`links/card.rs`); with none there, no such link is opened that was not chosen before.
 //!
 //! The requests are changed by one task, in the order the bus has them. What waits for a disk or the
 //! compositor is a task of each request's own.
 mod app;
+mod card;
 mod installed;
 mod press;
 mod requests;
@@ -35,11 +36,12 @@ use zbus::message::Builder;
 use zbus::zvariant::{ObjectPath, Value};
 use zbus::{Connection, Message};
 
-use self::app::{Card, Computer, Installed, NO_PRESS, Question, Reply};
+use self::app::{Computer, Installed, NO_PRESS};
 use self::requests::{Asked, Open, Requests, Task};
-use crate::dialogs::REQUEST;
+use crate::dialogs::{REQUEST, entry};
 use crate::{PATH, say};
 
+pub use self::card::{Desk, listen_in};
 pub use self::requests::Gate;
 
 const CHOOSER: &str = "org.freedesktop.impl.portal.AppChooser";
@@ -66,6 +68,8 @@ const MAX_LOOKS: usize = 2;
 /// compositor's answer. The person's press counts for some seconds, and the browser's window has to come within them.
 const BROWSER_WITHIN: Duration = Duration::from_secs(3);
 const PRESS_WITHIN: Duration = Duration::from_secs(2);
+/// How long the compositor gets to take where a link goes, before it is answered all the same.
+const GOES_TO_WITHIN: Duration = Duration::from_secs(1);
 /// An app that asked without a press is refused at once for this long, with no question to the
 /// compositor: a `Close` and a new request cost it nothing otherwise.
 const UNPRESSED_FOR: Duration = Duration::from_millis(500);
@@ -108,18 +112,21 @@ pub struct Links {
     places: Arc<Semaphore>,
     /// rouge-apps' socket.
     apps: PathBuf,
+    /// The questions that wait for the person.
+    desk: Arc<Desk>,
+    answers: store::Answers,
     out: Vec<Message>,
     said: HashMap<&'static str, Instant>,
 }
 
 impl Links {
-    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>) -> Self {
+    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>, desk: Arc<Desk>) -> Self {
         // (With no runtime folder the path leads nowhere, and no app's link is opened.)
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|folder| folder.is_absolute());
         let apps = runtime.map(|folder| folder.join("rouge-apps/apps")).unwrap_or_default();
         let own_turn = Arc::new(Semaphore::new(MAX_LOOKS));
         let places = Arc::new(Semaphore::new(MAX_OWN_PLACES));
-        Self { bus, events, tell, apps, own_turn, places, requests: Requests::new(gate), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(MAX_LOOKS)), out: Vec::new(), said: HashMap::new() }
+        Self { bus, events, tell, apps, desk, answers: store::Answers::default(), own_turn, places, requests: Requests::new(gate), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(MAX_LOOKS)), out: Vec::new(), said: HashMap::new() }
     }
 
     /// Returns only when it cannot go on, and says why.
@@ -236,17 +243,22 @@ impl Links {
             return self.answer(reply, CANCELED, HashMap::new());
         }
         let real = Real { bus: self.bus.clone(), disks: self.disks.clone(), turn: if is_web { self.turn.clone() } else { self.own_turn.clone() }, apps: self.apps.clone() };
+        let (bus, turn) = (self.bus.clone(), real.turn.clone());
         let (tell, done, asks) = (self.tell.clone(), path.clone(), app.to_owned());
         let work: Pin<Box<dyn Future<Output = Answer> + Send>> = match own_kind {
             // (An app's own link goes by rouge-apps alone: what the front end offers is not looked at.)
             Some(scheme) => {
-                let (scheme, places) = (scheme.to_owned(), self.places.clone());
-                Box::pin(async move { Answer { result: app::open(&real, &NoCard, &store::Answers::default(), &places, &asks, &scheme).await, note: None } })
+                let (scheme, places, desk, answers) = (scheme.to_owned(), self.places.clone(), self.desk.clone(), self.answers.clone());
+                Box::pin(async move { Answer { result: app::open(&real, &*desk, &answers, &places, &asks, &scheme).await, note: None } })
             }
             None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
         };
         let task = tokio::spawn(async move {
-            let _ = tell.send(Event::Done(done, serial, work.await)).await;
+            let answer = work.await;
+            if let Ok((choice, token)) = &answer.result {
+                brings_forward(&bus, turn, choice, token).await;
+            }
+            let _ = tell.send(Event::Done(done, serial, answer)).await;
         });
         // Until it is known that the person pressed: a `Close` may come first.
         self.keep_out(app);
@@ -273,6 +285,25 @@ impl Links {
             say(format_args!("opening {what} link: {why}"));
         }
     }
+}
+
+/// Before the answer, so before the app is started: the compositor is told which app the link goes to
+/// (`press::goes_to`). `name` is that of the app's entry, without `.desktop`. Only of a Flatpak's: the
+/// compositor knows no other by name, and another shows the token itself. A compositor that does not
+/// take it, or an entry that is not read in time, changes nothing else.
+async fn brings_forward(bus: &Connection, turn: Arc<Semaphore>, name: &str, token: &str) {
+    if token.is_empty() {
+        return;
+    }
+    let name = name.to_owned();
+    let Some(until) = Instant::now().checked_add(GOES_TO_WITHIN) else { return };
+    let _ = tokio::time::timeout(GOES_TO_WITHIN, async {
+        match on_a_thread(turn, move || entry::app_of(&name, until)).await.flatten() {
+            Some(app) => press::goes_to(bus, token, &app).await,
+            None => Ok(()),
+        }
+    })
+    .await;
 }
 
 /// Whether the link is of the kind that `content_type` names: what stands before its first colon,
@@ -307,20 +338,6 @@ impl Computer for Real {
 
     async fn links(&self, scheme: &str) -> Option<Vec<Installed>> {
         installed::links(&self.apps, scheme).await
-    }
-}
-
-/// The question card. **This is where its answer comes in**; none is drawn yet, so nobody can be asked,
-/// the answer is no, and nothing says that the screen is unlocked.
-struct NoCard;
-
-impl Card for NoCard {
-    async fn ask(&self, _question: Question) -> Option<Reply> {
-        None
-    }
-
-    async fn is_unlocked(&self) -> bool {
-        false
     }
 }
 
@@ -491,13 +508,6 @@ mod tests {
             assert!(!counts(None, Some("a.Only")).await, "not installed");
         });
         std::fs::remove_dir_all(root).expect("removed");
-    }
-
-    #[test]
-    fn until_there_is_a_card_nobody_is_asked_and_the_screen_is_not_unlocked() {
-        let runtime = tokio::runtime::Builder::new_current_thread().build().expect("a runtime");
-        let question = Question { browser: "a.b".into(), scheme: "example".into(), apps: Vec::new() };
-        assert_eq!(runtime.block_on(async { (NoCard.ask(question).await, NoCard.is_unlocked().await) }), (None, false));
     }
 
     #[test]

@@ -91,7 +91,7 @@ runs:
       # T535: the app of kit/packages/components/test/app/overlaySurfaces.tsx with the native
       # module above, its menus in the window and then in child panels of their own
       # (KIT_OVERLAY_SURFACES=1), input posted through the system. Nothing is installed but the
-      # workspace's npm ci. UNJUDGED (2): the session took no posted
+      # workspace's yarn install. UNJUDGED (2): the session took no posted
       # input; a warning with its reason, as for the flick.
       if: ${{ !cancelled() && inputs.ready == 'true' && steps.flick.outcome == 'success' }}
       shell: bash
@@ -99,8 +99,8 @@ runs:
         echo "::group::"'Menus in a surface of their own, at a small window'\''s edges (os.mac, T535)'
         trap 'echo ::endgroup::' EXIT
         t=$(date +%s); code=0
-        # A failure of npm ci (the registry included) fails the step loudly, never a pass.
-        { node --version; npm ci --no-audit --no-fund; } >"$KIT_CI_LOGS/overlay-mac-setup.log" 2>&1 || code=$?
+        # A failure of yarn install (the registry included) fails the step loudly, never a pass.
+        { node --version; bash kit/tests/ci/yarn-install.sh; } >"$KIT_CI_LOGS/overlay-mac-setup.log" 2>&1 || code=$?
         n=$(( $(date +%s) - t ))
         if [ "$code" = 0 ]; then
           (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry overlaySurfaces.tsx --css app.css --out dist/overlay_surfaces.mjs) \
@@ -109,7 +109,7 @@ runs:
         b=$(( $(date +%s) - t - n ))
         if [ "$code" != 0 ]; then
           tail -30 "$KIT_CI_LOGS/overlay-mac-setup.log"
-          echo "FAIL os.mac: its app does not build (exit $code; npm ci ${n}s, the bundle ${b}s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "FAIL os.mac: its app does not build (exit $code; yarn install ${n}s, the bundle ${b}s)" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$code"
         fi
         # Ten minutes at most: macOS has no timeout(1), so perl's alarm ends it (exit 142).
@@ -125,13 +125,13 @@ runs:
           out="FAIL os.mac: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/overlay-mac.log" | tr '\n' ' ' | cut -c1-600)"
           echo "$out"
         fi
-        { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code, $(printf '%s\n' "$out" | grep -c '^WAIT ' || true) waits ran out"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|WAIT|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        { echo; echo "os.mac: ${s}s in all (yarn install ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code, $(printf '%s\n' "$out" | grep -c '^WAIT ' || true) waits ran out"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|WAIT|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: A window's first frame on screen holds its content (os.mac, T590)
       # T590: the app of kit/packages/components/test/app/firstContent.tsx with its first render
       # kept back 1.5 s, and the native module above: the window must not come on screen before
       # that render's frame (the owner's rule: a window never opens blank). Uses the workspace's
-      # npm ci from the step above. UNJUDGED (2): the app drew nothing, or the window server never
+      # yarn install from the step above. UNJUDGED (2): the app drew nothing, or the window server never
       # listed its window; a warning with its reason.
       if: ${{ !cancelled() }}
       shell: bash
@@ -341,6 +341,33 @@ runs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.several: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - name: A list keeps its focused look as its row menu goes (os.mac.row-menu, T2863)
+      # T2863: the Linux part's own app (rowMenu.tsx) with the menu drawn in the window, the native
+      # module and the workspace above; presses and keys are posted through the system. Every drawn
+      # frame of the selected row is read. UNJUDGED (2): no press or key reached the window.
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        echo "::group::"'A list keeps its focused look as its row menu goes (os.mac.row-menu, T2863)'
+        trap 'echo ::endgroup::' EXIT
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/row-menu-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry rowMenu.tsx --css app.css --out dist/rowMenu.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.row-menu: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/row_menu_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.row-menu: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.row-menu UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.row-menu: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: An app hears Control-Tab (os.mac.control-tab, T991)
       # T991: the app of kit/packages/components/test/app/controlTab.tsx, with the native module and
       # the workspace above; its keys are posted through the system. UNJUDGED (2): no press or key
@@ -367,6 +394,33 @@ runs:
         { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.control-tab UNJUDGED::${l:0:900}"; done
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+    - name: The keys that leave the editor of a document (os.mac.document-tab, T791)
+      # T791: the app of kit/packages/components/test/app/documentTab.tsx, with the native module and
+      # the workspace above; its keys are posted through the system. UNJUDGED (2): no press or key
+      # reached the window.
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        echo "::group::"'The keys that leave the editor of a document (os.mac.document-tab, T791)'
+        trap 'echo ::endgroup::' EXIT
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/document-tab-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry documentTab.tsx --css app.css --out dist/documentTab.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.document-tab: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/document_tab_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.document-tab: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.document-tab UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.document-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
     - name: What VoiceOver needs from a list, a table and a sidebar (os.mac.reader-rows, T1084)
       # T1084, T1121, T1122: the apps focusring.tsx, longLists.tsx and chosenResult.tsx of
@@ -533,7 +587,7 @@ runs:
     - name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)
       # The Linux part's own script and app, driven through the inspect interface (no posted input,
       # so nothing here is UNJUDGED); the focus ring's check needs real keys and is Linux's. Uses
-      # the workspace's npm ci from the step above.
+      # the workspace's yarn install from the step above.
       if: ${{ !cancelled() }}
       shell: bash
       run: |
@@ -557,9 +611,29 @@ runs:
         fi
         { echo; echo "scroll-into-view: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - name: A movement filmed with no window (film, T2924)
+      # `kit-canvas film` on a movement known to the pixel, with the front app, every window and the
+      # Dock read throughout (packages/canvas/test/film.check.mjs). No posted input, so nothing here
+      # is UNJUDGED. Uses the native module and the workspace above.
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        echo "::group::"'A movement filmed with no window (film, T2924)'
+        trap 'echo ::endgroup::' EXIT
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/film-mac.log"
+        # Five minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 300 node kit/packages/canvas/test/film.check.mjs 2>>"$log") || code=$?
+        if [ "$code" != 0 ]; then
+          out="$out
+        FAIL film: exit $code: $(tail -5 "$log" | tr '\n' ' ' | cut -c1-600)"
+        fi
+        printf '%s\n' "$out"
+        { echo; echo "film: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|\[film\]) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: A blurred panel stays blurred in a group that fades, tilts or stretches (blur-layers, T1123)
       # The Linux part's own script and app, on this runner's own GPU; it posts no input and opens one
-      # window, so nothing here is UNJUDGED. Uses the workspace's npm ci from the step above.
+      # window, so nothing here is UNJUDGED. Uses the workspace's yarn install from the step above.
       if: ${{ !cancelled() }}
       shell: bash
       run: |
@@ -590,7 +664,7 @@ runs:
     - name: An element's accessible description, as assistive technology reads it (description, T544)
       # The Linux part's own script and app; here it reads through the system's accessibility
       # interface (macax.swift). UNJUDGED (2): the system does not let the check read other apps.
-      # Uses the workspace's npm ci from the step above.
+      # Uses the workspace's yarn install from the step above.
       if: ${{ !cancelled() }}
       shell: bash
       run: |
@@ -683,7 +757,7 @@ runs:
         # A Node that does not load TypeScript is given the tests compiled (bun:*: the modules of
         # another runtime, which the package's platform file names and Node never loads).
         if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
-          npx --no-install esbuild "${tests[@]}" --bundle --platform=node --format=esm '--external:bun:*' --outdir="$RUNNER_TEMP/fs-tests" --out-extension:.js=.mjs || code=$?
+          node_modules/.bin/esbuild "${tests[@]}" --bundle --platform=node --format=esm '--external:bun:*' --outdir="$RUNNER_TEMP/fs-tests" --out-extension:.js=.mjs || code=$?
           tests=("$RUNNER_TEMP"/fs-tests/*.test.mjs)
         fi
         [ "$code" != 0 ] || CI=1 KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \

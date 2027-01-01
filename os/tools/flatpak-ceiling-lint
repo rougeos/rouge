@@ -94,7 +94,7 @@ USER_DIRS = ["xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-p
 # them, and the other paths that lead to xdg-run, given to no app
 # (ceiling_run_names and ceiling_never_dirs in our Flatpak patch 0003; the
 # self-test compares them).
-RUN_NAMES = ["xdg-run/rouge-apps"]
+RUN_NAMES = ["xdg-run/rouge-apps", "xdg-run/rouge-media", "xdg-run/rouge-environments"]
 NEVER_DIRS = ["/run/user", "/var/run"]
 IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
@@ -496,7 +496,7 @@ def self_test():
         ("test, #yes block reported", "test", yes, 0),
         ("product, #yes block refused", "product", yes, 1),
         ("test, nobody is asked", "test", unasked, 0),
-        ("test, the user's folder without a question", "test", unasked + b"#yes\nfilesystem ~/user\n#end\n", 0),
+        ("test, the user's folder without a question", "test", unasked + b"#yes\nfilesystem ~/files\n#end\n", 0),
         ("product, nobody is asked", "product", unasked, 1),
         ("product, not asked about files", "product", unasked + b"ask notifications\n", 1),
         ("product, not asked about notifications", "product", unasked + b"ask files\n", 1),
@@ -507,12 +507,16 @@ def self_test():
         ("asked whether it is you, and the raw system bus", "test", good + b"socket system-bus\n", 1),
         ("asked whether it is you, and another system name", "test", good + b"system-talk org.freedesktop.UPower\n", 0),
         ("product, a question that is a comment", "product", unasked + b"ask files\n#ask notifications\n", 1),
-        ("asked, and given all the same", "test", good + b"filesystem ~/user\n", 1),
-        ("asked, and given to read", "test", good + b"#yes\nfilesystem ~/user:ro\n#end\n", 1),
-        ("asked, and a part given", "product", good + b"filesystem ~/user/Music\n", 1),
+        ("asked, and given all the same", "test", good + b"filesystem ~/files\n", 1),
+        ("asked, and given to read", "test", good + b"#yes\nfilesystem ~/files:ro\n#end\n", 1),
+        ("asked, and a part given", "product", good + b"filesystem ~/files/Music\n", 1),
         ("asked, and the whole home given", "test", good + b"filesystem home\n", 1),
         ("asked, and the host given", "test", good + b"filesystem host:ro\n", 1),
         ("asked, and another folder of theirs given", "product", good + b"filesystem ~/Downloads:ro\n", 1),
+        ("asked, and the Trash given", "product", good + b"filesystem ~/trash\n", 1),
+        ("asked, and the settings given", "product", good + b"filesystem ~/config:ro\n", 1),
+        ("asked, and every app's folder given", "product", good + b"filesystem ~/apps\n", 1),
+        ("asked, and the home by its sign given", "product", good + b"filesystem ~\n", 1),
         ("asked, and every home given", "test", good + b"filesystem /var/home\n", 1),
         ("asked, and one home given, spelt otherwise", "test", good + b"filesystem /./home//someone\n", 1),
         ("asked, and the disks given", "test", good + b"filesystem /run/media/:ro\n", 1),
@@ -541,12 +545,19 @@ def self_test():
         ("the same, to read", "test", good + b"filesystem xdg-run/pipewire-0:ro\n", 1),
         ("a socket of xdg-run in a block refused", "test", good + b"#open\nfilesystem xdg-run/bus\n#end\n", 1),
         ("a socket of xdg-run refused, spelt otherwise", "test", good + b"filesystem \\xdg-run/./bus\n", 1),
+        ("the X servers' sockets refused", "test", good + b"filesystem xdg-run/rouge-x11\n", 1),
+        ("one X server's socket refused", "product", good + b"filesystem xdg-run/rouge-x11/a-1/X0:ro\n", 1),
+        ("the voice's folder refused", "test", good + b"filesystem xdg-run/speech-dispatcher\n", 1),
         ("a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps\n", 0),
         ("a folder on the short list, spelt otherwise", "product", good + b"filesystem xdg-run//./rouge-apps/\n", 0),
         ("a socket in a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps/apps:ro\n", 0),
         ("a name that begins like one on the list", "test", good + b"filesystem xdg-run/rouge-apps-rules\n", 1),
         ("a name of the list, lower down", "test", good + b"filesystem xdg-run/other/rouge-apps\n", 1),
         ("out of a folder on the list again", "test", good + b"filesystem xdg-run/rouge-apps/../bus\n", 1),
+        ("the decoder's folder, on the short list", "product", good + b"filesystem xdg-run/rouge-media\n", 0),
+        ("the decoder's socket", "product", good + b"filesystem xdg-run/rouge-media/decode:ro\n", 0),
+        ("the folder beside the decoder's, which begins alike", "test", good + b"filesystem xdg-run/rouge-media-shares\n", 1),
+        ("a name that only begins like the decoder's", "test", good + b"filesystem xdg-run/rouge-mediax/decode:ro\n", 1),
         ("a hidden ~/ path", "product", good + b"filesystem ~/.themes:ro\n", 0),
         ("the folder of Flatpak's helper refused", "test", good + b"filesystem xdg-run/.flatpak-helper\n", 1),
         ("product, session bus refused", "product", good + b"socket session-bus\n", 1),
@@ -598,7 +609,7 @@ def self_test():
         ok = got == want
         bad += not ok
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
-    listed = good + b"#yes\nfilesystem ~/user\n#end\n"
+    listed = good + b"#yes\nfilesystem ~/files\n#end\n"
     product = good  # its two "ask" lines are the ones that the TEST list lacks
     tested = listed.replace(b"ask files\nask notifications\nask reauthentication\n", b"")
     pairs = [
@@ -638,7 +649,12 @@ def self_test():
             ("a grant: a block", ours + b"#open\nshared ipc\n#end\n", 1),
             ("a grant: a question", ours + b"ask files\n", 1),
             ("a grant: something else", ours + b"device all\n", 0),
-            ("a grant: another version", ours.replace(b" 1\n", b" 2\n", 1), 1)):
+            ("a grant: another version", ours.replace(b" 1\n", b" 2\n", 1), 1),
+            ("a grant: the decoder's socket, to read", ours.replace(b"rouge-apps/apps", b"rouge-media/decode"), 0),
+            ("a grant: the sessions' socket, to read", ours.replace(b"rouge-apps/apps", b"rouge-environments/sessions.sock"), 0),
+            ("a grant: the sessions' folder", ours.replace(b"rouge-apps/apps", b"rouge-environments"), 1),
+            ("a grant: the decoder's folder", ours.replace(b"rouge-apps/apps", b"rouge-media"), 1),
+            ("a grant: the decoder's socket, not only to read", ours.replace(b"rouge-apps/apps:ro", b"rouge-media/decode"), 1)):
         with tempfile.TemporaryDirectory() as folder:
             os.mkdir(os.path.join(folder, "in"))
             with open(os.path.join(folder, "in", "one"), "wb") as f:

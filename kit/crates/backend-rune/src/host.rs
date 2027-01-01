@@ -15,11 +15,12 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
+use kit_core::document::text_offset;
 use kit_core::props::{ScrollOffset, WindowProps};
-use kit_core::protocol::{Batch, Event, Kind, Op};
+use kit_core::protocol::{Batch, Event, Kind, Op, TextTop};
 use kit_core::style::Env;
 use kit_core::{NOWHERE, NodeId, ROOT};
-use kit_core::tree::{Effect, Place, Tree};
+use kit_core::tree::{Effect, Gone, Place, Tree};
 use rune::{Spring, TextEdit, Tx};
 
 use crate::drawers::{self, Drawer};
@@ -74,8 +75,8 @@ pub(crate) struct Share {
     pub root: Option<NodeId>,
     /// In order.
     pub effects: Vec<Effect>,
-    /// The keys of what the batches deleted, wherever it was ([`Tree::take_lost_keys`]).
-    pub lost: Vec<Rc<HashSet<String>>>,
+    /// What the batches deleted and made, wherever it was ([`Tree::take_gone`]).
+    pub gone: Vec<Rc<Gone>>,
     /// What it draws may have changed.
     pub is_changed: bool,
     /// The change moves as each element's motion asks (`Batch::animate`).
@@ -98,7 +99,7 @@ impl Share {
     pub(crate) fn add(&mut self, later: Share) {
         self.root = later.root.or(self.root);
         self.effects.extend(later.effects);
-        self.lost.extend(later.lost);
+        self.gone.extend(later.gone);
         self.is_changed |= later.is_changed;
         self.is_animated |= later.is_animated;
         self.landing.extend(later.landing);
@@ -189,7 +190,7 @@ pub(crate) struct Left {
     pub effects: Vec<(Place, Effect)>,
     /// The roots whose content changed.
     pub touched: Vec<NodeId>,
-    pub lost: Rc<HashSet<String>>,
+    pub gone: Rc<Gone>,
     pub is_animated: bool,
     pub landing: Rc<Landing>,
     pub presenting: Option<Rc<Presenting>>,
@@ -234,7 +235,11 @@ impl Program {
         }
         drop(overlays);
         let warnings = tree.take_warnings();
+        let lost = crate::own_drag::lost(&tree);
         drop(tree);
+        if let Some(event) = lost {
+            emit(event);
+        }
         for message in problems {
             emit(Event::Error { message });
         }
@@ -284,6 +289,9 @@ pub struct Host {
     pub root: NodeId,
     /// Which of the program's states this is.
     pub(crate) slot: Slot,
+    /// The scroll areas the app has on their way by themselves (`Effect::Fling`), by their keys,
+    /// and their speeds.
+    pub(crate) flinging: HashMap<String, f32>,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
     /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
@@ -292,6 +300,12 @@ pub struct Host {
     pub initial_selections: HashSet<NodeId>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// The place in its text that each new multi-line input is to open at, until it has (place.rs).
+    pub(crate) text_places: HashMap<NodeId, (usize, f32)>,
+    /// What was last at the top of each input that tells of it (place.rs).
+    pub(crate) tops: RefCell<HashMap<NodeId, Option<TextTop>>>,
+    /// What each document's lines were when the app was last told its text (document.rs).
+    pub(crate) told_blocks: RefCell<HashMap<NodeId, Vec<rune::Block>>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
     pub(crate) waiting_inserts: Vec<(NodeId, String)>,
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
@@ -308,6 +322,9 @@ pub struct Host {
     /// The display server's own word on whether the window is the active one, once it has given
     /// it (Wayland windows); None where it never does, and the look follows the keyboard.
     pub window_activated: Option<bool>,
+    /// Whether the window has the keyboard now, as the renderer said it last: at once, ahead of
+    /// what it queues for the window's next frame (activation.rs). None before it has said.
+    pub has_keyboard: Option<bool>,
     /// The window was active or had the keyboard since it was last left: only then does leaving
     /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
     pub window_in_use: bool,
@@ -456,12 +473,13 @@ impl Host {
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
         let comes_to_rest = share.effects.contains(&Effect::Rest);
-        self.carry_out(share.effects, &share.lost, tx);
+        self.carry_out(share.effects, &share.gone, tx);
         match share.closes {
             Some(Drawer::Surface(o)) => {
                 #[cfg(feature = "overlay-surfaces")]
                 crate::popups::surface_closing(self);
                 crate::material::forget(self.slot);
+                crate::capture::forget(self.slot);
                 #[cfg(target_os = "linux")]
                 crate::window_pictures::forget(self.slot);
                 o.close();
@@ -492,6 +510,10 @@ impl Host {
                     presenting.is_shown();
                 }
             });
+        }
+        // A surface has no more to heed than what judges its inputs (signals.rs).
+        if crate::shell::active() && self.tree().has_content(self.root) {
+            crate::signals::has_content(self, tx);
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again || is_awaited || comes_to_rest
@@ -544,7 +566,20 @@ impl Host {
         if self.is_password(id) {
             return crate::password::edited(self, id);
         }
-        let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
+        let document = self.tree().inputs.get(&id).filter(|i| i.document).map(|i| i.value.clone());
+        let Some(e) = self.editors.get_mut(&id) else { return };
+        let v = match document {
+            Some(before) => crate::document::read(e, &before),
+            None => e.text.clone(),
+        };
+        if e.has_title_line() {
+            self.told_blocks.get_mut().insert(id, e.blocks().to_vec());
+        }
+        self.tell_input(id, v);
+    }
+
+    /// Tells the app that an input has the text `v` now.
+    pub(crate) fn tell_input(&self, id: NodeId, v: String) {
         let seq = self.tree_mut().input_edited(id, &v);
         if let Some(seq) = seq {
             emit(Event::Input { id, v, seq })
@@ -559,8 +594,13 @@ impl Host {
             return;
         }
         let Some(sel) = self.tree().nodes.get(&id).and_then(|n| n.props.initial_selection) else { return };
-        if let Some(e) = self.editors.get_mut(&id) {
-            let (start, end) = sel.byte_range(&e.text);
+        if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
+            let (start, end) = if i.document {
+                let (start, end) = sel.byte_range(&i.value);
+                (text_offset(&i.value, start), text_offset(&i.value, end))
+            } else {
+                sel.byte_range(&e.text)
+            };
             e.set_selection(start, end);
         }
     }
@@ -576,13 +616,22 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::swipe::forget_deleted(gone);
         crate::reorder::forget_deleted(gone);
         crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
+        crate::terminal::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
+            sh.windows.remove(id);
+            if let Some(name) = sh.strips.remove(id) {
+                for value in [format!("{name}.above"), format!("{name}.below"), name] {
+                    sh.values.remove(&value);
+                }
+            }
+            sh.erasers.remove(id);
             sh.at_end.remove(id);
             sh.ranges.remove(id);
             sh.rects.remove(id);
@@ -611,7 +660,18 @@ impl Host {
         self.program.hear(&b);
         let had_nodes = !self.tree().nodes.is_empty();
         let is_animated = b.is_moving();
-        self.program.tree.borrow_mut().animate(b.animate);
+        {
+            let mut tree = self.program.tree.borrow_mut();
+            tree.animate(b.animate);
+            // What an area held before the batch says whether bringing into view moves there.
+            if b.ops.iter().any(|op| matches!(op, Op::Show { .. } | Op::Reveal { .. })) {
+                tree.note_standing();
+            }
+        }
+        // Before the frame that first draws code, which the handler's end sees to.
+        if let Some((sans, mono)) = crate::code_font::first_in(&b.ops) {
+            tx.set_font_families(sans, mono);
+        }
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -628,11 +688,11 @@ impl Host {
                 effect => self.effect(effect, tx),
             }
         }
-        let (touched, lost) = {
+        let (touched, gone) = {
             let mut tree = self.program.tree.borrow_mut();
-            (tree.take_touched(), Rc::new(tree.take_lost_keys()))
+            (tree.take_touched(), Rc::new(tree.take_gone()))
         };
-        let left = Left { effects, touched, lost, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let left = Left { effects, touched, gone, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
             #[cfg(target_os = "linux")]
@@ -660,8 +720,8 @@ impl Host {
     }
 
     /// Does what the batches asked of the backend, in the root that holds the elements: the focus, the
-    /// scrolling and the editors are each root's own. `lost`: the keys of what they deleted.
-    fn carry_out(&mut self, effects: Vec<Effect>, lost: &[Rc<HashSet<String>>], tx: &mut Tx) {
+    /// scrolling and the editors are each root's own. `gone`: what they deleted and made.
+    fn carry_out(&mut self, effects: Vec<Effect>, gone: &[Rc<Gone>], tx: &mut Tx) {
         // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
         // does, when nothing in the window has the focus and the app moves none in these batches
         // (the first such field that is still there), unless it is inside an element that ignores
@@ -671,9 +731,12 @@ impl Host {
         // rule (T094).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
+        // The focus on a control that these batches removed is on nothing.
+        let focused = tx.focused().filter(|key| !self.is_removed(key, gone));
         // What has the keyboard keeps it when this batch switched it off (field_edits.rs). A move of
         // the focus that the batch asks for comes after, and takes it away as any move does.
-        self.keeps_keyboard(tx.focused());
+        self.keeps_keyboard(focused);
+        let is_free = focused.is_none();
         for fx in effects {
             // What is for a node in a popup of its own is done there (popups.rs).
             #[cfg(feature = "overlay-surfaces")]
@@ -690,13 +753,38 @@ impl Host {
             }
             self.effect(fx, tx);
         }
-        // The focus on an element that these batches removed is on nothing: what takes its place may ask.
-        let is_free = tx.focused().is_none_or(|key| lost.iter().any(|keys| keys.contains(key)) && self.tree().find_key(key).is_none());
         if !moves_focus && is_free && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
             // Once the field is shown: a window that is not drawing yet, or a field that comes
             // in with its motion, takes it when it does.
             tx.focus_when_shown(key, false);
         }
+    }
+
+    /// Whether the control keyed `key` before these batches is one that they removed. A control is
+    /// its node and not its key: a new one under the same key (the next page's button, with the
+    /// same `testID`) is another control.
+    fn is_removed(&self, key: &str, gone: &[Rc<Gone>]) -> bool {
+        gone.iter().any(|g| g.keys.contains(key))
+            && !self.tree().nodes.iter().any(|(id, n)| n.key == key && !gone.iter().any(|g| g.made.contains(id)))
+    }
+
+    /// The keys of the scroll areas and lists around the element keyed `key`.
+    fn areas_around(&self, key: &str) -> Vec<String> {
+        let tree = self.tree();
+        let mut areas = Vec::new();
+        let Some(mut at) = tree.nodes.values().find(|n| n.key == key).map(|n| n.parent) else {
+            return areas;
+        };
+        while let Some(n) = tree.nodes.get(&at) {
+            if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+                areas.push(n.key.clone());
+            }
+            if at == ROOT || n.parent == at {
+                break;
+            }
+            at = n.parent;
+        }
+        areas
     }
 
     /// A node's key, while it is in the tree.
@@ -761,6 +849,9 @@ impl Host {
             edit.set_single_line(!i.multiline);
             edit.set_secure(i.secure);
             edit.set_revealed(i.revealed);
+            if i.document {
+                crate::document::fill(&mut edit, &i.value);
+            }
             self.editors.insert(id, edit);
         }
         if self.editors.contains_key(&id) {
@@ -775,6 +866,9 @@ impl Host {
         self.initial_selections.remove(&id);
         self.waiting_inserts.retain(|(i, _)| *i != id);
         self.carets.get_mut().remove(&id);
+        self.text_places.remove(&id);
+        self.tops.get_mut().remove(&id);
+        self.told_blocks.get_mut().remove(&id);
         if let Some(e) = self.editors.remove(&id) {
             crate::autocorrect::set_correcting(e.model_id(), false);
         }
@@ -795,6 +889,31 @@ impl Host {
         self.editors.keys().copied().collect::<Vec<_>>().into_iter().for_each(|id| self.forget_input(id));
     }
 
+    /// Scrolls the area `key` on by itself at this speed, in points a second (positive: further
+    /// from its start), to that end; 0 stops it. A menu's list that was on its way stops on a row.
+    fn fling(&mut self, key: String, speed: f32, tx: &mut Tx) {
+        // The fling's velocity is the content's, so it is the offset's turned round.
+        if speed != 0.0 {
+            self.flinging.insert(key.clone(), speed);
+            // So small a deceleration that the speed stays as asked for as long as any menu is long.
+            // Nothing moves by itself under the fingers: it starts when they lift.
+            let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true).without_snap().after_lift();
+            return tx.fling_with(key, [0.0, -speed], steady);
+        }
+        let was = self.flinging.remove(&key);
+        let row = self.tree().nodes.values().find(|n| n.key == key).and_then(|n| n.props.end_strips);
+        match (was, row) {
+            // A deceleration that would rest half a row on: the list snaps to the row that way, and
+            // keeps its speed into it (`snap_on_glide`).
+            (Some(was), Some(row)) => {
+                // With two fingers on the pad that scroll never ran: nothing is left to stop.
+                let stop = rune::ScrollFling::deceleration(was * was / row).keep_under_reduced_motion(true).unless_held();
+                tx.fling_with(key, [0.0, -was], stop)
+            }
+            _ => tx.stop_scroll(key),
+        }
+    }
+
     pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -807,6 +926,7 @@ impl Host {
             }
             Effect::Blur => tx.blur(),
             Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
+            Effect::ZoomMove(id, x, y, animated) => crate::zoom_view::move_to(id, x, y, animated, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();
@@ -824,34 +944,74 @@ impl Host {
                     tx.scroll_to_bottom_instant(key);
                 }
             }
-            // A place shown at once, in the frame that draws this batch (a list built already
-            // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
-            // unless it is already in view.
-            Effect::Show(key, id, place) => match place {
-                // Its first and last edge along the way it scrolls: up and down, unless it
-                // scrolls sideways only (an end past the content is held to it).
-                kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
-                kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
-                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
-                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
-                // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
-                // `scroll_to_y` move the nearest area around it that does.
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
-                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::record_key(self, id, &k)),
-                // The smallest move, at once (the renderer's reveal is not animated).
-                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::record_key(self, id, &k)),
-                // The row's top at the list's, wherever the list was: from the rows as laid out in
-                // this commit, one not built yet included (the renderer builds it and places it again).
-                kit_core::props::ScrollPlace::Top { key: k, inset } => {
-                    let below = inset.unwrap_or_else(|| self.start_fade(id));
-                    tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
+            // A place shown, in the frame that draws this batch (a list built already scrolled, or
+            // moved with its new rows), or moved to (moves.rs): a row by its virtual slot's key,
+            // centred unless it is already in view.
+            Effect::Show(key, id, place, moves) => {
+                let moves = crate::moves::may_move(moves);
+                match place {
+                    // Its first and last edge along the way it scrolls: up and down, unless it
+                    // scrolls sideways only (an end past the content is held to it).
+                    kit_core::props::ScrollPlace::Start if moves && self.is_sideways(id) => crate::moves::to(tx, key, 0.0, f32::NAN),
+                    kit_core::props::ScrollPlace::End if moves && self.is_sideways(id) => crate::moves::to(tx, key, f32::MAX, f32::NAN),
+                    kit_core::props::ScrollPlace::Start if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, 0.0),
+                    kit_core::props::ScrollPlace::End if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, f32::MAX),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if moves && self.is_sideways(id) => crate::moves::to(tx, key, x, f32::NAN),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) if moves => crate::moves::to(tx, self.scroller(key, id), f32::NAN, y),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) if moves => crate::moves::to(tx, self.scroller(key, id), x, y),
+                    kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
+                    kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
+                    kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
+                    kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
+                    // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
+                    // `scroll_to_y` move the nearest area around it that does.
+                    kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
+                    kit_core::props::ScrollPlace::Row(k) => {
+                        let row = crate::template::record_key(self, id, &k);
+                        if moves {
+                            crate::moves::to_middle(tx, key, row);
+                        } else {
+                            tx.scroll_center_unless_visible_in_instant(key, row);
+                        }
+                    }
+                    // The smallest move.
+                    // A place in a new input's text is found once it is laid out (place.rs). Until
+                    // then it is at its start, not where one of the same key was left.
+                    kit_core::props::ScrollPlace::Line { at, into } => {
+                        self.text_places.insert(id, (at, into));
+                        tx.scroll_to_y(self.scroller(key, id), 0.0);
+                    }
+                    kit_core::props::ScrollPlace::Visible(k) => {
+                        let row = crate::template::record_key(self, id, &k);
+                        if moves {
+                            let around = self.areas_around(&key);
+                            crate::moves::into_view(tx, Some(key), row, around);
+                        } else {
+                            tx.scroll_into_view_in(key, row);
+                        }
+                    }
+                    // The row's top at the list's, wherever the list was: from the rows as laid out
+                    // in this commit, one not built yet included (the renderer builds it and places
+                    // it again). Always at once.
+                    kit_core::props::ScrollPlace::Top { key: k, inset } => {
+                        let below = inset.unwrap_or_else(|| self.start_fade(id));
+                        tx.scroll_key_to(crate::template::record_key(self, id, &k), below)
+                    }
                 }
-            },
+            }
             // Any element, in the nearest scroll areas around it, both ways.
-            Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Reveal(key, moves) => {
+                if crate::moves::may_move(moves) {
+                    let around = self.areas_around(&key);
+                    crate::moves::into_view(tx, None, key, around);
+                } else {
+                    tx.scroll_into_view(key);
+                }
+            }
             Effect::Say(_, words) => tx.announce(words, rune::LiveRegion::Polite),
+            Effect::Fling(key, speed) => self.fling(key, speed, tx),
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.
@@ -876,9 +1036,14 @@ impl Host {
             Effect::InputCreated(id) => self.make_editor(id),
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
-                    e.replace_text(&i.value);
+                    if i.document {
+                        crate::document::fill(e, &i.value);
+                    } else {
+                        e.replace_text(&i.value);
+                    }
                     // The edit count is unchanged, and the caret may be at the same byte.
                     self.carets.get_mut().remove(&id);
+                    self.told_blocks.get_mut().remove(&id);
                 }
                 self.select_initially(id);
             }
@@ -887,6 +1052,13 @@ impl Host {
                     e.set_secure(i.secure);
                     e.set_revealed(i.revealed);
                     e.set_single_line(!i.multiline);
+                    if i.document != e.has_title_line() {
+                        e.set_title_line(i.document);
+                        e.set_blocks(Vec::new());
+                        if i.document {
+                            crate::document::fill(e, &i.value);
+                        }
+                    }
                 }
             }
             Effect::InputRemoved(id) => self.forget_input(id),

@@ -260,13 +260,13 @@ impl Dispatch2<ExtIdleNotificationV1, Comp> for NoticeData {
 impl Comp {
     /// The person did something with a device: who was told that nobody is
     /// there is told now that someone is.
-    pub fn person_input(&mut self) {
+    pub fn person_input(&mut self, is_key: bool) {
         // (What a device still says as another session takes it is that keys were let go.)
         if self.is_behind() {
             return;
         }
         self.sleep_draws();
-        self.unused_input();
+        self.unused_input(is_key);
         let now = self.start.elapsed();
         self.away.input(now);
         for who in self.idle.rule.input(now) {
@@ -319,6 +319,13 @@ impl Comp {
         if self.idle.rule.told(&Who::System) {
             self.idle_say(Who::System, false);
         }
+        self.idle_say(Who::System, true);
+        self.idle_timer();
+    }
+
+    /// The machine woke by its clock: nobody is there, as before the sleep, and nobody was in between.
+    pub fn idle_system_stays(&mut self) {
+        self.idle.rule.told(&Who::System);
         self.idle_say(Who::System, true);
         self.idle_timer();
     }

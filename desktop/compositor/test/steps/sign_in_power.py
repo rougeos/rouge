@@ -285,7 +285,8 @@ def step(hc, renderer, target, work):
         types("were", hc.ENTER)
         until(lambda t: t["check"] == "checking", "the sign-in")
         s.says("ready")
-        over = "leave" not in d.answers() and hc.wait_for(lambda: len(s.gone) == len(s.conns), 1, 0.01)
+        # (It is told that the password is looked at before it is told that the restart is over.)
+        over = hc.wait_for(lambda: "leave" not in d.answers() and len(s.gone) == len(s.conns), 1, 0.01)
         until(lambda t: t["check"] == "wrong", "its end")
         say(over and len(s.calls) == n, f"and one that begins meanwhile ends what was only prepared: {over}, {called(n)}")
         a.takes = 0

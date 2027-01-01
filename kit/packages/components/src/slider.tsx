@@ -13,10 +13,18 @@
 //   - Pointer: a press on the knob grabs it where it was taken (no jump); a press on the track
 //     moves the knob there at once and goes on dragging. Escape or a lost window gives the value
 //     back. `onChange` follows the drag; `onChangeEnd` comes on release and after each key.
+//   - Two fingers on a trackpad (`isSwipeable`, as the volume in macOS's menu bar; not every
+//     slider, so that a long form's sliders never take a scroll): a sideways swipe over the slider
+//     moves the value by the fingers' travel, as a drag of the knob would, from where it was
+//     (docs/scrolling.md, "A swipe along a control"). The knob is not shown pressed.
 //   - Keyboard (focus on the knob, ring on the knob): the arrows move one step (Left and Down
 //     toward the minimum; mirrored right to left by the renderer), Page Up and Page Down ten,
 //     Home and End to the ends. A step is `step`, or the distance between ticks with
 //     `shouldSnapToTicks`, or a hundredth of the range.
+//   - A value that the app changes (a volume key, another program) or that a key on the knob
+//     changes glides there, knob and fill together, on the motion of a changed state
+//     (`motion-state`); a run of changes goes on from where they are drawn. Held by the pointer
+//     they follow the hand at once, and neither the release nor a press on the track glides.
 //   - Nothing changes on hover (D63). Disabled: the whole control at the disabled opacity, no
 //     focus, no input.
 // Every value above is ours and a proposal for the owner to judge in the canvas.
@@ -31,9 +39,9 @@
 // keyboard focus (Tab) and paints its own ring. A click does not focus the knob, as on macOS
 // without full keyboard access. The interface thread draws the knob at the pointer in the frame of
 // each input, and the fill with it, through the value the knob drives (docs/drags.md).
-import { useId, useRef, useState, type FC } from "react";
+import { useEffect, useId, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { axis, step as stepOf, within, type AdjustEvent, type DragEvent, type HostNode } from "@rouge-kit/react";
+import { axis, step as stepOf, within, type AdjustEvent, type DragEvent, type HostNode, type SwipeEvent } from "@rouge-kit/react";
 import { Draggable } from "./draggable.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
@@ -79,6 +87,9 @@ export interface SliderProps {
   /** The slider of a row that is itself the slider, with its name, its value and its keys (a
    *  menu's): the pointer works it, and the knob is no control of its own. */
   readonly isDrawnInRow?: boolean;
+  /** Two fingers swiping sideways over it move the value (a volume, a brightness); up and down
+   *  still scroll what is around it. */
+  readonly isSwipeable?: boolean;
   /** Previews only: paint the knob pressed or keyboard-focused. */
   readonly forceState?: ForcedState[];
   readonly testID?: string;
@@ -130,6 +141,10 @@ const FillClip = tiwi.view`
 
 const FillRest = tiwi.view`
   absolute
+
+  ${{
+    glides: `motion-state`,
+  }}
 `;
 
 const FillRow = tiwi.view`
@@ -168,6 +183,10 @@ const Knob = tiwi(Draggable)`
 
   focus-visible:ring-2
   ring-focus-ring
+
+  ${{
+    glides: `motion-state`,
+  }}
 `;
 
 //
@@ -177,15 +196,26 @@ const Knob = tiwi(Draggable)`
 export const Slider: FC<SliderProps> = props => {
   const {
     label, valueText, value, defaultValue, min = 0, max = 1, step, ticks, shouldSnapToTicks, size: sizeGiven,
-    isDisabled, isDrawnInRow, forceState, testID, onChange, onChangeEnd,
+    isDisabled, isDrawnInRow, isSwipeable, forceState, testID, onChange, onChangeEnd,
   } = props;
   const m = useMetrics(useControlSize(sizeGiven));
   const forced = useForced(forceState);
   const [v, set] = useControlled(value, defaultValue ?? min, onChange);
-  const [isHeld, setIsHeld] = useState(false);
+  // "released" is the commit of a release: nothing of it glides. "swiped": the fingers have it.
+  const [grip, setGrip] = useState<"free" | "held" | "swiped" | "released">("free");
+  const isHeld = grip === "held";
+  const isGliding = grip === "free";
+  useEffect(() => {
+    if (grip === "released") {
+      setGrip("free");
+    }
+  }, [grip]);
   const catcher = useRef<HostNode>(null);
   // The value at the press, which a drag taken away gives back.
   const from = useRef(v);
+  // Where a swipe's travel is counted from: the value as it began, moved along while the fingers
+  // are past an end.
+  const swipedFrom = useRef(v);
   const ahead = `slider${useId()}-ahead`;
 
   const span = max - min || 1;
@@ -212,17 +242,33 @@ export const Slider: FC<SliderProps> = props => {
     const n = Math.abs(x - share * travel) < 0.01 ? v : snap(min + (x / travel) * span);
     if (e.phase === "down") {
       from.current = v;
-      setIsHeld(true);
+      setGrip("held");
       change(n);
     } else if (e.phase === "move") {
       change(n);
     } else {
-      setIsHeld(false);
+      setGrip("released");
       if (e.isCanceled) {
         change(from.current);
         return;
       }
       change(n);
+      onChangeEnd?.(n);
+    }
+  };
+  // The knob's travel is the control's width less the knob.
+  const onSwipe = (e: SwipeEvent) => {
+    if (e.phase === "down") {
+      swipedFrom.current = v;
+    }
+    const at = swipedFrom.current + (e.dx / Math.max(1, e.w - knob)) * span;
+    const held = clamp(at, min, max);
+    // Nothing shows how far past an end the fingers are, so turning back moves at once.
+    swipedFrom.current += held - at;
+    const n = snap(held);
+    setGrip(e.phase === "up" ? "released" : "swiped");
+    change(n);
+    if (e.phase === "up") {
       onChangeEnd?.(n);
     }
   };
@@ -247,7 +293,7 @@ export const Slider: FC<SliderProps> = props => {
           <>
             <Cap style={{ abs: [0, 0], w: knob, h: TRACK }} role="none" />
             <FillClip style={{ abs: [knob / 2, 0, knob / 2, null], h: TRACK }} role="none">
-              <FillRest style={{ abs: [0, 0], w: `${share * 100}%`, h: TRACK }} role="none">
+              <FillRest $glides={isGliding} style={{ abs: [0, 0], w: `${share * 100}%`, h: TRACK }} role="none">
                 <FillRow style={{ abs: [0, 0, -REACH, null], h: TRACK }} role="none">
                   <Fill role="none" testID={testID && `${testID}-fill`} />
                   <FillSpacer style={{ w: REACH }} role="none"
@@ -269,6 +315,7 @@ export const Slider: FC<SliderProps> = props => {
           of the width from the start, less that share of its own. */}
       <Travel style={{ abs: [0, knobTop, 0, null], h: knob }} role="none">
         <Knob
+          $glides={isGliding}
           label={isDrawnInRow ? undefined : label}
           role={isDrawnInRow ? "none" : "slider"}
           place={[`${share * 100}%`, 0]}
@@ -285,7 +332,7 @@ export const Slider: FC<SliderProps> = props => {
           onAdjust={isDrawnInRow ? undefined : onAdjust}
         />
       </Travel>
-      {isDisabled ? undefined : <Catcher ref={catcher} role="none" />}
+      {isDisabled ? undefined : <Catcher ref={catcher} role="none" onSwipe={isSwipeable ? onSwipe : undefined} />}
     </Layout>
   );
 };

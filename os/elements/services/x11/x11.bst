@@ -41,4 +41,17 @@ config:
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" target/release/context-check
   - install -Dm644 -t "%{install-root}%{userunitdir}" units/rouge-x11@.socket units/rouge-x11@.service
+  # The same server for an app that is not given the graphics card: the same
+  # units, the server's without the devices.
+  - install -Dm644 units/rouge-x11@.socket "%{install-root}%{userunitdir}/rouge-x11-nocard@.socket"
+  - |
+    # The shell alone: there is no grep here.
+    while IFS= read -r line; do
+      case "${line}" in BindPaths=*) ;; *) printf '%s\n' "${line}" ;; esac
+    done < units/rouge-x11@.service > "%{install-root}%{userunitdir}/rouge-x11-nocard@.service"
+    # With no device of a card, another maker's EGL library ends Xwayland at its
+    # start (a segmentation fault in libEGL_nvidia, seen): only Mesa's is read.
+    printf 'Environment=__EGL_VENDOR_LIBRARY_FILENAMES=%s\n' '%{libdir}/GL/default/share/glvnd/egl_vendor.d/50_mesa.json' \
+      >> "%{install-root}%{userunitdir}/rouge-x11-nocard@.service"
+  - chmod 644 "%{install-root}%{userunitdir}/rouge-x11-nocard@.service"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"

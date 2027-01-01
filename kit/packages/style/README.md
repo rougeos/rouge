@@ -84,7 +84,7 @@ Among the cases:
   `group-focus-visible:` draws an element's ring while the nearest ancestor marked `group` has
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
-  design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
+  design's Commit Mono); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `whitespace-normal` wraps between words, and a word longer than its line between its
   characters (never inside one), as `line-clamp-*` does, so no `break-*` class is needed;
   `text-balance` on a wrapped text makes its lines about equally long; `text-pretty` fills the lines
@@ -298,5 +298,5 @@ package, and how to check the copy against upstream.
 
 ## Tests
 
-`npm test`: the resolver and compiler tests, Tiwi's own tests ported to our elements, and the type
+`yarn test`: the resolver and compiler tests, Tiwi's own tests ported to our elements, and the type
 tests (including the wrong-variant errors).

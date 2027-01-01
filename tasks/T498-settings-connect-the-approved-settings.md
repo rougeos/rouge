@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T05:15Z
-blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
-waiting: the owner
+updated: 2027-01-01T15:39Z
+blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
 parent: T118
 preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
@@ -20,6 +19,19 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 
 - 2026-12-30T05:15Z agent, iteration 1: Does the switch make it clear who can connect to Checkers when you turn it on?
   - In Open Preview, look below Notifications on the Checkers page. Try “Devices on the Same Network”. It starts off. This sample changes no real permissions.
+- 2026-12-30T23:02Z owner: The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.
+- 2026-12-30T23:06Z agent, state: I’ll keep just the first sentence for Devices on the Same Network and remove the background switch. I’ll check the other app pages for that switch too.
+- 2026-12-30T23:09Z agent, iteration 2: The network warning now ends after “even on public Wi-Fi.” I removed Keep Running in the Background from every app page in this preview. Open at Sign-In stays.
+  - The Checkers example uses sample permissions.
+  - your turn: Does the shorter warning explain who can connect?
+- 2026-12-30T23:13Z owner: Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?
+- 2026-12-30T23:13Z agent, state: Yes, this switch covers connections coming in to the app. I’m checking what the system allows in the other direction and will follow up here.
+- 2026-12-30T23:14Z agent: Yes. This switch lets another device start a connection to the app, like a phone joining a game you’re hosting.
+  - There’s no separate switch today for the other direction. An app with network access can look for a TV or connect to a printer even when this switch is off.
+  - I’d separate them. You could let a video player find your TV without letting other devices connect to the player. I’ll take that to the OS coordinator so we can check what the system can enforce before offering another switch.
+- 2026-12-30T23:54Z agent: One correction to my game example. This switch lets another device connect to an app that’s listening on a TCP port numbered 1024 or higher. A game that uses UDP won’t receive connections through it, and the switch doesn’t advertise the app by name.
+  - An app with internet access can still find a TV or contact a printer when the switch is off. T2820 has the proposal for a separate permission for that direction.
 
 ## Done when
 
@@ -420,3 +432,42 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Kit reviewed the placement and asked for a short label and a warning about public Wi-Fi. A fresh reader checked the question. The game example appears only for a game.
   - The focused type check passed. The page rendered in light and dark at 1× and 2×. It uses sample data. Saving a real permission and the PC checks are still separate.
 - 2026-12-30T05:15Z blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+- 2026-12-30T07:05Z OS confirmed image 30 is on the test PC after the update. Asked for the saved app permissions and Files checks at the next desktop visit in the OS lab slot. Sound can go with the routine hardware check.
+- 2026-12-30T07:06Z OS will check Settings and Files together after image 31 passes and reaches the PC. That image includes T776’s focus repair, T2544 and T2661. This avoids repeating the Files visit. No hour is set.
+- 2026-12-30T07:57Z Updated the Apps plan and the PC checklist for the shared image 31 visit. I checked that the new candidate c4a7643989 still pins Files and Settings to desktop 77. Run 52696776991 was cancelled after an arm64 failure. Its replacement 52700542398 is in progress. The PC still runs image 30.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:29Z Reviewed the desktop 77 pictures from the image 31 test PC. Settings showed the saved microphone refusal and let the person turn it on. When OS restarted the apps service, the page reported that permissions were unavailable. Both switches returned within 12 seconds. The microphone was on and identity confirmation was off. OS found revision 6 both before and after the restart.
+- 2026-12-30T14:29Z blocked: Waiting for the review of Devices on the Same Network on the Checkers page. The image 31 permission checks passed. Sound remains for a hardware visit.
+- 2026-12-30T23:06Z unblocked: The owner replied to the design. Reviewing the preview and the behavior it represents.
+- 2026-12-30T23:06Z started: Compare the design with the approved controls and verify the requested changes.
+- 2026-12-30T23:06Z The owner, 2026-12-30, on the Checkers page
+  - “The text is too specific to a game. Keep it to the first sentence. Also, I don't think we want a "keep running in background" toggle. Apps are not allowed to run in background in Rouge without either a window or a status icon.”
+- 2026-12-30T23:07Z All the app pages in this preview share one switch. The same switch is present in Kit’s T372 design branch. I found no such switch in Settings on main.
+  - The Defaults and Privacy summaries identify apps already running in the background. Neither summary grants permission.
+- 2026-12-30T23:08Z The preview now uses the first sentence for every app, including the warning about public Wi-Fi. Open at Sign-In is the only option under Starting.
+  - The focused type check passed. I inspected Checkers in light and dark at 1× and 2×. The text fits on one line and the network switch starts off.
+  - This is still a preview with sample permissions. No real permission changed.
+- 2026-12-30T23:09Z I reviewed the shared app page at 17131abcdd in both appearances. The warning ends after “even on public Wi-Fi.” Open at Sign-In is the only switch in Starting. Kit confirmed the same removal for T372. Lists showing which apps are running remain available.
+- 2026-12-30T23:09Z blocked: Waiting for feedback on the network warning in iteration 2. The sound checks still need a hardware visit.
+- 2026-12-30T23:13Z unblocked: The owner approved the warning and asked what protects connections that the app starts.
+- 2026-12-30T23:13Z The owner, 2026-12-30, on iteration 2
+  - “Yes that works.
+  - But just so that I understand: is this only for the app listening on the local network? Do we have a different permission for the app accessing devices on the local network? (Like macOS has). Sounds like we should account for both no?”
+  - The approved entry is Settings: Devices on your network at 17131abcdd on kit/t498-reached. One sentence, off when unanswered, with no background switch.
+- 2026-12-30T23:14Z The current switch controls incoming connections (D454, T2719). There is no separate saved answer for an app finding and contacting a printer or TV. Sent the owner’s question about that direction to OS in T2820.
+  - Kit agreed to remove the background switch from T372 as well. Review the approved network control against the live Settings permissions reader next.
+- 2026-12-30T23:17Z The live page groups saved microphone and identity choices. It does not have a page for one app yet. The list of answers omits an app until its first choice.
+  - Read the selected app directly when needed. Distinguish an unanswered permission from an unavailable service, save against the current revision and confirm a change after an interrupted reply. Keep the existing list free of extra requests.
+- 2026-12-30T23:19Z All 26 permission checks passed before the change. An explicit read already covers apps that declare identity confirmation but have no saved answers.
+  - The selected page can use that same read for both permissions, even when the app never asked to accept connections.
+- 2026-12-30T23:21Z The selected app reads the permission for incoming connections. If the system has never asked, the switch starts off. An old service without this permission leaves the choice unavailable.
+  - 31 controller checks passed, including granting and withdrawing through Kit’s test service, switching apps during a read, a reinstall and a lost reply. The grouped page made no extra requests. Settings type checking passed. The live app page and installed check still follow.
+- 2026-12-30T23:22Z I reviewed e20cd02bfc on kit/t498-permissions and repeated the 31 permission checks and Settings type check. All passed. The controller reads one app when selected and leaves the grouped list unchanged. It requires a fresh press after an interrupted change. No live page has been changed.
+- 2026-12-30T23:22Z blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
+- 2026-12-30T23:54Z OS confirmed that incoming connections cover TCP on ports 1024 and above. The switch neither admits UDP traffic nor advertises an app by name. The approved one-sentence preview at 17131abcdd already omits the game example.
+  - Apps with internet access can still find and contact nearby devices. OS has put the separate permission to the owner in T2820.
+- 2026-12-31T00:26Z Cleared waiting: the owner (lead-coordinator inbox sweep, 2026-12-30): owner already approved shorter warning (#20118); remaining work waits on Kit T372 and hardware Sound checks.
+- 2026-12-31T12:54Z Kit accepted the computer name interface for desktop 87 (T2947). Settings will show the name to everyone. Only administrators can edit it.
+  - T2960 asks who may change the time zone and sign-in language and keyboard. Keep those permissions together, handle a refusal without prompting for a password and leave personal choices separate.
+- 2027-01-01T13:48Z Nothing of the output’s choice is missing a task: T2899 has it (seen on the test PC, 2027-01-01).
+- 2027-01-01T15:39Z Image 40 has no incoming-connections switch in Settings yet, so the approved screen was not looked at.

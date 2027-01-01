@@ -6,6 +6,30 @@ the current session’s services. A computer without
 a battery can still have sleep settings. When a service has no reading,
 Settings must not invent one or offer a write it cannot carry out.
 
+On the Rouge desktop, Settings waits up to three seconds for the
+signed-in account before opening any page. If the account cannot be
+read, the app exits before showing a window. A standalone host without
+an accounts service can still open Settings.
+
+Open **Account** to see your account type. Administrators can turn on
+**Developer Mode** for their own account when the system offers it.
+Read the warning and enter your password in the protected field.
+Turning Developer Mode off stops running environments and their
+Terminal sessions. Your folders remain.
+
+With Developer Mode on, open **Environments** to see Development and any
+other environments you’ve added. Choose **Add** to name an environment,
+select its base image and review the folders it can use. Projects starts
+selected when available. You can add folders when the system folder
+picker is available. Each environment needs at least one folder.
+
+Open an environment to rename it, change its color or edit its folders.
+Restart a running environment and reopen linked apps to apply folder
+changes. Under **Apps**, only installed apps that ask to run commands
+appear. An app’s commands run in the first environment you linked.
+Switching it off in one environment keeps its other links. An open app
+keeps access to the old folders until it quits.
+
 The Password page follows the signed-in account’s allowed actions. Kit
 keeps the current password, the new one and its repetition in
 [native fields](../../kit/docs/proposals/password-field.md). The window
@@ -23,6 +47,8 @@ your identity. An app learns only whether the check passed.
 to show. **Not Set** means the question has no saved answer yet. Choose
 **Allow** or **Don’t Allow** there. Change a saved answer with the switch.
 The change applies the next time the app starts.
+
+**General** has **Open Apps Again When You Sign In**, on unless turned off.
 
 If Settings can’t confirm a change, use **Check Again** to read the
 current answer. This never repeats the write.
@@ -84,7 +110,7 @@ the switch is off and the app’s other permissions are unchanged. Turn it
 back on and try recording again. After removing and reinstalling the app,
 check that the switch stays hidden until you answer again.
 
-Run `npm test` in this folder for the controller tests. The Kit behaviour
+Run `yarn test` ([Yarn](../../kit/README.md#yarn)) in this folder for the controller tests. The Kit behaviour
 part `settings` opens the production bundle on Linux in a temporary home,
 checks the five linked pages and Password, and records pictures and accessibility trees under
 `build/ci-logs/settings`. A separate test entry opens the same window with

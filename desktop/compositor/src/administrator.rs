@@ -36,6 +36,8 @@
 //! - **It is over everything but the pointer**, and all behind it is dimmed, on each screen (render.rs, `asked`).
 //! - **Keys and presses count `SETTLED` after its picture is on the screen**, and are nobody's before. Nor do they
 //!   while the program that draws it does not answer.
+//! - **Where it has the keys by itself, the first that counts comes a `PAUSE` after the key before it** (`Rest`), as
+//!   does nothing that goes on from what was typed elsewhere. A press on the card ends that wait at once.
 //! - **A press is a word of the program's only after one that it was sent** (lock_program.rs, `Press`).
 //! - **It goes at once** as the screen locks, the computer goes to sleep, its screen or its picture goes, or its
 //!   connection. The input is the apps' again, and nothing is left of what was typed.
@@ -282,6 +284,30 @@ enum At {
     Over,
 }
 
+/// The wait of a card that has the keys by itself: its first key that counts is one that comes a `PAUSE` after the key
+/// before it, for whoever that one was. All before are nobody's. A press on the card ends the wait.
+#[derive(Default)]
+struct Rest {
+    /// The last key that was pressed, anywhere.
+    key_at: Option<Instant>,
+    is_awaited: bool,
+}
+
+impl Rest {
+    /// Whether a key pressed at `now` comes after the wait.
+    fn is_over(&self, now: Instant) -> bool {
+        !self.is_awaited || self.key_at.is_none_or(|at| now.saturating_duration_since(at) >= PAUSE)
+    }
+
+    /// A key is pressed. `counts`: the card would take one now, but for this.
+    fn key(&mut self, now: Instant, counts: bool) {
+        if counts && self.is_over(now) {
+            self.is_awaited = false;
+        }
+        self.key_at = Some(now);
+    }
+}
+
 /// The question that the service has put, until it has ended.
 #[derive(Default)]
 pub struct Asking {
@@ -294,6 +320,7 @@ pub struct Asking {
     sent_of_an_app: Option<u64>,
     /// The last card that ended by itself.
     gone: Option<Gone>,
+    rest: Rest,
 }
 
 /// Where a card was that ended, and not by the person, and when.
@@ -344,6 +371,11 @@ pub struct Drawn<'a> {
 }
 
 impl Asking {
+    /// Whether the keys are nobody's for a moment, after one that ended by itself (taken.rs).
+    pub fn keys_rest(&self) -> bool {
+        self.quiet.is_some_and(|since| since.elapsed() < PAUSE)
+    }
+
     /// Whether it has the person's input: the pointer at least.
     pub fn has_input(&self) -> bool {
         self.stand.as_ref().is_some_and(|s| s.has_input)
@@ -441,13 +473,16 @@ fn line(op: &str, question: u64) -> String {
 }
 
 impl Comp {
-    /// Whether the person's input is no app's now: the screen is locked, or a question for an administrator stands.
+    /// Whether the desktop's input is nobody's now, and with it what the desktop does of its own: the screen
+    /// is locked, a question for an administrator stands, or personal setup shows (personal_setup.rs). Who of
+    /// these has it instead is for each to say (`is_taken_from`).
     pub fn input_is_taken(&self) -> bool {
-        self.lock.is_shut() || self.asking.has_input()
+        self.desktop_is_covered() || self.asking.has_input()
     }
 
     /// And whether the keys are no app's: not so while a question stands that has not been pressed, and whose app
-    /// was not in front.
+    /// was not in front; nor during personal setup, whose program reads them as an app does (a screen reader, a
+    /// typing method).
     pub fn keys_are_taken(&self) -> bool {
         self.lock.is_shut() || self.asking.has_keys()
     }
@@ -604,6 +639,8 @@ impl Comp {
         let had = self.keyboard_had();
         let Some(stand) = &mut self.asking.stand else { return };
         (stand.has_input, stand.has_keys) = (true, has_keys);
+        // What the person is in the middle of typing is not for a card that comes by itself.
+        self.asking.rest.is_awaited = has_keys;
         self.lock.question_comes();
         self.take_from_all(had);
         self.typing_at_lock_forgets();
@@ -640,6 +677,10 @@ impl Comp {
     pub fn asking_takes_keys(&mut self) {
         if let Some(stand) = &mut self.asking.stand {
             stand.pressed = Some(Instant::now());
+            // A press on the card says where the typing is meant to go.
+            if stand.seen.is_some() {
+                self.asking.rest.is_awaited = false;
+            }
         }
         if !self.asking.stand.as_ref().is_some_and(|s| s.seen.is_some() && s.has_input && !s.has_keys) {
             return;
@@ -649,7 +690,8 @@ impl Comp {
         if !self.typing.is_going_on {
             self.typing_settles();
         }
-        let had = self.keyboard_had();
+        // Where a surface of the shell's has them, the window beneath it has them after the card.
+        let had = self.keyboard_had().or_else(|| self.asking.stand.as_ref()?.beneath.clone());
         let Some(stand) = &mut self.asking.stand else { return };
         stand.has_keys = true;
         self.asking_pointed();
@@ -689,10 +731,17 @@ impl Comp {
             // A surface of the shell's that kept the keys keeps them, and the window beneath waits for it to go,
             // unless another has asked for them since.
             let focus = self.seat.get_keyboard().unwrap().current_focus();
+            let beneath = stand.beneath.filter(|_| !stand.has_keys && self.focus_return.is_none());
             let is_kept = !stand.has_keys && self.focus_return.is_none() && focus.is_some_and(|f| f.alive() && self.layer_takes_keyboard(&f));
+            let stays = is_kept && self.exclusive_layer().is_none();
+            // Where no surface keeps them on, the window beneath is who had them: it has them now, or after a surface
+            // that holds them alone.
+            if !stays && beneath.is_some() {
+                self.focus_return = beneath.clone();
+            }
             self.give_back_to_all();
-            if is_kept && self.exclusive_layer().is_none() {
-                self.focus_return = stand.beneath;
+            if stays {
+                self.focus_return = beneath;
             }
             // Not with nobody, nor with a window that is unmapped or gone.
             if !self.keyboard_is_somewhere() {
@@ -738,6 +787,22 @@ impl Comp {
         seen.is_some_and(|at| at.elapsed() >= SETTLED) && !self.lock_program.is_late()
     }
 
+    /// A key is pressed, wherever it goes: what a card that waits for a pause hears of it (`Rest`).
+    pub fn asking_hears_key(&mut self) {
+        let counts = self.asking_counts();
+        self.asking.rest.key(Instant::now(), counts);
+    }
+
+    /// Whether a card that has the keys still waits for a pause in them.
+    pub fn asking_awaits_pause(&self) -> bool {
+        self.asking.has_keys() && self.asking.rest.is_awaited
+    }
+
+    /// Whether a key pressed now would be the card's: it counts, and waits for no pause.
+    fn asking_types(&self) -> bool {
+        self.asking_counts() && self.asking.rest.is_over(Instant::now())
+    }
+
     /// And whether anything but its end can be asked for.
     pub fn asking_is_free(&self) -> bool {
         self.asking_counts() && !self.asking.is_checked()
@@ -779,8 +844,9 @@ impl Comp {
     pub fn asking_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         let name = named(syms, held);
         self.lock_program.press_over();
-        // A key counts for a question only where that one has the keys.
-        let Some(what) = self.asking.what().filter(|_| self.asking.has_keys() && self.asking_counts()) else { return Did::Nothing };
+        // A key counts for a question only where that one has the keys, and after the pause where it waits for one.
+        let is_counted = self.asking.has_keys() && self.asking_counts() && !self.asking.rest.is_awaited;
+        let Some(what) = self.asking.what().filter(|_| is_counted) else { return Did::Nothing };
         if name == Some(ESCAPE) && !self.lock_program.has_menu() {
             return Did::Emptied;
         }
@@ -873,7 +939,7 @@ impl Comp {
     /// The control socket's, with `lock_state`.
     pub fn asking_report(&self) -> serde_json::Value {
         let stand = self.asking.stand.as_ref();
-        json!({"stands": stand.is_some(), "input": self.asking.has_input(), "keys": self.asking.has_keys(), "seen": stand.is_some_and(|s| s.seen.is_some()), "counts": self.asking_counts()})
+        json!({"stands": stand.is_some(), "input": self.asking.has_input(), "keys": self.asking.has_keys(), "seen": stand.is_some_and(|s| s.seen.is_some()), "counts": self.asking_counts(), "types": self.asking_types()})
     }
 }
 
@@ -1137,6 +1203,34 @@ mod tests {
                 assert_eq!(format!("{does} {is}"), want, "{at}: {what}");
             }
         }
+    }
+
+    #[test]
+    fn a_card_that_has_the_keys_by_itself_waits_for_a_pause() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut rest = Rest::default();
+        // Typed elsewhere, before the card.
+        rest.key(at(0), false);
+        rest.is_awaited = true;
+        // Also a key that comes a pause later while the card does not count yet is nobody's, and the wait goes on.
+        for (ms, counts) in [(300, false), (600, true), (900, true), (1200, true), (1899, true)] {
+            assert!(!rest.is_over(at(ms)), "{ms}");
+            rest.key(at(ms), counts);
+            assert!(rest.is_awaited, "{ms}");
+        }
+        // A pause, and then all count, however steadily they come.
+        for ms in [2600, 2700, 2800] {
+            rest.key(at(ms), true);
+            assert!(!rest.is_awaited, "{ms}");
+        }
+    }
+
+    #[test]
+    fn with_no_key_before_it_there_is_nothing_to_wait_for() {
+        let mut rest = Rest { key_at: None, is_awaited: true };
+        rest.key(Instant::now(), true);
+        assert!(!rest.is_awaited);
     }
 
     #[test]

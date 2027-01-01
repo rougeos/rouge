@@ -1,5 +1,5 @@
 // The font probe (tests/tools/font-probe/probe.py; T251): one line in each script that our own
-// fonts (Inter, Fira Code) lack, at the three weights of the design (400, 500, 600) side by side,
+// fonts (Inter, Commit Mono) lack, at the three weights of the design (400, 500, 600) side by side,
 // one row a script, small enough for a laptop's screen. The probe names the face each line is
 // drawn in by drawing the same app again with one candidate face as the interface font and
 // comparing the lines' ink. The lines are in tests/tools/font-probe/lines.json, which the probe

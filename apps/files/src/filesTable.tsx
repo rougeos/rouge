@@ -25,7 +25,8 @@ interface ListEntry extends FolderEntry {
 }
 
 const rowKey = (entry: FolderEntry) => entry.name;
-const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
+const isFolder = (entry: FolderEntry) => entry.kind === "directory";
+const isFolderOrFile = (entry: FolderEntry) => entry.kind === "directory" || entry.kind === "file";
 const cannotOpen = () => false;
 
 export const FILE_COLUMNS = [
@@ -96,14 +97,18 @@ export interface FilesTableProps {
   readonly details: ReadonlyMap<string, EntryDetails | undefined> | undefined;
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
+  /** The row to bring into view when several are selected. */
+  readonly reveal?: string;
   readonly sort: TableSort;
   readonly edit?: TableEdit;
   readonly isBusy?: boolean;
+  readonly hasFileOpening: boolean;
+  readonly canOpenSelection: boolean;
   readonly emptyContent: ReactNode;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly onSort: (sort: TableSort) => void;
-  readonly onOpen: (name: string) => void;
+  readonly onOpen: (keys: readonly string[]) => void;
 }
 
 //
@@ -112,8 +117,8 @@ export interface FilesTableProps {
 
 export const FilesTable: FC<FilesTableProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, details, byName, selected, sort, edit, isBusy,
-    emptyContent, testID, onSelect, onSort, onOpen,
+    path, contentKey, title, snapshot, rows, details, byName, selected, reveal, sort, edit, isBusy,
+    hasFileOpening, canOpenSelection, emptyContent, testID, onSelect, onSort, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(16 * useDisplayScale());
@@ -142,9 +147,11 @@ export const FilesTable: FC<FilesTableProps> = props => {
     FILE_COLUMNS[1], FILE_COLUMNS[2], FILE_COLUMNS[3],
   ], [picture, byName]);
   const canAct = !edit && !isBusy;
-  const canOpen = (keys: readonly string[]) =>
-    canAct && keys.length === 1 && rows.some(row => row.name === keys[0] && isOpenable(row));
-  useCommandHandler(Open, () => onOpen(selected[0]), { isEnabled: canOpen(selected) });
+  const isOpenable = hasFileOpening ? isFolderOrFile : isFolder;
+  const canOpen = (keys: readonly string[]) => canAct && (keys.length === 1
+    ? rows.some(row => row.name === keys[0] && isOpenable(row))
+    : canOpenSelection && keys.length > 1);
+  useCommandHandler(Open, () => onOpen(selected), { isEnabled: canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(rowKey)), { isEnabled: canAct && rows.length > 0 });
 
   return (
@@ -160,7 +167,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       emptyContent={emptyContent}
       shouldBounce
       shouldAutoFocus
-      reveal={selected.length === 1 ? selected[0] : undefined}
+      reveal={reveal ?? (selected.length === 1 ? selected[0] : undefined)}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
       testID={testID}
       onRowsInView={keys => {
@@ -171,7 +178,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       onSort={onSort}
       onOpen={keys => {
         if (canOpen(keys)) {
-          onOpen(keys[0]);
+          onOpen(keys);
         }
       }}
     />

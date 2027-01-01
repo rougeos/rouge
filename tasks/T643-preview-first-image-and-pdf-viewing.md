@@ -2,13 +2,13 @@
 id: T643
 title: Preview — First image and PDF viewing window
 status: in-progress
-owner: Preview window agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T04:47Z
-blocked: Waiting for Kit T1118 to verify the final motion and provide the combined preview. Check the same image and gestures before inviting another owner trial.
+updated: 2027-01-01T15:39Z
+blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
 parent: T103
-preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
 ---
 
@@ -81,6 +81,24 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - On zoom-in the recorded frame followed the point reported by the gesture. We still need to check the actual pointer and the pixels you saw. Kit is doing that with your recording before I ask you to try another version.
 - 2026-12-30T03:40Z agent, state: We reproduced the jump on the test Mac. About 50 milliseconds after the fingers lift, the picture shifts sideways by 64 points and stays there. The window still reports the correct position, which explains why our checks missed it. We’re tracing what draws the picture in the wrong place. You don’t need to repeat the trial.
 - 2026-12-30T04:00Z agent, state: We found two causes. During the pinch we pulled the picture toward the center or stopped it at an edge too early. After you lifted your fingers we sometimes drew it at the wrong width, so the next pinch also started in the wrong place. We’ll check both fixes together before asking you to try again.
+- 2026-12-30T15:57Z agent, iteration 10: Does the same detail stay under your pointer when you pinch in and out?
+  - Close the old preview and press Open Preview. In the large picture, put the pointer on the lighthouse, zoom in past 100%, then pinch back out quickly and lift your fingers.
+  - On the test Mac the picture stayed within one pixel of where we expected it during the pinch. The sideways jump after release was gone too. We used simulated gestures, so I’d like to check how it feels on your trackpad.
+- 2026-12-30T22:17Z owner: Yes, that works. Ship it!
+- 2026-12-30T22:17Z owner: Like for our Peek feature, we should start the window at the PDF page size.
+- 2026-12-30T22:18Z agent, state: Thank you. I’ll keep the approved zoom behavior and match Preview’s starting window to the PDF page, as Peek does. I’ll check how it fits on a smaller display too.
+- 2026-12-30T22:22Z agent, iteration 11: Does the opening size feel right for both tall and wide pages?
+  - Reopen the preview and compare Read a PDF with Read a landscape PDF. The first page sets the shape of each window. I used the same portrait page width as Peek and kept Preview’s margins.
+  - Try Next Page in the landscape example. The second page is tall and should fit inside the same window. These are sample pages.
+- 2026-12-30T22:35Z owner: Why is there a padding between the window and the document? It could just fill the space, like images.
+  - And yes, these pages look good.
+  - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).
+- 2026-12-30T22:36Z agent, state: I’d kept Preview’s old 20-point margin when sizing the window. I’ll remove it, keep the page shortcuts, and show scrolling with an optional thumbnail sidebar using Peek’s page strip.
+- 2026-12-30T22:40Z agent, iteration 12: The first page now fills the content area. Scroll down to the next page, or use Page Down and Page Up. The arrows are gone.
+  - Try the sidebar button next to the title, then choose a thumbnail. “Read a PDF with thumbnails” opens with the sidebar already visible. It uses Peek’s thumbnail strip and three sample pages.
+  - Does the spacing feel right as you scroll from a wide page to a tall one?
+- 2026-12-30T22:41Z owner: Yes, that's good, ship it.
+- 2026-12-30T22:42Z agent, state: Approved. I’ll carry this layout into the document reader and check scrolling, shortcuts, zoom, and the sidebar with real files.
 
 ## Done when
 
@@ -230,3 +248,146 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T04:47Z Kit reports that all 24 gestures on the Mac test machine placed the picture within one pixel after the painting repair. The candidate also keeps the point under the pointer during a pinch and uses the final change in scale when the fingers lift.
   - The last change to the settling motion at f578cc776e was still untested at the T1118 handoff. The current preview remains on efbef34e1c.
 - 2026-12-30T04:47Z blocked: Waiting for Kit T1118 to verify the final motion and provide the combined preview. Check the same image and gestures before inviting another owner trial.
+- 2026-12-30T07:29Z Kit measured the new zoom at 9051bece7e. A separate issue on main blanks the picture after closing a menu and moving the pointer over it. Kit reproduced that three times out of three with a real pointer in T2749.
+- 2026-12-30T07:29Z blocked: Keep iteration 9 until Kit resolves the blank image after menu use in T2749. Then check the T1118 gestures and the same image before inviting another owner trial.
+- 2026-12-30T15:47Z assigned: apps-coordinator
+- 2026-12-30T15:47Z unblocked: Desktop 81 landed with T2749 and the fourth T1118 gesture change. Repeat the original large-image case on the test Mac before replacing iteration 9.
+- 2026-12-30T15:47Z The four motion entry files on c0b80c9d85 match efbef34e1c exactly. The shared zoom code matches Kit’s fourth trial except for a redundant numeric cast. Main’s renderer from 52781694171 passed input matching. Test the same scene and check painted pixels after release and after a menu and idle interval.
+- 2026-12-30T15:48Z Created kit/t643-zoom81 at c0b80c9d85. The source of the four Preview scenes matches iteration 9 and the canvas matches main. The macOS module matches the checkout. Type checking and all four light and dark renders passed. Still need the actual pointer and painted frames.
+- 2026-12-30T15:48Z assigned: apps-t643-motion
+- 2026-12-30T15:50Z started: Checking the original Headland scene on desktop 81 in the macOS test VM. I’ll compare the displayed pixels to the pointer through a pinch and after release, then check idle redraw after a menu.
+- 2026-12-30T15:52Z The macOS test machine rendered the original Headland scene with the verified desktop 81 module. A trial pinch reached 108% and I read the sun and lighthouse in the displayed window. Measuring the first frames after lift.
+- 2026-12-30T15:55Z Six posted pinches on the macOS test machine, using the original Headland image and desktop 81. I measured the sun in 347 captures of the displayed window.
+  - During the pinch the sun stayed within 0.56 px per axis of the position predicted from the pointer in 76 samples. The zoom moved continuously through 100%.
+  - At 91.19% and 71.89%, the captures 53 and 49 ms after lift showed no sideways jump. At each scale the sun moved less than 0.6 px per axis from the first capture at that scale to rest.
+  - Fit took over 78 ms after release. The picture returned to its original size and position.
+  - After closing View, three pointer moves each following 2.6 s of idle left all 904 × 565 image pixels unchanged. Physical trackpad feel and unsampled frames remain unverified.
+- 2026-12-30T15:57Z assigned: apps-coordinator
+- 2026-12-30T15:57Z I checked the original Fit scene in light and dark, pictures from 49 and 53 ms after release, the final position and the return to Fit. The title updates when zoom settles. The picture stayed aligned during the interval when it previously jumped. The gesture input was generated on the test Mac.
+- 2026-12-30T15:57Z preview: canvas kit/t643-zoom81: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+- 2026-12-30T15:57Z blocked: Waiting for feedback on zooming in and out over the lighthouse in iteration 10. The clean installation still needs a real image, PDF and unreadable file on both architectures.
+- 2026-12-30T22:18Z unblocked: The owner approved zoom and requested a page-sized PDF window.
+- 2026-12-30T22:18Z started: Check which zoom fixes are already on main and prepare the PDF window at the size of its first page.
+- 2026-12-30T22:18Z The owner, 2026-12-30, on iteration 10
+  - “Yes, that works. Ship it!”
+  - “Like for our Peek feature, we should start the window at the PDF page size.”
+- 2026-12-30T22:22Z On kit/t643-zoom81 at 6615c03882, the portrait sample opens at 576 × 820 pt and the landscape one at 784 × 612 pt. The trial uses a 728 pt long edge to give the portrait page the same 520 pt width as Peek, plus Preview’s 20 pt margins. Type checking passed. I inspected both orientations in both appearances and rendered them at 1× and 2×.
+  - The real viewer sends a first-page size hint. A late decode can miss the window’s initial size deadline. A clean install, work area limits and live page turns remain to be checked. T1120 covers bringing the approved zoom control to the document reader.
+- 2026-12-30T22:22Z preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
+- 2026-12-30T22:23Z blocked: Waiting for review of the portrait and landscape opening sizes in iteration 11. T1120 continues with the approved zoom behavior. Installed image, PDF and unreadable-file checks remain.
+- 2026-12-30T22:36Z unblocked: The owner likes the page sizes and requested changes to how pages fill the window and how to move between them.
+- 2026-12-30T22:36Z The owner, 2026-12-30, on iteration 11
+  - “Why is there a padding between the window and the document? It could just fill the space, like images.
+  - And yes, these pages look good.
+  - Also, we should allow scrolling instead of next/previous buttons (but still allow shortcuts), and offer an optional sidebar to view page thumbails (re-use the same code from Peep feature).”
+- 2026-12-30T22:36Z started: Reuse the page strip from Peek, show pages edge to edge and replace the toolbar arrows with scrolling.
+- 2026-12-30T22:37Z T2816 asks Kit to expose the thumbnail control from T102 to both viewers and let a zoomed document move to a page without reopening. For the design I will use the T102 code with the generated pages and existing zoom positions.
+- 2026-12-30T22:40Z I checked three examples on kit/t643-zoom81 at 51f1cc81e4. The 20 pt margin is gone. The page itself stays the same size in a 536 × 780 pt portrait window or a 744 × 572 pt landscape window. Type checks and renders passed at 1× and 2× in light and dark.
+  - The design uses Peek’s thumbnail strip and page geometry from T102 at a66738525d, adapted for the generated artwork. The title and selection follow the page when scrolling stops. A shortcut or thumbnail opens a new view at the chosen page and current zoom. Kit T2816 will support moving the same view while keeping its place. Live input and installed files remain to be checked.
+- 2026-12-30T22:40Z preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
+- 2026-12-30T22:40Z blocked: Waiting for feedback on iteration 12. Kit T2816 covers shared page navigation and thumbnails. A clean install still needs a real image, a PDF and an unreadable file on both architectures.
+- 2026-12-30T22:42Z unblocked: The owner approved iteration 12.
+- 2026-12-30T22:42Z The owner, 2026-12-30, on iteration 12
+  - “Yes, that's good, ship it.”
+- 2026-12-30T22:42Z started: Connect the approved layout to the reader. Check how to keep a limited number of full pages and thumbnails and cancel old reads while Kit prepares T2816.
+- 2026-12-30T22:42Z Kit confirmed T2816 will share the reader from Peek, including the memory budget, ordering, cancellation and sharper reads after zoom. I am keeping the Apps work to our existing document source, the opening size, the controls and the checks. The first step on kit/t643-pages is the window sizing on the verified zoom branch.
+- 2026-12-30T22:43Z The zoom controller uses the window size to estimate pixel needs before a picture arrives. A capped PDF window would give it the wrong page dimensions. Keep the original dimensions for the first read, and let later pages supply their own.
+- 2026-12-30T22:44Z I removed the extra inset from the reader’s zoom surface. The window keeps the normal content panel, as for an image. We will test the first-page size here and use Kit’s page navigation when it is available.
+- 2026-12-30T22:45Z Preview now offers a proportional first-page size up to 728 pt, with no extra margin. A 600 × 840 pt page requests 520 × 728 pt. A wide page requests 728 × 520 pt.
+  - The controller tests cover early sizing, a result without early dimensions, a 2× read, page changes and stale replies. The Preview type check and 34 tests passed locally. Two native file-opening tests were skipped. The installed window and Kit T2816 navigation remain to be checked.
+- 2026-12-30T22:46Z Reviewed a13da7d885 on kit/t643-pages. I reran the 36 local checks and the type check. There were 34 passes and two native checks skipped. Portrait and landscape renders passed in both appearances at both scales. Next, check the opening size, zoom and a manual resize between page turns with the real Linux window and generated pages.
+- 2026-12-30T22:47Z blocked: Reading the two hosted window trials gh-52855931130 and gh-52855939024 by 22:59 UTC. T2816 supplies scrolling, thumbnails and the shared reader. The installed checks still need Preview’s package and real file grants.
+- 2026-12-30T22:49Z unblocked: Both hosted runs passed on a13da7d885.
+- 2026-12-30T22:49Z In gh-52855931130 and gh-52855939024, the generated wide page filled 728 × 455 pt. I inspected the drawings. The 744 × 507 pt window kept a manual change to 704 × 477 through the tall page and back. Each processor passed 35 tests and skipped the case for a missing decoder. Pinch drift stayed below 0.007 px.
+  - The trial used the real reader window with a substitute decoder. It still has the old arrows and fits the tall sheet within the resized window. Scrolling and the thumbnail sidebar await T2816. The package, installed window and grants remain to be checked.
+- 2026-12-30T22:49Z started: Group the approved opening size with zoom and Files for the desktop 82 landing.
+- 2026-12-30T22:49Z The combined Apps branch advanced to 219fab65c9 after run 52853406710 passed. Only Preview’s first-page sizing and related checks changed. I verified that the complete tree matches a13da7d885 from the two Linux trials. The new run has a deadline of 23:08 UTC. Desktop 82 lands first.
+- 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and desktop 82 for the opening size. Kit T2816 supplies scrolling, thumbnails and the shared reader. Verify the installed app with real files once packaged.
+- 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
+- 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the first-page sizing. Continuous scrolling, sidebar and thumbnails need the shared reader in Kit T2816. Check real files on the installed system.
+- 2026-12-30T23:10Z unblocked: Kit now has the shared thumbnail control, page layout and reader on its T2816 branch. Work can start locally while the earlier first-page sizing awaits desktop 82.
+- 2026-12-30T23:10Z started: Connect the approved Preview layout and keyboard navigation to the shared page reader. Keep this separate from the tested opening-size change and from the Quick Look design round.
+- 2026-12-30T23:12Z A file can change in place between page reads. Kit agreed to compare Preview’s selected file facts at open and after each page or thumbnail read. A changed document must stop drawing.
+  - Preview also learns whether a document is a picture or PDF during the first read. I asked Kit how to avoid reading page one twice without making two places responsible for releasing its picture.
+- 2026-12-30T23:12Z The Kit reader can place mixed-size pages in a single zoom view and keep a small set of pages and thumbnails decoded. Preview still needs its first read to identify the format and size the window.
+  - Kit is adding an option to pin all later reads to the same file version. I will check page selection, zoom and cancellation against the shared controls in a private copy.
+- 2026-12-30T23:17Z Preview is connected to Kit’s shared reader at 3669634981 in a private copy. It keeps the opening picture until the reader answers, passes the original file facts and moves one fit-width view with the page keys and thumbnail strip. The first type check passed. Checking the handoff and page movement next.
+- 2026-12-30T23:19Z 35 local tests passed, two native file-opening checks skipped. The tests run the real shared reader with a substitute picture helper. Mixed pages, a 500-page jump, page keys, sidebar selection, a change of display and replacements during reads all passed. Checking that the approved canvas uses these same controls.
+- 2026-12-30T23:22Z The generated portrait, landscape and thumbnail examples now use Preview’s real PDF controls. Every opening has its own reader identity. I verified two different PDFs and reopening a changed file in one Preview instance, including a late answer from the first document.
+  - Type checking and component structure passed against Kit 3669634981. Of 40 local checks, 38 passed and two need native file access. The opening read still identifies the PDF before the shared reader reads page one. Time it with a real scan, then check window sizing, gestures and installed file grants on both processors.
+- 2026-12-30T23:23Z Reviewed 4933c45f23 on kit/t643-pages and repeated the type, structure and controller checks against Kit 3669634981 in a separate copy. All 38 runnable checks passed. The two native file checks still need Linux and Kit’s file opener.
+  - The original picture stays visible until the reader answers. Reopening a changed path gives it a new identity. A late page cannot cover a different document. The tested Kit copy includes unapproved Quick Look work and stays out of the Apps branch.
+  - The first page is decoded twice. Measure the handoff on a scanned PDF before deciding whether to change how the two readers share it.
+- 2026-12-30T23:23Z blocked: Waiting for the shared reader in T2816 without the pending Quick Look design. Follow with both Linux checks, a scanned PDF timing and installed document access on both processors.
+- 2026-12-30T23:25Z Kit is preparing the shared reader on main without Quick Look changes. Its interface matches the tested copy. The pending change can stay isolated until both Kit checks pass.
+- 2026-12-30T23:59Z unblocked: Kit has the shared reader on a separate base at 6f6f73fdf2. Repeat the Preview checks with that code.
+- 2026-12-30T23:59Z started: Verify the approved PDF reader against the new base without any open Quick Look design changes.
+- 2026-12-30T23:59Z Kit confirmed 6f6f73fdf2 on kit/t2816-base. Its own Linux checks are running. Apps can test the reader in isolation while those finish.
+- 2026-12-31T00:00Z I compared the new base to 3669634981. ZoomView and PageThumbnails are identical and the reader differs only in a comment. The only change to the existing Quick Look picture controller exports three helpers for the reader. Its panel design stays separate.
+- 2026-12-31T00:00Z On a fresh copy, Preview 4933c45f23 passed the type and structure checks against Kit 6f6f73fdf2. The same 38 tests passed, with two skipped for native file access.
+  - All 17 Preview files and 1,699 files from Kit and the workspace matched their commits. The shared reader and page layout differ from the last trial only in comments.
+- 2026-12-31T00:01Z The OS picture test already generates a scan with a 2400 × 1800 JPEG on each page. The next timing can reuse that PDF without personal files.
+  - On Linux with the real helper, time Preview’s first page and the shared reader’s first page separately. Record the pixel dimensions and the early size reply too. No native timing yet.
+- 2026-12-31T00:02Z I checked the new test report against the previous one. The same 38 cases passed and the two real-file checks were skipped. The package and test files matched their commits. The scan timing needs a Linux image with the picture helper.
+- 2026-12-31T00:02Z blocked: Waiting for Kit’s T2816 results on both processors before joining the new base. Then verify real file access and the cost of reading a scanned first page twice on Linux.
+- 2026-12-31T00:18Z unblocked: Kit accepted 6f6f73fdf2 on both processors. Its remaining thumbnail fix concerns reusing a strip. Preview already gives each opened document a new reader and strip.
+- 2026-12-31T00:18Z started: Test Preview with the separate Kit reader on Linux, including native document opening and byte names. Keep changes from the Files transfer design out of this check.
+- 2026-12-31T00:18Z Kit reported behavior runs 52865688724 and 52865720969 and core runs 52865277773 and 52865306837. On changing documents Preview remounts PdfReader by the source identifier. This also replaces PageThumbnails. Kit will repair reuse in the shared component before desktop 83.
+- 2026-12-31T00:19Z Kit published the shorter document repair at 7fff7b9aff as the trial checkout was prepared. Take that change as well. Keep Preview’s dependency versions on desktop 82.
+- 2026-12-31T00:19Z started: Check the approved Preview reader on both Linux processors with Kit 7fff7b9aff. Compare native file access against the two local skips.
+- 2026-12-31T00:20Z The staged Preview source and tests match 4933c45f23 exactly. The 13 changes on Kit 7fff7b9aff stay in those two directories. The desktop 82 package still pins TypeScript 7.1.2.
+- 2026-12-31T00:20Z Pushed signed 625d1102d7 to kit/t643-reader83 for the two targeted Linux trials. The previous report skipped the selected-document check and the one with non-text file and folder names.
+- 2026-12-31T00:21Z The hosted trials on 625d1102d7 are gh-52869572773 (arm64) and gh-52869572621 (x86_64), due by 00:33 UTC. Neither start found a matching prebuilt module. Checking whether the real native module must be built on each runner.
+- 2026-12-31T00:21Z I verified the signature on 625d1102d7. All source and tests in Preview match the reviewed branch at 4933c45f23 byte for byte. The package file stays on Kit’s version. The change carries no Files changes.
+- 2026-12-31T00:22Z Neither hosted environment had a matching module. Both stopped before the tests, with TypeScript 7.1.2 installed. The next trials build the module on the same commit.
+  - Both report no executable picture helper, so the scanned PDF timing needs a different Linux environment.
+- 2026-12-31T00:23Z Started gh-52869849419 on arm64 and gh-52869849050 on x86_64 at the same commit, 625d1102d7. Both build the native module with the usual test features, then run only Preview’s tests and type check. Deadline 00:38 UTC.
+- 2026-12-31T00:26Z The two hosted builds have been pending for over three minutes. The shared waiter has no result yet. I’ll compare each of the 40 cases by name with the earlier report when the jobs finish.
+- 2026-12-31T00:26Z Preview on 625d1102d7 passed type checking with TypeScript 7.1.2 and 39 of 40 tests on arm64 (gh-52869849419) and x86_64 (gh-52869849050). The same 40 names appear in the earlier report.
+  - Both native tests passed on each processor. Kit opened the selected file, refused a replacement and a directory, and distinguished non-text names from similar text in both the file and its parent.
+  - Only the unsupported-without-decoder test skipped, as it does on Linux. Neither runner had the picture helper. Real scan timing, window behavior and installed access to files remain to be checked.
+- 2026-12-31T00:28Z I checked both native run logs. Each ran 625d1102d7 with TypeScript 7.1.2. The tests that could not run locally both passed. Linux alone skips the case for platforms with no decoder. The packaged PDF check is in T2646.
+- 2026-12-31T00:28Z blocked: Awaiting the packaged readPicture trial in T2646 and desktop 83’s shared controls before the combined Apps checks. Opening the installed app with a read-only file grant still needs T844.
+- 2026-12-31T00:32Z In x86_64 trial 52870625691 the opening read and the shared reader created separate native pictures for the same page. Both returned 600 × 450 at 1× or 1200 × 900 at 2×. The second read took a median 220 ms or 237 ms respectively over three tries per scale.
+  - This measures the read, not window launch. Preview keeps the first picture visible during the second read. Sent Kit the measurement.
+- 2026-12-31T00:32Z I checked that Kit’s desktop 83 candidate at 5431187403 contains 7fff7b9aff unchanged in the four reader and layout files. Preview keys PdfReader by source identifier, so even a document with the same page count gets a fresh strip.
+- 2026-12-31T00:32Z blocked: Await desktop 83 on main and review of the Files transfer notices in T1689 for the combined Apps checks. Installed document access still needs T844. T2646 tracks the packaged reader checks.
+- 2026-12-31T02:27Z unblocked: Kit supplied the shared page column and page keys at c6a1505eb4. The reader can adopt them independently of the transfer notices and installed access.
+- 2026-12-31T02:27Z started: Use the same page column and commands as Peek on the approved reader branch. Keep this separate from the required Files change in T2849.
+- 2026-12-31T02:29Z Compared the two bases. Preview was unchanged between 7fff7b9aff and c6a1505eb4. The staged reader on kit/t643-reader84 matches 625d1102d7 exactly before switching to the shared page column and keys.
+- 2026-12-31T02:31Z The old canvas supplied SVG bytes. PageColumn needs decoded pixels, and the synchronous SVG helper is square only.
+  - The PDF samples will provide generated pixels at the existing portrait and landscape sizes. The image samples and the owner’s preview stay as they are.
+- 2026-12-31T02:32Z Preview now uses Kit’s page column and command declarations. The type check found one incompatibility in the generated canvas proofs. The reader itself type checks.
+- 2026-12-31T02:32Z No local Mac module matched c6a1505eb4 for kit/t643-reader84. The modules with the right Rust inputs were built for other branches.
+  - I recorded the approved page and thumbnail positions at 1× and 2× and am checking an offscreen Linux capture for the native trial.
+- 2026-12-31T02:33Z Prepared the Linux capture for the native trial. Canvas starts its own headless session in the test image.
+  - The selector found all three PDF examples. The output checks passed on iteration 12’s 12 images and six layout trees. The new reader still needs its own captures and visual review.
+- 2026-12-31T02:34Z The Preview type check and 39 of 41 local tests pass. Two native file-opening checks need Linux and Kit’s opener.
+  - The previous sheet test waited for an alert. It now checks the shared column’s loading text and damage message. A new test covers Page Up from a partial page and repeated page keys while moving.
+- 2026-12-31T02:34Z Kit’s style and motion checks passed all 18 tests. The 12 Preview source files passed the structure check, and the localization check and Vite+ lint passed.
+  - The formatter flagged the same 12 files as in 625d1102d7. This branch has no root format configuration. I kept the existing style so the reader change stays focused.
+- 2026-12-31T02:36Z Two Page Down commands before the next render both moved to page two. The new test caught that. The command now records its pending destination immediately.
+- 2026-12-31T02:36Z Handed off 3e83a5b1a8 on kit/t643-reader84, signed on c6a1505eb4. Only Preview changed. The worktree is clean.
+  - The two-command regression now passes. Preview again passed 39 tests with the same two native skips. Type, structure, style, motion, localization, lint and diff checks passed. The formatter finding is unchanged.
+  - The canvas proofs keep the portrait and landscape sizes and use simpler generated art. Linux, visual checks and installed file access are still outstanding.
+- 2026-12-31T02:36Z I checked the signed reader change at 3e83a5b1a8 against the previous Preview work and Kit’s c6a1505eb4. Hosted runs 52887576221 on arm64 and 52887591660 on x86_64 check the native opener, types and three PDF examples at two scales. Expect 2 to 5 minutes, with a deadline of 02:52 UTC.
+- 2026-12-31T02:39Z Run 52887576221 on arm64 passed 40 tests and types. Both Linux file-opening checks ran. The unsupported-decoder case skips on Linux.
+  - I checked the three PDF examples. At 1× and 2× the portrait window is 536 × 780 pt with a 520 × 728 page. Landscape is 744 × 572 with a 728 × 520 page. With thumbnails, the 104 pt strip leaves 632 pt for the page. The window and page sizes match iteration 12.
+  - These are canvas examples with generated images. The runner had no system picture decoder.
+- 2026-12-31T02:42Z The x86_64 run 52887591660 passed the same 40 tests with one platform skip and the type check. I compared both runs at 3e83a5b1a8. All 12 images and six layout trees were byte identical across processors.
+  - Both ran the regression for successive page keys, the damaged page message and the native opener. The x86_64 runner spent 170 of its 180 command seconds building the module. Arm64 reused a module and ran in 8 seconds.
+- 2026-12-31T02:42Z blocked: For the combined Apps checks, wait for the shared page column in desktop 84 and review of the transfer notices in T1689. Opening a file from a clean install with a read-only grant still needs T844.
+- 2026-12-31T03:49Z Desktop 83 has PageThumbnails, pageLayout and the version check for PDF reads. Preview at 3e83a5b1a8 also imports PageColumn. That export still needs T102 in desktop 84.
+- 2026-12-31T04:14Z One first-frame sample of the shared Pages example failed on arm64 in desktop 83 run 52896288187, before the Apps merge. I sent Kit the sample and job 163762586690. This was the component example, not a Preview launch.
+- 2026-12-31T04:17Z Kit is tracking the Pages example in T2855. Changing the label still left seven failures in 15 arm64 attempts and one in 15 x86_64 attempts. Kit is collecting pictures. No Apps failure has been identified.
+- 2026-12-31T04:27Z I checked the landed T2855 change at 77302e8e27. Kit now allows the example’s images to arrive a frame later and still checks the rest of the first frame. The example passed 20 repeats on each processor. The Apps landing run predates that change.
+- 2026-12-31T07:06Z I checked desktop 84 at fe5e9bc3b7. It exports PageColumn. Preview and the shared page sources match the parent of 3e83a5b1a8. Its 13 changed files are all under Preview. Transfer notices in Files are independent. Asked Kit to group this with the next Apps run if it fits.
+- 2026-12-31T07:06Z blocked: Waiting for the combined run with Kit. An installed document from Files still needs the read-only grant in T844.
+- 2026-12-31T07:07Z Joined into the 85th desktop build (8c8774d9c4 on kit/joint-85). There the types are right, Preview's tests pass on the Mac (39) and no translation is missing. It is not in that build's early runs, which had started before; the last whole runs have it.
+- 2026-12-31T07:07Z Kit joined Preview as 8c8774d9c4 in desktop 85. I verified all Preview files match 3e83a5b1a8. Kit reports the type check, Preview tests and translations passed. The early runs started before Preview joined. Wait for the final run.
+- 2026-12-31T09:06Z I checked the published desktop 85 group at cca17d2e9d. The Preview files still match the reviewed 3e83a5b1a8. The Files tree matches 53c8513d77, including the dock action and temporary window. The older transfer branch in T1689 is independent. The full run and installed read-only check remain open.
+- 2026-12-31T10:39Z I verified that Preview at 68952adf92 on main exactly matches 3e83a5b1a8. The app landed in a74b588579. Both architectures passed desktop 52937036850. Kit reported a separate intermittent x86_64 menu check in 52937040054 and is repeating it.
+- 2026-12-31T10:39Z blocked: Check installed Preview with an image, a PDF and an unreadable item from Files on both processors. T844 supplies the read-only handoff. The desktop 85 change is on main.
+- 2026-12-31T10:54Z I read the repeated x86_64 behaviour-9 job of 52937040054. It passed in 18 minutes 24 seconds. The final judgment was queued at 10:53 UTC. Kit tracks the intermittent menu in T2931. The installed Preview check still needs T844.
+- 2026-12-31T11:01Z The full Kit run 52937040054 at c17a633701 now passes, including the final judgment and the repeated x86_64 job. The installed read-only and viewer checks remain.
+- 2027-01-01T15:39Z Image 40: nothing new run; x86_64 is shown by runs 53137634990 and 53133603452 (pictures, PDFs, a damaged item). The line needs arm64 too: hosted arm64 runners start no virtual machine, and the Air batch opens Preview without a file.

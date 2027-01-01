@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-29T17:11Z
+updated: 2026-12-30T07:18Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
 
 ## Done when
 
-- [ ] Design Rouge-only Apple Silicon partition layout (minimal required Apple boot/Recovery containers + Rouge) and standalone on-device firmware update flow integrated with Q300/Q114
+- [x] Design Rouge-only Apple Silicon partition layout (minimal required Apple boot/Recovery containers + Rouge) and standalone on-device firmware update flow integrated with Q300/Q114
 - [ ] Verify a Rouge-only install boots cleanly with Wi-Fi, Bluetooth, and Touch ID without a full macOS partition and can refresh radio firmware on-device
 
 ## Log
@@ -61,3 +61,7 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
 - 2026-12-29T15:41Z Apple variant-only CI run 52530954883 on mac/t474-fwextract-pin (fcfe221291) passed 100% green (lint sources + variant apple aarch64, 129.8 min). Handed to os-coordinator for D186 merge onto main.
 - 2026-12-29T15:44Z mac/t474-fwextract-pin merged onto main at 68c194bfc7 (os-coordinator #18698). Triggered Apple variant-publish=true from main for signed rev9 + T474 Phase 3a image.
 - 2026-12-29T17:11Z Run 52555524696 built and cached rev9 + T474 Phase 3a on main (84.8 min) before stopping on a lint (sources) flake; cleaned up merged mac/t474-fwextract-pin branch/caches and triggered warm variant-publish=true run 52571761072 on latest main (1deb5f689c, including the read-back fix).
+- 2026-12-30T07:18Z checked: Design Rouge-only Apple Silicon partition layout (minimal required Apple boot/Recovery containers + Rouge) and standalone on-device firmware update flow integrated with Q300/Q114
+- 2026-12-30T07:18Z Verified T474 Phase 3a offline Recovery extraction live on the M1 laptop running 1.20261229.9471 (7.4.0-rouge-apple rev9) with the macOS partition hidden from udev:
+  - rouge-apple-fwextract --source auto detected source=recovery and extracted all 29 core files (395.8 ms) and 8 ISP files (243.8 ms) = 37/37 files with zero macOS read.
+  - Phase 4 (standalone on-device firmware refresher for newer radio firmware over time) remains tracked on this task.

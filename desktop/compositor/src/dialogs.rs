@@ -36,12 +36,13 @@
 //!    that its window was last asked to have.
 //! 6. **A group is what stands together.** Where a window of another group is
 //!    between, what is under that one does not count (`slot`, `stand_together`).
-//! 7. **A size its app takes** (`dialog_sized`, T2309): a dialog that takes
-//!    another size keeps its top edge and its horizontal middle, as a save
-//!    panel does that opens out.
+//! 7. **A size its app takes** (`window_sized`, T2309, T3070): a dialog that
+//!    takes another size keeps its top edge and its horizontal middle, as a
+//!    save panel does that opens out; any other window keeps its top left
+//!    corner. One that was whole on its screen stays whole.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     collections::HashMap,
     iter::{once, successors},
     ops::Range,
@@ -82,9 +83,6 @@ pub struct Over {
     window: Window,
     /// The use of a handle that put it there (foreign.rs); none: its own app.
     through: Option<ObjectId>,
-    /// Its content's size as last committed, and whether it was in `Normal`
-    /// then (rule 7).
-    drawn: Cell<Option<(Size<i32, Logical>, bool)>>,
 }
 
 fn surface_of(w: &Window) -> Option<&WlSurface> {
@@ -406,7 +404,7 @@ impl Comp {
     pub fn parent_asked(&mut self, toplevel: &ToplevelSurface) {
         let Some(w) = self.window_for_surface(toplevel.wl_surface()) else { return };
         let parent = with_states(toplevel.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()));
-        let over = parent.and_then(|p| self.window_for_surface(&p)).map(|window| Over { window, through: None, drawn: Cell::new(None) });
+        let over = parent.and_then(|p| self.window_for_surface(&p)).map(|window| Over { window, through: None });
         self.put_over(&w, over);
     }
 
@@ -419,7 +417,7 @@ impl Comp {
             tracing::debug!("window {}: a handle would put it above itself: nothing changes", win_id(w));
             return;
         }
-        self.put_over(w, Some(Over { window, through: Some(through), drawn: Cell::new(None) }));
+        self.put_over(w, Some(Over { window, through: Some(through) }));
     }
 
     /// Every window put above another through this use of a handle is let go.
@@ -528,6 +526,7 @@ impl Comp {
         {
             self.activation.presses.led_to(&client);
         }
+        self.note_came(w);
         self.focus_window(w);
     }
 
@@ -569,18 +568,23 @@ impl Comp {
         Some((at.x, at.y.saturating_add(bar)).into())
     }
 
-    /// A dialog committed (rule 7). Where its app took another size, its top
-    /// edge and horizontal middle stay, and it is put whole into the usable
-    /// area if it was whole there before: one that the person pushed half off
-    /// stays half off. Not for a size that was asked of it, nor while the
-    /// person holds it in a move or a resize.
-    pub fn dialog_sized(&mut self, w: &Window, was_asked: bool) {
+    /// A window committed (rule 7). Where its app took another size, a
+    /// dialog's top edge and horizontal middle stay, another window's top left
+    /// corner, and it is put whole into the usable area if it was whole there
+    /// before: one that the person pushed half off stays half off. Not for a
+    /// size that was asked of it, nor while the person holds it in a move or a
+    /// resize. At every commit of every window: one comparison where the size
+    /// is the same.
+    pub fn window_sized(&mut self, w: &Window, was_asked: bool) {
         let now = crate::shape::geometry(w).size;
         let normal = mode_of(w) == Mode::Normal;
-        let Some(before) = data(w).and_then(|d| d.borrow().over.as_ref().map(|o| o.drawn.replace(Some((now, normal))))) else { return };
+        let Some(before) = data(w).map(|d| d.borrow_mut().size_seen.replace((now, normal))) else { return };
         let Some((old, true)) = before else { return };
+        if old == now {
+            return;
+        }
         let Some(toplevel) = w.toplevel() else { return };
-        if !normal || old == now || was_asked || toplevel.with_pending_state(|s| s.size) == Some(now) {
+        if !normal || was_asked || toplevel.with_pending_state(|s| s.size) == Some(now) {
             return;
         }
         let is_moved = |p: &PointerHandle<Comp>| {
@@ -590,15 +594,24 @@ impl Comp {
             return;
         }
         let Some(at) = self.space.element_location(w) else { return };
-        let (bar, area) = (Self::bar_of(w), self.place_area(self.window_screen(w)));
+        let is_dialog = parent_of(w).is_some();
+        // A dialog's screen is the one it is on now; another window grows away from the one it was on.
+        let screen = if is_dialog { self.window_screen(w) } else { self.screen_of(Rectangle::new(at, old)) };
+        let (bar, area) = (Self::bar_of(w), self.place_area(screen));
         let was = Rectangle::new((at.x, at.y.saturating_sub(bar)).into(), (old.w, old.h.saturating_add(bar)).into());
-        let mut to = Point::<i32, Logical>::from((at.x.saturating_add((old.w - now.w) / 2), at.y));
+        let shift = if is_dialog { (old.w - now.w) / 2 } else { 0 };
+        let mut to = Point::<i32, Logical>::from((at.x.saturating_add(shift), at.y));
         if area.contains_rect(was) {
             to.x = clamp(to.x as i64, area.loc.x, area.size.w, now.w);
             to.y = clamp((to.y - bar) as i64, area.loc.y, area.size.h, now.h.saturating_add(bar)).saturating_add(bar);
         }
-        // Still where the compositor put it, as far as anyone moved it.
-        if let Some(mut d) = data(w).map(RefCell::borrow_mut)
+        if !is_dialog && to == at {
+            return;
+        }
+        // A dialog still where the compositor put it, as far as anyone moved it: it stays so, and
+        // goes along with its window. Another window that took a size of its own counts as resized.
+        if is_dialog
+            && let Some(mut d) = data(w).map(RefCell::borrow_mut)
             && !d.touched
             && d.placed_size == Some(old)
         {

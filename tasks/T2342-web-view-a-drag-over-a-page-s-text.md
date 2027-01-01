@@ -1,11 +1,11 @@
 ---
 id: T2342
 title: Web view: text copied in a page reaches the clipboard on Linux
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T05:05Z
+updated: 2026-12-30T10:08Z
 parent: T2054
 ---
 
@@ -54,3 +54,10 @@ For the link there is only a guess: the engine may refuse to go to a data: addre
 - 2026-12-30T05:05Z checked: A drag over text in a page selects it, and Copy takes it, on Linux and on macOS
 - 2026-12-30T05:05Z checked: A link to a place in the same page is followed on a page from a server; what holds for a data: page is known and written down
 - 2026-12-30T05:05Z checked: A check with the real engine that is seen red without the repair
+- 2026-12-30T06:22Z Joined with the other three web view pieces on kit/engine-line (a797838ef0). The real-engine checks of all four passed on hosted arm64 and x86_64. The branch is not landed.
+  - One strokes check failed on x86_64 in the branch's own run; a fix to the check (4fb0ef731b) is being rerun.
+- 2026-12-30T10:08Z done
+
+## Result
+
+Text copied in a web page reaches the clipboard, and a paste reaches the page. On main with the 80th build of the desktop (2ccd649152).

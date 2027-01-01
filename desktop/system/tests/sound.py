@@ -13,6 +13,8 @@ object skipped; and at rest, no line and no wakeup of the helper's threads in 10
 import json, os, select, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "standin"))
+from curve import figure  # noqa: E402
 from threads import switches  # noqa: E402
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -112,7 +114,7 @@ try:
     send(helper, {"write": "sound.output", "id": 1, "value": {"volume": 0.4}})
     answer, v = out.write(1)
     log = open(os.path.join(state, "wpctl.log")).read().splitlines()
-    report(answer == {"result": "done", "source": "sound.output", "write": 1} and log[-1:] == ["set-volume 29 0.400"],
+    report(answer == {"result": "done", "source": "sound.output", "write": 1} and log[-1:] == ["set-volume 29 " + figure(0.4)],
            "set-volume", f"{answer}, wpctl {log[-1:]}")
     report(v and v["volume"] == 0.4, "volume-read-back", json.dumps(v))
     send(helper, {"write": "sound.output", "id": 2, "value": {"isMuted": True}})
@@ -185,29 +187,32 @@ try:
     v = devices(out.next())
     report(v and [d["id"] for d in v["inputs"]] == [60], "watched-again", json.dumps(listed(v)))
 
-    # A screen's output (90), which is in the list while something is connected: only its card
-    # changes as the plug does, and the list follows with nothing asked again.
+    # A screen's output (90), which is in the list while something is connected and among the
+    # disconnected while nothing is (T2898): only its card changes as the plug does, and one line
+    # moves it, with nothing asked again.
     def screen(change, timeout=5.0):
         control(change)
         end = time.monotonic() + timeout
         while (line := out.next(max(0.0, end - time.monotonic()))) is not None and not devices(line):
             pass
         value = devices(line)
-        return value and [(d["id"], d["isDefault"]) for d in value["outputs"]]
+        return value and [[(d["id"], d["isDefault"]) for d in value.get(k, [])] for k in ("outputs", "disconnectedOutputs")]
 
-    empty, plugged = [(29, False), (30, True)], [(29, False), (30, True), (90, False)]
+    empty, plugged = [[(29, False), (30, True)], [(90, False)]], [[(29, False), (30, True), (90, False)], []]
     said = screen("screen-new no", 1.0)
-    report(said is None, "empty-screen-not-listed", str(said))
+    report(said == empty, "empty-screen-named-apart", str(said))
+    answer, _ = devices_write(60020, {"output": 90}, 1.0)
+    report(answer and answer["result"] == "unavailable", "empty-screen-cannot-be-chosen", str(answer))
     said = screen("screen yes")
-    report(said == plugged, "plug-comes", str(said))
+    report(said == plugged, "plugged-screen-listed", str(said))
     said = screen("screen no")
-    report(said == empty, "plug-goes", str(said))
+    report(said == empty, "unplugged-screen-named-apart-again", str(said))
     screen("screen yes")
     screen("default 90")
     said = screen("screen no", 1.0)
     report(said is None, "empty-default-stays", str(said))
     said = screen("default 30")
-    report(said == empty, "empty-screen-goes-with-the-default", str(said))
+    report(said == empty, "empty-screen-moves-with-the-default", str(said))
     control("gone 90")
     control("gone 50")
     while out.next(0.5) is not None:
@@ -284,7 +289,7 @@ try:
             results[line["write"]] = line["result"]
     ran = open(os.path.join(state, "wpctl.log")).read().splitlines()[calls:]
     report(results == {40: "done", 41: "done", 42: "superseded", 43: "done"}
-           and ran == ["set-volume 29 0.600", "set-mute 29 0", "set-volume 29 0.800"], "writes-wait-by-kind",
+           and ran == ["set-volume 29 " + figure(0.6), "set-mute 29 0", "set-volume 29 " + figure(0.8)], "writes-wait-by-kind",
            f"{results}, wpctl {ran}")
     flag("slow", False)
     while out.next(0.3) is not None:
@@ -377,6 +382,21 @@ try:
     flag("no-server", False)
     v = output(out.next(4.0))
     report(v and v["name"] == "Speakers" and v["volume"] == 1.0, "server-back", json.dumps(v))
+
+    # A USB card whose control reaches over 45 dB (standin/cards/card-7.json): the same gain is another
+    # position there, and a position written is another figure for the tool.
+    control("usb")
+    v, end = None, time.monotonic() + 5
+    while (not v or v["name"] != "USB Speakers") and time.monotonic() < end and (line := out.next()):
+        v = output(line)
+    report(v and v["volume"] == 0.22, "a-short-range-is-read", json.dumps(v))
+    send(helper, {"write": "sound.output", "id": 21, "value": {"volume": 0.25}})
+    while (line := out.next()) and line.get("write") != 21:
+        pass
+    log = open(os.path.join(state, "wpctl.log")).read().splitlines()
+    report(log[-1:] == ["set-volume 91 0.421697"], "a-short-range-is-written", str(log[-1:]))
+    while out.next(0.3) is not None:
+        pass
 
     # The input closed: the helper and its monitor end. (Its own: levels.py, beside this one, has a
     # monitor from the same stand-in.)

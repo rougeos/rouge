@@ -1,0 +1,47 @@
+{
+  "name": "@rouge-apps/cosmos",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Open a web page in Cosmos and navigate its history",
+  "kit": {
+    "id": "com.rougeos.Cosmos",
+    "name": "Cosmos",
+    "summary": "Browse the web with separate profiles",
+    "description": "Open a page in Personal or Studio. Each profile keeps its own browsing history and site data. Move tabs between the top and the side of the window without reloading the page.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "usesNetwork": true,
+    "playsSound": true,
+    "size": [
+      1080,
+      700
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      480,
+      280
+    ]
+  },
+  "scripts": {
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/commands": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/icons": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/web": "workspace:*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "workspace:*",
+    "react": "19.3.1",
+    "react-test-renderer": "19.3.1"
+  }
+}

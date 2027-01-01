@@ -87,9 +87,10 @@ impl<Out: Message, In: Message> Line<Out, In> {
             *length = message::write(last, 0)?.len();
             return Ok(());
         }
+        // All of them: what is said in parts waits as several.
         let older = out.waiting.iter().position(|(older, ..)| message.replaces(older));
-        if let Some(at) = older {
-            out.waiting.remove(at);
+        if older.is_some() {
+            out.waiting.retain(|(older, ..)| !message.replaces(older));
         }
         // A first word may have come before the most that wait.
         if out.waiting.len() >= Out::WAITING.0 || out.waiting.iter().map(|w| w.2).sum::<usize>() + bytes.len() > Out::WAITING.1 {

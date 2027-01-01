@@ -22,7 +22,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
 const offer = { source: "store", commit: "new" };
-const installed = { id, source: "previous", branch: "stable", commit: "old", place: "account" };
+const installed = { id, source: "previous", branch: "stable", commit: "old", place: "account", first_start: false };
 const selected = { id, offer, installed };
 const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", can: "OtherSource", disk: 400, download: 120, brings: [] };
 
@@ -119,7 +119,7 @@ const network = { kind: "share", name: "network" };
 const wayland = { kind: "socket", name: "wayland" };
 const dri = { kind: "device", name: "dri" };
 const allDevices = { kind: "device", name: "all" };
-const baseline = { what: { kind: "folder", name: "~/user", level: "write" }, from: "image", asked: false };
+const baseline = { what: { kind: "folder", name: "~/files", level: "write" }, from: "image", asked: false };
 const given = (...items) => items.map(what => ({ what, from: "app", asked: true }));
 const empty = { gets: [], refused: [] };
 
@@ -1435,8 +1435,8 @@ test("T1652 a missing mark waits through older replies and a fresh Watch recover
   await refresh.answer(openList("A"));
   assert.deepEqual(s.current.store.page.selection, page);
   assert.equal(s.current.store.page.source.name, offer.source);
-  assert.equal(s.current.store.page.offered, undefined);
-  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.current.store.page.offered.value.can, "AlreadyInstalled");
+  assert.equal(s.current.store.page.isLookDeferred, false);
   assert.equal(s.current.needsRestart, true);
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "List", "Access"]);
 });
@@ -1877,7 +1877,7 @@ test("a source or installation refusal withdraws Update until a local reread", a
 });
 
 test("a replaced branch, lost Update or failed job needs a fresh local reading and deliberate retry", async t => {
-  for (const outcome of ["Changed", "unknown", "failed", "unchanged"]) {
+  for (const outcome of ["Changed", "unknown", "Offline", "NoRoom", "unchanged"]) {
     const s = await installedPage(t, currentList);
     const old = s.current.update;
     await act(old);
@@ -1889,7 +1889,7 @@ test("a replaced branch, lost Update or failed job needs a fresh local reading a
       assert.equal(s.current.update, undefined);
       await s.calls.at(-1).answer(snapshot());
     } else {
-      const result = outcome === "failed" ? { step: "failed", error: "Offline" } : { step: "done", changed: false, restart: false };
+      const result = outcome === "unchanged" ? { step: "done", changed: false, restart: false } : { step: "failed", error: outcome };
       await s.calls[1].progress(snapshot({ ...updating, ...result }));
       await write.answer({ job: updating.job });
     }
@@ -1897,7 +1897,9 @@ test("a replaced branch, lost Update or failed job needs a fresh local reading a
     const replaced = { ...updatable, others: [{ ...beta, installation: "replacement" }] };
     await s.calls.at(-1).answer({ ...available, apps: [replaced] });
     await act(old);
-    if (outcome === "failed") assert.equal(s.current.job.error, "Offline");
+    if (outcome === "Offline" || outcome === "NoRoom") {
+      assert.equal(s.current.job.error, outcome);
+    }
     if (outcome === "unchanged") assert.equal(s.current.job.hasChanged, false);
     if (outcome === "unknown") assert.equal(s.current.request.reply.kind, "unknown");
     if (outcome === "Changed") assert.equal(s.current.request.reply.error, "com.rougeos.Apps.Changed");
@@ -1937,7 +1939,7 @@ test("partial coverage keeps account access, retires both older reports and leav
   const { List, Look } = unreadableImage;
   const [app] = List.apps;
   const offer = { source: app.source };
-  const account = { ...app, branch: "stable", access: empty };
+  const account = { ...app, branch: "stable", first_start: false, access: empty };
   await s.select({ id: app.id, offer });
   await s.calls[0].answer({ ...List, image_apps: "known", apps: [{ ...app, in_image: true }] });
   assert.equal(s.current.page.installed.isInImage, true);
@@ -4081,7 +4083,7 @@ test("T1338 a mismatched receipt cannot leave a stale verification blocking the 
   assert.equal(s.calls.filter(c => c.method === "UpdateAll").length, 1);
 });
 
-test("source and open build observations share one local List and retire the offer", async t => {
+test("source and open build observations share one local List and keep the answered offer", async t => {
   const s = await session(t, useStoreActions);
   const [first, watch] = s.calls;
   await s.select(page);
@@ -4094,11 +4096,11 @@ test("source and open build observations share one local List and retire the off
   await watch.progress({ ...openWatch("next"), sources_mark: "B" });
   await s.calls.at(-1).answer({ ...openList("next", closedBuild), sources_mark: "B" });
   assert.equal(s.current.needsRestart, false);
-  assert.equal(s.current.store.page.offered, undefined);
+  assert.equal(s.current.store.page.offered.value.can, "AlreadyInstalled");
   await watch.progress({ ...openWatch("next"), sources_mark: "C" });
   assert.equal(s.calls.at(-1).method, "List");
   await s.calls.at(-1).answer({ ...openList("next", closedBuild), sources_mark: "C" });
-  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.current.store.page.offered.value.can, "AlreadyInstalled");
   assert.deepEqual(s.calls.slice(start).map(c => c.method), ["List", "Access", "List", "Access"]);
 });
 
@@ -4118,13 +4120,13 @@ test("a late offer and superseded Lists cannot restore a source after Watch chan
   const look = s.calls.at(-1);
   assert.equal(look.method, "Look");
   await watch.progress(mark("C"));
-  assert.ok(look.signal.aborted);
+  assert.equal(look.signal.aborted, false);
   const stale = s.calls.at(-1);
   assert.equal(stale.method, "List");
   await watch.progress(mark("D"));
   assert.equal(s.calls.at(-1), stale);
   await act(s.current.store.rereadLocal);
-  assert.ok(stale.signal.aborted);
+  assert.ok(stale.signal.aborted && look.signal.aborted);
   const latest = s.calls.at(-1);
   await latest.answer({ ...listed("D"), sources: [] });
   await stale.answer(listed("C"));
@@ -4207,4 +4209,17 @@ test("an older Look can offer the build without proving the name, developer or v
   for (const label of [reply.name, reply.developer, reply.version]) {
     assert.deepEqual(label, { kind: "missing", reason: "not-known" });
   }
+});
+
+test("T851 an install that found no room offers Install again, with no new Look", async t => {
+  const s = await installing(t);
+  await act(s.current.install);
+  await s.calls.at(-1).answer({ job: "ours" });
+  await s.calls[1].progress(snapshot({ ...selectedJob, step: "failed", error: "NoRoom" }));
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.current.job.error, "NoRoom");
+  assert.equal(s.current.store.page.isLookDeferred, false);
+  await act(s.current.install);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List", "Install"]);
+  assert.deepEqual(s.calls.at(-1).parameters, { id, ...offer });
 });

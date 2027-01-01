@@ -1,10 +1,13 @@
 """integrity_session.py: a person's session: graphics, the setup, two people, external disks. Part of
 integrity.py, which lists its files."""
+import base64
 import contextlib
+import importlib.util
 import json
 import lzma
 import os
 import re
+import secrets
 import shlex
 import shutil
 import socket
@@ -29,11 +32,26 @@ NO_FRAME = ("[Service]\nExecStart=\n"
             "signal.pause()\"\n")
 
 
+def setup_starts(shell, name):
+    """QEMU arguments that have the first setup's unit start `shell` where it
+    starts the setup's program: the unit's own ExecStart line with only that
+    changed, given to the machine as a drop-in (`name`), so that the two cannot
+    drift apart."""
+    unit = "rouge-setup-first.service"
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "services/setup/units", unit)) as f:
+        start = re.search(r"^ExecStart=.*$", f.read(), re.M).group()
+    real = "--shell /usr/libexec/rouge-setup/program"
+    if real not in start:
+        raise RuntimeError(f"{unit} starts another program: {start}")
+    start = start.replace(real, f"--shell {shell}")
+    return smbios_cred(f"systemd.unit-dropin.{unit}~90-{name}", f"[Service]\nExecStart=\n{start}\n")
+
+
 def t_setup():
     """G26 (task T1757): a new computer starts into the setup by itself. No
-    developer's key, so the image's own screen rules decide; the stand-in for
-    the setup's program (os/files/test-setup-standin) enters what a credential
-    tells it."""
+    developer's key, so the image's own screen rules decide; a drop-in has the
+    setup's unit start the stand-in for its program
+    (os/files/test-setup-standin), which enters what a credential tells it."""
     import base64
     title = "A new computer starts into its setup, and only then (TEST image)"
     crit = ("With the sign-in screen asked for and no account: the setup runs in its place with the stick's "
@@ -56,6 +74,7 @@ def t_setup():
     qsock = os.path.join(tempfile.mkdtemp(prefix="g26-"), "qmp.sock")
     base = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
     base += smbios_cred("rouge.test.greeter", "1")
+    base += setup_starts("/usr/libexec/rouge-test/setup-standin", "g26")
     ev, checks = [], {}
     t0 = time.time()
 
@@ -129,7 +148,7 @@ def t_setup():
         checks["what the stick was told is suggested"] = offered == stick
         ev.append(f"--- suggested after {again + 1} tries: {offered}; the ESP's mounts: {says(v, 'grep -a vda1 /proc/mounts')!r}")
         # The program itself: the compositor's command line names it too.
-        program = "$(pgrep -o -f '^(/usr/bin/)?python3 /usr/libexec/rouge-setup/program')"
+        program = "$(pgrep -o -f '^(/usr/bin/)?python3 /usr/libexec/rouge-test/setup-standin')"
         rule = []
         for action, want in (("locale1.set-locale", True), ("locale1.set-keyboard", True), ("timedate1.set-timezone", True),
                              ("hostname1.set-static-hostname", True),
@@ -143,7 +162,7 @@ def t_setup():
         processes = says(v, "ps -u rouge-setup -o args= | sort")
         ev.append(f"--- the processes of rouge-setup\n{processes}")
         wanted = (r"/usr/lib/systemd/systemd --user", r"\(sd-pam\)", r"/usr/libexec/rouge-compositor ",
-                  r"\S*python3 /usr/libexec/rouge-setup/program", r"\S*dbus-broker", r"\S*dbus-daemon ")
+                  r"\S*python3 /usr/libexec/rouge-test/setup-standin", r"\S*dbus-broker", r"\S*dbus-daemon ")
         checks["nothing runs beside the compositor, the program and what they need"] = \
             bool(processes) and all(any(re.match(w, line.strip()) for w in wanted) for line in processes.splitlines())
         ask = ("import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect('/run/rouge/accounts-check'); "
@@ -326,16 +345,10 @@ def t_first_account():
     unit = "rouge-setup-first.service"
     folder = "first-account-trial"
     at = f"/run/{folder}-program"
-    with open(os.path.join(repo, "os/services/setup/units", unit)) as f:
-        start = re.search(r"^ExecStart=.*$", f.read(), re.M).group()
-    real = "--shell /usr/libexec/rouge-setup/program"
-    if real not in start:
-        raise RuntimeError(f"{unit} starts another program: {start}")
-    start = start.replace(real, f'--shell "/usr/bin/node {at}/trial/program.mjs"')
     qsock = os.path.join(tempfile.mkdtemp(prefix="g30-"), "qmp.sock")
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
     args += smbios_cred("rouge.test.greeter", "1")
-    args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g30", f"[Service]\nExecStart=\n{start}\n")
+    args += setup_starts(f'"/usr/bin/node {at}/trial/program.mjs"', "g30")
     args += smbios_cred("tmpfiles.extra", f"C {at} - - - - /var/lib/rouge/machine/{folder}\n")
     ev, checks = [], {}
     t0 = time.time()
@@ -384,6 +397,231 @@ def t_first_account():
         v.stop()
     ev.insert(0, f"--- G30 took {time.time() - t0:.0f} s")
     record("G30", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_setup_walk():
+    """G52 (task T2944): Apps' real setup program, started in the stand-in's
+    place by a drop-in and walked with the machine's keyboard, once with no
+    network and once with a cable. The guest finds the panels through the
+    accessibility tree and judges what came of it from outside them
+    (os/tests/setup-walk-guest.py). Nothing that was typed, no recovery key and
+    no tree or picture of the account and recovery panels is kept or printed."""
+    title = "The setup program, walked by its keyboard, makes the computer's first account (TEST image)"
+    crit = ("On a computer with no account the setup's unit starts Apps' program, once with the cable out and once with it in. "
+            "Its panels come in order and are walked with the machine's keys, found by what a screen reader is told. The "
+            "account is made, an administrator's, and signed in; the language, the keyboard, the zone (UTC chosen: Etc/UTC), "
+            "the privacy answers (true, false, true) and the computer's name (offered in one run, typed in the other) are "
+            "what was chosen; a password that does not match is told once and no more once it is repaired; no recovery key is "
+            "in the journal; after a restart the sign-in screen comes and no setup")
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("setup_walk_guest", os.path.join(here, "setup-walk-guest.py"))
+    words = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(words)
+    unit, app = "rouge-setup-first.service", "/usr/lib/rouge/apps/onboarding"
+    # Typed by the keys alone: in no command, so in no log.
+    password = "g52-" + "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(12))
+    # For the program to be read at all: the session's accessibility bus says
+    # from its start that a screen reader reads.
+    reads = ("[Service]\nExecStartPost=busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status "
+             "IsEnabled b true\n")
+    early = "/run/systemd/user/default.target.wants"
+    bus = "at-spi-dbus-bus.service"
+    tmpfiles = (f"d /run/systemd/user 0755 root root -\nd /run/systemd/user/{bus}.d 0755 root root -\n"
+                f"f~ /run/systemd/user/{bus}.d/90-g52.conf 0644 root root - {base64.b64encode(reads.encode()).decode()}\n"
+                f"d {early} 0755 root root -\nL {early}/{bus} - - - - /usr/lib/systemd/user/{bus}\n")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "virtio-tablet-pci"]
+    args += smbios_cred("rouge.test.greeter", "1") + smbios_cred("tmpfiles.extra", tmpfiles)
+    args += setup_starts(f'"/usr/bin/kit-react start --app {app} --bundle {app}/dist/app.mjs"', "g52")
+    ev, checks, absent = [], {}, False
+    t0 = time.time()
+
+    def start(v, case, again=False):
+        mark = v.mark()
+        v.start()
+        if case == "offline":
+            v.qmp("set_link", name="n0", up=False)
+        if again:
+            if not relogin(v, mark):
+                raise RuntimeError("no login after the restart")
+        else:
+            v.login(300)
+        v.run("mkdir -p /run/g52/out && chmod 755 /run/g52 && chmod 1777 /run/g52/out", check=True)
+        push_file(v, os.path.join(here, "setup-walk-guest.py"), "/run/g52/walk.py")
+        v.run("chmod 644 /run/g52/walk.py", check=True)
+
+    def walk(v, case):
+        def says(command, limit=0):
+            rc, out = v.run(f"python3 -I /run/g52/walk.py {command} 2>/dev/null", timeout=limit + 150)
+            lines = [line.strip() for line in out.replace("\r", "").splitlines() if line.strip()]
+            return lines[-1] if rc == 0 and lines else "no"
+
+        def judged(step, ok):
+            checks[f"{case}: {step}"] = bool(ok)
+            ev.append(f"--- {case}  [{time.time() - t0:.0f} s] {step}: {'yes' if ok else 'NO'}")
+            print(ev[-1], flush=True)
+            return ok
+
+        def need(step, ok):
+            if not judged(step, ok):
+                raise RuntimeError(f"the walk stopped at: {step}")
+
+        def comes(key, what, limit=30):
+            return says(f"wait {key} {what} {limit}", limit) == "yes"
+
+        def sends(events):
+            v.qmp("input-send-event", events=events)
+
+        def press_keys(*codes):
+            for down, order in ((True, codes), (False, codes[::-1])):
+                sends([{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": c}}} for c in order])
+                time.sleep(0.03)
+
+        def type_text(text):
+            for c in text:
+                press_keys({" ": "spc", "-": "minus"}.get(c, c))
+
+        def reaches(key):
+            for _ in range(30):
+                if says(f"focused {key}") == "yes":
+                    return True
+                press_keys("tab")
+            return False
+
+        def activates(key):
+            need(f"the keyboard reaches {key}", reaches(key))
+            time.sleep(0.6)  # The program takes no press sooner after the focus.
+            press_keys("spc")
+
+        def panel(key):
+            got = says(f"heading {key} 90", 90)
+            need(f"the panel {key} comes", got == "yes")
+            time.sleep(0.6)  # nor after a panel is shown
+
+        def next_panel():
+            need("Continue is there to press", comes("continue", "enabled"))
+            activates("continue")
+
+        carrier = v.run("cat /sys/class/net/e*/carrier 2>/dev/null")[1].split()
+        need("the cable is in" if case == "cable" else "there is no network",
+             ("1" in carrier) == (case == "cable"))
+        if says("ready 90", 90) != "yes":
+            # Started before the accessibility bus said that a reader reads.
+            ev.append(f"--- {case}: the program was not on the accessibility bus; the setup is started once more")
+            v.run(f"systemctl restart {unit}", check=True)
+        need("the program is on the accessibility bus", says("ready 90", 90) == "yes")
+        panel("welcome")
+        activates("start")
+        panel("language-page")
+        next_panel()
+        panel("wifi-page")
+        if case == "offline":
+            judged("Continue Offline is already selected", comes("offline", "selected", 10))
+        next_panel()
+        panel("zone-page")
+        need("the list of time zones is there", comes("zone-list", "there"))
+        need("the keyboard reaches the list", reaches("zone-list"))
+        time.sleep(0.6)
+        press_keys("home")
+        for _ in range(5):
+            if comes("utc", "there", 3):
+                break
+            press_keys("down")
+        need("UTC is chosen", comes("utc", "there", 3))
+        next_panel()
+        panel("privacy-page")
+        judged("all three privacy switches start on", all(comes(k, "checked", 5) for k in ("location", "usage", "errors")))
+        activates("usage")
+        judged("Share usage data is off", comes("usage", "unchecked", 5))
+        next_panel()
+
+        panel("account-page")
+        # With no key pressed; the panel's heading is there before its first field is.
+        until = time.time() + 5
+        while not (at := says("focused full") == "yes") and time.time() < until:
+            time.sleep(0.3)
+        if not at:
+            ev.append(f"--- {case}  the keyboard is at {says('where')}")
+        judged("Full name has the keyboard", at)
+        need("the keyboard reaches Full name", reaches("full"))
+        need("announcements are counted", says("watch", 20) == "yes")
+        type_text(words.FULL)
+        for key, text in (("account", ""), ("password", password), ("confirm", password[:3])):
+            press_keys("tab")
+            need(f"Tab goes to {key}", says(f"focused {key}") == "yes")
+            type_text(text)
+        judged("no mismatch is told while it is being typed",
+               says("once mismatch") == "0" and says("announced") == "0")
+        if case == "offline":
+            press_keys("tab")
+        else:
+            at = says("place account-page").split()
+            need("there is a place to click beside the fields", len(at) == 2)
+            sends([{"type": "abs", "data": {"axis": a, "value": round(float(p) * 32767)}} for a, p in zip("xy", at)])
+            for down in (True, False):
+                sends([{"type": "btn", "data": {"down": down, "button": "left"}}])
+        need("the mismatch is told after the field is left", comes("mismatch", "there", 10))
+        time.sleep(2)  # an announcement, or a second one, would have come
+        judged("and told once", says("once mismatch") == "1" and says("announced") == "1")
+        judged("Continue is off while they differ", comes("continue", "disabled", 5))
+        need("the keyboard reaches Confirm password again", reaches("confirm"))
+        press_keys("end")
+        for _ in range(8):
+            press_keys("backspace")
+        type_text(password)
+        judged("the mismatch is gone once it is repaired", comes("mismatch", "gone", 10))
+        judged("and was not told again", says("announced") == "1")
+        need("the keyboard reaches the computer's name", reaches("computer"))
+        if case == "cable":
+            press_keys("end")
+            for _ in range(64):
+                press_keys("backspace")
+            type_text(words.HOSTNAME)
+        next_panel()
+
+        panel("recovery-page")
+        judged("Continue is off before the key is said to be saved", comes("continue", "disabled", 5))
+        activates("kept")
+        need("the key is said to be saved", comes("kept", "checked", 5))
+        next_panel()
+
+        def checked(command):
+            rc, out = v.run(f"python3 -I /run/g52/walk.py {command} 2>&1", timeout=600)
+            checks.update({f"{case}: {command.split()[0]}: {name}": ok for name, ok in words.results(rc, out).items()})
+            ev.append(f"--- {case}  [{time.time() - t0:.0f} s] {command}\n{out[-3000:]}")
+            print(ev[-1], flush=True)
+
+        checked(f"judge {case}")
+        v.poweroff()
+        start(v, case, again=True)
+        checked("after")
+
+    for case in ("offline", "cable"):
+        v = vm(overlay(f"G52-{case}"), f"G52-{case}", extra_args=args)
+        try:
+            start(v, case)
+            if v.run(f"test -e /usr/lib/systemd/system/{unit}")[0] != 0:
+                absent = True
+                v.poweroff()
+                break
+            walk(v, case)
+            v.poweroff()
+        except (vmtest.Timeout, RuntimeError, OSError) as e:
+            checks[f"{case}: ran to its end"] = False
+            ev.append(f"--- {case}: the test ended early: {type(e).__name__}: {e}")
+            try:
+                # Counts of known words and the unit's state only: never what the
+                # tree says, nor a journal, which may hold what was typed.
+                ev.append(v.run("python3 -I /run/g52/walk.py survey 2>/dev/null; "
+                                f"systemctl show -p ActiveState -p NRestarts -p Result {unit}", timeout=120)[1])
+            except (vmtest.Timeout, RuntimeError, OSError):
+                ev.append(tail(v))
+        finally:
+            v.stop()
+    if absent:
+        record("G52", title, crit, "recorded", "this image has no first start's setup")
+        return
+    ev.insert(0, f"--- G52 took {time.time() - t0:.0f} s")
+    record("G52", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_graphics():
@@ -882,9 +1120,11 @@ def t_session():
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
-            "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
-            "on the dev/TEST image the development strip covers the screen's bottom edge; the gradient is #856755 "
+            "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up; the gradient is #856755 "
             "there). "
+            "The dev/TEST image starts no development strip (T2744): its app and its piece file "
+            "(/usr/share/rouge/dev/dev-strip.shell) are in the image, and with no file of that name in "
+            "/etc/rouge/shell.d no process of the app runs and ours' journal names no piece `dev-strip`. "
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
@@ -1021,7 +1261,9 @@ except (ValueError, KeyError, TypeError):
               "each with more than 0.1 s more or less sound than the English; twelve short lines in a row are each "
               "spoken to the end. The server is in session.slice, its network namespace holds the loopback alone, the person's "
               "folder is empty for it, and its only modules are the image's eSpeak NG. With the units stopped, spd-say "
-              "starts no server of its own")
+              "starts no server of its own. A sandboxed app that asks for the voice's folder in the runtime folder, the whole "
+              "host and the session bus finds no socket of the voice and gets no answer from the manager over the bus, while "
+              "the same look outside a sandbox finds the socket")
     ev47, checks47 = [], {}
     title48 = "The screen reader speaks a window through the speech service, again after the speech service or the reader was restarted, and the reader ends whole when killed"
     crit48 = ("os/tests/reader-guest.py, as root in the person's session (task T2423). Another program calls itself orca, and the "
@@ -1500,9 +1742,8 @@ except (ValueError, KeyError, TypeError):
 
         def near(c, want, tol=14):
             return all(abs(a - b) <= tol for a, b in zip(c, want))
-        # The bottom right is read 80 rows up: on the dev/TEST image the
-        # development strip (kit/play.bst, T299) covers the screen's bottom
-        # edge. The gradient there is #856755, within 14 of its corner's.
+        # The bottom right is read 80 rows up, clear of what lies along the
+        # bottom edge. The gradient there is #856755, within 14 of its corner's.
         # The top left is read 48 rows down: the menu bar (kit/launcher.bst,
         # T430) covers the screen's top edge.
         tl, br = at(4, 48), at(bw - 5, bh - 80)
@@ -1511,6 +1752,18 @@ except (ValueError, KeyError, TypeError):
         checks["the wallpaper, drawn by ours with no program"] = (
             piece.get("background") == "0" and piece.get("background_runs") == "0"
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
+        # No development strip (T2744). Read once the menu bar is in and the
+        # screen drawn: ours starts every piece of shell.d together.
+        _, strip = v.run(
+            "test -f /usr/lib/rouge/apps/dev-strip/dist/app.mjs && test -f /usr/share/rouge/dev/dev-strip.shell && echo held=yes; "
+            "test -e /etc/rouge/shell.d/dev-strip.shell || echo brought_back=no; "
+            f"echo runs=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/dev-strip ' | wc -l); "
+            f"echo named=$(journalctl -b _UID={uid} --no-pager -o cat | grep -a -c -F 'shell process `dev-strip`'); "
+            f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -F 'dev-strip' | cut -c1-200 | head -5", timeout=60)
+        said = strip.split()
+        checks["no development strip: the image holds it, and no process or piece of it runs"] = (
+            bool(piece.get("bar_pid")) and all(w in said for w in ("held=yes", "brought_back=no", "runs=0", "named=0")))
+        ev.append(f"--- the development strip (T2744)\n{strip}")
         ev.append(f"--- the wallpaper: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
                   f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{piece}")
         # The threads that make a frame ask for short turns, so that they run
@@ -2019,7 +2272,7 @@ except (ValueError, KeyError, TypeError):
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
-    ok47 = verdict(checks47, lost and len(checks47) < 12) if lost else all(checks47.values()) and len(checks47) == 12
+    ok47 = verdict(checks47, lost and len(checks47) < 15) if lost else all(checks47.values()) and len(checks47) == 15
     record("G47", title47, crit47, ok47, f"checks: {checks47}\n" + "\n".join(ev47))
     ok48 = verdict(checks48, lost and len(checks48) < 15) if lost else all(checks48.values()) and len(checks48) == 15
     record("G48", title48, crit48, ok48, f"checks: {checks48}\n" + "\n".join(ev48))
@@ -2027,6 +2280,62 @@ except (ValueError, KeyError, TypeError):
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
+
+
+def t_screen_voice():
+    """G50 (task T2650): sound and voice at first setup and at the sign-in screen,
+    only while asked (os/tests/screen-voice-guest.py)."""
+    title = "Before sign-in there is sound and a voice only while the compositor asks"
+    crit = ("A new computer starts into its setup; then, with an account made, the sign-in screen. At each, as its user: "
+            "no program of sound runs and no socket of it listens, also after a start of any part by hand; "
+            "rouge-voice.target brings the sockets and the session manager; a sentence said through the voice is in the "
+            "recording of the default output's monitor; no source is listed but monitors, no camera or Bluetooth library "
+            "is loaded; every output starts at 60 % and not muted, and wpctl sets and mutes it; a stop in the middle of a "
+            "sentence is over within 2 s and leaves nothing; asked for "
+            "and spoken to as the compositor does it, the first sentence is taken within 1 s, also with cold caches, and "
+            "the voice says when each line is over; a start right after a stop wins, and speaks; the compositor "
+            "killed while the voice speaks, nothing of sound stays; with the user's manager stopped, the screen killed is started again within 4 s, the sign-in screen is ready within 5 s, and the voice is ended once the manager answers again. Then a person signs in on the same machine: their sound starts by itself as "
+            "before, with a source to record from and the camera's library loaded")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1"),
+            "-audiodev", "none,id=g50", "-device", "intel-hda,id=g50", "-device", "hda-duplex,bus=g50.0,audiodev=g50"]
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G50"), "G50", extra_args=args)
+
+    def guest(label, *words):
+        _, o = v.run(f"python3 -I /run/g50/screen-voice-guest.py {' '.join(words)} 2>&1 | tail -1", timeout=400)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks.update({f"{label}: {k}": x is True for k, x in r["checks"].items()})
+            ev.append(f"--- {label}  [{time.time() - t0:.0f} s]\n" + json.dumps(r["seen"])[:8000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            checks[f"{label}: the guest ran to its end"] = False
+            ev.append(f"--- {label}: no result from the guest:\n{o[-3000:]}")
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/user/rouge-voice.target")[0] != 0:
+            v.poweroff()
+            record("G50", title, crit, "recorded", "this image has no sound before sign-in")
+            return
+        v.run("mkdir -p /run/g50 && chmod 755 /run/g50", check=True)
+        push_file(v, os.path.join(here, "screen-voice-guest.py"), "/run/g50/screen-voice-guest.py")
+        guest("first setup", "screen", "rouge-setup", "rouge-setup-first.service")
+        v.run("NEWPASSWORD='g50-trial-12345' rouge-accounts create g50 --size 1G", check=True, timeout=300)
+        v.run("systemctl stop rouge-setup-first.service && systemctl start rouge-greeter.service", check=True, timeout=120)
+        guest("sign-in screen", "screen", "rouge-greeter", "rouge-greeter.service")
+        v.run("PASSWORD='g50-trial-12345' rouge-accounts signin g50 && rouge-session start g50", check=True, timeout=300)
+        guest("a person", "person", "g50")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ok = len(checks) >= 43 and all(checks.values())
+    record("G50", title, crit, ok, f"took {time.time() - t0:.0f} s\nchecks: {checks}\n" + "\n".join(ev))
 
 
 def t_desktop_watch():
@@ -3201,6 +3510,62 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_reauth():
+    """G49 (task T2530, D475): "is it really you?" from a sandboxed app to the
+    person's desktop and back (os/tests/reauth-guest.py), with a stand-in for
+    the desktop: it says what that does not show."""
+    title = "A sandboxed app asks whether it is you: the person's desktop is asked, and the app hears yes or no"
+    crit = ("A person is signed in; polkit's agent of theirs stands, with no capability. An app in its sandbox, which "
+            "the person allowed to ask, calls CheckAuthorization on itself: the desktop is asked for the person's own "
+            "password and is told the app's id; the right one gives the app yes, once; a no, and a name that the list "
+            "keeps for another app, give no; a wrong password gives nothing until the right one; an app that goes away "
+            "takes its question with it; a no given in Settings while the app runs counts for its next question; an "
+            "administrator's question ends the app's, which the desktop hears first, but waits for a yes that is on its "
+            "way; a person's program registers no agent; polkit starting again takes a standing question back and the "
+            "next one works; a call taken back at once leaves none; many calls at once, and a second person's behind, "
+            "do not stop the person's in front; signed out and in again, the agent stands for the new session; with the image's own desktop as the image ships, the app hears a plain no at once and no desktop is asked; with the switch on, that desktop shows the app's question, says that the name is only what the app calls itself and answers nothing by itself; after a press on it the right password gives the app yes and Escape a plain no; an administrator's question is shown there, lets the caller through on the right password, and not on a cancel or a lock; the agent ends with the session; the "
+            "password is in no line of the journal. PLAYED BY THE TEST: the desktop, up to the part with the image's own, "
+            "and the dialog that asks for the permission")
+    here = os.path.dirname(os.path.abspath(__file__))
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                 "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g49", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G49"), "G49", memory=6144, extra_args=args)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("reauth-guest.py", "change-guest.py", "two-people-guest.py", "greeter-guest.py", "system-menu-guest.py", "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py /run/g27/flatpak-repo.sh", check=True)
+        rc, out = v.run("python3 -I /run/g27/reauth-guest.py run 2>&1", timeout=1500)
+        out = out.replace("\r", "")
+        for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+            checks[n] = ok == "True" and checks.get(n, True)
+        checks["the guest ran to its end"] = rc == 0 and bool(re.search(r"^end run$", out, re.M))
+        import base64
+        for name in re.findall(r"^fact reauth: picture (g49-[a-z-]+)\.png", out, re.M):
+            _, png = v.run(f"base64 -w 1000 /run/g27/{name}.png", timeout=120)
+            with contextlib.suppress(ValueError):
+                data = base64.b64decode("".join(re.findall(r"^[A-Za-z0-9+/]+={0,2}\r?$", png, re.M)).replace("\r", ""), validate=True)
+                if data.startswith(b"\x89PNG"):
+                    with open(os.path.join(A.out, f"G49-{name[4:]}.png"), "wb") as f:
+                        f.write(data)
+        ev.append(out[-12000:])
+        print(ev[-1], flush=True)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["the guest ran to its end"] = False
+    finally:
+        v.stop()
+    head = [f"--- G49 took {time.time() - t0:.0f} s"]
+    record("G49", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
+
+
 def person_net_parts(v, parts, checks, ev):
     """Runs parts of person-net-guest.py in the guest (G35, G41)."""
     t0 = time.time()
@@ -3304,7 +3669,7 @@ def t_system_menu():
             "is told of each in turn; Settings opens with the keyboard; Lock Screen locks and the password opens it; with work "
             "under way Sign Out asks, and Cancel leaves the session, its windows and the work; with none it signs out with no "
             "question and the person's folder is closed. Escape gives the keyboard back. The mark says that it opens something and "
-            "whether it is open, and the question tells that Cancel has the focus. Then by the keys: Restart, and the computer "
+            "whether it is open, and the question tells which control has the focus, where Tab reaches Cancel. Then by the keys: Restart, and the computer "
             "starts again; Sleep, and after it the screen is locked and the password opens it; Shut Down, and the computer is off. "
             "For the desktop's 65th build and later")
     here = os.path.dirname(os.path.abspath(__file__))

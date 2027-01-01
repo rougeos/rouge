@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-29T19:10Z
-blocked: Waiting for installed read-only access in T844, packaged PDF support in T2646 and the gesture review in T643. Open two documents on the installed desktop and close each in turn.
+updated: 2027-01-01T15:39Z
+blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
 ## Goal
@@ -128,3 +128,46 @@ Lean: 1
   - Check that quitting releases both holds. Losing the drive must never silently reopen a different document with the same name. The installed grant still needs T844.
 - 2026-12-29T19:10Z T701 closed after the file access trial. The framework extension delivered image decoding in T1017. Packaged PDF support now has its own task, T2646. The installed Preview trial still needs two documents and a read-only grant.
 - 2026-12-29T19:10Z blocked: Waiting for installed read-only access in T844, packaged PDF support in T2646 and the gesture review in T643. Open two documents on the installed desktop and close each in turn.
+- 2026-12-30T22:33Z The owner approved the T643 zoom interaction. The real viewer passed live motion checks on both processors with generated pages in T1120. The trial host added a title bar above the toolbar. Check the installed launcher opens with unified controls and no second title bar.
+- 2026-12-30T22:33Z blocked: Waiting for installed read access in T844, packaged PDF checks in T2646 and first-page sizing in T643. Open two documents on the installed desktop and close either without disturbing the other.
+- 2026-12-31T01:21Z The packaged reader in T2646 opened a PDF, stopped work when cancelled and opened a second document on both Linux architectures. The real Preview launcher and its read-only file access still need T844.
+  - Kit is tracking the second decoding of page one in T2830. In T643 the updated thumbnail control passed on both architectures and awaits desktop 83.
+- 2026-12-31T01:21Z blocked: Waiting for the installed read-only grant in T844 and the viewer in T643. Check first-page size, open two documents from Files and close either window without disturbing the other.
+- 2026-12-31T09:07Z The viewer code in desktop 85 matches T643. It still needs its installed entry. The private T1417 package declares read-only access for images and does not include PDF. Keep the two-window work from T2020 and the focused-window close action from T2022 when updating it.
+  - Asked OS and Kit whether the direct Files check in T844 can run separately from enabling the Open dialog. Both routes need the installed checks.
+- 2026-12-31T09:11Z OS and Kit confirmed that Files can still give write access to a viewer. Kit is adding the read-only handoff in T2904 for desktop 86. This does not block the desktop 85 viewer changes.
+  - OS can check the Files route independently in T844. Include a neighboring file the viewer and editor cannot read. Check the Open dialog with T659 separately.
+- 2026-12-31T09:11Z blocked: Waiting for the Files handoff in T2904 and installed read-only checks in T844. Verify the launcher, first-page size and two independent windows with the T643 viewer.
+- 2026-12-31T10:50Z Read the T2904 packaging change at a926ec8df5. Rebuild the viewer package with the matching desktop 86 tools. A package made with the earlier tools lacks the installed read-only entry even when its source requested one.
+  - Kit reports read-only handoff from Files with the rebuilt test viewer on both processors. The actual Preview package, neighboring file check, PDF launch and two-window trial are pending with OS.
+- 2026-12-31T11:04Z I compared the changed Kit and desktop paths in desktop 86 candidate ae74e6f850 with the T2904 revision a926ec8df5. They match. Repackage Preview with those tools once they land. Image 37 must verify the actual grant, including that an adjacent file stays unreadable.
+- 2026-12-31T11:04Z blocked: Waiting for desktop 86 to land and image 37 to test the rebuilt Preview package with OS in T844. Check access from Files, the neighboring file, PDF size and the independence of two windows.
+- 2026-12-31T11:26Z The T2904 files in the current desktop 86 candidate 17b7ec7134 still match a926ec8df5. For the image 37 test, check for opens-read-only in the rebuilt package and in X-Flatpak-Tags on the installed entry. The older T1417 trial opens one picture at a time. It lacks PDF and predates the current workspace and license.
+  - Keep the folder test separate from the neighboring-file check. Verify the actual Preview package on both processors with fresh documents, independently of the small viewer in T844. No installed result yet.
+- 2026-12-31T16:49Z Desktop 86 is on main at 77bfc5ef59. I checked that the packaging code and document tests match the T2904 revision a926ec8df5. The packager writes opens-read-only into the Flatpak tags when the app requests it.
+  - The installed entry and access from Files must still be checked on image 37. That route can be tested separately from Open.
+- 2026-12-31T16:49Z blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
+- 2027-01-01T02:30Z Image 37 is on main, so the installed check can start. Preview’s source on main has no package manifest yet and is in no image. An agent packages the current source with the tools of desktop 86 and tries it on both processors: pictures and PDF from Files, windows, and no change to an opened file. T844 passed with the test viewer already.
+- 2027-01-01T02:33Z t103-preview37: Preview's package declaration and entry are on branch kit/t103-image37: JPEG, PNG and PDF, read-only, no permission for folders or network. Tests and types pass on the Mac. Next: build the Flatpak with desktop 86 and try it on image 37.
+- 2027-01-01T02:46Z t103-preview37: Flatpak folders of Preview built for both processors with the tools of desktop 86 (hosted run 53077076455): opens-read-only tag and X-Rouge-OpensReadOnly in the entry, JPEG, PNG and PDF, sockets wayland and devices dri only. Preview's 44 tests: 43 pass, 1 skipped on each processor (runs 53077076455, 53076643167). Installed check next.
+- 2027-01-01T03:16Z arm64, installed image 37, trial id: JPEG and one PNG open and are drawn, one window per file, closing in either order works, the app ends after the last close; the file given is read-only in the sandbox and its neighbor is not there. PDF pages and one of the two PNG files say they cannot be displayed; cause being looked for on x86_64.
+- 2027-01-01T04:15Z Preview was failing to show about half of all opens from a sandbox (inode numbers read signed by Node, unsigned by Kit); fixed on kit/t103-image37, and PDFs with their pages and zoom now pass on both processors. The menus stay in the window, as the desktop bar shows none of a sandboxed app's.
+- 2027-01-01T04:26Z x86_64, final code: File > Close Window from the window's menu closes the window and Preview exits. Details and what is not checked: build/apps/image37-preview.md.
+- 2027-01-01T04:29Z The trial on image 37 is done, and I read the code. Preview packages and runs on both processors. Its product code is one commit on desktop 89, kit/t103-land at 212fc81559, for desktop 90. Types and 43 tests pass on it, 2 skipped on the Mac.
+  - Nothing on image 37 opens a document by hand, since Files opens folders only. T2992 connects that.
+  - About half of the documents were refused as changed. Repaired in Preview; the cause in Kit is T2993.
+  - T2995 asks OS to put it in the image. It still has a placeholder icon.
+  - Seen and open: the line under the title is cut off in a narrow window, and a window sometimes opens at the standard size instead of the picture's.
+  - Its menus are in the window, because the desktop's bar shows none of a sandboxed app. Once T2981 is in, look at them again, or they show twice.
+  - Evidence of the last state: 53084547713, 53084542565, 53084537829, 53087177695.
+- 2027-01-01T04:31Z The public log of one trial run, 53078754862, showed the password and recovery key of a throwaway account in a virtual machine that is gone. With the lead's word its log and its attached files are deleted from GitHub. The other 16 runs of the branch were read and show none.
+- 2027-01-01T04:49Z Kit repaired the cause of the refused documents (T2993), in the small build after desktop 89. Preview's own way round stays correct beside it, and can go once that build is on main. A document from the real portal has to be tried again on the next image.
+- 2027-01-01T06:25Z Preview's own windows draw no menus any more, on kit/apps-90 at 9d9519c90f. From desktop 90 the desktop's bar shows the menus of a sandboxed app (T2981), and they would show twice. Notes and Terminal do the same.
+  - The zoom commands the owner asked for stay in the View menu of the bar, with their shortcuts, and in the toolbar.
+  - Types and 43 tests pass. Not seen yet with the real bar: that is for the image.
+  - Preview still has a placeholder icon.
+- 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
+- 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T12:46Z TEST image 40 (x86_64): Preview opens PNG, JPEG and PDF from the dock's Downloads card, pages a PDF and says when a file is damaged. Files itself opens no file yet (T2992 is not in desktop 90).
+  - Ctrl+Q does nothing in Preview; the menu's Quit works. It still has the placeholder icon.
+- 2027-01-01T15:39Z Image 40, x86_64 (full run 53133603452, play set): a PNG and a PDF asked of the system open in Preview, their default, with read-only access; the card in Downloads was seen earlier (53137634990). Not seen on arm64, and not from Files before desktop 92.

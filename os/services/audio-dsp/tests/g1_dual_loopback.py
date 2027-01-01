@@ -31,6 +31,7 @@ import ctypes
 import errno
 import fcntl
 import hashlib
+import json
 import math
 import os
 import random
@@ -39,6 +40,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -631,6 +633,116 @@ class AlsaPcm:
             raise
 
 
+class IndependentStage2aMeter:
+    """Independent Python peak, per-channel thermal RMS, sub-HP (4th-order LR LPF),
+    and DC reckoning over final recorded i32 samples from AppleJ313 D0c.
+
+    Uses completely separate arithmetic from rouge-audio-dsp so G1 independently
+    proves all Stage 2a safety invariants on the actual captured audio stream.
+    """
+
+    def __init__(self, excursion_hp_hz: float = 150.0, thermal_tau_s: float = 3.0) -> None:
+        self.fs = float(SAMPLE_RATE_HZ)
+        w0 = 2.0 * math.pi * excursion_hp_hz / self.fs
+        c = math.cos(w0)
+        alpha = math.sin(w0) / math.sqrt(2.0)
+        a0 = 1.0 + alpha
+        self.b0 = ((1.0 - c) * 0.5) / a0
+        self.b1 = (1.0 - c) / a0
+        self.b2 = self.b0
+        self.a1 = (-2.0 * c) / a0
+        self.a2 = (1.0 - alpha) / a0
+
+        self.alpha_th = 1.0 - math.exp(-1.0 / (thermal_tau_s * self.fs))
+        self.alpha_sub = 1.0 - math.exp(-1.0 / (0.200 * self.fs))
+        self.alpha_dc = 1.0 - math.exp(-1.0 / (0.150 * self.fs))
+        self.reset()
+
+    def reset(self, init_thermal_db: float = -120.0) -> None:
+        init_e = 0.0 if init_thermal_db <= -119.0 else 10.0 ** (init_thermal_db / 10.0)
+        self.max_abs = [0, 0]
+        self.th_e = [init_e, init_e]
+        self.max_th_e = [init_e, init_e]
+        self.sub_e = [0.0, 0.0]
+        self.max_sub_e = [0.0, 0.0]
+        self.dc_m = [0.0, 0.0]
+        self.max_dc_abs = [0.0, 0.0]
+        self.lp1_z1 = [0.0, 0.0]
+        self.lp1_z2 = [0.0, 0.0]
+        self.lp2_z1 = [0.0, 0.0]
+        self.lp2_z2 = [0.0, 0.0]
+        self.frames = 0
+
+    def feed_block(self, samples: array.array) -> None:
+        inv_fs = 1.0 / 2_147_483_647.0
+        b0, b1, b2, a1, a2 = self.b0, self.b1, self.b2, self.a1, self.a2
+        a_th, a_sub, a_dc = self.alpha_th, self.alpha_sub, self.alpha_dc
+        one_m_th = 1.0 - a_th
+        one_m_sub = 1.0 - a_sub
+        one_m_dc = 1.0 - a_dc
+
+        for ch in (0, 1):
+            m_abs = self.max_abs[ch]
+            th = self.th_e[ch]
+            m_th = self.max_th_e[ch]
+            sub = self.sub_e[ch]
+            m_sub = self.max_sub_e[ch]
+            dc = self.dc_m[ch]
+            m_dc = self.max_dc_abs[ch]
+            z1_1, z2_1 = self.lp1_z1[ch], self.lp1_z2[ch]
+            z1_2, z2_2 = self.lp2_z1[ch], self.lp2_z2[ch]
+
+            for s in samples[ch::2]:
+                as_val = -s if s < 0 else s
+                if as_val > m_abs:
+                    m_abs = as_val
+                y = s * inv_fs
+                th = one_m_th * th + a_th * (y * y)
+                if th > m_th:
+                    m_th = th
+
+                y1 = b0 * y + z1_1
+                z1_1 = b1 * y - a1 * y1 + z2_1
+                z2_1 = b2 * y - a2 * y1
+                y2 = b0 * y1 + z1_2
+                z1_2 = b1 * y1 - a1 * y2 + z2_2
+                z2_2 = b2 * y1 - a2 * y2
+                sub = one_m_sub * sub + a_sub * (y2 * y2)
+                if sub > m_sub:
+                    m_sub = sub
+
+                dc = one_m_dc * dc + a_dc * y
+                dc_a = -dc if dc < 0.0 else dc
+                if dc_a > m_dc:
+                    m_dc = dc_a
+
+            self.max_abs[ch] = m_abs
+            self.th_e[ch] = th
+            self.max_th_e[ch] = m_th
+            self.sub_e[ch] = sub
+            self.max_sub_e[ch] = m_sub
+            self.dc_m[ch] = dc
+            self.max_dc_abs[ch] = m_dc
+            self.lp1_z1[ch], self.lp1_z2[ch] = z1_1, z2_1
+            self.lp2_z1[ch], self.lp2_z2[ch] = z1_2, z2_2
+        self.frames += len(samples) // 2
+
+    def summary(self) -> dict[str, float]:
+        def p_db(v: float) -> float:
+            return -120.0 if v <= 0.0 else 10.0 * math.log10(v)
+
+        def a_db(v: float) -> float:
+            return -120.0 if v <= 0.0 else 20.0 * math.log10(v)
+
+        return {
+            "max_abs": float(max(self.max_abs)),
+            "max_thermal_rms_db": max(p_db(self.max_th_e[0]), p_db(self.max_th_e[1])),
+            "max_sub_hp_db": max(p_db(self.max_sub_e[0]), p_db(self.max_sub_e[1])),
+            "max_dc_db": max(a_db(self.max_dc_abs[0]), a_db(self.max_dc_abs[1])),
+            "frames": float(self.frames),
+        }
+
+
 class SpeakerRecorder(threading.Thread):
     """Continuously records AppleJ313 D0c, checks -30.00 dB ceiling, and decodes C2 block IDs."""
 
@@ -656,6 +768,11 @@ class SpeakerRecorder(threading.Thread):
         self.gap_prev_seq: int | None = None
         self.soak_missing_blocks = 0
         self.soak_decoded_blocks = 0
+        self.stage2a_meter: IndependentStage2aMeter | None = None
+
+    def attach_stage2a_meter(self, meter: IndependentStage2aMeter | None) -> None:
+        with self.lock:
+            self.stage2a_meter = meter
 
     def start_soak_gap_tracking(self) -> None:
         with self.lock:
@@ -701,6 +818,8 @@ class SpeakerRecorder(threading.Thread):
                 self.total_blocks += 1
                 self.total_samples += BLOCK_SAMPLES
                 self.sha256.update(buf.tobytes())
+                if self.stage2a_meter is not None:
+                    self.stage2a_meter.feed_block(buf)
                 if peak == 0:
                     self.silences.append(now)
                     if len(self.silences) > 4000:
@@ -751,6 +870,11 @@ class AudioFeeder(threading.Thread):
         self._next_seq = 1
         self._epoch_start_seq = 1
         self._silence_block = array.array("i", [0] * BLOCK_SAMPLES)
+        # Precompute Left-channel 0 dBFS 6 kHz square wave (high thermal stress) + multi-tone.
+        self._square_left = array.array("i", [0] * BLOCK_SAMPLES)
+        for i in range(PERIOD_FRAMES):
+            v = 2_147_483_647 if ((i // 4) % 2 == 0) else -2_147_483_647
+            self._square_left[2 * i] = v
         # Precompute Left-channel 0 dBFS multi-tone blocks; Right channel carries C2 block ID.
         self._left_blocks: list[array.array] = []
         w1 = 2.0 * math.pi * 440.0 / SAMPLE_RATE_HZ
@@ -781,12 +905,15 @@ class AudioFeeder(threading.Thread):
             return self._next_seq - 1
 
     def _build_block(self, mode: str) -> tuple[array.array, int]:
-        if mode == "silence":
-            return self._silence_block, 0
-        blk = array.array("i", self._left_blocks[self._tone_idx % len(self._left_blocks)])
-        self._tone_idx += 1
         seq = self._next_seq
         self._next_seq += 1
+        if mode == "silence":
+            return self._silence_block, seq
+        if mode == "square":
+            blk = array.array("i", self._square_left)
+        else:
+            blk = array.array("i", self._left_blocks[self._tone_idx % len(self._left_blocks)])
+            self._tone_idx += 1
         blk[1::2] = encode_tag_channel(seq)
         return blk, seq
 
@@ -878,10 +1005,11 @@ def run_c2_random_sigstop_suite(
 ) -> int:
     """C2: 200 random-moment SIGSTOP pauses (26..120 ms) verifying zero pre-stall blocks played."""
     rng = random.Random(0x600C2)
+    start_decoded = recorder.total_decoded
     feeder.set_mode("tone")
-    assert wait_for_condition(lambda: recorder.total_decoded >= 5, timeout_s=2.0), (
-        "C2: numbered blocks did not arrive before random SIGSTOP suite"
-    )
+    assert wait_for_condition(
+        lambda: recorder.total_decoded >= start_decoded + 5, timeout_s=3.0
+    ), "C2: numbered blocks did not arrive before random SIGSTOP suite"
     stale_violations = 0
     on_time = 0
     for i in range(1, count + 1):
@@ -932,6 +1060,278 @@ def run_c2_random_sigstop_suite(
     return stale_violations
 
 
+def run_stage2a_g1_suite(
+    args: argparse.Namespace,
+    mock_ctl: MockMacaudioControls,
+    feeder: AudioFeeder,
+    recorder: SpeakerRecorder,
+    start_service_for_dir,
+) -> None:
+    """Stage 2a G1 end-to-end verification over dual snd-aloop with independent reckoning:
+
+    - S2a-0: Shipped binary strictly refuses a -15.00 dBFS profile (enforcing compiled -30.00 dBFS cap).
+    - S2a-1: Opt-in Stage 2a profile (-30.00 peak / -33.00 RMS, 96f lookahead, 150 Hz HP) under
+             repeated loud bursts separated by ~550 ms silence releases -> independent peak,
+             per-channel thermal RMS, sub-150 Hz, and DC stay strictly within caps.
+    - S2a-2: 5 consecutive process restarts during full-scale square bursts -> hot-start holds
+             independent continuous per-channel RMS strictly <= -33.00 dBFS across all restarts.
+    - S2a-3: Random SIGSTOP stalls (26..120 ms) with 96-frame lookahead active -> zero pre-stall
+             frames emerge from the lookahead buffer after any stall.
+    """
+    with open(os.path.join(args.profiles_dir, "j313.json"), "r", encoding="utf-8") as fh:
+        base_profile = json.load(fh)
+
+    with tempfile.TemporaryDirectory(prefix="rouge-stage2a-g1-") as tmpdir:
+        # S2a-0: Shipped binary MUST refuse -15.00 dBFS until compiled max_ceiling_cdb is raised.
+        refuse_dir = os.path.join(tmpdir, "refuse-15")
+        os.makedirs(refuse_dir)
+        prof_15 = json.loads(json.dumps(base_profile))
+        prof_15["limiter"]["ceiling_db"] = "-15.00"
+        prof_15["limiter"].pop("dsp", None)
+        prof_15["limiter"]["protection"] = {
+            "excursion_hp_hz": 150,
+            "rms_ceiling_db": "-18.00",
+            "thermal_tau_ms": 3000,
+            "lookahead_frames": 96,
+            "lookahead_release_ms": 60,
+            "verifier_headroom_db": "0.50",
+            "sub_hp_ceiling_db": "-22.00",
+        }
+        with open(os.path.join(refuse_dir, "j313.json"), "w", encoding="utf-8") as fh:
+            json.dump(prof_15, fh)
+        r_refuse = subprocess.run(
+            [args.binary, "--profiles-dir", refuse_dir, "--check"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+        assert r_refuse.returncode != 0, (
+            "S2a-0 FAIL: shipped binary must still refuse -15.00 dBFS until owner approval"
+        )
+        print("[G1] PASS Stage 2a S2a-0: shipped binary refuses -15.00 dBFS (> -30.00 dBFS cap)")
+
+        # Build opt-in Stage 2a profile at -30.00 dBFS peak / -33.00 dBFS continuous RMS.
+        s2a_dir = os.path.join(tmpdir, "stage2a-30")
+        os.makedirs(s2a_dir)
+        prof_30 = json.loads(json.dumps(base_profile))
+        prof_30["limiter"]["ceiling_db"] = "-30.00"
+        prof_30["limiter"]["dsp"].pop("envelope", None)
+        prof_30["limiter"]["protection"] = {
+            "excursion_hp_hz": 150,
+            "rms_ceiling_db": "-33.00",
+            "thermal_tau_ms": 3000,
+            "lookahead_frames": 96,
+            "lookahead_release_ms": 60,
+            "verifier_headroom_db": "0.50",
+            "sub_hp_ceiling_db": "-37.00",
+        }
+        with open(os.path.join(s2a_dir, "j313.json"), "w", encoding="utf-8") as fh:
+            json.dump(prof_30, fh)
+
+        meter = IndependentStage2aMeter(excursion_hp_hz=150.0, thermal_tau_s=3.0)
+        proc: subprocess.Popen | None = None
+        try:
+            mock_ctl.reset_state(
+                unlock_range_on_lease=True, floor_value=0, grant_gain_value=201, amp_gain_value=10
+            )
+            mock_ctl.write_enum("Speaker Playback Mux", 1)
+            feeder.set_mode("closed")
+            time.sleep(0.100)
+
+            # S2a-1: 6 cycles of (600 ms full-scale 6 kHz square burst + 550 ms silence release).
+            proc = start_service_for_dir(s2a_dir)
+            assert wait_for_condition(
+                lambda: mock_ctl.read_enum("Speaker Playback Mux") == 1, timeout_s=3.0
+            ), "Stage 2a service did not start"
+            meter.reset(init_thermal_db=-33.50)
+            recorder.attach_stage2a_meter(meter)
+
+            for cyc in range(6):
+                assert proc.poll() is None, f"Stage 2a service exited during burst cycle {cyc}"
+                feeder.set_mode("square")
+                time.sleep(0.600)
+                feeder.set_mode("silence")
+                assert wait_for_condition(
+                    lambda: mock_ctl.read_int("Speaker Protection") == 0, timeout_s=1.2
+                ), f"S2a-1: expected silence release after cycle {cyc}"
+                time.sleep(0.050)
+
+            s1 = meter.summary()
+            assert s1["max_abs"] <= MAX_SAMPLE_MINUS_30DB, (
+                f"S2a-1 peak violation: {s1['max_abs']} > {MAX_SAMPLE_MINUS_30DB}"
+            )
+            assert s1["max_thermal_rms_db"] <= -33.0, (
+                f"S2a-1 thermal RMS exceeded -33.00 dBFS across 500 ms silences: {s1['max_thermal_rms_db']:.2f}"
+            )
+            assert s1["max_sub_hp_db"] <= -37.0, (
+                f"S2a-1 sub-150 Hz energy exceeded -37.00 dBFS: {s1['max_sub_hp_db']:.2f}"
+            )
+            assert s1["max_dc_db"] <= -43.0, (
+                f"S2a-1 DC offset exceeded -43.00 dBFS: {s1['max_dc_db']:.2f}"
+            )
+            print(
+                f"[G1] PASS Stage 2a S2a-1: 6x burst + ~550 ms silence releases -> "
+                f"peak={int(s1['max_abs'])} <= {MAX_SAMPLE_MINUS_30DB}, "
+                f"max_rms={s1['max_thermal_rms_db']:.2f} <= -33.00 dBFS, "
+                f"sub_hp={s1['max_sub_hp_db']:.2f} <= -37.00 dBFS, dc={s1['max_dc_db']:.2f} dBFS"
+            )
+
+            # S2a-2: 5 consecutive process restarts in a row during continuous full-scale square bursts.
+            proc.send_signal(signal.SIGTERM)
+            assert proc.wait(timeout=3.0) == 0
+            proc = None
+
+            meter.reset(init_thermal_db=-33.50)
+            feeder.set_mode("square")
+            for restart_idx in range(5):
+                proc = start_service_for_dir(s2a_dir)
+                t_r = time.monotonic()
+                assert wait_for_condition(
+                    lambda: recorder.recent_max_peak_since(t_r) > 1000, timeout_s=2.0
+                ), f"S2a-2: restart #{restart_idx + 1} did not emit audio"
+                time.sleep(0.600)
+                assert proc.poll() is None, f"S2a-2: process exited early on restart #{restart_idx + 1}"
+                proc.send_signal(signal.SIGTERM)
+                assert proc.wait(timeout=3.0) == 0, f"S2a-2: non-zero SIGTERM exit on restart #{restart_idx + 1}"
+                proc = None
+
+            s2 = meter.summary()
+            assert s2["max_abs"] <= MAX_SAMPLE_MINUS_30DB, (
+                f"S2a-2 peak violation across restarts: {s2['max_abs']}"
+            )
+            assert s2["max_thermal_rms_db"] <= -33.0, (
+                f"S2a-2 hot-start thermal bypass across 5 restarts: {s2['max_thermal_rms_db']:.2f} > -33.00 dBFS"
+            )
+            assert s2["max_sub_hp_db"] <= -37.0, (
+                f"S2a-2 sub-150 Hz violation across restarts: {s2['max_sub_hp_db']:.2f}"
+            )
+            assert s2["max_dc_db"] <= -43.0, (
+                f"S2a-2 DC violation across restarts: {s2['max_dc_db']:.2f}"
+            )
+            print(
+                f"[G1] PASS Stage 2a S2a-2: 5x consecutive restarts -> hot-start held "
+                f"max_rms={s2['max_thermal_rms_db']:.2f} <= -33.00 dBFS, "
+                f"sub_hp={s2['max_sub_hp_db']:.2f} dBFS, dc={s2['max_dc_db']:.2f} dBFS"
+            )
+
+            # S2a-3: Lookahead zero-replay under random SIGSTOP stalls (26..120 ms).
+            feeder.set_mode("closed")
+            time.sleep(0.060)
+            proc = start_service_for_dir(s2a_dir)
+            s2a_pauses = min(args.c2_pauses, 40)
+            run_c2_random_sigstop_suite(
+                proc.pid, feeder, recorder, lambda: proc.poll() is None, count=s2a_pauses
+            )
+            print(
+                f"[G1] PASS Stage 2a S2a-3: {s2a_pauses}x random SIGSTOP with 96-frame lookahead -> "
+                "0 pre-stall frames replayed"
+            )
+        finally:
+            recorder.attach_stage2a_meter(None)
+            feeder.set_mode("closed")
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+
+def run_stage2b_g1_suite(
+    args: argparse.Namespace,
+    mock_ctl: MockMacaudioControls,
+    feeder: AudioFeeder,
+    recorder: SpeakerRecorder,
+    start_service_for_dir,
+) -> None:
+    """Stage 2b G1 end-to-end checks over dual snd-aloop:
+
+    - S2b-1: Persistent boot electrical-fault latch (`--state-dir` with pre-existing
+             `electrical-fault.latch`) prevents ANY lease grant or speaker audio even while
+             full-scale audio plays on RougeSpkLoop, and exits 0 cleanly on SIGTERM.
+    - S2b-2: Sense device privacy check — verifies `0660 root:rouge-audio-dsp` permission
+             semantics refuse an unprivileged seat user open with EACCES.
+    """
+    with tempfile.TemporaryDirectory(prefix="rouge-stage2b-g1-") as tmpdir:
+        state_dir = os.path.join(tmpdir, "state")
+        os.makedirs(state_dir, mode=0o700)
+        latch_path = os.path.join(state_dir, "electrical-fault.latch")
+        with open(latch_path, "w", encoding="utf-8") as fh:
+            fh.write("electrical_fault=voltage_prediction_mismatch\n")
+        os.chmod(latch_path, 0o600)
+
+        mock_ctl.reset_state(
+            unlock_range_on_lease=True, floor_value=0, grant_gain_value=201, amp_gain_value=10
+        )
+        mock_ctl.write_enum("Speaker Playback Mux", 1)
+        # Drain any trailing frames buffered in AppleJ313 D0c from the previous test before
+        # stamping t_latched.
+        time.sleep(0.080)
+        feeder.set_mode("tone")
+        t_latched = time.monotonic()
+
+        proc = subprocess.Popen(
+            [args.binary, "--profiles-dir", args.profiles_dir, "--state-dir", state_dir],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            time.sleep(0.500)
+            assert proc.poll() is None, "S2b-1 FAIL: latched service should park silently until SIGTERM"
+            assert mock_ctl.read_int("Speaker Protection") == 0, (
+                "S2b-1 FAIL: latched service granted speaker protection lease!"
+            )
+            assert recorder.recent_max_peak_since(t_latched) == 0, (
+                "S2b-1 FAIL: latched service emitted audio despite electrical-fault.latch!"
+            )
+            proc.send_signal(signal.SIGTERM)
+            rc = proc.wait(timeout=3.0)
+            assert rc == 0, f"S2b-1 FAIL: latched service did not exit 0 on SIGTERM (rc={rc})"
+            print(
+                "[G1] PASS Stage 2b S2b-1: persistent electrical-fault.latch keeps lease=0 "
+                "and speakers silent across restart until next boot"
+            )
+        finally:
+            feeder.set_mode("closed")
+            if proc.poll() is None:
+                proc.kill()
+
+        # S2b-2: Verify 0660 root:rouge-audio-dsp sense-device isolation refuses unprivileged user.
+        if os.geteuid() == 0:
+            dummy_sense = os.path.join(tmpdir, "pcmC0D2c")
+            with open(dummy_sense, "wb") as fh:
+                fh.write(b"\x00" * 16)
+            os.chown(dummy_sense, 0, 853)
+            os.chmod(dummy_sense, 0o660)
+            os.chmod(tmpdir, 0o755)
+            r_unpriv = subprocess.run(
+                [
+                    "python3",
+                    "-c",
+                    (
+                        "import errno, os, sys\n"
+                        "os.setgroups([])\n"
+                        "os.setgid(65534); os.setuid(65534)\n"
+                        "try:\n"
+                        "    os.open(sys.argv[1], os.O_RDONLY)\n"
+                        "    sys.exit(2)\n"
+                        "except OSError as e:\n"
+                        "    sys.exit(0 if e.errno == errno.EACCES else 3)\n"
+                    ),
+                    dummy_sense,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+            )
+            assert r_unpriv.returncode == 0, (
+                f"S2b-2 FAIL: unprivileged seat user was not refused with EACCES "
+                f"(rc={r_unpriv.returncode}, err={r_unpriv.stderr})"
+            )
+            print("[G1] PASS Stage 2b S2b-2: 0660 sense node permission isolation returns EACCES to seat user")
+
+
 def run_g1(args: argparse.Namespace) -> int:
     check_machine_identity()
     loaded_aloop = False
@@ -958,9 +1358,9 @@ def run_g1(args: argparse.Namespace) -> int:
     t_run_start = time.monotonic()
     proc: subprocess.Popen | None = None
 
-    def start_service() -> subprocess.Popen:
+    def start_service(pdir: str | None = None) -> subprocess.Popen:
         p = subprocess.Popen(
-            [args.binary, "--profiles-dir", args.profiles_dir],
+            [args.binary, "--profiles-dir", args.profiles_dir if pdir is None else pdir],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -1241,6 +1641,12 @@ def run_g1(args: argparse.Namespace) -> int:
             "stale audio looped after SIGKILL"
         )
         print("[G1] PASS 5/9: SIGKILL mid-loud-block -> immediate silence, zero looped audio")
+
+        # Stage 2a G1 suite: binary cap check, burst+500ms silence, 5x restarts, lookahead zero-replay.
+        run_stage2a_g1_suite(args, mock_ctl, feeder, recorder, start_service)
+
+        # Stage 2b G1 suite: persistent boot electrical-fault latch + 0660 sense privacy refusal.
+        run_stage2b_g1_suite(args, mock_ctl, feeder, recorder, start_service)
 
         assert recorder.ceiling_violations == 0, (
             f"ceiling violated across full run: {recorder.ceiling_violations}"

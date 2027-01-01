@@ -744,10 +744,10 @@ def t_room_signin():
         ev.append(f"--- a second account, r4:\n{out}")
         # r4's folder filled to the last few MiB, then signed out.
         _, fill = v.run("sleep 8; setpriv --reuid=r4 --regid=r4 --init-groups bash -c 'for i in 1 2 3 4 5 6; do "
-                        "F=$(df -B1 --output=avail /home/r4/user | tail -1); [ $F -lt 16000000 ] && break; "
-                        "fallocate -l $((F - 8*1024*1024)) /home/r4/user/fill$i || head -c $((F/2)) /dev/zero > /home/r4/user/fill$i; "
-                        "sync -f /home/r4/user; sleep 1; done; head -c 50M /dev/zero > /home/r4/user/last 2>/dev/null; "
-                        "sync -f /home/r4/user; df -B1 /home/r4/user | tail -1'; rouge-accounts signout r4 | head -c 120; echo; sleep 8",
+                        "F=$(df -B1 --output=avail /home/r4/files | tail -1); [ $F -lt 16000000 ] && break; "
+                        "fallocate -l $((F - 8*1024*1024)) /home/r4/files/fill$i || head -c $((F/2)) /dev/zero > /home/r4/files/fill$i; "
+                        "sync -f /home/r4/files; sleep 1; done; head -c 50M /dev/zero > /home/r4/files/last 2>/dev/null; "
+                        "sync -f /home/r4/files; df -B1 /home/r4/files | tail -1'; rouge-accounts signout r4 | head -c 120; echo; sleep 8",
                         timeout=900)
         ev.append(f"--- r4's folder filled, then signed out:\n{fill}")
         sp0 = space(v)
@@ -765,7 +765,7 @@ def t_room_signin():
         secs = time.time() - t0
         sp2 = space(v)
         r4 = (sp2.get("open") or {}).get("r4") or {}
-        _, rm = v.run("setpriv --reuid=r4 --regid=r4 --init-groups rm -v /home/r4/user/last; echo RM=$?")
+        _, rm = v.run("setpriv --reuid=r4 --regid=r4 --init-groups rm -v /home/r4/files/last; echo RM=$?")
         ev.append(f"--- r4 signs in during the hold ({secs:.1f} s):\n{si.strip()[:900]}\n"
                   f"r4's folder {r4.get('fs_size')} with {r4.get('free')} free (level {r4.get('level')}); "
                   f"held {sp2.get('held_for_update')}\n--- r4 deletes a file:\n{rm.strip()}")
@@ -931,8 +931,8 @@ def t_room_full(tag):
         # Files that leave the folder 256 MiB less free than the room needs.
         keep = need - pfree + headroom(psize) - (256 << 20)
         fill = dfree - max(keep, 64 << 20)
-        _, fo = v.run(f"setpriv --reuid=dev --regid=dev --init-groups fallocate -l {fill} /home/dev/user/r2-files && "
-                      "sync -f /home/dev/user && echo FILLED", timeout=600)
+        _, fo = v.run(f"setpriv --reuid=dev --regid=dev --init-groups fallocate -l {fill} /home/dev/files/r2-files && "
+                      "sync -f /home/dev/files && echo FILLED", timeout=600)
         time.sleep(8)
         free = root_free(v)
         extra["root_free_bytes_before"] = free
@@ -1027,10 +1027,10 @@ def t_room_cut(tag):
         # data takes 1 to 3 s; without data at the top it takes milliseconds
         # and no cut can land in it).
         n = dfree - (1200 << 20)
-        _, fo = v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'mkdir -p /home/dev/user/r3 && "
-                      f"fallocate -l {n} /home/dev/user/r3/below && head -c 1G /dev/urandom > /home/dev/user/r3/data && "
-                      "sync -f /home/dev/user && rm /home/dev/user/r3/below && sync -f /home/dev/user' && "
-                      "sha256sum /home/dev/user/r3/data > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
+        _, fo = v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'mkdir -p /home/dev/files/r3 && "
+                      f"fallocate -l {n} /home/dev/files/r3/below && head -c 1G /dev/urandom > /home/dev/files/r3/data && "
+                      "sync -f /home/dev/files && rm /home/dev/files/r3/below && sync -f /home/dev/files' && "
+                      "sha256sum /home/dev/files/r3/data > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
                       timeout=1800)
         time.sleep(8)
         free = root_free(v)
@@ -1055,9 +1055,9 @@ def t_room_cut(tag):
             v.login(300)
             ok &= signed_in(v, ev)
             v.run(INSECURE)
-            clean, why, said = scrub(v, "/home/dev/user")
+            clean, why, said = scrub(v, "/home/dev/files")
             _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; "
-                           "btrfs device stats /home/dev/user | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
+                           "btrfs device stats /home/dev/files | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
                            "| grep -E 'shrunk|grown|signed in' | tail -4", timeout=600)
             sp2 = space(v)
             staged = staged_image(v)
@@ -1649,7 +1649,7 @@ def t_signers():
                   "K5": ["cuts before the notice", "cuts around the notice", "given after the cuts"]})
     first, second = signer_of("a"), signer_of("two")
     loaders = ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI")
-    marks = "cat /home/dev/user/k-mark /var/lib/rouge/machine/k-mark 2>&1 | tr '\\n' ' '"
+    marks = "cat /home/dev/files/k-mark /var/lib/rouge/machine/k-mark 2>&1 | tr '\\n' ' '"
     ev = V.ev["K1"]
     m = dev_machine("K")
     v = m.start()
@@ -1658,7 +1658,7 @@ def t_signers():
         v.run(INSECURE)
         # The person's folder is open once dev is signed in.
         signed_in(v, ev)
-        v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'echo person > /home/dev/user/k-mark' && "
+        v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'echo person > /home/dev/files/k-mark' && "
               "echo area > /var/lib/rouge/machine/k-mark")
         a = image_digest(v)
         # An update of the new generation that does not start: A runs on.
@@ -1917,8 +1917,9 @@ NOT_OURS = ("This update could not be shown to come from us, so it was not insta
 # case by.
 REFUSALS = (
     ("sig-unsigned", "not signed", ("A signature was required, but no signature exists",)),
-    ("sig-other", "signed with a key the image does not accept",
-     ("cryptographic signature verification failed", "None of the signatures were accepted")),
+    ("sig-other", "signed with a key whose certificate another root issued",
+     ("veryfing leaf certificate failed",)),
+    ("sig-bare", "signed with a key and no certificate", ("missing dev.sigstore.cosign/certificate annotation",)),
     ("sig-newer", "the signed version relabelled as newer, its signature put beside it", ("Signature for digest ",)),
     ("sig-elsewhere", "signed with an accepted key as another repository's", ('Signature for identity "',)),
     ("sig-bad", "a signature that cannot be read", ("base64 decoding: illegal base64 data",)),
@@ -1926,8 +1927,8 @@ REFUSALS = (
 
 
 def t_signature(good, two="sig-two"):
-    """TS1 to TS4: the images accept two keys (task T1546), for their own
-    repository. Every tag of REFUSALS has the files of GOOD (which is signed
+    """TS1 to TS4: the images accept the keys of two roots (tasks T1546 and
+    T2294), for their own repository. Every tag of REFUSALS has the files of GOOD (which is signed
     with key one and differs from what runs) under another manifest, so only
     the signature keeps it from being staged. TWO is signed with key two, and
     sig-index is an index of two architectures over it."""
@@ -2680,11 +2681,13 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         note(rc == 0 and '"wrote": ["PK"]' in out and '"setup_mode": false' in out,
              f"write: what was already as wanted is left, the platform key is written: {out[:600]}")
         # ops.log is the account service's own record, written as it pleases;
-        # the start screen's marks are empty files; the audit record passes
-        # where no private key is in it.
+        # the start screen's marks are empty files, and so is udev's own while
+        # it handles an event; the audit record passes where no private key is
+        # in it.
         rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
                         "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log "
-                        "! \\( -path '/run/rouge-*' -empty \\) ! -path /var/log/audit/audit.log 2>/dev/null; "
+                        "! \\( \\( -path '/run/rouge-*' -o -path /run/udev/queue \\) -empty \\) "
+                        "! -path /var/log/audit/audit.log 2>/dev/null; "
                         "grep -l 'PRIVATE KEY' /var/log/audit/audit.log 2>/dev/null; true")
         note(not out.strip(), f"no file but the system's records was written meanwhile: {out.strip()[:600] or 'none'}")
         v.poweroff()
@@ -5094,6 +5097,24 @@ def stick_guest(tid):
     return credential("rouge.test", script.replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
 
 
+def stick_voice(V):
+    """I9's rows on sound and voice (task T2650): the stick on a computer with 1 GiB of memory, the least that is
+    installed onto, with a sound card and an empty disk. os/tests/stick-voice-guest.py runs on it."""
+    with open(os.path.join(HERE, "stick-voice-guest.py"), "rb") as f:
+        guest = credential("rouge.test", f.read())
+    disk = os.path.join(A.work, "is-v.raw")
+    with open(disk, "wb") as f:
+        f.truncate(24 << 30)
+    m = Machine("I9-voice", overlay("I9-voice", A.stick), memory=1024, extra_args=[
+        "-drive", f"file={disk},format=raw,if=none,id=v,discard=unmap", "-device", "nvme,serial=i9-v,drive=v",
+        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-audiodev", "none,id=i9",
+        "-device", "intel-hda,id=i9", "-device", "hda-duplex,bus=i9.0,audiodev=i9", *guest])
+    try:
+        stick_says(V, "I9", m, 5400)
+    finally:
+        m.stop()
+
+
 def without_kernel(text):
     """What was written on the console, without the kernel's lines: it writes
     there too, and a line of its can stand in the middle of another's."""
@@ -5287,7 +5308,19 @@ def t_stick():
                          "no word of windows once its disk was erased",
                          "the plan says the swap", "the installed disk starts", "swap made, empty and off",
                          "switched off", "closed: a mount fails",
-                         "closed: no list"]})
+                         "closed: no list",
+                         *(f"voice: {k}" for k in (
+                             "the screen is up",
+                             "before the ask nothing of sound runs", "the same user is refused every unit and verb",
+                             "another user cannot reach the voice or the sound", "the first line starts it",
+                             "a line is heard from a card", "outputs only at 60 percent",
+                             "the volume tool reads the level from the screen's environment", "only what may run",
+                             "the folders are root's and the sockets the screen's alone", "one limit holds all four together",
+                             *(f"when the {p} program dies the voice ends and comes back" for p in ("wireplumber", "pulse", "pipewire")),
+                             "when the compositor dies nothing of sound stays", "from nothing with cold caches",
+                             "nothing is left once nobody speaks",
+                             "installed with no voice on 1 gib", "installed while the voice speaks on 1 gib",
+                             "switched off with the voice gone"))]})
     sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
     disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "c", *sets)}
     for n, path in disks.items():
@@ -5359,6 +5392,7 @@ def t_stick():
             stick_says(V, "I9", m, 3300, look)
         finally:
             m.stop()
+        stick_voice(V)
 
         # What it installed, started alone with Secure Boot on.
         m = Machine("I9-installed", disks["t"])
@@ -5413,7 +5447,9 @@ def t_stick():
            "disk came after the plan, and a paused one is told to the end; a watcher joins again, a second start is Busy, a killed "
            "service leaves an unfinished disk that a new plan installs; that disk starts with Secure Boot on as an "
            "ordinary system; with a mount that fails, and with the list of what may run empty, the stick says it cannot "
-           "start and switches off",
+           "start and switches off. On a computer with 1 GiB: nothing of sound runs until a line is asked of the "
+           "voice's socket, which starts it; the line is in the recording of the output; the screens' user may start "
+           "and stop no unit; with the screen killed nothing of sound stays; and it is installed while lines are said",
            "pass" if V.passed("I9") else "fail", "\n".join(V.ev["I9"]))
 
 

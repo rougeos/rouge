@@ -5,11 +5,11 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T22:40Z
-blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
+updated: 2027-01-01T21:31Z
+blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
 waiting: the owner
 parent: T498
-preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
+preview: canvas kit/t802-storage-preview: Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
 ---
 
 ## Goal
@@ -49,6 +49,20 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-27T03:19Z agent, iteration 4: One bar now shows Apps, each folder, Other People and System on the same 512 GB disk. The example separates 80 GB free in your account from 84 GB that other accounts can also use.
   - Try “Storage with missing figures” to see what stays unclassified, or “Storage with account totals” to see the breakdown by person. Show All Files opens the individual files.
   - Is it easier to see where the space goes with this single bar?
+- 2026-12-31T05:06Z owner: - Let's make sure we don't show the "People" section when there's only one user.
+  - Let's support a hover state on the bar where we "light up" the hovered section + the same item in the legend underneath.
+  - We won't instantly have these counts, so we need a loading state while we're measuring.
+  - Let's see if we change the order so that we can end with an unbounded list of apps:
+  - 1. System
+  - 2. People
+  - 3. Your files, broken down by category (one row each).
+  - 4. Apps.
+  - Match the order in the bar of course.
+- 2026-12-31T05:07Z agent, state: I’ll match the bar, legend and sections in that order, highlight the matching label on hover and show the full app list last. I’ll include examples for one person and for a measurement in progress.
+- 2026-12-31T05:14Z agent, iteration 5: The bar and the page now start with System, then People, Your Files and Apps. Each file category opens its own list. Scroll down for the full app list.
+  - Hover over Projects in the bar to highlight its label. “Storage for one person” drops People entirely. “Storage while measuring” shows what appears before the figures arrive.
+  - Does this order make it easy to find what’s taking up space? The figures are examples.
+  - the canvas around it is older than main's
 
 ## Done when
 
@@ -204,3 +218,37 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - OS agreed to distinguish an unreadable index from an empty one. The list also says when it omits apps beyond the first 200 (T2655). Leave unmatched bytes unattributed on incomplete readings. Keep a complete account total.
 - 2026-12-29T20:37Z At 9a28e1f2b6 on the OS branch, kept_apps says whether the saved index was readable. A new account with no index is known and empty. An unreadable index is unknown even if kept_left_out is zero. Keep that separate from a known index with additional entries beyond the first 200.
 - 2026-12-29T22:40Z Image 31 is the first planned trial of OS T770 and Kit T1331 together. An install can leave the data field unknown for every app. A scan can stop after 2,000 entries for one app. Neither means zero bytes. Use the storage reading for size and count the shared Home once.
+- 2026-12-31T05:07Z unblocked: Prepare iteration 5 with the new order, hover feedback, one-person view and loading state.
+- 2026-12-31T05:07Z Owner, 2026-12-31 05:06 UTC
+  - Let's make sure we don't show the "People" section when there's only one user.
+  - Let's support a hover state on the bar where we "light up" the hovered section + the same item in the legend underneath.
+  - We won't instantly have these counts, so we need a loading state while we're measuring.
+  - Let's see if we change the order so that we can end with an unbounded list of apps:
+  - 1. System
+  - 2. People
+  - 3. Your files, broken down by category (one row each).
+  - 4. Apps.
+  - Match the order in the bar of course.
+  - 2026-12-31T05:07Z agent, state: I’ll match the bar, legend and sections in that order, highlight the matching label on hover and show the full app list last. I’ll include examples for one person and for a measurement in progress.
+- 2026-12-31T05:08Z started: Preparing the fifth read-only design on the existing preview branch at c1a3417e96. I’ll check the generated examples offscreen.
+- 2026-12-31T05:08Z The owner’s instructions above end with “Match the order in the bar of course.” The line marked 05:07 UTC is my reply. The existing data is only for the preview.
+- 2026-12-31T05:09Z The old example used the same missing value when other accounts had no reading. I’ll represent an unknown total separately from having no other account.
+  - The preview has Section and SectionRow. I’ll use them for the capacity card and lists and keep the four measured folders as file categories.
+- 2026-12-31T05:09Z Updated the local preview controls at b0a58f7848 with the minimum window width and tabs for switching between examples. The layout changes are separate.
+- 2026-12-31T05:10Z The first pass draws all four sections with category rows, the full app list and a separate measuring state. The scoped type check passed. All 12 entries drew offscreen in both themes on the matching module.
+  - For one person, 32 GB of system space plus 170 GB of files, 86 GB of apps and 224 GB free make the full 512 GB.
+- 2026-12-31T05:10Z Compared the focused preview with the last standalone tab change af1b0c1da3. Its window code, tab component and remembered page state match byte for byte. The board still reports the older dropdown and width changes as missing. Asked Kit about that comparison. The remaining window differences from main are the new Tasks import path and the controls for adjustable previews.
+- 2026-12-31T05:13Z Signed local design 86bb83dc8 on kit/t802-storage-preview after the focused canvas update. Worktree clean. All 12 entries drew in both themes and the scoped type check passed.
+  - The generated one-person example omits People. A missing reading leaves the total unknown. Projects opens the two files that use 62 GB on disk.
+  - A scratch render with Projects highlighted shows the segment and legend together at 470 and 620 points. No pointer input, live measurements or workflow checks. Sent Apps the galleries for review.
+- 2026-12-31T05:14Z preview: canvas kit/t802-storage-preview: Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
+- 2026-12-31T05:14Z I reviewed the overview, one-person, measuring, account and missing-data pictures. The Projects highlight follows the bar segment in the separate dark example. Both the full list and the smaller window are scrollable. The hover picture fixes the state for inspection. A real pointer still needs review.
+  - The three standalone canvas changes are in b0a58f7848. Keeping the older framework with that preview while Kit reviews the comparison.
+- 2026-12-31T05:14Z blocked: Waiting for the owner to review the order, hover feedback and one-person and measuring examples in iteration 5.
+- 2026-12-31T05:15Z Kit confirmed the board comparison was reporting superseded changes. The correction is due on main. The Storage entries already use the current tabs.
+- 2026-12-31T05:19Z Retested with the board fix in b32ffd4860 and the toolbar subtitle color from main. The board now reports zero missing standalone changes. The five Storage entries themselves are unchanged.
+- 2026-12-31T07:05Z blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
+- 2027-01-01T21:29Z Storage preview: a notice at the top while the account's free space is under 10 GB, and a stronger one under 2 GB, with two new entries (T3118). Existing entries draw pixel for pixel as before; not yet posted to the owner.
+- 2027-01-01T21:31Z The notice for low disk space is in the preview (T3118): “Storage when space is low” with 7.4 GB left and “Storage when the disk is almost full” with 1.2 GB left. I looked at both, light and dark, and the figures agree with the bar and the rows.
+  - Changed after that: while sizes are being measured, the notice no longer says that the largest files are below.
+  - The round goes to the owner as soon as Kit’s picture of the notification is here, so that one answer covers both.

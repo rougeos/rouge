@@ -12,7 +12,7 @@
 // table with nothing chosen, where it chooses the row the reader already stands on; and how many are chosen as the
 // keyboard comes to a list, a table or a grid with several chosen.
 import { plural, t } from "@rouge-kit/intl";
-import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
+import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type KeyPress, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
@@ -28,6 +28,10 @@ export interface SelectableOptions {
   /** A row's text for type-select. */
   text: (key: string) => string;
   rowHeight: number;
+  /** The list has rows that are not `rowHeight` high (headings), which are not in `order`: where a
+   *  row stands is the core's to say, so Home, End and a press ask it to show a place or a row,
+   *  and no offset is worked out from `rowHeight`. Not with `grid`. */
+  isUneven?: boolean;
   /** The rows' inset above the first and below the last (a content inset), in points: the
    *  keyboard's move to the first or the last row shows the list's start or end, the inset with
    *  it, and End scrolls past the last row by it. 0 by default. */
@@ -162,26 +166,42 @@ export function useSelectable(o: SelectableOptions) {
   };
   // Home, End and the Page keys scroll and leave the selection, as AppKit's table view.
   const scroll = async (to: "top" | "end" | "up" | "down") => {
+    if (o.isUneven && listRef.current && (to === "top" || to === "end")) {
+      native.show(listRef.current, to === "top" ? "start" : "end");
+      return;
+    }
     const v = await viewport();
     if (!v) return;
-    const max = Math.max(0, lines() * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
+    // The core holds a scroll to the list's end; a list of even rows knows it without asking.
+    const max = o.isUneven ? Number.MAX_SAFE_INTEGER : Math.max(0, lines() * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
     const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
     native.scrollTo(v.list, 0, y);
   };
 
   const typed = useRef(NOTHING_TYPED);
+  /** On to the window's commands: whether one ran. */
+  const pass = (e: KeyDownEvent) =>
+    passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
+  const chooseFirst = (k: string) => {
+    commit({ selected: new Set([k]), anchor: k, cursor: k });
+    keep(k);
+  };
+  /** Return chooses that row too, where no default button took it (T3071); a held one does not. */
+  const onUnusedKey = (e: KeyPress) => {
+    if (first === null || e.key !== "Enter" || e.cmd || e.ctrl) return false;
+    if (!e.repeat) chooseFirst(first);
+    return true;
+  };
   const onKey = (e: KeyDownEvent) => {
     const mods: Mods = { shift: e.shift, cmd: e.cmd, alt: e.alt };
-    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
-    if (first !== null && (e.key === "Enter" || (e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS))) {
-      commit({ selected: new Set([first]), anchor: first, cursor: first });
-      return keep(first);
-    }
+    // A space that does not go on a typed name chooses the row the keyboard came to.
+    if (first !== null && e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS) return chooseFirst(first);
     switch (e.key) {
       case "Home": return void scroll("top");
       case "End": return void scroll("end");
-      case "PageUp": return void scroll("up");
-      case "PageDown": return void scroll("down");
+      // The window's first: a document shown over the list turns its pages (Quick Look).
+      case "PageUp": return void (pass(e) || scroll("up"));
+      case "PageDown": return void (pass(e) || scroll("down"));
       case "ArrowLeft":
       case "ArrowRight":
       case "ArrowDown":
@@ -203,7 +223,7 @@ export function useSelectable(o: SelectableOptions) {
     const now = Date.now();
     const before = now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "";
     if (e.key === " " && !before) {
-      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
+      pass(e);
       return;
     }
     const text = before + e.key.toLowerCase();
@@ -217,6 +237,10 @@ export function useSelectable(o: SelectableOptions) {
   const showPressed = async (k: string) => {
     const v = await viewport();
     if (!v) return;
+    if (o.isUneven) {
+      native.show(v.list, { visible: k });
+      return;
+    }
     const top = (o.inset ?? 0) + Math.floor(o.order.indexOf(k) / columns()) * o.rowHeight - v.y;
     if (top < -0.5 || top + o.rowHeight > v.h + 0.5) native.show(v.list, { visible: k });
   };
@@ -239,7 +263,7 @@ export function useSelectable(o: SelectableOptions) {
   live.current = pressRow;
 
   return {
-    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep, pressEmpty,
+    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, onUnusedKey, live, commit, keep, pressEmpty,
   };
 }
 

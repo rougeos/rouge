@@ -1,12 +1,11 @@
 ---
 id: T506
 title: Task Manager — Show running apps and their resource use
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T00:35Z
-blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
+updated: 2026-12-31T08:57Z
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -52,7 +51,7 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 ## Done when
 
 - [x] Compare live CPU and memory readings for a known app with the OS and remove its entry when it exits.
-- [ ] Check the running app from a clean installation on main.
+- [x] Check the running app from a clean installation on main.
 
 ## Log
 
@@ -377,3 +376,42 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-30T00:35Z Apps, Kit and the desktop at 904a450a45 on main match the tested desktop 77 candidate at 7e3426ed22. Image 31 at 9ec3ddf13f pins Task Manager and the system helper to that landing.
   - The earlier arm64 trial replaced desktop files on image 28. The installed test still needs both architectures.
 - 2026-12-30T00:35Z blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
+- 2026-12-30T07:32Z Kit reproduced Quit doing nothing to Tasks on desktop 72. With the fix from desktop 76 on x86_64, the same request closes Tasks in both launch modes. On the Air, repeat this after image 31. Files’ handling of Quit is separate in T2754.
+- 2026-12-30T09:48Z unblocked: The desktop 81 branch now reports which apps stay ready after closing all windows. Correct the existing Quit status for that case. The image 31 checks for launch and sorting remain open.
+- 2026-12-30T09:50Z The local desktop 81 candidate at faf5ad2119 includes the app declaration from T2754. I checked Kit’s replies. A request can be accepted while a save question is open. The selected installation matters because an older copy may share the current app’s name.
+  - Before the change two regression cases failed on the existing Task Manager. Both showed a generic Quit message for a current copy that closes its windows and stays ready. The mixed reply and the other 23 cases passed.
+- 2026-12-30T09:52Z Task Manager now explains a request to close windows and why the app stays ready in the background. With no windows, it says there are none to close. It uses the declaration only for copies of the installed version, as of the press. The approved buttons, Force Quit confirmation, mixed answers and unresponsive warnings stay unchanged.
+  - On the Mac the app passed its type check, 33 tests and the six structure checks. The bundle built with zero warnings. Both translation catalogs have 50 draft messages with none missing, broken or stale.
+- 2026-12-30T09:56Z Published 75a85dac38 on kit/t506-windowless-quit, based on f4e0c39230. The focused Linux jobs 52725321670 on arm64 and 52725340831 on x86_64 passed the type check, all 33 tests, both catalogs and the 383 KiB bundle with no warnings. Each took four seconds to run after setup. Sent Kit the commit for the next group after 81.
+- 2026-12-30T09:56Z blocked: Waiting for Kit to include 75a85dac38 after desktop 81. Verify Quit with two Files windows, then none. The clean image 31 launch and sorting checks on both processors remain open.
+- 2026-12-30T10:01Z Kit confirmed the Task Manager change is scheduled for the desktop 82 group.
+- 2026-12-30T17:18Z I verified that Kit joined 75a85dac38 in desktop 82 at 75c0f1113a. The Task Manager tree at 771f99a111 still matches that branch. Image 33 carries desktop 81, so it cannot verify the new Quit status.
+- 2026-12-30T17:18Z blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.
+- 2026-12-30T18:55Z The early desktop 82 branch at 7748660cf8 contains both the Task Manager changes (75a85dac38) and the X11 fix for Quit (T2798). Kit and desktop runs 52817658088 and 52817662387 started. The installed checks still need the delivered build.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
+- 2026-12-30T23:25Z Compared the complete Task Manager folder on main at 3fe5ae3bbe with 75a85dac38. They match. The two desktop 82 runs passed. Image 33 still uses desktop 81.
+- 2026-12-30T23:25Z blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
+- 2026-12-31T04:22Z Image 34 landed at 7ce0fed8bb. The Task Manager folder at its c7b8a5e273 pin matches 75a85dac38. Check the installed launcher, sorting and Quit once the verified image is available on both processors.
+- 2026-12-31T06:03Z The first image with desktop 82 and the new Task Manager is published for both processors. OS is waiting for the image update repeat before the PC visit. The Air build starts from the published image.
+- 2026-12-31T07:04Z OS checked Task Manager on the x86_64 PC on image 34. Two VLC processes appeared as one group with a row for each start time. Quit removed only the chosen copy. The remaining window stayed open. Quit and Force Quit were available after changing rows.
+- 2026-12-31T07:04Z blocked: Check launcher, sorting and Quit with two Files windows and after both close. Include the arm64 repeat of the X11 check in T2544.
+- 2026-12-31T08:39Z unblocked: Use the same arm64 image 34 visit as T2544 to check launcher, sorting and Quit with two Files windows and after both close.
+- 2026-12-31T08:40Z The Task Manager source pinned in image 35 at c21330eeac matches 75a85dac38. Preparing an x86_64 check of the two Files windows and background row on the installed desktop. The arm64 visit uses image 34 with the same Task Manager.
+- 2026-12-31T08:42Z On a fresh arm64 installation of image 34 I read the Task Manager tree, process records and pictures. Files stayed selected through both memory orders and sorting by CPU and name. Quit closed both Files windows. Task Manager kept the keyboard and the same Files process stayed visible.
+  - A second Quit said Files had no windows to close. Selecting Demo cleared that message. Image 34 still shows the success line and mixed memory precision under review in T2895 and T2887.
+- 2026-12-31T08:44Z I verified the source of the launcher, Task Manager, Files and compositor for the x86_64 image 35 trial. The system tests match main at 72b3552de5. Hosted run 52933647243 started at 08:44 UTC on the artifact of 52922597388. A similar check took nine minutes. Ask once if it is still running at 09:03 UTC.
+- 2026-12-31T08:44Z blocked: Waiting for the installed x86_64 run 52933647243. Read the pictures, row order, keyboard focus and Files service before and after each Quit.
+- 2026-12-31T08:47Z I checked the x86_64 image 34 run from main (52900441777). The launcher gave Task Manager the keyboard and closing the window ended it. After reopening, two processes shared one row. Task Manager showed 40.2% CPU and 209 MB against 40.0% and 209 MB from the service manager.
+  - The two rows in that picture have the same start minute. Keep that case for the next design review. The separate Files check on image 35 is running.
+- 2026-12-31T08:47Z checked: Check the running app from a clean installation on main.
+- 2026-12-31T08:49Z The image 35 x86_64 check is still running at five minutes. Its setup installs a disposable system from the existing image. The last comparable check took nine minutes including setup.
+- 2026-12-31T08:56Z unblocked: Run 52933647243 passed. I checked the comparison report and all eight pictures from the x86_64 guest.
+- 2026-12-31T08:56Z On x86_64 image 35, App sorted four rows in both directions. Quit on Files closed both Home windows and left the original Files service and row. With no windows, a second press said so. The table retained the keyboard after both presses and selecting Task Manager cleared the message. This matches arm64.
+  - Preparing the runner took 49 seconds. The command took 597 seconds, including about 92 seconds for boot and interaction. The other time went mostly to installing the disposable image. The tests used the shipped app. T2887 and T2895 have separate previews.
+- 2026-12-31T08:57Z done
+
+## Result
+
+Task Manager is on main. It shows the signed-in person’s running apps, processor use and memory. Expanding an app shows its separate launches. I verified the installed app on both processors, including the launcher, sorting and Quit. Files stayed visible after its windows closed and the table kept keyboard focus.
+
+T2887 covers memory precision and T2895 covers the failure banner. The five launches that pause for permission were checked on a test desktop. Their repeat with the new folder questions belongs with T2891.

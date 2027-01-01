@@ -25,11 +25,11 @@ const W = 1440;
 const H = 900;
 
 const READY: LockState = {
-  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
-  leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined,
+  number: 1, stage: "locked", isResting: false, hasMoves: false, isArriving: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
+  leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined, readerTurn: undefined,
 };
 
-const person = (user: string, name: string): SignInPerson => ({ user, name, isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false });
+const person = (user: string, name: string): SignInPerson => ({ user, name, isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false });
 const ADA = person("ada", "Ada Brennan");
 const PEOPLE = [ADA, { ...person("mei", "Mei Tanaka"), isSignedIn: true }, person("tom", "Tom Okafor")];
 const MANY = [...PEOPLE, person("ines", "Inês Duarte"), person("jonas", "Jonas Weber"), person("lea", "Léa Martin"), person("sam", "Sam Whitfield")];
@@ -98,6 +98,7 @@ export const Nobody = entry("Nobody chosen", () => <Screen first="nobody" />, OP
 export const SignedIn = entry("Somebody who is signed in", () => <Screen first="mei" />, OPTIONS);
 export const Continue = entry("Somebody whose own locked screen can be brought", () => <Screen first="mei" signIn={{ hasField: false, canContinue: true }} />, OPTIONS);
 export const SameName = entry("Two people of the same name", () => <Screen people={SAME} first="tom2" />, OPTIONS);
+export const EarlierVersion = entry("Made by an earlier version", () => <Screen people={[{ ...ADA, isFromEarlierVersion: true }, ...PEOPLE.slice(1)]} signIn={{ hasField: false }} />, OPTIONS);
 export const SigningOut = entry("Being signed out", () => <Screen people={[{ ...ADA, isSignedIn: false, isSigningOut: true }]} signIn={{ hasField: false }} />, OPTIONS);
 export const Unsaved = entry("Not everything was saved", () => <Screen people={[{ ...ADA, hasUnsaved: true }]} />, OPTIONS);
 export const Typed = entry("Typed", () => <Screen state={{ typed: 7 }} />, OPTIONS);

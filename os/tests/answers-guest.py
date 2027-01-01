@@ -53,7 +53,7 @@ PASSWORD = "an-Tested-7713"
 APP, OTHER = "org.example.Maps", "org.example.Chat"
 CHECKS = {
     "AN1": ["starts", "user", "capabilities", "locks", "threads", "state", "limit"],
-    "AN2": ["first", "saved", "other-none", "other-all", "other-own", "once", "stale", "forgotten", "kept"],
+    "AN2": ["first", "saved", "other-none", "other-all", "other-own", "once", "stale", "forgotten", "kept", "links"],
     "AN3": ["nobody-reads", "together", "fifth", "other-served", "stopped", "socket-stays"],
     "AN4": ["person", "root", "system", "sandbox"],
     "AN5": ["closed", "opened", "held", "opened-again", "after"],
@@ -228,6 +228,11 @@ def an2():
     now = show("InvocationID")
     note("AN2", "kept", r == [("no", False, 4), ("no", False, 4), ("no", False, 1)] and was and now and was != now,
          f"killed, then: {r}; the service's start before {was}, after {now}")
+    chosen = {"scheme": "an-link", "id": APP, "source": "example", "installation": "1f-2"}
+    r = [person("an1", "SaveLink", **chosen), person("an1", "ReadLink", scheme="an-link"), person("an2", "ListLinks"),
+         person("an1", "ForgetLink", scheme="an-link"), person("an1", "ListLinks")]
+    note("AN2", "links", r == [{"parameters": {"link": chosen}}, {"parameters": {"link": chosen}}, {"parameters": {"links": []}},
+                               {"parameters": {}}, {"parameters": {"links": []}}], r)
 
 
 def by(user, args):
@@ -319,7 +324,7 @@ def an5():
     note("AN5", "opened", r == ("no", False, 5), r)
     # Root's, so that the sign-out does not end it: it holds the folder, and this
     # sign-out is slow on purpose (10 s; RT-AN counts it only without the cut).
-    p = subprocess.Popen(["sleep", "300"], cwd="/home/an1/user")
+    p = subprocess.Popen(["sleep", "300"], cwd="/home/an1/files")
     rc, out = sh("rouge-accounts signout an1")
     sign_in("an1")
     # Both at once: the first opening, retired and still held, and the live one,

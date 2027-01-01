@@ -4,7 +4,7 @@
 // live queries) and the whole of `transaction` (commit, the changed-tables notice, the re-run of
 // the affected queries), and how many queries re-ran; then the same for an edit of one row of the
 // list, which re-runs the list. The React render and the frame are not in it.
-//   node tests/bench/live_writes.mjs [ROWS] [WRITES]   # from kit/, after npm ci
+//   node tests/bench/live_writes.mjs [ROWS] [WRITES]   # from kit/, after tools/yarn install
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";

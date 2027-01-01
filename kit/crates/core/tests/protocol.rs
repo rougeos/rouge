@@ -48,16 +48,17 @@ fn round_trips_through_the_encoder() {
             Op::Value { id: 1, value: "é✓".into(), ack: 0 },
             Op::Insert { parent: 0, child: 1, before: 0 },
             Op::ScrollTo { id: 1, x: 0.0, y: 4.0 },
-            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Row("k".into()) },
-            Op::Show { id: 1, place: kit_core::props::ScrollPlace::End },
-            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()) },
-            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Offset(kit_core::props::ScrollOffset::Along(12.5)) },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Row("k".into()), animated: None },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::End, animated: None },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()), animated: None },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Offset(kit_core::props::ScrollOffset::Along(12.5)), animated: None },
             Op::InsertText { id: 1, text: "👍\nb".into() },
             Op::Edit { id: 1, edit: kit_core::protocol::FieldEdit::SelectAll },
-            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: Some(8.0) } },
-            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: Some(8.0) }, animated: None },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None }, animated: None },
             Op::ClearPassword { id: 1 },
             Op::Reveal { id: 1 },
+            Op::Fling { id: 1, speed: -400.0 },
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
             Op::PresentedIn { id: 1, ask: 14 },
@@ -198,7 +199,7 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
-    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None };
+    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None, popup: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
     assert_eq!(v(Event::MenuItem { number: 12, root: None }), json!({"t": "menuitem", "number": 12}));
@@ -243,9 +244,10 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
-    assert_eq!(v(Event::WindowClosed { root: None, hold: None }), json!({"t": "windowclosed"}));
-    assert_eq!(v(Event::WindowClosed { root: Some(7), hold: Some(kit_core::protocol::Hold::Asked) }), json!({"t": "windowclosed", "root": 7, "hold": "asked"}));
-    assert_eq!(v(Event::WindowClosed { root: None, hold: Some(kit_core::protocol::Hold::Over) }), json!({"t": "windowclosed", "hold": "over"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: None, is_quit: false }), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: None, is_quit: true }), json!({"t": "windowclosed", "isQuit": true}));
+    assert_eq!(v(Event::WindowClosed { root: Some(7), hold: Some(kit_core::protocol::Hold::Asked), is_quit: false }), json!({"t": "windowclosed", "root": 7, "hold": "asked"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: Some(kit_core::protocol::Hold::Over), is_quit: false }), json!({"t": "windowclosed", "hold": "over"}));
     assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
@@ -262,7 +264,7 @@ fn encodes_events_as_the_interface_reads_them() {
         json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
     );
     assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()], is_in_new_window: false }, ask: Some(3), is_by_press: false }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
     assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 

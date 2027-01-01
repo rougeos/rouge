@@ -18,6 +18,9 @@ export interface StoreUpdatesController {
   /** Only our acknowledged group. Each app's result stays in useStoreJobs,
    *  including failures when the group as a whole succeeded. */
   readonly job: AppJob | undefined;
+  /** A press while the service updates by itself is given that group, which stays the service's:
+   *  it is ours to tell of, and not ours to cancel. */
+  readonly joined: AppJob | undefined;
   readonly updateAll: (() => void) | undefined;
   readonly updateNow: (() => void) | undefined;
   readonly cancel: (() => void) | undefined;
@@ -47,7 +50,7 @@ function isInterruptible(job: AppJob): boolean {
 export const useStoreUpdates = controller(function useStoreUpdates(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreUpdatesController {
-  const { inventory, rereadLocal } = store;
+  const { inventory, recheckLocal } = store;
   const { snapshot } = useStoreJobs(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
   const active = jobs?.filter(isActiveGroup);
@@ -88,13 +91,13 @@ export const useStoreUpdates = controller(function useStoreUpdates(
         verifying.current = undefined;
       }
       hasRefreshed.current = true;
-      rereadLocal();
+      recheckLocal();
     }
     // Another active group invalidates the List we just requested.
     if (isBusy) hasRefreshed.current = false;
     interruptions.current = source.interruptions;
     ends.current = new Set(next.map(row => row.job));
-  }, [source, jobs, isBusy, mayHaveInstalledApps, rereadLocal, receipt]);
+  }, [source, jobs, isBusy, mayHaveInstalledApps, recheckLocal, receipt]);
 
   useEffect(() => {
     if (isBusy || job) {
@@ -118,9 +121,9 @@ export const useStoreUpdates = controller(function useStoreUpdates(
       const live = current(source);
       if (live.kind !== "value" || live.value.jobs.some(isActiveGroup)) return;
       setRequest({ ...request, isPending: false });
-      if (!hasRefreshed.current) rereadLocal();
+      if (!hasRefreshed.current) recheckLocal();
     });
-  }, [request, receipt, job, isBusy, reading, source, call, rereadLocal]);
+  }, [request, receipt, job, isBusy, reading, source, call, recheckLocal]);
 
   const lifetime = useRef<AbortController | undefined>(undefined);
   useLayoutEffect(() => {
@@ -163,7 +166,8 @@ export const useStoreUpdates = controller(function useStoreUpdates(
         if (!signal.aborted) setRequest(last => last?.isPending && last.reply === request.reply ? { ...last, cancelReply } : last);
       });
     } : undefined;
-  const actions = { request, job, updateAll, updateNow, cancel };
+  const joined = job ? undefined : acknowledged;
+  const actions = { request, job, joined, updateAll, updateNow, cancel };
   useLayoutEffect(() => {
     ready.current = actions;
     return () => { ready.current = undefined; };

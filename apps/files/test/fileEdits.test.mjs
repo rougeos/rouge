@@ -46,14 +46,16 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          export { quit, setUnfinishedWork } from "@rouge-kit/react";
+          export { crashedRun, currentRun, forgetCrashedWindow, quit, setUnfinishedWork } from "@rouge-kit/react";
           export const host = {};
           export const onLaunch = () => () => {};
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const render = element => host.render(element);
           export const log = () => {};
           export const isWindowlessStart = () => false;
+          export const bringForward = () => true;
           export const Window = ({ children }) => children;
+          export const useViewSize = () => undefined;
           export const FileDialogs = () => null;
           export const Files = () => host.probe();
         `,

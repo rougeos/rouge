@@ -50,7 +50,7 @@ use smithay::{
         wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
     },
     utils::{IsAlive, SERIAL_COUNTER},
-    wayland::shell::wlr_layer::KeyboardInteractivity,
+    wayland::shell::{wlr_layer::KeyboardInteractivity, xdg::ToplevelSurface},
 };
 
 use crate::state::{ClientState, Comp, client_id, has_buffer};
@@ -255,7 +255,7 @@ pub struct Paused {
     /// The units whose end was ordered.
     ending: HashSet<u64>,
     /// The windows that are to be asked to close as their apps go on.
-    closes: Vec<Window>,
+    closes: Vec<(Window, bool)>,
     /// The question's surface, while the question can be seen on it, and since when.
     seen: Option<(WlSurface, Instant)>,
     /// The last of the person's presses that went to that surface.
@@ -304,8 +304,13 @@ impl Paused {
         !self.told.units.is_empty()
     }
 
+    fn lists(&self, unit: &str) -> bool {
+        self.told.units.iter().any(|u| u.name == unit)
+    }
+
     fn has(&self, client: &ClientState) -> bool {
-        client.unit.as_deref().is_some_and(|unit| self.told.units.iter().any(|u| u.name == unit))
+        // Its own unit, or its copy's: an app of X11 stands as well while its server runs on.
+        [&client.unit, &client.copy_unit].into_iter().flatten().any(|unit| self.lists(unit))
     }
 
     /// The question's surface, while the question is seen: nothing else is pressed then.
@@ -358,6 +363,14 @@ fn folder_watched(state: &Comp, socket: &Path) -> Result<(), String> {
         Ok(if state.paused.is_watched { PostAction::Continue } else { PostAction::Remove })
     });
     watched.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The close, with its word just before it where it is for a quit.
+fn close_now(toplevel: &ToplevelSurface, is_for_quit: bool) {
+    if is_for_quit {
+        crate::shape::says_quit(toplevel);
+    }
+    toplevel.send_close();
 }
 
 impl Comp {
@@ -502,9 +515,9 @@ impl Comp {
         for toplevel in its.iter().filter_map(Window::toplevel) {
             crate::mode::owed_goes(toplevel);
         }
-        for w in self.paused.closes.extract_if(.., |w| !w.alive() || its.contains(w)).filter(IsAlive::alive) {
+        for (w, is_for_quit) in self.paused.closes.extract_if(.., |(w, _)| !w.alive() || its.contains(w)).filter(|(w, _)| w.alive()) {
             if let Some(toplevel) = w.toplevel() {
-                toplevel.send_close();
+                close_now(toplevel, is_for_quit);
             }
         }
         let had = self.focus_return.clone();
@@ -522,19 +535,33 @@ impl Comp {
         self.keep_awake_look();
     }
 
-    /// The one way a window is asked to close: a paused app once, as it goes on.
+    /// A window is asked to close, as by the person's close of it: a paused app once, as it goes on.
     pub fn send_close(&mut self, w: &Window) {
+        self.ask_close_of(w, false);
+    }
+
+    /// As [`Comp::send_close`], for a quit or the session's end: the client is told so just before
+    /// (shape.rs, [`crate::shape::says_quit`]).
+    pub fn send_quit_close(&mut self, w: &Window) {
+        self.ask_close_of(w, true);
+    }
+
+    /// The one way a window is asked to close.
+    fn ask_close_of(&mut self, w: &Window, is_for_quit: bool) {
         let Some(toplevel) = w.toplevel() else { return };
         if !is_paused(toplevel.wl_surface()) {
-            toplevel.send_close();
-        } else if !self.paused.closes.contains(w) {
-            self.paused.closes.push(w.clone());
+            close_now(toplevel, is_for_quit);
+        } else if let Some((_, is_already)) = self.paused.closes.iter_mut().find(|(other, _)| other == w) {
+            // The last to ask says what it is.
+            *is_already = is_for_quit;
+        } else {
+            self.paused.closes.push((w.clone(), is_for_quit));
         }
     }
 
     /// Those are not to close any more, where they were not told yet.
     pub fn close_taken_back(&mut self, windows: &[(Window, bool)]) {
-        self.paused.closes.retain(|w| !windows.iter().any(|(other, _)| other == w));
+        self.paused.closes.retain(|(w, _)| !windows.iter().any(|(other, _)| other == w));
     }
 
     /// The piece that asks the question.
@@ -679,8 +706,10 @@ impl Comp {
         let mut windows: HashMap<String, u64> = HashMap::new();
         for w in self.windows().filter(|w| crate::dialogs::parent_of(w).is_none()) {
             let client = w.toplevel().and_then(|t| t.wl_surface().client());
-            if let Some(unit) = client.and_then(|c| c.get_data::<ClientState>()?.unit.clone()) {
-                *windows.entry(unit).or_default() += 1;
+            let Some(data) = client.as_ref().and_then(|c| c.get_data::<ClientState>()) else { continue };
+            // Counted once: an X11 app's with its app where that is paused, else with its server.
+            if let Some(unit) = data.copy_unit.as_ref().filter(|u| self.paused.lists(u)).or(data.unit.as_ref()) {
+                *windows.entry(unit.clone()).or_default() += 1;
             }
         }
         let unit = |u: &Unit| {

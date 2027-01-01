@@ -15,7 +15,7 @@ sources:
   directory: peer
 - kind: cargo-vendor
   manifest: services/environments/Cargo.toml
-  ref: "3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da"
+  ref: "5c7963170a24b34fb079d194ee47852435e227911c0519b5bd1fade94ba27ff1"
 - kind: local
   path: files/license-texts/collect
   directory: license-texts
@@ -32,7 +32,8 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 # What an environment's engine is, and what puts it into the person's network
-# (rouge-env).
+# (rouge-env). rouge-session has glibc in it (LGPL; freedesktop-sdk ships its
+# sources).
 - freedesktop-sdk.bst:components/podman.bst
 - rouge/person-net.bst
 
@@ -51,12 +52,36 @@ variables:
 config:
   build-commands:
   - cargo build --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
-  - cargo test --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
+  # tests/session.rs starts real programs and watches the time: it has a machine
+  # of its own (.github/workflows/environments.yml).
+  - cargo test --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}" --bins
+  # The holder of a session runs inside whatever image an environment is of, so
+  # it needs nothing of it: built static, apart from the rest, and checked to
+  # ask for no loader.
+  - cargo rustc --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}" --bin rouge-session --target-dir static -- -C target-feature=+crt-static
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed readelf would pass.
+    readelf --program-headers static/release/rouge-session > headers
+    if grep -q INTERP headers; then echo "rouge-session is not static"; exit 1; fi
   install-commands:
-  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env static/release/rouge-session
+  # A linked app's SHELL, which our Flatpak puts in its sandbox (patch 0024).
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/linked-shell
   # Nothing is linked into a target: the bus starts the service, and the
   # service wants the certificate socket and its server.
-  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket"
+  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service services/environments/units/rouge-environments-sessions.socket services/environments/units/rouge-environments-sessions.service services/environments/units/rouge-environments-commands.socket "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket" services/environments/units/rouge-environments-first.service
+  # The image of a new environment, named here alone (spec 43).
+  - install -Dm644 services/environments/image "%{install-root}%{datadir}/rouge-environments/image"
+  # The first environment is made at the switch of development mode: the user
+  # manager watches the account's file, and looks once at each sign-in (T2867).
+  - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
+  - ln -s ../rouge-environments-first.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-environments-first.service"
+  # The sessions' socket is there from the sign-in on: Flatpak gives the
+  # Terminal only a socket that is there when it starts (T2722). Nothing runs
+  # until somebody connects.
+  - install -d "%{install-root}%{userunitdir}/default.target.wants"
+  - ln -s ../rouge-environments-sessions.socket "%{install-root}%{userunitdir}/default.target.wants/rouge-environments-sessions.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" services/environments/units/org.freedesktop.Flatpak.service
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

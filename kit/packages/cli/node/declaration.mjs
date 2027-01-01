@@ -8,6 +8,10 @@
 //   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
 // - `name`: the app's name as people read it; the window's title unless KIT_TITLE says otherwise.
 // - `hasWindow`: false for a piece of the desktop that draws shell surfaces instead of a window.
+// - `usesNetwork`: true for an app that uses the network: `kit-react package` then asks the sandbox for
+//   it (`shared=network`). Nobody is asked (D190), so it is not one of `permissions`. Without it the
+//   packaged app has no network. An app in the image runs outside any sandbox: nothing is written
+//   from it. Default false.
 // - `hasSurfaces`: with `hasWindow: false`, false for a piece that draws nothing on screen at all
 //   (the desktop's painter, docs/painter.md): the launcher then runs its script with no drawing
 //   loop, so that the connection the shell hands it stays the script's own.
@@ -31,6 +35,9 @@
 // - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
 //   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
 //   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
+// - `drawsPersonalSetup`: with `hasWindow: false`, true for the one piece that draws personal setup
+//   (T2946; docs/shell-surfaces.md, "Personal setup's line"): `kit-react shell-piece` writes
+//   `personal_setup = yes`, and the compositor hands it a line of its own (T2964). It has no feed.
 // - `readsAppStates`: with `readsShellFeed`, true for the one piece that is told on its feed how each
 //   app is (its windows, whether it answers, whether it is opening) and may have the compositor end a
 //   program that is no app (T662; docs/shell-surfaces.md, "How each app is"): `kit-react shell-piece`
@@ -141,6 +148,10 @@
 //   read, and nothing else. It gives nothing by itself: the image says which app the service answers.
 //   An app it does not answer starts as any other. Only for an app with a window and an id under
 //   `com.rougeos`. Default false.
+// - `usesEnvironmentSessions`: true for Terminal, which attaches to the sessions of the development
+//   environments: `kit-react package` then asks the sandbox for that one socket
+//   (xdg-run/rouge-environments/sessions.sock), to read, and nothing else. As above, the image says who
+//   is answered. Only `com.rougeos.Terminal`, with a window. Default false.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -149,7 +160,11 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "playsSound", "usesAppsService"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "usesNetwork", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "drawsPersonalSetup", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "playsSound", "usesAppsService", "usesEnvironmentSessions"];
+
+/** The one app whose package may ask for the environments' sessions: what is behind that socket is a
+ *  shell. */
+export const SESSIONS_APP = `${APP_ID_NAMESPACE}.Terminal`;
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -282,6 +297,7 @@ export function readDeclaration(dir = process.cwd()) {
     throw new Error(`${file}: kit.icon must be the path of an SVG drawing in the app's folder ("icon.svg")`);
   }
   if (kit.hasWindow !== undefined && typeof kit.hasWindow !== "boolean") throw new Error(`${file}: kit.hasWindow must be true or false`);
+  if (kit.usesNetwork !== undefined && typeof kit.usesNetwork !== "boolean") throw new Error(`${file}: kit.usesNetwork must be true or false`);
   if (kit.hasSurfaces !== undefined && typeof kit.hasSurfaces !== "boolean") throw new Error(`${file}: kit.hasSurfaces must be true or false`);
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
   if (kit.readsShellFeed !== undefined && typeof kit.readsShellFeed !== "boolean") throw new Error(`${file}: kit.readsShellFeed must be true or false`);
@@ -297,6 +313,9 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.drawsLock !== undefined && typeof kit.drawsLock !== "boolean") throw new Error(`${file}: kit.drawsLock must be true or false`);
   if (kit.drawsLock === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsLock is only for a piece of the desktop (kit.hasWindow false)`);
   if (kit.drawsLock === true && kit.readsShellFeed === true) throw new Error(`${file}: kit.drawsLock: the piece that draws the locked screen is told nothing else, so it has no kit.readsShellFeed`);
+  if (kit.drawsPersonalSetup !== undefined && typeof kit.drawsPersonalSetup !== "boolean") throw new Error(`${file}: kit.drawsPersonalSetup must be true or false`);
+  if (kit.drawsPersonalSetup === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsPersonalSetup is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.drawsPersonalSetup === true && (kit.readsShellFeed === true || kit.drawsLock === true)) throw new Error(`${file}: kit.drawsPersonalSetup: personal setup's program has a line of its own, so it has neither kit.readsShellFeed nor kit.drawsLock`);
   if (kit.restoresApps !== undefined && typeof kit.restoresApps !== "boolean") throw new Error(`${file}: kit.restoresApps must be true or false`);
   if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
   if (kit.showsAwakeApps !== undefined && typeof kit.showsAwakeApps !== "boolean") throw new Error(`${file}: kit.showsAwakeApps must be true or false`);
@@ -411,6 +430,9 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.usesAppsService !== undefined && typeof kit.usesAppsService !== "boolean") throw new Error(`${file}: kit.usesAppsService must be true or false`);
   if (kit.usesAppsService === true && kit.hasWindow === false) throw new Error(`${file}: kit.usesAppsService is for an app with a window (kit.hasWindow is false)`);
   if (kit.usesAppsService === true && !kit.id?.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`${file}: kit.usesAppsService is for our own apps, whose id begins with ${APP_ID_NAMESPACE}.`);
+  if (kit.usesEnvironmentSessions !== undefined && typeof kit.usesEnvironmentSessions !== "boolean") throw new Error(`${file}: kit.usesEnvironmentSessions must be true or false`);
+  if (kit.usesEnvironmentSessions === true && kit.hasWindow === false) throw new Error(`${file}: kit.usesEnvironmentSessions is for an app with a window (kit.hasWindow is false)`);
+  if (kit.usesEnvironmentSessions === true && kit.id !== SESSIONS_APP) throw new Error(`${file}: kit.usesEnvironmentSessions is for ${SESSIONS_APP} alone`);
   if (kit.helper !== undefined) {
     const { name, purpose, ...more } = kit.helper ?? {};
     if (typeof name !== "string" || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 32) throw new Error(`${file}: kit.helper.name must be small letters, digits and single hyphens, at most 32 ("catalog-reader")`);
@@ -447,11 +469,13 @@ export function readDeclaration(dir = process.cwd()) {
   }
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
+    ...(kit.usesNetwork ? { usesNetwork: true } : {}),
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.endsWhenHung ? { endsWhenHung: true } : {}),
     ...(kit.locksScreen ? { locksScreen: true } : {}),
     ...(kit.ordersSessionEnd ? { ordersSessionEnd: true } : {}),
     ...(kit.drawsLock ? { drawsLock: true } : {}),
+    ...(kit.drawsPersonalSetup ? { drawsPersonalSetup: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
     ...(kit.readsAppStates ? { readsAppStates: true } : {}),
@@ -481,6 +505,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.helper ? { helper: { name: kit.helper.name, purpose: kit.helper.purpose } } : {}),
     ...(kit.playsSound ? { playsSound: true } : {}),
     ...(kit.usesAppsService ? { usesAppsService: true } : {}),
+    ...(kit.usesEnvironmentSessions ? { usesEnvironmentSessions: true } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }

@@ -255,12 +255,14 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
     }
   }), []);
   const cancel = () => setStage(QUIET);
+  const [isReopening, setIsReopening] = useState(true);
   const fakes: readonly Fake[] = [
-    fake(useSystemMenu, () => ({ personName: "Alex Morgan", offered: ["about", "settings", "sleep", "restart", "shutDown", "lock", "signOut"], asked: asked(kind), choose: (chosen: SystemMenuRow) => setStage(stageOf(kind, chosen)) })),
+    fake(useSystemMenu, () => ({ personName: "Alex Morgan", offered: ["about", "settings", "sleep", "restart", "shutDown", "lock", "signOut"], asked: asked(kind), choose: (chosen: SystemMenuRow) => setStage(stageOf(kind, chosen)), isReady: true, follow: () => {} })),
     fake(useSessionEnd, () => ({
       question: stage.question,
       waiting: stage.waiting,
       begun: stage.begun,
+      reopening: stage.question?.kind === "unfinished" ? { isTicked: isReopening, onChange: setIsReopening } : undefined,
       confirm: () => {
         const { question } = stage;
         if (question?.kind === "unfinished") {

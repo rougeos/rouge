@@ -1,6 +1,6 @@
 use super::super::{Pixels, Plane};
 use super::*;
-use kit_core::surface::{Button, Layer, Mods, Part};
+use kit_core::surface::{Button, CursorPicture, Layer, Mods, Part};
 
 fn part(from: usize, to: usize) -> Part {
     Part { from, to, is_chosen: true }
@@ -17,8 +17,12 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Hello { number: 1, can: vec!["offers".into()], folder: "/f".into(), is_new: true, software: false, again: false }, r#"{"is":"hello","number":1,"can":["offers"],"folder":"/f","is_new":true}"#),
         (ToEngine::Hello { number: 1, can: vec![], folder: "/f".into(), is_new: false, software: true, again: true }, r#"{"is":"hello","number":1,"can":[],"folder":"/f","is_new":false,"software":true,"again":true}"#),
         (
-            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size },
+            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size, profile: Profile::default() },
             r#"{"is":"new-page","page":1,"address":"https://a.example/","transparent":true,"rate":60,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#,
+        ),
+        (
+            ToEngine::NewPage { page: 3, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse(":2").unwrap() },
+            r#"{"is":"new-page","page":3,"address":"","transparent":false,"rate":0,"size":{"width":640.0,"height":480.5,"scale":2.0},"profile":":2"}"#,
         ),
         (ToEngine::Adopt { page: 2, size }, r#"{"is":"adopt","page":2,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::Close { page: 2 }, r#"{"is":"close","page":2}"#),
@@ -27,9 +31,17 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Script { page: 1, script: "1".into() }, r#"{"is":"script","page":1,"script":"1"}"#),
         (ToEngine::Resize { page: 1, size }, r#"{"is":"resize","page":1,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::PictureDone { page: 1, picture: 7 }, r#"{"is":"picture-done","page":1,"picture":7}"#),
+        (ToEngine::Save { download: 1, path: "/chosen".into() }, r#"{"is":"save","download":1,"path":"/chosen"}"#),
+        (ToEngine::Cancel { download: 1 }, r#"{"is":"cancel","download":1}"#),
         (ToEngine::Answer { question: 3, answer: Answer::Refuse }, r#"{"is":"answer","question":3,"answer":"refuse"}"#),
         (ToEngine::Heard { page: 1, count: 2 }, r#"{"is":"heard","page":1,"count":2}"#),
         (ToEngine::StillThere { mark: 4 }, r#"{"is":"still-there","mark":4}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Copy { ticket: 5 } }, r#"{"is":"edit","page":1,"edit":{"do":"copy","ticket":5}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Cut { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"cut","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Delete { ticket: 6 } }, r#"{"is":"edit","page":1,"edit":{"do":"delete","ticket":6}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::SelectAll }, r#"{"is":"edit","page":1,"edit":{"do":"select-all"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Undo }, r#"{"is":"edit","page":1,"edit":{"do":"undo"}}"#),
+        (ToEngine::Edit { page: 1, edit: Editing::Redo }, r#"{"is":"edit","page":1,"edit":{"do":"redo"}}"#),
         (ToEngine::End, r#"{"is":"end"}"#),
         input(Input::PointerMove { x: 1.5, y: -2.0, mods }, format!(r#"{{"pointer-move":{{"x":1.5,"y":-2.0,{MODS}}}}}"#)),
         input(Input::PointerLeave, r#""pointer-leave""#.into()),
@@ -69,15 +81,15 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Hello { number: 1, can: vec![] }, r#"{"is":"hello","number":1,"can":[]}"#),
         (ToApp::Here { mark: 4 }, r#"{"is":"here","mark":4}"#),
         (
-            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true, ended: None },
+            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true, ended: None, shows_error: false },
             r#"{"is":"state","page":1,"life":"live","address":"https://a.example/","title":"T","loading":true,"can_back":false,"can_forward":true}"#,
         ),
         (
-            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false, ended: None },
+            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false, ended: None, shows_error: false },
             r#"{"is":"state","page":1,"life":"live","title":"","loading":true,"can_back":false,"can_forward":false}"#,
         ),
         (
-            ToApp::State { page: 1, life: Life::Crashed, address: None, title: "".into(), loading: false, can_back: false, can_forward: false, ended: Some(Ended { cause: Cause::OutOfMemory, code: -9 }) },
+            ToApp::State { page: 1, life: Life::Crashed, address: None, title: "".into(), loading: false, can_back: false, can_forward: false, ended: Some(Ended { cause: Cause::OutOfMemory, code: -9 }), shows_error: false },
             r#"{"is":"state","page":1,"life":"crashed","title":"","loading":false,"can_back":false,"can_forward":false,"ended":{"cause":"out-of-memory","code":-9}}"#,
         ),
         (ToApp::LoadFailed { page: 1, address: address(), reason: "R".into() }, r#"{"is":"load-failed","page":1,"address":"https://a.example/","reason":"R"}"#),
@@ -89,6 +101,7 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Popup { page: 1, place: Some([1.0, 2.0, 3.0, 4.5]) }, r#"{"is":"popup","page":1,"place":[1.0,2.0,3.0,4.5]}"#),
         (ToApp::Popup { page: 1, place: None }, r#"{"is":"popup","page":1,"place":null}"#),
         (ToApp::Cursor { page: 1, cursor: Cursor::ColResize }, r#"{"is":"cursor","page":1,"cursor":"col-resize"}"#),
+        (ToApp::CursorPicture { page: 1, width: 1, height: 1, hot: [0, 0], scale: 1.0, from: 0, pixels: "AAAAAA==".into() }, r#"{"is":"cursor-picture","page":1,"width":1,"height":1,"hot":[0,0],"scale":1.0,"from":0,"pixels":"AAAAAA=="}"#),
         (ToApp::Caret { page: 1, place: None, is_secret: false }, r#"{"is":"caret","page":1,"place":null}"#),
         (ToApp::Caret { page: 1, place: Some([1.0, 2.0, 1.0, 0.0]), is_secret: true }, r#"{"is":"caret","page":1,"place":[1.0,2.0,1.0,0.0],"is_secret":true}"#),
         (ToApp::FocusLeaves { page: 1, forward: true }, r#"{"is":"focus-leaves","page":1,"forward":true}"#),
@@ -98,8 +111,11 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         ),
         (ToApp::Offered { page: 2, opener: 1, address: address(), from_press: true }, r#"{"is":"offered","page":2,"opener":1,"address":"https://a.example/","from_press":true}"#),
         (ToApp::Visit { page: 1, address: address() }, r#"{"is":"visit","page":1,"address":"https://a.example/"}"#),
+        (ToApp::Downloaded { download: 1, saved: true }, r#"{"is":"downloaded","download":1,"saved":true}"#),
         (ToApp::Download { page: 1, download: 1, address: address(), name: "n".into() }, r#"{"is":"download","page":1,"download":1,"address":"https://a.example/","name":"n"}"#),
         (ToApp::Closed { page: 1 }, r#"{"is":"closed","page":1}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "a".into(), more: false, too_long: false }, r#"{"is":"copied","page":1,"ticket":5,"text":"a"}"#),
+        (ToApp::Copied { page: 1, ticket: 5, text: "".into(), more: true, too_long: true }, r#"{"is":"copied","page":1,"ticket":5,"text":"","more":true,"too_long":true}"#),
     ]
 }
 
@@ -133,9 +149,32 @@ fn what_is_not_known_is_ignored() {
 }
 
 #[test]
+fn a_profile_is_a_plain_name_or_a_number() {
+    let longest = "x".repeat(PROFILE);
+    for name in ["default", "work", "a", "0", "a-b_c", &longest] {
+        assert_eq!(Profile::parse(name).and_then(|p| p.name().map(String::from)).as_deref(), Some(name));
+    }
+    assert!(Profile::parse(":0").is_some_and(|p| p.name().is_none()) && Profile::parse(":4294967295").is_some());
+    let longer = "x".repeat(PROFILE + 1);
+    let refused = [
+        "", &longer, ".", "..", "a.b", "a/b", "../a", "/a", "a\\b", "-a", "_a", "a b", "a\n", "a\0", "\u{e9}", "Work", "wORK", ":", ":a", ":-1", ":+1", ":01", ":4294967296", "a:1",
+    ];
+    let size = SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    let page = ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse("work").unwrap() };
+    let said = String::from_utf8(write(&page, 0).unwrap()).unwrap();
+    assert!(read::<ToEngine>(said.as_bytes(), 0).is_ok());
+    for name in refused {
+        assert!(Profile::parse(name).is_none(), "{name:?}");
+        // Nor off the line, where it would end it.
+        let hostile = said.replace("\"work\"", &serde_json::to_string(name).unwrap());
+        assert_eq!(read::<ToEngine>(hostile.as_bytes(), 0).err(), Some(End::Broken("not a message")), "{name:?}");
+    }
+}
+
+#[test]
 fn every_limit_holds() {
     let long = |n: usize| "x".repeat(n + 1);
-    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false, ended: None };
+    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false, ended: None, shows_error: false };
     let ask = |wants: usize, origin: String, top: String| ToApp::Question { page: 1, question: 1, asks: Asks::Permission { wants: vec![Want::Camera; wants], origin, top } };
     let card = |fourcc: u32, modifier: u64, planes: &[(u32, u32)]| picture(Pixels::Card { fourcc, modifier, planes: planes.iter().map(|&(offset, stride)| Plane { offset, stride }).collect() });
     let sized = |width: u32, height: u32, stride: u32| ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width, height, pixels: Pixels::Memory { stride } });
@@ -158,6 +197,7 @@ fn every_limit_holds() {
         ("top", ask(1, String::new(), long(WORDS))),
         ("offer", ToApp::Offered { page: 2, opener: 1, address: long(ADDRESS), from_press: true }),
         ("visit", ToApp::Visit { page: 1, address: long(ADDRESS) }),
+        ("copied", ToApp::Copied { page: 1, ticket: 1, text: long(TYPED), more: false, too_long: false }),
         ("an address of quotes", state("\"".repeat(ADDRESS / 2 + 1), String::new())),
         ("download's name", download(&long(NAME))),
         ("a name that turns around", download("a\u{202e}gpj.exe")),
@@ -234,7 +274,7 @@ fn a_text_is_as_long_as_it_is_written() {
         assert!(written(part) <= most && written(part) + written(&next) > most && all.starts_with(part));
     }
     // The longest that there is of each fits in one message.
-    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true, ended: None };
+    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true, ended: None, shows_error: false };
     assert!(write(&state, 0).is_ok());
 }
 
@@ -252,6 +292,10 @@ fn only_what_the_newer_one_replaces_is_merged() {
     assert!(m.merge(&wheel(-6.0, WheelPhase::Moved)));
     assert_eq!(m, wheel(-10.0, WheelPhase::Moved), "no part of a scroll is lost");
     assert!(!m.merge(&wheel(0.0, WheelPhase::Ended)), "nor its end");
+    let mut m = wheel(-4.0, WheelPhase::Momentum);
+    assert!(m.merge(&wheel(-6.0, WheelPhase::Momentum)), "as all of it is, for an engine that takes no ends");
+    assert!(!m.merge(&wheel(0.0, WheelPhase::MomentumEnded)), "nor where the momentum ends");
+    assert!(!wheel(-4.0, WheelPhase::MomentumBegan).merge(&wheel(-6.0, WheelPhase::Momentum)), "nor where it begins");
     let key = ToEngine::Input { page: 1, input: Input::Key { key: Key::Enter, down: true, repeat: false, mods, native: 0, text: None } };
     assert!(!key.clone().merge(&key), "nor a key");
     let mut m = ToEngine::Heard { page: 1, count: 2 };
@@ -260,9 +304,87 @@ fn only_what_the_newer_one_replaces_is_merged() {
     // How something is now takes the place of how it was; what happened is never replaced.
     let all: Vec<ToApp> = to_app().into_iter().map(|(m, _)| m).collect();
     let replaced: Vec<&ToApp> = all.iter().filter(|m| m.replaces(m)).collect();
-    assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
-    assert!(replaced.len() == 9 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
+    assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::CursorPicture { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
+    assert!(replaced.len() == 10 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
     assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
+}
+
+#[test]
+fn a_pointers_picture_out_of_bounds_is_refused_before_a_byte_of_it() {
+    let check = |width, height, scale, from, length: usize| ToApp::CursorPicture { page: 1, width, height, hot: [0, 0], scale, from, pixels: "A".repeat(length) }.check().is_ok();
+    // A part with the length that its place gives it, where it has a place.
+    let said = |width: u32, height: u32, scale, from: u32| {
+        let all = u64::from(width).saturating_mul(u64::from(height)).saturating_mul(4).saturating_sub(u64::from(from));
+        check(width, height, scale, from, (all.min(CURSOR_PART as u64) as usize).div_ceil(3) * 4)
+    };
+    assert!(said(1, 1, 1.0, 0) && said(128, 128, 1.0, 0) && said(256, 256, 2.0, 0) && said(256, 256, 4.0, 0));
+    assert!(said(256, 256, 2.0, 5 * CURSOR_PART as u32), "the last part");
+    assert!(!said(129, 128, 1.0, 0), "more than 128 points");
+    assert!(!said(128, 258, 2.0, 0), "more than 256 pixels");
+    assert!(!said(257, 1, 4.0, 0), "more than 256 pixels");
+    assert!(!said(0, 16, 1.0, 0) && !said(16, 0, 1.0, 0));
+    assert!(!said(1, 1, 2.0, 0), "less than a point");
+    for scale in [0.4, 4.1, 0.0, -1.0, f32::NAN, f32::INFINITY] {
+        assert!(!said(16, 16, scale, 0), "{scale}");
+    }
+    assert!(!said(u32::MAX, u32::MAX, 1.0, 0));
+    assert!(!said(1, 1, 1.0, 4), "past its end");
+    assert!(!said(256, 256, 2.0, 4), "not where a part begins");
+    let whole = CURSOR_PART.div_ceil(3) * 4;
+    assert!(!check(256, 256, 2.0, 0, whole + 4), "a part too long");
+    assert!(!check(256, 256, 2.0, 0, whole - 4) && !check(256, 256, 2.0, 0, 0), "a part too short");
+    assert!(!check(1, 1, 1.0, 0, 4), "too short for a small one too");
+}
+
+#[test]
+fn a_pointers_picture_comes_whole_or_not_at_all() {
+    let bytes: Vec<u8> = (0..256 * 256 * 4u32).map(|n| (n % 251) as u8).collect();
+    let picture = CursorPicture::new(256, 256, [-5, 900], 2.0, bytes).expect("the largest one");
+    assert_eq!(picture.hot(), [0, 255], "moved inside");
+    let parts: Vec<ToApp> = cursor_parts(3, &picture).collect();
+    assert_eq!(parts.len(), 6);
+    let mut gathered = CursorParts::default();
+    for (n, message) in parts.iter().enumerate() {
+        assert!(write(message, 0).is_ok(), "part {n} fits a message");
+        let whole = gathered.take(message);
+        assert_eq!(whole.is_some_and(|whole| whole == picture), n == parts.len() - 1, "part {n}");
+    }
+    assert!(parts[0].replaces(&parts[1]) && parts[0].replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }));
+    assert!(!parts[1].replaces(&parts[0]) && !parts[0].replaces(&ToApp::Cursor { page: 5, cursor: Cursor::Text }));
+    assert!(ToApp::Cursor { page: 3, cursor: Cursor::Text }.replaces(&parts[2]));
+    // Without its first part, with one left out, with one twice, with other numbers or too few bytes: nothing.
+    let takes = |order: &[&ToApp]| {
+        let mut gathered = CursorParts::default();
+        order.iter().filter_map(|message| gathered.take(message)).count()
+    };
+    let all: Vec<&ToApp> = parts.iter().collect();
+    assert_eq!(takes(&all), 1);
+    assert_eq!(takes(&all[1..]), 0);
+    assert_eq!(takes(&[all[0], all[2], all[3], all[4], all[5]]), 0);
+    assert_eq!(takes(&[all[0], all[1], all[1], all[2], all[3], all[4], all[5]]), 0);
+    for (hot, pixels) in [([1, 1], None), ([0, 255], Some("AAAA"))] {
+        let mut other = parts[1].clone();
+        let ToApp::CursorPicture { hot: said, pixels: theirs, .. } = &mut other else { unreachable!() };
+        (*said, *theirs) = (hot, pixels.map_or(theirs.clone(), String::from));
+        assert_eq!(takes(&[all[0], &other, all[2], all[3], all[4], all[5]]), 0);
+    }
+    assert!(CursorPicture::new(2, 2, [0, 0], 1.0, vec![0; 15]).is_none(), "not as long as it says");
+}
+
+#[test]
+fn an_unfinished_pointers_picture_is_given_up_for_a_new_one() {
+    let picture = |side: u32| CursorPicture::new(side, side, [0, 0], 2.0, vec![7; (side * side * 4) as usize]).unwrap();
+    let (long, short): (Vec<ToApp>, Vec<ToApp>) = (cursor_parts(3, &picture(200)).collect(), cursor_parts(3, &picture(2)).collect());
+    let mut gathered = CursorParts::default();
+    assert!(gathered.take(&long[0]).is_none());
+    assert!(gathered.take(&short[0]) == Some(picture(2)));
+    assert!(long[1..].iter().all(|part| gathered.take(part).is_none()), "nothing is left of the first");
+    // Also for a new one that is none.
+    let mut none = short[0].clone();
+    let ToApp::CursorPicture { width, .. } = &mut none else { unreachable!() };
+    *width = 0;
+    assert!(gathered.take(&long[0]).is_none() && gathered.take(&none).is_none());
+    assert!(long[1..].iter().all(|part| gathered.take(part).is_none()), "nor of one that a broken one came after");
 }
 
 /// Runs a test that is ignored, in a process of its own.

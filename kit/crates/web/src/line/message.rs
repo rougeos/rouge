@@ -6,7 +6,9 @@
 //! No message can be printed outside a test (there is no `Debug`): addresses, titles and typed text
 //! are the person's.
 
-use kit_core::surface::{Cursor, Input, Key, SurfaceSize, WheelPhase};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use kit_core::surface::{Cursor, CursorPicture, Input, Key, SurfaceSize, WheelPhase};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -16,19 +18,88 @@ use super::{End, MESSAGE_BYTES, PAGES, Picture, WAITING, WAITING_BYTES};
 
 /// The longest address, script and folder, in bytes.
 pub const ADDRESS: usize = 32 * 1024;
+/// With this in the app's hello, it can accept or cancel downloads, and hear those and nested
+/// offers while their page itself is still on offer.
+pub const DOWNLOADS: &str = "downloads";
 /// The longest text that a person types or an input method gives at once.
 pub const TYPED: usize = 16 * 1024;
+/// The most that is copied out of a page, or pasted into one, at once, as the line writes it. Its parts of
+/// [`TYPED`] are fewer than the most of one text.
+pub const CLIPPED: usize = 1_000_000;
 /// The longest title, origin and reason.
 pub const WORDS: usize = 1024;
 /// The longest name of a file, in bytes as they are: what a file system takes.
 pub const NAME: usize = 255;
+/// The most bytes of a pointer picture in one message: the largest is sent in six ([`ToApp::CursorPicture`]). In the
+/// line's words they are four for each three.
+pub const CURSOR_PART: usize = 45_000;
 /// The most things that a side says it can do, or that a question asks for.
 pub const LIST: usize = 64;
 /// The farthest that anything lies from a page's corner, in points.
 const FAR: f32 = 1_000_000.0;
 /// The longest side of a view, in points.
 const SIDE: f32 = 32_768.0;
+/// The longest name of a profile, in bytes.
+pub const PROFILE: usize = 64;
 const MISCOUNTED: End = End::Broken("a number of descriptors that the message does not say");
+
+/// Which of the app's stores of cookies and site data a page uses: one with a name, which the engine keeps on
+/// the disk under that name, or a private one, in memory only. Two profiles share nothing.
+///
+/// A name becomes a part of a path, so it is 1 to [`PROFILE`] bytes of `a` to `z`, `0` to `9`, `-` and `_`, and
+/// begins with a letter or a digit. No capital letter: a file system may take two names that differ only by
+/// that for one folder. A private one is `:` and a number of the app's, which no name can be.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(try_from = "String", into = "String")]
+pub struct Profile(String);
+
+impl Profile {
+    /// `None` for what is neither a name nor a private one.
+    pub fn parse(said: &str) -> Option<Profile> {
+        let is_ok = match said.strip_prefix(':') {
+            // In one form only, so that one number is one store.
+            Some(number) => number.parse::<u32>().is_ok_and(|n| n.to_string() == number),
+            None => {
+                let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+                said.len() <= PROFILE && said.bytes().next().is_some_and(plain) && said.bytes().all(|b| plain(b) || b == b'-' || b == b'_')
+            }
+        };
+        is_ok.then(|| Profile(said.into()))
+    }
+
+    /// The name of its folder; `None` for a private one, which has none.
+    pub fn name(&self) -> Option<&str> {
+        (!self.0.starts_with(':')).then_some(&self.0)
+    }
+
+    /// As it goes on the line.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn is_default(&self) -> bool {
+        self.0 == "default"
+    }
+}
+
+impl Default for Profile {
+    fn default() -> Profile {
+        Profile("default".into())
+    }
+}
+
+impl TryFrom<String> for Profile {
+    type Error = &'static str;
+    fn try_from(said: String) -> Result<Profile, &'static str> {
+        Profile::parse(&said).ok_or("no profile")
+    }
+}
+
+impl From<Profile> for String {
+    fn from(profile: Profile) -> String {
+        profile.0
+    }
+}
 
 /// From the framework to the engine.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -52,7 +123,16 @@ pub enum ToEngine {
         again: bool,
     },
     /// `rate`: the pictures a second at most, 0 for the engine's own.
-    NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },
+    NewPage {
+        page: u32,
+        address: String,
+        transparent: bool,
+        rate: u32,
+        size: SurfaceSize,
+        /// The page's for its life. A page that it opens has the same.
+        #[serde(default, skip_serializing_if = "Profile::is_default")]
+        profile: Profile,
+    },
     /// Takes a page that was offered. What it did meanwhile is told after this, in order.
     Adopt { page: u32, size: SurfaceSize },
     /// Ends a page, or refuses an offered one. Answered by `closed`.
@@ -62,16 +142,31 @@ pub enum ToEngine {
     /// Runs a script in the page: tests and measurements.
     Script { page: u32, script: String },
     Resize { page: u32, size: SurfaceSize },
+    /// Whether a view shows the page. One that no view shows keeps running and draws nothing. A new page
+    /// is shown.
+    Show { page: u32, on: bool },
     Input { page: u32, input: Input },
     /// The picture is the engine's again.
     PictureDone { page: u32, picture: u64 },
     Answer { question: u64, answer: Answer },
+    /// Continue the download into a fresh file named by the app. Answered by `Downloaded`.
+    Save { download: u64, path: String },
+    /// Refuse it, or stop one that was started.
+    Cancel { download: u64 },
+    /// What the person asked of the page's text, by a key or from a menu. Paste is not here: its text comes as
+    /// input.
+    Edit { page: u32, edit: Editing },
     /// The app has heard so many more of the page's events ([`ToApp::is_event`]).
     Heard { page: u32, count: u32 },
     /// Answered with `here` by the thread that does the engine's work, not by the one that reads.
     StillThere { mark: u64 },
     /// The program is to end by itself.
     End,
+    /// From now on, say whether the page has a use for the strokes that it is asked about.
+    Watch { page: u32 },
+    /// The first movement of a sideways stroke: given to the page as an [`Input`], and answered with
+    /// [`ToApp::Stroke`] once it is known whether anything there can use the stroke, or not at all.
+    Stroke { page: u32, stroke: u32, input: Input },
     #[serde(other, skip_serializing)]
     Unknown,
 }
@@ -92,6 +187,24 @@ pub enum Command {
 pub enum Answer {
     Allow,
     Refuse,
+}
+
+/// Of [`ToEngine::Edit`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(tag = "do", rename_all = "kebab-case")]
+pub enum Editing {
+    /// Answered with `copied` of this ticket, or not at all.
+    Copy { ticket: u64 },
+    /// The same, of text that can be removed only.
+    Cut { ticket: u64 },
+    /// Removes what the cut of this ticket gave: the clipboard has it now.
+    Delete { ticket: u64 },
+    SelectAll,
+    Undo,
+    Redo,
+    #[serde(other, skip_serializing)]
+    Unknown,
 }
 
 /// From the engine to the framework.
@@ -119,12 +232,32 @@ pub enum ToApp {
         /// Why the page's process is gone, with [`Life::Crashed`] only. An older engine does not say.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ended: Option<Ended>,
+        /// What the page shows is the engine's own page about the newest [`ToApp::LoadFailed`]: from when
+        /// that one is there until another document is. `address` stays the last document's meanwhile. Said too
+        /// of a page that is never opened, which shows nothing: its state holds what was refused.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shows_error: bool,
     },
     LoadFailed { page: u32, address: String, reason: String },
     Picture(Picture),
     /// Where the page's own list lies, in points: left, top, width, height.
     Popup { page: u32, place: Option<[f32; 4]> },
     Cursor { page: u32, cursor: Cursor },
+    /// A page's own pointer picture ([`CursorPicture`]), in parts of [`CURSOR_PART`] bytes: `from` is the first
+    /// byte of `pixels` (base64) in the picture. Until the last one has come, what is shown stays. One with `from`
+    /// 0 begins anew; a [`ToApp::Cursor`] of the page ends it.
+    CursorPicture { page: u32, width: u32, height: u32, hot: [i32; 2], scale: f32, from: u32, pixels: String },
+    /// What the page had selected, for the copy or cut of this ticket, in parts: `more` says that another
+    /// follows. `too_long`: it is more than [`CLIPPED`], and none of it comes.
+    Copied {
+        page: u32,
+        ticket: u64,
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        too_long: bool,
+    },
     /// Where text goes now, for an input method's list. No place while nothing in the page takes text.
     Caret {
         page: u32,
@@ -137,13 +270,18 @@ pub enum ToApp {
     FocusLeaves { page: u32, forward: bool },
     /// Something only the person or the app may decide. The answer may come later, or never.
     Question { page: u32, question: u64, asks: Asks },
-    /// `opener` opened `page`. Until it is adopted or closed only its state is told; the rest of
-    /// what it does waits in the engine.
+    /// `opener` opened `page`. Until adoption the framework holds its downloads and nested
+    /// offers. Other than those only its state may be told.
     Offered { page: u32, opener: u32, address: String, from_press: bool },
     /// The page shows a document.
     Visit { page: u32, address: String },
     /// A download has a life of its own: it goes on when its page closes.
     Download { page: u32, download: u64, address: String, name: String },
+    /// The one answer to a Save, even after the page has closed. No path comes from the engine.
+    Downloaded { download: u64, saved: bool },
+    /// The answer to [`ToEngine::Stroke`]. `free`: nothing in the page can use the stroke, and it does not handle
+    /// the wheel itself. One that is late, or that nobody waits for, is left alone.
+    Stroke { page: u32, stroke: u32, free: bool },
     /// The last word of a page, once, whoever closed it.
     Closed { page: u32 },
     #[serde(other, skip_serializing)]
@@ -155,11 +293,14 @@ impl ToApp {
     pub fn page(&self) -> Option<u32> {
         match self {
             ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } | ToApp::Cursor { page, .. } => Some(*page),
+            ToApp::CursorPicture { page, .. } => Some(*page),
             ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } | ToApp::Question { page, .. } => Some(*page),
+            ToApp::Copied { page, .. } => Some(*page),
             ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => Some(*page),
             ToApp::Offered { opener, .. } => Some(*opener),
+            ToApp::Stroke { page, .. } => Some(*page),
             ToApp::Picture(p) => Some(p.page),
-            ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Unknown => None,
+            ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Downloaded { .. } | ToApp::Unknown => None,
         }
     }
 
@@ -171,6 +312,54 @@ impl ToApp {
     /// Something that happened: the app hears each one, in order, when it gets to it.
     pub fn is_event(&self) -> bool {
         matches!(self, ToApp::LoadFailed { .. } | ToApp::Question { .. } | ToApp::Offered { .. } | ToApp::Visit { .. } | ToApp::Download { .. })
+    }
+}
+
+/// The messages that say one picture.
+pub fn cursor_parts(page: u32, picture: &CursorPicture) -> impl Iterator<Item = ToApp> {
+    let (width, height, scale) = (picture.width(), picture.height(), picture.scale());
+    let hot = picture.hot().map(|at| at as i32);
+    picture.bgra().chunks(CURSOR_PART).enumerate().map(move |(n, part)| ToApp::CursorPicture { page, width, height, hot, scale, from: (n * CURSOR_PART) as u32, pixels: BASE64.encode(part) })
+}
+
+/// A picture as its parts come. The app makes it: nothing of a part is believed that the ones before did not say.
+#[derive(Default)]
+pub struct CursorParts(Option<Gathering>);
+
+struct Gathering {
+    width: u32,
+    height: u32,
+    hot: [i32; 2],
+    scale: f32,
+    bytes: Vec<u8>,
+}
+
+impl CursorParts {
+    /// The picture, when this message was its last part. One that does not go on from what came before, or is none,
+    /// is dropped with all of that picture.
+    pub fn take(&mut self, part: &ToApp) -> Option<CursorPicture> {
+        let ToApp::CursorPicture { width, height, hot, scale, from, pixels, .. } = part else {
+            self.0 = None;
+            return None;
+        };
+        let (width, height, hot, scale) = (*width, *height, *hot, *scale);
+        // A new one: what there was of another is given up, whatever this one turns out to be.
+        if *from == 0 {
+            self.0 = None;
+        }
+        let all = CursorPicture::bytes(width, height, scale)?;
+        if *from == 0 {
+            self.0 = Some(Gathering { width, height, hot, scale, bytes: Vec::with_capacity(all) });
+        }
+        let mut gathering = self.0.take()?;
+        let is_next = (gathering.width, gathering.height, gathering.hot, gathering.scale) == (width, height, hot, scale) && gathering.bytes.len() == *from as usize;
+        let bytes = BASE64.decode(pixels).ok().filter(|bytes| is_next && bytes.len() == CURSOR_PART.min(all - gathering.bytes.len()))?;
+        gathering.bytes.extend_from_slice(&bytes);
+        if gathering.bytes.len() < all {
+            self.0 = Some(gathering);
+            return None;
+        }
+        CursorPicture::new(width, height, hot.map(i64::from), scale, gathering.bytes)
     }
 }
 
@@ -380,8 +569,10 @@ impl Message for ToEngine {
             ToEngine::NewPage { address, size: s, .. } => text(address, ADDRESS).and(size(s)),
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
-            ToEngine::Input { input: i, .. } => input(i),
-            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } => Ok(()),
+            ToEngine::Input { input: i, .. } | ToEngine::Stroke { input: i, .. } => input(i),
+            ToEngine::Save { path, .. } => text(path, ADDRESS),
+            ToEngine::Cancel { .. } | ToEngine::Watch { .. } => Ok(()),
+            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::Edit { .. } | ToEngine::PictureDone { .. } | ToEngine::Show { .. } => Ok(()),
             ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
         }
     }
@@ -432,11 +623,20 @@ impl Message for ToApp {
             ToApp::LoadFailed { address, reason, .. } => text(address, ADDRESS).and(text(reason, WORDS)),
             ToApp::Picture(p) => p.check(),
             ToApp::Popup { place: p, .. } | ToApp::Caret { place: p, .. } => place(p),
+            // Before a byte of it is read, and before room is made for the picture.
+            ToApp::CursorPicture { width, height, scale, from, pixels, .. } => {
+                // Each part is exactly the one that its place makes it, so that no room is made for one that is none.
+                let from = *from as usize;
+                let part = CursorPicture::bytes(*width, *height, *scale).filter(|all| from < *all && from.is_multiple_of(CURSOR_PART)).map(|all| CURSOR_PART.min(all - from));
+                if part.is_some_and(|part| pixels.len() == part.div_ceil(3) * 4) { Ok(()) } else { Err(End::Broken("a pointer's picture out of range")) }
+            }
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
             ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),
             ToApp::Download { address, name, .. } => text(address, ADDRESS).and(file_name(name)),
+            ToApp::Downloaded { .. } => Ok(()),
+            ToApp::Copied { text: t, .. } => text(t, TYPED),
             ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
-            ToApp::FocusLeaves { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
+            ToApp::FocusLeaves { .. } | ToApp::Stroke { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
         }
     }
 
@@ -452,7 +652,9 @@ impl Message for ToApp {
         match (self, older) {
             (ToApp::State { page: a, .. }, ToApp::State { page: b, .. }) => a == b,
             (ToApp::Popup { page: a, .. }, ToApp::Popup { page: b, .. }) => a == b,
-            (ToApp::Cursor { page: a, .. }, ToApp::Cursor { page: b, .. }) => a == b,
+            (ToApp::Cursor { page: a, .. }, ToApp::Cursor { page: b, .. } | ToApp::CursorPicture { page: b, .. }) => a == b,
+            // A picture's first part takes the place of all that waits of the pointer; its other parts of nothing.
+            (ToApp::CursorPicture { page: a, from: 0, .. }, ToApp::Cursor { page: b, .. } | ToApp::CursorPicture { page: b, .. }) => a == b,
             (ToApp::Caret { page: a, .. }, ToApp::Caret { page: b, .. }) => a == b,
             (ToApp::FocusLeaves { page: a, .. }, ToApp::FocusLeaves { page: b, .. }) => a == b,
             _ => false,

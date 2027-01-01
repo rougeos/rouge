@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T02:51Z
-blocked: Waiting for the owner to review adding and removing shortcuts in iteration 2. Kit T2060 covers drag reordering separately.
+updated: 2026-12-31T15:30Z
+blocked: Should the Files menu say “Add to Favorites” or “Add Desktop to Favorites”? Leave Documents selected and right-click Desktop. Which wording makes clear which folder will be added?
 waiting: the owner
 parent: T658
-preview: canvas kit/t1690-favorite-menus: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+preview: canvas kit/t1690-away: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
 ---
 
 ## Goal
@@ -29,6 +29,17 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-27T20:54Z agent, iteration 2: Right-click Downloads in the sidebar and choose Remove from Favorites. Then right-click Downloads in the Home list and choose Add to Favorites. Only the temporary shortcuts change.
   - In An unavailable favorite, try removing Vault and adding Maps from Atlas. Dragging to reorder comes separately with Kit.
   - your turn: Is it clear which folder the menu acts on, even when another row is selected?
+- 2026-12-28T10:21Z owner: I understand almost nothing of what you wrote.
+- 2026-12-28T12:46Z agent: Should the right-click menu say “Add Desktop to Favorites” or just “Add to Favorites”?
+  - In the Files preview, Documents is already selected. Right-click the Desktop folder in the list on the right. A yellow outline appears around Desktop while Documents stays highlighted.
+  - The shorter label relies on that outline. Including the folder name makes the menu longer but tells you exactly which shortcut you’re adding.
+- 2026-12-31T01:00Z agent, state: I’ll put the dragging you approved in T2060 into the Files preview. Home can move anywhere in Favorites and will always stay in the list. The menu will only add or remove shortcuts.
+- 2026-12-31T01:07Z agent, iteration 3: Should the menu say “Add to Favorites” or “Add Desktop to Favorites”?
+  - Close the old preview and press Open Preview. In the list on the right, right-click Desktop. The yellow outline shows which folder you’re adding while Documents stays selected. The longer label would name that folder in the menu too.
+  - You can also drag Home below Downloads in Favorites on the left. Home can move anywhere and always stays in the list. Only sample shortcuts change.
+- 2026-12-31T15:30Z agent, iteration 4: Should the menu say “Add to Favorites” or “Add Desktop to Favorites”?
+  - In Add and remove favorites, leave Documents selected and right-click Desktop. The yellow outline marks the folder the menu acts on.
+  - In An unavailable favorite, hover over Vault. Its icon and minus button replace the badge. The minus removes only the sample shortcut.
 
 ## Done when
 
@@ -90,3 +101,38 @@ Review how to add a folder, remove a shortcut and bring it back. Account for a f
 - 2026-12-27T23:56Z Kit 96456b415 landed the sidebar row menu and isOpenable. I checked the component and menu against the reviewed example. An unavailable folder can keep its Remove action without taking the selection. Drag ordering and the screen reader command remain separate.
 - 2026-12-28T02:43Z The T2193 List example at d7b8312b6 is part of this review. Recheck the clicked folder by key and distinguish removal of a shortcut from removal of the folder. Owner review, Kit integration and installed verification remain here.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T12:46Z unblocked: Clarifying the menu question from iteration 2. No design change requested yet.
+- 2026-12-28T12:46Z The owner, 28 December 2026
+  - “I understand almost nothing of what you wrote.”
+  - I checked the preview and the two menu drawings. The earlier instructions mixed several examples together. A fresh reader understood the revised question about Desktop and Documents on the first reading. The preview has not changed.
+- 2026-12-28T12:46Z blocked: Waiting for the owner to review the wording of the right-click menu in iteration 2. Kit tracks dragging to reorder favorites in T2060.
+- 2026-12-31T01:00Z unblocked: The owner approved dragging in Kit T2060 and wants Home movable. Show this in the same preview as the context menus.
+- 2026-12-31T01:00Z started: Combine the current shared sidebar and the two Files Favorites samples. Preserve the open question about menu wording.
+- 2026-12-31T01:00Z The owner, 2026-12-30, in T2060
+  - “Yes that works for the dnd. Not sure we need up/down in menu.”
+  - “We should also let you move Home. Just won’t let you remove it.”
+  - Kit is providing keyboard reordering separately. Use the shared drag behavior. Leave Move Up and Move Down out of the context menu.
+- 2026-12-31T01:02Z The current Kit sidebar supports moving a favorite by its key, including to the end. The native module matches the new branch.
+  - Files now has a shared menu for rename. I am adding the two shortcut actions to the current browser and keeping all edits in the sample data.
+- 2026-12-31T01:04Z Both Files examples draw at 1× and 2× in light and dark. The Files type check and whitespace check passed.
+  - Home uses the same movable rows as the other favorites, but the menu and the sample writer both exclude Home from removal. Vault stays dimmed, with room for its status at 680 points.
+- 2026-12-31T01:05Z The offscreen examples use the Sidebar reorder callback to put Home last, Home before Vault and Downloads above Home. The open folder and selected item stay put, and Home has no Remove action.
+  - The List menu outlines Desktop while Documents stays selected. A separate example restores Downloads from Home. The narrow window shows the removal menu for Vault and distinguishes A/Trips/Maps, B/Trips/Maps and Atlas/Maps.
+  - These are drawings over temporary data. Input, persistence and account changes still await design approval.
+- 2026-12-31T01:07Z preview: canvas kit/t1690-drag: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+- 2026-12-31T01:07Z I checked both previews at 39a3ae4ac3 and the examples with Home last, the menu on Desktop and the three Maps folders. Only the sample shortcuts change.
+  - The reorder examples used Kit’s callback. Pointer, keyboard and saved order checks still follow design approval.
+- 2026-12-31T01:07Z blocked: Waiting for review of the shortcut menu wording in iteration 3. Home can move anywhere in Favorites.
+- 2026-12-31T02:32Z Kit included Option-Up and Option-Down in the desktop 83 candidate at e038e0c650. Iteration 3 already uses movable Home, no Remove for Home and no Move Up or Move Down items. Once the wording is settled, check both keys and the empty menu on the shared sidebar.
+- 2026-12-31T03:49Z Desktop 83 on main handles Option-Up and Option-Down. Neither main nor the iteration 3 Files source has Move Up or Move Down menu items. Test both keys and persistence on the live sidebar after the wording review.
+- 2026-12-31T07:05Z blocked: Should the Files menu say “Add to Favorites” or “Add Desktop to Favorites”? Leave Documents selected and right-click Desktop. Which wording makes clear which folder will be added?
+- 2026-12-31T13:23Z The owner in T1974, December 31, on a favorite whose folder is away
+  - I think I would try to avoid this altogether. Changing the icon and adding the button should be enough, and a tooltip can explain. At least for Files.
+- 2026-12-31T13:23Z Use the changed icon and a Remove button only for a missing folder. Keep the context menu and omit the Unavailable badge at every width. Kit is adding a row tooltip in T1974. The wording of Add to Favorites is still open.
+- 2026-12-31T13:24Z I checked iteration 3 at 39a3ae4ac3. The missing row already has the crossed folder icon. Its status for a screen reader currently comes from the word badge, and the row action handler only ejects disks.
+  - Asked Kit to confirm how the tooltip will describe a missing folder to a screen reader. Keep the preview intact until the shared row can carry the explanation. Check that Remove acts on that shortcut alone.
+- 2026-12-31T13:24Z Kit confirmed SidebarItem.tooltip in T1974. It takes localized text and doubles as the screen reader description. The implementation is still pending on kit/t1974-row-tooltip. When available, route the Remove action to the favorite and keep Eject specific to disks.
+- 2026-12-31T15:26Z Kit supplied the row tooltip in desktop 87. Preparing a separate canvas with Kit’s tested sidebar from 81c25517e4. Keep iteration 3 in place until the new entry draws. The question about the Add label stays open.
+- 2026-12-31T15:30Z preview: canvas kit/t1690-away: Apps/Files/Favorites/Add and remove favorites; Apps/Files/Favorites/An unavailable favorite
+- 2026-12-31T15:30Z Posted iteration 4 from kit/t1690-away at d79d9a302f. The preview keeps Add and Remove in the context menus and adds a minus button to the missing Vault shortcut. The button and Eject use different actions. The sample edits only its own favorites.
+  - The Files type check passed. I inspected offscreen results at 160 and 200 points, with light and dark appearances and both scales. The English, German and Korean trees name Vault and the Remove button separately. The tooltip supplies the row description. Hover, a real screen reader, keyboard and pointer use remain to check. No workflow started.

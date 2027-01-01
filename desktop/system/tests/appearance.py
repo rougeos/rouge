@@ -165,7 +165,7 @@ report(account.file() == {"colorScheme": "dark", "fromALaterImage": {"a": [1, "b
 helper.write({"contrast": "high"})
 helper.write({"accentColor": "#0A84ff"})
 helper.write({"isColoringOtherApps": True})
-report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "isMotionReduced": True, "isColoringOtherApps": True}), "all-five-keys", helper.value)
+report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "accentFollowsWallpaper": False, "isMotionReduced": True, "isColoringOtherApps": True}), "every-key", helper.value)
 helper.write({"isColoringOtherApps": None})
 helper.write({"accentColor": None})
 report("accentColor" not in account.file() and (account.file() or {}).get("fromALaterImage"), "null-takes-the-key-out", account.file())
@@ -321,7 +321,7 @@ for i in range(100):
     second.send({"accentColor": f"#{i:06x}"})
 done = [helper.answer()[0], second.answer()[0]]
 report(all((a or {}).get("result") == "done" for a in done)
-       and account.file() == {"contrast": "high", "colorScheme": "dark", "isMotionReduced": True, "accentColor": "#000063"},
+       and account.file() == {"contrast": "high", "colorScheme": "dark", "isMotionReduced": True, "accentColor": "#000063", "accentFollowsWallpaper": False},
        "two-helpers-at-once", (done, account.file()))
 helper.stop()
 second.stop()
@@ -398,6 +398,22 @@ for value in (29, 86401, 60.5, "off", True):
     report(result == "invalid", f"screen.{value}-is-invalid", result)
 result = helper.write({"lockAfter": None}).get("result")
 report((result, json.loads(account.bytes("screen.json"))) == ("done", {"fromALaterImage": 1}), "screen.null-is-the-default", result)
+helper.stop()
+
+# The reopen family: whether the apps that were open are opened again (T1806).
+account = Account()
+helper = Helper(account, family="reopen")
+report(helper.first == {"protocol": 1, "family": "reopen"} and helper.value == {"source": "reopen.settings", "state": "value", "value": {}},
+       "reopen.no-file-is-nothing-set", (helper.first, helper.value))
+for value in (False, True):
+    answer = helper.write({"isReopeningApps": value})
+    got = json.loads(account.bytes("reopen.json") or b"null")
+    report(answer.get("result") == "done" and got == {"isReopeningApps": value} and helper.told({"isReopeningApps": value}),
+           f"reopen.{value}-is-kept-and-told", (answer, got))
+answers = [helper.write(value).get("result") for value in ({"isReopeningApps": "no"}, {"shortcutKey": "control"})]
+report(answers == ["invalid"] * 2 and json.loads(account.bytes("reopen.json")) == {"isReopeningApps": True}, "reopen.what-the-key-does-not-take-is-invalid", answers)
+answer = helper.write({"isReopeningApps": None})
+report(answer.get("result") == "done" and json.loads(account.bytes("reopen.json")) == {}, "reopen.null-is-the-default", answer)
 helper.stop()
 
 # The network family: whether to look for sign-in pages. The same program, but a file that cannot be

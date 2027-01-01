@@ -241,6 +241,39 @@ pub fn selection_from(css: &str) -> ColorValue {
     })
 }
 
+/// The box of a document's task, as the Checkbox component draws its own (T791).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TaskBox {
+    pub fill: ColorValue,
+    pub edge: ColorValue,
+    /// Its fill and its check, once done.
+    pub done: ColorValue,
+    pub check: ColorValue,
+}
+
+pub fn task_box() -> TaskBox {
+    static BOX: std::sync::OnceLock<TaskBox> = std::sync::OnceLock::new();
+    *BOX.get_or_init(|| {
+        task_box_from(DESIGN_THEME).unwrap_or_else(|| {
+            eprintln!("kit: the theme's colors of a checkbox do not read; using the accent on white");
+            let accent = ColorValue::Fixed(Color::rgb(0xf0b100));
+            let white = ColorValue::Fixed(Color::rgb(0xffffff));
+            TaskBox { fill: white, edge: accent, done: accent, check: white }
+        })
+    })
+}
+
+/// [`task_box`] from a theme file's text; `None` where a token does not read.
+pub fn task_box_from(css: &str) -> Option<TaskBox> {
+    let (light, dark) = (token(css, "--color-surface-1:")?, token(css, "--color-fill-3:")?);
+    Some(TaskBox {
+        fill: ColorValue::LightDark { l: light.resolve(false), d: dark.resolve(true) },
+        edge: token(css, "--color-line-2:")?,
+        done: token(css, "--color-accent:")?,
+        check: token(css, "--color-on-accent:")?,
+    })
+}
+
 /// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
 /// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
 /// (kit/docs/scrolling.md, "The overlay scroll bar").
@@ -427,17 +460,23 @@ pub fn window_rim_from(css: &str) -> ColorValue {
     })
 }
 
-/// A material's color made opaque over the content's (`--color-window-content`), as the theme makes
-/// the window's chrome of it: for a material with nothing behind it to blur.
-pub fn over_content(c: Color, dark: bool) -> Color {
+/// The content panel's color (`--color-window-content`), opaque: what a window's content lies on,
+/// and a terminal's ground.
+pub fn window_content(dark: bool) -> Color {
     static CONTENT: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
-    let under = CONTENT.get_or_init(|| {
+    let content = CONTENT.get_or_init(|| {
         token(DESIGN_THEME, "--color-window-content:").unwrap_or_else(|| {
             eprintln!("kit: the theme's --color-window-content does not read; using white and #040404");
             ColorValue::LightDark { l: Color::rgb(0xffffff), d: Color::rgb(0x040404) }
         })
     });
-    let under = under.resolve(dark);
+    content.resolve(dark)
+}
+
+/// A material's color made opaque over the content's ([`window_content`]), as the theme makes
+/// the window's chrome of it: for a material with nothing behind it to blur.
+pub fn over_content(c: Color, dark: bool) -> Color {
+    let under = window_content(dark);
     let mix = |over: u8, under: u8| ((over as u32 * c.a as u32 + under as u32 * (255 - c.a as u32) + 127) / 255) as u8;
     Color { r: mix(c.r, under.r), g: mix(c.g, under.g), b: mix(c.b, under.b), a: 255 }
 }

@@ -33,7 +33,7 @@ The next stage, not built: the system marks the sandboxes it starts, and everyth
 One line for a file, with its name and folder, what was tried and by which program:
 
 ```
-Would refuse /home/ana/user/tool: not one of the system's files (run as a program, by bash, user 1000)
+Would refuse /home/ana/files/tool: not one of the system's files (run as a program, by bash, user 1000)
 ```
 
 In "refuse" it starts "Refused". The line has the file's name alone, without its folder, when the path is too long and when the file was mapped and then made into code.

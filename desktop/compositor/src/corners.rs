@@ -20,7 +20,10 @@
 //!   shadows, the bottom and background layers and the top layer's other
 //!   surfaces; under the overlay layer, the top layer's surfaces that
 //!   reserve space at the top edge (the bar, and its popups), and the
-//!   pointer. A full-screen front window is drawn whole: no corners then.
+//!   pointer. Over a full-screen front window too (T1639), the top two hung
+//!   from the bar as far as it is down (full_screen_bar.rs), else at the
+//!   screen's top; none there while a game has game mode, so that its pictures
+//!   may go to the screen as they are.
 //! - **On by default**, all four, at the windows' radius (`FRAME_RADIUS`;
 //!   the owner, 2026-12-28). A radius of 0 is off: no element at all. Set on
 //!   a running session with the control socket's `set_desktop_corners`;
@@ -130,7 +133,11 @@ impl crate::state::Comp {
         let screen = self.main_screen();
         let d = &self.screens[screen].desktop_corners;
         let out = self.output_rect(screen);
-        let a = area(out, self.corners_top(screen), self.edge.at().round() as i32);
+        let is_full = self.mode_front_fullscreen(screen);
+        // Over a full screen window the area starts at the screen's top, or under the bar as far
+        // as it is down (full_screen_bar.rs).
+        let top = if is_full { self.bar_down(screen).map_or(0, |(down, _)| down.round() as i32) } else { self.corners_top(screen) };
+        let a = area(out, top, self.edge.at().round() as i32);
         let scale = self.screens[screen].output.current_scale().fractional_scale();
         let r = d.radius as f64 * scale;
         let (w, h) = ((a.size.w as f64 * scale).round(), (a.size.h as f64 * scale).round());
@@ -140,7 +147,7 @@ impl crate::state::Comp {
             "radius": d.radius,
             "corners": d.which(),
             "area": {"x": a.loc.x, "y": a.loc.y, "width": a.size.w, "height": a.size.h},
-            "drawn": d.radius > 0 && !self.mode_front_fullscreen(screen),
+            "drawn": d.radius > 0 && !(is_full && self.game.on().is_some()),
             "square_px": side,
             "made": d.makes.get(),
             "scale": scale,

@@ -22,6 +22,12 @@ top=$(git -C "$here" rev-parse --show-toplevel)
 # ended there without a word: a press on Open Preview did nothing.
 main=$(git -C "$here" worktree list --porcelain | awk '/^worktree / { if (!n++) print substr($0, 10) }')
 tool=$top/tools/task
+# The window is the person's own press, also where the Tasks app that runs this was started from an
+# agent's shell (packages/cli/node/window-guard.mjs, T2924). The Tasks app marks its press. One that
+# has been open since before the mark is known as the process that started this script: it runs its
+# bundle under build/kit-mac/tasks (tools/tasks/dev/open-mac), and has no id in its environment. An
+# agent that runs this by hand has neither.
+[[ $(ps -o command= -p "$PPID" 2>/dev/null) != *" start --bundle $main/build/kit-mac/tasks/app.mjs "* ]] || export KIT_WINDOW_FOR_OWNER=1
 log() { printf '[preview] %s\n' "$*" >&2; }
 die() { log "$*"; exit 1; }
 
@@ -131,6 +137,9 @@ for e in "${entries[@]}"; do args+=(--entry "$e"); done
 # its own: its native module replaced the main checkout's, and a build would have gone into the
 # main checkout's target folder. Without them the branch's scripts work out their own.
 unset KIT_MAC_BUILD MAC_KEY MAC_TARGET CARGO_TARGET_DIR KIT_ADDON XDG_STATE_HOME KIT_CANVAS_RUN
+# And its launcher's own choices (launch.mjs), which a branch's launcher takes as asked for: a branch that
+# compares fonts was drawn with the main checkout's alone (T2870).
+unset KIT_FONT_INTERFACE KIT_FONT_CODE KIT_FONT_SCRIPTS KIT_AUTOCORRECT_DIR
 # A branch whose own module is current does not wait for another worktree's compile. Its build-mac
 # sees to that itself once it has main's; this is for a branch from before (2026-12-23, T295).
 # Asked of the branch's own script, in the form of that time: a later one answers no here.

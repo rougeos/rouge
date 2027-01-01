@@ -1,7 +1,8 @@
 //! What a window tells of itself, under the node in it, for whoever has to know since when a person
 //! can see it and answer it (T820): that a frame with its content is on the screen (`windowshown`),
 //! and that it has the keyboard, or no more (`windowfocus`). A shell surface tells the second under its
-//! own node, and not the first (T1504). Both are said of a node and not of a
+//! own node, and not the first (T1504), which is kept for it all the same, to judge its inputs by
+//! (T2956). Both are said of a node and not of a
 //! window: a `<Window>` that takes over an open one hears both for itself, though nothing changes on
 //! the screen or at the keyboard.
 //!
@@ -131,6 +132,28 @@ pub(crate) fn is_activating(tx: &Tx) -> bool {
     tx.press_activation() == Some(PressActivation::Activating)
 }
 
+thread_local! {
+    /// Where a secondary press came up that an element's own handler took.
+    static TAKEN: std::cell::Cell<Option<[f32; 2]>> = const { std::cell::Cell::new(None) };
+}
+
+/// Said by an element that takes a secondary press itself, as the press comes up at `at` in window
+/// points: the elements around it are not told of it, so no context menu opens over what it took.
+pub(crate) fn take_secondary(at: [f32; 2]) {
+    TAKEN.set(Some(at));
+}
+
+/// Forgets a press that was taken and then told to nobody, as the next one goes down.
+pub(crate) fn forget_secondary() {
+    TAKEN.set(None);
+}
+
+/// Whether the secondary press being told, which came up at `at`, was taken. Never one by the menu
+/// key or by assistive technology, which are no press of a button.
+pub(crate) fn is_secondary_taken(tx: &Tx, at: [f32; 2]) -> bool {
+    tx.press_clicks() > 0 && TAKEN.take() == Some(at)
+}
+
 /// Notes since when the pointer is in the window, for the same.
 pub(crate) fn notes_pointer(root: El) -> El {
     root.on_hover_change(|h: &mut Host, is_in: bool, tx: &mut Tx| {
@@ -145,14 +168,15 @@ fn arrived(tx: &Tx) -> Instant {
     tx.input_time().unwrap_or_else(Instant::now)
 }
 
-/// Why the input being handled is too early to confirm something in the window of `h`: `shown`, it began
+/// Why the input being handled is too early to confirm something in the window or the shell surface of `h`: `shown`, it began
 /// less than half a second after the window's content was first on the screen, or before; `focus`, less
 /// than that after the window got the keyboard; `pointer`, less than that after the pointer came into a
 /// window without the keyboard; `repeat`, it is a held key that came again. `presses` is
 /// `tx.press_clicks()` for a press, 1 for one that is still held, 0 for a key and for assistive
-/// technology. None in a window that has no node: `mayConfirm` answers no there by itself.
+/// technology. None in a window that has no node: `mayConfirm` answers no there by itself, as it does in
+/// a surface that never takes the keyboard.
 pub(crate) fn early(h: &Host, tx: &Tx, presses: u32) -> Option<&'static str> {
-    let node = windows::node_of(h.slot).filter(|_| !crate::shell::active())?;
+    let node = node_in(h)?;
     let down = h.signals.began(presses, arrived(tx));
     let early = if tx.key_repeat() { Some("repeat") } else { h.signals.early(node, down) };
     crate::trace_window("input", &format!(r#""node":{node},"presses":{presses},"began":{:.1},"early":"{}""#, wall(down.at), early.unwrap_or("no")));
@@ -182,17 +206,24 @@ pub(crate) fn notes_keys(root: El) -> El {
     })
 }
 
-/// After a batch: the window of `h` has something to draw for its node. The first frame with it is
-/// told once it is on the screen, however long the window is held first (first_content.rs).
+/// The node in the window or the shell surface of `h`, while it has one.
+fn node_in(h: &Host) -> Option<NodeId> {
+    // A surface's state draws the surface's node alone.
+    if crate::shell::active() { Some(h.root).filter(|n| *n != NOWHERE) } else { windows::node_of(h.slot) }
+}
+
+/// After a batch: the window or the surface of `h` has something to draw for its node. The first frame
+/// with it is noted once it is on the screen, however long a window is held first (first_content.rs),
+/// and told of a window.
 pub(crate) fn has_content(h: &mut Host, tx: &mut Tx) {
-    let Some(node) = windows::node_of(h.slot).filter(|node| h.signals.asked != Some(*node)) else { return };
+    let Some(node) = node_in(h).filter(|node| h.signals.asked != Some(*node)) else { return };
     h.signals.asked = Some(node);
     ask(node, tx);
 }
 
 fn ask(node: NodeId, tx: &mut Tx) {
     tx.after_presented(move |h: &mut Host, outcome, tx: &mut Tx| {
-        if windows::node_of(h.slot) != Some(node) {
+        if node_in(h) != Some(node) {
             return;
         }
         let (at, shown) = match outcome {
@@ -201,21 +232,34 @@ fn ask(node: NodeId, tx: &mut Tx) {
             // A Mac says this of every frame when its display gives no times, as in a virtual machine:
             // asking again would draw frame after frame in a window at rest.
             PresentedOutcome::Discarded if cfg!(target_os = "macos") => (Instant::now(), "sent"),
+            // A surface that is not to be shown has no frame to come: a later batch asks.
+            PresentedOutcome::Discarded if crate::shell::active() && !crate::shell::is_requested(h.slot) => {
+                h.signals.asked = None;
+                return;
+            }
             // Its window was hidden, or lost what it is drawn with: the next frame, then.
             PresentedOutcome::Discarded => return ask(node, tx),
         };
         h.signals.shown = Some((node, at));
-        crate::emit(Event::WindowShown { root: node, ms: wall(at), shown });
-        windows::is_on_screen(h, tx);
+        if !crate::shell::active() {
+            crate::emit(Event::WindowShown { root: node, ms: wall(at), shown });
+            windows::is_on_screen(h, tx);
+        }
     });
+}
+
+/// The display server took the surface of `h` away: what was on the screen counts no more. The batch that
+/// has it shown again asks anew.
+pub(crate) fn surface_hidden(h: &mut Host) {
+    h.signals.asked = None;
+    h.signals.shown = None;
 }
 
 /// The keyboard came to the window or the shell surface of `h` or left it (activation.rs), or a batch put
 /// another node in the window.
 pub(crate) fn focus(h: &mut Host) {
     let now = Instant::now();
-    // A surface's state draws the surface's node alone.
-    let node = if crate::shell::active() { Some(h.root).filter(|n| *n != NOWHERE) } else { windows::node_of(h.slot) };
+    let node = node_in(h);
     if let Some((root, on)) = h.signals.focus(node, h.window_in_use, now) {
         crate::emit(Event::WindowFocus { root, on, ms: wall(now) });
     }

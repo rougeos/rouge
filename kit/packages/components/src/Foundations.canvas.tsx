@@ -441,7 +441,7 @@ export const TextLadder = entry("Text", () => (
       <TruncateBox>
         <Text $truncate>A label much too long for the box it is in</Text>
       </TruncateBox>
-      <Text $mono>const x = 0; // Fira Code, no ligatures: != =&gt; ===</Text>
+      <Text $mono>const x = 0; // Commit Mono, no ligatures: != =&gt; ===</Text>
       <Text>Regular 400</Text>
       <Text $weight="medium">Medium 500</Text>
       <Text $weight="semibold">Semibold 600</Text>

@@ -8,7 +8,7 @@ front end. The step `through` has the real front end, and an app before it.
 Needs what check.py needs. The steps run side by side, each with a bus and a program of its own:
 some of them wait for two minutes.
 """
-import argparse, contextlib, itertools, json, os, signal, statistics, subprocess, sys, tempfile, threading, time, traceback
+import argparse, contextlib, itertools, json, os, signal, socket, statistics, struct, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 from urllib.parse import quote_from_bytes
 
@@ -185,8 +185,8 @@ class Desk:
         self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"exec env {files}" if files else f"(echo >>{self.starts})"})
         # What the bus gets when it starts Files. None: nothing ever comes.
         self.files, self.next = None, lambda: Files(self)
-        self.folder = work / "home/Documents"
-        self.folder.mkdir()
+        self.folder = work / "home/files/Documents"
+        self.folder.mkdir(parents=True)
         for name in ("one.txt", "two.txt", "three.txt"):
             (self.folder / name).write_text(name)
         self.bus.read_all()
@@ -260,7 +260,7 @@ class Desk:
             name.parent.mkdir(exist_ok=True)
             name.symlink_to(program)
         program.write_text(
-            f'#!/bin/sh\n[ "$1 $2" = "info --file-access={self.work}/home/user" ] || exit 1\nshift 2\ncase "$*" in\n{lines}*) exit 1;;\nesac\n')
+            f'#!/bin/sh\n[ "$1 $2" = "info --file-access={self.work}/home/files" ] || exit 1\nshift 2\ncase "$*" in\n{lines}*) exit 1;;\nesac\n')
         program.chmod(0o755)
 
     def uri(self, *names, folder=None):
@@ -298,7 +298,7 @@ def gives(desk):
         (desk.folder / "two.txt").chmod(0o400)
         asked, dialog = desk.show(options={"multiple": GLib.Variant("b", True)})
         dialog.choose(desk.folder, "one.txt", "two.txt")
-        check("one of two the person cannot write: both to read only", desk.ended(asked) == DONE and asked.result[1]["writable"] is False, asked.result)
+        check("one of two the person cannot write: the answer lets the other be written", desk.ended(asked) == DONE and asked.result[1]["writable"] is True, asked.result)
         asked, dialog = desk.show("SaveFile")
         dialog.choose(desk.folder, "two.txt")
         check("a save over it: an error", desk.ended(asked) == ENDED, asked.result)
@@ -350,7 +350,7 @@ def rights(desk):
     desk.flatpak({"org.example.Editor": "hidden", "org.example.Whole": "read-write", "org.example.Reads": "read-only", "org.example.Odd": "perhaps"})
     desk.entry("org.example.Damaged", b"X-Flatpak=org.example.Damaged", b"Name=\xff")
     (desk.folder / "Photos").mkdir()
-    (photos := desk.work / "home/user/Photos").mkdir(parents=True)
+    (photos := desk.work / "home/files/Photos").mkdir(parents=True)
 
     def given(app, access=None, kind="files"):
         """Whether the dialog had the choice, and whether the app may save."""
@@ -412,12 +412,14 @@ def asks_flatpak(desk):
 def folders(desk):
     """Folders, and which of them no app is given."""
     account = desk.work / "home"
-    home = account / "user"
+    home = account / "files"
     for folder in ("Photos/2026/raw", "Photos/.git", "Music", ".hidden/in it"):
         (home / folder).mkdir(parents=True)
     (home / "file").touch()
     (home / "link").symlink_to(home / "Photos")
-    (account / "apps/org.example.Other").mkdir(parents=True)
+    for folder in ("apps/org.example.Other", "config/desktop", "trash/files/Old", "trash/info", "files/Trips"):
+        (account / folder).mkdir(parents=True, exist_ok=True)
+    (outside := desk.work / "outside").mkdir()
     several = {"multiple": GLib.Variant("b", True)}
 
     def ask(folder, *names, **more):
@@ -436,15 +438,32 @@ def folders(desk):
     asked, _ = ask(home / "Photos", "2026", ".git", **several)
     check("folders inside one, a hidden one too", asked.response == DONE and asked.result[1]["uris"] == desk.uri("2026", ".git", folder=home / "Photos"), asked.result)
     for what, folder, name in (
-        ("Home as a whole", account, "user"), ("Home, shown", home, ""), ("the account's folder", account, ""), ("the folder above it", desk.work, ""),
+        ("Files as a whole", account, "files"), ("Files, shown", home, ""), ("Home", account, ""), ("the folder above it", desk.work, ""),
         ("the root", Path("/"), ""), ("the settings", account, "config"), ("a folder in the settings", account / "config", "desktop"),
         ("the apps' own folders", account, "apps"), ("another app's", account / "apps", "org.example.Other"),
-        ("a hidden folder in Home", home, ".hidden"), ("one inside that", home / ".hidden", "in it"),
-        ("the system's", Path("/"), "usr"), ("one of the system's, shown", Path("/etc"), ""), ("a folder outside Home", desk.folder.parent, "Documents"),
+        ("the Trash", account, "trash"), ("its files", account / "trash", "files"), ("a folder in it", account / "trash/files", "Old"),
+        ("a hidden folder in Files", home, ".hidden"), ("one inside that", home / ".hidden", "in it"),
+        ("the system's", Path("/"), "usr"), ("one of the system's, shown", Path("/etc"), ""), ("a folder outside Home", desk.work, "outside"),
     ):
         asked, _ = ask(folder, name)
         check(f"{what}: an error", asked.result == (ENDED, {}), asked.result)
     check("and the log says so", "is one that no app is given" in desk.log() and "Photos" not in desk.log(), desk.log()[-300:])
+    # Nothing of Home beside Files is handed out as a file either, by any way to it.
+    (home / "way").symlink_to(account / "config")
+    for what, folder in (("Home", account), ("the settings", account / "config"), ("an app's folder", account / "apps/org.example.Other"),
+                         ("the Trash", account / "trash/files"), ("a link in Files to the settings", home / "way"),
+                         ("the settings by two dots", home / "Trips/../../config")):
+        (folder / "secret").write_text("secret")
+        desk.wait(1.05)
+        asked, dialog = desk.show()
+        dialog.choose(folder, "secret")
+        desk.ended(asked)
+        check(f"a file in {what}: an error", asked.result == (ENDED, {}), asked.result)
+        desk.wait(1.05)
+        asked, dialog = desk.show("SaveFile")
+        dialog.choose(folder, "new.txt")
+        desk.ended(asked)
+        check(f"a new file in {what}: an error", asked.result == (ENDED, {}), asked.result)
     for name in ("file", "link", "not there"):
         asked, _ = ask(home, name)
         check(f"{name}, where a folder was asked for: an error", asked.result == (ENDED, {}), asked.result)
@@ -453,7 +472,7 @@ def folders(desk):
     if os.geteuid() != 0:  # root writes it all the same
         (home / "Music").chmod(0o500)
         asked, _ = ask(home, "Photos", "Music", **several)
-        check("one of two the person cannot write in: both to read only", asked.response == DONE and asked.result[1]["writable"] is False, asked.result)
+        check("one of two the person cannot write in: the answer lets the other be written", asked.response == DONE and asked.result[1]["writable"] is True, asked.result)
         (home / "Music").chmod(0o300)
         asked, _ = ask(home, "Music")
         check("one the person cannot read: an error", asked.result == (ENDED, {}), asked.result)
@@ -554,11 +573,13 @@ def refuses(desk):
     desk.wait(0.5)
     check("then one a second, up to eight open", [one.response for one in quick[6:]] == [None] * 4 + [ENDED], [one.response for one in quick])
     others = [desk.show()[0] for _ in range(6)]
+    before = desk.count()
     more = [Asked(desk, app="org.example.Other") for _ in range(2)]
-    desk.until(lambda: more[1].result)
+    # The dialog of the one that is served comes too, or it is taken for the next one's.
+    desk.until(lambda: more[1].result and desk.count() == before + 1)
     check("an app that has one open: one more while fewer than sixteen are, of all apps", [one.response for one in more] == [None, ENDED], [one.response for one in more])
     first, dialog = desk.show(app="org.example.First")
-    check("an app that has none open: its first all the same", first.result is None and dialog.details["app"] == "org.example.First", first.result)
+    check("an app that has none open: its first all the same", first.result is None and dialog.details["app"] == "org.example.First", (first.result, dialog.details["app"]))
     crowd = [Asked(desk, app=f"made.up{number}") for number in range(100)]
     desk.until(lambda: sum(one.is_open for one in desk.files.dialogs) == 64 and sum(one.result is None for one in crowd) == 47)
     said = desk.log().count("too many dialogs at the same time")
@@ -1306,7 +1327,12 @@ def through(desk):
         desk.until(lambda: handle in responses)
         return responses.get(handle, (None, {}))
 
+    compositor = fake_compositor(desk)
     handle, dialog = ask()
+    # What the front end really writes into the path is what the program reads the caller from.
+    told = (compositor.callers[-1:], dialog.details.get("parent")) == (([os.getpid()], "wayland:h1") if knows_processes(desk) else ([], None))
+    check("the compositor is told that this process asked", told,
+          (compositor.callers, dialog.details.get("parent"), handle))
     check("an app's request reaches Files", (dialog.kind, dialog.details["title"], dialog.details["several"]) == ("open", "A title", False), dialog.details)
     dialog.choose(desk.folder, "one.txt")
     seen = answered(handle)
@@ -1325,7 +1351,7 @@ def through(desk):
     dialog.choose(desk.folder, "Report.pdf")
     seen = answered(handle)
     check("a save under a new name", seen[0] == DONE and seen[1]["uris"] == desk.uri("Report.pdf"), seen)
-    (home := desk.work / "home/user").joinpath("Photos").mkdir(parents=True)
+    (home := desk.work / "home/files").joinpath("Photos").mkdir(parents=True)
     handle, dialog = ask(options={"directory": GLib.Variant("b", True)})
     dialog.choose(home, "Photos")
     seen = answered(handle)
@@ -1406,7 +1432,7 @@ def framework(desk):
     dialog = shown(asked)
     asked.close()
     check("closed: the code that has the dialog is told", desk.until(lambda: ends(dialog) == ["by the desktop"]) and desk.ended(asked) == ENDED, ends(dialog))
-    home = desk.work / "home/user"
+    home = desk.work / "home/files"
     for name in ("Photos", "Music", ".hidden"):
         (home / name).mkdir(parents=True)
     in_home = {"current_folder": GLib.Variant("ay", os.fsencode(home) + b"\0"), "directory": GLib.Variant("b", True)}
@@ -1501,7 +1527,226 @@ def framework_before(desk):
     check("no key was passed over", "passed over" not in desk.log(), desk.log()[-600:])
 
 
-STEPS = [framework, framework_before, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
+class Parents:
+    """A compositor that has only `rouge_parent_v1`. `says`: a handle, None for "none", or "stuck": it
+    answers nothing to `ask`; or what is called at that moment for one of these. `asked`: the apps; `open`: the connections that asked and are still there."""
+
+    def __init__(self, path, offers=True):
+        self.says, self.offers, self.asked, self.open, self.most = "h1", offers, [], set(), 0
+        self.callers = []
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(path))
+        self.listener.listen()
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        with contextlib.suppress(OSError):
+            while True:
+                connection, _ = self.listener.accept()
+                threading.Thread(target=self.serve, args=(connection,), daemon=True).start()
+
+    def serve(self, connection):
+        objects, hung = {1: "display"}, False
+        def tell(object, event, body=b""):
+            connection.sendall(struct.pack("=II", object, (8 + len(body)) << 16 | event) + body)
+        def text(value):
+            return struct.pack("=I", len(value) + 1) + value + bytes(4 - len(value) % 4)
+        def take(size):
+            data = b""
+            while len(data) < size:
+                if not (more := connection.recv(size - len(data))):
+                    raise EOFError
+                data += more
+            return data
+        with contextlib.suppress(EOFError, OSError):
+            while True:
+                object, second = struct.unpack("=II", take(8))
+                request, body = second & 0xffff, take((second >> 16) - 8)
+                kind = objects.get(object)
+                if (kind, request) == ("display", 0):
+                    if not hung:
+                        id, = struct.unpack("=I", body)
+                        tell(id, 0, bytes(4))
+                        tell(1, 1, body)
+                elif (kind, request) == ("display", 1):
+                    id, = struct.unpack("=I", body)
+                    objects[id] = "registry"
+                    if self.offers:
+                        tell(id, 0, struct.pack("=I", 7) + text(b"rouge_parent_manager_v1") + struct.pack("=I", 2))
+                elif (kind, request) == ("registry", 0):
+                    objects[struct.unpack("=I", body[-4:])[0]] = "manager"
+                elif (kind, request) == ("manager", 2):
+                    id, size = struct.unpack("=II", body[:8])
+                    self.asked.append(body[8:8 + size - 1].decode())
+                    self.callers.append(struct.unpack("=I", body[-4:])[0])
+                    objects[id] = "answer"
+                    self.open.add(connection)
+                    self.most = max(self.most, len(self.open))
+                    says = self.says() if callable(self.says) else self.says
+                    if says == "stuck":
+                        hung = True
+                    elif says:
+                        tell(id, 0, text(says.encode()))
+                    else:
+                        tell(id, 1)
+        self.open.discard(connection)
+
+
+def fake_compositor(desk):
+    """`Parents`, and what tells the program where it is."""
+    node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.systemd1.Manager"><property name="Environment" type="as" access="read"/></interface></node>')
+    manager, environment = desk.bus.connect(), ["WAYLAND_DISPLAY=wayland-p"]
+    manager.register_object("/org/freedesktop/systemd1", node.interfaces[0], None, lambda *_: GLib.Variant("as", environment), None)
+    manager.call_sync(*BUS, "RequestName", GLib.Variant("(su)", ("org.freedesktop.systemd1", 4)), None, 0, 5000, None)
+    # (The connection is kept: the name goes with it.)
+    desk.manager = manager
+    return Parents(desk.work / "run/wayland-p")
+
+
+def knows_processes(desk):
+    """Whether this machine's bus gives a descriptor of a connection's process, as the image's does
+    (dbus 1.16). An older one does not, and then no process is told to anyone."""
+    connection = desk.bus.connect()
+    said = connection.call_sync(*BUS, "GetConnectionCredentials", GLib.Variant("(s)", (connection.get_unique_name(),)), None, 0, 5000, None)
+    connection.close_sync(None)
+    knows = "ProcessFD" in said.unpack()[0]
+    if not knows:
+        print("UNJUDGED dialogs: this bus gives no process descriptors: that a program is found by its process is not checked")
+    return knows
+
+
+def parents(desk):
+    """A request that names no window is given the one that the compositor names, for as long as it lasts."""
+    compositor = fake_compositor(desk)
+    # An app of its own for each request: one app is slowed down.
+    ids = (f"org.example.Mail{number}" for number in itertools.count())
+    given = lambda dialog: dialog.details.get("parent")
+    over = lambda count: desk.until(lambda: len(compositor.open) == count)
+
+    asked, dialog = desk.show(app=next(ids), parent="wayland:w1")
+    check("a request that names its window keeps it, and nothing is asked", given(dialog) == "wayland:w1" and compositor.asked == [], (given(dialog), compositor.asked))
+    dialog.end("canceled")
+    desk.ended(asked)
+    for what, parent in (("none", ""), ("another system's", "x11:12")):
+        app = next(ids)
+        asked, dialog = desk.show(app=app, parent=parent)
+        check(f"a parent that is {what}: the compositor is asked by the app's id, and Files gets its window", given(dialog) == "wayland:h1" and compositor.asked[-1] == app, (given(dialog), compositor.asked))
+        check("the handle stands while the dialog is there", over(1) and dialog.is_open, len(compositor.open))
+        dialog.choose(desk.folder, "one.txt")
+        check("and is withdrawn once the request is answered", desk.ended(asked) == DONE and over(0), (asked.result, len(compositor.open)))
+    asked, dialog = desk.show(app=next(ids), parent="")
+    asked.close()
+    check("withdrawn when the app closes the request", desk.until(lambda: not dialog.is_open) and over(0), len(compositor.open))
+    asked, dialog = desk.show(app=next(ids), parent="")
+    desk.front.close_sync(None)
+    check("withdrawn when the front end is gone", over(0), len(compositor.open))
+    desk.front = desk.front_end()
+    # The front end writes who asked it into the request's path: a connection of this process here.
+    def of(connection_name, number):
+        sender = connection_name[1:].replace(".", "_")
+        return f"/org/freedesktop/portal/desktop/request/{sender}/p{number}"
+    asker = desk.bus.connect()
+    mine = asker.get_unique_name()
+    knows = knows_processes(desk)
+    before = len(compositor.asked)
+    asked, dialog = desk.show(app="", parent="", handle=of(mine, 1))
+    if knows:
+        check("a program with no id: the compositor is told which process asked, and Files gets its window",
+              given(dialog) == "wayland:h1" and (compositor.asked[-1], compositor.callers[-1]) == ("", os.getpid()), (given(dialog), compositor.asked[-1:], compositor.callers[-1:]))
+    else:
+        check("a program with no id, whose process the bus cannot show: nothing is asked", given(dialog) is None and len(compositor.asked) == before,
+              (given(dialog), compositor.asked[before:]))
+    dialog.end("canceled")
+    desk.ended(asked)
+    asked, dialog = desk.show(app=next(ids), parent="", handle=of(mine, 2))
+    check("one with an id: the process is told beside it, where it is known", given(dialog) == "wayland:h1" and compositor.callers[-1] == (os.getpid() if knows else 0), compositor.callers[-1:])
+    dialog.end("canceled")
+    desk.ended(asked)
+    if knows:
+        # A number is the caller's only while it runs: one that ends while the compositor judges leaves it to another.
+        program = subprocess.Popen([sys.executable, "-I", "-c", "import sys; from gi.repository import Gio; "
+                                    "c = Gio.DBusConnection.new_for_address_sync(sys.argv[1], Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None); "
+                                    "print(c.get_unique_name(), flush=True); sys.stdin.read()", desk.bus.address], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        theirs = program.stdout.readline().strip()
+
+        def ends_it():
+            program.kill()
+            program.wait()
+            return "h1"
+
+        compositor.says = ends_it
+        asked, dialog = desk.show(app="", parent="", handle=of(theirs, 3))
+        check("one that ends while the compositor is asked: the window it names is not taken",
+              given(dialog) is None and compositor.callers[-1] == program.pid and over(0), (given(dialog), compositor.callers[-1:], program.pid, len(compositor.open)))
+        compositor.says = "h1"
+        dialog.end("canceled")
+        desk.ended(asked)
+    # Each program with no id is counted by itself, as to how often it asks.
+    desk.wait(1.1)
+    ends = []
+    for number in range(6):
+        other = desk.bus.connect()
+        asked, dialog = desk.show(app="", parent="wayland:w1", handle=of(other.get_unique_name(), number))
+        dialog.end("canceled")
+        ends.append(desk.ended(asked))
+        other.close_sync(None)
+    check("six programs with no id, one request each at a stroke: all are served", ends == [CANCELED] * 6, ends)
+    asked = [Asked(desk, app="", parent="wayland:w1", handle=of(mine, 10 + number)) for number in range(6)]
+    desk.until(lambda: sum(one.result is not None for one in asked) == 2)
+    check("six of one such program at a stroke: four are served", sum(one.result is not None for one in asked) == 2, [one.result for one in asked])
+    for dialog in [one for one in desk.files.dialogs if one.is_open]:
+        dialog.end("canceled")
+    for one in asked:
+        desk.ended(one)
+    asker.close_sync(None)
+    before = len(compositor.asked)
+    for number, handle in enumerate(("/org/freedesktop/portal/desktop/request/9_9999/p3", "/org/freedesktop/portal/desktop/request/x_1/p4",
+                                     "/org/freedesktop/portal/desktop/request/1_1_1/p5", "/org/example/request/1_1/p6")):
+        desk.wait(1.1)  # an app is served one a second, and these have no id to be told apart by
+        asked, dialog = desk.show(app="", parent="", handle=handle)
+        check(f"a program with no id, and no caller to be known ({handle.rsplit('/', 2)[-2]}): nothing is asked",
+              given(dialog) is None and len(compositor.asked) == before, (given(dialog), compositor.asked[before:]))
+        dialog.end("canceled")
+        desk.ended(asked)
+    compositor.says = None
+    asked, dialog = desk.show(app=next(ids), parent="")
+    check("no such window: the dialog has no parent, and nothing is kept", given(dialog) is None and over(0), (given(dialog), len(compositor.open)))
+    dialog.end("canceled")
+    desk.ended(asked)
+    compositor.says = "stuck"
+    before = desk.count()
+    asked = Asked(desk, app=next(ids), parent="")
+    seconds = timed(lambda: desk.dialog(before + 1))
+    dialog = desk.files.dialogs[-1]
+    check("a compositor that does not answer is waited for a quarter of a second, and the dialog comes", given(dialog) is None and 0.2 < seconds < AT_ONCE and over(0), (seconds, given(dialog), len(compositor.open)))
+    dialog.end("canceled")
+    desk.ended(asked)
+    # A request that ends takes its lookup with it, at once: well before the quarter second.
+    before, asked_before = desk.count(), len(compositor.asked)
+    asked = Asked(desk, app=next(ids), parent="")
+    desk.until(lambda: len(compositor.asked) > asked_before and len(compositor.open) == 1)
+    asked.close()
+    seconds = timed(lambda: desk.until(lambda: not compositor.open))
+    check("a request that is closed while the compositor is asked takes the question with it", seconds < 0.1, (seconds, len(compositor.open)))
+    desk.ended(asked)
+    # Many at once: a few are asked at a time, and each waits its quarter second from the request.
+    compositor.most, before = 0, desk.count()
+    many = []
+    seconds = timed(lambda: (many.extend(Asked(desk, app=next(ids), parent="") for _ in range(20)), desk.dialog(before + 20)))
+    check("of many requests at once a few are asked at the same time", 0 < compositor.most <= 8, compositor.most)
+    check("and none waits longer for its turn than it may wait for the answer", seconds < 0.45 and over(0), (seconds, len(compositor.open)))
+    for dialog, asked in zip(desk.files.dialogs[before:], many):
+        dialog.end("canceled")
+    for asked in many:
+        desk.ended(asked)
+    compositor.says, compositor.offers = "h1", False
+    asked, dialog = desk.show(app=next(ids), parent="")
+    check("one that has no such global: the same, with no wait", given(dialog) is None, given(dialog))
+    dialog.end("canceled")
+    desk.ended(asked)
+
+
+STEPS = [parents, framework, framework_before, gives, rights, asks_flatpak, folders, tells, refuses, closes, looks, disks, goes, hands_on, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
 
 
 def run(step, program, front_end, files):

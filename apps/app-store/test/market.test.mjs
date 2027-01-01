@@ -127,6 +127,22 @@ test("T2609 replacing a List ignores its late answer and closing the page cancel
   assert.ok(s.calls.every(c => c.signal.aborted));
 });
 
+test("an interrupted List resumes in management mode without repeating the online Look", async t => {
+  const tick = clock(t);
+  const s = await open(t, "resume-management", async (_, arch) => [{
+    bundle: `app/${id}/${arch}/stable`, name: "Maps",
+  }]);
+  await s.list([publisher]);
+  await s.render({ selection: s.view.live.selectionFor(s.view.apps[0]) });
+  await act(() => s.view.live.store.reload());
+  await s.interruptList({ kind: "unknown", reason: "closed" });
+  await tick(1_000);
+  await s.list([publisher]);
+  assert.equal(s.view.live.store.page.isLookDeferred, true);
+  assert.equal(s.view.live.actions.install, undefined);
+  assert.deepEqual(s.calls.map(call => call.method.method), ["List", "Watch", "Look", "List", "List"]);
+});
+
 test("T2609 an absent socket gets three retries and leaves the catalog unavailable", async t => {
   const tick = clock(t);
   let transfers = 0;
@@ -230,6 +246,79 @@ test("T2609 replacing the inventory cancels paused Text and Art reads", async t 
   await tick(60_000);
   assert.equal(reads.length, 3);
   assert.equal(s.view.live.total, 0);
+});
+
+test("Software's default session manages an account copy without refreshing a metered catalog", { timeout: 5000 }, async t => {
+  const db = await LiveDb.open(":memory:");
+  createStoreIndex(db);
+  setDb(db);
+  const copy = { id, source: publisher.name, branch: "stable", commit: "a".repeat(64), place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: true, others: [] };
+  const sources = [{ ...publisher, catalogue: undefined, catalogue_missing: "never-fetched", catalogue_fetch: "metered" }];
+  const requests = { List: Promise.withResolvers(), Access: Promise.withResolvers(), Update: Promise.withResolvers() };
+  const service = await controllers.startFakeService(appsService.list.service, call => {
+    if (call.method === "Watch") {
+      call.progress({ jobs: [], updates: "on", sources_mark: "v1" });
+    } else {
+      requests[call.method]?.resolve(call);
+    }
+  });
+  const previous = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = service.folder;
+  let root, view;
+  t.after(async () => {
+    await act(() => root?.unmount());
+    if (previous === undefined) {
+      delete process.env.XDG_RUNTIME_DIR;
+    } else {
+      process.env.XDG_RUNTIME_DIR = previous;
+    }
+    await service.stop();
+    db.raw.close();
+  });
+  function Screen() {
+    view = useMarket({ section: "library", selection: { id }, query: "", limit: 24 });
+    return null;
+  }
+  await act(() => { root = create(createElement(Screen)); });
+  assert.equal(view.live.store.canManage, true);
+  await act(async () => {
+    const list = await requests.List.promise;
+    list.answer({ apps: [copy], sources, image_apps: "known", sources_mark: "v1" });
+    await list.left;
+  });
+  await act(async () => {
+    const access = await requests.Access.promise;
+    access.answer({ ...copy, first_start_missing: "not-for-you", asks: ["files"], access: {
+      gets: [], refused: [{ what: { kind: "folder", name: "home", level: "write" }, part: [] }],
+    } });
+    await access.left;
+  });
+  const report = view.live.store.page.access.value;
+  assert.equal(report.commit, copy.commit);
+  assert.deepEqual(report.isFirstStart, { kind: "missing", reason: "not-known" });
+  assert.deepEqual(report.access, { kind: "missing", reason: "not-known" });
+  assert.equal(report.hasRequests, undefined);
+  assert.equal(report.summaryGrants, undefined);
+  const { update, remove } = view.live.actions;
+  await act(() => { update(); update(); remove(); });
+  const write = await requests.Update.promise;
+  assert.deepEqual(write.parameters, { id, installations: ["first"] });
+  assert.deepEqual(service.calls.toSorted(), ["Access", "List", "Update", "Watch"]);
+});
+
+test("a missing catalog without a fetch state gets one delayed List and no implicit download", async t => {
+  const tick = clock(t);
+  const s = await open(t, "missing-catalog", async () => []);
+  const missing = { ...publisher, catalogue: undefined, catalogue_missing: "never-fetched" };
+  await s.list([missing]);
+  await tick(299_999);
+  assert.deepEqual(s.calls.map(call => call.method.method), ["List", "Watch"]);
+  await tick(1);
+  assert.deepEqual(s.calls.map(call => call.method.method), ["List", "Watch", "List"]);
+  await s.list([missing]);
+  await tick(600_000);
+  assert.deepEqual(s.calls.map(call => call.method.method), ["List", "Watch", "List"]);
 });
 
 test("browse mode reads the local catalog and installed apps without permission or management calls", async t => {
@@ -422,6 +511,7 @@ test("a read-only catalog still describes the selected app without granting an i
   assert.equal(page.target, 128);
   assert.equal(s.view.live.selected.version, undefined);
   assert.equal(s.view.live.actions.install, undefined);
+  assert.equal(s.view.live.store.canManage, false);
   await act(() => s.view.live.store.reload());
   await s.list([publisher]);
   assert.equal(page.releases, 1);
@@ -429,6 +519,24 @@ test("a read-only catalog still describes the selected app without granting an i
   assert.equal(s.view.live.selected.name, id);
   assert.equal(s.view.live.selected.summary, "");
   assert.equal(s.view.live.actions.install, undefined);
+});
+
+test("an older service refusing Access leaves the installed copy readable and retires its actions", async t => {
+  const s = await open(t, "read-only-library", async () => []);
+  const copy = { id, source: publisher.name, branch: "stable", commit: "v1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: true, others: [] };
+  await s.answer(appsService.list, { apps: [copy], sources: [publisher], image_apps: "known", sources_mark: "v1" });
+  await s.render({ section: "library", selection: { id } });
+  const previous = s.view;
+  await act(async () => s.all(appsService.access)[0].resolve({
+    kind: "failed", error: "com.rougeos.Apps.NotAllowed", parameters: {},
+  }));
+  assert.equal(s.view.live.selected.id, id);
+  assert.equal(s.view.live.store.canManage, false);
+  assert.equal(s.view.live.actions.remove, undefined);
+  assert.equal(s.view.live.actions.update, undefined);
+  await act(() => { previous.change(id, "start"); previous.change(id, "remove"); });
+  assert.deepEqual(s.calls.map(call => call.method.method), ["List", "Watch", "Access"]);
 });
 
 test("default Art rechecks a changed edition once and never shows provisional pixels", { timeout: 5000 }, async t => {
@@ -641,3 +749,205 @@ test("active updates remain on the page when the inventory no longer advertises 
   await s.watch([{ ...job, source: "other" }]);
   assert.deepEqual(s.view.apps, []);
 });
+
+// A source's fetch is part of the service's mark of all sources, so its end
+// reaches an open page as a Watch with another mark and one more List (T851).
+const unreached = { ...publisher, name: "first", title: "First", mark: "unreached",
+  catalogue: undefined, catalogue_missing: "never-fetched", catalogue_fetch: "fetching" };
+const looked = { id, source: "primary", branch: "stable", commit: "v2", name: "Map", can: "yes",
+  disk: 12, download: 10, brings: [], permissions: { gets: [], refused: [] } };
+
+async function chosen(t, name) {
+  const s = await open(t, name, async (source, arch) => [{
+    bundle: `app/${id}/${arch}/stable`, name: "Map", summary: source.title,
+  }]);
+  await s.list([unreached, publisher]);
+  await s.render({ selection: s.view.live.selectionFor(s.view.apps[0]) });
+  const { choices } = s.view.live.store.page;
+  assert.equal(choices.status, "pending");
+  await s.render({ selection: choices.choose(choices.available[0]) });
+  assert.equal(s.all(appsService.look).length, 1);
+  let mark = 1;
+  // The other source's fetch ends, and the chosen one is what `changed` says.
+  s.fetchEnds = async (changed = publisher) => {
+    const sources_mark = `v${++mark}`;
+    const before = s.all(appsService.list).length;
+    await act(() => s.all(appsService.watch)[0].onProgress(
+      appsService.watch.read({ jobs: [], updates: "on", sources_mark })));
+    assert.equal(s.all(appsService.list).length, before + 1, "the Watch asked for a List");
+    assert.equal(s.view.live.actions.install, undefined, "no press while the List is pending");
+    await s.answer(appsService.list, { apps: [], image_apps: "known", sources_mark,
+      sources: [{ ...unreached, catalogue_fetch: "offline" }, changed] });
+  };
+  return s;
+}
+
+test("T851 a Look still pending when another source's fetch ends is kept, not asked again", async t => {
+  const s = await chosen(t, "fetch-pending");
+  await s.fetchEnds();
+  assert.equal(s.view.live.store.page.isLookDeferred, false);
+  assert.equal(s.all(appsService.look).length, 1);
+  assert.equal(s.all(appsService.look)[0].signal.aborted, false);
+  assert.equal(s.view.live.store.page.offered.kind, "loading");
+  await s.answer(appsService.look, looked);
+  assert.equal(typeof s.view.live.actions.install, "function");
+});
+
+test("T851 an answered Look stays through another source's fetch, also a second time", async t => {
+  const s = await chosen(t, "fetch-answered");
+  await s.answer(appsService.look, looked);
+  await s.fetchEnds();
+  await s.fetchEnds();
+  assert.equal(s.view.live.store.page.isLookDeferred, false);
+  assert.equal(s.view.live.store.page.offered.value.commit, "v2");
+  assert.equal(s.all(appsService.look).length, 1);
+  const { install } = s.view.live.actions;
+  await act(() => install());
+  assert.deepEqual(s.all(appsService.install).map(call => call.args), [{ id, source: "primary", commit: "v2" }]);
+});
+
+test("T851 a failed Look stays failed through another source's fetch, with no Install", async t => {
+  const s = await chosen(t, "fetch-failed");
+  await act(async () => s.all(appsService.look)[0].resolve({ kind: "unknown", reason: "closed" }));
+  await s.fetchEnds();
+  assert.equal(s.view.live.store.page.offered.kind, "unknown");
+  assert.equal(s.view.live.actions.install, undefined);
+  assert.equal(s.all(appsService.look).length, 1);
+});
+
+test("T851 a new edition of the chosen catalog asks again before offering Install", async t => {
+  const s = await chosen(t, "fetch-edition");
+  await s.answer(appsService.look, looked);
+  await s.fetchEnds({ ...publisher, catalogue: { ...publisher.catalogue, mark: "next" } });
+  assert.equal(s.all(appsService.look).length, 2);
+  assert.equal(s.view.live.actions.install, undefined);
+  await s.answer(appsService.look, { ...looked, commit: "v3" });
+  assert.equal(s.view.live.store.page.offered.value.commit, "v3");
+  assert.equal(typeof s.view.live.actions.install, "function");
+});
+
+test("T851 another source under the chosen name drops the answer, with no Install and no Look", async t => {
+  const s = await chosen(t, "fetch-replaced");
+  await s.answer(appsService.look, looked);
+  await s.fetchEnds({ ...publisher, mark: "second",
+    catalogue: { ...publisher.catalogue, source_mark: "second" } });
+  assert.equal(s.view.live.actions.install, undefined);
+  assert.equal(s.view.live.store.page.offered, undefined);
+  assert.equal(s.all(appsService.look).length, 1);
+});
+
+test("T851 a removed app's page keeps the name it had, not its ID", async t => {
+  const s = await open(t, "removed-name", async () => undefined);
+  const copy = { id, name: "Map", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: false, others: [] };
+  const list = apps => s.answer(appsService.list,
+    { apps, sources: [publisher], image_apps: "known", sources_mark: "v1" });
+  await list([copy]);
+  await s.render({ section: "library" });
+  await s.render({ section: "library", selection: s.view.live.selectionFor(s.view.apps[0]) });
+  await act(() => s.view.live.actions.remove());
+  await act(() => s.view.live.store.reload());
+  assert.equal(s.view.live.selected.name, "Map", "while the List is pending");
+  await list([]);
+  assert.equal(s.view.live.store.page.installed, undefined);
+  assert.equal(s.view.live.selected.name, "Map");
+});
+
+test("T851 a removed app is said to be open only while the service says so", async t => {
+  const s = await open(t, "removed-open", async () => undefined);
+  const copy = { id, name: "Map", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: true, update: false, others: [] };
+  const kept = running => ({ id, name: "Map", removed: 50, has_data: "yes", running,
+    branches: [{ branch: "stable", source: "primary", installation: "first" }] });
+  const list = (fields, open_mark) => s.answer(appsService.list, { apps: [], sources: [publisher],
+    image_apps: "known", kept_apps: "known", sources_mark: "v1", open_mark, ...fields });
+  const opened = open_mark => act(() => s.all(appsService.watch)[0].onProgress(
+    appsService.watch.read({ jobs: [done], updates: "on", sources_mark: "v1", open_mark })));
+  const done = { job: "gone", id, kind: "remove", by: "person", source: "primary", step: "done", changed: true, restart: false };
+  await list({ apps: [copy] }, "open");
+  await s.render({ section: "library" });
+  await s.render({ section: "library", selection: s.view.live.selectionFor(s.view.apps[0]) });
+  await act(() => s.view.live.actions.remove());
+  await act(async () => s.all(appsService.remove)[0].resolve({ kind: "done", value: { job: "gone" } }));
+  await opened("open");
+  assert.equal(s.view.live.isRemovedButOpen, false, "the List has not said it yet");
+  await list({ kept: [kept(true)] }, "open");
+  assert.equal(s.view.live.isRemovedButOpen, true);
+  // Closing it changes the mark of what is open, which asks for one List.
+  await opened("closed");
+  assert.equal(s.view.live.isRemovedButOpen, true, "until the next List answers");
+  await list({ kept: [kept(false)] }, "closed");
+  assert.equal(s.view.live.isRemovedButOpen, false);
+  // What is open cannot be told: nothing is claimed.
+  await act(() => s.view.live.store.reload());
+  await s.answer(appsService.list, { apps: [], sources: [publisher], image_apps: "known", kept_apps: "known",
+    sources_mark: "v1", open_mark_missing: "not-known", kept: [kept(false)] });
+  assert.equal(s.view.live.isRemovedButOpen, false);
+  assert.equal(s.all(appsService.look).length, 0);
+});
+
+// A source without a list, as List says it: what the page says comes from why (T3037).
+const listless = fetch => ({ ...unreached, catalogue_fetch: fetch });
+const editions = async (_, arch) => [{ bundle: `app/${id}/${arch}/stable`, name: "Map" }];
+
+for (const word of ["fetching", "offline", "failed", "metered"]) {
+  test(`T3037 a source with no list because it is ${word} gives that reason`, async t => {
+    const s = await open(t, `reason-${word}`, editions);
+    await s.list([listless(word), publisher]);
+    assert.equal(s.view.live.hasMissing, true);
+    assert.equal(s.view.live.missingReason, word);
+  });
+}
+
+test("T3037 of several reasons the one a person can act on first is given", async t => {
+  const s = await open(t, "reason-first", editions);
+  const rows = words => words.map((word, n) => ({ ...listless(word), name: "s" + n }));
+  for (const [words, reason] of [
+    [["fetching", "failed", "metered", "offline"], "offline"],
+    [["fetching", "failed", "metered"], "metered"],
+    [["fetching", "failed"], "failed"],
+    [[undefined, "fetching"], "fetching"],
+    [[undefined], undefined],
+    [["a-later-word"], undefined],
+  ]) {
+    await act(() => s.view.live.store.reload());
+    await s.list([...rows(words), publisher]);
+    assert.equal(s.view.live.missingReason, reason, String(words));
+    assert.equal(s.view.live.hasMissing, true);
+  }
+  // A source that is off, or still has an older list, is not missing.
+  await act(() => s.view.live.store.reload());
+  await s.list([{ ...listless("offline"), state: "off" }, { ...publisher, catalogue_fetch: "offline" }]);
+  assert.equal(s.view.live.missingReason, undefined);
+});
+
+test("T3037 a list that arrives late is imported without a press and the reason goes", async t => {
+  const s = await open(t, "late", editions);
+  await s.list([listless("fetching")]);
+  assert.equal(s.view.live.total, 0);
+  assert.equal(s.view.live.missingReason, "fetching");
+  await act(() => s.all(appsService.watch)[0].onProgress(
+    appsService.watch.read({ jobs: [], updates: "on", sources_mark: "v2" })));
+  // The words do not change while the List is read again.
+  assert.equal(s.view.live.missingReason, "fetching");
+  await s.answer(appsService.list, { apps: [], image_apps: "known", sources_mark: "v2",
+    sources: [{ ...publisher, name: "first", title: "First" }] });
+  assert.equal(s.view.live.total, 1);
+  assert.equal(s.view.live.hasMissing, false);
+  assert.equal(s.view.live.missingReason, undefined);
+});
+
+for (const word of ["offline", "failed"]) {
+  test(`T3037 a List is asked again without a press after a source was ${word}`, async t => {
+    const tick = clock(t);
+    const s = await open(t, `again-${word}`, editions);
+    await s.list([listless(word), publisher]);
+    assert.equal(s.all(appsService.list).length, 1);
+    await tick(300_000);
+    assert.equal(s.all(appsService.list).length, 2);
+    await s.answer(appsService.list, { apps: [], image_apps: "known", sources_mark: "v1",
+      sources: [{ ...publisher, name: "first", title: "First" }, publisher] });
+    assert.equal(s.view.live.missingReason, undefined);
+    assert.equal(s.view.live.hasMissing, false);
+  });
+}

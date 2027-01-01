@@ -310,6 +310,7 @@ function batch2() {
       steps: [fill('M15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3Z'), cut('M15 3v5a1 1 0 0 0 1 1h5'), knock(stroke('M18 15v6m3-3h-6'))],
     },
     // On the body of volume-2's twin above, so that it does not move when the level changes.
+    'volume-zero': { lucide: 'volume', note: 'The speaker alone, filled: nothing is heard at this level (T2762). The concept "volume" above is volume-2\'s twin.', steps: [fill(SPEAKER)] },
     'volume-1': { lucide: 'volume-1', note: 'The speaker is filled; the wave stays a stroke.', steps: [fill(SPEAKER), stroke('M16 9a5 5 0 0 1 0 6')] },
     'volume-x': { lucide: 'volume-x', note: 'The speaker is filled; the cross stays strokes.', steps: [fill(SPEAKER), stroke('M16.5 14.5l5-5M16.5 9.5l5 5')] },
   };

@@ -16,6 +16,8 @@ interface WifiPasswordProps {
   readonly question: WifiQuestion;
   /** The key (test id) of the element it opens from. */
   readonly anchor: string;
+  /** The control that asked, where it is not the anchor. */
+  readonly opener?: string;
   readonly testID: string;
 }
 
@@ -54,7 +56,7 @@ const Buttons = tiwi.view`
 //
 
 export const WifiPassword: FC<WifiPasswordProps> = props => {
-  const { question, anchor, testID } = props;
+  const { question, anchor, opener, testID } = props;
   const { opening, name, password, isJoining, refusal, join, cancel } = question;
   // The opening of the question in which the letters were asked for, never kept: each opening starts as
   // dots, also one that takes an open one's place. They are dots at the join too, and at the lock, which
@@ -80,7 +82,7 @@ export const WifiPassword: FC<WifiPasswordProps> = props => {
   const reason = refusal === "wrong" ? t`The password is wrong.` : t`Enter the password.`;
 
   return (
-    <Popover label={t`Wi-Fi Password`} anchor={anchor} align="end" testID={testID} onClose={isJoining ? () => undefined : cancel}>
+    <Popover label={t`Wi-Fi Password`} anchor={anchor} opener={opener} align="end" testID={testID} onClose={isJoining ? () => undefined : cancel}>
       <Form>
         <Title $size="sm"><Tr>Password for “{name}”</Tr></Title>
         <PasswordInput

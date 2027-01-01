@@ -27,6 +27,24 @@ const LINE: usize = 1 << 20;
 const KEYS: usize = 8;
 const KEY: usize = 32;
 
+/// The titles of a bar, and how long they may be together as they are told: they are all on show at once, and the
+/// program that draws them takes each line in the thread that draws. Real apps have some ten, of a few hundred
+/// bytes together.
+const TITLES: usize = 64;
+const BAR_LINE: usize = 32 << 10;
+
+/// A bar's items within those limits: the first of them.
+pub fn bar(mut items: Vec<Json>) -> Vec<Json> {
+    let mut length = 2;
+    let fits = items.iter().take(TITLES).take_while(|item| {
+        length += item.to_string().len() + 1;
+        length <= BAR_LINE
+    });
+    let fits = fits.count();
+    items.truncate(fits);
+    items
+}
+
 /// What is asked of each item: no pictures.
 pub const PROPERTIES: [&str; 8] = ["type", "label", "enabled", "visible", "shortcut", "toggle-type", "toggle-state", "children-display"];
 

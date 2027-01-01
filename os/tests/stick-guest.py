@@ -16,6 +16,7 @@ As I17 and I18 (task T2016) it runs on that stick with one damaged byte, in the
 standard system and in the second one, with a disk i17-t or i18-t.
 """
 import fcntl
+import glob
 import hashlib
 import json
 import mmap
@@ -80,6 +81,31 @@ def allowed(unit, may):
     return unit in may or ("@" in name and f"{name.split('@')[0]}@.{kind}" in may)
 
 
+def sockets():
+    """What waits for anybody, in ss's columns: kind, state, two queues, own
+    address, process. From /proc, but for TCP: ss asks the kernel's UNIX_DIAG
+    and UDP_DIAG for the rest, which ours has not."""
+    held = {}
+    for fd in glob.glob("/proc/[0-9]*/fd/*"):
+        try:
+            held.setdefault(os.readlink(fd), open(fd.split("/fd/")[0] + "/comm").read().strip())
+        except OSError:
+            pass  # it ended meanwhile
+    who = lambda inode: held.get(f"socket:[{inode}]", "?").replace(" ", "_")
+    heard = [["tcp", *l.split()] for l in sh("ss", "-ltHnp").stdout.splitlines()]
+    for name in ("udp", "udp6"):
+        for f in map(str.split, open(f"/proc/net/{name}").readlines()[1:]):
+            if f[3] == "07":
+                heard.append([name, "UNCONN", "0", "0", f[1], who(f[9])])
+    kinds = {"0001": "u_str", "0002": "u_dgr", "0005": "u_seq"}
+    for f in (l.split(None, 7) for l in open("/proc/net/unix").readlines()[1:]):
+        is_listening = int(f[3], 16) & 0x10000 != 0
+        if is_listening or f[5] == "01":  # or at no other end
+            at = f[7].strip() if len(f) > 7 else "*"
+            heard.append([kinds[f[4]], "LISTEN" if is_listening else "UNCONN", "0", "0", at, who(f[6])])
+    return heard
+
+
 def units(key="only what may run"):
     with open(MAY_RUN) as f:
         may = {l.strip() for l in f if l.strip() and not l.startswith("#")}
@@ -89,11 +115,13 @@ def units(key="only what may run"):
     others = [u for u in active if not allowed(u, may)]
     say(key, r.returncode == 0 and "rouge-installer.socket" in active and not others,
         f"{len(active)} units active; not in the list: {others}")
-    heard = [l.split() for l in sh("ss", "-lxtuHp").stdout.splitlines()]
+    heard = sockets()
     # The screen's own sockets, in its user's folder (T2512): Wayland's, and the
     # one where a sign-out is said to the compositor (specs/34-session.md).
     uid = sh("id", "-u", "rouge-setup").stdout.strip()
-    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/", f"/run/user/{uid}/wayland-",
+    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/",
+            "/run/rouge-voice/speech-dispatcher/speechd.sock",  # systemd's: a line asked for starts the voice (T2650)
+            f"/run/user/{uid}/wayland-",
             f"/run/user/{uid}/rouge-compositor/session")
 
     def fine(kind, at):
@@ -142,6 +170,22 @@ def engine_mounts():
             except OSError:
                 pass
     return sorted(found)
+
+
+def left_behind(seconds=120):
+    """(the engine's processes, its mounts, the seconds waited), once none of
+    either is left, or what still is after seconds. A killed engine is not gone
+    at once: its last thread commits the target's file system as it unmounts
+    it, which lasts as long as the disk takes; until then the process is a
+    zombie and the disk is in use."""
+    began = time.monotonic()
+    while True:
+        left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
+        mounts = engine_mounts()
+        waited = time.monotonic() - began
+        if not (left or mounts) or waited > seconds:
+            return left, mounts, waited
+        time.sleep(0.5)
 
 
 def bus_starts_nothing():
@@ -246,7 +290,12 @@ def plan(disk):
 
 
 def start(disk):
-    return call("Start", plan=plan(disk))
+    """call("Start") for a new plan of the disk. A refused Plan is told as
+    what it is: its words sent as a plan would be refused for their length."""
+    got, why = call("Plan", disk=disk)
+    if not got:
+        return None, f"Plan: {why}"
+    return call("Start", plan=got["plan"]["plan"])
 
 
 SCREEN = "rouge-setup-screen.service"
@@ -481,10 +530,9 @@ def main():
     s = wait(lambda s: not s["state"].startswith("unread"), 60)
     say("killed: failed", s["state"] == "failed" and not s["disk_untouched"] and s.get("start_windows") is True,
         json.dumps([s["state"], s.get("note"), s.get("start_windows")]))
-    left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
-    mounts = engine_mounts()
+    left, mounts, waited = left_behind()
     say("killed: nothing left", held and not left and not mounts,
-        f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}")
+        f"mounted before: {len(held)}; {waited:.0f} s on, processes: {left!r}, mounts: {mounts}")
     say("killed: unfinished disk", "rouge-incomplete" in labels(target), f"partitions: {labels(target)}")
     on_terminal("cannot come: how it ended is said", "the chosen disk is not installed")
     able_to_come()
@@ -496,16 +544,14 @@ def main():
     began = time.monotonic()
     sh("systemctl", "stop", "rouge-installer.service")
     took = time.monotonic() - began
-    time.sleep(5)  # as after the kill: a PID namespace takes a moment to go
-    left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
-    mounts = engine_mounts()
+    left, mounts, waited = left_behind()
     after = sh("journalctl", "-b", "-u", "rouge-installer", "-o", "cat", "--no-pager").stdout
     s = state()
     say("stopped: failed", why is None and s["state"] == "failed" and not s["disk_untouched"]
         and (s.get("note") or {}).get("code") == "stopped" and "the installation stops" in after and took < 60,
         f"Start: {why or 'taken'}; stop took {took:.0f} s; {json.dumps([s['state'], s.get('note')])}")
     say("stopped: nothing left", held and not left and not mounts and "rouge-incomplete" in labels(target),
-        f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}; partitions: {labels(target)}")
+        f"mounted before: {len(held)}; {waited:.0f} s on, processes: {left!r}, mounts: {mounts}; partitions: {labels(target)}")
 
     _, why = start(disk)
     say("a new plan is taken", why is None, f"Start: {why or 'taken'}")

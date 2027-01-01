@@ -1,12 +1,11 @@
 ---
 id: T2707
 title: Deps freshness pass: update Apps Rust and TS dependencies
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T06:23Z
-blocked: The Apps check for the Yarn migration passed. Compare the five apps with the final TypeScript versions and lock after Kit lands T2696 and T2704.
+updated: 2026-12-30T23:24Z
 ---
 
 ## Goal
@@ -16,7 +15,7 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
 ## Done when
 
 - [x] apps/app-store/catalog-reader/Cargo.lock is audited and updated with tests and notices green
-- [ ] All apps/*/package.json files have exact current versions aligned with the root workspace
+- [x] All apps/*/package.json files have exact current versions aligned with the root workspace
 
 ## Log
 
@@ -54,3 +53,25 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
 - 2026-12-30T06:23Z The final five suites on 337f9d8ab0 passed 1,222 tests with 102 skips on macOS. Files used two workers. The chooser took 4.38 s. A serial run had cleared the chooser but timed out on pending selection and the next restore check saw an extra window. Both passed in the two earlier runs and the two-worker run. No test or time limit changed.
   - Read Kit run 52683698726. Both Linux unit jobs and the judged result passed. I confirmed the move between builds 79 and 80 with Kit. T503 and T507 record the separate branch checks.
 - 2026-12-30T06:23Z blocked: The Apps check for the Yarn migration passed. Compare the five apps with the final TypeScript versions and lock after Kit lands T2696 and T2704.
+- 2026-12-30T09:34Z T2696 landed at c0284a389b. I compared the root manifest, yarn.lock and all five app manifests on main with 337f9d8ab0, the revision used for the five app suites. They match exactly. React and its test renderer are at 19.3.1 where declared and Preview uses TypeScript 7.0.2. The final comparison waits for the TypeScript update in T2704.
+- 2026-12-30T09:34Z blocked: Waiting for the TypeScript update in Kit T2704. Compare the five app manifests and Yarn lockfile with the versions Kit lands.
+- 2026-12-30T09:36Z Kit started the TypeScript work on kit/t2704-ts-deps. Kit will send the candidate once its types and unit tests pass. The change is separate from desktop 81.
+- 2026-12-30T09:56Z unblocked: Kit supplied the TypeScript 7.1.2 candidate f2e3cab8bf. Checking the five Apps manifests, workspace links, lock file and suites before the final comparison on main.
+- 2026-12-30T09:56Z At f2e3cab8bf the offline immutable install and lock check passed with Node 26.15.1. All 60 Apps references match the lock, including 51 workspace links, four React and four test renderer pins at 19.3.1 and Preview’s TypeScript 7.1.2.
+  - All five suites passed on macOS. Software passed 269, Files 775, Preview 26, Settings 124 and Task Manager 29. Files skipped 100 and Preview skipped two. Files ran with two workers and unchanged time limits.
+- 2026-12-30T09:56Z blocked: Waiting for Kit T2704 to land. Compare the five Apps manifests and lock file on main against f2e3cab8bf.
+- 2026-12-30T10:09Z Cosmos landed in desktop 80, adding a sixth manifest with seven local dependencies. I checked the 67 Apps references on 2ccd649152 and on a local merge of that revision with f2e3cab8bf. All matched in each tree. Preview changes from TypeScript 7.0.2 to 7.1.2.
+- 2026-12-30T10:09Z blocked: Waiting for Kit T2704 to land. Compare all six Apps manifests and the lock file on main with the tested TypeScript candidate plus Cosmos.
+- 2026-12-30T18:53Z unblocked: The desktop 82 branch combines T2704 with Notes and Cosmos. Checking the seven Apps manifests and lock entries now, with the final comparison on main still required.
+- 2026-12-30T18:54Z I checked all 79 dependency references in the seven app manifests against the desktop 82 lock file at dfc6c7a9b1. All 68 local links resolve to the intended workspaces. Five apps pin React and the test renderer at 19.3.1. Preview pins TypeScript at 7.1.2. All 11 external pins match the root.
+  - Compared with f2e3cab8bf, only the Cosmos and Notes workspace entries were added to the lock. The five earlier manifests are identical. The other two match their tested revisions.
+- 2026-12-30T18:54Z blocked: Waiting for desktop 82 to land with T2704. Compare all seven Apps manifests and the Yarn lock file on main with the checked desktop branch.
+- 2026-12-30T21:20Z The final desktop 82 branch at e145773f87 passed the same audit. All seven manifests and all 79 package references agree with the lock. The comparison on main still follows landing.
+- 2026-12-30T23:24Z unblocked: Desktop 82 landed at 3fe5ae3bbe. Compared the seven manifests and lock file with the tested tree.
+- 2026-12-30T23:24Z I read Kit run 52847237999 and desktop run 52846192263. Both passed. The manifests and lock file match 4343c3436e. I repeated the audit on main. All 68 local links and 11 registry pins match, including TypeScript 7.1.2 for Preview and React 19.3.1 in five apps.
+- 2026-12-30T23:24Z checked: All apps/*/package.json files have exact current versions aligned with the root workspace
+- 2026-12-30T23:24Z done
+
+## Result
+
+The catalog reader and licenses passed on both processors. All 79 dependency references in the seven Apps packages match the root workspace and lock file on main.

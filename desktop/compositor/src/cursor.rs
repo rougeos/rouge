@@ -5,7 +5,9 @@
 //! does. A client names a standard shape (cursor-shape-v1), and the near
 //! names share one of ours (`ours`, and the table in docs/cursors.md); a
 //! client's own surface cursor is drawn as it is. Without a painter, or
-//! while a piece is being asked, the built-in arrow below.
+//! while a piece is being asked, ours from the theme on the image
+//! (theme_cursor.rs); the built-in arrow below is the last way, where
+//! that can not be read.
 
 use smithay::backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer};
 use smithay::input::pointer::CursorIcon;
@@ -110,8 +112,8 @@ pub fn for_edges(edges: u32) -> &'static str {
 /// What the pointer shows this frame, made before the scene
 /// (`Comp::cursor_prepare`): the piece and the spinner's cell, each with
 /// its top-left corner from the pointer, in pixels, its size in points
-/// and in pixels. Empty: the scene draws as before (the built-in arrow, or
-/// a client's surface).
+/// and its buffer's in pixels. Empty: the scene draws the built-in arrow,
+/// or a client's surface.
 #[derive(Default)]
 pub struct Draw {
     pub piece: Option<Shown>,
@@ -309,38 +311,66 @@ impl crate::state::Comp {
         turning
     }
 
-    /// Our drawing of `l` into `cursor_draw`; true if its cell turns.
+    /// Our drawing of `l` into `cursor_draw`: the painter's; where it has
+    /// none to give, the theme's. True if it turns: the next frame is asked
+    /// for.
     fn cursor_build(&mut self, screen: ScreenId, l: Look, scale: f64, s120: u32) -> bool {
+        let painted = self.cursor_painted(screen, l, scale, s120);
+        if let Some((draw, turns, true)) = painted {
+            self.cursor_draw = draw;
+            return turns;
+        }
+        if let Some(turns) = self.cursor_themed(l, scale) {
+            return turns;
+        }
+        // No theme: a spinner's ring made in code, if that is all there is
+        // (else nothing of ours, and `pointer` draws as before).
+        let Some((draw, turns, _)) = painted else { return false };
+        self.cursor_draw = draw;
+        turns
+    }
+
+    /// The painter's drawing of `l`, whether it turns, and whether all of it
+    /// is the painter's (false: a spinner's ring made in code). None while a
+    /// piece is missing: a cursor of two parts (the progress arrow and its
+    /// spinner) is never shown with one alone.
+    fn cursor_painted(&mut self, screen: ScreenId, l: Look, scale: f64, s120: u32) -> Option<(Draw, bool, bool)> {
         let px = |pt: f64| (pt * scale).round() as i32;
-        // Built here and published whole at the end: a cursor of two parts
-        // (the progress arrow and its spinner) is never shown with one
-        // alone; a miss on either leaves nothing of ours, and the client's
-        // own picture, if it sent one, is drawn instead.
         let mut draw = Draw::default();
         // The hot spot, in pixels from the box's corner: the piece's, or
         // the disc's centre for the wait cursor (no piece).
         let mut hot = None;
         if !l.cell_only {
             let (w, h) = (px(l.size.0 as f64).max(1) as u32, px(l.size.1 as f64).max(1) as u32);
-            let Some(key) = crate::painter::Key::new(crate::painter::CURSOR, 0, w, h, s120, crate::painter::Appearance::Light, l.name) else { return false };
+            let key = crate::painter::Key::new(crate::painter::CURSOR, 0, w, h, s120, crate::painter::Appearance::Light, l.name)?;
             self.painter.want(&key);
-            // Not painted yet, or no painter: the built-in arrow.
-            let Some((buf, a, b)) = self.painter.cursor(&key) else { return false };
+            let (buf, a, b) = self.painter.cursor(&key)?;
             draw.piece = Some((buf, Point::from((-a, -b)), (l.size.0 as i32, l.size.1 as i32), (w as i32, h as i32)));
             hot = Some((a, b));
         }
-        let Some(spin) = l.spin else {
-            self.cursor_draw = draw;
-            return false;
-        };
+        let Some(spin) = l.spin else { return Some((draw, false, true)) };
         let side = px(spin.side as f64).clamp(1, crate::painter::SPINNER_CELL_MAX as i32) as u32;
-        let Some((buf, sheet)) = self.spinner_cell(screen, true, side, s120) else { return false };
+        let (buf, sheet) = self.spinner_cell(screen, true, side, s120)?;
         let (cx, cy) = (px(spin.centre.0), px(spin.centre.1));
         let (hx, hy) = hot.unwrap_or((cx, cy));
         let corner = Point::from((cx - side as i32 / 2 - hx, cy - side as i32 / 2 - hy));
         draw.cell = Some((buf, corner, (spin.side as i32, spin.side as i32), (side as i32, side as i32)));
-        self.cursor_draw = draw;
-        sheet && !self.reduced_motion
+        Some((draw, sheet && !self.reduced_motion, sheet))
+    }
+
+    /// The theme's picture of `l` into `cursor_draw`, whole (a spinner
+    /// cursor's disc is in it); None if the theme has none. True if it turns.
+    fn cursor_themed(&mut self, l: Look, scale: f64) -> Option<bool> {
+        let cursor = self.cursor_theme.cursor(l.name, scale)?;
+        let turns = cursor.turns() && !self.reduced_motion;
+        let ms = if turns { self.start.elapsed().as_millis() as u64 } else { 0 };
+        let f = cursor.at(ms);
+        // The box in pixels, as the painter is asked for it; the hot spot goes with the picture's size.
+        let px = |pt: u32| (pt as f64 * scale).round().max(1.0);
+        let hot = |v: i32, out: f64, of: i32| (v as f64 * out / of as f64).round() as i32;
+        let corner = Point::from((-hot(f.hot.0, px(l.size.0), f.size.0), -hot(f.hot.1, px(l.size.1), f.size.1)));
+        self.cursor_draw = Draw { piece: Some((f.buf.clone(), corner, (l.size.0 as i32, l.size.1 as i32), f.size)), cell: None };
+        Some(turns)
     }
 }
 

@@ -60,7 +60,7 @@ tool kept refusing for three to five minutes (the machine is up: try again later
 status, 0 passed, 1 failed or lost, 4 queued or running. A call is asked again while the
 remote-access tool refuses it before it runs anything; a run's start is never given twice.
 """
-import base64, glob, gzip, json, os, re, secrets, shlex, shutil, subprocess, sys, tarfile, time
+import base64, glob, json, os, re, secrets, shlex, shutil, subprocess, sys, tarfile, time, zlib
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -78,14 +78,14 @@ END = re.compile(r"^KR-END (\d+) (\S+) (\S+)\s*$")
 # The machine's side: a bash script (bash 3.2: the machine is a Mac) sent whole with every call,
 # so the machine needs nothing installed or checked out beyond the repository's checkout. It keeps
 # everything under the checkout's gitignored build/: its own folder build/kit-remote/ (cargo's home,
-# npm's cache, locks, runs, scripts) and a worktree per branch, build/worktrees/kr-<branch>.
+# Yarn's cache, locks, runs, scripts) and a worktree per branch, build/worktrees/kr-<branch>.
 DRIVER = r'''
 set -uo pipefail
 export PATH="$HOME/.orbstack/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 root=$1; shift
 cd "$root" || { echo "KR-ERROR no checkout at the configured path"; exit 2; }
 R=$root/build/kit-remote
-mkdir -p "$R/cargo" "$R/npm" "$R/locks" "$R/runs" "$R/bin"
+mkdir -p "$R/cargo" "$R/yarn" "$R/locks" "$R/runs" "$R/bin"
 # Limits; build/kit-remote/limits.env on the machine overrides them.
 KR_SLOTS=2          # kit jobs at once; each has its own worktree and target folder (kit/docs/remote.md)
 KR_JOBS=6           # cargo's parallel jobs per kit job
@@ -192,8 +192,8 @@ trap 'echo "kit-remote: stopped"; finish 143' TERM INT
 got=$KR_GOT
 echo running >"$run/state"; date -u +%FT%TZ >"$run/started"
 git -C /src checkout -q --detach -f "$KR_SHA" && git -C /src clean -fdq || finish 125
-# Since T244 the npm workspace is the repository's root. A slot keeps ignored files between runs,
-# and a kit/node_modules from a run of an older commit would make npm take kit/ for the workspace.
+# Since T244 the Yarn workspace is the repository's root. A slot keeps ignored files between runs,
+# and a kit/node_modules from a run of an older commit would be found before the root's packages.
 if [ -f /src/package.json ]; then rm -rf /src/kit/node_modules; fi
 rm -rf /src/kit/target/target.kr-new
 size=$(du -sk /src/kit/target 2>/dev/null | cut -f1)
@@ -495,7 +495,7 @@ start-alone)
   gitdir=$(git rev-parse --path-format=absolute --git-common-dir)
   docker run -d --rm --name "kr-$id" --label kit-remote=1 \
     --shm-size=2g --cap-add SYS_NICE --memory "$KR_MEM" -w / \
-    "${mounts[@]}" -v "$gitdir:$gitdir" -v "$R/cargo:/cargo" -v "$R/npm:/home/ci/.npm" \
+    "${mounts[@]}" -v "$gitdir:$gitdir" -v "$R/cargo:/cargo" -v "$R/yarn:/home/ci/.yarn-global" \
     -v "$R/locks:/kr/locks" -v "$R/runs:/kr/runs" -v "$R/bin:/kr/bin:ro" \
     -e KR_ID="$id" -e KR_SHA="$sha" -e KR_BRANCH="$branch" -e KR_CMD="$command" -e KR_SLOTS="$KR_SLOTS" \
     -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e KR_INCREMENTAL_MAX_MB="$KR_INCREMENTAL_MAX_MB" -e KR_SCRATCH_DAYS="$KR_SCRATCH_DAYS" -e KR_SCRATCH_MAX_GB="$KR_SCRATCH_MAX_GB" \
@@ -533,7 +533,7 @@ list)
     printf '%-26s %-8s %-30s %s\n' "$d" "$st" "$(cat "$R/runs/$d/branch")" "$(head -n 1 "$R/runs/$d/command" | cut -c1-60)"
     if [ "$st" = queued ]; then w=$(waiting "$d" "$q"); [ -z "$w" ] || echo "                           waiting for a slot: $w"; fi
   done
-  # kit's own use (T456): its folder (cargo's home, npm's cache, the runs) and each slot, then
+  # kit's own use (T456): its folder (cargo's home, Yarn's cache, the runs) and each slot, then
   # its image. du reads them all: a few seconds to half a minute.
   use="kit's folder $(du -sk "$R" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}') GB (cargo's home $(du -sk "$R/cargo" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}'))"
   for s in $(seq 1 "$KR_SLOTS"); do
@@ -561,7 +561,7 @@ records) # one line a run made in the last $1 days, its fields between bars, fro
     ran() { LC_ALL=C grep -qE "$2" "$d/log" 2>/dev/null && printf '%s,' "$1"; }
     printf '%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$id" "$(cat "$d/branch")" "$(sec "$d/created")" "$(sec "$d/started")" "$(sec "$d/ended")" \
       "$(cat "$d/exit" 2>/dev/null || echo -)" \
-      "$(has addon 'build-addon|suite\.sh build|-p kit-(node-host|backend-rune)'; has cargo 'cargo (build|test|run|check|clippy)'; has compositor 'desktop/compositor'; has portal 'desktop/portal|desktop/[a-z-]+ '; has system 'cd (\.\./desktop/)?system|desktop/system|../desktop/system/tests'; has pinned 'taskset|cpuset|sched_setaffinity|chrt'; has bench 'tests/bench|_ab\.py|perf stat'; has npm 'npm (ci|test|run)'; has session 'session\.sh|behaviour\.sh|snapshots\.sh|conformance')" \
+      "$(has addon 'build-addon|suite\.sh build|-p kit-(node-host|backend-rune)'; has cargo 'cargo (build|test|run|check|clippy)'; has compositor 'desktop/compositor'; has portal 'desktop/portal|desktop/[a-z-]+ '; has system 'cd (\.\./desktop/)?system|desktop/system|../desktop/system/tests'; has pinned 'taskset|cpuset|sched_setaffinity|chrt'; has bench 'tests/bench|_ab\.py|perf stat'; has yarn 'yarn (install|test|run|workspace)'; has session 'session\.sh|behaviour\.sh|snapshots\.sh|conformance')" \
       "$(ran rune 'Compiling rune v'; ran kit 'Compiling kit-(node-host|backend-rune)'; ran compositor 'Compiling rouge-compositor'; ran any 'Compiling [a-z]')" \
       "$(sed -n 's/.*memory peaked at \([0-9]*\) MB.*/\1/p' "$d/log" 2>/dev/null | tail -n 1)"
   done
@@ -788,6 +788,7 @@ RUNS = github_runs.Runs()
 WAIT_END = 90 * 60        # a hosted job is stopped after 60 minutes; a wait ends after this
 COMMAND_MAX = 60000       # GitHub takes 65,535 characters for all inputs together
 PRIVATE = (("a path of someone's machine", r"/Users/\w|/home/(?!ci\b)\w"),
+           ("an archive with its maker's account name (tar --uid 0 --gid 0 --uname root --gname root)", r"ustar(\x0000|  \x00)(?!root\x00)\w"),
            ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY"),
            ("a token", r"\b(gh[pousr]_|github_pat_|sk-|xox[abp]-)\w{16}|\bAKIA[0-9A-Z]{16}"))
 RUST = re.compile(r"build-addon|suite\.sh build|cargo [^\n;&|]*-p (kit-|vinput)")
@@ -805,11 +806,13 @@ def gh(*args, data=None):
 def words(command):
     """The command with the scripts packed in it (base64, often gzipped) opened."""
     out = [command]
-    for b in re.findall(r"[A-Za-z0-9+/]{60,}={0,2}", command):
+    # (base64 breaks its lines where it is not told not to.)
+    for b in re.findall(r"[A-Za-z0-9+/]{60,}={0,2}", re.sub(r"(?<=[A-Za-z0-9+/]{60})\n(?=[A-Za-z0-9+/])", "", command)):
         try:
-            raw = base64.b64decode(b + "=" * (-len(b) % 4))
-            out.append((gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw).decode("utf-8", "replace"))
-        except (ValueError, OSError, EOFError):
+            # (What follows the packed part may hang on to it: a last odd letter, or bytes after its end.)
+            raw = base64.b64decode(b[:len(b) // 4 * 4])
+            out.append((zlib.decompressobj(31).decompress(raw) if raw[:2] == b"\x1f\x8b" else raw).decode("utf-8", "replace"))
+        except (ValueError, zlib.error):
             pass
     return "\n".join(out)
 

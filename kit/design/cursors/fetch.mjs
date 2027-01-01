@@ -156,16 +156,16 @@ function readXcursor(cursorsDir) {
   return kinds;
 }
 
-// SVG rendering, with resvg (pinned in tools/package.json, installed under build/ by npm ci).
+// SVG rendering, with resvg (pinned in tools/package.json, installed under build/ by Yarn).
 let resvg;
 async function rasterizer() {
   if (resvg) return resvg;
   const tools = path.join(work, "tools");
   fs.mkdirSync(tools, { recursive: true });
-  for (const f of ["package.json", "package-lock.json"]) fs.copyFileSync(path.join(here, "tools", f), path.join(tools, f));
+  for (const f of ["package.json", "yarn.lock"]) fs.copyFileSync(path.join(here, "tools", f), path.join(tools, f));
   if (!fs.existsSync(path.join(tools, "node_modules/@resvg/resvg-js"))) {
-    console.log("  installing the rasterizer (npm ci) under " + path.relative(root, tools));
-    execFileSync("npm", ["ci", "--silent", "--no-audit", "--no-fund"], { cwd: tools, stdio: "inherit" });
+    console.log("  installing the rasterizer (yarn install) under " + path.relative(root, tools));
+    execFileSync(path.join(root, "tools/yarn"), ["install", "--immutable"], { cwd: tools, stdio: "inherit" });
   }
   const { createRequire } = await import("node:module");
   resvg = createRequire(path.join(tools, "package.json"))("@resvg/resvg-js");

@@ -13,11 +13,11 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
-  track: rouge-apple-7.4-rev9
-  ref: rouge-apple-7.4.0-rev9-0-g8e3341044b78d6cdd47f643257864aa5353dbd7e
+  track: rouge-apple-7.4-rev10
+  ref: rouge-apple-7.4.0-rev10-0-g15052e09a8be467f48328a177c94406f7e259dac
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
-  ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
+  ref: freedesktop-sdk-26.08.6-240-g54059bef8f1ade4a78e8a87fdcf46b1cfbc405e8
   directory: .fdsdk
 - kind: local
   path: files/kernel
@@ -120,15 +120,23 @@ config:
       grep -qx 'CONFIG_IP_ADVANCED_ROUTER=y' "${cfg}"
       grep -qx 'CONFIG_IP_MULTIPLE_TABLES=y' "${cfg}"
       grep -qx 'CONFIG_IPV6_ROUTER_PREF=y' "${cfg}"
+      grep -qx 'CONFIG_INET_DIAG=m' "${cfg}"
+      grep -qx 'CONFIG_INET_TCP_DIAG=m' "${cfg}"
+      grep -qx 'CONFIG_DRM_ACCEL=y' "${cfg}"
+      grep -qx 'CONFIG_DRM_ACCEL_ANE=m' "${cfg}"
       for pruned in ARCH_QCOM ARCH_ROCKCHIP ARCH_TEGRA ARCH_MEDIATEK ARCH_EXYNOS \
                     DRM_AMDGPU DRM_NOUVEAU DRM_RADEON DRM_PANFROST DRM_MSM \
                     HYPERV XEN CHROME_PLATFORMS MELLANOX_PLATFORM \
-                    MODULE_COMPRESS_ZSTD UCLAMP_TASK_GROUP USB4_NET USB4_STREAM; do
+                    MODULE_COMPRESS_ZSTD UCLAMP_TASK_GROUP USB4_NET USB4_STREAM \
+                    INET_DIAG_DESTROY DRM_ACCEL_ANE_T6021 \
+                    DRM_ACCEL_ANE_KUNIT_TEST DRM_ACCEL_ANE_FW_KUNIT_TEST DRM_ACCEL_ANE_PM_KUNIT_TEST; do
         if grep -q "^CONFIG_${pruned}=[ym]\$" "${cfg}"; then
           echo "unexpected enabled config: CONFIG_${pruned}" >&2
           exit 1
         fi
       done
+      [ -f "%{install-root}%{indep-libdir}/modules/${rel}/kernel/drivers/accel/ane/ane.ko" ] || { echo "missing ane.ko" >&2; exit 1; }
+      [ ! -e "%{install-root}%{indep-libdir}/modules/${rel}/kernel/drivers/accel/ane/ane_t6021.ko" ] || { echo "unexpected ane_t6021.ko" >&2; exit 1; }
       dtbs="%{install-root}%{indep-libdir}/modules/${rel}/dtbs"
       [ -d "${dtbs}/apple" ] || { echo "missing ${dtbs}/apple" >&2; exit 1; }
       find "${dtbs}" -mindepth 1 -maxdepth 1 ! -name apple -exec rm -rf {} +

@@ -32,28 +32,84 @@
 //! whole box, whose key names the element and the source: a new surface is told by its own first
 //! layout, once, as the box is then (T688).
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, Weak};
 
 use kit_core::NodeId;
 use kit_core::protocol::Kind;
-use kit_core::surface::{self as ks, Alpha, Caret, Form, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Caret, CursorPicture, Form, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format, Matrix, Orient};
-use rune::{Align, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, Tx, VideoFrame, el};
+use rune::{Align, CursorImage, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, Tx, VideoFrame, el};
 
 use crate::HANDLE;
 use crate::view::Host;
 
+/// Whose the stroke of the fingers over a surface is.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Stroke {
+    /// The producer's: also one that began nowhere.
+    #[default]
+    Producers,
+    /// Begun, and not moved yet.
+    Unmoved,
+    /// What is around the element has it.
+    Free,
+}
+
+/// The producer's own picture as the pointer ([`SurfaceHold::cursor_picture`]). It is the arrow unless the whole
+/// of it lies over the surface, with nothing of ours in the way ([`RuneSurface::judge`]).
+#[derive(Clone, Copy, PartialEq)]
+struct Pointing {
+    image: CursorImage,
+    /// In points.
+    size: [f32; 2],
+    hot: [f32; 2],
+}
+
+/// Where the pointer was last heard of over the element: in the window, in the element, and the element's size.
+#[derive(Clone, Copy)]
+struct Place {
+    window: [f32; 2],
+    at: [f32; 2],
+    size: [f32; 2],
+}
+
+/// The most that the points looked at in a picture's box lie apart, in points.
+const APART: f32 = 12.0;
+
+/// What is drawn over the whole window and shows nothing of itself: the overlays' layer, whose open overlays are
+/// refused by name.
+const SEE_THROUGH: [&str; 1] = ["kit-overlays"];
+
 #[derive(Default)]
 struct State {
+    stroke: Stroke,
     client: Option<Arc<dyn SurfaceClient>>,
     /// [`SurfaceClient::is_picture_only`] of the last producer that had the surface: its picture stays.
     is_picture_only: bool,
     popup: Option<[f32; 4]>,
     cursor: ks::Cursor,
+    pointing: Option<Pointing>,
+    /// Where the pointer is, and whether the picture's box there lies wholly over the surface.
+    place: Option<Place>,
+    is_inside: bool,
+    /// The keys of this surface's own box and caret, as its element was last built.
+    keys: [String; 2],
+    /// A press of ours is being dragged, so its moves say where the pointer is.
+    is_dragged: bool,
+    /// Which look at the box is the newest: the answers of an older one are left.
+    look: u64,
+    /// The element's rect in the window as last laid out.
+    rect: Option<[f32; 4]>,
     caret: Option<Caret>,
     has_keyboard: bool,
+    /// The press of Quit that was left to the window, while the key is held: the producer hears nothing of it.
+    withheld: Option<Pressed>,
+    /// The modifier keys that the producer was told are down, by the kernel's numbers (Linux).
+    modifiers: Vec<u32>,
     /// Text that an input method makes is in the producer and not yet written.
     is_composing: bool,
     /// That text is gone, and the producer has not been told yet ([`RuneSurface::gives_up`]).
@@ -114,6 +170,9 @@ pub(crate) fn frame_stage(e: &rune::FrameStageEvent) {
 
 pub struct RuneSurface {
     name: String,
+    /// Moves when what is drawn here is another document, or another producer's: what was on its way to the
+    /// one before stops (surface_glide.rs).
+    pub(crate) document: AtomicU64,
     main: NativeSurface,
     popup: NativeSurface,
     /// Whose the surface is: the number of the hold that may put something on it, 0 for nobody. Held while it
@@ -144,6 +203,7 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
                 name: name.to_string(),
                 main: NativeSurface::new(),
                 popup: NativeSurface::new(),
+                document: AtomicU64::new(0),
                 holder: Mutex::default(),
                 state: Mutex::default(),
                 is_rebuilding: Arc::default(),
@@ -201,9 +261,58 @@ pub fn remove(name: &str) {
 
 static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// An overlay opened or closed: what a surface shows as the pointer depends on it.
+pub(crate) fn overlays_changed() {
+    REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
 /// Moves whenever a surface's popup, cursor or caret changes (the view's memo keys mix it in).
 pub fn revision() -> u64 {
     REVISION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+// The system's momentum after a lift. Our own scrolling has its own glide, so the window takes these events
+// before any element hears them (platform.rs, `on_scroll_event`); a surface's producer has no glide of
+// ours, and is given them.
+thread_local! {
+    // The window's hook and the elements' handlers run on the drawing thread.
+    static GLIDE: RefCell<Glide> = RefCell::default();
+}
+
+#[derive(Default)]
+struct Glide {
+    /// The surface whose stroke lifted, and where.
+    to: Option<(Weak<RuneSurface>, f32, f32, ks::Mods)>,
+    /// What came before that surface heard of the lift: the fingers' events wait for the next frame, and they
+    /// go to the producer first.
+    waiting: Vec<(f32, f32, ks::WheelPhase)>,
+}
+
+/// More than a frame's worth of them by far; with no surface to take them they are dropped.
+const WAITING: usize = 32;
+
+/// A new stroke of the fingers: what comes of the one before is over.
+pub(crate) fn fingers_began() {
+    GLIDE.take();
+}
+
+/// One event of the system's momentum, in the window's points.
+pub(crate) fn glided(dx: f32, dy: f32, phase: rune::GesturePhase) {
+    let phase = match phase {
+        rune::GesturePhase::Began => ks::WheelPhase::MomentumBegan,
+        rune::GesturePhase::Ended => ks::WheelPhase::MomentumEnded,
+        _ => ks::WheelPhase::Momentum,
+    };
+    let to = GLIDE.with_borrow_mut(|glide| {
+        let to = glide.to.as_ref().and_then(|(s, x, y, mods)| Some((s.upgrade()?, *x, *y, *mods)));
+        if to.is_none() && glide.waiting.len() < WAITING {
+            glide.waiting.push((dx, dy, phase));
+        }
+        to
+    });
+    if let Some((surface, x, y, mods)) = to {
+        surface.send(Input::Wheel { x, y, dx, dy, precise: true, phase, mods });
+    }
 }
 
 impl RuneSurface {
@@ -228,11 +337,143 @@ impl RuneSurface {
         h.update_where(move |t| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id), f);
     }
 
+    /// The pointer was heard of at `place`, or has left the element.
+    fn points_at(self: &Arc<Self>, place: Option<Place>, tx: &mut Tx) {
+        self.state.lock().unwrap().place = place;
+        self.judge(tx);
+    }
+
+    /// The element lies elsewhere in the window than it did, with a pointer that has not said where it is since:
+    /// until it does, the picture is not shown.
+    fn lies_at(self: &Arc<Self>, rect: [f32; 4], tx: &mut Tx) {
+        let had_moved = {
+            let mut st = self.state.lock().unwrap();
+            let had_moved = st.rect.replace(rect).is_some_and(|before| before != rect);
+            if had_moved {
+                st.place = None;
+            }
+            had_moved
+        };
+        if had_moved {
+            self.judge(tx);
+        }
+    }
+
+    /// Whether the whole of the picture's box, at the pointer, is this surface: inside the element, and at every
+    /// point looked at nothing drawn over it, no edge of the window and nothing that clips it. Anything else is no.
+    /// The answers come right after the handler that asked, before the next pointer event and the next frame.
+    fn judge(self: &Arc<Self>, tx: &mut Tx) {
+        let (pointing, place, look, keys) = {
+            let mut st = self.state.lock().unwrap();
+            st.look += 1;
+            (st.pointing, st.place, st.look, Rc::new(st.keys.clone()))
+        };
+        let Some((pointing, place)) = pointing.zip(place) else { return self.found(false, look) };
+        if !lies_within(pointing, place) {
+            return self.found(false, look);
+        }
+        let points = looked_at(pointing, place.window);
+        // (answers awaited, whether all so far were ours)
+        let answers = Rc::new(Cell::new((points.len(), true)));
+        for [x, y] in points {
+            let (surface, answers, keys) = (self.clone(), answers.clone(), keys.clone());
+            tx.elements_at(x, y, move |_h: &mut Host, stack, tx: &mut Tx| {
+                let (left, is_ours) = answers.get();
+                let topmost = stack.iter().find(|picked| !picked.key().is_some_and(|key| SEE_THROUGH.contains(&key)));
+                let is_ours = is_ours && topmost.and_then(|picked| picked.key()).is_some_and(|key| keys.iter().any(|own| own == key));
+                answers.set((left - 1, is_ours));
+                if left == 1 {
+                    surface.found(is_ours, look);
+                }
+                tx.live_only();
+            });
+        }
+    }
+
+    fn found(&self, is_inside: bool, look: u64) {
+        let is_changed = {
+            let mut st = self.state.lock().unwrap();
+            st.look == look && std::mem::replace(&mut st.is_inside, is_inside) != is_inside && st.pointing.is_some()
+        };
+        if is_changed {
+            self.rebuild();
+        }
+    }
+
     fn client(&self) -> Option<Arc<dyn SurfaceClient>> {
         self.state.lock().unwrap().client.clone()
     }
 
-    fn send(&self, input: Input) {
+    /// One event of a stroke of the fingers, for a producer that says which strokes it has no use for
+    /// (docs/web-view.md, "A sideways stroke"). Decided once, at its first movement, and never changed: whether
+    /// the surface keeps the event, or lets it go on to what is around it.
+    fn stroke(&self, w: &rune::WheelEvent, input: Input) -> bool {
+        let moves = w.dx != 0.0 || w.dy != 0.0;
+        let stroke = {
+            let mut st = self.state.lock().unwrap();
+            if w.phase == rune::GesturePhase::Began && !w.momentum {
+                st.stroke = Stroke::Unmoved;
+            }
+            st.stroke
+        };
+        match stroke {
+            // Its glide too.
+            Stroke::Free => false,
+            // Sideways is the framework's rule for a stroke's axis. One that is not waits for nothing.
+            Stroke::Unmoved if moves && !w.momentum => {
+                let is_free = w.dx.abs() > w.dy.abs() && self.ask(input.clone());
+                self.state.lock().unwrap().stroke = if is_free { Stroke::Free } else { Stroke::Producers };
+                if w.dx.abs() <= w.dy.abs() {
+                    self.send(input);
+                } else if is_free {
+                    // The producer's stroke ends here.
+                    if let Input::Wheel { x, y, precise, mods, .. } = input {
+                        self.send(Input::Wheel { x, y, dx: 0.0, dy: 0.0, precise, phase: ks::WheelPhase::Ended, mods });
+                    }
+                }
+                !is_free
+            }
+            // What comes before the first movement is heard by both.
+            Stroke::Unmoved => {
+                self.send(input);
+                false
+            }
+            Stroke::Producers => {
+                self.send(input);
+                true
+            }
+        }
+    }
+
+    /// A stroke that this surface kept has lifted: the system's momentum after it is this surface's too.
+    fn lifted(self: &Arc<Self>, x: f32, y: f32, mods: ks::Mods) {
+        let waiting = GLIDE.with_borrow_mut(|glide| {
+            glide.to = Some((Arc::downgrade(self), x, y, mods));
+            std::mem::take(&mut glide.waiting)
+        });
+        for (dx, dy, phase) in waiting {
+            self.send(Input::Wheel { x, y, dx, dy, precise: true, phase, mods });
+        }
+    }
+
+    /// Gives the producer the first movement of a sideways stroke, and hears whether it has a use for it.
+    fn ask(&self, movement: Input) -> bool {
+        let (client, has_given_up) = {
+            let mut st = self.state.lock().unwrap();
+            (st.client.clone(), std::mem::take(&mut st.has_given_up))
+        };
+        let Some(c) = client else { return false };
+        if has_given_up {
+            c.input(NOTHING);
+        }
+        c.is_free_stroke(movement)
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn send(&self, input: Input) {
         let is_text = matches!(input, Input::Compose { .. } | Input::Commit { .. });
         let (client, has_given_up) = {
             let mut st = self.state.lock().unwrap();
@@ -265,6 +506,14 @@ impl RuneSurface {
     }
 
     fn focused(&self, on: bool) {
+        // A surface that takes edits is, as a text field, where Edit > Copy goes (field_edits.rs).
+        self.update(|h: &mut Host, tx: &mut Tx| {
+            h.focus_moved(tx);
+            true
+        });
+        if !on {
+            self.lift_modifiers();
+        }
         let takes_text = {
             let mut st = self.state.lock().unwrap();
             st.has_keyboard = on;
@@ -274,6 +523,36 @@ impl RuneSurface {
         if takes_text {
             self.rebuild();
         }
+    }
+
+    /// Tells the producer that the modifiers it still has as down are up: their releases go elsewhere now.
+    fn lift_modifiers(&self) {
+        let held = std::mem::take(&mut self.state.lock().unwrap().modifiers);
+        for native in held {
+            self.send(Input::Key { key: ks::Key::Other, down: false, repeat: false, mods: ks::Mods::default(), native, text: None });
+        }
+    }
+
+    /// A modifier key's press or release: the renderer makes no key event of one.
+    fn modifier(&self, code: rune::PhysicalKeyCode, mut mods: ks::Mods, down: bool, repeat: bool) {
+        use rune::PhysicalKeyCode as Code;
+        // Its own flag is as the event leaves it: a page reads Shift's press with `shiftKey` set.
+        match code {
+            Code::ShiftLeft | Code::ShiftRight => mods.shift = down,
+            Code::ControlLeft | Code::ControlRight => mods.ctrl = down,
+            Code::AltLeft | Code::AltRight => mods.alt = down,
+            Code::SuperLeft | Code::SuperRight => mods.meta = down,
+            _ => return,
+        }
+        let native = scancode(Some(code));
+        {
+            let mut st = self.state.lock().unwrap();
+            st.modifiers.retain(|held| *held != native);
+            if down {
+                st.modifiers.push(native);
+            }
+        }
+        self.send(Input::Key { key: ks::Key::Other, down, repeat, mods, native, text: None });
     }
 
     /// Hands input to the producer as if it came from the element (tests and measurement
@@ -340,12 +619,14 @@ impl RuneSurface {
     /// The surface changes hands, and nothing but the last picture stays.
     fn pass_to(&self, mut holder: MutexGuard<'_, u64>, number: u64, client: Option<Arc<dyn SurfaceClient>>) {
         *holder = number;
+        self.document.fetch_add(1, Ordering::Relaxed);
         self.popup.clear();
         // Asked with no lock of the state's: the client may own anything.
         let is_picture_only = client.as_ref().map(|c| c.is_picture_only());
         let before = {
             let mut st = self.state.lock().unwrap();
             (st.popup, st.cursor, st.caret, st.is_composing, st.has_given_up) = Default::default();
+            (st.pointing, st.is_inside) = Default::default();
             st.is_picture_only = is_picture_only.unwrap_or(st.is_picture_only);
             std::mem::replace(&mut st.client, client)
         };
@@ -445,7 +726,35 @@ impl SurfaceHold for Hold {
     }
 
     fn cursor(&self, cursor: ks::Cursor) {
-        self.change(|st| std::mem::replace(&mut st.cursor, cursor) != cursor);
+        self.change(|st| {
+            let had = st.pointing.take().is_some();
+            std::mem::replace(&mut st.cursor, cursor) != cursor || had
+        });
+    }
+
+    fn cursor_picture(&self, picture: CursorPicture) {
+        let pointing = pointing(&picture);
+        let mut is_new = false;
+        self.change(|st| {
+            // One that the renderer does not take is the arrow.
+            let before = std::mem::replace(&mut st.pointing, pointing);
+            let named = std::mem::replace(&mut st.cursor, ks::Cursor::Default);
+            let shape = |p: &Option<Pointing>| p.map(|p| (p.size, p.hot));
+            // A box of another shape is judged anew, and is not believed until then.
+            st.is_inside &= shape(&before) == shape(&pointing);
+            is_new = before != pointing;
+            // A named one that was shown is gone too, also where the renderer took no picture.
+            is_new || named != ks::Cursor::Default
+        });
+        if is_new {
+            let (surface, number) = (self.surface.clone(), self.number);
+            self.surface.update(move |_h: &mut Host, tx: &mut Tx| {
+                if *surface.holder.lock().unwrap() == number {
+                    surface.judge(tx);
+                }
+                false
+            });
+        }
     }
 
     fn focus_next(&self, forward: bool) {
@@ -479,6 +788,30 @@ impl SurfaceHold for Hold {
         self.has(|s| s.main.clear());
     }
 
+    fn moved_on(&self) {
+        self.has(|s| s.document.fetch_add(1, Ordering::Relaxed));
+    }
+
+    fn copy(&self, text: String, then: Box<dyn FnOnce(bool) + Send>) {
+        if self.has(|_| ()).is_none() {
+            return;
+        }
+        let (surface, number) = (self.surface.clone(), self.number);
+        self.surface.update(move |_h: &mut Host, tx: &mut Tx| {
+            // By now the surface may show another page.
+            if *surface.holder.lock().unwrap() == number {
+                tx.copy_then(text, |_: &mut Host, result, _| {
+                    // (Nothing of what was to be copied is said.)
+                    if let Err(e) = &result {
+                        eprintln!("kit: what was copied in a web page was not put on the clipboard: {e}");
+                    }
+                    then(result.is_ok());
+                });
+            }
+            false
+        });
+    }
+
     fn stop(&self) {
         let holder = self.surface.holder.lock().unwrap();
         if *holder == self.number {
@@ -506,6 +839,27 @@ enum Ready {
 }
 
 impl RuneSurface {
+    /// The person asked for this, by a key or from a menu.
+    pub(crate) fn edit(&self, edit: ks::Edit) {
+        if let Some(client) = self.client() {
+            client.edit(edit);
+        }
+    }
+
+    /// The person pressed Paste, or chose it. The clipboard is read now and for no other reason, off this thread,
+    /// and goes to whoever had the surface at the press.
+    pub(crate) fn paste(self: &Arc<Self>, tx: &mut Tx) {
+        let (s, number) = (self.clone(), *self.holder.lock().unwrap());
+        tx.read_clipboard(move |_h: &mut Host, content, _tx| {
+            if !content.has_plain() || *s.holder.lock().unwrap() != number {
+                return;
+            }
+            if let Some(client) = s.client() {
+                client.paste(content.text());
+            }
+        });
+    }
+
     fn show(&self, layer: Layer, ready: Ready, alpha: Alpha, form: Form, arrived: std::time::Instant) -> Result<(), String> {
         let target = if layer == Layer::Main { &self.main } else { &self.popup };
         target.set_premultiplied(alpha == Alpha::Premultiplied);
@@ -1024,7 +1378,40 @@ pub(crate) fn cursor(c: ks::Cursor) -> rune::Cursor {
     }
 }
 
-fn mods(m: rune::Mods) -> ks::Mods {
+/// The renderer's cursor of a producer's picture: its pixels with the colour no longer multiplied by alpha.
+fn pointing(picture: &CursorPicture) -> Option<Pointing> {
+    let (width, height, scale, hot) = (picture.width(), picture.height(), picture.scale(), picture.hot());
+    let image = CursorImage::rgba(width, height, &straight_rgba(picture.bgra()), hot, scale)?;
+    Some(Pointing { image, size: [width as f32 / scale, height as f32 / scale], hot: hot.map(|at| at as f32 / scale) })
+}
+
+fn straight_rgba(bgra: &[u8]) -> Vec<u8> {
+    bgra.as_chunks::<4>().0.iter()
+        .flat_map(|p| {
+            let a = u32::from(p[3]);
+            let straight = |c: u8| (u32::from(c) * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
+            [straight(p[2]), straight(p[1]), straight(p[0]), p[3]]
+        })
+        .collect()
+}
+
+/// Whether the box is inside the element by the element's own numbers.
+fn lies_within(pointing: Pointing, place: Place) -> bool {
+    (0..2).all(|i| place.at[i] - pointing.hot[i] >= 0.0 && place.at[i] - pointing.hot[i] + pointing.size[i] <= place.size[i])
+}
+
+/// The points of the window to look at for a box at this pointer: its corners, and between them no farther apart
+/// than [`APART`]. Each is just inside.
+fn looked_at(pointing: Pointing, pointer: [f32; 2]) -> Vec<[f32; 2]> {
+    let along = |i: usize| {
+        let (from, long) = (pointer[i] - pointing.hot[i] + 0.25, (pointing.size[i] - 0.5).max(0.0));
+        let steps = (long / APART).ceil().max(1.0) as u32;
+        (0..=steps).map(move |n| from + long * n as f32 / steps as f32)
+    };
+    along(1).flat_map(|y| along(0).map(move |x| [x, y])).collect()
+}
+
+pub(crate) fn mods(m: rune::Mods) -> ks::Mods {
     ks::Mods { shift: m.shift, ctrl: m.ctrl, alt: m.alt, meta: m.logo || (cfg!(target_os = "macos") && m.cmd) }
 }
 
@@ -1052,6 +1439,71 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
         R::Modifier { .. } => return None,
         _ => (K::Other, None),
     })
+}
+
+/// The platform's own code for a physical key (the kernel's on Linux, the virtual key code on macOS), 0 if unknown.
+fn scancode(code: Option<rune::PhysicalKeyCode>) -> u32 {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use rune_window::keyboard::PhysicalKeyExtScancode;
+        code.and_then(|c| c.to_scancode()).unwrap_or(0)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = code;
+        0
+    }
+}
+
+/// A key that is down, to know its release and repeats again: by its place, and by its name where that is not known.
+/// (The name alone would not do: with Control let go first, a letter's release may carry another one.)
+struct Pressed {
+    code: Option<rune::PhysicalKeyCode>,
+    key: ks::Key,
+}
+
+impl Pressed {
+    fn is(&self, code: Option<rune::PhysicalKeyCode>, key: &ks::Key) -> bool {
+        match self.code {
+            Some(_) => self.code == code,
+            None => self.key == *key,
+        }
+    }
+}
+
+/// Whether this press runs Quit in the window: a press that a producer's page does not get, as Copy is not.
+fn is_quit(h: &Host, k: &rune::KeyEvent) -> bool {
+    let Some(name) = crate::keys::key_name(k) else { return false };
+    let commands = h.tree().commands_kept(h.root);
+    commands.is_some_and(|doc| kit_core::props::runs_quit(&doc, &name, k.mods.cmd, k.mods.ctrl, k.mods.alt, k.mods.shift))
+}
+
+/// The Copy, Cut or Paste that a key is, as the renderer's own fields take it. `None`: any other.
+enum Chord {
+    Edit(ks::Edit),
+    Paste,
+}
+
+fn chord(k: &rune::KeyEvent) -> Option<Chord> {
+    // Where Command is the logo key of this system, a page's own engine knows nothing of it.
+    let is_logo_command = rune::mac_keys() && !cfg!(target_os = "macos");
+    match k.edit_command() {
+        Some('c') => Some(Chord::Edit(ks::Edit::Copy)),
+        Some('x') => Some(Chord::Edit(ks::Edit::Cut)),
+        Some('v') => Some(Chord::Paste),
+        Some('a') if is_logo_command => Some(Chord::Edit(ks::Edit::SelectAll)),
+        Some('z') if is_logo_command => Some(Chord::Edit(if k.mods.shift { ks::Edit::Redo } else { ks::Edit::Undo })),
+        // A page would cut by itself, to a clipboard that nobody else reads, and the text would be gone.
+        None if !rune::mac_keys() && k.key == rune::Key::Delete && k.mods == rune::Mods::SHIFT => Some(Chord::Edit(ks::Edit::Cut)),
+        _ => None,
+    }
+}
+
+/// The surface of the node `id`, when whoever draws on it takes the person's edits.
+pub(crate) fn takes_edits(tree: &kit_core::tree::Tree, id: kit_core::NodeId) -> Option<Arc<RuneSurface>> {
+    let node = tree.nodes.get(&id).filter(|n| n.kind == Kind::Surface)?;
+    let s = get(node.props.source.as_deref().unwrap_or(""));
+    s.client().is_some_and(|c| c.takes_edits()).then_some(s)
 }
 
 /// The surface of the element that has the window's keyboard.
@@ -1086,14 +1538,24 @@ pub(crate) fn composed(h: &mut Host, ime: &Ime, tx: &mut Tx) -> bool {
 /// The element for a `surface` node: the main picture, the popup above it, and input to the
 /// producer. Called from the view, with the node's key and its border's widths (top, right, bottom,
 /// left); `e`'s styles are applied by the caller.
-pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
+pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4], is_covered: bool) -> El {
     let s = get(source);
-    let st = s.state.lock().unwrap();
+    let mut st = s.state.lock().unwrap();
     if st.is_picture_only {
         // The renderer scales it into the box (`object-fit: contain`): its own pictures are not made for one.
         return el().native_surface(&s.main, SurfaceFit::Fit);
     }
-    let (popup, cur, size) = (st.popup, st.cursor, st.size.unwrap_or_default());
+    let (popup, size) = (st.popup, st.size.unwrap_or_default());
+    let keys = [format!("{node_key}-box-{id}-{source}"), format!("{node_key}-caret-{id}-{source}")];
+    st.keys = keys.clone();
+    // With something of ours open over the page, its picture is the arrow, and stays it once that is closed
+    // until the pointer says again where it is: what is closing is still drawn.
+    st.is_inside &= !is_covered;
+    let cur = match st.pointing {
+        Some(p) if st.is_inside => rune::Cursor::Image(p.image),
+        Some(_) => rune::Cursor::Default,
+        None => cursor(st.cursor),
+    };
     // The renderer turns the input method on wherever this is drawn. For a password it says so to the desktop, which
     // asks none; on macOS it has nobody to say it to, and there is no input method, as in our own password field.
     let caret = st.caret.filter(|c| st.has_keyboard && !(c.is_secret && cfg!(target_os = "macos")));
@@ -1103,19 +1565,29 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         .surface_unscaled(true)
         .surface_anchor(Align::Start, Align::Start)
         .focusable(true)
-        .cursor(cursor(cur))
+        .cursor(cur)
         .pointer_buttons([rune::PointerButton::Secondary]);
     let s1 = s.clone();
     e = e.child(
-        el().key(format!("{node_key}-box-{id}-{source}"))
+        el().key(keys[0].clone())
             // From inside the border, out to the element's own box, which a frame covers whole.
             .pin(Some(-left), Some(-top), Some(-right), Some(-bottom))
             .inert()
-            .on_layout_any(move |r: [f32; 4], tx: &mut Tx| s1.laid_out(r[2], r[3], tx.scale())),
+            .on_layout_any(move |r: [f32; 4], tx: &mut Tx| {
+                s1.laid_out(r[2], r[3], tx.scale());
+                s1.lies_at(r, tx);
+            }),
     );
     let s2 = s.clone();
     e = e.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
+        // A move with a button held that is no drag of ours (the press that brought the window forward, a button
+        // that drags nothing): where the pointer is from now on is not known.
+        if p.pressing && !s2.state.lock().unwrap().is_dragged {
+            s2.points_at(None, tx);
+        }
         if !p.pressing {
+            s2.state.lock().unwrap().is_dragged = false;
+            s2.points_at(Some(Place { window: [p.window_x, p.window_y], at: [p.x, p.y], size: [p.w, p.h] }), tx);
             s2.send(Input::PointerMove { x: p.x, y: p.y, mods: mods(tx.mods()) });
         }
         tx.live_only();
@@ -1123,6 +1595,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     let s3 = s.clone();
     e = e.on_hover_change_any(move |on: bool, tx: &mut Tx| {
         if !on {
+            s3.points_at(None, tx);
             s3.send(Input::PointerLeave)
         }
         tx.live_only();
@@ -1150,8 +1623,10 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         if is_to_front(tx.button(), tx) {
             return tx.live_only();
         }
+        s4.points_at(Some(Place { window: d.window, at: [x, y], size: [d.w, d.h] }), tx);
         let clicks = {
             let mut st = s4.state.lock().unwrap();
+            st.is_dragged = d.phase != rune::Phase::Up;
             st.is_after_activation &= d.clicks > 1;
             d.clicks.saturating_sub(u32::from(st.is_after_activation)).max(1)
         };
@@ -1163,7 +1638,8 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         tx.live_only();
     });
     let s5 = s.clone();
-    e = e.on_wheel_any(move |w: rune::WheelEvent, tx: &mut Tx| {
+    e = e.on_wheel(move |h: &mut Host, w: rune::WheelEvent, tx: &mut Tx| {
+        let is_stroke = w.precise && !w.notch && !w.touch;
         let phase = if w.momentum {
             ks::WheelPhase::Momentum
         } else {
@@ -1173,28 +1649,88 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
                 _ => ks::WheelPhase::Moved,
             }
         };
-        s5.send(Input::Wheel { x: w.x, y: w.y, dx: w.dx, dy: w.dy, precise: w.precise, phase, mods: mods(w.mods) });
+        let input = Input::Wheel { x: w.x, y: w.y, dx: w.dx, dy: w.dy, precise: w.precise, phase, mods: mods(w.mods) };
         tx.live_only();
-        true
+        let is_kept = if is_stroke && s5.client().is_some_and(|c| c.takes_free_strokes()) {
+            s5.stroke(&w, input)
+        } else {
+            s5.send(input);
+            true
+        };
+        if is_stroke && !w.momentum {
+            if is_kept && w.phase == rune::GesturePhase::Ended {
+                s5.lifted(w.x, w.y, mods(w.mods));
+            }
+            // Where the system sends no momentum, the kit makes it.
+            crate::surface_glide::stroked(&s5, h.slot, &w, is_kept, tx);
+        }
+        is_kept
     });
     let s6 = s.clone();
-    e = e.on_key_any(move |k: &rune::KeyEvent, tx: &mut Tx| {
+    e = e.on_key(move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
         let Some((key, text)) = key(k) else { return false };
         if s6.client().is_some_and(|c| !c.takes_keys()) {
             return false;
         }
+        // Copy, Cut and Paste are done by the app, not by the page: its engine gets no such key.
+        if let Some(chord) = chord(k).filter(|_| s6.client().is_some_and(|c| c.takes_edits())) {
+            match chord {
+                Chord::Paste => s6.paste(tx),
+                // A key that is held down is one press.
+                Chord::Edit(edit) if !tx.key_repeat() => s6.edit(edit),
+                Chord::Edit(_) => {}
+            }
+            tx.live_only();
+            return true;
+        }
+        // Quit is the window's, though the page has the keyboard (docs/web-view.md): the key goes on to the
+        // window's commands, once, and the page hears nothing of it until it is let go. A key that the page has
+        // already, and that only now makes the chord as it repeats, stays the page's.
+        let code = tx.physical_key();
+        {
+            let is_withheld = s6.state.lock().unwrap().withheld.as_ref().is_some_and(|w| w.is(code, &key));
+            if tx.key_repeat() && is_withheld {
+                tx.live_only();
+                return true;
+            }
+            if !tx.key_repeat() {
+                let is_quit = is_quit(h, k);
+                s6.state.lock().unwrap().withheld = is_quit.then(|| Pressed { code, key: key.clone() });
+                if is_quit {
+                    return false;
+                }
+            }
+        }
         // Tab and Shift-Tab go to the page too; it hands focus back when it runs out of stops.
-        s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: 0, text });
+        s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: scancode(code), text });
         tx.live_only();
         true
     });
     let s7 = s.clone();
     e = e.on_key_up(move |_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
         let Some((key, _)) = key(k) else { return false };
-        s7.send(Input::Key { key, down: false, repeat: false, mods: mods(k.mods), native: 0, text: None });
+        let code = tx.physical_key();
+        if s7.state.lock().unwrap().withheld.take_if(|w| w.is(code, &key)).is_none() {
+            s7.send(Input::Key { key, down: false, repeat: false, mods: mods(k.mods), native: scancode(code), text: None });
+        }
         tx.live_only();
         true
     });
+    // A modifier pressed by itself is no key press of the renderer's: it is heard from the hardware. macOS's engine
+    // wants another event for one, and gets none.
+    if cfg!(target_os = "linux") {
+        let s10 = s.clone();
+        e = e.on_physical_input(move |_h: &mut Host, input: &rune::PhysicalInput, tx: &mut Tx| {
+            match input {
+                _ if s10.client().is_some_and(|c| !c.takes_keys()) => {}
+                rune::PhysicalInput::Key { key, mods: m, pressed, repeat, .. } => s10.modifier(*key, mods(*m), *pressed, *repeat),
+                rune::PhysicalInput::FocusLost => s10.lift_modifiers(),
+                rune::PhysicalInput::Modifiers(_) => return false,
+            }
+            tx.live_only();
+            false
+        });
+    }
     let s8 = s.clone();
     e = e.on_focus_change_any(move |on: bool, _tx: &mut Tx| s8.focused(on));
     if let Some([x, y, w, h]) = popup {
@@ -1206,7 +1742,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     if let Some(caret) = caret {
         let [x, y, w, h] = held_in(caret.place, size);
         let purpose = if caret.is_secret { ImePurpose::Password } else { ImePurpose::Normal };
-        e = e.child(el().absolute(x - left, y - top).w(w).h(h).ime_cursor().ime_purpose(purpose));
+        e = e.child(el().key(keys[1].clone()).absolute(x - left, y - top).w(w).h(h).ime_cursor().ime_purpose(purpose));
     }
     e
 }
@@ -1227,6 +1763,14 @@ fn held_in([x, y, w, h]: [f32; 4], size: SurfaceSize) -> [f32; 4] {
     };
     let ((x, w), (y, h)) = (side(x, w.max(1.0), size.width), side(y, h, size.height));
     [x, y, w, h]
+}
+
+/// Whether the producer's picture is what the pointer shows over this surface (tests).
+#[cfg(test)]
+pub(crate) fn is_picture_shown(source: &str) -> bool {
+    let s = get(source);
+    let st = s.state.lock().unwrap();
+    st.pointing.is_some() && st.is_inside
 }
 
 #[cfg(test)]
@@ -1251,6 +1795,106 @@ mod tests {
         fn input(&self, _input: Input) {
             self.0.fetch_add(1, Ordering::SeqCst);
         }
+    }
+
+    #[test]
+    fn a_pointers_picture_goes_with_the_page_that_had_it() {
+        let s = get("pointing");
+        let picture = || CursorPicture::new(2, 2, [1, 1], 2.0, [64, 0, 128, 128].repeat(4)).unwrap();
+        let has = || s.state.lock().unwrap().pointing.map(|p| (p.size, p.hot));
+        let hold = s.clone().attach(Arc::new(Nobody));
+        hold.cursor_picture(picture());
+        assert_eq!(has(), Some(([1.0, 1.0], [0.5, 0.5])));
+        hold.cursor(ks::Cursor::Text);
+        assert_eq!(has(), None, "a named cursor takes its place");
+        hold.cursor_picture(picture());
+        hold.stop();
+        assert_eq!(has(), None, "nothing stays of a page that has stopped");
+        hold.cursor_picture(picture());
+        assert_eq!(has(), None, "and nothing comes after its end");
+        let hold = s.clone().attach(Arc::new(Nobody));
+        hold.cursor_picture(picture());
+        s.clone().attach(Arc::new(Nobody));
+        assert_eq!(has(), None, "nor of the one before");
+        assert_eq!(straight_rgba(&[64, 0, 128, 128, 9, 9, 9, 0]), [255, 0, 128, 128, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_pictures_box_is_looked_at_from_corner_to_corner() {
+        let pointing = Pointing { image: CursorImage::rgba(1, 1, &[0; 4], [0, 0], 1.0).unwrap(), size: [32.0, 128.0], hot: [4.0, 6.0] };
+        let place = |x: f32, y: f32| Place { window: [x + 10.0, y + 10.0], at: [x, y], size: [300.0, 200.0] };
+        assert!(lies_within(pointing, place(4.0, 6.0)) && lies_within(pointing, place(272.0, 78.0)));
+        for (x, y) in [(3.9, 100.0), (100.0, 5.9), (272.1, 100.0), (100.0, 78.1)] {
+            assert!(!lies_within(pointing, place(x, y)), "{x} {y}");
+        }
+        let points = looked_at(pointing, [100.0, 100.0]);
+        let (xs, ys): (Vec<f32>, Vec<f32>) = points.iter().map(|[x, y]| (*x, *y)).unzip();
+        let ends = |v: &[f32]| (v.iter().copied().fold(f32::MAX, f32::min), v.iter().copied().fold(f32::MIN, f32::max));
+        assert_eq!((ends(&xs), ends(&ys)), ((96.25, 127.75), (94.25, 221.75)));
+        assert_eq!(points.len(), 4 * 12, "no two farther apart than {APART}");
+    }
+
+    /// A page's surface as the app has it drawn, with a picture for the pointer: at the corner of the window,
+    /// 200 by 300, and `over` it whatever the check lays there.
+    fn pointed(source: &'static str, over: Option<&'static str>) -> (rune::Runtime<Host>, Arc<dyn SurfaceHold>) {
+        thread_local!(static SCENE: Cell<(&'static str, Option<&'static str>)> = const { Cell::new(("", None)) });
+        fn view(_: &Host, _: &mut rune::Cx<Host>) -> rune::El {
+            let (source, over) = SCENE.get();
+            let page = element(1, "kit-1", source, [0.0; 4], false).size(200.0, 300.0);
+            let over = over.map(|other| element(2, "kit-2", other, [0.0; 4], false).absolute(100.0, 0.0).size(100.0, 300.0));
+            rune::el().key("root").size(400.0, 300.0).child(page).children(over)
+        }
+        SCENE.set((source, over));
+        let hold = get(source).attach(Arc::new(Nobody));
+        hold.cursor_picture(CursorPicture::new(8, 8, [0, 0], 1.0, vec![255; 256]).unwrap());
+        let mut rt = rune::Runtime::new(Host::default(), view, (400.0, 300.0), rune::Env::new(false, 1.0));
+        rt.frame(0.0);
+        (rt, hold)
+    }
+
+    /// The pointer moved, and the frame that hands that on.
+    fn moves(rt: &mut rune::Runtime<Host>, x: f32, y: f32) {
+        rt.pointer_move(x, y);
+        rt.frame(0.016);
+    }
+
+    fn presses(rt: &mut rune::Runtime<Host>, x: f32, y: f32) {
+        rt.pointer_down(x, y);
+        rt.frame(0.016);
+    }
+
+    /// The app's own names may end as a page's does: only its own box and caret are this surface's.
+    #[test]
+    fn another_surface_over_a_pages_is_not_the_pages_own() {
+        let (mut rt, _hold) = pointed("web", Some("a-web"));
+        moves(&mut rt, 50.0, 50.0);
+        assert!(is_picture_shown("web"));
+        moves(&mut rt, 96.0, 50.0);
+        assert!(!is_picture_shown("web"), "the box hangs over the other surface");
+    }
+
+    #[test]
+    fn a_picture_is_the_arrow_once_the_pointer_moves_with_a_press_that_drags_nothing() {
+        use rune_core::input_scope::press_activation::{PlatformActivation, scope};
+        let (mut rt, _hold) = pointed("front", None);
+        moves(&mut rt, 50.0, 50.0);
+        assert!(is_picture_shown("front"));
+        // The press that brings the window forward.
+        let _front = scope(PlatformActivation::Activating);
+        presses(&mut rt, 50.0, 50.0);
+        moves(&mut rt, 197.0, 50.0);
+        assert!(!is_picture_shown("front"), "its box hangs over the edge, and nothing says where it is");
+    }
+
+    #[test]
+    fn a_picture_that_was_covered_waits_for_the_pointer() {
+        let (mut rt, _hold) = pointed("covered", None);
+        moves(&mut rt, 50.0, 50.0);
+        assert!(is_picture_shown("covered"));
+        element(1, "kit-1", "covered", [0.0; 4], true);
+        assert!(!is_picture_shown("covered"), "something of ours was open over it");
+        moves(&mut rt, 51.0, 50.0);
+        assert!(is_picture_shown("covered"));
     }
 
     /// What a producer puts on a surface.
@@ -1397,6 +2041,279 @@ mod tests {
         });
         ends.unwrap().join().unwrap();
         assert!(same.has(|_| ()).is_none());
+    }
+
+    /// A producer that writes down the wheel it is given, and says of each stroke what it is told to.
+    #[derive(Default)]
+    struct Strokes {
+        heard: Mutex<Vec<String>>,
+        is_free: AtomicBool,
+        is_deaf: AtomicBool,
+    }
+
+    impl SurfaceClient for Strokes {
+        fn resized(&self, _size: SurfaceSize) {}
+        fn input(&self, input: Input) {
+            if let Input::Wheel { dx, dy, phase, .. } = input {
+                self.heard.lock().unwrap().push(format!("{phase:?} {dx} {dy}"));
+            }
+        }
+        fn takes_free_strokes(&self) -> bool {
+            !self.is_deaf.load(Ordering::SeqCst)
+        }
+        fn is_free_stroke(&self, movement: Input) -> bool {
+            self.input(movement);
+            self.heard.lock().unwrap().push("asked".into());
+            self.is_free.load(Ordering::SeqCst)
+        }
+    }
+
+    thread_local! {
+        /// The wheel that reached what is around the surface.
+        static AROUND: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
+    }
+
+    /// A surface in an element that keeps every movement it hears, and none of a start that moves nothing: what
+    /// the page saw of the wheel, and what came around it.
+    fn strokes(name: &'static str, is_free: bool, is_deaf: bool, events: &[(rune::GesturePhase, f32, f32, bool)]) -> (Vec<String>, Vec<String>) {
+        stroked(name, is_free, is_deaf, |rt| {
+            for &(phase, dx, dy, momentum) in events {
+                fingers(rt, phase, dx, dy, momentum);
+                rt.frame(0.016);
+            }
+        })
+    }
+
+    /// One wheel event at the surface, as the window hands it on: it is heard at the next frame.
+    fn fingers(rt: &mut rune::Runtime<Host>, phase: rune::GesturePhase, dx: f32, dy: f32, momentum: bool) {
+        rt.wheel_event(rune::WheelEvent::new(dx, dy).at(50.0, 50.0).phase(phase).precise(true).momentum(momentum));
+    }
+
+    /// The same surface and what is around it, driven by `drive`.
+    fn stroked(name: &'static str, is_free: bool, is_deaf: bool, drive: impl FnOnce(&mut rune::Runtime<Host>)) -> (Vec<String>, Vec<String>) {
+        fn view(h: &Host, _: &mut rune::Cx<Host>) -> El {
+            // None once a test has taken the surface out of the window.
+            let Some(name) = h.tree().nodes.get(&1).and_then(|n| n.props.source.clone()) else { return el() };
+            let around = el().size(200.0, 100.0).on_wheel(|_: &mut Host, w: rune::WheelEvent, _: &mut Tx| {
+                AROUND.with_borrow_mut(|a| a.push(format!("{}{:?} {} {}", if w.momentum { "glide " } else { "" }, w.phase, w.dx, w.dy)));
+                w.dx != 0.0 || w.dy != 0.0
+            });
+            around.child(element(1, "k", &name, [0.0; 4], false).size(200.0, 100.0))
+        }
+        let mut said = None;
+        rune::credentials::scoped_headless(|| {
+            AROUND.take();
+            let client = Arc::new(Strokes { is_free: is_free.into(), is_deaf: is_deaf.into(), ..Strokes::default() });
+            let _hold = get(name).attach(client.clone());
+            let host = Host::default();
+            let batch = format!(r#"{{"ops":[["c",1,"surface",{{"source":"{name}"}}],["a",0,1,0]]}}"#);
+            host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
+            fn steps(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
+                crate::surface_glide::poll(h, now, tx);
+                false
+            }
+            let spec = rune::AppSpec::<Host> { poll: Some(steps), ..rune::AppSpec::new("strokes", (200.0, 100.0), Host::default, view) };
+            // The momentum is the system's, but where a test says that it is ours to make.
+            crate::surface_glide::leave_to_the_system(true);
+            let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime((200.0, 100.0), rune::Env::new(false, 1.0));
+            rt.update(move |s, _tx| *s = host);
+            rt.frame(0.0);
+            rt.pointer_move(50.0, 50.0);
+            drive(&mut rt);
+            said = Some((std::mem::take(&mut *client.heard.lock().unwrap()), AROUND.take()));
+        });
+        said.unwrap()
+    }
+
+    use rune::GesturePhase::{Began, Ended, Moved};
+
+    /// The system's momentum, which the window's hook takes before any element (`glided`), goes to the surface
+    /// whose stroke lifted, after the lift, however late the frame that hands the fingers' events over.
+    #[test]
+    fn the_systems_momentum_follows_the_fingers_into_a_surface() {
+        for is_late in [false, true] {
+            let (page, _) = stroked("glides", false, true, |rt| {
+                fingers_began();
+                for (phase, dy) in [(Began, 0.0), (Moved, -30.0), (Ended, 0.0)] {
+                    fingers(rt, phase, 0.0, dy, false);
+                    if !is_late {
+                        rt.frame(0.016);
+                    }
+                }
+                glided(0.0, -20.0, Began);
+                rt.frame(0.016);
+                glided(0.0, -10.0, Moved);
+                glided(0.0, 0.0, Ended);
+                rt.frame(0.016);
+            });
+            assert_eq!(page, ["Began 0 0", "Moved 0 -30", "Ended 0 0", "MomentumBegan 0 -20", "Momentum 0 -10", "MomentumEnded 0 0"], "late: {is_late}");
+        }
+    }
+
+    /// A stroke that is not the surface's leaves it the momentum of none, and so does a new one.
+    #[test]
+    fn momentum_of_a_stroke_the_surface_let_go_is_not_its() {
+        let (page, _) = stroked("lets-go", true, false, |rt| {
+            fingers_began();
+            for (phase, dx) in [(Began, 0.0), (Moved, 8.0), (Ended, 0.0)] {
+                fingers(rt, phase, dx, 0.0, false);
+                rt.frame(0.016);
+            }
+            glided(5.0, 0.0, Began);
+            fingers_began();
+            glided(5.0, 0.0, Moved);
+        });
+        assert_eq!(page, ["Began 0 0", "Moved 8 0", "asked", "Ended 0 0"]);
+    }
+
+    /// A flick up over the surface, then what `after` does: what the page was given after the fingers' own
+    /// events, and whether a glide is still under way at the end.
+    #[cfg(not(target_os = "macos"))]
+    fn flicked(name: &'static str, after: impl FnOnce(&mut rune::Runtime<Host>)) -> (Vec<String>, bool) {
+        let mut is_gliding = true;
+        let (mut page, _) = stroked(name, false, true, |rt| {
+            crate::surface_glide::leave_to_the_system(false);
+            fingers(rt, Began, 0.0, 0.0, false);
+            rt.frame(0.016);
+            for (phase, dy) in [(Moved, -20.0), (Moved, -20.0), (Moved, -20.0), (Ended, 0.0)] {
+                fingers(rt, phase, 0.0, dy, false);
+                rt.frame(0.016);
+            }
+            after(rt);
+            is_gliding = crate::surface_glide::is_gliding();
+        });
+        page.drain(..5);
+        (page, is_gliding)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn frames(rt: &mut rune::Runtime<Host>, n: usize) {
+        for _ in 0..n {
+            rt.frame(0.016);
+        }
+    }
+
+    /// Where the system sends no momentum (Linux), the kit makes it: its start, one movement a frame, its end,
+    /// and no frame more.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_flick_over_a_surface_glides_where_the_system_sends_no_momentum() {
+        let (page, is_gliding) = flicked("glides-on", |rt| frames(rt, 600));
+        assert!(!is_gliding);
+        assert_eq!(page.last().map(String::as_str), Some("MomentumEnded 0 0"));
+        assert!(page[0].starts_with("MomentumBegan 0 -"), "{page:?}");
+        assert!(page[1..page.len() - 1].iter().all(|e| e.starts_with("Momentum 0 -")), "{page:?}");
+        let went: f32 = page.iter().map(|e| e.rsplit(' ').next().unwrap().parse::<f32>().unwrap()).sum();
+        assert!(went < -100.0, "{went}");
+    }
+
+    /// Each thing that ends it: what the page hears then, and that nothing comes after.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn what_stops_a_surfaces_glide() {
+        fn stopped(name: &'static str, how: impl FnOnce(&mut rune::Runtime<Host>)) {
+            let (page, is_gliding) = flicked(name, |rt| {
+                frames(rt, 5);
+                assert!(crate::surface_glide::is_gliding());
+                how(rt);
+                frames(rt, 2);
+                assert!(!crate::surface_glide::is_gliding(), "{name}");
+                frames(rt, 50);
+            });
+            assert!(!is_gliding, "{name}");
+            assert!(page.len() < 12, "{name}: {page:?}");
+            assert!(page.iter().any(|e| e == "MomentumEnded 0 0"), "{name}: {page:?}");
+        }
+        // What the window's hook calls for a new touch, a press, a key and a wheel's click (platform.rs).
+        stopped("stop-asked", |_| crate::surface_glide::stop());
+        stopped("stop-touch", |rt| fingers(rt, Began, 0.0, 0.0, false));
+        stopped("stop-another-document", |_| {
+            let s = get("stop-another-document");
+            let hold = Hold::new(s.clone(), *s.holder.lock().unwrap());
+            hold.moved_on();
+        });
+        stopped("stop-gone", |rt| rt.update(|h, _| h.program.apply(kit_core::protocol::decode_batch(r#"{"ops":[["d",0,1]]}"#).unwrap().ops)));
+    }
+
+    /// No glide: fingers that rest before they lift, a mouse wheel, a gesture the system cancelled.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn what_gives_a_surface_no_glide() {
+        let gave = |name: &'static str, is_free: bool, drive: fn(&mut rune::Runtime<Host>)| {
+            let (page, _) = stroked(name, is_free, !is_free, |rt| {
+                crate::surface_glide::leave_to_the_system(false);
+                drive(rt);
+                rt.frame(0.016);
+                assert!(!crate::surface_glide::is_gliding(), "{name}");
+                frames(rt, 10);
+            });
+            assert!(page.iter().all(|e| !e.starts_with("Momentum")), "{name}: {page:?}");
+        };
+        gave("rests", false, |rt| {
+            for (phase, dy) in [(Began, 0.0), (Moved, -20.0), (Moved, -20.0)] {
+                fingers(rt, phase, 0.0, dy, false);
+                rt.frame(0.016);
+            }
+            frames(rt, 20);
+            fingers(rt, Ended, 0.0, 0.0, false);
+        });
+        gave("wheel", false, |rt| {
+            for _ in 0..3 {
+                rt.wheel_event(rune::WheelEvent::new(0.0, -40.0).at(50.0, 50.0));
+                rt.frame(0.016);
+            }
+        });
+        // Sideways, and the page has no use for it.
+        gave("lets-go-on", true, |rt| {
+            for (phase, dx) in [(Began, 0.0), (Moved, 20.0), (Moved, 20.0), (Ended, 0.0)] {
+                fingers(rt, phase, dx, 0.0, false);
+                rt.frame(0.016);
+            }
+        });
+        // The system's own momentum stays the only one.
+        gave("systems", false, |rt| {
+            crate::surface_glide::leave_to_the_system(true);
+            for (phase, dy) in [(Began, 0.0), (Moved, -20.0), (Moved, -20.0), (Ended, 0.0)] {
+                fingers(rt, phase, 0.0, dy, false);
+                rt.frame(0.016);
+            }
+        });
+    }
+
+    /// Fingers that go right and then up and down, lift, and glide.
+    const SIDEWAYS: &[(rune::GesturePhase, f32, f32, bool)] =
+        &[(Began, 0.0, 0.0, false), (Moved, 8.0, 1.0, false), (Moved, 1.0, 30.0, false), (Ended, 0.0, 0.0, false), (Moved, 5.0, 0.0, true)];
+
+    #[test]
+    fn a_free_stroke_is_for_what_is_around_from_its_first_movement() {
+        let (page, around) = strokes("free", true, false, SIDEWAYS);
+        assert_eq!(page, ["Began 0 0", "Moved 8 1", "asked", "Ended 0 0"], "the page hears no more of it");
+        assert_eq!(around, ["Began 0 0", "Moved 8 1", "Moved 1 30", "Ended 0 0", "glide Moved 5 0"]);
+    }
+
+    #[test]
+    fn a_stroke_that_the_page_has_a_use_for_stays_the_pages() {
+        let (page, around) = strokes("kept", false, false, SIDEWAYS);
+        assert_eq!(page, ["Began 0 0", "Moved 8 1", "asked", "Moved 1 30", "Ended 0 0", "Momentum 5 0"]);
+        assert_eq!(around, ["Began 0 0"]);
+    }
+
+    #[test]
+    fn an_upright_stroke_and_a_page_nobody_watches_wait_for_nothing() {
+        let upright = &[(Began, 0.0, 0.0, false), (Moved, 1.0, 8.0, false), (Moved, 30.0, 0.0, false), (Ended, 0.0, 0.0, false)];
+        let (page, around) = strokes("upright", true, false, upright);
+        assert_eq!(page, ["Began 0 0", "Moved 1 8", "Moved 30 0", "Ended 0 0"], "decided once, at the first movement");
+        assert_eq!(around, ["Began 0 0"]);
+        let (page, around) = strokes("deaf", true, true, SIDEWAYS);
+        assert_eq!(page, ["Began 0 0", "Moved 8 1", "Moved 1 30", "Ended 0 0", "Momentum 5 0"]);
+        assert_eq!(around, [""; 0], "as before there were strokes");
+    }
+
+    #[test]
+    fn a_stroke_that_starts_with_a_movement_is_asked_about_at_once() {
+        let (page, around) = strokes("moving", true, false, &[(Began, -8.0, 0.0, false), (Ended, 0.0, 0.0, false)]);
+        assert_eq!(page, ["Began -8 0", "asked", "Ended 0 0"]);
+        assert_eq!(around, ["Began -8 0", "Ended 0 0"]);
     }
 
     /// Writes down what an input method made, and what came between.

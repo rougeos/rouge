@@ -15,7 +15,7 @@
 // and versions of installed and removed apps come here already on one line, without the characters
 // that turn the direction of writing, and cut to 200 characters.
 import { callService, type ServiceAddress, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
-import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
+import { countOf, fieldsOf, foldersOf, listOf, oneOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
 import { cleaned } from "./strangerName.ts";
 
 /** A value, or why there is none. `not-known`: the service cannot tell, or gives a reason that this
@@ -150,6 +150,12 @@ export interface AppCatalogue {
   readonly sourceMark: Given<string, "not-known">;
 }
 
+/** Why a source's catalogue is not here yet, or is not a newer one. `fetching`: the service is at it.
+ *  `offline`. `failed`: it is tried again later. `metered`: the connection costs, so it is not fetched
+ *  by itself; `refresh` fetches it all the same, so call that only when the person asks. `not-known`:
+ *  a word that this file does not have, which is none of the others. */
+export type CatalogueFetch = "fetching" | "offline" | "failed" | "metered" | "not-known";
+
 export interface AppSource {
   /** What `look` and `refresh` take. */
   readonly name: string;
@@ -162,6 +168,10 @@ export interface AppSource {
    *  entry for a branch is the one whose flatpak bundle is app/ID/ARCH/BRANCH. */
   readonly branch: Given<string, "not-given">;
   readonly catalogue: Given<AppCatalogue, "never-fetched">;
+  /** Said only while the catalogue is missing or old, and it can stand beside an old one, which is
+   *  still to be shown. `undefined`: nothing is said, as by a service older than the word. When it
+   *  changes, `watch` says another `sourcesMark`. */
+  readonly catalogueFetch: CatalogueFetch | undefined;
   /** Which source this is, under this name, on or off. Only compare it. Missing: it cannot be told,
    *  so hold back what was read of it before. */
   readonly mark: Given<string, never>;
@@ -207,7 +217,7 @@ export interface AppPermission {
   /** `unknown`: a kind that the service, or this file, does not have. */
   readonly kind:
     | "share" | "socket" | "device" | "feature" | "folder" | "session_name" | "system_name" | "accessibility_name" | "policy" | "usb" | "unknown";
-  /** `network`, `wayland`, `dri`, `~/user`, `org.example.Name`. */
+  /** `network`, `wayland`, `dri`, `~/files`, `org.example.Name`. */
   readonly name: string;
   /** A folder's: `read`, `write` (and read), `create` (and write). A name's: `see`, `talk`, `own`. For
    *  `policy` and `unknown`, the value. */
@@ -240,6 +250,20 @@ export interface AppPermissions {
   readonly refused: readonly RefusedPermission[];
 }
 
+/** A folder that a build asks for with `files`: what is asked, not what the person granted. */
+export interface OfferedFolder {
+  readonly name: string;
+  readonly level: "read" | "write";
+}
+
+/** The same of the installed build, which also says whether the person has it. The build offered
+ *  online never does: the store is not told which folders a person has. */
+export interface InstalledFolder extends OfferedFolder {
+  /** The person has no such folder now, or something else stands in its place. Left out: it is there,
+   *  or that is not known. */
+  readonly isMissing?: boolean;
+}
+
 export interface InstalledAccess {
   readonly id: string;
   readonly place: "account" | "image";
@@ -247,12 +271,18 @@ export interface InstalledAccess {
   readonly source: string;
   readonly branch: string;
   readonly commit: string;
+  /** To Software, which is not told the person's answers, this is what the build gets before any
+   *  answer: what belongs to a word of `asks` and is in `refused` there was not refused by the person. */
   readonly access: Given<AppPermissions, "not-readable" | "rules-not-readable" | "answers-not-readable" | "too-many">;
   /** Whether the first permission question is still pending for this install. Even when true, there
-   *  is a question only if `asks` is nonempty. A start at sign-in can skip questions. */
+   *  is a question only if `asks` is nonempty. A start at sign-in can skip questions. Software is not
+   *  told: it always reads as `not-known`, which is neither yes nor no. */
   readonly isFirstStart: Given<boolean, "answers-not-readable">;
   /** The permissions this build declares for the first start, in order. An empty list means none. */
   readonly asks: Given<readonly string[], "not-readable">;
+  /** The folders this build asks for, where `asks` has `files`. Left out: all of them to see and
+   *  change, also from a service that does not say folders. */
+  readonly folders?: readonly InstalledFolder[] | "not-known";
 }
 
 export interface AppAbout {
@@ -311,6 +341,9 @@ export interface OfferedApp {
    *  question (unlike `InstalledAccess.asks`): no permission is asked about. Whether the publisher is
    *  confirmed is a question of its own and may still come. */
   readonly asks: Given<readonly string[], "not-given" | "not-readable">;
+  /** The folders this build asks for, where `asks` has `files`. Left out: all of them to see and
+   *  change, also from a service that does not say folders. */
+  readonly folders?: readonly OfferedFolder[] | "not-known";
 }
 
 export type CatalogueRefresh =
@@ -634,11 +667,23 @@ function readSource(item: unknown): AppSource {
       const c = fieldsOf(v);
       return { path: textOf(c.path), askedAt: countOf(c.asked), mark: givenText(c, "mark", []), sourceMark: givenText(c, "source_mark", []) };
     }, ["never-fetched"]),
+    catalogueFetch: o.catalogue_fetch === undefined ? undefined : oneOf<Exclude<CatalogueFetch, "not-known">>(textOf(o.catalogue_fetch), ["fetching", "offline", "failed", "metered"]),
     mark: givenText(o, "mark", []),
   };
 }
 
 const CAN = ["yes", "AlreadyInstalled", "OtherSource", "Reserved", "NoRuntime"] as const;
+
+/** The `folders` of an answer, as a part of what is read: nothing where it has none. */
+function foldersIn<T extends OfferedFolder>(o: Fields, read: (folder: OfferedFolder, item: Fields) => T): { readonly folders?: readonly T[] | "not-known" } {
+  if (o.folders === undefined || o.folders === null) return {};
+  return { folders: foldersOf<T>(o.folders, (name, level, item) => read({ name, level }, item)) };
+}
+
+/** Of the installed build alone. */
+function readInstalledFolder(folder: OfferedFolder, item: Fields): InstalledFolder {
+  return item.missing === undefined || item.missing === null ? folder : { ...folder, isMissing: truthOf(item.missing) };
+}
 
 function readOffered(answer: unknown): OfferedApp {
   const o = fieldsOf(answer);
@@ -657,6 +702,7 @@ function readOffered(answer: unknown): OfferedApp {
     can: can.kind === "value" ? can.value : can.reason,
     permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
     asks: given(o, "asks", readWords, ["not-given", "not-readable"]),
+    ...foldersIn<OfferedFolder>(o, (folder) => folder),
   };
 }
 
@@ -671,6 +717,7 @@ function readAccess(answer: unknown): InstalledAccess {
     access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "answers-not-readable", "too-many"]),
     isFirstStart: given(o, "first_start", truthOf, ["answers-not-readable"]),
     asks: given(o, "asks", readWords, ["not-readable"]),
+    ...foldersIn(o, readInstalledFolder),
   };
 }
 

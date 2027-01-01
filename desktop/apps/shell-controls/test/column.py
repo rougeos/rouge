@@ -11,6 +11,7 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
 - Dark Mode, and Reduce Motion by the Accessibility tile's menu, are written to the appearance file,
   one key each, and read back; Escape with the menu open closes the menu alone; the compositor is
   told of the motion, and from then on the edge is in or away with nothing between;
+- the arrow of a tile that has one reaches the tile's top, bottom and end edge (T2746);
 - the Keep Awake tile (T868): a press is the person's hour, told until when, and ends by itself; a window that
   asks is named as the launcher names its app, two are "2 apps", a press stops them and the next allows them,
   the menu stops one; a covered window and one that has quit are not named; no line of the log names an app;
@@ -204,6 +205,27 @@ class Column:
         for amount in (dx,) * 5 + (0,):
             ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", "dx": amount, "edge_mm": edge_mm, "device": 0})
 
+    def point(self, id):
+        x, y, w, h = self.d.node(id)["bounds"]
+        px, py = SCREEN_WIDTH - WIDTH + x + w / 2, BAR_HEIGHT + y + h / 2
+        for dy in (1, 0):
+            ask_ok(self.d.ctl, {"cmd": "test_motion", "x": px, "y": py + dy})
+        time.sleep(0.2)
+
+    def swipe(self, id, dx=0, dy=0, n=5):
+        """Two fingers over the element: `n` movements, a rest, the lift. The content goes the
+        fingers' way, so a finger moving right is a negative amount."""
+        self.point(id)
+        for _ in range(n):
+            ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", **({"dx": dx} if dx else {}), **({"dy": dy} if dy else {})})
+            time.sleep(0.03)
+        time.sleep(0.35)
+        ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", "dx": 0, "dy": 0})
+        time.sleep(0.4)
+
+    def percent(self, id):
+        return float((self.d.node(id) or {}).get("value", "-1").rstrip("%"))
+
     def stop(self, name):
         for w in self.opened:
             w.stop()
@@ -258,6 +280,7 @@ def with_services():
         c.press("control-center-volume")
         told = wait_for(lambda: [l for l in writes(c.sound) if l.startswith("set-volume")], 5)
         check("column.the-volume-bar-sets-the-output", bool(told), {"writes": writes(c.sound)})
+        two_fingers_over_the_bars(c)
 
         c.press("control-center-dark")
         dark = wait_for(lambda: c.appearance() == {"colorScheme": "dark"}, 5)
@@ -363,6 +386,32 @@ def with_services():
         c.stop("column")
 
 
+def two_fingers_over_the_bars(c):
+    """Each bar takes a sideways swipe by the fingers' travel along its line, and nothing up, down
+    or from a mouse's wheel (T2900). What was set is read at the service: the stand-in power service,
+    unlike the sound one, does not say a level back to the bar."""
+    r = ask(c.d.ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+    if not r.get("ok"):
+        check("column.swipe.set-scrolling", False, r)
+        return
+    bars = (("brightness", "control-center-brightness", lambda: c.power.level["display"] / 100),
+            ("volume", "control-center-volume", lambda: c.percent("control-center-volume")))
+    for name, id, level in bars:
+        time.sleep(0.5)
+        # The line is the bar less the icon's side and the end (levelBar.tsx).
+        line = c.d.node(id)["bounds"][2] - 60
+        start = level()
+        way = 1 if start < 50 else -1
+        c.swipe(id, dx=-way * 12)
+        swiped = level()
+        want = start + way * 100 * 60 / line
+        check(f"column.two-fingers-move-the-{name}", abs(swiped - want) <= 2, {"from": start, "to": swiped, "want": round(want, 1), "line": line})
+        c.swipe(id, dy=12)
+        ask_ok(c.d.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        time.sleep(0.5)
+        check(f"column.up-and-down-leave-the-{name}", level() == swiped, {"was": swiped, "is": level()})
+
+
 def without_services():
     c = Column(services=False)
     try:
@@ -417,6 +466,12 @@ def keep_awake():
         ok = bool(wait_for(lambda: label() == words and kept() == awake, timeout, 0.05))
         return ok, (label(), kept())
 
+    def group(node):
+        """The tile's own box: the group of its name."""
+        if node.get("role") == "group" and node.get("label") == "Keep Awake":
+            return node.get("bounds")
+        return next((found for child in node.get("children") or [] if (found := group(child))), None)
+
     def keys(*codes):
         for code in codes:
             c.d.key(code)
@@ -454,6 +509,10 @@ def keep_awake():
         apps.append(film)
         ok, r = says("Keep Awake, Film", True)
         check("column.keep-awake-names-the-app", ok and chevron() == "Keep Awake Options for Film", {"tile": r, "chevron": chevron()})
+        # What is pressed of the arrow reaches the tile's own edge: no rim of the tile is left round it (T2746).
+        tile, arrow = group(c.d.tree()), (c.d.node(f"{AWAKE}-detail") or {}).get("bounds")
+        flush = bool(tile and arrow) and all(abs(a - b) < 0.5 for a, b in ((arrow[1], tile[1]), (arrow[3], tile[3]), (arrow[0] + arrow[2], tile[0] + tile[2])))
+        check("column.the-arrow-fills-its-end-of-the-tile", flush, {"tile": tile, "arrow": arrow})
         c.press(AWAKE)
         ok, r = says("Keep Awake", False)
         stopped = ask(c.d.ctl, {"cmd": "test_idle"})["stops"]

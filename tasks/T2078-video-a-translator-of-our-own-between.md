@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T01:45Z
-blocked: What is built is on main, in no image. It waits for the owner's word on telling the makers of the decoder's driver.
+updated: 2027-01-01T20:45Z
 parent: T2071
 ---
 
@@ -180,3 +179,23 @@ Whoever writes it has not read the source of the existing one, and does not read
   - What is left waits for the decoder driver's repairs: the trial with damaged films and under load, and the package that brings the library into apps.
 - 2026-12-28T00:06Z blocked: What is built is accepted and lands with the fifteenth joint branch (its full run is going). After that it waits for the owner's word on telling the makers of the decoder's driver.
 - 2026-12-28T01:45Z blocked: What is built is on main, in no image. It waits for the owner's word on telling the makers of the decoder's driver.
+- 2027-01-01T18:50Z unblocked
+- 2027-01-01T18:50Z Owner (2027-01-01): approved packaging and enabling the M1 video decoder translator on TEST/dev images only right now (gated off on product images with a build check, same pattern as T2950) so hardware video decode can be verified live on the M1 Air without waiting.
+- 2027-01-01T18:53Z started
+- 2027-01-01T18:53Z The owner's word, passed on by lead-coordinator on 2027-01-01: "Yes, but no one is using the product right now, we don't even ship the product image. ... Then let's stop wasting time and let's move."
+  - The library goes into the dev image for Macs now, for players outside and inside a sandbox.
+  - Product images wait until the decoder's driver is made ready for apps. The build stops if one holds the library.
+  - An agent packages it on base/video-driver. Then the films are played on the M1 Air.
+- 2027-01-01T18:53Z Packaging agent started: reading how libva finds a driver and how Flatpak runtimes pick up extensions; branch base/video-driver.
+- 2027-01-01T19:05Z Way into sandboxed apps found: an unmanaged extension named ...GL.host, branch 1.4, in the image's app installation; Flatpak counts host as an active graphics driver, so no variable and no catalog. Element, product guard entries and a no-Mac check are written; building locally.
+- 2027-01-01T19:07Z The owner's decision, 2027-01-01: "Ok yeah. Let's go ahead with the patches, and let's prepare a normal bug report. This way we don't embargo and can move forward."
+  - The decoder driver's repairs go into our kernel (the next revision). A bug report is written for the owner to read and send.
+  - Then damaged films and load are tried on the M1 Air. When that is green, the library may go into every image; until then the dev image alone has it.
+- 2027-01-01T19:29Z Pushed 64e3fcf29b to base/video-driver: the driver is built, installed in the image and for sandboxed apps, and named in the product guard. The generic image's keys are unchanged. Run 53188011064 (the Mac image alone) is going.
+- 2027-01-01T19:37Z The decoder's repairs for the next kernel are read by the coordinator; they are pushed after two small changes in the other half. The report for the driver's own project is ready for the owner to read.
+- 2027-01-01T19:40Z The driver is packaged for the dev image for Macs (base/video-driver, 64e3fcf29b): for the image's own players and for apps in a sandbox, with no new right for an app. The build refuses a product image that holds it. Its image is being built (run 53188011064); then it is tried on the M1 Air.
+- 2027-01-01T19:50Z The kernel with the decoder's repairs is published (rev11) and pinned. One image for Macs with it, the video driver and the Neural Engine is being built (run 53190524253); films are tried on the M1 Air with that one.
+- 2027-01-01T20:45Z Run 53188011064 passed on base/video-driver (64e3fcf29b).
+  - On the built image the driver loads through the image's libva and from a sandbox: it refuses cleanly with no decoder, and opens the kernel's virtual decoder with H.264 and HEVC.
+  - The product check refuses an image that holds it. Waiting for review and merge; nothing is published, and nothing has run on a Mac from this image.
+- 2027-01-01T20:45Z The driver is packaged for the development image of the Mac and that image is built and green (run 53188011064). It reaches the image itself and sandboxed apps without any change to an app. No film has been played with it on a Mac yet: that comes with the image that also holds the new kernel, which is being built.

@@ -2,19 +2,19 @@
 # rouge/xdg-desktop-portal.bst, which changes one line of one of them. In no
 # image itself.
 #
-# Patched (patches/xdg-desktop-portal, T2055, D255): of what an app may
-# open, web links alone, and the desktop's backend is asked for each.
+# Patched (patches/xdg-desktop-portal, T2055, D255, D473): of what an app may
+# open, web links and links of an app's own kind alone, and the desktop's
+# backend is asked for each.
 #
-# 1.22.2: the front end's newest release, with its project's repairs, before
-# the base brings it. At the next freedesktop-sdk release, compare with what it
-# brings (T1693).
+# 1.22.2, the release the base builds too since its release/26.08 branch took it
+# (T1693): this element stays for our patches.
 #
 # Adapted from freedesktop-sdk elements/components/_private/
 # xdg-desktop-portal-base.bst at tag freedesktop-sdk-26.08.6 (MIT License,
 # Copyright the Freedesktop-SDK Developers): the same dependencies and options,
 # built as a manual element with the commands of BuildStream's meson element
 # and freedesktop-sdk's project-wide meson options, as rouge/flatpak.bst is.
-# Changes: the newer release; the files of its "interfaces" domain (the
+# Changes: our patches; the files of its "interfaces" domain (the
 # portals' D-Bus files and the .pc file) removed, which the image gets from
 # freedesktop-sdk's components/xdg-portal-interfaces.bst (the same files in
 # both releases); the licence files under /usr/share/licenses/rouge. No

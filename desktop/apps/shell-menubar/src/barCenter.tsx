@@ -11,7 +11,7 @@
 // pill takes no press (the surface takes the pointer by regions: the bar, the now-playing item,
 // and its panel's place while it is out), never the focus, and nothing in it changes on hover. Reduced
 // motion is a known limit (README).
-import { useEffect, useRef, useState, type FC } from "react";
+import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { CrossFade } from "@rouge-kit/components";
@@ -24,6 +24,7 @@ import { OverlayPill } from "./overlayPill.tsx";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useNowPlaying } from "./useNowPlaying.ts";
 import { OVERLAY_PILL, overlayBoxes, overlayContentKey } from "./overlay.ts";
+import { NowPlayingOpeningsContext } from "./nowPlaying.ts";
 
 //
 // Props.
@@ -64,6 +65,9 @@ export const BarCenter: FC<BarCenterProps> = props => {
   const { change, isOverlayShown, isPanelBlocked, replacement } = useBarCenter(nowPlaying !== undefined, isPanelWanted);
   const [left, setLeft] = useState<number | undefined>(undefined);
   const layer = useRef<any>(null);
+  // How often the panel has opened the player's app.
+  const [openedCount, setOpenedCount] = useState(0);
+  const openings = useMemo(() => ({ count: openedCount, onOpened: () => setOpenedCount(n => n + 1) }), [openedCount]);
   // What played last, for the panel's lower row while the panel goes back after it.
   const played = useRef(nowPlaying);
   if (nowPlaying !== undefined) {
@@ -113,25 +117,27 @@ export const BarCenter: FC<BarCenterProps> = props => {
       <Column role="none" style={left === undefined ? { w: to.w } : { abs: [left, 0], w: to.w }}>
         <OverlayPill change={change} isShown={isOverlayShown} from={from} to={to} testID="bar-overlay" />
       </Column>
-      <NowPlayingItem
-        shape={shape}
-        nowPlaying={nowPlaying}
-        isPanelBlocked={isPanelBlocked}
-        isPanelHeld={isPanelHeld}
-        overlay={
-          replacement && (
-            <CrossFade contentKey={overlayContentKey(replacement)} testID="bar-now-playing-overlay-content">
-              <OverlayContent change={replacement} testID="bar-now-playing-overlay-change" />
-            </CrossFade>
-          )
-        }
-        footer={footer}
-        testID="bar-now-playing"
-        onPanelWanted={setPanelWanted}
-        onPrevious={onPrevious}
-        onPlayPause={onPlayPause}
-        onNext={onNext}
-      />
+      <NowPlayingOpeningsContext.Provider value={openings}>
+        <NowPlayingItem
+          shape={shape}
+          nowPlaying={nowPlaying}
+          isPanelBlocked={isPanelBlocked}
+          isPanelHeld={isPanelHeld}
+          overlay={
+            replacement && (
+              <CrossFade contentKey={overlayContentKey(replacement)} testID="bar-now-playing-overlay-content">
+                <OverlayContent change={replacement} testID="bar-now-playing-overlay-change" />
+              </CrossFade>
+            )
+          }
+          footer={footer}
+          testID="bar-now-playing"
+          onPanelWanted={setPanelWanted}
+          onPrevious={onPrevious}
+          onPlayPause={onPlayPause}
+          onNext={onNext}
+        />
+      </NowPlayingOpeningsContext.Provider>
     </Layer>
   );
 };

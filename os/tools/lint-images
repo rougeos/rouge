@@ -46,6 +46,10 @@ for v in $products rouge-test; do
 done
 sudo podman run --rm localhost/rouge:$arch sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-$arch.txt
 sudo podman run --rm localhost/rouge:$arch sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-$arch.txt >/dev/null
+# Every bus rule file of each image is one that the bus takes (os/tools/bus-files-check).
+for v in $products rouge-test; do
+  sudo podman run --rm -v "$PWD/os/tools/bus-files-check:/bus-files-check:ro" localhost/$v:$arch sh /bus-files-check | tee -a out/image-$arch.txt
+done
 # Test-only files (spec 22) must not reach a product image.
 sudo podman run --rm localhost/rouge-test:$arch sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf 2>&1; true' | tee -a out/image-$arch.txt
 for v in $products; do

@@ -5,11 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T04:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T05:25Z
 parent: T109
-preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
+preview: canvas kit/t1639-key: Menu bar over full screen (try it)
 ---
 
 ## Goal
@@ -35,6 +33,10 @@ Menu bar over full screen: build it this way?
 
 1. Yes, build it
 2. Not yet, see my note
+
+## Answer
+
+- 2026-12-31T01:23Z option 2: Not yet, see my note
 
 ## Thread
 
@@ -70,11 +72,27 @@ Menu bar over full screen: build it this way?
 - 2026-12-28T11:48Z agent, iteration 4: The app's name in the bar (Film, Library, Game) is now the app's own menu: Settings, Hide, Quit.
   - Control and the period open it, in a game too. Arrows move between the menus. Escape closes it, and you are back in the game.
   - The toolbar coming down with the menu bar is its own task, not in this preview.
+- 2026-12-31T01:23Z owner: CTRL+, dosn't work in this example. Can you fix?
+  - Also, make sure to create a task for Kit to track moving down the top toolbar when in fullscreen when the menu bar moves down.
+- 2026-12-31T01:25Z agent, state: Working on it: making the key work in the preview, with the comma and the period both. Your other task exists: T2366, our own apps' toolbar comes down with the menu bar in full screen.
+- 2026-12-31T01:43Z agent, iteration 5: Control and the comma work now, in the film, the library and the game. Close the preview if it is open, then press Open Preview.
+  - It listened only for Control and the period. Both open the app's menu now, and Escape closes it, wherever you clicked last.
+  - They stand in for the real key, which is not chosen yet (T1790).
+  - This was tried with real keys on Linux, not in a window on a Mac.
+  - Your other wish has its task: T2366, our own apps' toolbar comes down with the menu bar.
+  - your turn:
+  - 1. Is this right to build?
+  - 2. Rounded corners in full screen mean that the desktop has to draw every picture of a game itself. Shall they go away while game mode is on, so that a game gets its full speed? (my pick: yes, only then)
+- 2026-12-31T01:48Z owner: Logic and key all are good. Ship it.
+- 2026-12-31T01:49Z agent: Thank you. It is being built into the desktop now.
+  - I told you something wrong: the real key is chosen already. It is Control-Escape, and it opens the menus of the bar from any app since the 65th build. The comma and the period were only for the preview, since many apps use Control and the comma for their own settings.
+  - In full screen, and in a game, Control-Escape will bring the bar down and open the app's menu, as you tried it.
+  - The rounded corners go away only while game mode is on. Write here if you want another key, or the corners in games too.
 
 ## Done when
 
 - [ ] A page of one screen says when the bar comes and goes, over ordinary apps and over a game that holds the pointer
-- [ ] The owner has seen it move and said that it is right
+- [x] The owner has seen it move and said that it is right
 - [ ] Checked on our compositor: an app in full screen cannot keep the bar away, and gets no press that was meant for it
 - [ ] A decision record, as it is a rule for every app
 
@@ -132,3 +150,37 @@ Menu bar over full screen: build it this way?
 - 2026-12-29T03:16Z For the owner, beside the question that is open here: rounded corners over a full screen app mean that the desktop draws every picture of it. So a game's pictures can then never go straight to the screen, which game mode asks for (T1961, item 3). The thread said only that it costs a little battery.
   - The coordinator's lean: corners in full screen as asked for, but none while game mode is on.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-31T01:23Z answered: option 2 (Not yet, see my note)
+- 2026-12-31T01:43Z Comma and period both open the first menu now (kit/t1639-key 54529b6c26, main merged in). Cause: the preview listened for the period only.
+  - Hosted trial gh-52880383903 in the focused canvas, real keys: 55 of 55 (just opened, after a click in the picture, after its own controls, from the thread's text field, again after Escape; film, library, game).
+  - On the Mac only what AppKit says of the two keys with Control was read (in memory, no window): the comma and the period arrive as themselves.
+- 2026-12-31T01:43Z preview: canvas kit/t1639-key: Menu bar over full screen (try it)
+- 2026-12-31T01:43Z Iteration 5 posted at 54529b6c26 (kit/t1639-key, main merged in), looked at by the coordinator. The preview listened for Control and the period only; the owner had pressed the comma. Both work (gh-52880383903, 55 of 55 with real keys on Linux).
+- 2026-12-31T01:49Z The owner, 2026-12-31 01:48Z, on iteration 5: "Logic and key all are good. Ship it." The build starts on kit/t1639-bar-build, over the 83rd build.
+  - The real key is Control-Escape (T1790, on main). The thread had said that it was not chosen: corrected.
+  - The coordinator's choice, told to the owner: no rounded corners over a full screen app while game mode is on.
+- 2026-12-31T01:49Z checked: The owner has seen it move and said that it is right
+- 2026-12-31T01:57Z Phase 2 (build): page, record D488 and its row, the compositor's build (full_screen_bar.rs) and checks are on kit/t1639-bar-build. Nothing is asked of apps or of the bar program; no new protocol or name. Checking on hosted runners now.
+- 2026-12-31T02:34Z Hosted arm64 run of the changed checks green: clippy both ways, the headless steps on both renderers, scanout check 47/47 (bar away: app's picture direct; bar down: composed; back within two frames). The key over a full screen app now opens the app's menu (the bar program, the feed's front window says full screen). Full desktop and kit runs started at 08888674ca.
+- 2026-12-31T03:26Z Phase 2 built, at kit/t1639-bar-build 25736da5ab. Desktop run 52887281104 (08888674ca) green on arm64 and x86_64, scanout and clippy included. Kit run 52889609211 (eb143747a8): every arm64 job green, x86_64 still running. 16 faults and 3 scanout faults each seen red (gh-52885472319), the feed's full screen word too (gh-52890543031). Pictures of the real bar over a film-like window taken, light and dark. Not built: the preview's Leave Full Screen button in the bar. Not landed.
+- 2026-12-31T03:26Z Read by the coordinator at 25736da5ab: the pictures are as approved, but the button that leaves full screen, which stood before the app's name in the approved preview, is missing. It is being added; then it goes into the 84th build
+- 2026-12-31T03:52Z Leave Full Screen button built and pushed: kit/t1639-bar-build 0eb170ad11, kit/joint-84 7dd57f7833 merged.
+  - Checked at 3f131dcd55: gh-52895327016 (arm64) and gh-52895330807 (x86_64) green: clippy, 812 unit tests, changed headless steps, scanout 47/47. Pictures redrawn with the button (gh-52895354899).
+  - Still running: gh-52895334861 (the button's compositor faults), gh-52896093020 and gh-52896098795 (menu bar and key checks plus their faults, arm64 and x86_64). Read those three.
+  - Earlier kit run 52889609211 x86_64: one red, conformance-frames first-frame.entries on Components/Pages/Pages: thumbnails and scrolling.
+- 2026-12-31T04:21Z State for a pick-up: head 1b3b20b5bd (kit/t1639-bar-build, pushed, joint-84 merged). Button built; compositor side green on arm64 and x86_64 and its faults seen red, but for the separate locked check, which cannot go red alone (a lock already forgets the press).
+  - Menu bar program part: gh-52896093020 showed its three full screen checks failing as a fault of the check (its full screen window never had the keyboard). Fixed at 1b3b20b5bd; read gh-52899707772 (arm64, with faults) and gh-52899717826 (x86_64) before landing.
+- 2026-12-31T04:38Z Read whole by the coordinator and accepted. Left before it joins the 84th build: the merge with the pointer's hold (T1672): a locked pointer does not bring the bar, a confined one does. As approved ("Escape closes it, and you are back in the game"), a game gets its hold back with no new click after the key's menu; that part is built in T1672
+- 2026-12-31T04:55Z Hand-in for the 84th build: merged kit/joint-84 (a447306d9e) as b06eba2df5; the bar's pointer-held seam is now hold.is_locked() (a confined pointer reaches the bar).
+  - Compositor at b06eba2df5, both processors: 812 unit tests, clippy (both feature sets), full_screen_bar, game_mode, pointer_hold, app_menus, lock_key_out all green (gh-52903169580 arm64, gh-52903174757 x86_64).
+  - New lock/confine checks seen red (gh-52903179814): seam=false fails 5, seam=is_held() fails 3.
+  - The fault that drops the explicit session-lock check in the button's word cannot go red alone: a lock already forgets the person's press, so the press test refuses first; the explicit check is a second guard.
+  - Menu key runs at 43bf4b1e51: the-button-goes-as-the-app-leaves was the check's own flaw (the probe window kept its screen-sized picture); fixed at 51a84680a6, runs now.
+- 2026-12-31T05:18Z Menu key runs at 51a84680a6, both green on the three full screen checks, menu-key.bar, shell-menus part, 58 node tests, structure: gh-52904679837 (arm64; button-stays fault red as it should be) and gh-52904698877 (x86_64). Their tsc=127 was a missing install in the job, not a type error; typecheck rerun in gh-52907082616.
+- 2026-12-31T05:23Z State at handover. Head of kit/t1639-bar-build: the branch's last commit (stuck apps canvas fake) after 7537041d85.
+  - Proven: joined in kit/joint-84 at bb5dcd60b0; compositor steps green on both processors there; the menu key runs gh-52904679837 (arm64, button-stays fault red) and gh-52904698877 (x86_64) green.
+  - Going: gh-52907638046 (arm64: full_screen_bar with the new locked-pointer menu visit checks, both renderers, then the fault with hold_lends() taken out) and gh-52907642104 (x86_64, green only). NOT yet proven: the new checks.
+  - Found: typecheck at 7537041d85 failed on stuckApps.canvas.tsx (fake lacked isFullScreen, onLeaveFullScreen; this is also in kit/joint-84); fixed in the head commit, not rerun.
+  - Next: read the two runs (os/tools/hosted log ID), expect the Escape case red under the fault; the coordinator merges the head; one typecheck.
+- 2026-12-31T05:24Z gh-52907642104 (x86_64, 7537041d85) green: both new cases pass on both renderers (the lock goes for the menu, Escape gives it back with no press, a press on a row does not). Left to read: gh-52907638046 (arm64 and the hold_lends fault).
+- 2026-12-31T05:25Z Joined whole in kit/joint-84 (a795d1ac9b), the added check included. The final runs of the 84th build: desktop 52907615849, kit 52908073835

@@ -86,8 +86,17 @@ function holdOpen(t, file) {
 
 const at = (revision) => listOfRows({ ...ANN, revision });
 
+/** The lines of the privacy answers and the personal setup (T2945), which the copy has before the base's
+ *  file does. */
+const AHEAD_OF_BASE = new Set(["list-own-privacy", "change-privacy", "change-privacy-take-the-place-away", "change-personal-setup-done",
+  "refused-value-privacy", "refused-value-place", "refused-value-personal-setup"]);
+
 test("the copy of the examples is the base's", { skip: !existsSync(OWN) }, () => {
-  assert.equal(readFileSync(COPY, "utf8"), readFileSync(OWN, "utf8"));
+  const own = readFileSync(OWN, "utf8");
+  // Once the base's file has them, the two are the same, line for line.
+  const has = own.includes('"privacy_changed"');
+  const copy = readFileSync(COPY, "utf8").split("\n").filter((line) => has || !line || !AHEAD_OF_BASE.has(JSON.parse(line).name));
+  assert.equal(copy.join("\n"), own);
 });
 
 test("the copy of the examples of what is ahead is the base's", { skip: !existsSync(OWN) }, (t) => {
@@ -114,7 +123,9 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
   }
   // Ahead by itself: the switch of dev mode.
   if (types.Account.fields.dev_mode) assert.deepEqual(types.Account.fields.dev_mode.optional, { name: "bool" });
-  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !ahead.includes(name) && name !== "dev_mode"), [
+  // Those of privacy and the personal setup are held to the base in accountsPrivacy.test.mjs.
+  const apart = [...ahead, "dev_mode", "privacy", "personal_setup"];
+  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !apart.includes(name)), [
     "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
     "language", "more_languages", "formats", "keyboard", "known_to_administrator",
   ]);
@@ -158,6 +169,7 @@ test("a list as an app gets it", () => {
     hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
     may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
     language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
+    privacy: { isLocationOn: undefined, isUsageDataOn: undefined, areErrorReportsOn: undefined, place: undefined }, isPersonalSetupDue: false,
     isPasswordKnownToAdministrator: false, isRecoveryKeyKnownToAdministrator: false,
     needsSignIn: false, hasAdvancedProtection: undefined, hasDevMode: undefined, events: [], eventCounts: [], resetWaitsFor: undefined,
   });

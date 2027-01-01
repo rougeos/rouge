@@ -25,16 +25,17 @@ on:
   # too, with no edit here: a push that needs no build says [skip ci] in its
   # head commit's message. A push that changes only Markdown under os/ starts
   # no run (the pattern with `!`), and so does one under os/video-translator,
-  # which no image contains yet (T2078; its own workflow checks it).
+  # which no image contains yet (T2078; its own workflow checks it), and one
+  # under os/toolbox-images, which is no part of the image (T3103).
   push:
     branches: [main, 'base/**']
-    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/dev-seal.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', '!os/toolbox-images/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/dev-seal.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/dev-seal.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', '!os/toolbox-images/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/dev-seal.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -112,6 +113,11 @@ concurrency:
 env:
   KERNEL: ${{ inputs.kernel || 'rouge' }}
   OWN_CACHE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || inputs.own-cache }}
+  # Which keys the jobs of this workflow sign with. A kernel that a branch's
+  # run compiled is taken only where this says `development` (task T2679;
+  # os/tools/from-branch). A workflow that signs with other keys never says
+  # it; os/tools/seal-image holds to that by the certificates it is given.
+  SIGNING_KEYS: development
   OWN_CACHE_SAVE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.own-cache) }}
   # A run on main saves freedesktop-sdk's artifacts again (fdsdk-all) when
   # it pulled at least this many of its elements from the public cache that
@@ -150,6 +156,7 @@ jobs:
       updates: ${{ steps.plan.outputs.updates }}
       accounts: ${{ steps.plan.outputs.accounts }}
       web-engine: ${{ steps.plan.outputs.web-engine }}
+      web-engine-aarch64: ${{ steps.plan.outputs.web-engine-aarch64 }}
       version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -435,7 +442,7 @@ jobs:
           fdsdk-all-${{ matrix.arch }}-
     # The module of a new desktop build is compiled by the branch that made
     # it: main, whose cache cannot read the branch's, takes it from that
-    # run's artifact when the four conditions of os/tools/kit-module hold,
+    # run's artifact when the four conditions of os/tools/from-branch hold,
     # and compiles it otherwise (task T1491).
     - name: Take the framework's native module from a branch's run
       if: env.OWN_CACHE == 'true' && github.ref == 'refs/heads/main' && steps.kit-cache.outputs.cache-hit != 'true'
@@ -447,11 +454,23 @@ jobs:
         # The history and its folders, without files: which heads main merged,
         # and what each commit of theirs had.
         git fetch -q --no-tags --filter=blob:none --depth=300 origin "${GITHUB_SHA}" || true
-        os/tools/kit-module take ${{ matrix.arch }} "${KIT_KEY}" own-cache-kit | tee out/kit-module.txt
+        os/tools/from-branch take module ${{ matrix.arch }} "${KIT_KEY}" own-cache-kit | tee out/kit-module.txt
+    # Our kernel the same way (task T2679), with its relink kit.
+    - name: Take our kernel from a branch's run
+      if: env.OWN_CACHE == 'true' && env.KERNEL == 'rouge' && github.ref == 'refs/heads/main' && steps.kernel-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      timeout-minutes: 6
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        git fetch -q --no-tags --filter=blob:none --depth=300 origin "${GITHUB_SHA}" || true
+        os/tools/from-branch take kernel ${{ matrix.arch }} "${KERNEL_KEY}" own-cache-kernel | tee out/kernel-handed.txt
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
         t0=$(date +%s)
+        # Other keys than development: only a kernel marked as compiled.
+        [ "${SIGNING_KEYS:-}" = development ] || [ "$(cat own-cache-kernel/origin 2>/dev/null)" = compiled ] || rm -rf own-cache-kernel
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache-node
         sudo -E os/tools/own-cache import own-cache-kit
@@ -467,6 +486,7 @@ jobs:
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         cat out/kit-module.txt >> out/cache-${{ matrix.arch }}.txt 2>/dev/null || true
+        cat out/kernel-handed.txt >> out/cache-${{ matrix.arch }}.txt 2>/dev/null || true
         echo "kitbuild_cache_hit=${{ steps.kitbuild-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "blobs_cache_hit=${{ steps.blobs-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
@@ -480,6 +500,14 @@ jobs:
         imgs=(oci/image.bst)
         [ -n "${NVIDIA_IMAGE:-}" ] && imgs+=("${NVIDIA_IMAGE}")
         BST_SHOW="sudo -E $BST" os/tools/product-absent check "${imgs[@]}" 2>&1 | grep -v '^\[' | tee -a out/image-${{ matrix.arch }}.txt
+    # rouge-media's decoders are built from the FFmpeg the junction builds
+    # (T2628): here, before anything builds, so a junction that moved it is
+    # known in seconds.
+    - name: Check the decoder's FFmpeg is the junction's
+      run: |
+        set -o pipefail
+        os/tools/media-ffmpeg-check self-test
+        BST_SHOW="sudo -E $BST" os/tools/media-ffmpeg-check
     # The tests of our cargo-vendor source (docs/cargo-source.md), which need
     # BuildStream and cargo: in the builder image, pulled by the step above.
     # One architecture: nothing in them depends on it. A skipped test fails
@@ -547,14 +575,14 @@ jobs:
         os/tools/ci-has-artifacts SAVE_KIT own-cache-kit
         { du -sh own-cache-kit 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_entry_bytes=$(du -sb own-cache-kit 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
-    # For main to take after the merge (os/tools/kit-module; task T1491):
+    # For main to take after the merge (os/tools/from-branch; task T1491):
     # only from a branch, and only what this job compiled itself, never what
     # it restored. A failure here costs main a compile, not this run.
     - name: Pack the framework's native module for main
       if: success() && env.OWN_CACHE_SAVE == 'true' && env.SAVE_KIT == 'true' && github.ref != 'refs/heads/main' && steps.kit-cache.outputs.cache-hit != 'true'
       continue-on-error: true
       run: |
-        os/tools/kit-module pack own-cache-kit module-out "${KIT_KEY}" "${KIT_WAS}" | tee -a out/cache-${{ matrix.arch }}.txt
+        os/tools/from-branch pack module own-cache-kit module-out "${KIT_KEY}" "${KIT_WAS}" | tee -a out/cache-${{ matrix.arch }}.txt
         if [ -f module-out/module.tar ]; then echo "KIT_PACKED=true" >> "$GITHUB_ENV"; fi
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: success() && env.KIT_PACKED == 'true'
@@ -618,6 +646,18 @@ jobs:
       timeout-minutes: ${{ fromJSON(env.BUILD_MINUTES) }}
       run: |
         t0=$(date +%s)
+        # Whether this run compiles the kernel and its relink kit: only then
+        # does a branch hand them on, and only then, or when the restored entry
+        # says so, are they marked as compiled (os/tools/from-branch). Asked
+        # of BuildStream even with the exact entry, so that the mark never
+        # rests on the entry's name.
+        if [ "${KERNEL}" = rouge ]; then
+          was=$(sudo -E $BST show --deps none --format '%{state}' kernel/linux.bst kernel/relink-kit.bst | tail -n 2 | paste -sd, -) || was=unknown
+          origin=$(os/tools/from-branch origin own-cache-kernel "${was}" "${GITHUB_REF}")
+          echo "KERNEL_WAS=${was}" >> "$GITHUB_ENV"
+          echo "KERNEL_ORIGIN=${origin}" >> "$GITHUB_ENV"
+          echo "kernel_before_build=${was} kernel_origin=${origin}" | tee -a out/cache-${{ matrix.arch }}.txt
+        fi
         # Two elements at once (T592): on a first build of a branch, with all
         # of our services to compile, 1001 s instead of 1157 on x86_64 and 955
         # instead of 1132 on aarch64 (runs 51845616253 and 51850416736, the
@@ -746,6 +786,8 @@ jobs:
           echo "kernel_key=$k" | tee -a out/cache-${{ matrix.arch }}.txt >> "$GITHUB_OUTPUT"
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
+        # The mark travels with the entry: the export made the folder anew.
+        if [ -d own-cache-kernel ]; then echo "${KERNEL_ORIGIN:-unknown}" > own-cache-kernel/origin; fi
         os/tools/ci-has-artifacts SAVE_OWN own-cache
         os/tools/ci-has-artifacts SAVE_KERNEL own-cache-kernel
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
@@ -764,6 +806,23 @@ jobs:
       with:
         path: own-cache-kernel
         key: ${{ steps.own-export.outputs.kernel_key }}
+    # For main to take after the merge, as the framework's module (task
+    # T2679): only from a branch, only what this job compiled itself, and only
+    # the whole. A failure here costs main a compile, not this run.
+    - name: Pack our kernel for main
+      if: success() && env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge' && env.SAVE_KERNEL == 'true' && github.ref != 'refs/heads/main' && steps.kernel-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      run: |
+        os/tools/from-branch pack kernel own-cache-kernel kernel-out "${KERNEL_KEY}" "${KERNEL_WAS}" | tee -a out/cache-${{ matrix.arch }}.txt
+        if [ -f kernel-out/kernel.tar ]; then echo "KERNEL_PACKED=true" >> "$GITHUB_ENV"; fi
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: success() && env.KERNEL_PACKED == 'true'
+      continue-on-error: true
+      with:
+        name: kernel-${{ env.KERNEL_KEY }}
+        path: kernel-out/
+        retention-days: 5
+        overwrite: true
     # Named after its run, and holding what was restored as well as what
     # this run built (the step "Measure" above): never taken for more than it
     # is, so it is saved after any step that built, whatever its outcome.
@@ -924,6 +983,9 @@ jobs:
           pids+=($!)
         done
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
+        # Where the kernel of this build comes from, for os/tools/seal-image.
+        sudo mkdir -p os/.seal-tools/usr/src
+        echo "${KERNEL_ORIGIN:-unknown}" | sudo tee os/.seal-tools/usr/src/rouge-kernel-origin > /dev/null
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
         # The framework's Flatpak extension and a TEST app in a repository, not
@@ -1600,6 +1662,14 @@ jobs:
         echo "initramfs_required=$req" | tee out/initramfs-variant.txt
         python3 -I os/tools/initramfs-check --required "$req" \
           --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
+        if [ "${VARIANT}" = "apple" ]; then
+          sudo podman run --rm localhost/rouge-test:unsigned sh -eu -c '
+            grep -qx "blacklist ane" /usr/lib/modprobe.d/50-rouge-apple.conf
+            [ -f /usr/lib/modules/*/kernel/drivers/accel/ane/ane.ko ]
+            [ ! -e /usr/lib/modules/*/kernel/drivers/accel/ane/ane_t6021.ko ]
+            ! grep -q "/accel/ane/ane_t6021\.ko" /usr/lib/modules/*/modules.dep
+          '
+        fi
     # For the publishing job (task T1877): what the two sources of firmware
     # hold, which the image it pushes is read against.
     - name: The firmware the image may hold
@@ -1995,9 +2065,9 @@ jobs:
     - name: The play set and the painter, TEST image only
       run: |
         products="$PRODUCTS"
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/graphical-session.target.wants/rouge-dev-apps.service' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/share/rouge/dev/dev-strip.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/graphical-session.target.wants/rouge-dev-apps.service' | tee -a out/image-${{ matrix.arch }}.txt
         for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/share/rouge/shell.d/lock.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/dev/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/share/rouge/shell.d/lock.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
             echo "the product image $v carries the play set, the painter or the locked screen" >&2; exit 1
           fi
           echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
@@ -2095,6 +2165,18 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/web-engine.yml
+
+  # The same repository for aarch64, after its own image alone, so that
+  # neither architecture waits for the other.
+  web-engine-aarch64:
+    needs: [image-aarch64, plan]
+    if: github.event_name != 'workflow_dispatch' && needs.plan.outputs.web-engine-aarch64 == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/web-engine.yml
+    with:
+      arch: aarch64
 
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).

@@ -1,16 +1,29 @@
-Subject: OpenURI: web links alone, and the backend is asked for each
+Subject: OpenURI: web links and apps' own links, and the backend is asked for each
 
 Against xdg-desktop-portal 1.22.2. Decision D255: a sandboxed app may open
-a web link, http and https alone, only right after a press in that app. The
-front end learns nothing of presses, so the desktop's AppChooser backend
-judges each request, and the front end:
+a web link, http and https alone, only right after a press in that app.
+D473: a browser may also open a link of an app's own kind, such as
+example://, in the app that declares it. The front end learns nothing of
+presses or of browsers, so the desktop's AppChooser backend judges each
+request, and the front end:
 
 1. asks the backend for every request, also where it would have opened the
    default app by itself;
-2. refuses every link that does not begin with "http://" or "https://", in
-   that spelling, before the backend is asked;
+2. refuses, before the backend is asked, every link that neither begins
+   with "http://" or "https://", in that spelling, nor has a kind of an
+   app's own: a well formed scheme in small letters that is not one of the
+   system's (system_kinds, and names that start with "rouge-" or
+   "com.rougeos.");
 3. refuses OpenFile and OpenDirectory;
-4. answers SchemeSupported with true for http and https alone.
+4. answers SchemeSupported with true for http and https alone;
+5. does not close the request for a web link because its caller has left the
+   bus (xdp-request.c): the runtime's xdg-open ends as soon as it has asked,
+   and the backend would be told to give up before it had answered. A Close
+   from a caller that is there ends it as before, and so does the leaving of
+   the caller of every other request;
+6. ends a link's question with the app that asked: a request that is over
+   before its thread has it is not put to the backend, and one that is over
+   when the backend's answer is dealt with starts nothing and writes nothing.
 
 A refusal is org.freedesktop.portal.Error.NotAllowed, as for a system that
 has application handlers disabled.
@@ -18,20 +31,73 @@ has application handlers disabled.
 is_allowed_uri() is the one place where the kind of a link is judged.
 
 diff --git a/src/open-uri.c b/src/open-uri.c
-index 79e36f7..6edc726 100644
+index 79e36f7..f64fd93 100644
 --- a/src/open-uri.c
 +++ b/src/open-uri.c
-@@ -212,6 +212,25 @@ get_app_id (GAppInfo *info)
+@@ -212,6 +212,78 @@ get_app_id (GAppInfo *info)
    return xdp_get_app_id_from_desktop_id (desktop_id);
  }
  
-+/* Rouge: the one place where the kind of a link is judged. Web links alone,
-+ * in this spelling: every other is refused.
++/* Rouge: the kinds of link that are the system's own, never an app's. The
++ * same list as os/services/apps/src/links.rs, held equal by a test.
++ */
++static const char * const system_kinds[] = {
++  "about", "admin", "afc", "afp", "appstream", "apt", "archive", "blob",
++  "burn", "calendar", "callto", "cdda", "chrome", "chrome-devtools",
++  "chrome-extension", "chrome-search", "chrome-untrusted", "cid", "computer",
++  "content", "cups", "data", "dav", "dav+sd", "davs", "davs+sd", "devtools",
++  "dns", "dns-sd", "edge", "fax", "feed", "file", "filesystem", "flatpak",
++  "flatpak+http", "flatpak+https", "ftp", "ftpes", "ftpis", "ftps", "geo",
++  "ghelp", "git", "google-drive", "gopher", "gphoto2", "help", "http", "https",
++  "im", "info", "intent", "ipp", "ipps", "irc", "ircs", "jar", "javascript",
++  "ldap", "ldaps", "magnet", "mailto", "man", "mid", "mms", "moz-extension",
++  "moz-icon", "mtp", "network", "news", "nfs", "nntp", "onedrive", "rdp",
++  "recent", "res", "resource", "rtmp", "rtsp", "sftp", "sip", "sips", "sms",
++  "smb", "smsto", "snap", "snews", "spice", "ssh", "svn", "tel", "telnet",
++  "trash", "urn", "vbscript", "view-source", "vnc", "webcal", "webcals", "ws",
++  "wss", "xmpp",
++};
++
++/* Rouge: whether the first length bytes of scheme name a kind of link of an
++ * app's own (D473): well formed, in small letters, and none of the system's.
++ */
++static gboolean
++is_app_kind (const char *scheme, size_t length)
++{
++  size_t i;
++
++  if (length < 2 || length > 255 || scheme[0] < 'a' || scheme[0] > 'z')
++    return FALSE;
++  for (i = 1; i < length; i++)
++    if (!((scheme[i] >= 'a' && scheme[i] <= 'z') ||
++          (scheme[i] >= '0' && scheme[i] <= '9') ||
++          scheme[i] == '+' || scheme[i] == '-' || scheme[i] == '.'))
++      return FALSE;
++  if (length >= 5 && strncmp (scheme, "rouge", 5) == 0 &&
++      (length == 5 || strchr ("+-.", scheme[5]) != NULL))
++    return FALSE;
++  if (length >= 12 && strncmp (scheme, "com.rougeos.", 12) == 0)
++    return FALSE;
++  for (i = 0; i < sizeof system_kinds / sizeof system_kinds[0]; i++)
++    if (strlen (system_kinds[i]) == length &&
++        strncmp (system_kinds[i], scheme, length) == 0)
++      return FALSE;
++  return TRUE;
++}
++
++/* Rouge: the one place where the kind of a link is judged. Web links, in this
++ * spelling, and links of an app's own kind: every other is refused. Who may
++ * open which is the desktop backend's to judge.
 + */
 +static gboolean
 +is_allowed_uri (const char *uri)
 +{
-+  return g_str_has_prefix (uri, "http://") || g_str_has_prefix (uri, "https://");
++  const char *colon;
++
++  if (g_str_has_prefix (uri, "http://") || g_str_has_prefix (uri, "https://"))
++    return TRUE;
++  colon = strchr (uri, ':');
++  return colon != NULL && is_app_kind (uri, colon - uri);
 +}
 +
 +static gboolean
@@ -40,14 +106,26 @@ index 79e36f7..6edc726 100644
 +  g_dbus_method_invocation_return_error (invocation,
 +                                         XDG_DESKTOP_PORTAL_ERROR,
 +                                         XDG_DESKTOP_PORTAL_ERROR_NOT_ALLOWED,
-+                                         "Only web links can be opened");
++                                         "Only web links and apps' own links can be opened");
 +  return G_DBUS_METHOD_INVOCATION_HANDLED;
 +}
 +
  static gboolean
  is_file_uri (const char *uri)
  {
-@@ -845,6 +864,9 @@ handle_open_in_thread_func (GTask *task,
+@@ -357,7 +429,10 @@ send_response_in_thread_func (GTask *task,
+   response = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (request), "response"));
+   options = (GVariant *)g_object_get_data (G_OBJECT (request), "options");
+ 
+-  if (response != 0)
++  /* Rouge: a request that was ended after the backend's answer starts nothing
++   * and writes nothing.
++   */
++  if (response != 0 || !request->exported)
+     goto out;
+ 
+   if (g_variant_lookup (options, "choice", "&s", &choice))
+@@ -845,6 +920,9 @@ handle_open_in_thread_func (GTask *task,
  
    g_debug ("%s", reason);
  
@@ -57,18 +135,33 @@ index 79e36f7..6edc726 100644
    if (skip_app_chooser)
      {
        const char *app = NULL;
-@@ -938,7 +960,9 @@ handle_scheme_supported (XdpDbusOpenURI *object,
+@@ -895,6 +973,12 @@ handle_open_in_thread_func (GTask *task,
+   if (activation_token)
+     g_variant_builder_add (&opts_builder, "{sv}", "activation_token", g_variant_new_string (activation_token));
+ 
++  /* Rouge: a link's question ends with the app that asked. The request was ended
++   * before this thread had its lock, and the backend would never hear of it.
++   */
++  if (!request->exported)
++    return;
++
+   impl_request =
+     xdp_dbus_impl_request_proxy_new_sync (g_dbus_proxy_get_connection (G_DBUS_PROXY (open_uri->impl)),
+                                           G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES,
+@@ -938,7 +1022,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
 -  app_info = g_app_info_get_default_for_uri_scheme (arg_scheme);
-+  /* Rouge: true only for the kinds that OpenURI takes. */
++  /* Rouge: true for web links alone: an app's own kind is opened by a browser
++   * alone, and which apps are installed is not said to every app.
++   */
 +  if (g_str_equal (arg_scheme, "http") || g_str_equal (arg_scheme, "https"))
 +    app_info = g_app_info_get_default_for_uri_scheme (arg_scheme);
  
    g_debug ("Handler for scheme: %s%s found.", arg_scheme, app_info ? "" : " not");
    g_dbus_method_invocation_return_value (invocation, g_variant_new ("(b)", app_info != NULL));
-@@ -970,6 +994,10 @@ handle_open_uri (XdpDbusOpenURI *object,
+@@ -970,6 +1058,10 @@ handle_open_uri (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -79,7 +172,30 @@ index 79e36f7..6edc726 100644
    if (!g_variant_lookup (arg_options, "writable", "b", &writable))
      writable = FALSE;
  
-@@ -1006,6 +1034,9 @@ handle_open_file (XdpDbusOpenURI *object,
+@@ -987,7 +1079,21 @@ handle_open_uri (XdpDbusOpenURI *object,
+   if (activation_token)
+     g_object_set_data_full (G_OBJECT (request), "activation-token", g_strdup (activation_token), g_free);
+ 
+-  xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
++  /* Rouge: a web link is opened though its caller has left the bus: xdg-open
++   * ends as soon as it has asked. An app's own kind of link (D473) still ends
++   * with its caller. Read in xdp-request.c, on_peer_disconnect.
++   */
++  if (g_str_has_prefix (arg_uri, "http://") || g_str_has_prefix (arg_uri, "https://"))
++    g_object_set_data (G_OBJECT (request), "outlives-caller", GINT_TO_POINTER (TRUE));
++
++  /* Rouge: a Close that is there as soon as the object is waits until the
++   * request says that it is exported. (Not in xdp_request_export: some portals
++   * hold the lock as they call it.)
++   */
++  {
++    REQUEST_AUTOLOCK (request);
++    xdp_request_export (request, g_dbus_method_invocation_get_connection (invocation));
++  }
+   xdp_dbus_open_uri_complete_open_uri (object, invocation, request->id);
+ 
+   task = g_task_new (open_uri, NULL, NULL, NULL);
+@@ -1006,6 +1112,9 @@ handle_open_file (XdpDbusOpenURI *object,
                   GVariant *arg_fd,
                   GVariant *arg_options)
  {
@@ -89,7 +205,7 @@ index 79e36f7..6edc726 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
-@@ -1067,6 +1098,9 @@ handle_open_directory (XdpDbusOpenURI *object,
+@@ -1067,6 +1176,9 @@ handle_open_directory (XdpDbusOpenURI *object,
                         GVariant *arg_fd,
                         GVariant *arg_options)
  {
@@ -99,3 +215,26 @@ index 79e36f7..6edc726 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
+diff --git a/src/xdp-request.c b/src/xdp-request.c
+index 34e5d41..84bd7cd 100644
+--- a/src/xdp-request.c
++++ b/src/xdp-request.c
+@@ -205,8 +205,18 @@ on_peer_disconnect (XdpContext *context,
+ {
+   XdpRequest *request = XDP_REQUEST (user_data);
+ 
++  /* Rouge: this request goes on without its caller (open-uri.c). The backend's
++   * answer ends it. Before the lock, which the request's own thread holds.
++   */
++  if (g_object_get_data (G_OBJECT (request), "outlives-caller"))
++    return;
++
+   REQUEST_AUTOLOCK (request);
+ 
++  /* Rouge: again, since the mark may have been set while this waited. */
++  if (g_object_get_data (G_OBJECT (request), "outlives-caller"))
++    return;
++
+   if (g_strcmp0 (request->sender, peer) != 0)
+     return;
+ 

@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D173]
+refined_by: [D173, D575]
 specs:
   - specs/15-desktop-guarantees.md
   - specs/13-app-framework.md
@@ -16,7 +16,7 @@ specs:
 
 There is one consistent action that always takes the user back to the desktop, whatever the app in front is doing. No app can take the whole screen, the pointer or the keyboard in a way that disables it, and an app that has stopped responding cannot block it.
 
-**Status:** decided on 2026-12-17 by the owner. What the action is (a key, a gesture, both) is open (Q99). Refined the same day (below): it is a principle of the operating system, held by the OS coordinator.
+**Status:** decided on 2026-12-17 by the owner. The action is Command-Escape or a swipe up on the touchpad ([D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md), 2026-12-31). Refined the same day (below): it is a principle of the operating system, held by the OS coordinator.
 
 ## Context
 
@@ -46,7 +46,7 @@ So the principle, its open question and its design belong to the OS coordinator 
 
 ## Open
 
-Q99: what the action is on a keyboard, on a touchpad and on a touch screen, and what "back to the desktop" shows (the desktop itself, or an overview of windows).
+Q99 was answered on 2026-12-31 by [D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md), but for a touch screen.
 
 ## Links
 

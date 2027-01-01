@@ -25,8 +25,9 @@
 //   that comes again never does.
 import type { DiskHolders } from "@rouge-kit/system/disk-holders";
 import type { DisksState, EjectDiskResult } from "@rouge-kit/system/disks";
-import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
+import { IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
+import { pressRefusal } from "./pressRefusal.ts";
 
 //
 // Types.
@@ -345,7 +346,13 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
   });
 
   /** The press is the person's answer to what they can see. */
-  const counts = (input: InputBegan | undefined) => countsFrom(input, drawnAt === undefined ? undefined : drawnAt + IN_SIGHT);
+  const counts = (input: InputBegan | undefined) => {
+    const why = pressRefusal({ isSeen: true, isDrawn: drawnAt !== undefined, isWaited: true, isSending: false }, input, (drawnAt ?? 0) + IN_SIGHT);
+    if (why) {
+      system.log(`[disk] a press was not taken: ${why}`);
+    }
+    return why === undefined;
+  };
 
   return {
     view: () => view,

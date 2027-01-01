@@ -36,7 +36,7 @@ const isThere = path => {
  *  is in the dock. */
 async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), bounds = {}, prepare = () => {}, folders = [] } = {}) {
   const root = newFolder();
-  const home = join(root, "user"), socket = join(root, "com.rougeos.Dock");
+  const home = join(root, "files"), socket = join(root, "com.rougeos.Dock");
   mkdirSync(join(home, "Projects", "Rouge site"), { recursive: true });
   writeFileSync(join(home, "notes.txt"), "");
   symlinkSync(join(home, "Projects"), join(home, "link"));
@@ -185,7 +185,7 @@ test("what is no folder of Home's own is refused, and never reaches the dock", a
   assert.equal(await keepInDock("notes.txt/x", true), "notThere", "under a file");
   assert.equal(await keepInDock("link", true), "notThere", "a link");
   assert.equal(await keepInDock("link/Rouge site", true), "notThere", "through a link");
-  for (const path of ["", "/", "/etc", "Projects/", "Projects//Rouge site", "..", "../user/Projects", "Projects/../Projects", ".", "Projects\0"]) {
+  for (const path of ["", "/", "/etc", "Projects/", "Projects//Rouge site", "..", "../files/Projects", "Projects/../Projects", ".", "Projects\0"]) {
     assert.equal(await keepInDock(path, true), "notAllowed", JSON.stringify(path));
     assert.equal(await keepInDock(path, false), "notAllowed", JSON.stringify(path));
   }
@@ -337,9 +337,9 @@ test("the socket is the person's alone, takes the place of an old one, and answe
   await sleep(100);
   service.end();
   await sleep(200);
-  assert.equal(await keepInDock("user", true), "full", "the second is there as the first ends");
+  assert.equal(await keepInDock("files", true), "full", "the second is there as the first ends");
   second.end();
-  await until(async () => (await keepInDock("user", true)) === "noDock", "the end of the second");
+  await until(async () => (await keepInDock("files", true)) === "noDock", "the end of the second");
   // None is taken away: another may put its own there in that moment.
   assert.deepEqual([isThere(socket), readdirSync(root).length], [true, 2]);
   assert.deepEqual(ended, []);
@@ -348,10 +348,10 @@ test("the socket is the person's alone, takes the place of an old one, and answe
 test("several that start at once are not in each other's way", async t => {
   const { socket, root } = await served(t), ended = [];
   const more = Array.from({ length: 6 }, () => serveFolders({ socket, home: root, folders: () => [], onKeep: () => "full", onEnded: why => ended.push(why) }));
-  await until(async () => (await keepInDock("user", true)) === "full", "one of them");
+  await until(async () => (await keepInDock("files", true)) === "full", "one of them");
   await sleep(300);
   assert.deepEqual(ended, []);
-  assert.equal(await keepInDock("user", true), "full");
+  assert.equal(await keepInDock("files", true), "full");
   more.forEach(service => service.end());
   await until(() => readdirSync(root).length === 2, "their other names to be gone");
 });

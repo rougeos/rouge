@@ -281,9 +281,31 @@ fn load_lib() -> Res<Lib> {
     })
 }
 
+/// Every way to the library, and so to a umask of the calling thread's own:
+/// libdevmapper, under it, changes the umask and sets it back while it looks
+/// for /dev/mapper/control, and keeps it at 0177 while it makes a missing one.
+/// The process's umask is one for all threads, so another thread's new folder
+/// could not be entered, and two such calls at once could leave it at 0177
+/// (T2739).
 fn lib() -> Res<&'static Lib> {
+    own_umask()?;
     static L: OnceLock<Result<Lib, String>> = OnceLock::new();
     L.get_or_init(load_lib).as_ref().map_err(|e| e.clone())
+}
+
+/// Once a thread. A thread that it starts later shares its umask, not the
+/// process's.
+fn own_umask() -> Res<()> {
+    thread_local!(static OWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if !OWN.get() {
+        // SAFETY: the calling thread stops sharing its umask, root and
+        // current folder, none of which the service changes elsewhere.
+        if unsafe { libc::unshare(libc::CLONE_FS) } != 0 {
+            return Err(format!("unshare: {}", std::io::Error::last_os_error()));
+        }
+        OWN.set(true);
+    }
+    Ok(())
 }
 
 fn cstr(s: &str) -> Res<CString> {
@@ -509,6 +531,7 @@ impl Device {
             (l.activate_by_passphrase)(self.cd, n.as_ptr(), CRYPT_ANY_SLOT, secret.as_ptr().cast(), secret.len(),
                                        ACTIVATE_FLAGS)
         });
+        crate::changed::ring();
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
         }
@@ -526,6 +549,7 @@ impl Device {
         let r = timed("opening the volume", || unsafe {
             (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), ACTIVATE_FLAGS)
         });
+        crate::changed::ring();
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
@@ -758,6 +782,7 @@ pub fn deactivate(name: &str) -> Res<()> {
     let n = cstr(name)?;
     // SAFETY: no context needed to close by name.
     let r = unsafe { (l.deactivate_by_name)(std::ptr::null_mut(), n.as_ptr(), 0) };
+    crate::changed::ring();
     if r < 0 {
         return Err(err(&format!("close {name}"), r));
     }
@@ -776,6 +801,37 @@ mod tests {
         let r = lib();
         assert!(r.is_ok() || std::env::var_os("ROUGE_NEED_CRYPTSETUP").is_none(), "{:?}", r.err());
         r.is_ok()
+    }
+
+    /// The umask that the library changes is the calling thread's alone.
+    #[test]
+    fn a_thread_that_uses_the_library_has_its_own_umask() {
+        let mask = || {
+            let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
+            status.lines().find_map(|l| l.strip_prefix("Umask:")).unwrap().trim().to_string()
+        };
+        let before = mask();
+        std::thread::scope(|s| {
+            let (used, is_used) = std::sync::mpsc::channel();
+            let (seen, is_seen) = std::sync::mpsc::channel::<()>();
+            s.spawn(move || {
+                if have_lib() {
+                    // SAFETY: a plain call, set back below.
+                    let old = unsafe { libc::umask(0o137) };
+                    used.send(true).unwrap();
+                    is_seen.recv().unwrap();
+                    // SAFETY: as above.
+                    unsafe { libc::umask(old) };
+                } else {
+                    used.send(false).unwrap();
+                }
+            });
+            if is_used.recv().unwrap() {
+                let now = mask();
+                seen.send(()).unwrap();
+                assert_eq!(now, before);
+            }
+        });
     }
 
     #[test]

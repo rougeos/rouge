@@ -38,6 +38,10 @@
 //! the lock and the feed going drop it. An order that is not taken is answered
 //! with the line `{"end":"refused"}`.
 //!
+//! **Each window that is asked here is told so** (T3032): these closes are for a quit or for the
+//! session's end, never the person's close of that window, and an app that keeps its windows has to
+//! know which (shape.rs, `says_quit`). An app whose client asked for no shape is closed as ever.
+//!
 //! **Quitting apps** (T111). The piece whose file says `apps = yes` says
 //! `{"apps":"quit","by":"disk","ids":["org.example.Draw"]}`, with a press of the
 //! person's on it: every window of those apps is asked to close, by the rules
@@ -216,8 +220,16 @@ impl Comp {
         if ids.is_empty() {
             return self.quit_back(|q| matches!(q.from, From::Piece { i: of, by: its, .. } if of == i && its == by));
         }
+        // The link's order closes an app to start it again, and the press that asked for that is the
+        // start's as well: the order needs it and uses none of it (T2969). The start, which comes once
+        // the windows are gone, then has what any start from the desktop has, unless the person has
+        // pressed something else since.
+        let is_pressed = match by {
+            Asker::Link => self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.is_unused_on(c)),
+            Asker::Disk | Asker::Dock | Asker::Bar => self.feed_is_pressed(i, "apps to quit"),
+        };
         // An end that stands asks every window itself.
-        if !self.feed_is_pressed(i, "apps to quit") || self.closing.is_some() || self.lock.is_shut() {
+        if !is_pressed || self.closing.is_some() || self.lock.is_shut() {
             return self.feed_event(i, &serde_json::json!({"quit": "refused", "by": by}));
         }
         // The press may have been on a menu's row, and a dialog comes forward at once.
@@ -256,9 +268,9 @@ impl Comp {
         let mut copies: Vec<(u32, Window)> = Vec::new();
         for w in self.windows().filter(|w| w.alive()) {
             let data = client_id(w).and_then(|c| handle.get_client_data(c).ok());
-            let Some((group, came)) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.unit_start.as_ref()) else { continue };
+            let Some((unit, came)) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()).and_then(|c| c.copy_unit.as_ref().zip(c.start.as_ref())) else { continue };
             // By its unit's start, read again now: never by its app, which a later copy shares.
-            if crate::awake::start_of(group, &self.awake.places).as_ref() != Some(came) {
+            if crate::awake::start_of(unit, &self.awake.places).as_ref() != Some(came) {
                 continue;
             }
             copies.extend(starts.iter().find(|(_, start)| start == came).map(|(copy, _)| (*copy, w.clone())));
@@ -511,7 +523,7 @@ impl Comp {
                 }
                 Some(_) => {}
                 None if !*is_asked => {
-                    self.send_close(w);
+                    self.send_quit_close(w);
                     *is_asked = true;
                     asked.waiting.push((w.clone(), None));
                 }

@@ -1,10 +1,11 @@
 import { currentLanguage, languageTag } from "@rouge-kit/intl";
+import { useLayoutEffect, useRef } from "react";
 import { controller, type DecodedImage } from "@rouge-kit/react";
-import { appsServiceError, callService, followService, type InstalledApp } from "@rouge-kit/system";
+import { callService, followService, type InstalledApp } from "@rouge-kit/system";
 import type { Listing as CatalogRow } from "./listings.ts";
 import { readCatalog } from "./readCatalog.ts";
 import { updateStatus } from "./updateStatus.ts";
-import { useCatalogImport } from "./useCatalogImport.ts";
+import { useCatalogImport, type MissingReason } from "./useCatalogImport.ts";
 import { useStoreActions, type StoreActionsController } from "./useStoreActions.ts";
 import { useStoreIcons, type ReadIcon } from "./useStoreIcons.ts";
 import { useStoreIndex } from "./useStoreIndex.ts";
@@ -100,8 +101,12 @@ export interface LiveMarket {
   readonly total: number;
   readonly isReading: boolean;
   readonly hasMissing: boolean;
+  /** Undefined also where the service gives no reason. */
+  readonly missingReason: MissingReason | undefined;
   readonly canCheckUpdates: boolean;
   readonly hasActiveUpdate: boolean;
+  /** The selected app was removed and the last List says that it is still open. */
+  readonly isRemovedButOpen: boolean;
   readonly selectionFor: (app: Listing) => Selection | undefined;
   readonly stateOf: ReturnType<typeof updateStatus>["stateOf"];
 }
@@ -113,22 +118,22 @@ export function marketSession(
   const source = storeJobs(follow);
   return { mode, source, shared: storeRefreshes(source, follow, mode), call, follow, read, readIcon };
 }
-// The first package has List, Watch, Text and Art only. Management
-// is exercised with test services until the system supports those requests.
-const session = marketSession("browse");
+const session = marketSession("manage");
 
 export const useMarket = controller(function useMarket(route: Route, services = session): MarketController {
   const { mode, call, follow, source, shared, read, readIcon } = services;
   const architecture = process.arch === "arm64" ? "aarch64" : "x86_64";
   const locale = languageTag(currentLanguage());
   const local = route.section === "library" || route.section === "updates";
-  const store = useStoreInventory(mode, route.selection, call, follow, shared, local ? undefined : { architecture, locale });
+  // A page needs the sources' offers wherever it was opened: a removed app is installed from it.
+  const store = useStoreInventory(mode, route.selection, call, follow, shared,
+    local && !route.selection ? undefined : { architecture, locale });
   const actions = useStoreActions(store, source, call);
   const catalog = useStoreRefresh(store, actions.catalogs, shared);
   const updates = useStoreUpdates(store, source, call);
   const { snapshot } = useStoreJobs(source);
   const { jobs, recent, group, stateOf } = updateStatus(store, snapshot);
-  const { isReading, hasMissing } = useCatalogImport(catalog, actions.catalogs, architecture, locale, read);
+  const { isReading, hasMissing, missingReason } = useCatalogImport(catalog, actions.catalogs, architecture, locale, read);
   const index = useStoreIndex(catalog, actions.catalogs, architecture, locale, route.query, 0, route.limit, {
     distinctApps: true, sources: store.inventory?.sources,
   });
@@ -154,10 +159,23 @@ export const useMarket = controller(function useMarket(route: Route, services = 
   const description = offer ? index.pageCatalog?.offeredFor(catalog)
     : page?.choices?.available.find(row => row.origin === page.source) ??
       index.matches.find(row => row.id === choice?.id && row.origin === page?.source);
-  const isReadOnly = !store.canManage || page?.isLookDeferred ||
-    (page?.offered?.kind === "failed" && appsServiceError(page.offered.error) === "NotAllowed");
+  const isReadOnly = !store.canManage || page?.isLookDeferred;
+  // A List that is read again, and the catalog's import after it, would empty the page for a
+  // moment and lose the person's place. The last rows stay meanwhile, unless a source is
+  // another one. A press on them does nothing, as selectionFor answers from the new reading.
+  const view = JSON.stringify([route.section, route.query, route.limit]);
+  const marks = JSON.stringify(store.inventory?.sources.map(item =>
+    [item.name, item.isOn, item.mark.kind === "value" && item.mark.value]));
+  const isRereading = !choice && !!store.inventory && !store.failure &&
+    (store.isStale || actions.catalogs.isStale || isReading);
+  const held = useRef<{
+    view: string; marks: string; items: Listing[]; total: number;
+    hasMissing: boolean; missingReason: MissingReason | undefined;
+  }>(undefined);
+  const last = held.current;
+  const shown = isRereading && last?.view === view && last.marks === marks ? last : undefined;
   const icons = useStoreIcons(catalog, !local && !choice ? index.matches : [],
-    !local ? index.pageCatalog : undefined, readIcon, !local && isReadOnly ? description : undefined);
+    !local ? index.pageCatalog : undefined, readIcon, !local && isReadOnly ? description : undefined, !!shown);
   const items: Listing[] = local ? [...installed.values()].filter(app =>
     route.section === "library" || updating.has(app.id) || stateOf(app.id, app.source) === "new").map(copy)
     : index.matches.map(row => {
@@ -168,6 +186,11 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       };
     });
 
+  // A removed app has left List, and a page from Library has no catalog row.
+  const had = useRef<Pick<Listing, "id" | "name">>(undefined);
+  useLayoutEffect(() => {
+    if (page?.installed) had.current = copy(page.installed);
+  });
   const selected: Listing | undefined = !choice ? undefined
     : page?.installed ? copy(page.installed) : {
       id: choice.id, source: supplier, category: -1, summary: description?.summary ?? "",
@@ -176,7 +199,8 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       // a different branch even when both belong to the same source.
       flatport: offer ? description?.flatport : undefined,
       name: offer?.name.kind === "value" ? offer.name.value : description?.name ||
-        (!choice.offer && page?.choices?.available[0]?.name) || choice.id,
+        (!choice.offer && page?.choices?.available[0]?.name) ||
+        (had.current?.id === choice.id ? had.current.name : choice.id),
       version: offer?.version.kind === "value" ? offer.version.value : undefined,
       publisher: page?.source?.title || supplier,
     };
@@ -190,8 +214,12 @@ export const useMarket = controller(function useMarket(route: Route, services = 
     else if (action === "cancel") actions.cancel?.();
     else (actions.install ?? actions.update)?.();
   }
+  const now = { view, marks, items, total: local ? items.length : index.total, hasMissing, missingReason };
+  useLayoutEffect(() => {
+    if (!isRereading) held.current = inventory && !choice ? now : undefined;
+  });
   return {
-    apps: inventory ? items : undefined, sample: undefined, state: {}, jobs,
+    apps: shown?.items ?? (inventory ? items : undefined), sample: undefined, state: {}, jobs,
     recent: recent.flatMap(item => {
       const app = installed.get(item.id);
       return app && app.source === item.source ? [{ app: copy(app) }] : [];
@@ -199,8 +227,12 @@ export const useMarket = controller(function useMarket(route: Route, services = 
     group: group && { isAutomatic: group.isAutomatic, updateNow: updates.updateNow, cancel: updates.cancel },
     live: {
       store: catalog, actions, updates, selected, selectionFor, stateOf,
-      total: local ? items.length : index.total, isReading, hasMissing,
+      total: (shown ?? now).total, isReading, hasMissing: (shown ?? now).hasMissing,
+      missingReason: (shown ?? now).missingReason,
       hasActiveUpdate: updating.size > 0,
+      // A reread keeps the last answer, so that the line does not come and go.
+      isRemovedButOpen: !store.failure && store.inventory?.kept.kind === "value" &&
+        store.inventory.kept.value.some(app => app.id === choice?.id && app.isRunning === true),
       canCheckUpdates: snapshot.kind === "value" && inventory?.imageApps === "known" &&
         !actions.catalogs.isStale && inventory.apps.every(app => app.place === "image" ||
           (app.hasUpdate.kind === "value" && (!app.hasUpdate.value || stateOf(app.id, app.source) === "new"))),

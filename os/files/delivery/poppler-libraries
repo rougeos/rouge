@@ -1,0 +1,20 @@
+# What Poppler's pdfinfo, pdftoppm and libpoppler link beyond platform-libraries,
+# and the stock Freedesktop Platform provides (checked by name, T2647;
+# os/elements/delivery/poppler.bst checks the three at build time). They are
+# listed apart so that an app's own helper (check-helper) is not let link them
+# by this. libpoppler itself is in neither list: the extension carries it, for
+# the two programs alone.
+libfreetype.so.6
+libfontconfig.so.1
+libjpeg.so.62
+libcurl.so.4
+libgpgmepp.so.7
+libopenjp2.so.7
+libpng16.so.16
+libtiff.so.6
+libsmime3.so
+libnss3.so
+libplc4.so
+libnspr4.so
+libharfbuzz-subset.so.0
+libharfbuzz.so.0

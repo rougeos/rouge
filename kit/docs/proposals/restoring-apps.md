@@ -144,7 +144,11 @@ The app does not show it for `restore`; what it does with such rows later is its
 
 A window that nobody asked for has the keyboard only when nobody has it (T455). A restore follows that rule:
 
-- **Only the window that had the keyboard may take it,** and only while nobody has it.
+- **Only the window that had the keyboard may take it,** and only while nobody has it. A window that has it before
+  the person's first press took it by itself, as that of a program that opens at every session's start does, and
+  counts as nobody (T2827).
+- **The keyboard goes on from window to window as the apps end** with the session. At an end that nobody told, the one
+  that had it first is written as having it, and no later one (T2827).
 - **Not once the person has gone elsewhere:** opened an app, pressed something, or used a shortcut of the desktop.
   Typing at nobody is not that, nor is a press on that window's own picture.
 - **It is handed over with no key down,** so that no window gets the end of a key that began before it.
@@ -574,12 +578,24 @@ what comes meanwhile. An app's side of it is in [app-structure.md](../app-struct
 - **Until this step is there nobody starts the apps.** What was open waits for 2 minutes after a sign-in and is offered
   from then on, for 7 days, to nobody. An app that the person opens finds its windows' places as before.
 
-### What step 5 built: the starts
+### What step 5 built
 
-The setting and the box are not built. The offer is a notification of the desktop's (kind `appsLeft`,
+The offer is a notification of the desktop's (kind `appsLeft`,
 `desktop/apps/shell-notices`): in memory alone, two counts and no app's id, with Open and Not Now; clearing it
 says no too. The desktop's program starts what is listed
 (`desktop/apps/shell/src/restoreStarts.ts`, `test/apps_again.py`).
+
+**The setting** is "Open Apps Again When You Sign In", in Settings under General, on by default. It is in
+`~/config/desktop/reopen.json` (`reopen.settings`, desktop/system/README.md); the desktop's program
+tells the compositor wherever it has another (`tellReopening.ts`), so the compositor's record
+has it at the next sign-in. A sign-in with Shift held is apart from it.
+
+**The box** is "Open Them Again When You Sign In", in the question before a restart, a shutdown or a
+sign-out, where the desktop asks one: where work is unfinished. It is ticked each time an end is
+chosen, and is not there while the setting is off. Its answer is said (`end`) as the compositor is told
+to close the windows, not at the press: a word is kept for 45 s until the end is heard of, and the work
+may be waited for far longer. Where no question is asked, at the locked screen, and in a question that
+only says why nothing can be done, nothing is said, and what was open comes back.
 
 - **Each app is started once, with no press.** `started` is said as its unit runs, or as the start
   answers. `failed` is said when it could not be started, or a start of it ended. The program cannot

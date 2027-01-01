@@ -4,17 +4,18 @@
 //!
 //! - **Who may call** is settled in one place, [`is_the_reader`]: the process behind the caller's
 //!   connection, by the pidfd the bus gives for it, is the main process of the unit
-//!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. No bus
-//!   name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
-//!   a reader is on. A registration ends as the caller goes, as the unit's main process changes,
+//!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. On the
+//!   installer's stick, which has no service manager of a person's, it is the system manager's unit of
+//!   that name, in its own slice: only root can put a process there or write such a unit. No bus name says
+//!   so. Everyone else gets one error, whatever the reason, and learns nothing of whether a reader is on. A registration ends as the caller goes, as the unit's main process changes,
 //!   as the events for the reader are full or the bus takes none, and with this service: its grabs
 //!   and watches end at once, and a held key of its own stays only so that its release is swallowed.
 //! - **Calls and the bus's signals are handled by one task**: one caller is checked at a time, a
 //!   few wait (one of each connection), the rest are refused. Only the names that are checked or let
 //!   in are watched for leaving. Nothing is waited for there: answers go out from a task of their own.
 //! - **Nobody gets a key** while the screen is locked or a question for an administrator stands
-//!   (`Comp::input_is_taken`); the grabs are in force again after it. At the sign-in screen and in
-//!   setup nothing is served at all (main.rs). A release is told only where its press was, so
+//!   (`Comp::input_is_taken`); the grabs are in force again after it. At the sign-in screen
+//!   nothing is served at all (main.rs); in the two setups it is, as in a person's session. A release is told only where its press was, so
 //!   that a key typed under the lock and let go after it says nothing.
 //! - **Our own keys stay ours**: a key that the compositor acts on is never grabbed, only told to
 //!   a reader that watches. With Command held, or where the key switches the typing language, the
@@ -32,6 +33,8 @@
 //! - **A key that is not grabbed** is looked up in a small list on the compositor's own thread and
 //!   goes on in the same call; what the reader is told is put in a queue that a full bus cannot
 //!   fill up, and nothing waits for the bus.
+//! - **What this check is not against:** another program that already runs outside a sandbox as the same
+//!   person, which can write units of theirs, set their manager's environment or trace the reader.
 //! - A reader that hangs keeps its grabs until its events are full, which the bus's own buffer
 //!   puts off: the person's way out is the shortcut that stops the reader's unit (reader_switch.rs).
 
@@ -75,6 +78,8 @@ const SERVICE: &str = "org.freedesktop.systemd1.Service";
 
 /// How long the bus and the service manager have for an answer.
 const LIMIT: Duration = Duration::from_secs(10);
+/// The pause before a manager is asked again to tell of changes.
+const RESUBSCRIBE: Duration = Duration::from_secs(1);
 /// So many events wait for the bus; past them they are dropped.
 const WAITING: usize = 256;
 /// So many connections are noted, and so many strokes and modifiers of each.
@@ -108,12 +113,16 @@ struct Client {
     strokes: Vec<(u32, u32)>,
 }
 
-pub enum Change {
+/// What one call of the reader's asks.
+pub enum Ask {
     GrabAll(bool),
     Watch(bool),
     Grabs(Vec<u32>, Vec<(u32, u32)>),
-    /// The number of the call whose change comes next.
-    Of(u64),
+}
+
+pub enum Change {
+    /// A call that was let in, with its number: the one change that makes a registration.
+    Let(u64, Ask),
     /// The bus took no event for the registration of this number.
     Failed(u64),
     Gone,
@@ -157,6 +166,11 @@ pub struct Reader {
 }
 
 impl Reader {
+    /// A reader has asked for something of the keys: it is there.
+    pub fn is_up(&self) -> bool {
+        !self.clients.is_empty()
+    }
+
     /// Nothing to do for any key.
     pub fn is_idle(&self) -> bool {
         self.clients.is_empty() && self.held.is_empty()
@@ -307,29 +321,32 @@ impl Reader {
     fn told_of(&mut self, Told(name, change): Told) {
         match change {
             // (The service has let it in by now, and forgets it by this.)
-            Change::Of(of) if self.is_shut => _ = self.ended.as_ref().map(|ended| ended.send((name, of))),
-            Change::GrabAll(_) | Change::Watch(_) | Change::Grabs(..) if self.is_shut => {}
+            Change::Let(of, _) if self.is_shut => _ = self.ended.as_ref().map(|ended| ended.send((name, of))),
             Change::Gone => self.ends(Some(&name)),
             Change::AllGone => self.ends(None),
-            Change::Of(of) => self.clients.entry(name).or_default().of = of,
             // A late word of a registration that is over ends no newer one.
             Change::Failed(of) if self.clients.get(&name).is_some_and(|c| c.of == of) => self.ends(Some(&name)),
             Change::Failed(_) => {}
-            Change::GrabAll(is_on) => self.clients.entry(name).or_default().grabs_all = is_on,
-            Change::Watch(is_on) => self.clients.entry(name).or_default().watches = is_on,
-            Change::Grabs(modifiers, strokes) => {
-                // (libatspi also sends strokes with a modifier of the reader's own as a high bit. They
-                // never match, and need not: those keys are grabbed by the modifier.)
+            Change::Let(of, ask) => {
                 let client = self.clients.entry(name).or_default();
-                (client.modifiers, client.strokes) = (modifiers, strokes);
-                self.settles();
+                client.of = of;
+                match ask {
+                    Ask::GrabAll(is_on) => client.grabs_all = is_on,
+                    Ask::Watch(is_on) => client.watches = is_on,
+                    // (libatspi also sends strokes with a modifier of the reader's own as a high bit. They
+                    // never match, and need not: those keys are grabbed by the modifier.)
+                    Ask::Grabs(modifiers, strokes) => {
+                        (client.modifiers, client.strokes) = (modifiers, strokes);
+                        self.settles();
+                    }
+                }
             }
         }
     }
 }
 
-/// Serve the interface from a thread of its own.
-pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader) -> Result<(), String> {
+/// Serve the interface from a thread of its own. `is_stick`: on the installer's stick.
+pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader, is_stick: bool) -> Result<(), String> {
     let (tell, told) = channel();
     let heard = |event, _: &mut (), state: &mut Comp| {
         if let Event::Msg(told) = event {
@@ -345,7 +362,7 @@ pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader) -> Result<
     let serves = move || {
         // However the service ends, and also by a panic, the registrations end with it.
         let _last = Last(tell.clone());
-        if let Err(e) = runtime.block_on(serve(tell, keys, ends)) {
+        if let Err(e) = runtime.block_on(serve(tell, keys, ends, is_stick)) {
             tracing::warn!("no screen reader gets keys: {e}");
         }
     };
@@ -406,28 +423,28 @@ impl Noted {
 }
 
 /// What a SetKeyGrabs asks, where it is within the bounds.
-fn grabs_of(modifiers: Vec<u32>, strokes: Vec<(u32, u32)>) -> Option<Change> {
+fn grabs_of(modifiers: Vec<u32>, strokes: Vec<(u32, u32)>) -> Option<Ask> {
     if modifiers.len() > MODIFIERS.len() || strokes.len() > STROKES || strokes.iter().any(|(sym, _)| *sym == 0) {
         return None;
     }
-    Some(Change::Grabs(modifiers.into_iter().filter(|m| MODIFIERS.contains(m)).collect(), strokes))
+    Some(Ask::Grabs(modifiers.into_iter().filter(|m| MODIFIERS.contains(m)).collect(), strokes))
 }
 
 const DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
 /// What a method call asks, or the error it gets at once.
-fn asked(call: &Message) -> Result<Change, &'static str> {
+fn asked(call: &Message) -> Result<Ask, &'static str> {
     let unknown = "org.freedesktop.DBus.Error.UnknownMethod";
     let header = call.header();
     if header.path().is_none_or(|p| p.as_str() != PATH) || header.interface().is_none_or(|i| i.as_str() != IFACE) {
         return Err(unknown);
     }
     let body = call.body();
-    let change = match header.member().map(|m| m.as_str()) {
-        Some("GrabKeyboard") => Change::GrabAll(true),
-        Some("UngrabKeyboard") => Change::GrabAll(false),
-        Some("WatchKeyboard") => Change::Watch(true),
-        Some("UnwatchKeyboard") => Change::Watch(false),
+    let ask = match header.member().map(|m| m.as_str()) {
+        Some("GrabKeyboard") => Ask::GrabAll(true),
+        Some("UngrabKeyboard") => Ask::GrabAll(false),
+        Some("WatchKeyboard") => Ask::Watch(true),
+        Some("UnwatchKeyboard") => Ask::Watch(false),
         // (Its size first: the lists are read only where they can be within the bounds.)
         Some("SetKeyGrabs") => {
             let lists = (body.len() <= BODY).then(|| body.deserialize().ok()).flatten();
@@ -435,7 +452,7 @@ fn asked(call: &Message) -> Result<Change, &'static str> {
         }
         _ => return Err(unknown),
     };
-    if body.is_empty() { Ok(change) } else { Err(DENIED) }
+    if body.is_empty() { Ok(ask) } else { Err(DENIED) }
 }
 
 type Answer = (Message, Option<&'static str>);
@@ -465,13 +482,15 @@ type Checked = (Option<Box<MessageStream>>, Option<u32>);
 struct Checking {
     call: Message,
     name: String,
-    change: Change,
+    ask: Ask,
     check: Pin<Box<dyn Future<Output = Checked>>>,
     mains: HashSet<u32>,
 }
 
 enum Heard {
     Unit(Message),
+    /// The unit's main process, read once a manager that came takes our asking again.
+    Main(u32),
     /// The service manager came or went.
     Manager,
     Gone(String),
@@ -486,17 +505,19 @@ async fn leaving(bus: &Connection, name: &str) -> zbus::Result<MessageStream> {
     MessageStream::for_match_rule(rule.arg(0, name)?.arg(2, "")?.build(), bus, Some(4)).await
 }
 
-async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc::UnboundedReceiver<(String, u64)>) -> zbus::Result<()> {
+async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc::UnboundedReceiver<(String, u64)>, is_stick: bool) -> zbus::Result<()> {
     let bus = Connection::session().await?;
+    // Whose unit the reader is: the person's manager, or on the stick, which has none, the system's.
+    let units = if is_stick { Connection::system().await? } else { bus.clone() };
     // The unit's main process: the manager says when it changes, once it is asked to.
     let manager = Some("org.freedesktop.systemd1.Manager");
-    within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &()))
+    within(units.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &()))
         .await
         .ok_or_else(|| zbus::Error::Failure("the service manager does not say what changes".into()))?;
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(SYSTEMD)?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?;
-    let mut changes = MessageStream::for_match_rule(rule.path(UNIT_PATH)?.arg(0, SERVICE)?.build(), &bus, Some(4096)).await?;
+    let mut changes = MessageStream::for_match_rule(rule.path(UNIT_PATH)?.arg(0, SERVICE)?.build(), &units, Some(4096)).await?;
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
-    let mut managers = MessageStream::for_match_rule(rule.arg(0, SYSTEMD)?.build(), &bus, Some(8)).await?;
+    let mut managers = MessageStream::for_match_rule(rule.arg(0, SYSTEMD)?.build(), &units, Some(8)).await?;
     // The calls, before the name is taken and so before anyone calls; and last, as the bus's
     // socket is not read while this short queue is full. The loop below only takes from it.
     let rule = MatchRule::builder().msg_type(Type::MethodCall).build();
@@ -520,8 +541,10 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
             answer(&replies, &call, error).await;
         }
     });
+    let (mains_read, mut read_again) = mpsc::unbounded_channel::<u32>();
+    let mut subscribing: Option<tokio::task::JoinHandle<()>> = None;
     let mut noted = Noted::default();
-    let mut waiting: VecDeque<(Message, Change)> = VecDeque::new();
+    let mut waiting: VecDeque<(Message, Ask)> = VecDeque::new();
     let mut checking: Option<Checking> = None;
     // The names that were let in, each with what says that it left.
     let mut watched: HashMap<String, MessageStream> = HashMap::new();
@@ -530,23 +553,26 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
         // Many signals at once must not hold back what the reader is told.
         tokio::task::yield_now().await;
         if checking.is_none()
-            && let Some((call, change)) = waiting.pop_front()
+            && let Some((call, ask)) = waiting.pop_front()
         {
             // (No sender: no name to check, and it is refused.)
             let name = call.header().sender().map(ToString::to_string).unwrap_or_default();
-            let (bus, caller) = (bus.clone(), name.clone());
+            let (bus, units, caller) = (bus.clone(), units.clone(), name.clone());
             let check = Box::pin(async move {
                 // Watched before it is checked: one that leaves from here on is heard of.
                 let left = within(leaving(&bus, &caller)).await.map(Box::new);
-                let main = if left.is_some() { is_the_reader(&bus, &caller).await } else { None };
+                let main = if left.is_some() { is_the_reader(&bus, &units, &caller, is_stick).await } else { None };
                 (left, main)
             });
-            checking = Some(Checking { call, name, change, check, mains: HashSet::new() });
+            checking = Some(Checking { call, name, ask, check, mains: HashSet::new() });
         }
         // The signals first: what the bus said before an answer of the check is heard before it.
         let next = poll_fn(|cx| {
             if let Poll::Ready(said) = Pin::new(&mut changes).poll_next(cx) {
                 return Poll::Ready(said.map(|m| m.map(Heard::Unit)));
+            }
+            if let Poll::Ready(Some(main)) = read_again.poll_recv(cx) {
+                return Poll::Ready(Some(Ok(Heard::Main(main))));
             }
             if let Poll::Ready(said) = Pin::new(&mut managers).poll_next(cx) {
                 return Poll::Ready(said.map(|m| m.map(|_| Heard::Manager)));
@@ -581,21 +607,19 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
                     Err(_) => Some(0),
                 };
                 let Some(now) = now else { continue };
-                if let Some(checking) = &mut checking {
-                    checking.mains.insert(now);
-                }
-                if noted.main_is(now) {
-                    _ = tell.send(Told(String::new(), Change::AllGone));
-                }
+                moved(now, &mut checking, &mut noted, &tell);
             }
+            Heard::Main(now) => moved(now, &mut checking, &mut noted, &tell),
             // A manager that starts again tells of changes only once it is asked again. Who is let in stays:
             // their leaving is the bus's to tell.
             Heard::Manager => {
                 if let Some(checking) = &mut checking {
                     checking.mains.insert(0);
                 }
-                let bus = bus.clone();
-                tokio::spawn(async move { within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &())).await });
+                if let Some(before) = subscribing.take() {
+                    before.abort();
+                }
+                subscribing = Some(tokio::spawn(subscribes_again(units.clone(), mains_read.clone())));
             }
             Heard::Gone(name) => {
                 watched.remove(&name);
@@ -605,14 +629,14 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
             }
             Heard::Ended(name, of) => noted.ended(&name, of),
             Heard::Call(call) => match asked(&call) {
-                Ok(change) if waiting.len() < CALLS && !waiting.iter().any(|(c, _)| c.header().sender() == call.header().sender()) => {
-                    waiting.push_back((call, change));
+                Ok(ask) if waiting.len() < CALLS && !waiting.iter().any(|(c, _)| c.header().sender() == call.header().sender()) => {
+                    waiting.push_back((call, ask));
                 }
                 Ok(_) => refuses(&answers, call, DENIED),
                 Err(error) => refuses(&answers, call, error),
             },
             Heard::Checked((left, main)) => {
-                let Some(Checking { call, name, change, mains, .. }) = checking.take() else { continue };
+                let Some(Checking { call, name, ask, mains, .. }) = checking.take() else { continue };
                 // Of the process that was checked.
                 let main = main.filter(|main| mains.iter().all(|now| now == main));
                 let of = main.and_then(|main| {
@@ -621,7 +645,7 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
                     }
                     noted.lets_in(&name, main)
                 });
-                let is_in = of.is_some_and(|of| tell.send(Told(name.clone(), Change::Of(of))).and_then(|()| tell.send(Told(name.clone(), change))).is_ok());
+                let is_in = of.is_some_and(|of| tell.send(Told(name.clone(), Change::Let(of, ask))).is_ok());
                 match left.filter(|_| is_in) {
                     Some(left) => {
                         watched.insert(name, *left);
@@ -636,24 +660,58 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>, mut ends: mpsc
     Err(zbus::Error::Failure("the session bus went".into()))
 }
 
+/// The unit's main process is, or may be, `now`.
+fn moved(now: u32, checking: &mut Option<Checking>, noted: &mut Noted, tell: &Sender<Told>) {
+    if let Some(checking) = checking {
+        checking.mains.insert(now);
+    }
+    if noted.main_is(now) {
+        _ = tell.send(Told(String::new(), Change::AllGone));
+    }
+}
+
+/// Asks a manager that came to tell of changes until it takes that, then reads the unit's main process once:
+/// what changed in between was not told. 0: none, or it cannot be read.
+async fn subscribes_again(units: Connection, read: mpsc::UnboundedSender<u32>) {
+    let manager = Some("org.freedesktop.systemd1.Manager");
+    while within(units.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", manager, "Subscribe", &())).await.is_none() {
+        tokio::time::sleep(RESUBSCRIBE).await;
+    }
+    _ = read.send(the_images_unit(&units).await.unwrap_or(0));
+}
+
 /// What came within `LIMIT`; None for an error too.
 async fn within<T, E>(what: impl Future<Output = Result<T, E>>) -> Option<T> {
     tokio::time::timeout(LIMIT, what).await.ok()?.ok()
 }
 
-/// Whether the connection `name` is the screen reader's: then its unit's main process. This is
-/// the one place that says so.
-async fn is_the_reader(bus: &Connection, name: &str) -> Option<u32> {
+/// Whether the connection `name` is the screen reader's: then its unit's main process. `units` is the bus of
+/// the service manager whose unit it is. This is the one place that says so.
+async fn is_the_reader(bus: &Connection, units: &Connection, name: &str, is_stick: bool) -> Option<u32> {
     let answer = within(bus.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetConnectionCredentials", &name)).await?;
     let credentials = answer.body().deserialize::<HashMap<String, OwnedValue>>().ok()?;
     // No pidfd, no answer: a process's number may name another by the time it is read.
     let Value::Fd(process) = &**credentials.get("ProcessFD")? else { return None };
-    if !is_in_the_unit(process.as_fd()) {
+    let is_in = if is_stick { is_stand_in(process.as_fd()) || is_in_the_systems_unit(process.as_fd()) } else { is_in_the_unit(process.as_fd()) };
+    if !is_in {
         return None;
     }
-    let main = the_images_unit(bus).await?;
+    let main = the_images_unit(units).await?;
     // Read after `main` was: a process that the pidfd still gives a number has had it all along.
     (main != 0 && pid_of(process.as_fd()) == Some(main)).then_some(main)
+}
+
+/// Whether the process is in the system's unit of the reader's name. A number's control group is read,
+/// and counted only if the pidfd still gives that number after it.
+fn is_in_the_systems_unit(process: BorrowedFd<'_>) -> bool {
+    let Some(pid) = pid_of(process) else { return false };
+    let Ok(groups) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else { return false };
+    is_the_systems(&groups) && pid_of(process) == Some(pid)
+}
+
+/// What `/proc/PID/cgroup` says of such a process: this one line, the unit in its own slice.
+fn is_the_systems(groups: &str) -> bool {
+    groups.strip_prefix("0::/rouge.slice/rouge-reader.slice/").and_then(|line| line.strip_suffix('\n')) == Some(UNIT)
 }
 
 fn is_in_the_unit(process: BorrowedFd<'_>) -> bool {
@@ -708,10 +766,14 @@ mod tests {
     const CAPS: u32 = keysyms::KEY_Caps_Lock;
     const A: u32 = keysyms::KEY_a;
 
+    fn lets(name: &str, of: u64, ask: Ask) -> Told {
+        Told(name.into(), Change::Let(of, ask))
+    }
+
     fn reader(room: usize) -> (Reader, mpsc::Receiver<Key>) {
         let (events, keys) = mpsc::channel(room);
         let mut reader = Reader { events: Some(events), ..Reader::default() };
-        reader.told_of(Told(":1".into(), Change::Grabs(vec![INSERT, CAPS], vec![])));
+        reader.told_of(lets(":1", 0, Ask::Grabs(vec![INSERT, CAPS], vec![])));
         (reader, keys)
     }
 
@@ -725,7 +787,7 @@ mod tests {
 
     #[test]
     fn a_registration_ends_at_once() {
-        for end in [Change::Gone, Change::AllGone, Change::Grabs(vec![], vec![])] {
+        for end in [Change::Gone, Change::AllGone, Change::Let(0, Ask::Grabs(vec![], vec![]))] {
             let (mut r, _keys) = reader(8);
             assert!(down(&mut r, 1, INSERT, 0));
             r.told_of(Told(":1".into(), end));
@@ -741,14 +803,22 @@ mod tests {
         let (ended, mut ends) = mpsc::unbounded_channel();
         r.shuts(true);
         r.ended = Some(ended);
-        for change in [Change::Of(3), Change::GrabAll(true), Change::Watch(true), Change::Grabs(vec![CAPS], vec![(A, 0)])] {
-            r.told_of(Told(":1".into(), change));
+        for ask in [Ask::GrabAll(true), Ask::Watch(true), Ask::Grabs(vec![CAPS], vec![(A, 0)])] {
+            r.told_of(lets(":1", 3, ask));
         }
         assert!(r.clients.is_empty(), "a reader on its way out has the keys again");
         assert_eq!(ends.try_recv().unwrap(), (":1".into(), 3));
         r.shuts(false);
-        r.told_of(Told(":2".into(), Change::Grabs(vec![CAPS], vec![])));
+        r.told_of(lets(":2", 0, Ask::Grabs(vec![CAPS], vec![])));
         assert!(down(&mut r, 1, CAPS, 0));
+    }
+
+    #[test]
+    fn what_is_asked_after_all_ended_comes_with_its_number() {
+        let (mut r, _keys) = reader(8);
+        r.ends(None);
+        r.told_of(lets(":1", 5, Ask::Grabs(vec![CAPS], vec![])));
+        assert_eq!(r.clients.get(":1").map(|c| c.of), Some(5));
     }
 
     #[test]
@@ -756,7 +826,7 @@ mod tests {
         let (mut r, _keys) = reader(8);
         assert!(down(&mut r, 1, CAPS, 0) && up(&mut r, 1));
         r.told_of(Told(":1".into(), Change::Gone));
-        r.told_of(Told(":2".into(), Change::Grabs(vec![CAPS], vec![])));
+        r.told_of(lets(":2", 0, Ask::Grabs(vec![CAPS], vec![])));
         assert!(down(&mut r, 1, CAPS, 0), "a tap of before counts");
     }
 
@@ -764,9 +834,27 @@ mod tests {
     fn a_release_goes_to_who_was_told_the_press() {
         let (mut r, mut keys) = reader(8);
         r.says(9, true, Keysym::new(A), 0, false);
-        r.told_of(Told(":1".into(), Change::Watch(true)));
+        r.told_of(lets(":1", 0, Ask::Watch(true)));
         r.says(9, false, Keysym::new(A), 0, false);
         assert!(keys.try_recv().is_err(), "a release is told whose press was not");
+    }
+
+    #[test]
+    fn the_systems_unit_and_no_other_group() {
+        assert!(is_the_systems("0::/rouge.slice/rouge-reader.slice/rouge-screen-reader.service\n"));
+        for other in [
+            "0::/system.slice/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-reader.slice/rouge-reader@0.service\n",
+            "0::/rouge.slice/rouge-reader.slice/other.service/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-reader.slice/rouge-screen-reader.service/below\n",
+            "0::/user.slice/user-855.slice/user@855.service/rouge.slice/rouge-reader.slice/rouge-screen-reader.service\n",
+            "0::/rouge.slice/rouge-reader.slice/rouge-screen-reader.service\n1:name=x:/\n",
+            "0::/rouge-screen-reader.service\n",
+            "",
+        ] {
+            assert!(!is_the_systems(other), "{other:?}");
+        }
     }
 
     #[test]
@@ -774,7 +862,7 @@ mod tests {
         assert!(grabs_of(vec![CAPS; 5], vec![]).is_none());
         assert!(grabs_of(vec![], vec![(A, 0); STROKES + 1]).is_none());
         assert!(grabs_of(vec![], vec![(0, 0)]).is_none());
-        assert!(matches!(grabs_of(vec![keysyms::KEY_Super_L, CAPS], vec![(A, 0); STROKES]), Some(Change::Grabs(m, _)) if m == [CAPS]));
+        assert!(matches!(grabs_of(vec![keysyms::KEY_Super_L, CAPS], vec![(A, 0); STROKES]), Some(Ask::Grabs(m, _)) if m == [CAPS]));
         let mut noted = Noted::default();
         assert!((0..CONNECTIONS).all(|i| noted.lets_in(&i.to_string(), 7).is_some()));
         assert!(noted.lets_in("more", 7).is_none() && noted.lets_in("0", 7).is_some(), "connections are not bounded");
@@ -785,7 +873,7 @@ mod tests {
     #[test]
     fn our_own_keys_are_left_alone() {
         let (mut r, _keys) = reader(8);
-        r.told_of(Told(":1".into(), Change::Grabs(vec![INSERT], vec![(CAPS, 0)])));
+        r.told_of(lets(":1", 0, Ask::Grabs(vec![INSERT], vec![(CAPS, 0)])));
         assert!(!down(&mut r, 1, INSERT, COMMAND), "Command's key is taken");
         assert!(!r.takes_first(1, INSERT, keysyms::KEY_ISO_Next_Group, 1, true, 0, true), "a switch of the layout is taken");
         assert!(!down(&mut r, 2, CAPS, 1), "a lock's key is taken with Shift");
@@ -798,7 +886,7 @@ mod tests {
     fn a_press_without_room_goes_on() {
         for grabbed in [false, true] {
             let (mut r, _keys) = reader(1);
-            r.told_of(Told(":1".into(), Change::GrabAll(true)));
+            r.told_of(lets(":1", 0, Ask::GrabAll(true)));
             r.says(9, true, Keysym::new(A), 0, true);
             let is_taken = if grabbed { r.takes(A, A, 0, false) } else { down(&mut r, 1, INSERT, 0) };
             assert!(!is_taken && r.clients.is_empty(), "a key is taken that cannot be told");
@@ -808,7 +896,7 @@ mod tests {
     #[test]
     fn a_late_failure_ends_no_newer_registration() {
         let (mut r, _keys) = reader(8);
-        r.told_of(Told(":1".into(), Change::Of(2)));
+        r.told_of(lets(":1", 2, Ask::Watch(true)));
         r.told_of(Told(":1".into(), Change::Failed(1)));
         assert!(!r.clients.is_empty(), "an old failure ends a new registration");
         r.told_of(Told(":1".into(), Change::Failed(2)));
@@ -822,7 +910,7 @@ mod tests {
         r.ended = Some(ended);
         let mut noted = Noted::default();
         let of = noted.lets_in(":1", 7).unwrap();
-        r.told_of(Told(":1".into(), Change::Of(of)));
+        r.told_of(lets(":1", of, Ask::GrabAll(true)));
         r.says(1, true, Keysym::new(A), 0, true);
         r.says(9, true, Keysym::new(A), 0, true);
         let (name, ended) = ends.try_recv().expect("the service is not told");
@@ -837,9 +925,9 @@ mod tests {
     #[test]
     fn modifiers_go_on_under_a_grab_of_all() {
         let (mut r, mut keys) = reader(8);
-        r.told_of(Told(":1".into(), Change::GrabAll(true)));
+        r.told_of(lets(":1", 0, Ask::GrabAll(true)));
         for sym in [keysyms::KEY_Shift_L, keysyms::KEY_Control_L, keysyms::KEY_Num_Lock, CAPS] {
-            r.told_of(Told(":1".into(), Change::Grabs(vec![], vec![])));
+            r.told_of(lets(":1", 0, Ask::Grabs(vec![], vec![])));
             assert!(!down(&mut r, 1, sym, 0) && !r.takes(sym, sym, 0, true), "a modifier is taken: {sym:#x}");
         }
         r.says(2, true, Keysym::new(keysyms::KEY_Shift_L), 0, false);

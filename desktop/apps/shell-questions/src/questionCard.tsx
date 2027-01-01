@@ -7,7 +7,7 @@ import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AskedList } from "./askedList.tsx";
-import { plain } from "./plainText.ts";
+import { asker, plain } from "@rouge-kit/open-with/plain-text";
 import type { QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
@@ -172,13 +172,14 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     }
   }, [isAsked, reached]);
   const isUpdate = kind === "update";
-  const [name, source] = [plain(givenName), plain(givenSource)];
+  const [{ name, isId }, source] = [asker(givenName, id), plain(givenSource)];
   // A package that the source made: one line names it, and no maker is called confirmed.
   const isPackaged = isPackagedBySource === true;
   const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);
   const hasNote = isRunning && allowed.has("files");
   const appId = plain(id);
-  const isIdShown = nameFrom === "app" && givenName !== id;
+  // (Where the id stands for the name it is not told a second time.)
+  const isIdShown = !isId && nameFrom === "app" && givenName !== id;
   const failure = t`Not saved. Try again.`;
   // For who hears the card: its name, the title and then a sentence each. A screen reader says it once, and
   // then those of the card's texts of three words or more that the name does not hold: the drawn ones are in it
@@ -193,7 +194,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
     ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
     ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
-    t.string`The app calls itself ${name}.`,
+    isId ? t.string`Its ID is ${appId}.` : t.string`The app calls itself ${name}.`,
   ];
   const title = isUpdate ? t`This App Asks for More` : t`Open New App`;
   // The note that a switch brings is announced as the switch is turned on.

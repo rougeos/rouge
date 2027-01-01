@@ -43,6 +43,7 @@
 //
 // With LIFETIME_HANDOFF=1, the person's close of the window is answered with another `<Window>`, whose
 // page is `transfer`, until {"cmd":"done"}; with LIFETIME_HANDOFF=ignore, with nothing at all.
+// With LIFETIME_KEYS=1, the window has the app's commands, in a shortcut table with nothing in it (T2754).
 //
 // Each closing reason, each quit it was asked for and each close by the person is written to LIFETIME_OUT, a JSON line each,
 // and the moment it renders (with whether the app's own code still sees the activation token it
@@ -58,7 +59,8 @@ import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { getHeapStatistics, queryObjects, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { useEffect, useState, type FC } from "react";
+import { Fragment, useEffect, useState, type FC, type ReactNode } from "react";
+import { CommandWindow, defineShortcuts, useCommandRegistry } from "@rouge-kit/commands";
 import { Button, List, type ListItem } from "@rouge-kit/components";
 import {
   HostNode, instantly, isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, quit, render, request, setUnfinishedWork, stats, Window,
@@ -170,6 +172,16 @@ let closes = 0;
 let isRendered = false;
 let launches = 0;
 
+const KEYMAP = defineShortcuts([], {});
+
+const Keys: FC<{ readonly children: ReactNode }> = props => {
+  const { children } = props;
+  return <CommandWindow registry={useCommandRegistry(KEYMAP)}>{children}</CommandWindow>;
+};
+
+// What is around the page: the commands, only where a check asks for them.
+const Around: FC<{ readonly children: ReactNode }> = process.env.LIFETIME_KEYS === "1" ? Keys : Fragment;
+
 const App: FC = () => {
   const [isOpen, setOpen] = useState(!isWindowlessStart());
   const [isShown, setShown] = useState(!HIDDEN_START);
@@ -216,39 +228,41 @@ const App: FC = () => {
       isClosable={!stays}
       isMinimizable={!stays}
       isShown={isShown}
-      onClose={() => {
+      onClose={(reason) => {
         closes++;
-        note({ event: "window-closed" });
+        note({ event: "window-closed", reason });
         if (HANDOFF === "ignore") return;
         retireWindow();
         setOpen(false);
         setTransfer(HANDOFF === "1");
       }}
     >
-      <Page id="page">
-        {HAS_CONTROLS && <ControlsRoom windowControls={{ start: 8, center: 14 }} />}
-        {HAS_MATERIAL && (closes % 2 ? <WideStrip isWindowMaterial /> : <Strip isWindowMaterial />)}
-        {LISTED.length ? (
-          <List label="Rows" items={LISTED} />
-        ) : (
-          ROWS.map((r, i) =>
-            BUTTONS ? (
-              <Button
-                key={r}
-                testID={`press-${i + 1}`}
-                onPress={() => {
-                  note({ event: "press", row: r });
-                  if (HOLD_PRESS && r === ROWS[1]) holdUntil(HOLD_PRESS, true);
-                }}
-              >
-                {r}
-              </Button>
-            ) : (
-              <RowText key={r}>{r}</RowText>
-            ),
-          )
-        )}
-      </Page>
+      <Around>
+        <Page id="page">
+          {HAS_CONTROLS && <ControlsRoom windowControls={{ start: 8, center: 14 }} />}
+          {HAS_MATERIAL && (closes % 2 ? <WideStrip isWindowMaterial /> : <Strip isWindowMaterial />)}
+          {LISTED.length ? (
+            <List label="Rows" items={LISTED} />
+          ) : (
+            ROWS.map((r, i) =>
+              BUTTONS ? (
+                <Button
+                  key={r}
+                  testID={`press-${i + 1}`}
+                  onPress={() => {
+                    note({ event: "press", row: r });
+                    if (HOLD_PRESS && r === ROWS[1]) holdUntil(HOLD_PRESS, true);
+                  }}
+                >
+                  {r}
+                </Button>
+              ) : (
+                <RowText key={r}>{r}</RowText>
+              ),
+            )
+          )}
+        </Page>
+      </Around>
     </Window>
   );
 };

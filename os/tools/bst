@@ -17,7 +17,9 @@ project="$(dirname "${here}")"
 repo="$(dirname "${project}")"
 
 # freedesktop-sdk 26.08.6 CI's builder image (DOCKER_IMAGE_ID in its
-# .gitlab-ci.yml), pinned by the digest of its multi-arch index.
+# .gitlab-ci.yml), pinned by the digest of its multi-arch index. Its release
+# branch has taken a newer image since that tag; ours stays for now: the
+# public cache of the junctioned commit is found with it (T1693).
 BST_IMAGE="${BST_IMAGE:-registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2:0f04cd897c5fa299aba78b9f20f814fdb310def9@sha256:6bb5c04cbc9dbc7052ba2bbbc5628b803fbcd43b36f4774f57c18dfd0ad6090e}"
 BST_RUNTIME="${BST_RUNTIME:-podman}"
 BST_CACHE="${BST_CACHE:-${repo}/build/bst-cache}"

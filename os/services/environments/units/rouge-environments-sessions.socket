@@ -1,0 +1,16 @@
+# Where the person's programs ask for the sessions of their environments
+# (os/services/environments/README.md, "Sessions"; task T2354). Of the apps,
+# the image's Terminal alone is given this one file (T2722). There from the
+# sign-in on, as Flatpak gives an app only a socket that is there.
+[Unit]
+Description=Rouge dev environments: the socket of the sessions
+
+[Socket]
+ListenStream=%t/rouge-environments/sessions.sock
+FileDescriptorName=sessions
+SocketMode=0600
+DirectoryMode=0700
+# A start that fails closes the connections that wait, so that each call costs
+# one try, and the socket stays (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0

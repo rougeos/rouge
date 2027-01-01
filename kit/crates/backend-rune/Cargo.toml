@@ -11,6 +11,7 @@ kit-core.workspace = true
 # The correcting rule (D216, T343): ours, with no renderer in it; this crate asks the
 # renderer's checker for it (src/autocorrect.rs).
 kit-autocorrect.workspace = true
+kit-terminal-engine = { workspace = true, optional = true, features = ["linked"] }
 rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
 rune-core.workspace = true
@@ -20,6 +21,7 @@ rune-gpu.workspace = true
 rune-image.workspace = true
 rune-media-av.workspace = true
 rune-media-surface.workspace = true
+rune-runtime.workspace = true
 rune-present.workspace = true
 rune-render-core.workspace = true
 rune-render-fx.workspace = true
@@ -51,6 +53,9 @@ default = ["hunspell", "overlay-surfaces"]
 # The renderer's spell checking on Linux (`spellbook`, MPL-2.0). On by default, and named by the
 # image's element too: the owner allowed it unchanged (D211).
 hunspell = ["rune/hunspell"]
+# The terminal control's engine (crates/terminal-engine). It needs libghostty-vt built
+# (docs/terminal.md); without it the control runs on its scripted stand-in.
+terminal-engine = ["dep:kit-terminal-engine"]
 # Per-frame timings by stage (wall and CPU), written as JSON lines to the file named by
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]
@@ -83,11 +88,13 @@ wayland-scanner = "0.31"
 # windowing has it). Both in the lock already, MIT. `dlopen`: libwayland-client is loaded at run
 # time, as the renderer loads it, so that the module links only libc, libm and libgcc_s (until
 # T042's move the renderer's windowing turned it on for us; upstream's own Wayland code does not).
-wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 
 # The renderer's limits, checked (src/renderer_limits.rs).
 [dev-dependencies]
+# A commit with no frame drawn, for view.rs `undrawn_tests`.
+rune-runtime = { workspace = true, features = ["test-helpers"] }
 rune-font.workspace = true
 rune-svg.workspace = true
 rune-text-raster.workspace = true

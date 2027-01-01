@@ -18,14 +18,20 @@
 //   to its own readers (`current`, and so `useLiveQuery`); the write and the other readers are
 //   not affected (T394). The same for a reader that throws when it is told: it is reported on
 //   standard error (T514).
+// - With `steps`, `open` changes the database itself (`Step`), for a version before to live with
+//   (kit/docs/proposals/databases-going-back.md): in one transaction, each step noted in `kit_steps`
+//   and looking at what is there, `user_version` raised by the locking ones alone, and the kept copy
+//   replaced only after the commit.
 // - `openState` is the database of an app's small state, which has to take a write on a full disk:
 //   in the folder that is not copied on write (`appFolders().reserved`), with its log kept when it
 //   closes and with room in the file and in the log that was written once, so that it stays taken.
+// - A database in the app's `data` has 1 MiB kept for it outside history (`spare`): where a write is
+//   told the disk is full, the file is removed and the write made once more (T2781).
 // - A query run inside a write transaction reads what the transaction wrote so far. When that is
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { emptyIfDamaged, keepBeforeChange, keptPath, openSqlite, readUserVersion, watchFile, writeBegins, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { copyBeforeChange, emptyIfDamaged, keepBeforeChange, keptPath, openSqlite, peekSqlite, readUserVersion, watchFile, writeBegins, type KeptCopy, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { appFolders } from "@rouge-kit/system/app-folders";
 
 /** The answer for a database whose `user_version` is above the newest the app knows: it was left as
@@ -36,8 +42,9 @@ export interface NewerDatabase {
   readonly found: number;
   readonly newest: number;
   /** The database as it was before the last change of its shape, where `open` found one of a version
-   *  the app knows. What was written since the change is not in it, and the two are not merged. */
-  readonly kept?: { readonly path: string; readonly version: number };
+   *  the app knows. What was written since the change is not in it, and the two are not merged.
+   *  `savedAt` is when it was made (ISO 8601), as noted in it. */
+  readonly kept?: { readonly path: string; readonly version: number; readonly savedAt?: string };
 }
 
 /** The answer where the database's shape was to change and there is no room to keep it first: it was
@@ -58,6 +65,103 @@ export interface Versions {
   readonly shapeVersion?: number;
 }
 
+/** What a step may do to the database. */
+export interface Schema {
+  readonly exec: (sql: string) => void;
+  /** Whether the database has the table, or that column of it. */
+  readonly has: (table: string, column?: string) => boolean;
+  /** Adds the column, unless the table has it. */
+  readonly addColumn: (table: string, column: string, definition: string) => void;
+}
+
+/** One change of a database, numbered by its place among the steps given to `open`, the first 1. A step
+ *  is never removed, moved or reused. It looks at what is there and adds only what is missing: a file may
+ *  have it already, though nothing noted it. */
+export interface Step {
+  /** A version that does not know this step cannot use the database after it. */
+  readonly isLocking?: boolean;
+  /** Without it this version only understands the step's shape: it reads and writes a database that
+   *  has had it, and makes no database into it. A later version adds it. */
+  readonly change?: (schema: Schema) => void;
+}
+
+/** The highest locking step that `steps` carries out. */
+function lockingOf(steps: readonly Step[]): number {
+  return steps.reduce((last, step, i) => (step.isLocking && step.change ? i + 1 : last), 0);
+}
+
+function schemaOf(raw: SyncDb): Schema {
+  const has = (table: string, column?: string) =>
+    raw.get(
+      column === undefined
+        ? "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND lower(name) = lower(?)"
+        : "SELECT 1 FROM pragma_table_info(?) WHERE lower(name) = lower(?)",
+      column === undefined ? [table] : [table, column],
+    ) !== undefined;
+  return {
+    exec: (sql) => raw.exec(sql),
+    has,
+    addColumn: (table, column, definition) => {
+      if (!has(table, column)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    },
+  };
+}
+
+/** Carries out the steps that the database has not had, all of them or none. The version it found, where
+ *  another start of the app has meanwhile made it newer than `steps` knows. */
+function takeSteps(raw: SyncDb, steps: readonly Step[]): number | undefined {
+  const version = () => Number(raw.get<{ user_version: number }>("PRAGMA user_version")!.user_version);
+  const schema = schemaOf(raw);
+  const pending = () => {
+    const found = version();
+    // Without the notes, a database has had the steps up to its number.
+    const done = new Set(
+      schema.has("kit_steps")
+        ? raw.all<{ step: number }>("SELECT step FROM kit_steps").map(({ step }) => Number(step))
+        : Array.from({ length: found }, (_, i) => i + 1),
+    );
+    return { found, done, todo: steps.flatMap((step, i) => (step.change && !done.has(i + 1) ? [{ ...step, number: i + 1 }] : [])) };
+  };
+  const first = pending();
+  if (first.found > steps.length) return first.found;
+  if (first.todo.length === 0) return undefined;
+  // A table that is made anew would otherwise take the rows that refer to it away with it.
+  raw.exec("PRAGMA foreign_keys = OFF");
+  try {
+    raw.exec("BEGIN IMMEDIATE");
+    try {
+      // Asked again under the lock: another start of the app may have been at it.
+      const { found, done, todo } = pending();
+      if (found > steps.length) {
+        raw.exec("ROLLBACK");
+        return found;
+      }
+      let locked = found;
+      for (const { change, isLocking, number } of todo) {
+        change!(schema);
+        done.add(number);
+        if (isLocking) locked = Math.max(locked, number);
+      }
+      if (raw.all("PRAGMA foreign_key_check").length > 0) {
+        throw new Error("A step left rows that refer to none");
+      }
+      raw.exec("CREATE TABLE IF NOT EXISTS kit_steps (step INTEGER PRIMARY KEY)");
+      for (const number of done) raw.run("INSERT OR IGNORE INTO kit_steps (step) VALUES (?)", [number]);
+      raw.exec(`PRAGMA user_version = ${locked}; COMMIT`);
+    } catch (error) {
+      try {
+        raw.exec("ROLLBACK");
+      } catch {
+        // SQLite has ended the transaction itself.
+      }
+      throw error;
+    }
+  } finally {
+    raw.exec("PRAGMA foreign_keys = ON");
+  }
+  return undefined;
+}
+
 async function newerThan(path: string, newest: number, options?: OpenOptions): Promise<NewerDatabase | undefined> {
   const found = await readUserVersion(path, options);
   return found !== undefined && found > newest ? { reason: "newer", found, newest } : undefined;
@@ -68,7 +172,14 @@ async function keptFor(path: string, newest: number, options?: OpenOptions): Pro
   const kept = keptPath(path);
   try {
     const version = await readUserVersion(kept, options);
-    return version !== undefined && version <= newest ? { path: kept, version } : undefined;
+    if (version === undefined || version > newest) return undefined;
+    // A copy made before the time was noted in it has no such table.
+    const savedAt = peekSqlite(
+      kept,
+      (all) => (all("SELECT 1 FROM sqlite_schema WHERE name = 'kit_kept'").length ? (all("SELECT saved FROM kit_kept")[0] as { saved?: string })?.saved : undefined),
+      options,
+    );
+    return { path: kept, version, ...(savedAt && { savedAt }) };
   } catch (error) {
     console.error(`[live-query] the kept copy ${kept} cannot be read:`, error);
     return undefined;
@@ -169,6 +280,8 @@ export class LiveDb {
   private everything = 0;
   /** Begins a write transaction of the app's small state (`openState`), and no other database's. */
   private beginWithinRoom: (() => void) | undefined;
+  /** The room kept for a write of this database on a full disk (`spareRoom`). */
+  private spare: Spare | undefined;
   /** Starts following the commits of other connections (`watchExternal`), and what stops it. */
   private follow: (() => () => void) | undefined;
   private stopFollowing: (() => void) | undefined;
@@ -184,10 +297,18 @@ export class LiveDb {
    *  `newestVersion`, the highest `user_version` the app knows, a newer database is answered with
    *  `NewerDatabase` and not opened, and one below `shapeVersion` is first kept beside it, for the app
    *  to migrate after (`NoRoomToKeep` where it cannot be). Such an open comes before any other that
-   *  this process makes of the file. */
+   *  this process makes of the file.
+   *
+   *  With `steps` in place of the two versions, the app migrates nothing itself: `open` carries out the
+   *  steps the database has not had, keeps the database as it was only once a locking one has gone
+   *  through, and rejects, with the database and the kept copy as they were, where one fails. */
+  static open(path: string, options: OpenOptions & { readonly steps: readonly Step[] }): Promise<LiveDb | NewerDatabase | NoRoomToKeep>;
   static open(path: string, options: OpenOptions & Versions): Promise<LiveDb | NewerDatabase | NoRoomToKeep>;
   static open(path: string, options?: OpenOptions): Promise<LiveDb>;
-  static async open(path: string, options?: OpenOptions & Partial<Versions>) {
+  static async open(path: string, options?: OpenOptions & Partial<Versions> & { readonly steps?: readonly Step[] }): Promise<LiveDb | NewerDatabase | NoRoomToKeep> {
+    if (options?.steps) {
+      return LiveDb.openWithSteps(path, options.steps, options);
+    }
     const newest = options?.newestVersion;
     if (newest !== undefined) {
       const found = await readUserVersion(path, options);
@@ -200,7 +321,52 @@ export class LiveDb {
         return { reason: "noRoom", found, newest };
       }
     }
-    return new LiveDb(await openSqlite(path, options));
+    const db = new LiveDb(await openSqlite(path, options));
+    db.spare = spareRoom(path);
+    // The log is written into the file early, and starts over, so that it stays short: what a
+    // snapshot holds of it is written again in new room, and 1 MiB goes a few times round a short one.
+    if (db.spare) db.raw.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);
+    return db;
+  }
+
+  private static async openWithSteps(path: string, steps: readonly Step[], { steps: _, ...options }: OpenOptions & { readonly steps?: readonly Step[] }): Promise<LiveDb | NewerDatabase | NoRoomToKeep> {
+    const newest = steps.length;
+    const found = await readUserVersion(path, options);
+    const newer = async (version: number): Promise<NewerDatabase> => {
+      const kept = await keptFor(path, newest, options);
+      return { reason: "newer", found: version, newest, ...(kept && { kept }) };
+    };
+    if (found !== undefined && found > newest) return newer(found);
+    const locking = lockingOf(steps);
+    let copy: KeptCopy | undefined;
+    if (found !== undefined && found < locking) {
+      const made = await copyBeforeChange(path, locking, options);
+      if (made === "noRoom") return { reason: "noRoom", found, newest };
+      copy = made;
+    }
+    try {
+      const db = await LiveDb.open(path, options);
+      let meanwhile: number | undefined;
+      try {
+        meanwhile = takeSteps(db.raw, steps);
+      } catch (error) {
+        db.raw.close();
+        throw error;
+      }
+      if (meanwhile !== undefined) {
+        db.raw.close();
+        return newer(meanwhile);
+      }
+      try {
+        copy?.keep();
+      } catch (error) {
+        // The change is made: the app goes on, with the copy of the change before.
+        console.error(`[live-query] ${path} was changed, and the copy from before could not be kept:`, error);
+      }
+      return db;
+    } finally {
+      copy?.drop();
+    }
   }
 
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose
@@ -420,9 +586,13 @@ export class LiveDb {
     let r: { changes: number };
     try {
       r = this.raw.run(sql, params);
+    } catch (error) {
+      if (this.depth > 0 || !this.takeSpare(error)) throw error;
+      r = this.raw.run(sql, params);
     } finally {
       over?.();
     }
+    if (this.depth === 0) this.spare?.keep();
     if (r.changes > 0) {
       for (const t of tables) {
         this.pending.add(t);
@@ -451,6 +621,24 @@ export class LiveDb {
     if (this.depth > 0) {
       return this.savepoint(fn);
     }
+    let value: T;
+    try {
+      value = this.outermost(fn);
+    } catch (error) {
+      // Undone whole, so it can be made again from its start.
+      if (!this.takeSpare(error)) throw error;
+      return this.outermost(fn);
+    }
+    this.spare?.keep();
+    return value;
+  }
+
+  /** Gives up the spare room where `error` says the disk is full, and there is room to give. */
+  private takeSpare(error: unknown) {
+    return isDiskFull(error) && this.spare?.release() === true;
+  }
+
+  private outermost<T>(fn: () => T): T {
     // A process that is told to end waits from the lock's wait to the commit, or to the undoing.
     const over = writeBegins();
     try {
@@ -679,6 +867,63 @@ export class LiveDb {
       this.publish(true);
     }
   }
+}
+
+/** The spare room of an app's ordinary databases. */
+const SPARE = 1024 * 1024;
+/** The disk's free space below which the room is not made again: it would be taken from what another
+ *  program has just freed, to be given straight back. */
+const SPARE_NEEDS_FREE = 16 * SPARE;
+/** How long after a try to make the room again the next one is made. */
+const SPARE_AGAIN_MS = 60_000;
+
+interface Spare {
+  /** Removes the file; true where it was there to remove. */
+  release(): boolean;
+  /** Makes the file again where it was removed and the disk has room. */
+  keep(): void;
+}
+
+/** 1 MiB for the databases in an app's `data`, one file for the app, in the folder that no snapshot
+ *  takes (`appFolders().reserved`): in `data` a snapshot would hold on to what is removed, and removing
+ *  it would free nothing. None for any other database, or where the system gives no such folder. It is
+ *  no promise: what is freed goes to whoever writes first. */
+function spareRoom(path: string): Spare | undefined {
+  const { data, reserved } = appFolders();
+  if (reserved === undefined || data === undefined || !path.startsWith(`${data}/`)) return undefined;
+  const { rmSync, statfsSync, statSync, writeFileSync } = process.getBuiltinModule("node:fs");
+  const file = `${reserved}/spare`;
+  let isThere = statSync(file, { throwIfNoEntry: false })?.size === SPARE;
+  let triedAt = -SPARE_AGAIN_MS;
+  const spare: Spare = {
+    release() {
+      if (!isThere) return false;
+      isThere = false;
+      triedAt = performance.now();
+      try {
+        rmSync(file);
+      } catch (error) {
+        // Gone already: another of the app's databases or processes gave it up, and the room it
+        // freed may still be there. A file that cannot be removed frees nothing.
+        return (error as { code?: string }).code === "ENOENT";
+      }
+      return true;
+    },
+    keep() {
+      if (isThere || performance.now() - triedAt < SPARE_AGAIN_MS) return;
+      triedAt = performance.now();
+      try {
+        const { bavail, bsize } = statfsSync(reserved);
+        if (bavail * bsize < SPARE_NEEDS_FREE) return;
+        writeFileSync(file, new Uint8Array(SPARE));
+        isThere = true;
+      } catch (error) {
+        console.error(`[live-query] ${file} could not be made:`, error);
+      }
+    },
+  };
+  spare.keep();
+  return spare;
 }
 
 /** Sets the room of the database at `path` aside, once: zeros written through the file and the log,

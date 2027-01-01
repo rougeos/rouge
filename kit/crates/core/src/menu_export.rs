@@ -39,7 +39,8 @@ impl Item {
     pub fn read(doc: &Value) -> Item {
         // (Whose keys the app takes: docs/commands.md, `Mod`.)
         let of_mod = if doc["platform"] == "mac" { "Super" } else { "Control" };
-        Item { id: BAR, says: menu_says(None), items: items(&doc["menus"], of_mod) }
+        let menus = doc["menus"].as_array().into_iter().flatten().filter(|menu| !is_quit_alone(menu));
+        Item { id: BAR, says: menu_says(None), items: menus.filter_map(|of| item(of, of_mod)).collect() }
     }
 
     /// Whether it is an item that can be chosen, now or at another time.
@@ -47,10 +48,24 @@ impl Item {
         !self.says.contains_key("type") && !self.says.contains_key("children-display")
     }
 
+    /// Whether whoever has read this menu would read it otherwise now: other items or in another order, or one
+    /// of them says something else. (Of a menu in it: only what that says itself.)
+    pub fn is_read_otherwise(&self, new: &Item) -> bool {
+        !self.items.iter().map(|item| (item.id, &item.says)).eq(new.items.iter().map(|item| (item.id, &item.says)))
+    }
+
     /// The item with this number, itself or in it.
     pub fn find(&self, id: i32) -> Option<&Item> {
         if self.id == id { Some(self) } else { self.items.iter().find_map(|item| item.find(id)) }
     }
+}
+
+/// A menu of the bar whose only rows are Quit (lines beside it do not count): the desktop has its own Quit under the
+/// app's name, and an app of one name would show it twice (T3030). By what is in it, never by its title. Quit itself
+/// stays in the app's commands, so that its key does what it did.
+fn is_quit_alone(menu: &Value) -> bool {
+    let mut rows = menu["items"].as_array().into_iter().flatten().filter(|row| row["kind"] != "separator").peekable();
+    rows.peek().is_some() && rows.all(|row| row["kind"] == "command" && row["id"] == "app.quit")
 }
 
 fn items(of: &Value, of_mod: &str) -> Vec<Item> {
@@ -124,28 +139,4 @@ fn strokes(shortcut: &str, of_mod: &str) -> Vec<Vec<String>> {
         keys
     };
     shortcut.split_whitespace().map(keys).collect()
-}
-
-/// What whoever has read a menu is to be told once it is another. Of a menu in it: only what that says itself.
-#[derive(Debug, Default, PartialEq)]
-pub struct Changed {
-    /// It has other items, or in another order: it is to be read anew, with all that they say.
-    pub is_another_list: bool,
-    /// The items that say something else: each its number, what it says now that it did not, and the names of
-    /// what it says no more.
-    pub says: Vec<(i32, Says, Vec<&'static str>)>,
-}
-
-impl Changed {
-    pub fn between(old: &Item, new: &Item) -> Changed {
-        if !old.items.iter().map(|item| item.id).eq(new.items.iter().map(|item| item.id)) {
-            return Changed { is_another_list: true, says: Vec::new() };
-        }
-        let says = old.items.iter().zip(&new.items).filter(|(old, new)| old.says != new.says).map(|(old, new)| {
-            let now = new.says.iter().filter(|(name, said)| old.says.get(*name) != Some(*said));
-            let gone = old.says.keys().filter(|name| !new.says.contains_key(*name));
-            (new.id, now.map(|(name, said)| (*name, said.clone())).collect(), gone.copied().collect())
-        });
-        Changed { is_another_list: false, says: says.collect() }
-    }
 }

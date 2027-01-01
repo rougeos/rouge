@@ -2,20 +2,28 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import { entry } from "@rouge-kit/canvas";
 import { Dialog, Preview } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import type { OpenWithFile } from "@rouge-kit/open-with/asked";
+import { OpenWithDialog } from "@rouge-kit/open-with/dialog";
 import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { isInDock, type DockFolder } from "@rouge-kit/system/dock-folders";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
+import { useDockFolders } from "./useDockFolders.ts";
+import { useFileOpening, type OpenProblem } from "./useFileOpening.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
+import { useStandardFolders } from "./useStandardFolders.ts";
+import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
 import type { FilesView, WindowState } from "./windowState.ts";
+import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 
 //
 // Constants.
@@ -94,6 +102,25 @@ function readings(snapshot: FolderSnapshot | undefined) {
   return result;
 }
 
+// What is opened is made up, and so is each answer: nothing is started and no file is read.
+const OPENABLE = new Map(FOLDERS);
+OPENABLE.set("", [...(FOLDERS.get("") ?? []), ...entries(["Field recorder.AppImage"])]);
+
+function openingFake(
+  initial: OpenProblem | undefined, onOpen: (name: string) => void,
+): Fake {
+  return fake(useFileOpening, function usePreviewOpening(_view, _snapshot, byName) {
+    const [problem, setProblem] = useState(initial);
+    return {
+      hasFileOpening: true, canOpenSelection: false, problem,
+      question: undefined, isOpening: false, chosen: () => {}, done: () => {},
+      open: keys => onOpen(byName.get(keys[0])?.label ?? keys[0]),
+      openSelection: () => {},
+      dismiss: () => setProblem(undefined),
+    };
+  });
+}
+
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
 const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
@@ -115,6 +142,18 @@ const DISKS: readonly ExternalDisk[] = [
     volumes: [{ id: "v3", name: "Travel", isReadOnly: false }],
   },
 ];
+
+// T2031. Two drives. Preview has something open on Backup.
+const TWO_DRIVES: readonly ExternalDisk[] = [
+  { id: "d5", name: "Backup", status: "ready", volumes: [{ id: "v1", name: "Backup", isReadOnly: false }] },
+  { id: "d2", name: "Travel", status: "ready", volumes: [{ id: "v3", name: "Travel", isReadOnly: false }] },
+];
+const IN_USE = TWO_DRIVES[0];
+
+const FAILING = TWO_DRIVES[1];
+
+// Long enough to see the eject button at work.
+const EJECT_TIME = 1500;
 
 // Each drive keeps its number when the other leaves.
 const MATCHING_DISKS: readonly ExternalDisk[] = [
@@ -207,6 +246,22 @@ interface DiskPreviewProps {
   readonly initial: "ready" | "busy" | "matching";
 }
 
+interface WindowPreviewProps {
+  readonly folder: string;
+  readonly reason: "noRoom" | "inUse";
+}
+
+interface OpenPreviewProps {
+  /** The answer that is on screen. None: the folder, where a double press "opens" a file. */
+  readonly problem?: OpenProblem;
+  readonly selected: string;
+}
+
+interface EjectPreviewProps {
+  /** Travel has already failed to eject, and fails again at each try. */
+  readonly isFailing?: boolean;
+}
+
 //
 // Style.
 //
@@ -217,7 +272,7 @@ const Scene = tiwi.view`
   h-full
 `;
 
-const SystemOverlay = tiwi.view`
+const WindowOverlay = tiwi.view`
   absolute
   inset-0
   rounded-window
@@ -229,7 +284,7 @@ const SystemOverlay = tiwi.view`
 // Component.
 //
 
-// Each preview owns a tree shared by Home and the current folder. All
+// Each preview owns a tree shared by the Files folder and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
 const SampleFiles: FC<SampleFilesProps> = props => {
   const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations } = props;
@@ -246,8 +301,14 @@ const SampleFiles: FC<SampleFilesProps> = props => {
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
+    fake(useStandardFolders, () => ({
+      destinations: (["documents", "downloads", "projects"] as const)
+        .map(kind => ({ kind, path: STANDARD[kind], displayPath: STANDARD[kind] })),
+      isPending: false,
+      hints: undefined,
+    })),
     fake(useSidebar, function usePreviewSidebar() {
-      const [width, resize] = useState(locations ? 296 : 200);
+      const [width, resize] = useState(200);
       const [isCollapsed, setCollapsed] = useState(false);
       return { width, isCollapsed, resize, setCollapsed };
     }),
@@ -325,6 +386,43 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   );
 };
 
+// The folder is readable in both cases. Only the busy writer clears on Retry.
+const WindowPreview: FC<WindowPreviewProps> = props => {
+  const { folder, reason } = props;
+  const [step, setStep] = useState<"ready" | "trying" | "failed" | "open" | "cancelled">("ready");
+  useEffect(() => {
+    if (step !== "trying") {
+      return;
+    }
+    const attempt = setTimeout(() => setStep(reason === "noRoom" ? "failed" : "open"), 650);
+    return () => clearTimeout(attempt);
+  }, [step, reason]);
+
+  return (
+    <Scene role="none">
+      <SampleFiles
+        key={step === "open" ? folder : "home"}
+        initial={step === "open" ? { ...HOME, path: folder } : { ...HOME, selected: [folder] }}
+      />
+      {step !== "open" && step !== "cancelled" && (
+        <WindowOverlay role="none">
+          <Preview>
+            <WindowStorageDialog
+              folder={folder}
+              reason={reason}
+              retry={step}
+              testID="files-window-storage"
+              onOpenTemporary={() => setStep("open")}
+              onRetry={() => setStep("trying")}
+              onCancel={() => setStep("cancelled")}
+            />
+          </Preview>
+        </WindowOverlay>
+      )}
+    </Scene>
+  );
+};
+
 const DiskPreview: FC<DiskPreviewProps> = props => {
   const { initial } = props;
   const [disks, setDisks] = useState(initial === "matching" ? MATCHING_DISKS : DISKS);
@@ -383,6 +481,8 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
         beginEject(id);
       }
     },
+    dismissProblem: () => {},
+    retryProblem: () => {},
   }));
   const app = t.string`Photos`;
   const device = DISKS[0].name;
@@ -394,7 +494,7 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
       <SampleFiles initial={HOME} locations={locations} />
       {/* The system owns this dialog. Files never receives the name of the other app. */}
       {(photos === "busy" || photos === "show" || photos === "save") && (
-        <SystemOverlay role="none">
+        <WindowOverlay role="none">
           <Preview>
             {photos === "busy" ? (
               <Dialog
@@ -426,8 +526,113 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
               />
             )}
           </Preview>
-        </SystemOverlay>
+        </WindowOverlay>
       )}
+    </Scene>
+  );
+};
+
+// Each press of Eject ends after a moment: the drive leaves the sidebar, or the
+// system says that an app still uses it.
+const EjectPreview: FC<EjectPreviewProps> = props => {
+  const { isFailing } = props;
+  const [drives, setDrives] = useState(TWO_DRIVES);
+  const [hasFailed, setFailed] = useState(isFailing);
+  const [selected, setSelected] = useState<string>();
+  const [ejecting, setEjecting] = useState<string>();
+  const [isRefused, setRefused] = useState(false);
+  const folders = selected ? VOLUMES.get(selected) : undefined;
+  useEffect(() => {
+    if (!ejecting) {
+      return;
+    }
+    const reply = setTimeout(() => {
+      setEjecting(undefined);
+      if (ejecting === IN_USE.id) {
+        setRefused(true);
+        return;
+      }
+      if (isFailing && ejecting === FAILING.id) {
+        setFailed(true);
+        return;
+      }
+      setDrives(current => current.filter(drive => drive.id !== ejecting));
+      setSelected(volume => drives.some(drive => drive.id === ejecting && drive.volumes.some(part => part.id === volume))
+        ? undefined : volume);
+    }, EJECT_TIME);
+    return () => clearTimeout(reply);
+  }, [ejecting]);
+  const locations = fake(useExternalDisks, () => ({
+    disks: drives.map((drive): ExternalDisk => drive.id === ejecting ? { ...drive, status: "ejecting" } : drive),
+    active: selected && folders ? { volume: selected, folders } : undefined,
+    open: setSelected,
+    leave: () => setSelected(undefined),
+    eject: setEjecting,
+    problem: hasFailed ? { id: FAILING.id, kind: "write" } : undefined,
+    dismissProblem: () => setFailed(false),
+    retryProblem: () => {
+      setFailed(false);
+      setEjecting(FAILING.id);
+    },
+  }));
+  const app = t.string`Preview`;
+  const disk = IN_USE.name;
+
+  return (
+    <Scene role="none">
+      {/* A dialog of Files' own draws over its window only inside a preview. */}
+      {isFailing ? (
+        <Preview>
+          <SampleFiles initial={HOME} locations={locations} />
+        </Preview>
+      ) : <SampleFiles initial={HOME} locations={locations} />}
+      {/* The system's dialog, in the words the desktop's own has (T111). */}
+      {isRefused ? (
+        <WindowOverlay role="none">
+          <Preview>
+            <Dialog
+              title={t`Disk Not Ejected`}
+              description={t`“${disk}” can’t be ejected yet. ${app} is using it.`}
+              confirmLabel={t`Try Again`}
+              testID="system-disk-busy"
+              onConfirm={() => {
+                setRefused(false);
+                setEjecting(IN_USE.id);
+              }}
+              onCancel={() => setRefused(false)}
+            />
+          </Preview>
+        </WindowOverlay>
+      ) : undefined}
+    </Scene>
+  );
+};
+
+const OpenPreview: FC<OpenPreviewProps> = props => {
+  const { problem, selected } = props;
+  const [opened, setOpened] = useState<string>();
+  const [fakes] = useState(() => [openingFake(problem, setOpened)]);
+  const files = (
+    <Fakes fakes={fakes}>
+      <SampleFiles initial={{ ...HOME, selected: [selected] }} folders={OPENABLE} />
+    </Fakes>
+  );
+
+  return (
+    <Scene role="none">
+      {problem ? <Preview>{files}</Preview> : files}
+      {opened !== undefined ? (
+        <WindowOverlay role="none">
+          <Preview>
+            <Dialog
+              title={t`Sample`}
+              description={t`Preview would open “${opened}” here. This sample opens nothing.`}
+              testID="sample-opened"
+              onConfirm={() => setOpened(undefined)}
+            />
+          </Preview>
+        </WindowOverlay>
+      ) : undefined}
     </Scene>
   );
 };
@@ -436,7 +641,52 @@ const DiskPreview: FC<DiskPreviewProps> = props => {
 // Entries.
 //
 
-export const Home = entry("Browse Home", () => <SampleFiles initial={HOME} />, WINDOW);
+export const BrowseFiles = entry("Browse Files", () => <SampleFiles initial={HOME} />, WINDOW);
+
+// Both menus share just this sample list. Downloads starts in the dock.
+const STANDARD = { documents: "Documents", downloads: "Downloads", projects: "Projects" };
+const DOCK: readonly Fake[] = [
+  fake(useDockFolders, function usePreviewDockFolders() {
+    const [kept, setFolders] = useState<readonly DockFolder[]>([{ word: "downloads" }]);
+    return {
+      action(parent, name) {
+        const path = parent ? `${parent}/${name}` : name;
+        const isKept = isInDock(kept, STANDARD, path);
+        return {
+          isKept,
+          apply: () => setFolders(isKept ? kept.filter(folder => !isInDock([folder], STANDARD, path)) : [...kept, { path }]),
+        };
+      },
+    };
+  }),
+];
+
+export const KeepInDock = entry("Keep a folder in the dock", () => (
+  <Fakes fakes={DOCK}>
+    <SampleFiles initial={{ ...HOME, selected: ["Documents"] }} />
+  </Fakes>
+), WINDOW);
+
+const STOPPED: readonly Fake[] = [
+  fake(useTrashSelection, function usePreviewTrash() {
+    const [answer, setAnswer] = useState<TrashSelectionController["answer"]>({
+      kind: "failed", code: "EACCES",
+      batch: { isRestore: false, done: 2, total: 3, name: "Lake at dusk.jpg", isStillInTrash: false },
+    });
+    return {
+      canMove: false, canUndo: true, isPending: false, answer, returned: undefined, canMoveItems: () => false,
+      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
+    };
+  }),
+];
+
+export const TrashStopped = entry("Move to Trash stops part way", () => (
+  <Preview>
+    <Fakes fakes={STOPPED}>
+      <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} />
+    </Fakes>
+  </Preview>
+), WINDOW);
 
 export const Views = entry("Folder views", () => (
   <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} initialView="icons" />
@@ -484,6 +734,93 @@ export const Search = entry("No matches", () => (
   <SampleFiles initial={{ ...HOME, path: "Documents" }} initialSearch="Expedition" size={MINIMUM} />
 ), COMPACT);
 
+export const NoWindowSpace = entry("No space to save a window", () => (
+  <WindowPreview folder="Downloads" reason="noRoom" />
+), WINDOW);
+
+export const WindowBusy = entry("Window storage is busy", () => (
+  <WindowPreview folder="Documents" reason="inUse" />
+), WINDOW);
+
+export const EjectDrive = entry("Eject a drive", () => <EjectPreview />, DISK_STAGE);
+export const EjectFails = entry("Eject fails", () => <EjectPreview isFailing />, DISK_STAGE);
 export const Browse = entry("Browse and eject", () => <DiskPreview initial="ready" />, DISK_STAGE);
 export const Busy = entry("Disk in use", () => <DiskPreview initial="busy" />, DISK_STAGE);
 export const Matching = entry("Matching disks", () => <DiskPreview initial="matching" />, DISK_STAGE);
+
+const OPENING = { ...WINDOW, group: "Apps/Files/Opening documents" } as const;
+const SAMPLE_APP = { id: "sample.preview", name: "Preview" } as const;
+
+export const OpenPicture = entry("Open a picture", () => <OpenPreview selected="Lake at dusk.jpg" />, OPENING);
+
+export const OpenNoApp = entry("Open: no app for this kind", () => (
+  <OpenPreview
+    selected="Recordings.zip"
+    problem={{ kind: "file", name: "Recordings.zip", failure: { kind: "noApp", fileKind: "application/zip", reason: "noDefault" } }}
+  />
+), OPENING);
+
+export const OpenProgram = entry("Open: a program", () => (
+  <OpenPreview
+    selected="Field recorder.AppImage"
+    problem={{
+      kind: "file", name: "Field recorder.AppImage",
+      failure: { kind: "noApp", fileKind: "application/vnd.appimage", reason: "noDefault" },
+    }}
+  />
+), OPENING);
+
+// The desktop's own dialog, as Files draws it over its window. Nothing is opened or kept.
+const ASKED: OpenWithFile = {
+  kind: "file", fileName: "Lake at dusk.jpg", fileCount: 1, fileType: "JPEG image",
+  suggested: [{ id: "sample.preview", name: "Preview", icon: undefined }, { id: "sample.paint", name: "Paint", icon: undefined }],
+  others: [], defaultId: undefined, defaultFrom: undefined, isDefaultGone: false, isUnreadable: false,
+};
+
+const OpenWithPreview: FC = () => {
+  const [isAsking, setAsking] = useState(true);
+
+  return (
+    <Scene role="none">
+      <OpenPreview selected="Lake at dusk.jpg" />
+      {isAsking ? (
+        <WindowOverlay role="none">
+          <Preview>
+            <OpenWithDialog asked={ASKED} isInWindow onOpen={() => setAsking(false)} onCancel={() => setAsking(false)} />
+          </Preview>
+        </WindowOverlay>
+      ) : undefined}
+    </Scene>
+  );
+};
+
+export const OpenNoDefault = entry("Open: no default app", () => <OpenWithPreview />, OPENING);
+
+export const OpenSeveralKinds = entry("Open: files of several kinds", () => (
+  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "severalKinds" }} />
+), OPENING);
+
+export const OpenNotKept = entry("Open: the default was not saved", () => (
+  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "notKept" }} />
+), OPENING);
+
+export const OpenNoAnswer = entry("Open: the app does not answer", () => (
+  <OpenPreview
+    selected="Garden plan.pdf"
+    problem={{ kind: "file", name: "Garden plan.pdf", failure: { kind: "noAnswer", app: SAMPLE_APP } }}
+  />
+), OPENING);
+
+export const OpenGone = entry("Open: the file is gone", () => (
+  <OpenPreview
+    selected="Book list.txt"
+    problem={{ kind: "file", name: "Book list.txt", failure: { kind: "fileMissing" } }}
+  />
+), OPENING);
+
+export const OpenDenied = entry("Open: no permission to read", () => (
+  <OpenPreview
+    selected="Weekend notes.md"
+    problem={{ kind: "file", name: "Weekend notes.md", failure: { kind: "fileUnreadable", code: "EACCES" } }}
+  />
+), OPENING);

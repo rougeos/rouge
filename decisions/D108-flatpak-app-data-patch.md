@@ -29,7 +29,7 @@ The proof experiment ([proofs/file-plan.md](../specs/proofs/file-plan.md), step 
 - A symbolic link `~/.var` in the root: ruled out by D25, since it would be a fourth entry.
 - A helper running as root that starts each app in its own mount namespace, a private view of the filesystem in which the app's data folder appears where Flatpak expects it: worked in the proof, without a graphical session.
 
-A second finding points the same way. Flatpak ignores a system-wide permission override for apps installed per user, so the override that limits every app to `~/user` has to sit in the user's own installation, under `config/`, where the user can edit it.
+A second finding points the same way. Flatpak ignores a system-wide permission override for apps installed per user, so the override that limits every app to `~/user` (`~/files` since D577) has to sit in the user's own installation, under `config/`, where the user can edit it.
 
 ## Options considered
 

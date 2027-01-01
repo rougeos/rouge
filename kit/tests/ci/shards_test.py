@@ -69,6 +69,26 @@ class Shards(unittest.TestCase):
             shards.even(count, folders, write)
         return said.getvalue()
 
+    def test_a_check_that_must_be_decided_and_was_not_turns_the_verdict_red(self):
+        # T2800: a PASS or a FAIL in any of the shard's logs decides it; UNJUDGED or nothing does not.
+        self.part("drag", ("drag-out", 1))
+        root = self.logs("run", s1={"drag-out": 1})
+        d = os.path.join(root, "kit-logs-behaviour-1-ARM64")
+        said = lambda: self.verdict(root)
+        self.assertIn("FAIL shards.not-decided: drag-out.gtk", said())
+        with open(os.path.join(d, "other.log"), "w") as f:
+            f.write("UNJUDGED drag-out.gtk: SKIPPED\n")
+        self.assertIn("FAIL shards.not-decided: drag-out.gtk", said())
+        with open(os.path.join(d, "other.log"), "w") as f:
+            f.write("PASS drag-out.gtk: it\n")
+        self.assertNotIn("not-decided", said())
+
+    def verdict(self, root):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            shards.check_logs({"1": ["drag-out"]}, root, "behaviour", [])
+        return out.getvalue()
+
     def test_times_lists_the_longest_first_with_each_shards_sum(self):
         for name, shard in ("a", 1), ("b", 2), ("c", 2):
             self.part(name, (name, shard))

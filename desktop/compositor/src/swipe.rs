@@ -37,10 +37,6 @@ const ACROSS: f64 = 2.0;
 const GIVES: f64 = 0.1;
 const GIVES_HALF: f64 = 0.5;
 
-/// The input library's units a millimeter, for a movement without its acceleration: those of a mouse of
-/// 1000 dots an inch, whatever the touchpad.
-pub const UNITS: f64 = 1000.0 / 25.4;
-
 /// Where a swipe goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Toward {
@@ -148,7 +144,12 @@ impl Comp {
     /// Fingers came down on a touchpad, to swipe or to rest. A row on its way stays where it is, under them.
     pub fn swipe_begins(&mut self, device: &str, fingers: u32) {
         self.swipe_ends();
-        if !(3..=4).contains(&fingers) || self.input_is_taken() || self.unused.only_lights || !self.row_is_free() {
+        if !(3..=4).contains(&fingers) || self.input_is_taken() || self.unused.only_lights {
+            return;
+        }
+        // (With a touchpad alone this is the way out of a held pointer: also with a button down.)
+        self.hold_leaves();
+        if !self.row_is_free() {
             return;
         }
         self.switcher_cancel();

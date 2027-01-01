@@ -2,17 +2,18 @@
 // its kind. One that no app opens by itself is shown in Files, which asks.
 //
 // Nothing here writes a name or a path to the log: they are the person's.
-import { appsForFile, openFile, openFileWith, showInFiles, type OpenResult } from "@rouge-kit/apps";
+import { appsForFile, openFile, openFileWith, showInFiles, type OpenOptions, type OpenResult } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { log } from "@rouge-kit/react";
-import type { FolderPath } from "@rouge-kit/system";
+import { sayStarting } from "@rouge-kit/shell-feed";
+import { FILES_FOLDER, type FolderPath } from "@rouge-kit/system";
 
 //
 // Types.
 //
 
 export interface FolderPlace {
-  /** From Home, as `folders.standard` gives it. */
+  /** From Files, as `folders.standard` gives it. */
   readonly fromHome: FolderPath;
   /** Whole, as bytes. */
   readonly path: Buffer;
@@ -22,41 +23,65 @@ export interface FolderPlace {
 // Functions.
 //
 
-/** Home is where the person's files are, `$HOME/user`. */
-export const home = (): string => `${process.getBuiltinModule("node:os").homedir()}/user`;
+/** Where the person's files are: Files, `$HOME/files`. */
+export const filesFolder = (): string => `${process.getBuiltinModule("node:os").homedir()}/${FILES_FOLDER}`;
 
 /** A folder's place on this disk. */
-export const folderPlace = (fromHome: FolderPath): FolderPlace => ({ fromHome, path: Buffer.concat([Buffer.from(`${home()}/`), Buffer.from(fromHome)]) });
+export const folderPlace = (fromHome: FolderPath): FolderPlace => ({ fromHome, path: Buffer.concat([Buffer.from(`${filesFolder()}/`), Buffer.from(fromHome)]) });
 
 /** An item's whole path. */
 export const itemPath = ({ path }: FolderPlace, name: string | Uint8Array): Buffer => Buffer.concat([path, Buffer.from("/"), Buffer.from(name)]);
 
 export async function openItem(place: FolderPlace, name: string | Uint8Array): Promise<void> {
-  const result = await openNamed(itemPath(place, name));
-  if (needsFiles(result)) {
-    if (!(await isShownInFiles(place, name))) {
-      await openPlace(place);
+  await telling(async () => {
+    const result = await openNamed(itemPath(place, name));
+    if (needsFiles(result)) {
+      return (await isShownInFiles(place, name)) || openFolder(place);
     }
-  } else if (result.kind !== "delivered") {
-    log(`[dock] a file did not open: ${result.kind}`);
+    if (result.kind !== "delivered") {
+      log(`[dock] a file did not open: ${result.kind}`);
+    }
+    return mayCome(result);
+  });
+}
+
+/** The folder itself, in Files, in a new window: what the person has open stays as it is (T2760). */
+export async function openPlace(place: FolderPlace): Promise<void> {
+  await telling(() => openFolder(place));
+}
+
+/** Tells the compositor that `open` starts something, and that nothing comes of it where it says so or fails:
+ *  the keyboard is then given back at once (T2848). Called at the press, before anything is waited for. */
+async function telling(open: () => Promise<boolean>): Promise<void> {
+  const notOpened = sayStarting();
+  let isComing = false;
+  try {
+    isComing = await open();
+  } finally {
+    if (!isComing) {
+      notOpened();
+    }
   }
 }
 
-/** The folder itself, in Files. */
-export async function openPlace({ path }: FolderPlace): Promise<void> {
-  const { kind } = await openNamed(path);
-  if (kind !== "delivered") {
-    log(`[dock] a folder did not open: ${kind}`);
+async function openFolder({ path }: FolderPlace): Promise<boolean> {
+  const result = await openNamed(path, { isInNewWindow: true });
+  if (result.kind !== "delivered") {
+    log(`[dock] a folder did not open: ${result.kind}`);
   }
+  return mayCome(result);
 }
+
+/** One that did not answer in time may still open. */
+const mayCome = ({ kind }: OpenResult): boolean => kind === "delivered" || kind === "noAnswer";
 
 /** In the default app for its kind, by that app's name. A press on a piece of the desktop goes with what
  *  is opened at once, before it is known which app that is: the dock then had no sign that the app opens,
  *  nor that it could not. */
-async function openNamed(path: Buffer): Promise<OpenResult> {
+async function openNamed(path: Buffer, options?: OpenOptions): Promise<OpenResult> {
   const found = await appsForFile(path);
   const app = found.kind === "apps" ? found.defaultId : undefined;
-  return app === undefined ? openFile(path) : openFileWith(path, app);
+  return app === undefined ? openFile(path, options) : openFileWith(path, app, options);
 }
 
 /** Whether the person is to choose an app, or to see that there is none. */

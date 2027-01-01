@@ -14,7 +14,10 @@
 //!   is ever in it, only how many there are, and no more than the field shows (`lock::DOTS_MAX`).
 //!   At the sign-in screen the state has four fields more (greet.rs, `Who`): the `people`, who is
 //!   `chosen`, the `step` of a sign-in that runs, and `why` the last one came to nothing.
-//!   While the screen reader is on the state has `reader`: true (reader_switch.rs).
+//!   While the screen reader is on the state has `reader`: how often it has come on (spoken.rs).
+//! - **With the screen reader on** it sends what is there to hear, `{"say":{"of":N,"lang":"de","text":"…"}}`,
+//!   of the state N that it draws (spoken.rs): a line of `HEARD_MAX` bytes at most, any other of its words
+//!   too. The compositor has it said at the lock and the sign-in screen alone, and writes it nowhere.
 //! - **It says** `{"drawn":N}` once its pictures of the state N are committed, on every output;
 //!   `{"submit":"now"}`, which is Return; `{"choose":"tom"}`, by the sign-in name; `{"menu":"open"}`
 //!   and `{"menu":"closed"}`. The second to the fourth count after a press that it was sent, one for
@@ -73,7 +76,7 @@
 
 use std::{
     collections::VecDeque,
-    io::{ErrorKind, Read, Write},
+    io::{ErrorKind, Read},
     os::unix::net::UnixStream,
     time::{Duration, Instant},
 };
@@ -104,12 +107,14 @@ use smithay::{
 use crate::{
     check::PasswordSet,
     feed::{self, Level, LevelIs, SystemKey},
+    own_line::{self, KeyLevel},
     greet::Who,
     launcher::{is_configured, tell_size},
     leave::{Saved, Start},
     lock::{Sign, Stage},
     password::{Did, For},
     screens::ScreenId,
+    spoken::Sentence,
     state::{Comp, has_buffer},
 };
 
@@ -126,6 +131,8 @@ const STARTS: Duration = Duration::from_secs(30);
 pub const SETTLES: Duration = Duration::from_millis(300);
 /// How long after a press, or its release, something may be asked for with it.
 const PRESS_LIFE: Duration = Duration::from_secs(1);
+/// The longest line that it may send: a screen's sentences.
+const HEARD_MAX: usize = 4096;
 /// The button that presses something of the program's: the first one.
 const BTN_LEFT: u32 = 0x110;
 /// Of a key's names (`named`), those that something here goes by.
@@ -135,10 +142,6 @@ pub const RETURN: &str = "return";
 pub const ESCAPE: &str = "escape";
 /// The last part of the namespace of the surface with the question for an administrator: its app's id is before it.
 const QUESTION: &str = "question";
-/// How long after a key for a level it is told how that level stands, and how often: as it was, no longer
-/// muted, as it is, and once more.
-const LEVEL_LIFE: Duration = Duration::from_secs(1);
-const LEVELS: u8 = 4;
 /// Within which Escape three times shows the cover instead of the program.
 const ESCAPES: Duration = Duration::from_secs(2);
 
@@ -147,6 +150,8 @@ const ESCAPES: Duration = Duration::from_secs(2);
 struct Told {
     stage: Stage,
     rests: bool,
+    /// A sign-in's desktop arrives (lock.rs): it draws the sign-in screen's last picture.
+    arriving: bool,
     /// What it draws goes and comes with the stage as the desktop does. Not with reduced motion, nor
     /// where there is no graphics card: then it stays in its place, and is faded over the desktop.
     moves: bool,
@@ -174,8 +179,8 @@ struct Told {
     join: Option<&'static str>,
     /// How many keys it was sent: a state to draw for each, so that one that hangs with them is seen to be late.
     keys: u64,
-    /// Whether the screen reader is on.
-    reader: bool,
+    /// While the screen reader is on: how often it has come on.
+    reader: Option<u32>,
     /// At the sign-in screen.
     who: Option<Who>,
     /// The question for an administrator, as `Comp::asking_told` says it.
@@ -201,6 +206,9 @@ impl Told {
             "n": n, "stage": self.stage.name(), "rests": self.rests, "moves": self.moves, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until, "keys": self.keys,
         });
+        if self.arriving {
+            line["arriving"] = true.into();
+        }
         if let Some(way) = &self.way {
             (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
         }
@@ -216,8 +224,8 @@ impl Told {
         if let Some(join) = self.join {
             line["join"] = json!(join);
         }
-        if self.reader {
-            line["reader"] = true.into();
+        if let Some(turn) = self.reader {
+            line["reader"] = turn.into();
         }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
@@ -264,6 +272,9 @@ struct Press {
 #[serde(rename_all = "lowercase")]
 enum Say {
     Drawn(u64),
+    /// What is there to hear (spoken.rs).
+    #[serde(rename = "say")]
+    Heard(Sentence),
     Submit(Now),
     /// None: somebody else, who is picked at the sign-in screen.
     Choose(Option<String>),
@@ -393,8 +404,8 @@ pub struct LockProgram {
     press: Option<Press>,
     /// How many keys it was sent.
     keys: u64,
-    /// The last key for a level: which, when, and how many lines it still gives.
-    level: Option<(Level, Instant, u8)>,
+    /// The last key for a level (own_line.rs).
+    level: KeyLevel,
     /// The last two Escapes, with no other key since.
     escapes: [Option<Instant>; 2],
     clock: Option<RegistrationToken>,
@@ -441,11 +452,49 @@ impl LockProgram {
         self.surfaces.iter().find(|(o, l)| o == output && l.alive() && has_buffer(l.wl_surface())).map(|(_, l)| l)
     }
 
+    /// Whether the picture that a sign-in's desktop arrives with is there on that output.
+    pub fn has_arrival(&self, output: &Output) -> bool {
+        // (Shown: what it drew is that state or a newer one, `lock_program_tell`.)
+        let is_told = self.line.as_ref().is_some_and(|l| l.told.as_ref().is_some_and(|t| t.arriving));
+        is_told && self.shown(output, Stage::Opening).is_some()
+    }
+
     /// Its surface with the question of that number, once what it drew last is that one.
     pub fn question_on(&self, output: &Output, number: u64) -> Option<&LayerSurface> {
         let l = self.line.as_ref()?;
         let is_drawn = l.asks.is_some_and(|(n, state)| n == number && l.drawn >= state);
         self.question.as_ref().filter(|(o, l)| is_drawn && o == output && l.alive() && has_buffer(l.wl_surface())).map(|(_, l)| l)
+    }
+
+    /// Whether what it draws is to be seen, and it answers.
+    pub fn draws(&self) -> bool {
+        self.late.is_none() && !self.is_aside && !self.is_put_away && self.line.as_ref().is_some_and(|l| l.drawn > 0)
+    }
+
+    /// Whether it does not: none runs, or it is late or aside. (One that starts is neither this nor that.)
+    pub fn is_mute(&self) -> bool {
+        self.line.is_none() || self.late.is_some() || self.is_aside || self.is_put_away
+    }
+
+    /// Whether what it has said of the state `of` may still be said: it is of whoever is chosen now, and it is
+    /// not late, faulted or aside.
+    pub fn may_speak(&self, of: u64) -> bool {
+        self.fault.is_none() && !self.is_mute() && self.line.as_ref().is_some_and(|l| of >= l.whose)
+    }
+
+    /// Whether a picture of whoever is chosen is here.
+    pub fn has_shown(&self) -> bool {
+        self.line.as_ref().is_some_and(|l| l.drawn > 0 && l.drawn >= l.whose)
+    }
+
+    /// The number of the next state that it is told.
+    pub fn next_number(&self) -> u64 {
+        self.line.as_ref().map_or(0, |l| l.n + 1)
+    }
+
+    /// The next state is told though it is the same.
+    pub fn tells_anew(&mut self) {
+        self.is_untold = true;
     }
 
     /// Whether it is late with something that it was told.
@@ -518,8 +567,7 @@ impl LockProgram {
     /// for some hundreds of them.
     fn send(&mut self, line: &serde_json::Value) {
         let Some(l) = &self.line else { return };
-        let text = format!("{line}\n");
-        if !matches!(feed::Sender(&l.stream).write(text.as_bytes()), Ok(n) if n == text.len()) {
+        if !own_line::write(&l.stream, line) {
             self.fault = Some("does not take what it is told");
         }
     }
@@ -585,20 +633,12 @@ impl LockProgram {
 
     /// A system key went to the desktop's program behind the lock, pressed or repeated.
     pub fn level_key(&mut self, key: SystemKey) {
-        if let Some(level) = key.level() {
-            self.level = Some((level, Instant::now(), LEVELS));
-        }
+        own_line::key_pressed(&mut self.level, key);
     }
 
     /// Whether a line on that level comes from a key, which gives so many.
     fn takes_level(&mut self, of: Level) -> bool {
-        match &mut self.level {
-            Some((level, at, left)) if *level == of && *left > 0 && at.elapsed() < LEVEL_LIFE => {
-                *left -= 1;
-                true
-            }
-            _ => false,
-        }
+        own_line::takes(&mut self.level, of)
     }
 
     /// A key pressed at the lock, whosever it is then: what was pressed before it is over, and Escape three
@@ -690,6 +730,7 @@ impl Comp {
     /// The program's end of the line, at its start.
     pub fn lock_program_attach(&mut self, generation: u64, stream: UnixStream) {
         self.lock_program_gone();
+        self.spoken_forgets();
         let source = stream.try_clone().map_err(|e| e.to_string()).and_then(|fd| {
             self.handle
                 .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, _, state: &mut Comp| {
@@ -722,7 +763,7 @@ impl Comp {
         let Some(l) = self.lock_program.line.as_mut().filter(|l| l.generation == generation) else { return false };
         let mut chunk = [0; feed::CHUNK];
         let said = match (&l.stream).read(&mut chunk) {
-            Ok(n) if n > 0 => feed::hear::<Say>(&mut l.heard, &chunk[..n]).map_err(|_| "says what is none of its words"),
+            Ok(n) if n > 0 => feed::hear_most::<Say>(&mut l.heard, &chunk[..n], HEARD_MAX).map_err(|_| "says what is none of its words"),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => return true,
             _ => Err("closed its line"),
         };
@@ -734,6 +775,10 @@ impl Comp {
                 Say::Drawn(n) => match &mut self.lock_program.line {
                     Some(l) if n <= l.n => l.said = l.said.max(n),
                     _ => self.lock_program.fault = Some("has drawn what it was not told"),
+                },
+                Say::Heard(sentence) => match &self.lock_program.line {
+                    Some(l) if sentence.of <= l.n => self.spoken_takes(sentence),
+                    _ => self.lock_program.fault = Some("speaks of what it was not told"),
                 },
                 // (As at the lock, not by the press that opened a menu. The same for no.)
                 Say::Submit(Now::Now) if self.asking.has_input() => {
@@ -802,6 +847,8 @@ impl Comp {
                 }
             }
         }
+        // (The newest of this turn's, after all else that it said.)
+        self.spoken_passes();
         self.lock_program.fault.is_none()
     }
 
@@ -949,6 +996,10 @@ impl Comp {
                 l.fresh = l.n;
             }
         }
+        // (Nothing older than that is shown for it.)
+        if now.arriving && !l.told.as_ref().is_some_and(|t| t.arriving) {
+            l.fresh = l.n;
+        }
         let whose = |t: &Told| t.who.as_ref().and_then(|who| who.chosen.clone());
         if l.told.as_ref().is_some_and(|t| whose(t) != whose(&now)) {
             l.whose = l.n;
@@ -973,24 +1024,23 @@ impl Comp {
     }
 
     /// The screen with the time and the field: the main one, but not one that is away (held_screens.rs).
-    fn lock_program_main(&self) -> ScreenId {
+    pub(crate) fn lock_program_main(&self) -> ScreenId {
         self.screens.ids().find(|s| !self.is_held(*s)).unwrap_or(self.main_screen())
     }
 
     fn lock_program_state(&self) -> Told {
         let (stage, main) = (self.lock.stage(), self.lock_program_main());
-        let others = self.screens.ids().filter(|s| *s != main);
-        let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
+        let screens = self.screens_told(main);
         let moves = !self.reduced_motion && !self.backend.is_pixman();
         let keys = self.lock_program.keys;
-        let reader = self.reader_switch.is_on();
+        let reader = self.spoken_reader_turn();
         if stage == Stage::Open {
             // (Its picture is there as the next lock begins, which has the account's own.)
             let layout = self.layouts.own().name.clone();
             // (A question has its own: the picture of the locked screen begins with the account's.)
             let question = self.asking_told();
             let layouts = question.is_none().then(|| self.typing_at_lock()).flatten();
-            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys, reader, who: None, question };
+            return Told { stage, rests: true, arriving: false, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys, reader, who: None, question };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -1009,14 +1059,15 @@ impl Comp {
             Some(told) => (told.is_caps, told.layout.clone(), told.layouts.clone()),
             None => (false, self.layouts.own().name.clone(), layouts),
         };
-        let rests = self.lock.rests() || self.unused.rests();
+        let arriving = self.lock.is_arriving() || self.lock.arrives(crate::lock::since_boot());
+        let rests = (self.lock.rests() || self.unused.rests()) && !arriving;
         let way = self.between.speaks().then(|| Way {
             has_field: !self.has_no_field(),
             has_others: self.between.offers(),
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, reader, who: self.greet_who(), question: None }
+        Told { stage, rests, arriving, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, reader, who: self.greet_who(), question: None }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -1312,9 +1363,10 @@ impl Comp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::own_line::{LEVEL_LIFE, LEVELS};
 
     fn heard(line: &str) -> Option<Vec<Say>> {
-        feed::hear(&mut Vec::new(), format!("{line}\n").as_bytes()).ok()
+        feed::hear_most(&mut Vec::new(), format!("{line}\n").as_bytes(), HEARD_MAX).ok()
     }
 
     #[test]
@@ -1330,6 +1382,13 @@ mod tests {
         assert_eq!(heard(r#"{"answer":"yes"}"#), Some(vec![Say::Answer(Answer::Yes)]));
         assert_eq!(heard(r#"{"join":"a1B2"}"#), Some(vec![Say::Join(Saved::try_from("a1B2".to_owned()).unwrap())]));
         assert_eq!(heard(r#"{"layout":1}"#), Some(vec![Say::Layout(1)]));
+        let sentence = Sentence { of: 7, lang: "de".into(), text: "Hallo".into() };
+        assert_eq!(heard(r#"{"say":{"of":7,"lang":"de","text":"Hallo"}}"#), Some(vec![Say::Heard(sentence)]));
+        let long = |letters: usize| format!(r#"{{"say":{{"of":7,"lang":"de","text":"{}"}}}}"#, "a".repeat(letters));
+        assert!(heard(&long(4000)).is_some() && heard(&long(HEARD_MAX)).is_none());
+        for bad in [r#"{"say":"Hallo"}"#, r#"{"say":{"of":7,"text":"Hallo"}}"#, r#"{"say":{"of":7,"lang":"de","text":"Hallo","now":true}}"#, r#"{"say":{"of":-1,"lang":"de","text":"Hallo"}}"#] {
+            assert_eq!(heard(bad), None, "{bad}");
+        }
         for bad in [r#"{"layout":"French"}"#, r#"{"layout":-1}"#, r#"{"start":"signOut"}"#, r#"{"start":"org.example.App"}"#, r#"{"answer":"now"}"#, r#"{"join":""}"#, r#"{"join":"a b"}"#, r#"{"join":null}"#, r#"{"join":{"name":"Home"}}"#, r#"{"bar":"open"}"#, r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
@@ -1339,7 +1398,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: false, who: None, question: None };
+        let told = Told { stage: Stage::Locked, rests: false, arriving: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: None, who: None, question: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
         // How the password that counts was set goes on as the service said it.
@@ -1518,7 +1577,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: false, who: None, question: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, arriving: false, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: None, who: None, question: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

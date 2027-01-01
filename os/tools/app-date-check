@@ -22,8 +22,11 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATES = "os/include/delivery.yml"
-# The two whose files the image carries: the framework and the apps.
-ELEMENTS = ("os/elements/delivery/framework.bst", "os/elements/delivery/test-app.bst")
+# Those whose files the image carries: the framework and the apps.
+ELEMENTS = ("os/elements/delivery/framework.bst", "os/elements/delivery/test-app.bst", "os/elements/delivery/app-store.bst",
+            "os/elements/delivery/notes.bst", "os/elements/delivery/terminal.bst",
+            "os/elements/delivery/preview.bst",
+            "os/elements/delivery/cosmos.bst", "os/elements/delivery/web-engine.bst")
 
 
 class CouldNotRead(Exception):
@@ -49,15 +52,16 @@ def committed(root, element):
     if len(refs) != 1:
         raise CouldNotRead(f"{element} has {len(refs)} commits pinned, not one")
     said = ""
-    for _ in range(20):
-        if not git(root, "cat-file", "-e", f"{refs[0]}^{{commit}}").returncode:
+    for tries in range(20):
+        # Read whole, and not only looked up: another check that fetches beside
+        # this one can leave the commit there and its parent, which a shallow
+        # copy has not, no longer marked as left out.
+        shown = git(root, "show", "-s", "--format=%ct", f"{refs[0]}^{{commit}}")
+        if not shown.returncode or (tries > 4 and ".lock" not in said):
             break
+        if tries:
+            time.sleep(1)
         said = git(root, "fetch", "--quiet", "--no-tags", "--depth=1", "origin", refs[0]).stderr
-        # Another check that runs beside this one fetches just now.
-        if ".lock" not in said:
-            break
-        time.sleep(1)
-    shown = git(root, "show", "-s", "--format=%ct", f"{refs[0]}^{{commit}}")
     if shown.returncode:
         raise CouldNotRead(f"the commit {refs[0]} that {element} pins cannot be read: {said}{shown.stderr}".strip())
     return refs[0], int(shown.stdout)

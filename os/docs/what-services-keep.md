@@ -51,7 +51,7 @@ Backups are not built yet. The backup column is what the plan says: it takes eac
 | **Machine number** (`rouge-machine-id-keep`; only computers without a security chip) | Keeps the same number for this installation at each start | One number | One line | The system only | No |
 | **Disk bookkeeping room** (`rouge-metadata-room`) | Sets disk space aside for the file system's own records | A short note, only when it could not finish | One line | The program | No |
 
-**Keep nothing over a restart:** the sign-in screen; the check whether a network wants a sign-in page (`rouge-online`); a second person's view of an open disk (`rouge-disk-views`); sign out, restart, shut down (`rouge-leave`); speaker protection (`rouge-audio-dsp`); game mode; the graphics card description for containers; the watch over programs from outside the system; and the disk, firmware-update, printing and clock services (not ours).
+**Keep nothing over a restart:** the sign-in screen; the check whether a network wants a sign-in page (`rouge-online`); a second person's view of an open disk (`rouge-disk-views`); sign out, restart, shut down (`rouge-leave`); speaker protection (`rouge-audio-dsp`); on-device dictation (`rouge-dictation`, reads verified signed model bundles only); game mode; the graphics card description for containers; the watch over programs from outside the system; and the disk, firmware-update, printing and clock services (not ours).
 
 **Mac fingerprint service** (`rouge-apple-biometrics`): writes no file of its own. What the Mac's security chip keeps for it is not described here.
 

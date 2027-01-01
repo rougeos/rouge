@@ -1,9 +1,17 @@
 //! rouge-environments: what one person's session answers at
 //! org.freedesktop.Flatpak, in place of Flatpak's session helper. `flatpak
-//! run` asks it for a session at every start of an app. It refuses every host
-//! command and holds no code that runs a program (README.md).
+//! run` asks it for a session at every start of an app. A host command of an
+//! app that the person linked to a dev environment runs in that environment;
+//! every other one is refused. Nothing runs on the computer for an app
+//! (README.md).
 
+#[allow(dead_code)]
+mod command;
+mod host;
 mod monitor;
+#[path = "env/record.rs"]
+#[allow(dead_code)]
+mod record;
 mod trust;
 
 use std::collections::HashMap;
@@ -13,7 +21,7 @@ use std::time::Duration;
 
 use tokio::io::Interest;
 use tokio::io::unix::AsyncFd;
-use zbus::zvariant::{OwnedFd, Value};
+use zbus::zvariant::Value;
 
 use monitor::{Monitor, Watch};
 
@@ -51,39 +59,6 @@ impl SessionHelper {
     }
 }
 
-/// The interface that runs commands on the computer. Here it runs none.
-struct Development;
-
-#[zbus::interface(name = "org.freedesktop.Flatpak.Development")]
-impl Development {
-    fn host_command(
-        &self,
-        _cwd_path: Vec<u8>,
-        _argv: Vec<Vec<u8>>,
-        _fds: HashMap<u32, OwnedFd>,
-        _envs: HashMap<String, String>,
-        _flags: u32,
-    ) -> zbus::fdo::Result<u32> {
-        Err(zbus::fdo::Error::AccessDenied(
-            "this app is not linked to a dev environment".into(),
-        ))
-    }
-
-    fn host_command_signal(
-        &self,
-        _pid: u32,
-        _signal: u32,
-        _to_process_group: bool,
-    ) -> zbus::fdo::Result<()> {
-        Err(zbus::fdo::Error::UnixProcessIdUnknown("No such pid".into()))
-    }
-
-    #[zbus(property, name = "version")]
-    fn version(&self) -> u32 {
-        1
-    }
-}
-
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or("no XDG_RUNTIME_DIR")?);
     // The folder outlives a restart (the unit's RuntimeDirectoryPreserve=):
@@ -108,7 +83,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     // DoNotQueue: a name that is held is an error).
     let connection = zbus::connection::Builder::session()?
         .serve_at("/org/freedesktop/Flatpak/SessionHelper", helper)?
-        .serve_at("/org/freedesktop/Flatpak/Development", Development)?
+        .serve_at(host::PATH, host::Development::new(runtime.join("rouge-environments/commands.sock")))?
         .allow_name_replacements(false)
         .replace_existing_names(false)
         .name(NAME)?

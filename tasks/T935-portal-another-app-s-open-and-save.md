@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T08:43Z
+updated: 2026-12-31T19:58Z
 blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 ---
 
@@ -294,3 +294,11 @@ Lean: 1
 - 2026-12-26T18:02Z blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 - 2026-12-28T08:43Z To try on that image, moved here from T1016 by the kit coordinator: canceled picture reads in Files' real sandbox. In the chooser, step quickly through large pictures with Quick Look open, then dismiss it.
   - Seen so far only in a Flatpak on hosted runners (T1016): afterwards no picture helper may be left running, and the file last chosen is the one drawn.
+- 2026-12-30T11:20Z Agreed with OS for a choice with a read-only file among others: the others stay writable. The front end registers a refused file again for reading only (T2782, OS); our service then says writable when changes are allowed and at least one file can be written. Ours lands with or after T2782, never before.
+- 2026-12-30T11:24Z Kit's half is written on kit/t935-own-rights (239236252e), with its checks and the refinement of D239. Not run yet; for Build 82, with or after OS's T2782.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-31T12:12Z The dialogs come to the TEST image with image 37 (T2950). Kit's half is complete on main; read again today. Left is the trial with the real Files on an image.
+- 2026-12-31T17:49Z The file dialogs' check failed now and then on 'an app that has none open: its first all the same'. It was the check: it could take one app's late dialog for the next app's. Repaired in build 87.
+  - Proven by forcing that order on a hosted runner (53011084271): the old check is red 20 times of 20, with the same words as the reds seen, the repaired one 0 of 20.
+- 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
+  - The check that failed now and then is repaired in it. Left: the real Files with a GTK app, a Qt app, Firefox and a sandboxed app, on an image.

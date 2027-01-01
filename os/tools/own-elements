@@ -180,14 +180,15 @@ if [ "${1:-}" = check ]; then
   # elements are its own job's, which keeps its kernel and its build tools
   # only (os/docs/hardware-variant.md), and no check covers them;
   # test/cargo-vendor.bst and test/build-again-plant.bst are in no image, and
-  # the second must come out different each time; the three parts of
-  # delivery/repo.bst are in it.
+  # the second must come out different each time; the parts of
+  # delivery/repo.bst are in it (framework.bst's own, poppler.bst, too).
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
-    -e '^delivery/files-trial\.bst$'
-    # The web engine for tests (T1662): built by web-engine.yml alone, from
-    # sources it downloads, and too large to keep. Not our build of Chromium,
-    # so it is not compared either.
+    -e '^delivery/app-store\.bst$' -e '^delivery/notes\.bst$' -e '^delivery/terminal\.bst$' -e '^delivery/preview\.bst$' -e '^delivery/cosmos\.bst$'
+    -e '^delivery/files-trial\.bst$' -e '^delivery/poppler\.bst$'
+    # The web engine (T1662): built from sources it downloads, and too large
+    # to keep. Not our build of Chromium, so it is not compared either; what
+    # the image holds of it is compared with the image's files (T2731).
     -e '^delivery/cef-ready-made\.bst$' -e '^delivery/web-engine\.bst$' -e '^delivery/web-test-app\.bst$'
     -e '^delivery/web-test-repo\.bst$')
   # Not cached: what composes an image.
@@ -303,13 +304,21 @@ END
     rouge/game-mode.bst
     rouge/gpu-cdi.bst
     rouge/fonts.bst
+    rouge/noto-semibold.bst
     rouge/locales-left-out.bst
     rouge/desktop-fonts.bst
+    # The list of towns, with Settings (task T2948).
+    rouge/cities.bst
     rouge/emoji-font.bst
     rouge/not-opened.bst
     rouge/esp-pieces.bst
     rouge/system-programs.bst
     rouge/flatpak.bst
+    rouge/xdg-dbus-proxy.bst
+    # The Terminal's engine and the compiler it takes (T2734): for the build
+    # only, neither is in an image by itself.
+    rouge/zig.bst
+    rouge/libghostty-vt.bst
     rouge/flatpak-config.bst
     rouge/xdg-desktop-portal.bst
     rouge/xdg-desktop-portal-files.bst
@@ -332,8 +341,16 @@ END
     # (T411), so built again in every run (`check` below now says so).
     services/example/example.bst
     services/audio-dsp/audio-dsp.bst
+    services/dictation/dictation.bst
+    rouge/dictation-rights.bst
     test/flatpak-ceiling.bst
     test/machine-secret-none.bst
+
+    # The video and AAC decoder (task T2628), TEST/dev image only: FFmpeg's
+    # three decoders and a small Rust build.
+    services/media/ffmpeg.bst
+    services/media/media.bst
+    rouge/media-rights.bst
 
     # The App Store's service (task T807), TEST/dev image only for now.
     services/apps/apps.bst
@@ -476,15 +493,20 @@ END
     apps/system-apps.bst
     apps/settings.bst
     apps/task-manager.bst
+    apps/onboarding.bst
 
     # The framework's Flatpak extension and a TEST app in one repository (task
     # T245), in no image. Only the repository: the elements it is made of
     # are copies of files kept elsewhere, needed again only to make it again.
     delivery/repo.bst
 
-    # Software's catalog reader (T2068), in no image: a small Rust build for
-    # its app's package.
+    # Software's catalog reader (T2068): a small Rust build for its app's
+    # package (delivery/app-store.bst).
     delivery/app-store-catalog-reader.bst
+
+    # The helper that shuts the web engine's pages in (T2783): small, from
+    # pinned sources.
+    delivery/zypak.bst
 END
   if nvidia; then
     list <<'END'

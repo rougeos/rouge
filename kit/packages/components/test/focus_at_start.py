@@ -21,6 +21,11 @@ TextInput has shouldAutoFocus, once the window is the active one:
 - twice-window: as `replaced`, in the app's second window, with another change right behind it, which
   that window has not taken the first one before (KIT_TEST_HOLD_SHARES, the checks' build): the new
   one has the focus all the same (T2486);
+- page-same, page-other, page-gone: a focused button, pressed with Space, goes away with its page,
+  which a field that asks and (same: under the same testID; other: under another; gone: none) a
+  switched-off button replace, before one more button: the field has the focus and what is typed
+  lands in it, and Tab goes from it past the switched-off button to the last one (T3002);
+- page-off: the button stays and is only switched off as the field comes: it keeps the keyboard;
 - twice-surface: the same in a shell surface, under sway alone;
 
 each under the test session's compositor (sway) and under ours (desktop/compositor, headless, with
@@ -57,10 +62,11 @@ from waits import at_rest  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "focusAtStart.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
 # evdev codes of the keys typed under our compositor.
-KEY_H, KEY_I, KEY_ENTER = 35, 23, 28
+KEY_H, KEY_I, KEY_ENTER, KEY_SPACE, KEY_TAB = 35, 23, 28, 57, 15
 # What shows the field, by the inspect's name of it, and what the app is started with.
 TWICE = {"twice-window": ("b", {}), "twice-surface": ("focus-panel", {"KIT_SHELL": "1"})}
-MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "moved", "kept", "twice-window")
+MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "moved", "kept", "twice-window",
+         "page-same", "page-other", "page-gone", "page-off")
 
 
 def ask(path, req, timeout=10):
@@ -119,6 +125,12 @@ class Sway:
     def enter(self, a):
         subprocess.run(["wtype", "-k", "Return"], capture_output=True, timeout=5)
 
+    def space(self, a):
+        subprocess.run(["wtype", "-k", "space"], capture_output=True, timeout=5)
+
+    def tab(self, a):
+        subprocess.run(["wtype", "-k", "Tab"], capture_output=True, timeout=5)
+
     def stop(self):
         pass
 
@@ -162,6 +174,12 @@ class Ours:
 
     def enter(self, a):
         ask(self.ctl, {"cmd": "test_key", "code": KEY_ENTER})
+
+    def space(self, a):
+        ask(self.ctl, {"cmd": "test_key", "code": KEY_SPACE})
+
+    def tab(self, a):
+        ask(self.ctl, {"cmd": "test_key", "code": KEY_TAB})
 
     def stop(self):
         self.comp.send_signal(signal.SIGTERM)
@@ -229,6 +247,9 @@ def case(host, mode):
         is_active = wait(lambda: host.active(a), 10)
         if mode in ("replaced", "replaced-button", "moved", "kept"):
             replacing(host, a, mode, name, bool(is_active))
+            return
+        if mode.startswith("page-"):
+            paged(host, a, mode, name, bool(is_active))
             return
         if mode == "list":
             has_focus = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-list")], 3)
@@ -307,6 +328,30 @@ def replacing(host, a, mode, name, is_active):
         got = wait(lambda: "hi" in typed(a, line), 3)
     check(name, is_active and bool(had) and came and bool(has_focus) and bool(got),
           {"window active": is_active, "focused first": bool(had), "field came": came, "focused": focused(a), "typed": typed(a, line) if line else None})
+
+
+def paged(host, a, mode, name, is_active):
+    """The focused button is pressed, and its page gives way to one with a field that asks."""
+    def has(prefix):
+        return wait(lambda: [i for i in focused(a) if str(i) == prefix], 3)
+
+    a.inspect.act("fs-go", "focus")
+    had = has("fs-go")
+    host.space(a)
+    came = wait(lambda: any(str(n) == "fs-asked" for n in ids(a)), 5)
+    # What the focus comes to is judged once the press's change has settled.
+    time.sleep(0.5)
+    has_focus = has("fs-go" if mode == "page-off" else "fs-asked")
+    host.type_hi(a)
+    got = wait(lambda: "hi" in typed(a, "fs-asked-typed: "), 1 if mode == "page-off" else 3)
+    seen = {"window active": is_active, "focused first": bool(had), "field came": bool(came), "focused": focused(a), "typed": typed(a, "fs-asked-typed: ")}
+    passed_on = True
+    if mode != "page-off":
+        # The switched-off button is a new one: it never had the keyboard, so it is no stop.
+        host.tab(a)
+        passed_on = has("fs-bar")
+        seen["after Tab"] = focused(a)
+    check(name, is_active and bool(had) and bool(came) and bool(has_focus) and bool(got) == (mode != "page-off") and bool(passed_on), seen)
 
 
 def ids(a):

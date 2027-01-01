@@ -15,8 +15,8 @@
 //   tokens) are made right for the new folder's depth.
 //
 // An app of ours is a folder of the repository's apps/ (apps/<name>): every folder there is a
-// package of the npm workspace at the repository's root (its pattern apps/*), so it is linked and
-// in the lock after `npm install` at the root. A folder inside the framework's (kit/) is allowed
+// package of the Yarn workspace at the repository's root (its pattern apps/*), so it is linked and
+// in the lock after `tools/yarn install` at the root. A folder inside the framework's (kit/) is allowed
 // too, for the framework's own checks; anywhere else, the framework's packages are not found.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";

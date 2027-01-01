@@ -24,6 +24,8 @@
 //!   key CODE down|up   a key of a virtual keyboard (its evdev code), with the US layout's
 //!                 keymap: its keys repeat while held, as a desktop keyboard's do (wtype's own
 //!                 keymap has keys that never repeat). Made at the first key.
+//!   mods MASK     that keyboard's held modifiers (1 Shift, 4 Control, 8 Alt): a virtual
+//!                 keyboard's `key` sets none of its own
 //!   key-stop      that keyboard gone again: while it is there, the seat has a keyboard, and
 //!                 the session's `blur` takes the focus from no window. The next `key` makes it
 //!                 anew.
@@ -249,6 +251,11 @@ fn main() {
                         k
                     });
                     k.key(t(), code, if *state == "down" { 1 } else { 0 });
+                }
+                ["mods", mask] if kb.is_some() => {
+                    if let Some(k) = &kb {
+                        k.modifiers(mask.parse().unwrap_or(0), 0, 0, 0);
+                    }
                 }
                 ["key-stop"] => {
                     if let Some(k) = kb.take() {

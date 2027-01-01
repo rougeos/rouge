@@ -3,7 +3,7 @@
 folder, keys posted through the system (CGEvent, macpointer.swift), each drawn frame recorded by
 the inspect interface and each key's frame phases sent by the renderer's interaction timing.
 macOS only, with a display (the macOS test VM); the native module built (crates/node-host/
-build-addon.sh) and `npm ci` run in kit/.
+build-addon.sh) and `tools/yarn install` run.
 
     [KEY_DELAY_WORK=DIR] python3 ../tools/tasks/test/key_delay_mac.py [--cases quiet,long,busy,busy-long,fast] [--keys N]
 

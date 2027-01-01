@@ -74,6 +74,7 @@ def step(hc, renderer, target, work):
         # one that named its window to the compositor and so is not asked.
         plain, asking, deaf, named = window(), window(), window(280), hc.Probe(target, cenv)
         probes.append(named)
+        plain("shape ear")
         r = asking("d open dlg 120 80 cc2222 over=main")
         named("s get s1 - 1")
         r2 = named("s open w 200 150 228844 name=a in=s1")
@@ -93,6 +94,7 @@ def step(hc, renderer, target, work):
         say((at_once, width_in_front()) == (120, 280), f"a window that still stands a moment after it was asked comes forward, not at once: {at_once}, {width_in_front()}")
         left = ending()
         say(closes(plain) == 1 and ends(), f"with a press, a window is asked to close and the end is under way: {closes(plain)} closes")
+        say(plain("words") == "words 1 before 1", f"it is told just before that the close is not the person's own of this window: {plain('words')} (T3032)")
         say(closes(asking) == 0, f"a dialog and the window it holds are not asked: {closes(asking)} closes")
         say(closes(named) == 0, f"an app that named its window is not asked: {closes(named)} closes")
         say(left is not None and len(left) == 3 and sorted(a["answers"] for a in left) == [False, True, True],
@@ -188,7 +190,7 @@ def copies(hc, renderer, target, work):
     guard = paused.Guard(os.path.join(rt, "memory"))
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-copies-{renderer}", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "150", "ROUGE_COMPOSITOR_TEST_MEMORY": guard.path}, ("--shell-folders", folder))
-    probes, desk = [], None
+    probes, boxes, desk = [], [], None
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T1151)")
     closes = lambda *of: [int(p("pings").split()[3]) for p in of]
     start_of = lambda n: f"{n:032x}"
@@ -297,6 +299,54 @@ def copies(hc, renderer, target, work):
 
         answering(hc, renderer, say, copy, program, manager, order, press_on, desk, guard)
 
+        # Two copies of one app of X11: the windows of each come from its X server, in a unit of its own,
+        # through the app's security context (os/docs/x11-apps.md). The first has a window of Wayland too.
+        app = "org.example.X-Film"
+        k = lambda n: "org.example.X\\x2dFilm-%d" % n
+        scope = lambda n: f"app-flatpak-{k(n)}.scope"
+
+        def boxed(n, group, start, width, engine="org.flatpak"):
+            """A window of the app's start `n`, from the unit `group`; no engine: a program in no sandbox."""
+            unit(group, start)
+            env = cenv
+            if engine:
+                boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, f"wayland-copies-{renderer}"), engine=engine, app=app, instance=str(n)))
+                env = dict(cenv, WAYLAND_DISPLAY=boxes[-1].path)
+            p = hc.Probe(target, env)
+            probes.append(p)
+            p(f"toplevel {width} 120 3355aa")
+            time.sleep(0.3)
+            return p
+
+        # (The scopes' starts are 30 and 31; the servers have starts of their own.)
+        unit(scope(1), 30)
+        unit(scope(2), 31)
+        x_one = boxed(1, f"rouge-x11@{k(1)}.service", 40, 201)
+        w_one = boxed(1, scope(1), 30, 202)
+        x_two = boxed(2, f"rouge-x11-nocard@{k(2)}.service", 41, 203)
+        # Neither of these is the first copy's server.
+        bare = boxed(1, f"rouge-x11@{k(1)}.service", 40, 204, engine=None)
+        other_box = boxed(1, f"rouge-x11@{k(1)}.service", 40, 205, engine="org.example.Sandbox")
+        every = (x_one, w_one, x_two, bare, other_box)
+        press_on(500)
+        said = order(manager, 30)
+        say(said == "asked0" and closes(*every) == [1, 1, 0, 0, 0], f"an X11 app's copy is asked by its scope's start, its windows of both kinds and no others: {said!r}, {closes(*every)} (T2798)")
+        press_on(500)
+        said = order(manager, 31)
+        say(said == "asked0" and closes(*every) == [1, 1, 1, 0, 0], f"the other copy's order asks its window alone: {said!r}, {closes(*every)} (T2798)")
+
+        # Its app paused as memory runs out, its X server not: its window stands all the same.
+        paused_at = lambda width: next(w["paused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width)
+        guard.tell((31, scope(2), app, 100 << 20))
+        time.sleep(1)
+        shown = [paused_at(w) for w in (201, 203, 204)]
+        say(shown == [False, True, False], f"an X11 window is paused with its app's scope: {shown} (T2798)")
+        guard.tell()
+        time.sleep(1)
+        for p in every:
+            p.close()
+        time.sleep(0.5)
+
         # A dialog that stands as the order comes: it is brought forward and the window not asked.
         two("d open dlg 120 80 cc2222 over=main")
         press_on(500)
@@ -310,6 +360,7 @@ def copies(hc, renderer, target, work):
         # One that is paused as it is asked has not read the word to close: it comes forward once it runs
         # again and still stands a moment later.
         held_up = program(f"app-{PAINT}@7.service", 7, "887722", f" app={PAINT}")
+        held_up("shape ear")
         guard.tell((7, f"app-{PAINT}@7.service", PAINT, 100 << 20))
         time.sleep(0.6)
         press_on(500)
@@ -323,6 +374,7 @@ def copies(hc, renderer, target, work):
         guard.tell()
         time.sleep(1.8)
         say((was, front()) == ([False], [True]), f"a paused program's window is not brought forward until it runs again: {was}, {front()}")
+        say(held_up("words") == "words 1 before 1", f"and it hears with its close, not before, that a quit asks: {held_up('words')} (T3032)")
         desk("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": []}) + "\n").encode().hex())
         held_up.close()
         time.sleep(0.5)
@@ -379,7 +431,7 @@ def copies(hc, renderer, target, work):
         said = order(manager, 2)
         say(said == "refused" and closes(two) == [4], f"behind the lock an order is refused: {said!r}, {closes(two)}")
     finally:
-        for p in probes:
+        for p in (*probes, *boxes):
             p.close()
         if desk:
             desk.close()
@@ -532,6 +584,8 @@ def quitting(hc, renderer, target, work):
         desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
         dock(f"layer {DOCK} top 400 50 222222 anchor=b exclusive=50 keyboard=none")
         film, draw, term = window(FILM), window(DRAW), window(TERM)
+        for p in (film, draw, term):
+            p("shape ear")
         asked_about(draw)
         time.sleep(0.3)
         say(len(hc.ask(ctl, {"cmd": "windows"})["windows"]) == 4, "three apps have a window open, one a dialog too")
@@ -540,18 +594,28 @@ def quitting(hc, renderer, target, work):
         say(closes(film, draw, term) == [0, 0, 0], f"an order to quit with no press on the piece does nothing: {closes(film, draw, term)}")
         say(len(told("refused")) == 1, f"and is answered as refused: {told('refused')}")
 
+        # The person's own close of one window has no word with it.
+        def words(*windows):
+            return [p("words") for p in windows]
+
+        hc.told_to(ctl, {"cmd": "close", "id": next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)})
+        time.sleep(0.3)
+        say((closes(term), words(term)) == ([1], ["words 0 before 0"]), f"the person's close of a window comes with no word of a quit: {closes(term)}, {words(term)} (T3032)")
+
         press()
         quit_apps(FILM, DRAW)
         asked_at = time.monotonic()
-        say(closes(film, draw, term) == [1, 0, 0],
+        say(closes(film, draw, term) == [1, 0, 1],
             f"with a press, the named apps' windows are asked, but not one that a dialog holds, and no other app: {closes(film, draw, term)}")
 
         quit_apps(TERM)
-        say(closes(term) == [0], f"a press is good for one order: {closes(term)}")
+        say(closes(term) == [1], f"a press is good for one order: {closes(term)}")
 
         draw("d close dlg")
         time.sleep(0.5)
-        say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
+        say(closes(film, draw, term) == [1, 1, 1], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
+        say(words(film, draw, term) == ["words 1 before 1", "words 1 before 1", "words 0 before 0"],
+            f"each that a quit asks is told just before its close, and no other: {words(film, draw, term)} (T3032)")
 
         # The app asks about unsaved work, and the person says no.
         asked_about(draw)

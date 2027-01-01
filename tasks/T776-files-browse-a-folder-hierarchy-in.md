@@ -1,12 +1,11 @@
 ---
 id: T776
 title: Files — Browse a folder hierarchy in adjacent columns
-status: in-progress
+status: done
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T23:24Z
-blocked: Waiting for the next test PC session with image 28 or later. Files source is unchanged in image 29. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
+updated: 2027-01-01T16:21Z
 parent: T775
 ---
 
@@ -19,7 +18,7 @@ Keep every column tied to the same directory and navigation model as list and ic
 ## Done when
 
 - [x] Give the shared design sample a columns view with parent folders, child contents, file selection, long names and a narrow window. Preserve the original full names and keys.
-- [ ] Connect to the real directory cache. Check movement between columns, Back and Forward, disappeared or replaced folders, partial reads, focus and keyboard navigation after design approval.
+- [x] Connect to the real directory cache. Check movement between columns, Back and Forward, disappeared or replaced folders, partial reads, focus and keyboard navigation after design approval.
 - [x] Review with the other views and land on verified Linux results. No separate saved copy of the file hierarchy.
 
 ## Log
@@ -114,3 +113,17 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T14:12Z blocked: Check Return in Favorites and on the divider, replacement and interrupted reads on image 27. Verify the first selectable row and Rename with desktop 72.
 - 2026-12-29T18:15Z blocked: Waiting for image 28 on the test PC. Check Return in Favorites and on the divider, the first selectable row, Rename, replacement of a folder and interrupted reads in Columns.
 - 2026-12-29T23:24Z blocked: Waiting for the next test PC session with image 28 or later. Files source is unchanged in image 29. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
+- 2026-12-30T07:58Z Desktop 75 and 77 have identical Files sources. Both already include the Return fix d1e0f53deb and Kit’s first-row focus change f61af86752. OS scheduled the checks with Settings in one visit after image 31 reaches the test PC.
+- 2026-12-30T07:58Z blocked: Waiting for the shared image 31 visit. Check Return in Favorites and on the divider, first-row focus, Rename, folder replacement and interrupted reads in Columns.
+- 2026-12-30T14:18Z OS confirmed image 31 passed on its second attempt in 52733309392. The test PC is reserved by OS for the update and checks, including Files after saved answers. Asked for Return in Favorites and on the divider, then keyboard focus after Rename.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:29Z On the image 31 PC, Return on a favorite kept focus there. Return on the divider closed the sidebar and focused the files. Neither renamed the selection. With no selection the first row had a focus ring. Return selected the row and a second Return began editing. Kit’s split view puts the divider before its pane in Tab order.
+- 2026-12-30T14:29Z Replacing a nested folder in Columns showed the new contents within two seconds. OS could not interrupt a second read. Keep that case open until a delayed response can be observed after leaving the folder.
+- 2026-12-30T14:29Z blocked: Verify that a late read cannot change the active folder or its selection after leaving a nested folder in Columns. The image 31 hardware check covered replacement and keyboard focus.
+- 2027-01-01T15:19Z Image 40, x86_64 (runs 53151555182, 53155620894): columns over real folders pass: Right, Down and Left level by level, Back and Forward, a replaced, a vanished and an unreadable folder, live changes. Leaving a 250000-file folder before it was listed, three ways: the late read changed neither folder nor selection.
+- 2027-01-01T15:19Z checked: Connect to the real directory cache. Check movement between columns, Back and Forward, disappeared or replaced folders, partial reads, focus and keyboard navigation after design approval.
+- 2027-01-01T16:21Z done
+
+## Result
+
+Files shows a folder’s hierarchy in Columns. Seen on an installed image 40 on x86_64: moving between columns, a restored file and a restored folder after signing out, and leaving a nested folder of 250,000 files before it was read, which changed nothing in the next one.

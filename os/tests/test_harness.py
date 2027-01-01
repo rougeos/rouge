@@ -13,6 +13,7 @@ import glob
 import importlib.machinery
 import importlib.util
 import json
+import io
 import os
 import pty
 import pwd
@@ -157,6 +158,42 @@ class ShellVM(vmtest.VM):
         os.close(self.fd)
 
 
+class FailedUnits(unittest.TestCase):
+    """At a login the journal of each failed unit goes into the test's log
+    (T3000), and nothing is judged; the console here is a shell of this
+    computer, with stand-ins for systemctl and journalctl."""
+
+    def said(self, failed, journal="the reason", limit=12000):
+        v = ShellVM()
+        self.addCleanup(v.stop)
+        v.run(f"systemctl() {{ printf '%s' '{failed}'; }}; "
+              f"journalctl() {{ case \"$*\" in *_PID=1*) ;; *) echo '{journal}' ;; esac; }}")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            v.failed_units(limit)
+        return out.getvalue()
+
+    def test_the_journal_of_a_failed_unit_is_printed(self):
+        out = self.said("a.mount loaded failed failed A\n")
+        self.assertIn("failed: a.mount", out)
+        self.assertIn("--- a.mount\nthe reason", out)
+
+    def test_nothing_failed_nothing_said(self):
+        self.assertEqual(self.said(""), "")
+
+    def test_bounded(self):
+        out = self.said("a.mount loaded failed failed A\n", journal="x" * 500, limit=100)
+        self.assertLess(len(out), 300)
+
+    def test_a_guest_that_does_not_answer_fails_nothing(self):
+        v = vmtest.VM(None, None, vars_file=None, code=None)
+        v.run = unittest.mock.Mock(side_effect=vmtest.Timeout("no"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            v.failed_units()
+        self.assertIn("not read", out.getvalue())
+
+
 class FullJobs(unittest.TestCase):
     """The full test's jobs are smaller than its parts (task T2270): together
     they still run every count, and the verdict wants each job's line."""
@@ -213,7 +250,7 @@ class Rows(unittest.TestCase):
         def stop(*args, **kwargs):
             raise self.Started
 
-        args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1")
+        args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1", arch="x86_64")
         self.addCleanup(shutil.rmtree, args.out, ignore_errors=True)
         for part in host.TABLE:
             for short, job in ((True, part.short), (False, part.full)):
@@ -573,6 +610,20 @@ NORMAL_START = ('BdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/P
 LOGIN_LINE = "rouge login: root (automatic login)\r\n"
 
 
+class LoginLine(unittest.TestCase):
+    """The automatic login is known also where the kernel speaks in the middle
+    of its line, twice in run 53006127401."""
+
+    def test_split_or_whole(self):
+        import vmtest
+        k = "[   11.937774] BTRFS info (device dm-1): enabling free space tree\r\n"
+        for line in (LOGIN_LINE, f"rouge logi{k}n: root (automat{k}ic login)\r\n", f"rouge login: ro{k}{k}ot (a{k}utomatic login)\r\n",
+                     f"rouge login: r{k}oot (automatic logi{k}n)\r\n"):
+            self.assertRegex(line, vmtest.LOGIN)
+        for line in ("rouge login: ", f"rouge logi{k}n: ", f"rouge login: {k}", f"root {k}", "login: dev"):
+            self.assertNotRegex(line, vmtest.LOGIN)
+
+
 class TamperWaits(unittest.TestCase):
     """A tamper test ends on the evidence of refusal (integrity.py,
     await_login), and a login is never missed for it."""
@@ -795,7 +846,7 @@ class Scrub(unittest.TestCase):
                      self.TOLD + self.LINE.format(65536, 121, 120) + "scrub: super block at physical 67108864 devid 1 has bad csum",
                      self.ahead().replace("super=2", "super=2 csum=1"),
                      self.TOLD.replace("super=2", "csum=3").replace("Corrected:      0", "Corrected:      3"),
-                     "ERROR: scrubbing /home/dev/user failed", ""):
+                     "ERROR: scrubbing /home/dev/files failed", ""):
             clean, why = upd.scrubbed([said, self.GOOD])
             self.assertFalse(clean, said)
             self.assertFalse(why.endswith("scrub again"), said)

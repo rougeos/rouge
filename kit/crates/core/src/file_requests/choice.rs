@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 
 use super::{Choice, Item, There};
 use crate::fs::{Held, IdentityError, Room, identify_entries, identify_pinned, is_refused, mount_of, room_to_save_over};
-use crate::opens::HOME_FOLDER;
+use crate::opens::FILES_FOLDER;
 
 /// A look that has made no step for so long stands still: a step is the folder, or one item. The service counts
 /// the same steps, with the same two bounds.
@@ -66,8 +66,8 @@ pub struct Picked {
     pub items: Vec<(Vec<u8>, Shown)>,
     /// Folders are chosen, not files.
     pub are_folders: bool,
-    /// What the person sees as Home ([`home`]).
-    pub home: PathBuf,
+    /// What the person sees as Files ([`files_folder`]).
+    pub files: PathBuf,
     /// A name that nothing has may be chosen: a save.
     pub may_be_new: bool,
     /// The folder and the items as the dialog holds them: the folder first, then the items in their order. None,
@@ -81,10 +81,10 @@ impl Picked {
     }
 }
 
-/// The folder that the person sees as Home. Without an account's folder, one that is not there.
-pub fn home() -> PathBuf {
+/// The folder that the person sees as Files. Without an account's folder, one that is not there.
+pub fn files_folder() -> PathBuf {
     let account = std::env::var_os("HOME").filter(|account| !account.is_empty());
-    account.map_or_else(|| "/nowhere".into(), PathBuf::from).join(HOME_FOLDER)
+    account.map_or_else(|| "/nowhere".into(), PathBuf::from).join(FILES_FOLDER)
 }
 
 /// What a look came to. The numbers are places in [`Picked::items`].
@@ -95,6 +95,8 @@ pub enum Looked {
     Changed(Vec<u32>),
     /// Items that no app can be given.
     NotAllowed(Vec<u32>),
+    /// Items to be opened that the person may not read.
+    NotReadable(Vec<u32>),
     /// New names that the folder's volume must not be given (FAT, exFAT, NTFS).
     NameRefused(Vec<u32>),
     /// Files to be saved over, on NTFS, with too little room for it.
@@ -131,7 +133,11 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
     if !is_same(&picked.folder_shown, &own) || picked.held(0).is_some_and(|held| !held.is_open_file(&folder)) {
         return Some(Looked::FolderUnavailable);
     }
-    let (mut items, mut changed, mut not_allowed, mut refused) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    // Of the folder that is open, whatever led to it: nothing in a private one is handed out.
+    if is_private(&folder, &picked.files) {
+        return Some(Looked::NotAllowed((0..).zip(&picked.items).map(|(at, _)| at).collect()));
+    }
+    let (mut items, mut changed, mut not_allowed, mut not_readable, mut refused) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     // The files that a save replaces, and their bytes together.
     let (mut replaced, mut bytes) = (Vec::new(), 0_u64);
     for (at, (name, shown)) in (0..).zip(&picked.items) {
@@ -150,6 +156,7 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
             Err(Unfit::Released) => return Some(Looked::FolderUnavailable),
             Err(Unfit::Changed) => changed.push(at),
             Err(Unfit::NotAllowed) => not_allowed.push(at),
+            Err(Unfit::NotReadable) => not_readable.push(at),
         }
     }
     if !goes_on() {
@@ -160,6 +167,9 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
     }
     if !changed.is_empty() {
         return Some(Looked::Changed(changed));
+    }
+    if !not_readable.is_empty() {
+        return Some(Looked::NotReadable(not_readable));
     }
     if !refused.is_empty() {
         return Some(Looked::NameRefused(refused));
@@ -181,6 +191,8 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn(), 
 enum Unfit {
     Changed,
     NotAllowed,
+    /// The person may not read it.
+    NotReadable,
     /// A new item would have a name that the volume must not be given.
     NameRefused,
     /// What the dialog held of it was let go: nothing can be said of it.
@@ -213,8 +225,11 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
     if !(if picked.are_folders { facts.is_dir() } else { facts.is_file() }) {
         return Err(Unfit::NotAllowed);
     }
-    if picked.are_folders && !path_of(&found).is_ok_and(|path| may_be_given(&found, &path, &picked.home)) {
-        return Err(Unfit::NotAllowed);
+    // A save reads nothing of what it replaces.
+    let is_unreadable = !picked.may_be_new && is_refused_to_read(&found, facts.is_dir());
+    if picked.are_folders && !path_of(&found).is_ok_and(|path| may_be_given(&found, &path, &picked.files)) {
+        // Where a folder that cannot be entered is, cannot be told either.
+        return Err(if is_unreadable { Unfit::NotReadable } else { Unfit::NotAllowed });
     }
     meanwhile();
     // Of what is open, and not of what has its name: another item can have that for just this moment.
@@ -230,8 +245,21 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, held: Option<&Held>, picke
     if !pin(folder, &path, libc::O_NOFOLLOW).and_then(|again| again.metadata()).is_ok_and(|again| (again.dev(), again.ino()) == (facts.dev(), facts.ino())) {
         return Err(Unfit::Changed);
     }
+    if is_unreadable {
+        return Err(Unfit::NotReadable);
+    }
     let (there, device, inode) = if has_lasting_numbers(&found) { (There::Item, facts.dev(), facts.ino()) } else { (There::Unnumbered, 0, 0) };
     Ok((Item { name: name.to_vec(), there, device, inode }, picked.may_be_new.then_some(facts.len())))
+}
+
+/// Whether the person may not read this open item: its bytes, or a folder's names and what is in it. Asked and not
+/// tried, so nothing is opened. A failure of any other kind is no refusal: the service looks again, and has the last
+/// word.
+fn is_refused_to_read(item: &File, is_folder: bool) -> bool {
+    let how = if is_folder { libc::R_OK | libc::X_OK } else { libc::R_OK };
+    // SAFETY: the path is NUL-terminated, and the call keeps nothing.
+    let answer = unsafe { libc::syscall(libc::SYS_faccessat2, item.as_raw_fd(), c"".as_ptr(), how, libc::AT_EMPTY_PATH | libc::AT_EACCESS) };
+    answer != 0 && io::Error::last_os_error().raw_os_error() == Some(libc::EACCES)
 }
 
 /// The kernel's own path of what is open.
@@ -239,26 +267,58 @@ fn path_of(open: &File) -> io::Result<PathBuf> {
     std::fs::read_link(format!("/proc/self/fd/{}", open.as_raw_fd()))
 }
 
-/// Whether an app may be given this open folder with all that is in it: one inside the person's Home, unless it is
-/// hidden there, a folder on an external disk, or a disk or a share in /var/mnt and what is on it. Never Home as a
-/// whole, nor what is beside it: the settings, the keys, the folders of apps. Never an external disk as a whole
-/// (D456). What cannot be told is not given.
+/// Whether this open folder is in the account's folder (Home) and neither Files nor in it: Home itself, the settings,
+/// the folders of apps, the Trash, and all that is in them. No app is given a file, a folder or a new name there. By
+/// what it is, wherever it shows, so that no link, `..` or move leads round it. Where that cannot be told, it is.
+fn is_private(folder: &File, files: &Path) -> bool {
+    let id = |facts: std::fs::Metadata| (facts.dev(), facts.ino());
+    let up = |from: &File| pin(from, c"..", libc::O_DIRECTORY);
+    let account = files.parent().and_then(|account| std::fs::metadata(account).ok()).map(id);
+    let (Some(account), Ok(mut here)) = (account, folder.metadata().map(id)) else { return true };
+    // Not there, and nothing in the account's folder is in it.
+    let files = std::fs::metadata(files).ok().map(id);
+    let mut above = match up(folder) {
+        Ok(above) => above,
+        Err(_) => return true,
+    };
+    loop {
+        if Some(here) == files {
+            return false;
+        }
+        if here == account {
+            return true;
+        }
+        let Ok(found) = above.metadata().map(id) else { return true };
+        // The root is its own parent.
+        if found == here {
+            return false;
+        }
+        here = found;
+        let Ok(parent) = up(&above) else { return true };
+        above = parent;
+    }
+}
+
+/// Whether an app may be given this open folder with all that is in it: one inside the person's Files, unless it is
+/// hidden there, a folder on an external disk, or a disk or a share in /var/mnt and what is on it. Never Files as a
+/// whole, nor what is beside it in Home: the settings, the keys, the folders of apps, the Trash. Never an external
+/// disk as a whole (D456). What cannot be told is not given.
 ///
 /// The service has the same list, and the last word (desktop/portal/docs/file-dialogs.md, section 5).
-fn may_be_given(folder: &File, path: &Path, home: &Path) -> bool {
+fn may_be_given(folder: &File, path: &Path, files: &Path) -> bool {
     // Folders are compared, and not their paths: more than one can lead to the same. From each its own parent is
     // opened, so no name is followed.
     let id = |facts: std::fs::Metadata| (facts.dev(), facts.ino());
     let up = |from: &File| pin(from, c"..", libc::O_DIRECTORY);
-    let (Ok(home), Ok(mut here), Ok(mut above)) = (std::fs::metadata(home).map(id), folder.metadata().map(id), up(folder)) else { return false };
+    let (Ok(files), Ok(mut here), Ok(mut above)) = (std::fs::metadata(files).map(id), folder.metadata().map(id), up(folder)) else { return false };
     // By what it is, wherever it shows. The path's own rule, below, has to agree.
-    if here == home || is_a_disks_top(folder) != Some(false) {
+    if here == files || is_a_disks_top(folder) != Some(false) {
         return false;
     }
     let mut last = Ok(path.to_owned());
     loop {
         match above.metadata().map(id) {
-            Ok(found) if found == home => return last.is_ok_and(|path| path.file_name().is_some_and(|name| !name.as_bytes().starts_with(b"."))),
+            Ok(found) if found == files => return last.is_ok_and(|path| path.file_name().is_some_and(|name| !name.as_bytes().starts_with(b"."))),
             // The root is its own parent.
             Ok(found) if found == here => return is_on_disk(path),
             Ok(found) => (here, last) = (found, path_of(&above)),
@@ -650,7 +710,7 @@ mod tests {
             let items = names.iter().map(|name| name.as_ref().as_bytes().to_vec()).zip(entries.into_iter().map(known)).collect();
             // So that the folder itself can be given too.
             let home = self.0.parent().expect("its place").into();
-            Picked { folder: self.0.clone(), folder_shown: known(directory), items, are_folders: false, home, may_be_new: false, held: Vec::new() }
+            Picked { folder: self.0.clone(), folder_shown: known(directory), items, are_folders: false, files: home, may_be_new: false, held: Vec::new() }
         }
 
         /// `picked`, of this folder, with the folder and the items held where the disk keeps them.
@@ -776,6 +836,38 @@ mod tests {
     }
 
     #[test]
+    fn what_cannot_be_read_is_said_and_a_save_over_it_is_not_held_up() {
+        use std::os::unix::fs::PermissionsExt;
+        // SAFETY: it only answers.
+        assert_ne!(unsafe { libc::geteuid() }, 0, "root reads everything: run this as a person");
+        let scratch = Scratch::new("unreadable");
+        let set = |name: &str, mode| fs::set_permissions(scratch.0.join(name), fs::Permissions::from_mode(mode)).expect("a mode");
+        let unreadable = |looked: Looked| if let Looked::NotReadable(items) = looked { items } else { panic!("{looked:?}") };
+        for (name, mode) in [("open", 0o600), ("closed", 0o000), ("write-only", 0o200)] {
+            scratch.write(name);
+            set(name, mode);
+        }
+        let files = scratch.shown(&["open", "closed", "write-only"]);
+        assert_eq!(unreadable(look(&files)), [1, 2]);
+        assert_eq!(same(look(&scratch.shown(&["open"]))).items.len(), 1);
+        assert_eq!(same(look(&Picked { may_be_new: true, ..files })).items.len(), 3);
+        // A folder is read when its names are, and what is in it.
+        for (name, mode) in [("folder", 0o700), ("no-names", 0o300), ("no-way-in", 0o600)] {
+            fs::create_dir(scratch.0.join(name)).expect("a folder");
+            set(name, mode);
+        }
+        let folders = Picked { are_folders: true, ..scratch.shown(&["folder", "no-names", "no-way-in"]) };
+        assert_eq!(unreadable(look(&folders)), [1, 2]);
+        // What changed is said first: it is another item that would be read.
+        let mut gone = scratch.shown(&["closed", "open"]);
+        fs::remove_file(scratch.0.join("open")).expect("removed");
+        gone.items.swap(0, 1);
+        assert_eq!(changed(look(&gone)), [0]);
+        set("no-names", 0o700);
+        set("no-way-in", 0o700);
+    }
+
+    #[test]
     fn what_no_app_can_be_given_is_said_before_what_changed() {
         let scratch = Scratch::new("kinds");
         scratch.write("file");
@@ -797,28 +889,28 @@ mod tests {
         picked.items.push((b"file".to_vec(), Shown::Unproven));
         assert_eq!(not_allowed(look(&picked)), [2]);
         // Home is not given as a whole. A file needs no such leave.
-        let home = Picked { home: scratch.0.clone(), ..picked };
+        let home = Picked { files: scratch.0.clone(), ..picked };
         assert_eq!(not_allowed(look(&home)), [1, 2]);
-        assert_eq!(same(look(&Picked { home: scratch.0.clone(), ..scratch.shown(&["file"]) })).items.len(), 1);
+        assert_eq!(same(look(&Picked { files: scratch.0.clone(), ..scratch.shown(&["file"]) })).items.len(), 1);
     }
 
     /// The service's own check of its list has the same cases (desktop/portal/src/dialogs/look.rs).
     #[test]
     fn only_folders_that_are_the_persons_are_given() {
         let account = Scratch::new("account");
-        let home = account.0.join("user");
-        for folder in ["user/Photos/.git", "user/.hidden/in it", "config/keys", "apps/org.example.App"] {
+        let home = account.0.join("files");
+        for folder in ["files/Photos/.git", "files/.hidden/in it", "config/keys", "apps/org.example.App"] {
             fs::create_dir_all(account.0.join(folder)).expect("a folder");
         }
         let open = |path: &Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(path).expect("a folder");
         let given = |folder: &File, home: &Path| may_be_given(folder, &path_of(folder).expect("its path"), home);
         let is_given = |path: &Path, home: &Path| given(&open(path), home);
         for (folder, expected) in [
-            ("user/Photos", true),
-            ("user/Photos/.git", true),
-            ("user/.hidden", false),
-            ("user/.hidden/in it", false),
-            ("user", false),
+            ("files/Photos", true),
+            ("files/Photos/.git", true),
+            ("files/.hidden", false),
+            ("files/.hidden/in it", false),
+            ("files", false),
             (".", false),
             ("config", false),
             ("config/keys", false),
@@ -831,17 +923,56 @@ mod tests {
         }
         assert!(!is_given(&home.join("Photos"), &account.0.join("no home")), "with no Home, nothing is in it");
         // Home can also be reached through a disk that is mounted a second time, or be on one.
-        assert!(!may_be_given(&open(&home), Path::new("/run/media/anna/DISK/user"), &home), "Home itself, whatever its path");
+        assert!(!may_be_given(&open(&home), Path::new("/run/media/anna/DISK/files"), &home), "Home itself, whatever its path");
         assert!(may_be_given(&open(&account.0), Path::new("/run/media/anna/DISK/folder"), &home), "on a disk");
         assert!(!may_be_given(&open(&account.0), Path::new("/run/media/anna/DISK"), &home), "a disk's own place");
         // The account's folder can have a link above it, as /home is one to /var/home.
         let beside = Scratch::new("beside");
         std::os::unix::fs::symlink(&account.0, beside.0.join("home")).expect("a link");
-        assert!(is_given(&home.join("Photos"), &beside.0.join("home/user")) && !is_given(&home, &beside.0.join("home/user")));
+        assert!(is_given(&home.join("Photos"), &beside.0.join("home/files")) && !is_given(&home, &beside.0.join("home/files")));
         // What is open is judged, and not the name that it had.
         let photos = open(&home.join("Photos"));
         fs::rename(home.join("Photos"), home.join(".Photos")).expect("moved");
         assert!(!given(&photos, &home), "it is a hidden one now");
+    }
+
+    /// Home as it is laid out: `files`, and beside it what no app is given. A link in Files leads to each of those,
+    /// and `..` does.
+    #[test]
+    fn nothing_of_home_outside_files_is_handed_out() {
+        let account = Scratch::new("private");
+        let home = account.0.join("files");
+        for folder in ["files/Trips", "apps/org.example.App", "config/desktop", "trash/files/Old", "trash/info"] {
+            fs::create_dir_all(account.0.join(folder)).expect("a folder");
+        }
+        let chosen = |folder: &Path, names: &[&str], may_be_new| {
+            // A `Scratch` takes its folder away with it: not this one.
+            let it = std::mem::ManuallyDrop::new(Scratch(folder.into()));
+            let picked = it.shown(names);
+            look(&Picked { files: home.clone(), may_be_new, ..picked })
+        };
+        let places = ["", "apps", "apps/org.example.App", "config", "config/desktop", "trash", "trash/files", "trash/files/Old", "trash/info"];
+        for (at, place) in places.into_iter().enumerate() {
+            let place = account.0.join(place);
+            fs::write(place.join("secret"), "secret").expect("a file");
+            let link = home.join(format!("way{at}"));
+            std::os::unix::fs::symlink(&place, &link).expect("a link");
+            let dots = home.join("Trips/../..").join(place.strip_prefix(&account.0).expect("below"));
+            for path in [&place, &link, &dots] {
+                assert_eq!(not_allowed(chosen(path, &["secret"], false)), [0], "{path:?}");
+                assert_eq!(not_allowed(chosen(path, &["secret", "new"], true)), [0, 1], "{path:?}, saved");
+                let folder = Picked { folder: path.clone(), folder_shown: Shown::Unproven, items: vec![(Vec::new(), Shown::Unproven)], are_folders: true, files: home.clone(), may_be_new: false, held: Vec::new() };
+                assert!(!matches!(look(&folder), Looked::Same(_)), "{path:?}, as a folder");
+            }
+        }
+
+        // What is in Files is given as ever, and no longer once it is in the Trash.
+        let trips = home.join("Trips");
+        fs::write(trips.join("map"), "map").expect("a file");
+        same(chosen(&trips, &["map"], false));
+        same(chosen(&home, &["new"], true));
+        fs::rename(&trips, account.0.join("trash/files/Trips")).expect("moved");
+        assert_eq!(not_allowed(chosen(&account.0.join("trash/files/Trips"), &["map"], false)), [0]);
     }
 
     #[test]
@@ -876,7 +1007,7 @@ mod tests {
     #[test]
     fn where_nothing_proves_an_item_the_choice_goes_on() {
         // The kernel's own files prove nothing.
-        let picked = Picked { folder: "/proc/self".into(), folder_shown: Shown::Unproven, items: vec![(b"status".to_vec(), Shown::Unproven)], are_folders: false, home: "/nowhere".into(), may_be_new: false, held: Vec::new() };
+        let picked = Picked { folder: "/proc/self".into(), folder_shown: Shown::Unproven, items: vec![(b"status".to_vec(), Shown::Unproven)], are_folders: false, files: "/usr/nowhere".into(), may_be_new: false, held: Vec::new() };
         assert_eq!(same(look(&picked)).items[0].there, There::Unnumbered);
         // What is proved now was not there when nothing could be: another disk, or another item.
         let scratch = Scratch::new("unproven");
@@ -1003,7 +1134,7 @@ mod tests {
             assert!(Command::new("mount").args(arguments).arg(place).status().is_ok_and(|status| status.success()), "mount {arguments:?} {place:?}");
         };
         let account = Scratch::new("disks");
-        let home = account.0.join("user");
+        let home = account.0.join("files");
         fs::create_dir(&home).expect("Home");
         let at = |place: &str| place.strip_prefix("~/").map_or_else(|| PathBuf::from(place), |rest| home.join(rest));
         let open = |path: &Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(path).expect("a folder");
@@ -1041,14 +1172,14 @@ mod tests {
         let mut folders = stick.shown(&[""; 0]);
         folders.items.push((Vec::new(), folders.folder_shown.clone()));
         folders.are_folders = true;
-        folders.home.clone_from(&home);
+        folders.files.clone_from(&home);
         assert_eq!(not_allowed(look(&folders)), [0]);
         let mut folders = stick.shown(&["DCIM"]);
         folders.are_folders = true;
-        folders.home.clone_from(&home);
+        folders.files.clone_from(&home);
         assert_eq!(same(look(&folders)).items.len(), 1);
         let mut files = stick.shown(&["file", "new"]);
-        files.home.clone_from(&home);
+        files.files.clone_from(&home);
         files.may_be_new = true;
         assert_eq!(same(look(&files)).items.len(), 2);
     }

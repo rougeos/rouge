@@ -1,0 +1,33 @@
+Upstream of rouge-toolbox-ubuntu
+
+URL      https://github.com/devcontainers/images
+Path     src/base-ubuntu/.devcontainer (Dockerfile, devcontainer.json, devcontainer-lock.json)
+Commit   dd1c9cbbc29a4331bd79e3cc25a161bee2c99867 (2026-12-15)
+Licence  MIT (LICENSE, NOTICE)
+
+The published image (mcr.microsoft.com/devcontainers/base) is that Dockerfile plus two features of
+devcontainers/features that devcontainer.json names: common-utils (copied, see ../features) and git.
+
+What we changed
+- The base image is pinned by digest.
+- No devcontainer tool: the Dockerfile runs common-utils' install.sh with the options of
+  devcontainer.json.
+- Oh My Zsh is left out (installOhMyZsh=false): it is downloaded from its newest commit at build
+  time. zsh is there.
+- The feature git (1.3.8) builds the newest git from source. Ours takes the distribution's git and
+  installs the packages that the feature's build leaves behind.
+- Not there either: /usr/local/etc/vscode-dev-containers/meta.env, the command devcontainer-info
+  that reads it, and the dev.containers.* and devcontainer.metadata labels.
+
+Compared with the published image on arm64 (2027-01-01): the same packages. git is 2.53 from
+Ubuntu, there 2.56 built from source in /usr/local.
+
+How to pull changes
+    git clone https://github.com/devcontainers/images /tmp/images
+    git -C /tmp/images diff dd1c9cbbc29a4331bd79e3cc25a161bee2c99867 HEAD -- src/base-ubuntu/.devcontainer
+Carry the changes of the Dockerfile into ours, above the first "Rouge: from here on". For a change
+of devcontainer.json (options, features) or of the versions in devcontainer-lock.json, see
+../features/upstream. Then write the new commit and date here.
+
+A newer base image (for the digest; the weekly build gets updated packages without it):
+    skopeo inspect --format '{{.Digest}}' docker://docker.io/library/buildpack-deps:resolute-curl

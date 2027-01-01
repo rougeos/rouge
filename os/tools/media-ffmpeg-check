@@ -1,0 +1,66 @@
+#!/bin/bash
+# The decoders of rouge-media are built from the FFmpeg that the junction
+# builds (T2628): os/elements/services/media/ffmpeg.bst writes its source
+# again, and this holds the two equal, commit and patches, by what BuildStream
+# says of each (`%{source-info}`). Fails when they differ, or when it cannot
+# look.
+#
+#   os/tools/media-ffmpeg-check
+#   os/tools/media-ffmpeg-check self-test
+#
+# BST_SHOW is the command that runs `bst show` (default: $BST, else os/tools/bst).
+set -uo pipefail
+cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)" || exit 1
+BST_SHOW=${BST_SHOW:-${BST:-os/tools/bst}}
+THEIRS=freedesktop-sdk.bst:components/ffmpeg.bst
+OURS=services/media/ffmpeg.bst
+
+# source_info ELEMENT: its sources but our own local files, as BuildStream
+# lists them, without the address (ours is FFmpeg's mirror: the commit says
+# which code it is).
+source_info() {
+  local out
+  out=$($BST_SHOW show --deps none --format '%{source-info}' "$1") || return 1
+  # Entries start at "- kind:"; what else the command printed is dropped.
+  printf '%s\n' "$out" | awk '
+    /^- / { keep = ($0 != "- kind: local") }
+    !/^- / && !/^  / { keep = 0 }
+    /^  url: / { next }
+    keep'
+}
+
+compare() {
+  local theirs ours
+  theirs=$(source_info "$THEIRS") && ours=$(source_info "$OURS") || { echo "media-ffmpeg-check: bst show failed: a failure, not \"the same\"" >&2; return 1; }
+  case "$theirs" in *"kind: git_repo"*"version: "*) ;; *) echo "media-ffmpeg-check: no FFmpeg source found in $THEIRS" >&2; return 1 ;; esac
+  if [ "$theirs" != "$ours" ]; then
+    echo "media-ffmpeg-check: $OURS is not built from the junction's FFmpeg. Copy the sources of $THEIRS into it." >&2
+    printf 'theirs:\n%s\nours:\n%s\n' "$theirs" "$ours" >&2
+    return 1
+  fi
+  echo "media-ffmpeg-check: $OURS has the junction's sources:"
+  printf '%s\n' "$theirs" | grep -E 'version'
+}
+
+self_test() {
+  local t failed=0
+  t=$(mktemp -d); trap 'rm -rf "$t"' RETURN
+  # A stand-in for BuildStream: the answer for each element is a file.
+  printf '#!/bin/sh\nfor e; do :; done\ncase "$e" in freedesktop*) f=theirs ;; *) f=ours ;; esac\ncat "%s/$f" || exit 1\n' "$t" > "$t/show"
+  chmod +x "$t/show"
+  local git_a=$'- kind: git_repo\n  url: a\n  version: aaaa' git_b=$'- kind: git_repo\n  version: bbbb' local=$'- kind: local\n  version: cccc' patch=$'- kind: patch\n  version: dddd'
+  case_is() { # case_is STATUS NAME THEIRS OURS
+    printf '%s\n' "$3" > "$t/theirs"; printf '%s\n' "$4" > "$t/ours"
+    local st=0; BST_SHOW="$t/show" compare >/dev/null 2>&1 || st=1
+    [ "$st" = "$1" ] || { echo "media-ffmpeg-check self-test: $2: status $st" >&2; failed=1; }
+  }
+  case_is 0 "the same commit from a mirror" "[x] loading"$'\n'"$git_a" "${git_a/url: a/url: b}"$'\n'"$local"
+  case_is 1 "another commit" "$git_a" "$git_b"
+  case_is 1 "a patch of theirs" "$git_a"$'\n'"$patch" "$git_a"
+  case_is 1 "nothing found" "" ""
+  rm "$t/ours"; printf '%s\n' "$git_a" > "$t/theirs"
+  if BST_SHOW="$t/show" compare >/dev/null 2>&1; then echo "media-ffmpeg-check self-test: a failed show passed" >&2; failed=1; fi
+  [ "$failed" = 0 ] && echo "media-ffmpeg-check: self-test passed"
+}
+
+if [ "${1:-}" = self-test ]; then self_test; else compare; fi

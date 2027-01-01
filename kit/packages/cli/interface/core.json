@@ -3,18 +3,18 @@
   "batches": [
     {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"first_size":{"height":600.0,"width":800.0},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
     {"content_size":null,"first_size":null,"min_size":null,"ops":[]},
-    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{"window":{"content_size":{"height":480.0,"width":640.0},"first_size":[800.0,600.0],"id":"main","size":[440.0,175.0],"size_content":440.0}}],["c",13,"image",{}]]},
-    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["an",true],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["zt",6,"fit"],["zt",6,1.5,[1.5,2.5]],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["cp",5],["rv",4],["sa",4,"said"],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rs"],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
+    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{"window":{"content_size":{"height":480.0,"width":640.0},"first_size":[800.0,600.0],"id":"main","size":[440.0,175.0],"size_content":440.0}}],["c",13,"image",{}],["c",14,"terminal",{}]]},
+    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["an",true],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["zt",6,"fit"],["zt",6,1.5,[1.5,2.5]],["zm",6,1.5,2.5,true],["zm",6,null,2.5,false],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["ed",5,"taskList"],["cp",5],["rv",4],["sa",4,"said"],["fl",4,-400.0],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rs"],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 59,
-    "examples": 114,
-    "fields": 341,
-    "kinds": 13,
-    "listen": 22,
-    "operations": 27,
+    "events": 65,
+    "examples": 115,
+    "fields": 353,
+    "kinds": 14,
+    "listen": 26,
+    "operations": 29,
     "requests": 24,
-    "words": 129
+    "words": 130
   },
   "events": {
     "accent": [
@@ -74,12 +74,15 @@
       {"canceled":false,"id":7,"input":9,"phase":"move","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"},
       {"canceled":false,"id":7,"input":9,"phase":"up","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"}
     ],
+    "drag_over": [
+      {"id":7,"is_over":true,"t":"drag_over"}
+    ],
     "drop": [
       {"files":["/a",{"bytes":"2f61ff"}],"id":7,"t":"drop"},
       {"id":7,"t":"drop","text":"a"}
     ],
     "edits": [
-      {"can":["undo","redo","cut","copy","paste","selectAll"],"id":7,"root":1,"t":"edits"},
+      {"can":["undo","redo","cut","copy","paste","selectAll","taskList"],"id":7,"root":1,"t":"edits"},
       {"t":"edits"}
     ],
     "error": [
@@ -113,7 +116,7 @@
     ],
     "key": [
       {"alt":true,"cmd":true,"ctrl":true,"early":"repeat","key":"a","repeat":true,"shift":true,"t":"key"},
-      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
+      {"alt":true,"cmd":true,"ctrl":true,"key":"a","popup":9,"repeat":true,"root":7,"shift":true,"t":"key"}
     ],
     "keydown": [
       {"alt":true,"began":9,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
@@ -141,7 +144,7 @@
       {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
     ],
     "longpress": [
-      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"longpress"},
+      {"activating":true,"alt":true,"arrow":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
     ],
     "menuitem": [
@@ -151,9 +154,19 @@
     "motionreduced": [
       {"on":true,"t":"motionreduced"}
     ],
+    "moved": [
+      {"id":7,"t":"moved","visible":[1.5,2.5,30.5,40.5]}
+    ],
     "navigate": [
       {"root":7,"t":"navigate","to":"back"},
       {"t":"navigate","to":"forward"}
+    ],
+    "offer_end": [
+      {"drag":1,"id":7,"is_dropped":true,"t":"offer_end"}
+    ],
+    "offer_start": [
+      {"drag":1,"files":["/a",{"bytes":"2f61ff"}],"id":7,"t":"offer_start"},
+      {"drag":2,"id":7,"t":"offer_start","text":"a"}
     ],
     "password": [
       {"empty":true,"expired":true,"id":7,"same":false,"t":"password"},
@@ -172,7 +185,7 @@
       {"ask":9,"shown":true,"t":"presentedin"}
     ],
     "press": [
-      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"press"},
+      {"activating":true,"alt":true,"arrow":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"press"},
       {"id":7,"t":"press"}
     ],
     "quitcopies": [
@@ -195,7 +208,7 @@
       {"id":7,"input":4,"key":"r1","t":"reorder"}
     ],
     "row": [
-      {"action":3,"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","repeat":true,"shift":true,"t":"row"},
+      {"action":3,"activating":true,"alt":true,"arrow":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","repeat":true,"shift":true,"t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"},
       {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"}
     ],
@@ -215,9 +228,18 @@
       {"early":"shown","id":7,"seq":3,"t":"submit","v":"a"},
       {"id":7,"seq":3,"t":"submit","v":"a"}
     ],
+    "swipe": [
+      {"dx":-5.5,"id":7,"phase":"down","t":"swipe","w":30.5},
+      {"dx":-5.5,"id":7,"phase":"move","t":"swipe","w":30.5},
+      {"dx":-5.5,"id":7,"phase":"up","t":"swipe","w":30.5}
+    ],
     "system-menu-closed": [
       {"early":"shown","id":3,"t":"system-menu-closed","value":"copy"},
       {"id":3,"t":"system-menu-closed","value":null}
+    ],
+    "texttop": [
+      {"id":7,"t":"texttop","top":{"at":3,"into":1.5}},
+      {"id":7,"t":"texttop"}
     ],
     "track": [
       {"activating":true,"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","t":"track","w":30.5,"x":1.5,"y":2.5},
@@ -227,6 +249,7 @@
     "windowclosed": [
       {"t":"windowclosed"},
       {"root":7,"t":"windowclosed"},
+      {"isQuit":true,"root":7,"t":"windowclosed"},
       {"hold":"asked","t":"windowclosed"},
       {"hold":"over","t":"windowclosed"}
     ],
@@ -290,7 +313,7 @@
     "style::values::TransformOrigin": ["top","bottom","left","right","start","end","center top","50% 0%","top 25%"],
     "style::values::Transition": ["fade","scale","slide-up","slide-down","slide-left","slide-right","push","blur","roll-up","roll-down","scale-110","zoom-94"],
     "style::values::Truncate": [true,false,"ellipsis","fade","middle"],
-    "zoom_view::Zoom": ["fit",1.5]
+    "zoom_view::Zoom": ["fit","fit-width",1.5]
   },
   "fields": {
     "backend::ContentSize": {
@@ -320,6 +343,7 @@
       "gap": "number",
       "margin": "number",
       "modal": "bool",
+      "opener": "text or null",
       "outside": "bool",
       "passive": "bool",
       "restore": "bool",
@@ -370,8 +394,10 @@
       "default_action": "bool",
       "description": "text or null",
       "disabled": "bool",
+      "document": "bool",
       "drag": "props::Drag or null",
       "draggable": "drag::Draggable or null",
+      "end_strips": "number or null",
       "estimate": "number or null",
       "ev": "u32",
       "expanded": "bool or null",
@@ -392,7 +418,9 @@
       "image": "image::Image or null",
       "inactive": "bool",
       "index": "u64 or null",
+      "inert": "bool",
       "initial_selection": "as props::InitialSelection or null",
+      "inserts_tab": "bool",
       "invalid": "bool",
       "is_destructive": "bool",
       "is_window_content": "bool",
@@ -445,6 +473,7 @@
       "takes": "list of props::Taken",
       "takes_pointer": "bool",
       "text": "text or null",
+      "text_size": "number or null",
       "tw": "style::Style or null",
       "value": "text or null",
       "vertical": "bool",
@@ -460,6 +489,10 @@
       "step": "number or null",
       "text": "text or null",
       "v": "number, needed"
+    },
+    "props::ScrollPlace.line": {
+      "at": "u64, needed",
+      "into": "number, needed"
     },
     "props::ScrollPlace.top": {
       "inset": "number or null",
@@ -478,6 +511,7 @@
       "closable": "bool",
       "content_size": "backend::ContentSize or null",
       "first_size": "[number, number] or null",
+      "hidden_from_captures": "bool",
       "id": "text or null",
       "loading": "bool",
       "min_size": "[number, number] or null",
@@ -485,6 +519,7 @@
       "modal": "bool",
       "parent": "text or null",
       "restorable": "bool",
+      "should_animate_resize": "bool",
       "size": "[number, number] or null",
       "size_content": "number or null",
       "tells_late_size": "bool",
@@ -679,19 +714,22 @@
       "inset": "number",
       "max": "number, needed",
       "min": "number, needed",
+      "moves": "bool",
+      "parts": "list of number",
       "place": "zoom_view::Place or null",
       "size": "[number, number], needed",
       "starts": "zoom_view::StartsAt",
       "zoom": "as zoom_view::Zoom, needed"
     }
   },
-  "kinds": ["icon","image","input","raw","scene","scroll","shell_surface","surface","text","tlist","view","vlist","window"],
+  "kinds": ["icon","image","input","raw","scene","scroll","shell_surface","surface","terminal","text","tlist","view","vlist","window"],
   "listen": {
     "adjust": 4096,
     "alt_key": 2097152,
     "context": 2048,
     "dismiss": 1024,
     "double_press": 64,
+    "drag_over": 4194304,
     "drop": 1048576,
     "focus": 8,
     "focus_within": 131072,
@@ -702,15 +740,18 @@
     "load_failed": 65536,
     "long_press": 524288,
     "measure": 128,
+    "offer_drag": 33554432,
     "pointer": 16384,
     "press": 1,
     "scroll": 32,
     "selection": 262144,
     "submit": 4,
+    "swipe": 8388608,
+    "text_top": 16777216,
     "track": 8192,
     "zoom": 256
   },
-  "operations": ["a","an","b","c","cm","cp","d","ed","f","ff","fp","gl","hd","it","pi","rd","rs","rv","s","sa","sh","st","sv","t","u","v","zt"],
+  "operations": ["a","an","b","c","cm","cp","d","ed","f","ff","fl","fp","gl","hd","it","pi","rd","rs","rv","s","sa","sh","st","sv","t","u","v","zm","zt"],
   "props": "props::Props",
   "requests": [
     {"op":"stats"},
@@ -745,7 +786,7 @@
     {"launch":"native","op":"launch"}
   ],
   "templates": [
-    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"offer":{"f":"v"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"context":6,"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
+    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"description":{"f":"why"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"offer":{"f":"v"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"context":6,"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
   ],
   "texts": {
     "props::Props.force": ["press","focus"],
@@ -814,6 +855,7 @@
     },
     "props::ScrollPlace": {
       "end": "",
+      "line": "props::ScrollPlace.line",
       "offset": "as props::ScrollOffset",
       "row": "text",
       "start": "",

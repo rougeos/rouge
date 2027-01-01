@@ -43,7 +43,8 @@
 //   also says `"restore":{"start":["org.example.Mail"],"offer":[],…}`: the apps to start now, in that
 //   order, and those that did not come back by themselves and are offered to the person. Each of the
 //   first stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`; the offer
-//   until it says `{"restore":"open"}` or `"dismiss"`, 7 days at most.
+//   until it says `{"restore":"open"}` or `"dismiss"`, 7 days at most. It says the person's setting as
+//   `{"restore":"setting","on":true}`, and their answer for one end as `{"restore":"end","on":false}`.
 //
 // - For the piece that has the column (`area`, T1731), the state line also says
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
@@ -65,7 +66,11 @@
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
 //   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`,
-//   and `"move"` at a press on an empty part of the card.
+//   and `"move"` at a press on an empty part of the card. `"stuck":{"n":3,"id":"org.example.Mail"}`, or
+//   `"program":7` in place of the id, is the person's click in a window of an app that does not answer
+//   (T2857), the app named as in `apps` and `programs`; it goes when the app answers or its window goes.
+//   The program says `{"question":"stuck","number":"stuck-3","of":3}` for the message of it, and
+//   `"closed"` once the person has answered.
 //
 // - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
 //   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
@@ -116,7 +121,8 @@
 //   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds. While Control-F3 has the keyboard
 //   on the dock the line says `"dockKeys":2`, how often it brought it, and the program says
-//   `{"dock":"leave"}` as it opens something. The piece that has the launcher says `{"toDock":true}` for a
+//   `{"dock":"leave"}` as it opens something. It says `{"starts":7}` at a press that starts or opens something
+//   and `{"unopened":7}` if nothing comes of it (`sayStarting`, T2848). The piece that has the launcher says `{"toDock":true}` for a
 //   press on the dock's row in the list of shortcuts (T2613).
 //
 // - For the piece that shows the apps' menus (`showsAppMenus`, `app_menus = yes`; T741), the focus also says
@@ -174,8 +180,20 @@ export interface QuestionFeed {
   readonly hidden: number;
   readonly up: string | undefined;
   readonly isAsked: boolean;
+  /** The person's click in a window of an app that does not answer, the oldest that is not answered. */
+  readonly stuck?: StuckPress | undefined;
   /** Its word on the last press it was asked about, by the piece's number for it. */
   readonly judged?: { readonly press: number; readonly counts: boolean };
+}
+
+/** A click in a window that does not answer: its number, and the app's id or else the program's number.
+ *  `start`: the start of the app's copy that the window is of (`AppRun.start`); undefined where the
+ *  compositor cannot tell the copy. */
+export interface StuckPress {
+  readonly number: number;
+  readonly appId: string | undefined;
+  readonly program: number | undefined;
+  readonly start: string | undefined;
 }
 
 /** One thing that is paused: a unit of the person's service manager. An app can have several. */
@@ -211,6 +229,9 @@ export type QuestionLine =
   | { readonly question: "answered"; readonly number: string; readonly press: number }
   /** The person pressed an empty part of the card: the compositor moves it while they hold. */
   | { readonly question: "move"; readonly number: string }
+  /** The message for the click `of` stands; and the person has answered it. */
+  | { readonly question: "stuck"; readonly number: string; readonly of: number }
+  | { readonly question: "closed"; readonly number: string }
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
@@ -338,6 +359,9 @@ export interface FrontWindow {
   readonly isOnly: boolean;
   /** It is a dialog of its app: no shortcut of a declared menu is pressed in it. */
   readonly isDialog: boolean;
+  /** It is in front over the whole of the bar's screen: the bar has the button to leave, and its key opens the
+   *  app's menus, not the system's. */
+  readonly isFullScreen: boolean;
   /** The keys of such shortcuts that none of the person's layouts gives. */
   readonly noKeys: unknown;
   /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
@@ -407,6 +431,8 @@ export interface ToldWindow {
   readonly isFullscreen: boolean;
   /** The pointer and the arrow keys move it now (`moveWindow`). */
   readonly isMoving: boolean;
+  /** It is on its way into the dock and still far from its place there: the dock draws no icon for it. */
+  readonly isComing: boolean;
   /** Of a minimized one: the width and height, in pixels, of the small picture that the compositor has of
    *  it and draws where the dock says (`WindowPicturePlace`, T2393). None: it has none. */
   readonly picture: readonly [number, number] | undefined;
@@ -462,6 +488,9 @@ const wordsListeners = new Set<(state: WordsState | undefined) => void>();
 let words: WordsState | undefined;
 const offerListeners = new Set<(offer: readonly string[]) => void>();
 let appsOffered: readonly string[] = [];
+const reopenListeners = new Set<(isOn: boolean) => void>();
+/** The setting as the compositor has it; undefined while it has said nothing of apps that come back. */
+let reopening: boolean | undefined;
 let area: DesktopArea | undefined;
 const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
 let desktops: DesktopRow | undefined;
@@ -512,6 +541,8 @@ let lastHandOver = 0;
 const windowsListeners = new Set<(windows: readonly ToldWindow[] | undefined) => void>();
 let toldWindows: readonly ToldWindow[] | undefined;
 let toldWindowsLine = "";
+/** How many starts the dock has told of (`sayStarting`). */
+let starts = 0;
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -532,11 +563,11 @@ function publishFront(next: FrontWindow | undefined): void {
 
 /** The window in front that a line names, for a piece that is told whose it is. */
 function frontOf(value: unknown): FrontWindow | undefined {
-  const { app_id: appId, window, isOnly, isDialog, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
+  const { app_id: appId, window, isOnly, isDialog, isFullScreen, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
   if (typeof window !== "number" || client === undefined) {
     return undefined;
   }
-  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, noKeys, client, menus };
+  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, isFullScreen: isFullScreen === true, noKeys, client, menus };
 }
 
 function endHandOver(n: number, mayRun: boolean): void {
@@ -578,8 +609,17 @@ function publishAppsToStart(start: readonly string[]): void {
   restoreListeners.forEach((listener) => listener(start));
 }
 
+function publishReopening(value: unknown): void {
+  const on = value !== null && typeof value === "object" ? (value as Record<string, unknown>).on : undefined;
+  if (typeof on !== "boolean" || on === reopening) {
+    return;
+  }
+  reopening = on;
+  reopenListeners.forEach((listener) => listener(on));
+}
+
 function publishQuestion(next: QuestionFeed | undefined): void {
-  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press) {
+  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press && next?.stuck?.number === question?.stuck?.number && next?.stuck?.start === question?.stuck?.start) {
     return;
   }
   question = next;
@@ -591,10 +631,17 @@ function questionOf(value: unknown): QuestionFeed | undefined {
   if (value === null || typeof value !== "object") {
     return undefined;
   }
-  const { mayShow, hidden, up, asked, judged } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown; judged?: unknown };
+  const { mayShow, hidden, up, asked, judged, stuck } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown; judged?: unknown; stuck?: unknown };
   const { press, counts } = (judged !== null && typeof judged === "object" ? judged : {}) as { press?: unknown; counts?: unknown };
   return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true,
-    judged: typeof press === "number" ? { press, counts: counts === true } : undefined };
+    judged: typeof press === "number" ? { press, counts: counts === true } : undefined, stuck: stuckOf(stuck) };
+}
+
+function stuckOf(value: unknown): StuckPress | undefined {
+  const { n, id, program, start } = (value !== null && typeof value === "object" ? value : {}) as { n?: unknown; id?: unknown; program?: unknown; start?: unknown };
+  return typeof n === "number" && (typeof id === "string" || typeof program === "number")
+    ? { number: n, appId: typeof id === "string" ? id : undefined, program: typeof program === "number" ? program : undefined, start: typeof start === "string" ? start : undefined }
+    : undefined;
 }
 
 function publishMemory(next: PausedMemory | undefined): void {
@@ -884,9 +931,9 @@ function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front, minimized, fullscreen, moving, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized, fullscreen, moving, coming, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, isFullscreen: fullscreen === true, isMoving: moving === true, picture: sizeOf(picture) }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, isFullscreen: fullscreen === true, isMoving: moving === true, isComing: coming === true, picture: sizeOf(picture) }] : [];
   });
 }
 
@@ -1017,6 +1064,7 @@ function openFeed(): void {
     if ("restore" in message) {
       publishAppsToStart(restoreListOf(message.restore, "start"));
       publishAppsOffered(restoreListOf(message.restore, "offer"));
+      publishReopening(message.restore);
     }
     if ("area" in message) {
       publishArea(areaOf(message.area));
@@ -1227,7 +1275,7 @@ const HEARD_MAX = 512;
 const QUIT_MOST = 64;
 
 /** What gives an order to quit: none takes back another's. */
-export type QuitSender = "disk" | "dock" | "bar";
+export type QuitSender = "disk" | "dock" | "bar" | "link";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
  *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and
@@ -1246,6 +1294,12 @@ export function quitApps(by: QuitSender, ids: readonly string[]): readonly strin
  *  of the person's on this program: its windows leave the screen until it is chosen again. */
 export function hideApps(which: "app" | "others", window: number): void {
   sayBack("the apps could not be hidden", { hide: which, window });
+}
+
+/** The window under the bar (`FrontWindow.window`, while it is `isFullScreen`) leaves full screen, at a press
+ *  of the person's on this program. */
+export function leaveFullScreen(window: number): void {
+  sayBack("full screen could not be left", { full_screen: "leave", window });
 }
 
 /** Brings back every window that hiding took, at a press of the person's on this program. */
@@ -1331,6 +1385,18 @@ export function showDock(): void {
   }
 }
 
+/** For the dock, first thing at a press that starts or opens something. Gives the way to say that nothing
+ *  comes of it: no window is waited for then, and the keyboard, which nobody has meanwhile, goes back to
+ *  the window that had it. It counts only for the last start told of. */
+export function sayStarting(): () => void {
+  if (toldWindows === undefined) {
+    return () => {};
+  }
+  const number = (starts += 1);
+  sayBack("the start could not be told", { starts: number });
+  return () => void sayBack("it could not be told that nothing opens", { unopened: number });
+}
+
 /** One line to the compositor. Beside the socket that reads: a compositor that hears nothing refuses it
  *  here, and the feed goes on. `failed`: what is logged then. Whether it was sent. */
 function sayBack(failed: string, line: object): boolean {
@@ -1412,6 +1478,38 @@ export function sayOfApp(word: "started" | "failed", id: string): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
   }
+}
+
+function sayOfReopening(word: "setting" | "end", isOn: boolean): void {
+  const fd = shellFeed();
+  // A compositor that has said nothing of apps that come back takes no word of them, and stops
+  // hearing a program that says one (its piece file has no `restores`).
+  if (fd === undefined || reopening === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ restore: word, on: isOn })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told whether apps are opened again: ${(e as Error).message}`);
+  }
+}
+
+/** The person's setting as the compositor has it, at each change, and only of a compositor that
+ *  brings apps back; returns the way to stop. */
+export function watchReopening(listener: (isOn: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  reopenListeners.add(listener);
+  return { now: reopening, stop: () => reopenListeners.delete(listener) };
+}
+
+/** Says the person's setting, whether the apps that were open are opened again (T1806). */
+export function sayReopenSetting(isOn: boolean): void {
+  sayOfReopening("setting", isOn);
+}
+
+/** Says the answer for the end that is coming, and no other: the box in the question before it. */
+export function sayReopenAfterEnd(isOn: boolean): void {
+  sayOfReopening("end", isOn);
 }
 
 /** The choice of an app now (undefined: none is made), and each change of it; returns the way to

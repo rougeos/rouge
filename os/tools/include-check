@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""A file that a crate of os/ takes in with include_str!, include_bytes! or
+include! from outside its own folder is staged, by a local source, in every
+element that stages the crate. Elsewhere in the repository the file is there,
+so only the element's build would say that it is missing (task T2597).
+
+    include-check [OS_FOLDER]     the elements of OS_FOLDER (default: os/)
+    include-check self-test
+
+Reads the files only: a path written out, or concat!(env!("CARGO_MANIFEST_DIR"), "…").
+"""
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+INCLUDE = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*(?:concat!\s*\(\s*env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*)?"([^"]*)"')
+
+
+def crates(root):
+    """{crate folder: [(source file, included path, the folder it is relative to)]}, those that leave it."""
+    found, sources = {}, []
+    for folder, folders, files in os.walk(root):
+        # Not build output, nor a checkout of somebody else's.
+        folders[:] = [f for f in folders if f != "target" and not os.path.exists(os.path.join(folder, f, ".git"))]
+        folder = Path(folder)
+        if "Cargo.toml" in files and "[package]" in (folder / "Cargo.toml").read_text():
+            found[folder] = []
+        sources += [folder / f for f in files if f.endswith(".rs")]
+    for source in sources:
+        crate = next((p for p in source.parents if p in found), None)
+        for match in INCLUDE.finditer(source.read_text(errors="replace")) if crate else []:
+            path = match.group(1)
+            base = source.parent
+            if "CARGO_MANIFEST_DIR" in match.group(0):
+                base, path = crate, path.lstrip("/")
+            if not Path(os.path.normpath(base / path)).is_relative_to(crate):
+                found[crate].append((source, path, base))
+    return found
+
+
+def staged(root, element):
+    """[(path in the repository, place in the sandbox)] of the local sources, included files' too."""
+    text = element.read_text()
+    for name in re.findall(r"^- (include/\S+\.yml)\s*$", text, re.M):
+        text += "\n" + (root / name).read_text()
+    out = []
+    for block in re.findall(r"^- kind: local\n((?:  .*\n?)+)", text, re.M):
+        keys = dict(re.findall(r"^  (path|directory): *(\S+)", block, re.M))
+        out.append((root / keys["path"], Path(keys.get("directory", "."))))
+    return out
+
+
+def place(sources, file):
+    """Where FILE is staged: every place."""
+    for path, directory in sources:
+        if file == path and path.is_file():
+            yield os.path.normpath(directory / path.name)
+        elif file.is_relative_to(path):
+            yield os.path.normpath(directory / file.relative_to(path))
+
+
+def check(root):
+    out, leaving = [], crates(root)
+    for element in sorted((root / "elements").rglob("*.bst")):
+        sources = staged(root, element)
+        for crate, includes in leaving.items():
+            if not includes or not list(place(sources, crate / "Cargo.toml")):
+                continue
+            for source, path, base in includes:
+                target = Path(os.path.normpath(base / path))
+                # The same way from each place of the file that says it.
+                from_file = crate / "Cargo.toml" if base == crate else source
+                wanted = {os.path.normpath(os.path.join(os.path.dirname(p), path)) for p in place(sources, from_file)}
+                if not wanted & set(place(sources, target)):
+                    out.append(f"{element.relative_to(root)}: {source.relative_to(root)} includes {os.path.relpath(target, root)}, which no local source stages there")
+    return out
+
+
+def self_test():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for name, text in {"a/Cargo.toml": "[package]\n", "a/src/lib.rs": 'include_str!("../words");\ninclude_str!(\n    "../../docs/page.md");\n',
+                           "a/words": "", "docs/page.md": "", "elements/a.bst": "sources:\n- kind: local\n  path: a\n  directory: a\n"}.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+        element = root / "elements/a.bst"
+        assert len(check(root)) == 1, check(root)
+        with element.open("a") as f:
+            f.write("- kind: local\n  path: docs/page.md\n  directory: elsewhere\n")
+        assert len(check(root)) == 1, "staged, at another place"
+        element.write_text(element.read_text().replace("directory: elsewhere", "directory: docs"))
+        assert check(root) == [], check(root)
+    print("include-check: self-test passed")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["self-test"]:
+        self_test()
+    else:
+        root = Path(sys.argv[1] if sys.argv[1:] else Path(__file__).resolve().parent.parent).resolve()
+        problems = check(root)
+        print("\n".join(problems) or "include-check: every file that a crate takes in from outside its folder is staged")
+        sys.exit(1 if problems else 0)

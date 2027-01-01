@@ -41,7 +41,7 @@ IN_DOCK = "org.rouge.Ask.Quince"
 ON_BUS = "Walnut"
 # What each start says of itself, then a window. The runtime has bash and the client, and no more.
 START = """#!/usr/bin/bash
-files=no; [ -e "$HOME/user/g38-mark" ] && files=yes
+files=no; [ -e "$HOME/files/g38-mark" ] && files=yes
 data=none; [ -e "$XDG_DATA_HOME/kept" ] && read -r data < "$XDG_DATA_HOME/kept"
 echo "files=$files data=$data" >> "$XDG_DATA_HOME/starts"
 exec rouge-gfx-client shm --size 480x300 --seconds 3600
@@ -148,7 +148,7 @@ def setup():
     def theirs():
         in_session(f"flatpak remote-add --user --gpg-import={repo}/key.gpg {SOURCE} file://{repo}/repo && "
                    f"flatpak install --user -y --noninteractive {SOURCE} {' '.join(APPS)}")
-        with open(f"{HOME}/user/g38-mark", "w") as f:
+        with open(f"{HOME}/files/g38-mark", "w") as f:
             f.write("the person's\n")
         # As the dock leaves it once the person has kept an app there (desktop/apps/shell-dock/src/tables.ts).
         os.makedirs(f"{HOME}/config/desktop", mode=0o700, exist_ok=True)
@@ -170,8 +170,6 @@ def sign_in():
     with open("/etc/rouge/shell.d/shell.shell", "w") as f:
         f.write(piece)
     os.chmod("/etc/rouge/shell.d/shell.shell", 0o644)
-    # An empty file takes a piece out: the development image's strip, which stands at the dock's edge.
-    must("install -m 644 /dev/null /etc/rouge/shell.d/dev-strip.shell")
     must(f"rouge-session start {USER}")
 
 

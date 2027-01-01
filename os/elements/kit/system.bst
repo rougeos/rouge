@@ -25,9 +25,21 @@
 # /usr/bin/pw-record, on what the default output plays, only while a piece
 # asks for the sound's levels (T1614). So
 # it is not a service under agents/outside-reviews.md, unless it one day
-# gains a socket or a bus name. It links glibc and the compiler's runtime
-# (libgcc_s, as the native module does) and no other library: no libdbus,
-# nothing of PipeWire's. G9 holds it to that list.
+# gains a socket or a bus name.
+#
+# All three programs link glibc and the compiler's runtime (libgcc_s, as the
+# native module does) and no other library: no libdbus, nothing of
+# PipeWire's, nothing of curl's. G9 holds kit-system to that and G14
+# kit-artwork. kit-artwork alone loads one more, by its name and only for a
+# picture at a web address (T677): libcurl.so.4, in a child of itself that it
+# confines. Nothing in the build shows that, so this element names what
+# provides it as a runtime dependency: curl.bst, and ca-certificates.bst,
+# whose bundle the child reads before it is confined (it takes the first of
+# /etc/ssl/certs/ca-certificates.crt, /etc/pki/tls/certs/ca-bundle.crt and
+# /etc/ssl/cert.pem, so an authority added to the computer counts). Without
+# either there is no web picture, and nothing says why. That is also why
+# kit-artwork reaches the network: DNS through systemd-resolved on the system
+# bus, the kernel's routes over netlink, and port 443.
 #
 # kit-artwork is one: a socket of the person's service manager starts it, and
 # what it reads is chosen by the players. This element only builds it. Its
@@ -73,10 +85,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: cbceefe867dc0af019d0b96f9eeecf51c98747e2
+  ref: 28792d7962a5e446a4a06b97a926b2fe7a8dbc3c
 - kind: cargo-vendor
   manifest: desktop/system/Cargo.toml
-  ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
+  ref: 8cf70dee7f7dd69cccc4c13f8f14c8a45a88b33bc8b18797496f7e105ae29b7b
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -86,6 +98,12 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+
+# Loaded and read by name at run time (above). Both are in the image through
+# rouge/flatpak.bst too, which is not to be relied on.
+runtime-depends:
+- freedesktop-sdk.bst:components/ca-certificates.bst
+- freedesktop-sdk.bst:components/curl.bst
 
 variables:
   kitdir: '%{prefix}/lib/rouge/kit'
