@@ -25,16 +25,20 @@ def app_sees(app):
     pid = flatpak_pid(app)
     if not pid:
         return None
-    r = p.d.call("root", " ".join(f"if [ -e /proc/{pid}/root{U}/{f} ]; then echo {f.split('/')[0]}; fi;" for f in
-                                  ("Alpha/alpha.txt", "Beta/beta.txt", "Beside/secret.txt", "Projects/projects.txt")))
-    return sorted(r["out"].split())
+    files = ("Alpha/alpha.txt", "Beta/beta.txt", "Beside/secret.txt", "Projects/projects.txt")
+    r = p.d.call("root", " ".join(f"if nsenter -t {pid} -m test -e {U}/{f}; then echo {f.split('/')[0]}; fi;" for f in files))
+    got = sorted(w for w in r["out"].split() if w in ("Alpha", "Beta", "Beside", "Projects"))
+    if not got:
+        say("sandbox:", p.d.call("root", f"tr '\\0' ' ' </proc/{pid}/cmdline | cut -c1-200; echo; grep -E 'g38' /proc/{pid}/mountinfo | cut -d' ' -f4,5 | head -20; "
+                                       f"nsenter -t {pid} -m ls -la {U} 2>&1 | head")["out"])
+    return got
 
 
 def plain_command(app, mark):
     """A command the running app sends to the computer with no terminal, from inside its sandbox."""
     pid = flatpak_pid(app)
-    r = p.d.call("root", f"X=$(tr '\\0' '\\n' </proc/{pid}/environ | grep -E '^(XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)='); "
-                         f"env $X timeout 60 flatpak enter {pid} env $X flatpak-spawn --host sh -c 'cat /var/tmp/envname' 2>&1; echo rc=$?")
+    r = p.d.call("root", f"timeout 60 flatpak enter {pid} /usr/bin/env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus "
+                         f"/usr/bin/flatpak-spawn --host sh -c 'cat /var/tmp/envname' 2>&1; echo rc=$?")
     say(f"plain command {mark}:", r["out"][-600:])
     return r["out"]
 
@@ -64,6 +68,14 @@ def launch(app, folder=None):
         time.sleep(3)
     time.sleep(15)
     p.ui()
+    if app == CODE and not S.get("welcomed") and editor_window(app):
+        # Its own welcome at the first start: closed, as its cross.
+        p.shot("code-welcome")
+        p.d.click(1090, 219)
+        time.sleep(5)
+        p.shot("code-after-welcome")
+        S["welcomed"] = True
+    p.ui()
     say("windows:", [(w["box"] or w["app_id"], w["title"], w["focused"]) for w in p.u["windows"]])
     if not flatpak_pid(app):
         say(app, "is not running:", p.sh("journalctl --user -o cat --since=-3min | grep -i -E 'code|zed' | tail -15", check=False))
@@ -77,8 +89,7 @@ def editor_window(app):
 def focus(app):
     w = editor_window(app)
     if w and not w["focused"]:
-        p.d.click(w["x"] + w["width"] / 2, w["y"] + 12)
-        time.sleep(1)
+        p.dock(app)
 
 
 def terminal_run(app, tag, words="sh w", new=True):
@@ -335,7 +346,34 @@ def b6():
     verdict("3 reopened: Zed's terminal runs in Beta", got.startswith("Beta: Beta"), got=got)
 
 
+def b7():
+    # Developer Mode off while a linked editor runs.
+    p.open_settings()
+    p.open_environment(S["Alpha"]["id"])
+    if "checked" not in (p.node(f"{ENVS}-{CODE}")[4] or []):
+        switch("Alpha", CODE, "link-again")
+        confirm("Alpha", CODE, "link-again")
+    launch(CODE, f"{U}/Alpha")
+    seen = app_sees(CODE)
+    say("before Developer Mode goes off VS Code has:", seen)
+    p.open_settings()
+    p.area("account")
+    p.press("settings-developer-mode")
+    p.wait_node("settings-developer-stop-confirm")
+    said = [t for t in p.texts() if "Linked apps" in t]
+    p.shot("off-with-editor")
+    p.press("settings-developer-stop-confirm")
+    time.sleep(10)
+    after = app_sees(CODE)
+    p.sh("echo written-after-off > Alpha/after-off.txt")
+    got = p.d.call("root", f"nsenter -t {flatpak_pid(CODE)} -m cat {U}/Alpha/after-off.txt 2>&1 || true")["out"] if flatpak_pid(CODE) else "not running"
+    verdict("7 Developer Mode off: 'Linked apps will lose access to your environments' holds for an editor that runs",
+            after == [] and "written-after-off" not in got, said=said, before=seen, after=after, reads_new_file=got[:100])
+    out = plain_command(CODE, "developer mode off")
+    verdict("7 Developer Mode off: its commands are refused", "rc=0" not in out, out=out[-300:])
+
+
 for name, fn in (("b1 environments", b1), ("b2 editors installed", b2), ("b3 link both", b3), ("b4 unlink one", b4),
-                 ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6)):
+                 ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6), ("b7 Developer Mode off with an editor open", b7)):
     part(p, name, fn)
 summary()

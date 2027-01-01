@@ -163,6 +163,15 @@ class Person:
     def hashes(self, *folders):
         return self.d.call("hashes", *folders, timeout=120)
 
+    def dock(self, app):
+        """A press on APP's icon in the dock."""
+        self.ui()
+        n = next(n for n in self.u["shell"] if n[0] == "dock-" + app)
+        x, _, w, _ = n[3]
+        self.d.click(x + w / 2, self.d.size[1] - 44)
+        time.sleep(2)
+        self.ui()
+
     # -- Settings
     def open_settings(self):
         self.sh("busctl --user --timeout=60 call com.rougeos.Settings /com/rougeos/Settings "
@@ -170,11 +179,8 @@ class Person:
         self.until("a Settings window", lambda u: self.window("com.rougeos.Settings") and self.node("settings-search"), 60)
         time.sleep(2)
         self.ui()
-        w = self.window("com.rougeos.Settings")
-        if not w["focused"]:
-            self.d.click(w["x"] + w["width"] / 2, w["y"] + 14)
-            time.sleep(1)
-            self.ui()
+        if not self.window("com.rougeos.Settings")["focused"]:
+            self.dock("com.rougeos.Settings")
         say("windows:", [(x["app_id"], x["focused"]) for x in self.u["windows"]])
 
     def area(self, name):
