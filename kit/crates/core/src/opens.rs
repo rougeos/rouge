@@ -1487,23 +1487,20 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// `~/trash` is opened as a folder, by its own name: nothing in it, and by no other way.
+    /// Nothing shows the Trash yet, so `~/trash` is outside as any other folder beside Files is: a
+    /// request for it is refused, never taken with nothing to show.
     #[cfg(unix)]
     #[test]
-    fn the_trash_beside_files_is_opened_as_itself_alone() {
+    fn the_trash_beside_files_is_refused() {
         let dir = account("within-trash");
-        for d in ["account/trash/files/Old", "account/trash/info", "account/config"] {
+        for d in ["account/trash/files", "account/trash/info"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
         std::os::unix::fs::symlink(dir.join("account/trash"), dir.join("account/files/bin")).unwrap();
-        std::os::unix::fs::symlink(dir.join("account/trash"), dir.join("outside/bin")).unwrap();
-        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         for home in ["account", "linked"] {
             let within = Within::parse("home", Some(&dir.join(home))).unwrap();
-            assert_eq!(within.judge(s(&format!("{home}/trash")).as_ref()), Ok(()), "{home}");
-            assert_eq!(within.judge(s("account/trash").as_ref()), Ok(()), "{home}");
-            for p in ["account/trash/files", "account/trash/files/Old", "account/trash/info", "account/config", "account/files/bin", "outside/bin"] {
-                assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{home}: {p}");
+            for p in [format!("{home}/trash"), "account/trash".into(), "account/trash/files".into(), "account/files/bin".into()] {
+                assert_eq!(within.judge(&dir.join(&p)), Err(Refusal::NotInHome), "{home}: {p}");
             }
         }
         std::fs::remove_dir_all(&dir).unwrap();
