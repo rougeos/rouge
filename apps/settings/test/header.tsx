@@ -24,6 +24,7 @@ const account = fake(useAccount, () => ({
 const environments = fake(useEnvironments, () => ({
   status: "ready", imagesStatus: "ready", isSaving: false, problem: undefined, refusedFolder: undefined,
   restartNeeded: [], images: [{ id: "full", image: "example/full:1", name: "Full 1", isDefault: true }],
+  pastImages: [],
   environments: [{
     id: "tools", name: "Tools", color: "blue", image: "example/full:1", folders: [], state: "stopped",
     sessions: [], ended: [], setup: { kind: "ready" },

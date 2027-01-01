@@ -16,7 +16,7 @@ import { privacyAfter } from "./privacyTesting.ts";
 import { networkAt, type Network } from "./network.ts";
 import {
   ENVIRONMENT_COLORS, ENVIRONMENTS_SOCKET, environmentsAt, type AppLink, type DevelopmentEnvironment, type DevelopmentEnvironments, type DevelopmentEnvironmentsService,
-  type Environment, type EnvironmentChange, type EnvironmentImage, type EnvironmentImagesRead, type EnvironmentLinks, type EnvironmentLinksService, type Environments, type EnvironmentSetup, type EnvironmentsRead, type LinkableAppsRead,
+  type Environment, type EnvironmentChange, type EnvironmentImage, type EnvironmentImagesRead, type PastEnvironmentImage, type EnvironmentLinks, type EnvironmentLinksService, type Environments, type EnvironmentSetup, type EnvironmentsRead, type LinkableAppsRead,
   type LinkChange, type LinksRead, type SessionStart, type SetupFailure,
 } from "./environments.ts";
 import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
@@ -375,6 +375,9 @@ export interface FakeEnvironmentsStart {
   readonly refusedFolders?: readonly string[];
   /** What `images` says; two of them where left out. */
   readonly images?: readonly EnvironmentImage[];
+  /** The images that are no longer offered; where left out, the answer has no list of them, as before
+   *  image 44. */
+  readonly pastImages?: readonly PastEnvironmentImage[];
   /** What `linkableApps` says; none where left out. */
   readonly linkableApps?: readonly string[];
   /** Whether the person has Developer Mode on; not told where left out. */
@@ -488,7 +491,7 @@ export async function startFakeEnvironments(
     }
     switch (call.method) {
       case "Images":
-        return call.answer({ images: images.map(({ isDefault, ...one }) => ({ ...one, default: isDefault })) });
+        return call.answer({ images: images.map(({ isDefault, ...one }) => ({ ...one, default: isDefault })), past: start.pastImages });
       case "Apps":
         return call.answer({ apps: [...linkableApps].sort() });
       case "List":
@@ -636,7 +639,7 @@ export const fakeEnvironmentLinks: {
 };
 
 /** What `developmentEnvironmentsService.images` answers, for the fake controller of a canvas entry. */
-export const fakeEnvironmentImages: EnvironmentImagesRead = { kind: "read", images: FAKE_IMAGES };
+export const fakeEnvironmentImages: EnvironmentImagesRead = { kind: "read", images: FAKE_IMAGES, past: [] };
 
 const fakeList = (setup: EnvironmentSetup): EnvironmentsRead => ({ kind: "read", environments: [{ ...FAKE_DEVELOPMENT, setup }] });
 
