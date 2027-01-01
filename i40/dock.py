@@ -91,15 +91,20 @@ def run():
     verdict("both folders and their files are still there", all(k in disk for k in ("Documents/One/Same/first.txt", "Documents/Two/Same/second.txt")))
     p.open_files()
     verdict("Favorites are unchanged at the end", sidebar_words() == side0, after=sidebar_words())
-    if left:
-        p.close_all()
-        d.click(*p.dock_point([left[0][0], None, left[0][1], left[0][2]]), button="right"); time.sleep(2)
+    p.close_all()
+    sign_out_and_in(p, "after removal")
+    still = [x for x in tiles() if x[0] not in base]
+    d.shot("dock-one-after-signin")
+    verdict("after another sign-in only the one kept is there", [x[0] for x in still] == [x[0] for x in left], tiles=still)
+    if still:
+        d.click(*p.dock_point([still[0][0], None, still[0][1], still[0][2]]), button="right"); time.sleep(2)
         d.shot("tile-menu")
-        shell_dump(p, "tile menu", 60)
-        items = p.menu_items(p.ui())
-        if any(m[2] and m[2].startswith("Remove from Dock") for m in items):
-            choose(items, "Remove from Dock")
-        verdict("Remove from Dock in the tile's own menu removes it", not [x for x in tiles() if x[0] not in base], tiles=tiles(), menu=[m[2] for m in items])
+        u = p.ui()
+        item = next(n for n in u["shell"] if (n[0] or "").endswith("-place-menu-remove"))
+        x, y, w, h = item[3]
+        d.click(x + w / 2, 800 - 116 + y + h / 2); time.sleep(2)
+        d.shot("tile-removed")
+        verdict("Remove from Dock in the tile's own menu removes it", not [t_ for t_ in tiles() if t_[0] not in base], tiles=tiles())
 
 
 step(p, "dock", run)
