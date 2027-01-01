@@ -385,7 +385,7 @@ pub fn events() -> Vec<Event> {
         Event::Error { message: "bad batch".into() },
         Event::Ping { seq: 3 },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None, early: Some("repeat"), popup: false },
-        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7), early: None, popup: false },
+        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7), early: None, popup: true },
         Event::Navigate { to: "back", root: Some(7) },
         Event::Navigate { to: "forward", root: None },
         Event::MenuItem { number: 12, root: Some(7) },

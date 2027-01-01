@@ -52,8 +52,11 @@ def main():
         app = App(bundle=str(APP / "dist" / "saveReturn.mjs"), cwd=APP, size=None, env=env, args=["--windowless"])
         try:
             browse(app, root, 0)
+            before = (focused(app), find(app.tree(), "file-dialog-save"))
             press(app, "Return")
-            check("files.save-return.nothing-picked-saves", closed(root, 0) and chosen(root) == [(str(files), ["note.txt"])], events(root))
+            check("files.save-return.nothing-picked-saves", closed(root, 0) and chosen(root) == [(str(files), ["note.txt"])],
+                  {"events": events(root), "before": before, "after": (focused(app), find(app.tree(), "file-dialog-table")),
+                   "said": [l for l in open(app.err_path, errors="replace").read().split("\n") if "react" in l][-8:]})
 
             browse(app, root, 1)
             press(app, "Down")
