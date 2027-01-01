@@ -5,7 +5,7 @@ status: in-progress
 owner: t2204-when-it-locks
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T02:43Z
+updated: 2027-01-01T14:07Z
 blocked: On main. Left is one look at a real sleep and a closed lid, on an image that has the forty-seventh: the base's sixteenth.
 parent: T1276
 ---
@@ -44,3 +44,8 @@ The rule is decided (spec 22, D135, D427) and the way is written: `desktop/compo
 - 2026-12-28T01:02Z On main with 1df86d3c0. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
   - Left: the real thing. A real computer's sleep by the menu, the lid, a key and by itself; two screens; a monitor and the charger connected, one of them pulled out (D427). The base's and the Mac's coordinators have the list for an image that carries it.
 - 2026-12-28T02:43Z blocked: On main. Left is one look at a real sleep and a closed lid, on an image that has the forty-seventh: the base's sixteenth.
+- 2027-01-01T14:07Z Verified real logind 'systemctl suspend' (full sleep.target + PrepareForSleep + deep S2R via apple-pmu-rtc /sys/class/rtc/rtc1/wakealarm +8 s) live on bare-metal M1 Air Image 40 (1.20270101.11050, qa session c127 with Terminal running a command, Files, and Notes open):
+  - Suspend/wake: suspend_stats success=4 (3->4), fail=0, SSH back in 15 s, 0 failed units.
+  - Lock on wake: LockedHint=yes immediately after wake; qa's password unlocked the session cleanly via keyboard.
+  - Post-unlock verification (Apps T3028 sleep check, 14/14 PASS): clock within 0.3 s, Wi-Fi (wld0:connected), rouge-audio-dsp active, Terminal's running command uninterrupted, Note intact, all windows at exact sizes and places, Files live, typing working.
+  - Remaining on T2204 for bare-metal M1: visual/camera check of the very first post-wake frame (no desktop flash before lock) and physical lid-close/reopen test when the owner is next to the laptop.

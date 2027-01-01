@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-30T22:29Z
+updated: 2027-01-01T15:02Z
 blocked: Both processors passed the approved window and live queue. Waiting for the Files group to land on main. Installed coverage remains in T797 and T856.
 parent: T797
 ---
@@ -53,3 +53,4 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 - 2026-12-30T22:29Z checked: After the owner approves, verify with the native windows and live queue under T856. Check keyboard, close and stop paths and Linux on both architectures before landing.
 - 2026-12-30T22:29Z I verified the native Files window with the live queue after the owner approved T797 iteration 17. At eff6f969eb the two trials gh-52852556837 and gh-52852556627 each passed 549 checks and the window scenarios. The total matched the row rate, Stop canceled one file, and the last window stayed open. Tab and Space chose North. South advanced to Same 3.txt and stayed pending.
 - 2026-12-30T22:29Z blocked: Both processors passed the approved window and live queue. Waiting for the Files group to land on main. Installed coverage remains in T797 and T856.
+- 2027-01-01T15:02Z All three Done when lines are ticked and the Files group is on main. The installed coverage it names stays with T797 and T856, which cannot run until Files can start a transfer. Nothing else is open here.

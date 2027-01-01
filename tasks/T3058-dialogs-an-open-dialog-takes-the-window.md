@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T13:47Z
+updated: 2027-01-01T15:07Z
 parent: T3055
 ---
 
@@ -38,3 +38,4 @@ This is what the commands’ documentation says of a dialog already.
 - 2027-01-01T13:42Z Apps: Files' question for a window that cannot be saved stood outside the window's commands, so Command-W closed the window under it. Moved inside on kit/t3058-files-dialog; the new test failed before. Files' other dialogs were already inside. Types and the Files suite pass on the Mac (959, 104 Linux ones skipped). Linux runs next.
 - 2027-01-01T13:42Z Files’ part read by the apps coordinator: kit/t3058-files-dialog, 0050c9c52b. The question of a window that cannot be saved is drawn inside the window’s commands now, so Close Window waits for its answer. A question with no window of its own to stand in keeps its own window, as before. Files’ whole suite runs on both processors (53146622357, 53146633429).
 - 2027-01-01T13:47Z Apps: Files' half is ready on kit/t3058-files-dialog at 0050c9c52b, from desktop 92 (613f0049c5). Files' whole suite passes on both processors: 1063 pass, 1 skipped (53146622357, 53146633429). No window check was run for it.
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:02Z
+updated: 2027-01-01T15:07Z
 parent: T851
 ---
 
@@ -27,3 +27,7 @@ The page is to offer Install as soon as the app is gone and a source still has i
 - 2027-01-01T12:20Z checked: A test on the whole app shows Install after Remove, from Library and from Discover, and fails before the repair
 - 2027-01-01T12:34Z Desktop 92 is merged into kit/t3051-after-remove (ed085c262a): 332 Software tests and types pass. A trial merge onto the joined page (kit/t3034-t3039-join, 666000423b) has no conflict, and there 349 tests and types pass. The hosted run on both processors was started again.
 - 2027-01-01T13:02Z The one head with T3063 on top is kit/t3063-press.
+- 2027-01-01T14:07Z Read by kit's coordinator and joined into desktop 92 (fbb27e418f), with T3052 and T3063
+- 2027-01-01T14:07Z Kit has read it and joined it into desktop 92 (kit/joint-92, fbb27e418f).
+- 2027-01-01T14:39Z Confirmed on x86_64 too, on the joined head (53148838178).
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.

@@ -2,10 +2,10 @@
 id: T3023
 title: System question: the first press on Link does nothing, the second works
 status: in-progress
-owner: t3023-first-press
+owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T13:10Z
+updated: 2027-01-01T14:50Z
 parent: T2726
 ---
 
@@ -62,3 +62,5 @@ The steps are in i38s/editors.py, function b5, on the branch kit/i38-settings.
   - The other questions: the open-an-app question, the did-not-open dialog and the stalled-window card numbered their presses from one too, and use the shared count now (a check each); the web link question already started at a number of its own; the disk dialog asks the compositor about no press; the memory question is judged by the compositor with no number (read, not changed).
   - Not seen: the installed system (needs an image with this).
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41
+- 2027-01-01T14:50Z On main since desktop 91. Nobody works on it now: it waits for image 41, to be seen once there, and is then closed
+- 2027-01-01T14:50Z assigned: kit-coordinator

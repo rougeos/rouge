@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T12:52Z
+updated: 2027-01-01T15:07Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The likely cause: the terminal is closed on a way of its own, and the picture th
 - 2027-01-01T12:52Z Kit run 53136774107 on kit/t3043-terminal-last: conformance-frames (first frames), pictures, unit-rust and the other behaviour shards pass on arm64; three reds, none from this change: Software's tests (repaired by cf15b0683c, newer than this branch's base), one Files test in unit and files-restore back (T3057), both also on joint-91 (53135453924). x86_64 jobs did not start after the arm64 red. Not looked at in the Terminal app itself.
 - 2027-01-01T12:52Z checked: A terminal keeps its text in every picture until its view is gone, with a check that was red before
 - 2027-01-01T12:52Z Read by the coordinator and joined into desktop 92. The check was red on the old code and green with the repair. Left: closing a tab and the last tab in Terminal, seen on an image with 92
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42
