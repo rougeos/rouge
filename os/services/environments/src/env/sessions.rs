@@ -11,7 +11,8 @@
 use crate::frame;
 use crate::link::{self, Link};
 use crate::record::{COLORS, Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
-use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, remove, rename, set_color, set_folders, start, state};
+use crate::{LOOK, add, checked_folders, checked_name, client, first, halt, image, keeps_other_folders, main_container, remove, rename, set_color,
+            set_folders, start, state};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -584,6 +585,16 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
     Ok(json!({}))
 }
 
+/// `List`'s answer. Where dev mode is not known it is left out: not known is
+/// not off.
+fn list_answer(environments: Vec<Value>, dev_mode: Option<bool>) -> Value {
+    let mut said = json!({ "environments": environments });
+    if let Some(is_on) = dev_mode {
+        said["dev_mode"] = is_on.into();
+    }
+    ok(said)
+}
+
 /// Every call but `Attach`, which takes the connection over.
 fn call(person: &Person, method: &str, parameters: &Value) -> Value {
     if method == "org.varlink.service.GetInfo" {
@@ -654,10 +665,11 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
                     json!({"id": r.id, "name": r.name, "color": r.color(), "folders": r.folders, "image": r.image,
                            "setup": image::setup(person, &r),
                            "state": if running { "running" } else { "stopped" }, "apps": apps,
+                           "restart_needed": keeps_other_folders(person, &r, running, LOOK),
                            "sessions": sessions_of(person, &r.id), "ended": []})
                 })
                 .collect();
-            ok(json!({ "environments": rows }))
+            list_answer(rows, dev_mode_of(person.uid))
         }
         Some("Sessions") => {
             let ids = match text(parameters, "environment") {

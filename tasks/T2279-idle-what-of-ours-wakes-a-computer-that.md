@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2027-01-01T12:49Z
+updated: 2027-01-01T15:03Z
 blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.
 parent: T2274
 ---
@@ -85,3 +85,5 @@ Nothing may get slower or less safe by it: what the memory guard and the account
 - 2027-01-01T12:43Z Both outside readings of the account service's change are done; the review points are being repaired.
 - 2027-01-01T12:48Z Account service: review points repaired (local branch); 604 unit tests and the two root tests touched pass, check-sources passes. The relay's wakes are its own work and stay.
 - 2027-01-01T12:49Z All review points are repaired and read. On base/idle-wakes-2 the new check (IW2: how often our services wake with a person signed in) runs on an image for the first time, with the accounts tests. It goes into image 42.
+- 2027-01-01T15:03Z The first run of the new test was red, and the test was the cause: while it counted, it asked for the person's services, and each question opens a session for a moment. On the test PC these questions alone make up the difference.
+  - The permissions service woke 0 times in a minute; it was 180. The test now asks first and counts after; it runs again on the same image.
