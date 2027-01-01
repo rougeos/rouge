@@ -161,11 +161,6 @@ def software():
         back = find("Back", "button")
         if back:
             click(back, 2)
-        search = find("Search apps") or starts("Search apps")
-        click(search, 1)
-        p.d.key("ctrl+a")
-        p.d.type("aardvark")
-        time.sleep(3)
         click(wait(lambda: starts("Aardvark Keeper"), 30), 4)
         choose = find("Choose a Source") or starts("Choose a Source")
         if choose:
