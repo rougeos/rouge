@@ -1,0 +1,39 @@
+---
+id: T2988
+title: Dev environments: a linked terminal finds the person's shell, and none stays behind when its app vanishes
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2027-01-01
+updated: 2027-01-01T05:55Z
+parent: T2867
+---
+
+## Goal
+
+Two things found with Ghostty on the test PC, image 36 (2027-01-01).
+
+An app that is a terminal asks the environment for the shell of the person's account, by the account's name. The environment knows only root, so the answer is empty. Ghostty then runs an empty command and its window closes at once. With a shell named by hand it works.
+
+A linked app that vanishes without ending its commands can leave its shells running in the environment: the terminal is gone, and the shell waits for ever. Seen with sh and bash started by a small test program; a plain sleep ended as it should, and so did Ghostty's own shell when it was killed.
+
+## Done when
+
+- [ ] The environment answers for the person's account name with a shell that it has; T2939 keeps this with its own user
+- [ ] When an app's end of the terminal is gone, what ran in it is hung up on and ends; commands without a terminal stay as Flatpak has them
+- [ ] An engine test covers both, and Ghostty opens a shell on the test PC with no setting
+
+## Log
+
+- 2027-01-01T04:13Z assigned: t2988-terminal-shell
+- 2027-01-01T04:14Z started
+- 2027-01-01T04:26Z Reproduced the left-over shells with real containers: a command's terminal inside the environment has its controlling end held by the engine for as long as the command runs, so the app's terminal going away hangs up on nothing there. The repair passes the hang-up on to the program and the terminal's foreground, as the kernel would; commands without a terminal are unchanged.
+- 2027-01-01T04:26Z The account name: each start of the main container adds it to /etc/passwd after root's, as another name of root with a shell the image has. Engine checks EE53 and EE54 pass; red runs and the full test next.
+- 2027-01-01T04:45Z Simplified the hang-up after the red runs: passing it to the program alone is enough, the kernel gives it to the foreground when the program ends. Full engine test running on the final code.
+- 2027-01-01T05:10Z Committed on the work branch, not pushed: engine test all passed (53, the installed Terminal's check skipped outside an image), each change seen red with it taken out. Left: an image run, and Ghostty on the test PC.
+- 2027-01-01T05:10Z assigned: os-coordinator
+- 2027-01-01T05:10Z Written and read through, for image 39.
+  - The environment knows the person's account name, as another name of its root user, with a shell that the image has.
+  - When a linked app's terminal goes away, what ran in it hears a hang-up and ends. What is meant to go on, goes on, and commands without a terminal are as before.
+  - 53 checks with real containers pass on arm64, each new one seen red without its change. Left: an image, and Ghostty on the test PC with no setting.
+- 2027-01-01T05:55Z assigned: os-coordinator

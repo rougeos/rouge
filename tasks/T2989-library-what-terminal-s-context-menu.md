@@ -1,11 +1,11 @@
 ---
 id: T2989
 title: Library: what Terminal's context menu needs, and a download that waits
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T04:45Z
+updated: 2027-01-01T05:42Z
 parent: T507
 ---
 
@@ -50,3 +50,8 @@ Beside them, for the environments (T2986): the library tells an app that a downl
 - 2027-01-01T04:26Z Coordinator: read and joined into the 89th desktop build, with one small repair: a press that was taken is forgotten as the next one goes down. Apps' menu over the shell (T507) is in the same build. The whole run on both processors is going.
 - 2027-01-01T04:26Z assigned: kit-coordinator
 - 2027-01-01T04:45Z Apps found two things. What onOpenChange returned was taken for a cleanup: repaired on kit/joint-89b, with the same in the menu list. An arrow key is known by where it sits, so one made up by a program such as wtype counts as a press: written down, not changed.
+- 2027-01-01T05:42Z done
+
+## Result
+
+On main in the 89th desktop build (6623fe4240). A right press that a program got opens no menu over the terminal, the terminal says whether something is selected, tabs say what chose them, and a download that waits for a connection that is not metered is told. Left as it is: press and hold opens no menu on a terminal. Not checked on macOS or with a screen reader.

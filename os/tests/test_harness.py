@@ -13,6 +13,7 @@ import glob
 import importlib.machinery
 import importlib.util
 import json
+import io
 import os
 import pty
 import pwd
@@ -155,6 +156,42 @@ class ShellVM(vmtest.VM):
             os.kill(self.pid, signal.SIGKILL)
         os.waitpid(self.pid, 0)
         os.close(self.fd)
+
+
+class FailedUnits(unittest.TestCase):
+    """At a login the journal of each failed unit goes into the test's log
+    (T3000), and nothing is judged; the console here is a shell of this
+    computer, with stand-ins for systemctl and journalctl."""
+
+    def said(self, failed, journal="the reason", limit=12000):
+        v = ShellVM()
+        self.addCleanup(v.stop)
+        v.run(f"systemctl() {{ printf '%s' '{failed}'; }}; "
+              f"journalctl() {{ case \"$*\" in *_PID=1*) ;; *) echo '{journal}' ;; esac; }}")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            v.failed_units(limit)
+        return out.getvalue()
+
+    def test_the_journal_of_a_failed_unit_is_printed(self):
+        out = self.said("a.mount loaded failed failed A\n")
+        self.assertIn("failed: a.mount", out)
+        self.assertIn("--- a.mount\nthe reason", out)
+
+    def test_nothing_failed_nothing_said(self):
+        self.assertEqual(self.said(""), "")
+
+    def test_bounded(self):
+        out = self.said("a.mount loaded failed failed A\n", journal="x" * 500, limit=100)
+        self.assertLess(len(out), 300)
+
+    def test_a_guest_that_does_not_answer_fails_nothing(self):
+        v = vmtest.VM(None, None, vars_file=None, code=None)
+        v.run = unittest.mock.Mock(side_effect=vmtest.Timeout("no"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            v.failed_units()
+        self.assertIn("not read", out.getvalue())
 
 
 class FullJobs(unittest.TestCase):

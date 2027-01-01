@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T04:04Z
+updated: 2027-01-01T05:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2986
@@ -84,3 +84,4 @@ If you stop a download yourself, Settings shows nothing about it today. The next
   - One new sentence, not in the preview: The download couldn’t be started. Try again later.
   - The held state shows once Kit's reader gives isMetered. A download that starts elsewhere while Terminal is open shows when its window is used again.
   - Installed check on the first image with T2986 and this: a fresh account, Developer Mode on, progress in both apps without a press, one shell, no network at the creation, and no calls once it is done.
+- 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Settings no longer reads an environment's links again and again. The download states still wait for the owner.

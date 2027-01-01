@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T04:58Z
+updated: 2027-01-01T06:17Z
 parent: T2944
 ---
 
@@ -19,11 +19,18 @@ The field already asks for the keyboard as it appears, so the cause is not known
 
 ## Done when
 
-- [ ] The cause is shown with the real program, in a check that fails before the repair.
-- [ ] After Continue on the privacy panel, by key and by press, typing goes into Full name. Going back and forward again gives the same.
+- [x] The cause is shown with the real program, in a check that fails before the repair.
+- [x] After Continue on the privacy panel, by key and by press, typing goes into Full name. Going back and forward again gives the same.
 - [ ] Each panel, from Welcome to the recovery key and the personal setup, starts with the keyboard in a place that makes sense, and no panel needs a pointer.
 - [ ] The installed walk of OS checks it as a hard check.
 
 ## Log
 
 - 2027-01-01T04:58Z started: Found by OS on image 38. Reproducing it with the real program first.
+- 2027-01-01T05:02Z Read of the code points at one cause: the pressed Continue and the next panel's Continue carry the same testID, which Kit takes as the element's identity, so the focus is not counted as lost and the field's request is refused. A walk of the real program with real keys, without any repair, is running on hosted runners, both processors (runs 53091858488 and 53091870028).
+- 2027-01-01T05:50Z Cause shown with the real program and real keys (sway, both processors): from the panel after Welcome on, the keyboard is at the bar's Accessibility button, because the pressed button goes away and the keyboard moves on; a field's shouldAutoFocus does not take it from there. On Privacy to account, typing does not reach Full name by Space, Return or pointer (runs 53093455853, 53095545555). Repair under test: each panel takes the keyboard for its first control as it comes (5b6e79a791).
+- 2027-01-01T06:16Z Repair on kit/setup-focus: each panel of computer setup takes the keyboard for its first control as it comes. On both processors, under sway and under our compositor, typing goes into Full name after Continue by Space, Return and pointer, and again after Back (runs 53098340115, 53098349802: 33 checks passed, none failed; types and 87 tests passed). Not merged, not seen on an image.
+- 2027-01-01T06:16Z checked: The cause is shown with the real program, in a check that fails before the repair.
+- 2027-01-01T06:16Z checked: After Continue on the privacy panel, by key and by press, typing goes into Full name. Going back and forward again gives the same.
+- 2027-01-01T06:17Z I read the repair and the two runs (53098340115, 53098349802: 33 checks each, none failed). The new test fails without the repair. It is joined into kit/apps-90 at 7c06c93ecd, for desktop 90. The cause in the library is T3002.
+  - Left: OS's hard check on an image. Not tried: Try Again, Checking Account, a successful Wi-Fi join, and where the keyboard is after a failed save.

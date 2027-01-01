@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T04:45Z
+updated: 2027-01-01T05:42Z
 blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
 waiting: the owner
 parent: T118
@@ -558,3 +558,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Limit: where a program in another pane uses the mouse, a right press there goes to the program and does not select that pane.
   - Open on an installed image: a real environment's shell with a program that uses the mouse, a real touchpad and real arrow keys. The text size still waits for the owner.
 - 2027-01-01T04:45Z Kit took the context menu and the keyboard change into the small build after desktop 89, kit/joint-89b. It also repaired the fault with onOpenChange there. Next for us: the installed check, once an image has that build.
+- 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).
+- 2027-01-01T05:42Z Desktop 89 is on main (e791e30872), with the context menu over each shell and the keyboard that stays in the shell. The second half, the keyboard in the tabs and after the menu closes, comes with the small build after it.

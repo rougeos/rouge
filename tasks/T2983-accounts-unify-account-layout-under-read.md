@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T02:32Z
+updated: 2027-01-01T06:25Z
 ---
 
 ## Goal
@@ -41,3 +41,23 @@ Requirements:
   - An account of the old form is not moved and not touched: the sign-in says that an earlier version made it.
   - Kit, Apps and OS land together, with desktop 90. Images 37, 38 and the next one keep the old folders.
 - 2027-01-01T02:32Z Step 1 (account service) in hand on base/home-layout.
+- 2027-01-01T02:59Z Step 1: one mount, files and trash in it, Home and trash locked; folder root tests pass in a build machine. Other root tests and red checks running.
+- 2027-01-01T03:38Z Step 1 committed on base/home-layout (9ef10229a9, not pushed): account service with one mount; unit tests, root tests for the folder and red checks pass in a build machine. Waits for the coordinator's reading.
+- 2027-01-01T03:39Z The account service's part is written and read through: one writable mount at Home with files, apps, config and trash, Home and the Trash's own folder locked by the system.
+  - An account from before is refused by name at the sign-in and nothing in it is changed.
+  - 595 tests pass; the tests with a real disk image pass where they were run. Kit and Apps have the exact interface.
+  - Next: the paths in the rest of the system, its tests and the specs, then two outside readings.
+- 2027-01-01T04:19Z OS half committed on base/home-layout, not pushed: accounts, paths, tests, specs and docs (up to ce41db77e9).
+  - Host and build-machine checks pass. Nothing was run in an image. Kit's, desktop's and Apps' halves still name the old folder.
+- 2027-01-01T04:27Z The rest of the system follows the new folders: what apps may reach, the services' words, the dev environments, the tests and the specs. Read through.
+  - The test of what apps reach passes whole, 121 checks. No app sees the Trash, the settings or the other apps, whatever its package or the person's own entries name; two guards see to that, and each alone is enough.
+  - Two outside readings of the account service are under way.
+  - It lands together with the desktop's and the apps' halves.
+- 2027-01-01T04:32Z Both outside readings of the account service are judged; seven small review points are being repaired, then the branch is ready for the joint build.
+- 2027-01-01T05:17Z Review points repaired and committed on base/home-layout, not pushed. Tests with and without test-hook and the root tests pass; each repair's test was seen red.
+- 2027-01-01T05:19Z The OS half is ready to join: the review points are repaired and read through.
+  - A folder is now checked completely before it is put in place, and its top is always locked, also when the Trash in it cannot be.
+  - 595 tests of the account service pass, and 20 that need a real encrypted folder.
+  - Left: desktop 90 with the other two halves, one joint image, and the reset of the two computers.
+- 2027-01-01T05:55Z assigned: os-coordinator
+- 2027-01-01T06:25Z All parts are joined: the base, the desktop, the apps and Preview. A trial image of them is being built and tested (branch base/home-trial). It does not land from there; it is to find faults early, while images 38 and 39 go first.

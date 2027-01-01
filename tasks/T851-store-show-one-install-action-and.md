@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T02:53Z
+updated: 2027-01-01T05:42Z
 blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
 parent: T508
 ---
@@ -412,3 +412,4 @@ Show when an update is installed while the earlier version is still running. Kee
   - Not checked: a running window. The next image with these changes must show the button and both sentences. The owner has not seen the sentences.
 - 2027-01-01T02:11Z Left out: a removed app’s page opened from Library has no Install button, because it has no catalog entry there. Search and Discover have it.
 - 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Software sources there match dfc3e6305f. It lands with 89; then check the button and the two sentences on image 39.
+- 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Software says when there is no room, beside its one Install action. Next is the check on an image that has it, image 39.

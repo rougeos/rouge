@@ -5,7 +5,7 @@ status: in-progress
 owner: t-daily-news
 area: os
 created: 2026-12-27
-updated: 2026-12-31T04:34Z
+updated: 2027-01-01T02:41Z
 blocked: The next reading is on 2026-12-31.
 ---
 
@@ -57,3 +57,7 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
   - New dates from NIST for signature methods: Ed25519 and RSA are to be replaced in the coming years for US federal use. Noted in T2182; our formats should be able to carry a second method before they are fixed.
   - A vendor's desktop app collected facts about the computer and its security chip, and has taken that out again: noted in T082.
 - 2026-12-31T04:34Z blocked: The next reading is on 2026-12-31.
+- 2027-01-01T02:41Z Coordinator: the reading of 31 December is in and passed on. 73 new stories looked at, four finds.
+  - To Kit: a cheaper way to draw blur, in niri 26.12, and a form for performance reviews.
+  - To Apps: a search through local pictures, as an example.
+  - For us: a newsletter says that browsers stop taking web certificates made with one common kind of key (P-256) from March 2027. Our servers' certificates come from our providers, so nothing is to do now; not checked at its source.
