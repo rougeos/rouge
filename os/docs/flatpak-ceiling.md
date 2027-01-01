@@ -521,6 +521,9 @@ product's):
   `com.canonical.AppMenu.Registrar`, `org.kde.StatusNotifierWatcher` and
   `org.freedesktop.FileManager1`. Every app may call whatever answers one, so
   no menu belongs on that connection.
+- **Allows** `see` for one name, `com.rougeos.Menus`, the desktop's reader of
+  menus (T2981): an app that declares it learns that the reader is there, and
+  cannot call it. The reader asks the app for its menus.
 - **Refuses** `talk` for every other name. It is dropped from what an app asks
   for, by its package, an override or the command line. So is the whole bus
   (`socket session-bus`).

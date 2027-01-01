@@ -542,6 +542,9 @@ fn serve(person: &Person, record: &Record, tell: &mut File) -> Res<i32> {
 pub fn start(person: &Person, id: &str) -> Res<(libc::pid_t, File)> {
     // Anew each time: its folders may be others by now.
     let record = person.load(id)?;
+    // For who asks whether they are still the record's (main.rs).
+    let folders = serde_json::to_vec(&record.folders).map_err(|e| e.to_string())?;
+    std::fs::write(person.view_of(id), folders).map_err(|e| format!("the view's folders: {e}"))?;
     // Opened here, as it is not in the view.
     let mut why = File::create(person.why_of(id)).map_err(|e| format!("why: {e}"))?;
     let mut ends = [0; 2];
