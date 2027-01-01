@@ -31589,8 +31589,10 @@ def material_shared(renderer, target, work):
             same("one over one of two that wait")
             s0, f0 = stats(), frames(ctl)
             told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
-            # (Taken at once: half a second on, a working picture is let go and another frame drawn.)
-            assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
+            # (Taken at once: half a second on, a working picture is let go and another frame drawn.
+            # Such a frame can also come first, from before: so it waits for the frame that lost them.)
+            wait_for(lambda: stats()["failed"] - s0["failed"] >= 2, 5, 0.005)
+            assert frames(ctl) > f0, "no frame drawn"
             got = told("picture")["png"]
             drawn, st = frames(ctl) - f0, stats()
             is_same = inside(got, 160, 160) == want
