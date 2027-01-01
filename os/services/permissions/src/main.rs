@@ -467,7 +467,7 @@ impl Service {
     /// that is known.
     fn watch_uses(&self, s: &mut UnixStream, more: bool) {
         let Some(_place) = Place::take(&self.watchers, WATCHERS) else { return };
-        let Ok(mut ear) = self.told.listen() else { return };
+        let mut ear = None;
         let mut uses = self.uses();
         let Some(teller) = uses.known() else { return };
         let mut last = None;
@@ -487,6 +487,15 @@ impl Service {
             }
             // The list changes by a tell, which rings, or at this time.
             let until = uses.next_change();
+            // Made here: one that asks once never waits. Under the lock, so
+            // that no ring is missed.
+            let ear = match &mut ear {
+                Some(ear) => ear,
+                none => {
+                    let Ok(ear) = self.told.listen() else { return };
+                    none.insert(ear)
+                }
+            };
             drop(uses);
             ear.wait(s, until);
             uses = self.uses();

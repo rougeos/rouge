@@ -1124,3 +1124,15 @@ fn one_that_left_leaves_no_entry() {
     let _there = bell.listen().unwrap();
     assert_eq!(bell.entries(), 1);
 }
+
+#[test]
+fn one_that_asks_once_for_the_list_listens_for_nothing() {
+    let w = World::calm("once");
+    let _teller = Rule::new(&w);
+    // Until it is heard.
+    let end = Instant::now() + LONG;
+    while w.call("Uses", json!({}), false).heard.recv_timeout(100 * MS).is_err() {
+        assert!(Instant::now() < end);
+    }
+    assert_eq!(w.service.told.entries(), 0);
+}
