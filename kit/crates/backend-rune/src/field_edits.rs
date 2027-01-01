@@ -309,8 +309,10 @@ mod tests {
     fn first_page() -> Runtime<Host> {
         let spec = rune::AppSpec::<Host>::new("kept", SIZE, Host::default, crate::view::view);
         let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime(SIZE, rune::Env::new(false, 1.0));
-        arrive(&mut rt, r#"[["c",1,"view",{}],["c",2,"view",{"id":"first"}],["c",3,"view",{"id":"next","focusable":true}],["a",2,3,0],["a",1,2,0],["a",0,1,0]]"#);
+        arrive(&mut rt, r#"[["c",1,"view",{}],["c",2,"view",{"id":"first"}],["c",3,"view",{"id":"next","focusable":true,"tw":{"w":100,"h":20}}],["a",2,3,0],["a",1,2,0],["a",0,1,0]]"#);
         draw(&mut rt, 0.0);
+        // A window that never had the keyboard gives it to nothing.
+        rt.window_focus(true);
         arrive(&mut rt, r#"[["f",3]]"#);
         draw(&mut rt, 0.1);
         assert_eq!(focused(&mut rt), "next");
@@ -324,7 +326,7 @@ mod tests {
     fn the_next_pages_switched_off_button_is_not_the_one_that_had_the_keyboard() {
         rune::credentials::scoped_headless(|| {
             let mut rt = first_page();
-            arrive(&mut rt, r#"[["d",1,2],["c",4,"view",{"id":"second"}],["c",5,"view",{"id":"back","focusable":true}],["c",6,"view",{"id":"next","focusable":false,"disabled":true}],["c",7,"view",{"id":"last","focusable":true}],["a",4,5,0],["a",4,6,0],["a",4,7,0],["a",1,4,0]]"#);
+            arrive(&mut rt, r#"[["d",1,2],["c",4,"view",{"id":"second"}],["c",5,"view",{"id":"back","focusable":true,"tw":{"w":100,"h":20}}],["c",6,"view",{"id":"next","focusable":false,"disabled":true,"tw":{"w":100,"h":20}}],["c",7,"view",{"id":"last","focusable":true,"tw":{"w":100,"h":20}}],["a",4,5,0],["a",4,6,0],["a",4,7,0],["a",1,4,0]]"#);
             arrive(&mut rt, r#"[["f",5]]"#);
             draw(&mut rt, 0.2);
             assert_eq!(focused(&mut rt), "back");
@@ -339,9 +341,9 @@ mod tests {
     fn a_button_switched_off_under_the_keyboard_keeps_it_until_it_is_moved() {
         rune::credentials::scoped_headless(|| {
             let mut rt = first_page();
-            arrive(&mut rt, r#"[["c",5,"view",{"id":"back","focusable":true}],["a",2,5,0]]"#);
+            arrive(&mut rt, r#"[["c",5,"view",{"id":"back","focusable":true,"tw":{"w":100,"h":20}}],["a",2,5,0]]"#);
             draw(&mut rt, 0.2);
-            arrive(&mut rt, r#"[["u",3,{"focusable":false,"disabled":true}]]"#);
+            arrive(&mut rt, r#"[["u",3,{"focusable":false,"disabled":true,"tw":{"w":100,"h":20}}]]"#);
             arrive(&mut rt, r#"[["c",8,"text",{"text":"more"}],["a",2,8,0]]"#);
             draw(&mut rt, 0.3);
             assert_eq!(focused(&mut rt), "next");
