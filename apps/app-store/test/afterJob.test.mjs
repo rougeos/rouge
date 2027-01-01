@@ -295,6 +295,11 @@ for (const error of ERRORS) {
     const s = await installing(t, `failed-${error}`);
     const fields = error === "NoFramework" ? { error, too_old: "framework" } : { error };
     await s.watch({ ...install, step: "failed", ...fields });
+    // The page stays while the apps are listed again, and says it at once.
+    assert.match(s.said(), FAILURE, "at once");
+    assert.ok(s.says("Maps") && s.says("Permission Requests"), "the app's page");
+    assert.ok(!s.says("Loading the Catalog"), "not an empty window");
+    assert.ok(!s.button("Install"), "no Install on a reading that is over");
     while (s.pending(appsService.list).length) await s.list([]);
     assert.match(s.said(), FAILURE, "before the source answered");
     if (s.pending(appsService.look).length) await s.answer(appsService.look, offer);
