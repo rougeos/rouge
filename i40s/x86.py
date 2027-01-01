@@ -42,6 +42,7 @@ try:
     guest("chmod 644 /run/g7/*.py")
     if os.path.exists(f"{HERE}/dist.tgz"):
         lib.push_file(v, f"{HERE}/dist.tgz", "/run/g7/dist.tgz")
+        lib.push_file(v, f"{HERE}/plain.tgz", "/run/g7/plain.tgz")
     # Made for this machine alone, never printed.
     password = "p" + secrets.token_hex(6)
     # Nothing this prints may hold it.
