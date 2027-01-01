@@ -10,20 +10,24 @@ def verdict(name, good, detail=""):
 
 
 def typing(m, label):
-    """Two letters typed with no click and no focus given: do they reach the note?"""
+    """Two letters typed with no click and no focus given: do they reach the note? Read from the
+    database: a window that came back by itself has no inspect interface."""
+    db = f"/home/{m.user}/apps/{APP}/data/notes.sqlite"
+
+    def kept():
+        return [(n["id"], n["sha"], n["len"]) for n in m.guest("notesdb", db).get("notes", [])]
+
     time.sleep(2)
-    v0 = m.value(APP, "notes-editor")
-    focused = [n["id"] for n in m.tree(APP) if "focused" in n["states"]]
+    v0 = kept()
     m.type("zq")
-    time.sleep(2)
-    v1 = m.value(APP, "notes-editor")
-    good = isinstance(v0, str) and isinstance(v1, str) and v0 != v1 and len(v1) >= len(v0) - 40
-    verdict(f"typing with no click {label}", good, ("focused", focused, "lengths", len(str(v0)), len(str(v1))))
+    time.sleep(3)
+    v1 = kept()
+    verdict(f"typing with no click {label}", v0 and v0 != v1, (v0, v1))
     m.shot("typing-" + label.replace(" ", "-").replace(",", ""))
     if v0 != v1:
         m.key("z", "ctrl")
-        time.sleep(2)
-        verdict(f"undo gives the same text back {label}", m.value(APP, "notes-editor") == v0)
+        time.sleep(3)
+        verdict(f"undo gives the same text back {label}", kept() == v0, kept())
 
 
 def bar(m, name):
@@ -217,8 +221,8 @@ def run(m):
     # Open at Sign Out: it should come back where the person was.
     w = m.launch(APP, "notes")
     if cycle("Notes open"):
-        typing(m, "after sign-in, window came back by itself")
         same(before, pic_at("r1-came-back"), "came back by itself, narrower (selection not drawn without the keyboard)")
+        typing(m, "after sign-in, window came back by itself")
         m.click(w["x"] + w["w"] / 2, w["y"] + 22)
         m.key("w", "ctrl")
     else:
