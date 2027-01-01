@@ -19,6 +19,15 @@
       "state": "draft",
       "translation": "Ablage"
     },
+    "WFDXjqF4": {
+      "source": "Edit",
+      "context": "menu title",
+      "where": [
+        "src/taskManager.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Bearbeiten"
+    },
     "LMUw1UeG": {
       "source": "App",
       "where": [

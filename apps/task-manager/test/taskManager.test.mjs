@@ -691,3 +691,62 @@ test("a partial Force Quit never removes a running row or retries another unit",
   assert.deepEqual(ui.forced(), ["one", "sandbox", "two", "two"]);
   assert.equal(ui.quit.mock.callCount(), 0);
 });
+
+test("Find gives the search field the keyboard with its words selected, and is off behind a dialog", async t => {
+  const asked = [];
+  // Whether the field's words are selected is what typing goes by.
+  let isSelected = false;
+  t.mock.method(native, "publishCommands", () => {});
+  t.mock.method(native, "focusFirst", async () => true);
+  t.mock.method(native, "focus", node => asked.push(["focus", node.testID]));
+  t.mock.method(native, "edit", (node, edit) => { isSelected = edit === "selectAll"; asked.push([edit, node.testID]); });
+  let tree;
+  t.after(async () => { await act(() => tree?.unmount()); });
+  const withQuit = activity => createElement(Fakes, {
+    fakes: [fake(useTaskManager, () => ({ activity, isSample: false, onQuit: () => {}, clearRequest: () => {} }))],
+  }, createElement(TaskManager, { isAppWindow: true, testID: "taskManager" }));
+  await act(() => {
+    tree = create(withQuit({ kind: "value", value: [studio, other] }), {
+      createNodeMock: element => element.type === "input" ? { testID: element.props.testID } : null,
+    });
+  });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const key = async () => {
+    let took;
+    await act(() => { took = registry.key({ key: "f", shift: false, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false }); });
+    return took;
+  };
+  const search = () => tree.root.find(node => node.type === "input" && node.props.testID === "taskManager-search").props;
+  const type = text => act(() => {
+    search().onChangeText(isSelected ? text : search().value + text);
+    isSelected = false;
+  });
+
+  assert.deepEqual(registry.resolveMenuBar().map(menu => String(menu.title)), ["Task Manager", "File", "Edit"]);
+  await type("stu");
+  // From the table, and from the search field itself.
+  for (const [isInField, words] of [[false, "oth"], [true, "orig"]]) {
+    await act(() => registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
+    asked.length = 0;
+    assert.equal(await key(), true);
+    assert.deepEqual(asked, [["focus", "taskManager-search"], ["selectAll", "taskManager-search"]]);
+    await type(words);
+    assert.equal(search().value, words);
+  }
+
+  await act(() => registry.setField(undefined));
+  await type("");
+  const table = tree.root.findByType("tlist").props;
+  const find = node => node.props.role === "row" ? [node] : (node.children ?? []).flatMap(find);
+  await act(() => table.onRowAction("studio", find(table.template)[0].on.press, { count: 1 }));
+  await act(() => tree.root.findAllByType(Button).find(node => node.props.testID === "taskManager-force").props.onPress());
+  assert.equal(tree.root.findAllByType(Dialog).length, 1);
+  asked.length = 0;
+  assert.equal(await key(), false);
+  assert.deepEqual(asked, []);
+  await act(() => tree.root.findByType(Dialog).props.onCancel());
+  assert.equal(await key(), true);
+
+  await act(() => tree.update(withQuit({ kind: "unknown" })));
+  assert.equal(await key(), false);
+});

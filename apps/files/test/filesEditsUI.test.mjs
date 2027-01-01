@@ -66,7 +66,7 @@ async function preview(t, screen = Actions.render()) {
   });
   await act(() => {
     tree = create(screen, {
-      createNodeMock: node => /^files-((table|icons|columns-\d+)(-edit|-pane)?|name-control)$/.test(node.props.testID)
+      createNodeMock: node => /^files-((table|icons|columns-\d+)(-edit|-pane)?|name-control|toolbar-search)$/.test(node.props.testID)
         ? { id: node.props.testID } : null,
     });
   });
@@ -1574,4 +1574,52 @@ test("a drive's dialog waits until the folder's own dialog is closed", async t =
   assert.deepEqual(ui.dialogs().map(node => String(node.props.title)), ["New Folder"]);
   await act(() => ui.dialog().onCancel());
   assert.deepEqual(ui.dialogs().map(node => String(node.props.title)), ["Disk Not Ejected"]);
+});
+
+test("Find gives the search field the keyboard with its words selected, and leaves a name being edited alone", async t => {
+  const asked = [];
+  // Whether the field's words are selected is what typing goes by.
+  let isSelected = false;
+  native.focus.mock.mockImplementation(node => asked.push(["focus", node.id]));
+  t.mock.method(native, "edit", (node, edit) => { isSelected = edit === "selectAll"; asked.push([edit, node.id]); });
+  const ui = await preview(t);
+  const find = async () => {
+    let took;
+    await act(() => {
+      took = ui.registry.key({ key: "f", cmd: true, ctrl: ui.registry.platform === "other", alt: false, shift: false });
+    });
+    return took;
+  };
+  const type = text => act(() => {
+    ui.toolbar().onSearch(isSelected ? text : ui.toolbar().search + text);
+    isSelected = false;
+  });
+  await type("o");
+  // From the list, from the sidebar, and from the search field itself.
+  for (const [pane, isInField, words] of [["table", false, "a"], ["sidebar", false, "e"], ["table", true, "i"]]) {
+    await ui.focusPane(pane);
+    await act(() => ui.registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
+    asked.length = 0;
+    assert.equal(await find(), true);
+    assert.deepEqual(asked, [["focus", "files-toolbar-search"], ["selectAll", "files-toolbar-search"]]);
+    await type(words);
+    assert.equal(ui.toolbar().search, words);
+  }
+  await act(() => ui.registry.setField(undefined));
+  await ui.focusPane("table");
+  await act(() => ui.toolbar().onSearch(""));
+
+  // A name being edited in the list, and then the New Folder dialog.
+  await ui.select("Lake at dusk.jpg");
+  assert.equal(await ui.rename(), true);
+  asked.length = 0;
+  assert.equal(await find(), false);
+  assert.deepEqual(asked, []);
+  assert.ok(ui.field());
+  await ui.escape();
+  assert.equal(await ui.createFolder(), true);
+  assert.equal(await find(), false);
+  assert.deepEqual(asked, []);
+  await act(() => ui.dialog().onCancel());
+  assert.equal(await find(), true);
 });

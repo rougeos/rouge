@@ -2,6 +2,7 @@ import type { FC } from "react";
 import { Button, Dialog, PasswordInput, Section, SectionRow, Switch } from "@rouge-kit/components";
 import { plural, t, Tr } from "@rouge-kit/intl";
 import type { DeveloperModeController } from "./useDeveloperMode.ts";
+import { useSettingsDialog } from "./useSettingsDialog.ts";
 
 //
 // Props.
@@ -47,6 +48,7 @@ export const DeveloperMode: FC<DeveloperModeProps> = props => {
     : isOn ? t`Open Development in Terminal to work in your Projects folder.`
     : t`Use Terminal to run commands in isolated environments.`;
 
+  useSettingsDialog(isConfirming);
   return (
     <>
       <Section note={note} isStatus testID="settings-development">

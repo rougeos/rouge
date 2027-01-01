@@ -5,6 +5,7 @@ import { t } from "@rouge-kit/intl";
 import { mayConfirm } from "@rouge-kit/react";
 import type { DevelopmentEnvironment } from "@rouge-kit/system/environments";
 import type { EnvironmentLinksController } from "./useEnvironmentLinks.ts";
+import { useSettingsDialog } from "./useSettingsDialog.ts";
 
 //
 // Types.
@@ -86,6 +87,7 @@ export const EnvironmentApps: FC<EnvironmentAppsProps> = (props) => {
                   ? t`The app’s links couldn’t be changed. Try again later.`
                   : undefined;
 
+  useSettingsDialog(!!(canConfirm && appName));
   return (
     <>
       <Section title={t`Apps`} note={note} isStatus testID={`${testID}-apps`}>

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
-import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
+import { CommandPlaceContext, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -11,7 +11,7 @@ import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
-import { STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
+import { FindApps, STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
 import { StoreCommands } from "./storeCommands.tsx";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
 
@@ -194,8 +194,9 @@ export const AppStore: FC<AppStoreProps> = props => {
   const { query, section, item, publisher, limit, top } = current;
   const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
   const body = useRef<HostNode>(null);
-  const searchBox = useRef<HostNode>(null);
   const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
+  // The search field handles Find from outside the window of the commands, which stays a child (below).
+  const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
   const measured = useViewSize(body, { when: "settled" });
   function stateOf(app: Listing) {
     return live ? live.stateOf(app.id, app.source) : state[app.id];
@@ -232,9 +233,6 @@ export const AppStore: FC<AppStoreProps> = props => {
     returnToPage.current = true;
     if (isBrowsing) setBrowsing(false);
     else setTrail(old => old.length > 1 ? old.slice(0, -1) : old);
-  }
-  function find() {
-    if (searchBox.current) void native.focusFirst(searchBox.current);
   }
   function browse(id: string) {
     if (id === "discover") {
@@ -410,9 +408,11 @@ export const AppStore: FC<AppStoreProps> = props => {
           <ToolbarSpace />
           {live && <IconButton label={t`Reload`} icon={refreshCw}
             isDisabled={live.store.isLoading} onPress={live.store.reload} />}
-          <SearchBox ref={searchBox}>
-            <SearchField isDisabled={isEmpty} value={query} label={t`Search apps`} variant="light"
-              testID={`${testID}-search`} onChange={search} />
+          <SearchBox>
+            <CommandPlaceContext value={place}>
+              <SearchField findCommand={FindApps} isFindDisabled={isCovered} isDisabled={isEmpty} value={query}
+                label={t`Search apps`} variant="light" testID={`${testID}-search`} onChange={search} />
+            </CommandPlaceContext>
           </SearchBox>
         </Toolbar>
       }
@@ -594,7 +594,7 @@ export const AppStore: FC<AppStoreProps> = props => {
       )}
       {/* A child, not a wrapper: nothing else reads a command, and the window is drawn as before. */}
       <CommandWindow registry={registry}>
-        <StoreCommands canGoBack={canGoBack && !isCovered} canFind={!isEmpty && !isCovered} onBack={back} onFind={find} />
+        <StoreCommands canGoBack={canGoBack && !isCovered} onBack={back} />
       </CommandWindow>
     </WindowFrame>
   );

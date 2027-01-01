@@ -1,7 +1,8 @@
 // Task Manager (T506, T2544). Resource readings come from the desktop.
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import {
-  CloseWindow, CommandWindow, defineShortcuts, Quit, role, STANDARD_SHORTCUTS, useCommandRegistry, type MenuBarMenu,
+  CloseWindow, command, CommandWindow, Copy, Cut, defineShortcuts, item, Paste, Quit, Redo, role, SelectAll, separator,
+  STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import {
   Button, Column, Dialog, SearchField, Table, Toolbar, ToolbarGroup, ToolbarTitle, WindowContent, WindowFrame,
@@ -41,13 +42,30 @@ const rowKey = (row: ActivityRow) => row.key;
 const childRows = (row: ActivityRow) => row.children;
 
 // These commands close Task Manager itself, regardless of the table's selection.
-const KEYMAP = defineShortcuts([CloseWindow, Quit], {
+const Find = command("edit.find", { title: t`Find` });
+const KEYMAP = defineShortcuts([Find, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit], {
+  "edit.find": "Mod+F",
+  "edit.undo": STANDARD_SHORTCUTS["edit.undo"],
+  "edit.redo": STANDARD_SHORTCUTS["edit.redo"],
+  "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
+  "edit.copy": STANDARD_SHORTCUTS["edit.copy"],
+  "edit.paste": STANDARD_SHORTCUTS["edit.paste"],
+  "edit.selectAll": STANDARD_SHORTCUTS["edit.selectAll"],
   "window.close": STANDARD_SHORTCUTS["window.close"],
   "app.quit": STANDARD_SHORTCUTS["app.quit"],
+}, {
+  "edit.redo": STANDARD_ALTERNATES["edit.redo"],
 });
 const MENUS: readonly MenuBarMenu[] = [
   { title: t`Task Manager`, items: [role("quit")] },
   { title: t({ context: "menu title" })`File`, items: [role("close")] },
+  {
+    title: t({ context: "menu title" })`Edit`,
+    items: [
+      role("undo"), role("redo"), separator, role("cut"), role("copy"), role("paste"), role("selectAll"), separator,
+      item(Find),
+    ],
+  },
 ];
 const onClose = () => {};
 
@@ -336,6 +354,8 @@ export const TaskManager: FC<TaskManagerProps> = props => {
               label={t`Search apps`}
               placeholder={t`Find`}
               variant="light"
+              findCommand={isAppWindow ? Find : undefined}
+              isFindDisabled={!!confirmation && confirmation === target}
               isDisabled={activity.kind !== "value"}
               testID={`${testID}-search`}
               onChange={text => {
