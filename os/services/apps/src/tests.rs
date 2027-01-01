@@ -1013,6 +1013,96 @@ fn both_keys_of_a_source_that_the_image_keeps_are_replaced_at_once() {
     }
 }
 
+/// Puts in `repo`'s place a new build of all that the first source has, made
+/// for the collection `apps`, with a list that says `list`.
+fn republish(repo: &Path, apps: Option<&str>, list: Option<&str>) {
+    let option = |c: Option<&str>| c.map(|c| format!("--collection-id={c}")).unwrap_or_default();
+    let key = r#"$(gpg --list-keys --with-colons good | sed -n 's/^fpr:*\([^:]*\):$/\1/p')"#;
+    let named = list.map_or("config unset core.collection-id".into(), |c| format!("config set core.collection-id {c}"));
+    // A build's time is in seconds, and an update takes none that is older.
+    sh(repo.parent().unwrap(), &format!(
+        r#"sleep 1; rm -rf repo; ostree init --repo=repo --mode=archive-z2 {}
+flatpak build-commit-from --no-update-summary --gpg-sign="{key}" --src-repo="$BASE/repo" repo $(ostree --repo="$BASE/repo" refs | grep -E '^(app|runtime)/') > /dev/null
+ostree --repo=repo {named}
+flatpak build-update-repo --gpg-sign="{key}" repo > /dev/null"#,
+        option(apps)
+    ));
+}
+
+/// A source that the image names a collection for takes only what was published
+/// for it, in an account from before too, and still only what is signed.
+#[test]
+fn a_source_with_a_collection_takes_only_what_was_published_for_it() {
+    const OURS: &str = "org.example.Shop";
+    let source = copied();
+    let repo = source.join("repo");
+    let address = format!("{}/ok", serve(repo.clone()));
+    let image = |apps: &Apps| {
+        keep_source(apps, &address, &["good"]);
+        let file = apps.folders.others.join(format!("{SOURCE}.flatpakrepo"));
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(file, format!("{text}CollectionID={OURS}\n")).unwrap();
+    };
+    let bound = |apps: &Apps| std::fs::read_to_string(apps.account.join("repo/config")).unwrap().contains(&format!("collection-id={OURS}\n"));
+    let new_account = || {
+        let apps = account(&address);
+        order(&apps.folders, &format!("{SOURCE} confirmed\n"));
+        apps
+    };
+    let update = Ask::Update { id: EDITOR.into(), installations: None };
+
+    // From before: installed while neither the image nor the source named it.
+    republish(&repo, None, None);
+    let before = new_account();
+    keep_source(&before, &address, &["good"]);
+    sign_in(&before);
+    assert_eq!(refresh(&before), Ok(true));
+    change(&before, &asked(&before, EDITOR));
+    assert!(!bound(&before));
+
+    // The new image: no use is made of the source until the sign-in.
+    republish(&repo, Some(OURS), Some(OURS));
+    image(&before);
+    assert_eq!(before.look(EDITOR, SOURCE).err(), Some(Reason::BadSignature));
+    sign_in(&before);
+    assert!(bound(&before));
+    assert_eq!(refresh(&before), Ok(true));
+    change(&before, &update);
+
+    let new = new_account();
+    image(&new);
+    sign_in(&new);
+    assert!(bound(&new));
+    assert_eq!(refresh(&new), Ok(true));
+    change(&new, &asked(&new, EDITOR));
+
+    let here = build(&before, EDITOR);
+    for other in [None, Some("org.example.Other")] {
+        republish(&repo, other, Some(OURS));
+        let none = new_account();
+        image(&none);
+        sign_in(&none);
+        assert_eq!(refresh(&none), Ok(true), "{other:?}");
+        assert_eq!(pull(&none, &asked(&none, EDITOR)), Err((Reason::BadSignature, None)), "{other:?}");
+        assert!(installed(&none).is_empty(), "{other:?}");
+        assert!(refresh(&before).is_ok(), "{other:?}");
+        assert_eq!(pull(&before, &update), Err((Reason::BadSignature, None)), "{other:?}");
+        assert_eq!(before.in_account().unwrap().into_iter().find(|i| i.piece.id == EDITOR).unwrap().commit, here, "{other:?}");
+    }
+
+    // The list needs its signature as before: none, and one by another key.
+    let unsigned = "rm repo/*.sig repo/summaries/*.sig";
+    let by_another = r#"rm -rf repo/summar*; flatpak build-update-repo --gpg-sign="$(gpg --list-keys --with-colons other | sed -n 's/^fpr:*\([^:]*\):$/\1/p')" repo > /dev/null"#;
+    for spoil in [unsigned, by_another] {
+        republish(&repo, Some(OURS), Some(OURS));
+        sh(&source, spoil);
+        let none = new_account();
+        image(&none);
+        sign_in(&none);
+        assert_eq!(refresh(&none), Err(Reason::BadSignature), "{spoil}");
+    }
+}
+
 /// Of a source that the image does not keep, as Flathub is, a system update
 /// changes the key in an account that has the old one, and nothing else.
 #[test]

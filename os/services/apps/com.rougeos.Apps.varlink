@@ -727,7 +727,8 @@ error Offline ()
 # There is a network, and the source does not answer as it should.
 error SourceDown ()
 
-# The source is not signed as it must be. Nothing was taken.
+# The source is not signed as it must be, or what it offers was not published
+# under the source's name. Nothing was taken.
 error BadSignature ()
 
 # Not one of List's sources.
