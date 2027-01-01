@@ -628,8 +628,9 @@ fn bring_slot(slot: Slot) {
                     Some(t) => window.activate(t),
                     // Not `open()` alone, by which each window asks for a token of its own and
                     // takes the answers window by window. The app's own requests are answered in
-                    // the order made. With no press, or none off Wayland, it is `open()` at once.
-                    None => ask_token(None, move |token| match token {
+                    // the order made. With nothing to ask with, or off Wayland, it is `open()`
+                    // at once: with no serial the renderer's requests are in one line too.
+                    None => ask_for(own_press(&window), None, move |token| match token {
                         Some(t) => window.activate(t),
                         None => window.open(),
                     }),
@@ -804,6 +805,24 @@ pub(crate) fn press_token(app: Option<&str>, is_sure: bool) -> PressAsk {
 fn taken() -> Option<(rune::AppHandle<Host>, rune::LaunchPress)> {
     let app = &crate::HANDLE.get()?.app;
     Some((app.clone(), app.launch_press()?))
+}
+
+/// The press a window is brought forward with: as [`taken`], or, with none left (a Quit closed the
+/// window it was in), the serial that the renderer's own `open()` of `window` would ask with.
+fn own_press(window: &rune::WindowHandle) -> Option<(rune::AppHandle<Host>, rune::LaunchPress)> {
+    #[cfg(target_os = "linux")]
+    return taken().or_else(|| {
+        use rune_window::platform::wayland::{WindowExtWayland, latest_input_serial};
+        let display = window.native_window()?.wayland_display_ptr()?.as_ptr() as usize;
+        let last = latest_input_serial(display)?;
+        let press = rune::LaunchPress { display, seat: last.seat, serial: last.serial, surface: last.source_surface };
+        Some((crate::HANDLE.get()?.app.clone(), press))
+    });
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        taken()
+    }
 }
 
 fn ask_for(press: Option<(rune::AppHandle<Host>, rune::LaunchPress)>, app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
