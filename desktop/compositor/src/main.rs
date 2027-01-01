@@ -70,6 +70,7 @@ mod hiding;
 mod idle;
 mod kept;
 mod kept_room;
+mod keys;
 mod launched;
 mod launcher;
 mod letters;
@@ -640,7 +641,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(n) = test_hooks::parsed(Hook::StoreBytes) {
             state.painter.store_max = n;
         }
-        // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
+        // The bound on a held system key's repeat (keys.rs, REPEAT_LIMIT), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::RepeatLimitMs) {
             state.repeat_limit = std::time::Duration::from_millis(ms);
         }

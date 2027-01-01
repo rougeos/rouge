@@ -341,7 +341,7 @@ answers: what you typed into an ordinary field is still there, and it can read i
   copy it. It comes with the first `begin` and stays 2 s after the last act (E). While the person types there, `begin`
   says no until 2 s after their last key or press (E).
 - **The key** (which one, and the marks' look, are a design round) is decided in the compositor's `key_input`, before any
-  app, as the system keys are (R, `state.rs`). First the compositor stops by itself: no `begin`, token, text or picture.
+  app, as the system keys are (R, `keys.rs`). First the compositor stops by itself: no `begin`, token, text or picture.
   Then it says **stop**, and the service cancels what is under way. If it hangs for 1 s, the compositor starts it anew.
   Acts that an app declares run over a line of their own, which the compositor does not see: that line closes with the
   service, and the app's side takes that as stop (T1952). Windows stay. Behind the lock the key does nothing.
@@ -374,7 +374,7 @@ without the checks (E). Pieces 1 to 5 are driven by the test socket.
 | 6 | **The line** | new `agents.rs`; `pieces.rs`, `shell.rs` | 400 | 2 to 5; both outside readers have read sections 6 and 8 | A made-up service that sends each word wrongly, too long, too often, and never ends an act. No other client reaches it, and no file in the machine's folder becomes it |
 | a | **[OS] Starts** with the agent's token, in the sandbox and by the bus, and only where the app names `new-window` | the service (T1928) | | 6 | Firefox and Chromium from Flathub, open on the person's side: the new window is the agent's |
 | b | **[OS] Acts by name,** in its own window's tree only (spec 38, piece 7) | the service | | a; the tree opened to sandboxed apps, which is T1928's question to the owner | Two windows of one browser with the same title and size: it reads its own or none. A form filled in Firefox while the person types there |
-| 7 | **The stop key and the marks** | `state.rs`, `feed.rs`, `decorations.rs`; the bar in `kit/` | 250 | 6, a design round | The key, with a service that hangs. Nothing is done after it |
+| 7 | **The stop key and the marks** | `keys.rs`, `feed.rs`, `decorations.rs`; the bar in `kit/` | 250 | 6, a design round | The key, with a service that hangs. Nothing is done after it |
 | c | **[OS] Sound, sleep, signing out** | the service, the session | | b | An unsaved window at a sign-out that the person chose is shown, and nothing is lost. The computer stays awake while an act runs |
 | 8 | **Text by keys to one app** | `agents.rs`, `layout.rs` | 200 | 6 | The trial's typing by turns, with a held key, an input method and a menu of the person's. Their text is whole |
 | 9 | **The live picture** (question 1, A) | a new protocol, `render.rs`; `kit/` | 400 | 5, the owner's answer | The app has no pixels of it. Another app that asks gets nothing. Out of sight it costs no frame |

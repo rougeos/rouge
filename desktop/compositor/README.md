@@ -2605,7 +2605,7 @@ What a client can and cannot do today:
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
     own bar shows anyway.
-- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/state.rs`) go to a piece whose
+- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/keys.rs`) go to a piece whose
   file says `keys = system` as well as `feed = yes`, on that feed. The line is the piece file's, so
   a client cannot ask for it; in the image only a file of the two root-owned folders can say it.
   `--shell-folders`, a developer's option, replaces those folders and their ownership checks:
@@ -2668,7 +2668,7 @@ What a client can and cannot do today:
     left, the window under it got no release of that key, and the bar's Caps Lock is right), and
     a keyboard unplugged (hold a level key on an outside keyboard and unplug it: the repeat ends
     at once). The rule those releases share with the ordinary release is unit-tested
-    (`state.rs`, `release_decision`); the screen backend's two paths that call it are not.
+    (`keys.rs`, `release_decision`); the screen backend's two paths that call it are not.
   - For a piece that does not read, at most 32 key lines wait; past that the oldest goes, in one
     line of the log until the piece's queue empties again. A key pressed while no such piece runs
     (between its starts) is lost: nothing but the levels' own services owns them, so nothing

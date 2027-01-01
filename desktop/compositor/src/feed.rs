@@ -97,7 +97,7 @@
 //!   `"ending":{"left":[…]}`, what is still open of what was asked to close.
 //! - **The system keys** (T555): a piece whose file also says
 //!   `keys = system` (pieces.rs) is told of the keys the compositor keeps
-//!   for the system (state.rs, `key_input`): volume up, down and mute, the
+//!   for the system (keys.rs, `key_input`): volume up, down and mute, the
 //!   microphone's mute, the screen's and the keyboard's light up and down,
 //!   play, next and previous (by the key's first-level symbol: no modifier
 //!   changes who gets one). While that piece runs with its feed open, or is
@@ -109,7 +109,7 @@
 //!   so key lines are events, not state. A key held repeats, from the
 //!   compositor, at the keyboard's delay and rate (`repeat: true`); the
 //!   media and mute keys do not repeat. A repeat ends with the feed that was
-//!   told, and after 10 s in any case (state.rs, `key_repeat_start`). For a piece that does not read, at
+//!   told, and after 10 s in any case (keys.rs, `key_repeat_start`). For a piece that does not read, at
 //!   most `EVENTS_MAX` key lines wait, the oldest dropped past that, in one
 //!   line of the log until it reads again. A key pressed while no such
 //!   piece runs (between its starts) is lost: nothing owns the levels but
@@ -1439,7 +1439,7 @@ impl Comp {
         serde_json::json!({"built": self.feed.built, "keys": self.feed.keys, "pieces": pieces, "keyed": keyed, "windows_made": self.dock.made()})
     }
 
-    /// A system key the compositor kept (state.rs, `key_input`): a line to
+    /// A system key the compositor kept (keys.rs, `key_input`): a line to
     /// the piece that took the keys (pieces.rs: one), at once, after the key
     /// lines before it. With none running, it is lost. True when it was
     /// queued for an open feed.

@@ -616,7 +616,7 @@ impl Comp {
         }
     }
 
-    /// The person asks for `w` to close: by the red button, or by Alt-F4 (state.rs).
+    /// The person asks for `w` to close: by the red button, or by Alt-F4 (keys.rs).
     pub fn close_asked(&mut self, w: &Window) {
         self.ping_window(w);
         self.closed_by_person(w);
