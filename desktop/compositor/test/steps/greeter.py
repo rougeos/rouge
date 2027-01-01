@@ -153,7 +153,7 @@ def step(hc, renderer, target, work):
         a.people = [someone(ann)]
         say(shows((0, None)), f"and once that is over there is one, empty: {seen()}")
         # An account of an earlier version of the system: said by its row of the list, or by the refusal of a try.
-        heard = are([dict(someone(ann), why="old_layout")])
+        heard = are([dict(someone(ann), old_layout=True)])
         types("vex")
         keys(hc.ENTER)
         time.sleep(0.3)
@@ -612,6 +612,13 @@ def program(hc, renderer, target, rt, say, right, everyone):
         until(lambda t: t["typed"] == 3)
         a.people = [everyone[2]]
         say(until(lambda t: (t["people"], t["chosen"], t["typed"]) == (a.people, tom, 0)), f"the chosen one goes: the next is, with nothing typed (T2472): {of(d.told())}")
+        # Refused as an account of an earlier version: out of "checking", into a screen with no field (T2984).
+        a.takes, a.says = 0.4, b'{"answer":"unavailable","reason":"old_layout"}\n'
+        types("c", hc.ENTER)
+        checking = until(lambda t: t["check"] == "checking")
+        over = until(lambda t: (t["check"], t["step"], t["field"], t["typed"], t["people"][0].get("old_layout")) == ("ready", None, False, 0, True))
+        say(checking and over, f"refused as made by an earlier version: out of the check, and no field: {checking}, {of(d.told())}")
+        a.takes, a.says = 0, "its answer"
         text = json.dumps(d.lines()) + open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
         say(right not in text and right[:6] not in text, "and never what is typed")
         left = hc.found_in(d.pid, right)

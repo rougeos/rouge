@@ -321,10 +321,10 @@ function sharedOf(people: readonly { readonly name: string }[]): readonly boolea
 }
 
 function personOf(v: unknown): SignInPerson | undefined {
-  const { user, name, state: session, unsaved, cannot } = (v ?? {}) as Record<string, unknown>;
+  const { user, name, state: session, unsaved, old_layout } = (v ?? {}) as Record<string, unknown>;
   // (The service may say more of a session than the two that count here: whoever it says that of has a password.)
   return typeof user === "string" && isTextOrNull(name) && typeof session === "string" && typeof unsaved === "boolean"
-    ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved, isFromEarlierVersion: cannot === "old_layout" }
+    ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved, isFromEarlierVersion: old_layout === true }
     : undefined;
 }
 

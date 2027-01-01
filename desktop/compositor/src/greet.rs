@@ -146,15 +146,13 @@ pub struct Account {
     /// Their last sign-out could not save everything.
     #[serde(default)]
     unsaved: bool,
-    /// Why they cannot sign in at all, known before anything is typed: `OLD_LAYOUT`. The field that
-    /// the service says it in is named here and nowhere else (a stand-in until the service has it);
-    /// without it, or with a word not known, an account is as today.
-    #[serde(default, rename(deserialize = "why"), skip_serializing_if = "Option::is_none")]
-    cannot: Option<String>,
+    /// An earlier version of the system made the account, with its old layout, and this one cannot
+    /// open it: known before anything is typed. A service from before the word says none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    old_layout: bool,
 }
 
-/// The service's word for an account that an earlier version of the system made, with its old
-/// layout: in a person's row, and as the reason of a sign-in that is tried all the same.
+/// The service's reason where such an account's sign-in is tried all the same.
 const OLD_LAYOUT: &str = "old_layout";
 
 /// What the program that draws the locked screen is told of the sign-in screen.
@@ -236,14 +234,14 @@ impl Greet {
 
     /// Whether the chosen person's account cannot be opened by this system: no field for them.
     pub fn is_old(&self) -> bool {
-        self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.cannot.as_deref() == Some(OLD_LAYOUT))
+        self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.old_layout)
     }
 
     /// The service refused the chosen person's sign-in with that word: their row says it from now.
     fn refused_as_old(&mut self) {
         let chosen = self.chosen.clone();
         if let Some(person) = Rc::make_mut(&mut self.people).iter_mut().find(|p| Some(&p.user) == chosen.as_ref()) {
-            person.cannot = Some(OLD_LAYOUT.into());
+            person.old_layout = true;
         }
     }
 
@@ -782,19 +780,19 @@ mod tests {
             g
         };
         // Unknown or missing: as today's.
-        for more in ["", ",\"why\":\"moon\"", ",\"why\":null", ",\"other\":\"old_layout\""] {
+        for more in ["", ",\"old_layout\":false", ",\"other\":true"] {
             assert!(!greet(more).is_old(), "{more}");
         }
-        let mut g = greet(",\"why\":\"old_layout\"");
+        let mut g = greet(",\"old_layout\":true");
         assert!(g.is_old() && g.has_field(), "theirs alone: the others sign in as ever");
-        assert_eq!(json!(*g.people)[0]["cannot"], "old_layout", "and the program is told");
-        assert!(json!(*g.people)[1].get("cannot").is_none());
+        assert_eq!(json!(*g.people)[0]["old_layout"], true, "and the program is told");
+        assert!(json!(*g.people)[1].get("old_layout").is_none());
         assert!(g.pick("ann") && !g.is_old());
 
         // The refusal of a try says the same of whoever was tried.
         let mut g = greet("");
         g.refused_as_old();
-        assert!(g.is_old() && json!(*g.people)[0]["cannot"] == "old_layout" && g.pick("ann") && !g.is_old());
+        assert!(g.is_old() && json!(*g.people)[0]["old_layout"] == true && g.pick("ann") && !g.is_old());
     }
 
     #[test]
@@ -845,7 +843,7 @@ mod tests {
         }
         let list: List = serde_json::from_str("{\"accounts\":[{\"user\":\"tom\",\"name\":\"Tom B\",\"state\":\"active\",\"unsaved\":true}],\"last\":null}\n").unwrap();
         assert_eq!(list.last, None);
-        assert_eq!(list.accounts, [Account { user: "tom".into(), name: Some("Tom B".into()), state: "active".into(), unsaved: true, cannot: None }]);
+        assert_eq!(list.accounts, [Account { user: "tom".into(), name: Some("Tom B".into()), state: "active".into(), unsaved: true, old_layout: false }]);
     }
 
     /// As the service writes it (its record.rs has the names' limits), also at the lock.

@@ -278,8 +278,8 @@ if (process.argv[2] === "program") {
   /** What is told for each of these states, each written by itself. */
   const greeter = async (...states) => run([line({ lock: 1 }), ...states.map((change, i) => line({ ...GREETER, n: i + 1, ...change }))]);
 
-  test("of a person's row that an earlier version made their account, and of no other word", async () => {
-    const people = [{ ...ANN, cannot: "old_layout" }, { ...TOM, cannot: "moon" }, { ...ANN, user: "eve" }];
+  test("of a person's row that an earlier version made their account; a row that says nothing of it did not", async () => {
+    const people = [{ ...ANN, old_layout: true }, { ...TOM, old_layout: "yes" }, { ...ANN, user: "eve" }];
     const { saw } = await greeter({ people });
     assert.deepEqual(saw[0].signIn.people.map(p => p.isFromEarlierVersion), [true, false, false]);
   });
