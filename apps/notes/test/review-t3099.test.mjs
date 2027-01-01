@@ -62,6 +62,9 @@ const LONG = "Walk\n" + EXCERPT + "\nThe end";
 
 async function typing(t, name, props = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  // The clock that only goes on, moved with the timers.
+  const passed = Date.now.bind(Date);
+  t.mock.method(performance, "now", () => passed());
   const db = await openFixture(join(dir, name));
   setDb(db);
   db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'b', 'Other'), (1, 'a', ?)", [LONG], ["notes"]);
@@ -97,7 +100,7 @@ async function typing(t, name, props = {}) {
 }
 
 // Review probes (T3099). Each fails when typing is lost or shown wrongly. At f8e07c1fbd 1a, 1b, 1c,
-// 2 and 3 fail; the findings they prove are open.
+// 2 and 3 failed. At 7e0d7461ac only 3 and 7 fail.
 
 // A write from a pause is refused once (another program holds the file for a moment), and the next
 // key is handled before that refusal is drawn. Both happen in one act(), as one turn of the app.
@@ -196,4 +199,107 @@ test("probe 6: a refused write while another note is chosen keeps the text and t
   app.db.raw.exec("DROP TRIGGER deny");
   app.type("Walk\nkept more");
   assert.equal(app.saved(), "Walk\nkept more");
+});
+
+// Two editors of one library; `closing` can be taken down.
+async function pair(t, name) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const passed = Date.now.bind(Date);
+  t.mock.method(performance, "now", () => passed());
+  const db = await openFixture(join(dir, name));
+  setDb(db);
+  const seen = {};
+  const work = [];
+  const report = trackDrafts(value => { work.push(value?.summary); return true; }, () => {}, () => {});
+  function Reader({ name }) {
+    seen[name] = useNotes(LOCAL_LIBRARY, false, report, () => () => {});
+    return null;
+  }
+  const readers = names => createElement("group", undefined,
+    ...names.map(name => createElement(Reader, { key: name, name })));
+  let tree;
+  act(() => { tree = create(readers(["staying", "other"])); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  act(() => { seen.staying.create(); });
+  const deny = () => db.raw.exec("CREATE TEMP TRIGGER deny BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+  const allow = () => db.raw.exec("DROP TRIGGER deny");
+  const texts = () => db.raw.all("SELECT document FROM notes ORDER BY id").map(row => row.document);
+  return { db, seen, work, deny, allow, texts, close: name => act(() => tree.update(readers(["staying", "other"].filter(n => n !== name)))) };
+}
+
+test("probe 7: text shown by a second editor is not lost when the editor that typed it closes", async t => {
+  const app = await pair(t, "probe-7");
+  act(() => app.seen.other.change("Unwritten"));
+  assert.equal(app.seen.staying.note.document, "Unwritten");
+  app.deny();
+  app.close("other");
+  app.allow();
+  assert.ok(app.seen.staying.note.document === "Unwritten" || app.texts().includes("Unwritten"),
+    `shown ${JSON.stringify(app.seen.staying.note.document)}, saved ${JSON.stringify(app.texts())}, unsaved work: ${app.work.at(-1)}`);
+});
+
+test("probe 8: keys while a write is refused again and again, some before it is drawn, then accepted", async t => {
+  const app = await typing(t, "probe-8");
+  app.type("Walk\n1");
+  app.deny();
+  act(() => {
+    t.mock.timers.tick(400);
+    const change = app.editor().onChange;
+    change("Walk\n12");
+    change("Walk\n123");
+  });
+  assert.equal(app.editor().value, "Walk\n123");
+  app.type("Walk\n1234");
+  assert.equal(app.editor().value, "Walk\n1234");
+  act(() => {
+    const change = app.editor().onChange;
+    change("Walk\n12345");
+    app.db.raw.exec("DROP TRIGGER deny");
+    change("Walk\n123456");
+    change("Walk\n1234567");
+    t.mock.timers.tick(400);
+    change("Walk\n12345678");
+  });
+  app.wait(2000);
+  assert.equal(app.saved(), "Walk\n12345678");
+  assert.equal(app.editor().value, "Walk\n12345678");
+  assert.equal(app.work.at(-1), undefined);
+  // The same again, refused from the start and accepted before anything is drawn, twice over.
+  for (const text of ["Walk\nA", "Walk\nB"]) {
+    app.type(text);
+    app.deny();
+    act(() => {
+      t.mock.timers.tick(400);
+      const change = app.editor().onChange;
+      change(text + "1");
+      app.db.raw.exec("DROP TRIGGER deny");
+      change(text + "12");
+    });
+    assert.equal(app.saved(), text + "12");
+    assert.equal(app.editor().value, text + "12");
+    assert.equal(app.work.at(-1), undefined);
+  }
+  act(() => app.list().onSelectionChange(["b"]));
+  assert.equal(app.editor().value, "Other");
+});
+
+test("probe 9: a draft's success does not lose another editor's refused text that is not yet drawn", async t => {
+  const app = await pair(t, "probe-9");
+  act(() => app.seen.staying.change("Draft"));
+  app.deny();
+  act(() => app.seen.staying.flush());
+  app.allow();
+  act(() => app.seen.other.change("Theirs"));
+  app.deny();
+  act(() => {
+    t.mock.timers.tick(400);
+    app.allow();
+    app.seen.staying.change("Draft more");
+  });
+  assert.equal(app.seen.other.failure !== undefined, true);
+  assert.equal(app.seen.other.note.document, "Theirs");
+  assert.equal(app.seen.staying.note.document, "Draft more");
 });
