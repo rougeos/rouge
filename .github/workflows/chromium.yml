@@ -228,6 +228,13 @@ jobs:
         echo "names in another order: $(diff first.names second.names | grep -c '^<') lines"
         echo "without times, sorted (mode, owner, size, name): $(diff first.plain second.plain | grep -c '^<') lines differ"
         diff first.plain second.plain | head -10 || true
+        # Packed again with no time, owner or order of the machine's own.
+        for d in first second; do
+          tar -C "$d" -I zstd -xf "$d/result-$TARGET.tar.zst" --one-top-level=again
+          tar -C "$d/again" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -I 'zstd -T0 -6' -cf "$d.tar.zst" "$TARGET"
+          echo "$d, packed again: $(sha256sum < "$d.tar.zst" | cut -d' ' -f1) $(stat -c %s "$d.tar.zst") bytes"
+          rm -r "$d/again"
+        done
     - name: Bit for bit
       env:
         TARGET: ${{ inputs.target }}
