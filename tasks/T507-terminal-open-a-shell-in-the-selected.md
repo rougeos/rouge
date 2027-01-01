@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T20:13Z
+updated: 2026-12-31T22:01Z
 blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
 waiting: the owner
 parent: T118
@@ -521,3 +521,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T20:12Z preview: canvas kit/t507-mono: Apps/Terminal/Text size
 - 2026-12-31T20:13Z blocked: Waiting for the owner’s size choice in iteration 13 and image 36 for the installed Paste, Close Tab and focus checks on both processors. Check Commit Mono on image 38.
 - 2026-12-31T20:13Z blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
+- 2026-12-31T21:32Z TEST image 36 artifacts arrived in run 53006420722. Desktop 85 at 08d9aadffa includes the approved warning. The build is still under test. The final installation check needs a clean build from main and the Air’s 16 KiB pages. Keep the default size open in iteration 13.
+- 2026-12-31T22:01Z Image 36 landed at ac8e24c499. I checked the Terminal and native module pins at 08d9aadffa. The base run passed 74 jobs, including the x86_64 desktop trial. Eleven jobs were skipped and this run did not exercise apps on arm64. Wait for the clean installation and the 16 KiB variant before judging keyboard focus and Paste.

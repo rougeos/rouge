@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-31T17:40Z
-blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
+updated: 2026-12-31T22:08Z
 parent: T723
 ---
 
@@ -105,3 +104,13 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-31T17:40Z Correction to 13:49Z: image 36's full run has the account checks on x86_64 only, not on both processors. The root tests on real file systems are green in it (53006420490).
   - On arm64 the same rows ran once in a virtual machine of ours. I run them again on image 36 itself, and on a kernel with 16 KiB memory pages, as the M1 Air has. That has not been tried yet with the move.
   - The M1 Air gets image 36 only after that.
+- 2026-12-31T21:41Z Image 36's full run is green (53006420722): x86_64 with all its tests, arm64 as a build and lint only, since that run tests nothing on arm64. The account-move tests run now on image 36's arm64 image in a virtual machine, and after it on the image with 16 KiB pages.
+- 2026-12-31T21:44Z The account-move tests are green on image 36's arm64 image (part TR, in a virtual machine): 8 of 8, 593 s.
+  - An older account is moved at a sign-in, once, and everything compares equal. The same after a power cut at each of the five steps of the move.
+  - A new account has its Trash, and a sandboxed app sees nothing of it.
+  - Next: the same on the image with 16 KiB pages, which is being built.
+- 2026-12-31T21:56Z On main with image 36 (ac8e24c499).
+- 2026-12-31T21:56Z unblocked
+- 2026-12-31T21:56Z The second half is on main now: an account has its Trash, and an older account is moved at its next sign-in. Left before it closes: the same tests on the image with 16 KiB pages, and Files using it on an image (T1451).
+- 2026-12-31T22:08Z Files' own Trash code works with the accounts of image 36, on both processors (T1451, by Apps): what is put back is the same file with the same content and dates, and where the name is taken, both files and the record stay.
+  - Left: the tests on the image with 16 KiB pages.
