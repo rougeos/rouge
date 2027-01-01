@@ -279,6 +279,11 @@ export class TransferQueue {
     return reason;
   }
 
+  /** Whether any transfer has a row to show, without reading one. */
+  get hasRows() {
+    return this.jobs.size > 0;
+  }
+
   // Views read on changes and on their own clock ticks while showing rates.
   snapshot(): QueueSnapshot {
     const now = this.now();

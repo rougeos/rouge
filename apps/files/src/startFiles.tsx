@@ -159,6 +159,7 @@ export async function startFiles(
       }
     }
   };
+  let stopTransfers = () => {};
   const finish = (reason: ClosingReason) => {
     if (finished) {
       return;
@@ -166,6 +167,7 @@ export async function startFiles(
     finished = true;
     if (reason === "quit") { browsers.forEach(keep); }
     // Stop admission before canceling visits or disposing dialogs can call back.
+    stopTransfers();
     cache.transfers.end();
     showing?.pin.abort();
     browsers.forEach(cancel);
@@ -262,9 +264,17 @@ export async function startFiles(
         if (!question) { return frame; }
         return active && frame ? cloneElement(frame, { dialog: question }) : question;
       }).filter(Boolean);
-      // A transfer can be admitted after the last browser has closed.
-      render(<FilesRoot>{frames.length ? frames : null}</FilesRoot>);
+      // A transfer can be admitted after the last browser has closed, and has its window then.
+      const isShown = choices || frames.length || cache.transfers.hasRows;
+      render(isShown ? <FilesRoot>{frames.length ? frames : null}</FilesRoot> : null);
     };
+    let hasTransfers = false;
+    stopTransfers = cache.transfers.subscribe(() => {
+      const next = cache.transfers.hasRows;
+      if (next === hasTransfers) { return; }
+      hasTransfers = next;
+      draw();
+    });
     // A failed database write must not keep a closed browser alive.
     const retire = (row: string | Controller | undefined, reason: "closed" | "failed", saved?: SavedWindow) => {
       try {
@@ -803,7 +813,7 @@ export async function startFiles(
       if (!isStarted) {
         isStarted = true;
         const hidden = <Window isShown={false} onClose={() => {}} />;
-        render(<FilesRoot>{hidden}</FilesRoot>);
+        render(choices ? <FilesRoot>{hidden}</FilesRoot> : hidden);
       }
     };
     const reserveSaved = (row: SavedWindow) => {
