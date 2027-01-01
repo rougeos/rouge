@@ -979,11 +979,11 @@ mod tests {
             assert_eq!(asked.try_iter().count(), 1, "assistive technology");
             // A finger held still: the runtime times no hold on an element that drags.
             w.at += 1.0;
-            w.rt.touch(1, rune::TouchPhase::Start, 40.0, 20.0, w.at);
+            w.rt.touch(1, rune::TouchPhase::Started, 40.0, 20.0, w.at);
             w.draw();
             w.at += 2.0;
             w.draw();
-            w.rt.touch(1, rune::TouchPhase::End, 40.0, 20.0, w.at);
+            w.rt.touch(1, rune::TouchPhase::Ended, 40.0, 20.0, w.at);
             w.draw();
             assert_eq!(asked.try_iter().count(), 0, "press and hold");
             // The program is gone: a press is the person's again.
