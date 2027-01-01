@@ -14,7 +14,8 @@
 //!   then drops a signal that is sent to it (T2981); one to everyone passes, and reaches no other sandbox. So
 //!   `ItemsPropertiesUpdated`, which carries titles, is never sent. Only of the bar's own titles and of the menus
 //!   that the desktop has open, and only where something is new since it read them: a menu that changes between its
-//!   reading and its opening is told as it opens.
+//!   reading and its opening is told as it opens. A menu that the desktop closes counts as not read, and with the
+//!   bar's closing, which says that the desktop reads another window, all of the window's do.
 //! - **A press runs the item once**, as its key would, by its number (`Event::MenuItem`), in the root that published
 //!   it. Whether it can run then is the app's to say.
 //!
@@ -134,9 +135,8 @@ struct Window {
 impl Window {
     /// Whether a menu that the desktop has read has other items, or says something else.
     fn is_changed(&self, id: i32) -> bool {
-        let of = |menus: &Arc<Item>| menus.find(id).cloned();
-        match (self.read.get(&id).and_then(of), of(&self.menus)) {
-            (Some(old), Some(new)) => old.is_read_otherwise(&new),
+        match (self.read.get(&id).and_then(|menus| menus.find(id)), self.menus.find(id)) {
+            (Some(old), Some(new)) => old.is_read_otherwise(new),
             _ => false,
         }
     }
@@ -236,7 +236,8 @@ impl Interface for Menus {
                 let id = i32::decode(args)?;
                 is_whole(args)?;
                 window.menus.find(id).ok_or_else(no_item)?;
-                Ok(EncodedBody::encode(&(window.is_changed(id),))?)
+                // (One that it has closed, or never read, is another than it has.)
+                Ok(EncodedBody::encode(&(!window.read.contains_key(&id) || window.is_changed(id),))?)
             }
             "Event" => {
                 let (id, event, _, _) = (i32::decode(args)?, String::decode(args)?, Value::decode(args)?, u32::decode(args)?);
@@ -247,8 +248,15 @@ impl Interface for Menus {
                         window.open.insert(id);
                         window.tell(ctx.conn, ctx.path, id);
                     }
+                    // The bar is closed as the desktop goes on to another window: nothing of this one is read any
+                    // more, and nothing of it is said until it is read again.
+                    "closed" if id == BAR => {
+                        window.open.clear();
+                        window.read.clear();
+                    }
                     "closed" => {
                         window.open.remove(&id);
+                        window.read.remove(&id);
                     }
                     "clicked" if item.is_command() => menu_address::pressed(self.window, window.root, id.unsigned_abs()),
                     _ => {}

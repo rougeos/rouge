@@ -169,7 +169,11 @@ is no menu gets an error from the app's own object, and nobody else's.
 | Depth | 5 | a menu below it is a gray item |
 | An item's number | one item in a reply; 0 is the top's | the later item is left out |
 | A title | 255 characters | cut |
-| One reply | 1 MB; each property is read by its type, and the others passed over unopened. The bus library has it in memory by then, so the bus's own limit bounds that | dropped |
+| The bar's titles | 64, and 32 KB as they are told | the rest is not shown |
+| A bar's titles that change again and again | after 8 changes, each within 10 s of the one before, twice as long between two readings with each, up to 4 s | the last ones come late |
+| One message of the bus, to `rouge-menus` | 2 MB, passed over as it comes in, with its files | whoever waits for it has no answer |
+| One reply | 1 MB, as is a signal; each property is read by its type, and the others passed over unopened | dropped |
+| The reader ends twice within a minute with one app in front | that app | its menus are not read until it is started anew |
 | Icons | not drawn at first; later PNG, 16 KB, 64 px | left out |
 | What the launcher reads of one app | a line of 1,048,576 characters: 2,000 items with common titles are a quarter of it | none of that app's commands |
 | How often the launcher reads | once for each opening | other menus, or another window in front, are read at the next opening |

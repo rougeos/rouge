@@ -51,11 +51,12 @@ mod instead;
 mod package;
 mod registrar;
 mod whose;
+mod wire;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_lite::StreamExt;
@@ -65,6 +66,7 @@ use kit_system::{input, lines};
 use rustix::process::{Resource, Rlimit, setrlimit};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Sender, channel};
+use tokio::sync::{Notify, watch};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
@@ -100,8 +102,8 @@ enum Heard {
     Line(Json),
     /// The menus of some connection are others than before.
     Registered,
-    /// A name has gone from the bus, or is another connection's now.
-    Moved { name: String, is_gone: bool },
+    /// The name that is watched has gone from the bus, or is another connection's now.
+    Moved(String, bool),
     /// The menu that was looked for, for that binding.
     Found(u64, Result<Address, &'static str>),
     /// Whether the registrar's name is ours; none if the bus did not say.
@@ -111,6 +113,52 @@ enum Heard {
 }
 
 pub use package::IMAGE_FOLDER;
+
+/// What the bus said last of the name that is watched: it takes no place in the queue of the shell's lines,
+/// however often the name comes and goes.
+#[derive(Default)]
+struct Moved {
+    said: Mutex<Option<(String, bool)>>,
+    changed: Notify,
+}
+
+/// Hears of this one name for as long as anyone holds a receiver of `is_on`, which is true once it is heard.
+/// The bus itself passes over what it says of every other name.
+async fn watch_name(conn: Connection, name: String, is_on: watch::Sender<bool>, moved: Arc<Moved>) {
+    let rule = || {
+        let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
+        zbus::Result::Ok(rule.arg(0, name.as_str())?.build())
+    };
+    let mut pauses = PAUSES.iter();
+    // (Never given up halfway: the bus would keep a subscription that nobody knows of.)
+    let mut heard = loop {
+        let heard = match rule() {
+            Ok(rule) => MessageStream::for_match_rule(rule, &conn, None).await,
+            Err(why) => Err(why),
+        };
+        is_on.send_replace(true);
+        match heard {
+            Ok(heard) => break heard,
+            Err(_) => {
+                let Some(pause) = pauses.next() else { return };
+                sleep(*pause).await;
+            }
+        }
+        if is_on.is_closed() {
+            return;
+        }
+    };
+    let over = || async {
+        is_on.closed().await;
+        None
+    };
+    while let Some(Ok(signal)) = or(over(), heard.next()).await {
+        if let Ok((_, _, new)) = signal.body().deserialize::<(String, String, String)>() {
+            *moved.said.lock().expect("no holder panics") = Some((name.clone(), new.is_empty()));
+            moved.changed.notify_one();
+        }
+    }
+}
 
 /// `group_of`: a process's control group, and `image`: the image's folder of declared menus (IMAGE_FOLDER), which the
 /// checks stand in for.
@@ -179,6 +227,7 @@ fn check(args: &[std::ffi::OsString]) -> ExitCode {
 
 async fn serve(group_of: GroupOf, image: PathBuf) -> ExitCode {
     let (tx, mut heard) = channel(WAITING);
+    let moved = Arc::new(Moved::default());
     let conn = match timeout(ANSWER * 3, connect(tx.clone())).await {
         Ok(Ok(conn)) => conn,
         Ok(Err(why)) => return failed(&why.to_string()),
@@ -209,6 +258,7 @@ async fn serve(group_of: GroupOf, image: PathBuf) -> ExitCode {
         image,
         languages: declared::languages(|name| std::env::var(name).ok()),
         tx,
+        moved: moved.clone(),
         registered: registered.clone(),
         registrar: None,
         kept: Vec::new(),
@@ -233,17 +283,24 @@ async fn serve(group_of: GroupOf, image: PathBuf) -> ExitCode {
             registered.changed.notified().await;
             Some(Heard::Registered)
         };
-        let next = or(changed, heard.recv());
+        let moves = async {
+            moved.changed.notified().await;
+            let said = moved.said.lock().expect("no holder panics").take();
+            said.map(|(name, is_gone)| Heard::Moved(name, is_gone))
+        };
+        // (The shell's lines before what an app can make the bus say again and again.)
+        let next = or(changed, or(heard.recv(), moves));
         let next = match [desk.look_at, desk.tell_at].into_iter().flatten().min() {
             Some(at) => timeout_at(at, next).await,
             None => Ok(next.await),
         };
         let Ok(next) = next else { continue };
-        let Some(next) = next else { return ExitCode::FAILURE };
+        // (Nothing: a move that was taken with the one before. The queue cannot end: the desk holds its sender.)
+        let Some(next) = next else { continue };
         match next {
             Heard::Line(line) => desk.line(&line).await,
             Heard::Registered => desk.registered(),
-            Heard::Moved { name, is_gone } => desk.moved(&name, is_gone),
+            Heard::Moved(name, is_gone) => desk.moved(&name, is_gone),
             Heard::Found(binding, found) => desk.found(binding, found),
             Heard::Owned(is_owned) => desk.owned(is_owned),
             Heard::InputEnded => {
@@ -266,10 +323,8 @@ fn failed(why: &str) -> ExitCode {
 /// The connection on which the menus are read. Whoever calls it is refused, whoever it is and whatever it
 /// asks: a sandbox's rights may let an app call it.
 async fn connect(tx: Sender<Heard>) -> zbus::Result<Connection> {
-    let conn = zbus::connection::Builder::session()?.build().await?;
-    let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
-    let mut names = MessageStream::for_match_rule(rule.build(), &conn, None).await?;
-    // (One at a time: a call can be as long as the bus allows, and bring open files with it.)
+    let conn = wire::session()?.build().await?;
+    // (One at a time: a call can be long, and bring open files with it.)
     let mut calls = MessageStream::for_match_rule(MatchRule::builder().msg_type(Type::MethodCall).build(), &conn, Some(1)).await?;
     let sender = conn.clone();
     tokio::spawn(async move {
@@ -278,16 +333,7 @@ async fn connect(tx: Sender<Heard>) -> zbus::Result<Connection> {
                 let _ = sender.send(&refusal).await;
             }
         }
-    });
-    tokio::spawn(async move {
-        while let Some(Ok(signal)) = names.next().await {
-            if let Ok((name, old, new)) = signal.body().deserialize::<(String, String, String)>()
-                // (A connection that comes is news to nobody. A name may have been waited for.)
-                && !(old.is_empty() && name.starts_with(':'))
-            {
-                let _ = tx.send(Heard::Moved { name, is_gone: new.is_empty() }).await;
-            }
-        }
+        let _ = tx.send(Heard::BusEnded).await;
         let _ = tx.send(Heard::BusEnded).await;
     });
     Ok(conn)
@@ -309,6 +355,8 @@ struct Front {
     /// While it is looked up whether that is its own.
     looking: Option<Task>,
     menu: Option<Menu>,
+    /// Held while the name it gave is watched; true once it is.
+    watch: Option<watch::Receiver<bool>>,
     /// What the app has declared, and that being shown, until its own menu takes over.
     declared: Option<Arc<Declared>>,
     instead: Option<Instead>,
@@ -327,6 +375,7 @@ impl Front {
             chosen: None,
             looking: None,
             menu: None,
+            watch: None,
             declared: None,
             instead: None,
         })
@@ -359,6 +408,7 @@ struct Desk {
     /// The person's, best first.
     languages: Vec<String>,
     tx: Sender<Heard>,
+    moved: Arc<Moved>,
     registered: Arc<Registered>,
     /// Once the shell has asked for it.
     registrar: Option<Task>,
@@ -593,9 +643,21 @@ impl Desk {
         if let Some(instead) = &front.instead {
             instead.expects(binding);
         }
+        if front.watch.is_none()
+            && let Some((name, _)) = &front.given
+        {
+            let (is_on, on) = watch::channel(false);
+            tokio::spawn(watch_name(conn.clone(), name.clone(), is_on, self.moved.clone()));
+            front.watch = Some(on);
+        }
         match (choice, front.client.clone()) {
             (Ok((service, path)), Some(client)) => {
+                let watched = front.watch.clone();
                 front.looking = Some(Task(tokio::spawn(async move {
+                    // (Heard before it is looked up, so that no move is missed.)
+                    if let Some(mut on) = watched {
+                        _ = timeout(ANSWER, on.wait_for(|is_on| *is_on)).await;
+                    }
                     let found = its_own(&conn, group_of, &client, &service, &path).await;
                     let _ = tx.send(Heard::Found(binding, found)).await;
                 })));

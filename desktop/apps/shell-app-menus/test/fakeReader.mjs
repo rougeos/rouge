@@ -11,6 +11,7 @@
 // - `/slow`: ready, and only after a quarter of a second. `/grows`: a menu that is opened has another item soon after,
 //   and the bar another title. A menu that is opened is ready; the one with the number 4 is not there.
 // - `/declared`: ready, and whole or opened its row is one of a declared menu, with a shortcut to press.
+// - `/dies`: it ends as it is told of it.
 // - An item with the number 99 is refused; one with the number 66 ends it.
 //
 // With FAKE_READER=otherwise it is another program, whose only line comes after its end.
@@ -43,6 +44,7 @@ createInterface({ input: process.stdin }).on("line", (text) => {
     if (place === before) return;
     before = place;
     if (front?.menus === undefined) return;
+    if (front.menus.path === "/dies") process.exit(5);
     if (front.menus.path === "/busy") rests(1000);
     if (front.menus.path === "/stuck") rests(20_000);
     if (front.menus.path === "/odd") process.stdout.write('null\n4\n"text"\n[]\nno json\n');
