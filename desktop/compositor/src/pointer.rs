@@ -16,7 +16,8 @@ use crate::{
     grabs,
     activation::Stroke,
     grabs::{MoveGrab, ResizeGrab},
-    state::{ClientGrab, Comp, client_id, has_buffer, tree_root, win_id},
+    menus::ClientGrab,
+    state::{Comp, client_id, has_buffer, tree_root, win_id},
 };
 
 /// Within this many points of a window's edge, a modifier drag resizes

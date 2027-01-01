@@ -24,7 +24,8 @@ use smithay::{
 
 use crate::leaving::told_at_once;
 use crate::screens::ScreenId;
-use crate::state::{Comp, has_buffer, popup_parent};
+use crate::menus::popup_parent;
+use crate::state::{Comp, has_buffer};
 
 /// The longest that the screen waits for the next menu: several times what one of ours takes.
 const MOST: Duration = Duration::from_millis(50);

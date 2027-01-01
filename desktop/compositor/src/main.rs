@@ -79,6 +79,7 @@ mod lines;
 #[path = "../../system/helper/src/loudness.rs"]
 mod loudness;
 mod menu_key;
+mod menus;
 mod minimize;
 mod numbers;
 mod pictures;

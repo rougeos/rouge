@@ -75,8 +75,8 @@ neighbors, read on 2026-12-27 (R). "As it is": what it does for a hidden desktop
 | **Menus and grabs** | | |
 | `scale.rs`, `end_menus_on`, `dismiss_popups` | Close the menus of every window of a screen, out of sight too: at a change of desktop, at the lock | **Change:** leave an agent's menus, or the person's swipe closes them |
 | `mode.rs`, `release_input` | Takes the input back from an app and closes the menus of its windows | **Change:** called for one side, it leaves the other's menus and grab |
-| `state.rs`, `popup_grab_allowed` | A menu needs a press, and a window in sight | **Change:** section 5 |
-| `state.rs`, `move_request`, `resize_request`, `drag_asked` | Need the serial of a press that is held | As they are: there is none |
+| `menus.rs`, `popup_grab_allowed` | A menu needs a press, and a window in sight | **Change:** section 5 |
+| `state.rs`, `move_request`, `resize_request`; `menus.rs`, `drag_asked` | Need the serial of a press that is held | As they are: there is none |
 | **Screens, scale, lookups, frames** | | |
 | `scale.rs`, `each_surface`, `lay_out_again`, `refit_to_usable`; `app_scale.rs`, `refresh_factors`; `mode.rs`, `mode_refit`; `scale.rs`, `change_screen`; `backend.rs`, `remove_screen`; `render.rs`, `forget_shown`, `answer_frames`; `state.rs`, `none_active` | Every window is told, or laid out again | As they are |
 | `screens.rs`, `window_screen`; `surface_screen`; `state.rs`, `window_for_surface`, `window_of`, `client_named`; `dialogs.rs`, `holder`, `belongs_to`, `let_go`, `place_over`; `grabs.rs`, `resize_commit`; `sessions.rs`, `session_names`, `name_had_no_more`; `apps.rs`, `apps_ask`, `launch_taken`; `feed.rs`, `feed_is_mapped` | Find one window, its screen, its name or its app | As they are |
@@ -379,7 +379,7 @@ without the checks (E). Pieces 1 to 5 are driven by the test socket.
 | 8 | **Text by keys to one app** | `agents.rs`, `layout.rs` | 200 | 6 | The trial's typing by turns, with a held key, an input method and a menu of the person's. Their text is whole |
 | 9 | **The live picture** (question 1, A) | a new protocol, `render.rs`; `kit/` | 400 | 5, the owner's answer | The app has no pixels of it. Another app that asks gets nothing. Out of sight it costs no frame |
 | 10 | **The visit** (question 1, B; question 2) | `desktops.rs`, `row.rs`, `swipe.rs` | 250 | 9 | The random run with visits. During one each word of section 8 says no, and the service reads nothing. After it, all of section 6 again |
-| 11 | **Menus that hold no input** | `state.rs`, `mode.rs`, `scale.rs` | 200 | 4 | Section 6: menus. An app of ours, its menu opened and a row chosen by name |
+| 11 | **Menus that hold no input** | `menus.rs`, `mode.rs`, `scale.rs` | 200 | 4 | Section 6: menus. An app of ours, its menu opened and a row chosen by name |
 | 12 | **A pointer of its own** (section 5) | `agents.rs`, `pointer.rs`, `render.rs` | 300 | 5, 8, a trial, the owner's word | A map moved and a place pressed in all five toolkits, while the person's pointer works in the same app |
 
 - **If only one thing is built now:** pieces 1 and 2. The overview and the captures need the same two names.
