@@ -517,6 +517,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
         out.data_may_be_lost = true;
     } else {
         std::fs::write(closing_mark(user), b"").map_err(|e| io(&closing_mark(user), e))?;
+        crate::changed::ring();
     }
     // First, through a mount of it here, flush it and ask whether its
     // writes reached the disk: a write the image's partition has no room
@@ -542,6 +543,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
             Ok(Flush::GivenUp(why)) => {
                 let Some(h) = held_elsewhere(user) else {
                     let _ = std::fs::remove_file(closing_mark(user));
+                    crate::changed::ring();
                     return Err(format!("{OWN_STEP} (its flush: {why})"));
                 };
                 rouge_peer::log!("{user}: the flush is still running at the ceiling ({why}), and the folder is held by {h}: the held path");
@@ -564,6 +566,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
     if let Err(e) = between(flushed, deadline) {
         if !out.data_may_be_lost {
             let _ = std::fs::remove_file(closing_mark(user));
+            crate::changed::ring();
         }
         return Err(e);
     }
@@ -687,6 +690,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
     lost(user, &out);
     if out.left_mounted.is_none() {
         let _ = std::fs::remove_file(closing_mark(user));
+        crate::changed::ring();
     }
     Ok(out)
 }
@@ -1174,6 +1178,7 @@ pub fn clear_stale(user: &str) -> Res<bool> {
     }
     // A close that ended but was cut short before it took its mark away.
     let _ = std::fs::remove_file(closing_mark(user));
+    crate::changed::ring();
     if mounts::is_mounted(&home) || live_mapping(user)?.is_none() {
         return Ok(false);
     }

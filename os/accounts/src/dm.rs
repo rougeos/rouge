@@ -230,13 +230,17 @@ pub(crate) fn rename(name: &str, to: &str) -> Res<()> {
     }
     let mut p = to.as_bytes().to_vec();
     p.push(0);
-    call(DEV_RENAME, name, 0, 0, &p, 0).map(|_| ()).map_err(|e| format!("rename {name} to {to}: {e}"))
+    let renamed = call(DEV_RENAME, name, 0, 0, &p, 0).map(|_| ()).map_err(|e| format!("rename {name} to {to}: {e}"));
+    crate::changed::ring();
+    renamed
 }
 
 /// Remove the mapping now if nothing holds it, or else as soon as the last
 /// holder lets go (the kernel's deferred removal).
 fn remove_deferred(name: &str) -> Res<()> {
-    match call(DEV_REMOVE, name, DEFERRED_REMOVE, 0, &[], 0) {
+    let removed = call(DEV_REMOVE, name, DEFERRED_REMOVE, 0, &[], 0);
+    crate::changed::ring();
+    match removed {
         Ok(_) => Ok(()),
         Err(e) if no_device(&e) => Ok(()),
         Err(e) => Err(format!("remove {name}: {e}")),
