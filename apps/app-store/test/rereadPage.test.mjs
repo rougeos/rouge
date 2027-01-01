@@ -28,7 +28,7 @@ const offline = { ...source, name: "second", title: "Second", catalogue: undefin
   catalogue_missing: "never-fetched", catalogue_fetch: "offline" };
 const LINE = "You’re offline. Connect to a network to get all apps.";
 
-async function open(t, name) {
+async function open(t, name, readIcon, read) {
   const db = await LiveDb.open(join(folder, name));
   createStoreIndex(db);
   setDb(db);
@@ -38,8 +38,9 @@ async function open(t, name) {
     calls.push({ method, signal, onProgress, resolve });
     return promise;
   }
-  const services = marketSession("manage", call, call, async (_, arch) => Array.from({ length: 12 }, (_, n) =>
-    ({ bundle: `app/org.example.Map${n}/${arch}/stable`, name: "Map " + n })));
+  const maps = async (_, arch) => Array.from({ length: 12 }, (_, n) =>
+    ({ bundle: `app/org.example.Map${n}/${arch}/stable`, name: "Map " + n }));
+  const services = marketSession("manage", call, call, read ?? maps, readIcon);
   const surface = {};
   function listen(hear, of) {
     of.hear = hear;
@@ -157,4 +158,48 @@ test("T3037 Library stays through a reread", async t => {
   await s.list([source], "v2", [copy]);
   assert.deepEqual(s.shows(), before);
   assert.ok(s.element() === element, "the same element");
+});
+
+/** Two apps with a picture each, and the pictures that were read for them. */
+async function pictured(t, name) {
+  const images = [];
+  const readIcon = async (row) => {
+    const image = { bundle: row.bundle, releases: 0, release() { this.releases++; } };
+    images.push(image);
+    return image;
+  };
+  // Another edition of the catalogue has the second app under another bundle.
+  const read = async (from, arch) => [0, 1].map(n => ({
+    bundle: `app/org.example.Map${n}/${arch}/${n && from.catalogue.mark !== "edition" ? "next" : "stable"}`,
+    name: "Map " + n, artwork: [{ type: "cached", name: `map${n}.png`, width: 64, height: 64 }],
+  }));
+  const s = await open(t, name, readIcon, read);
+  await s.watch("v1");
+  await s.list([source], "v1");
+  const icons = () => s.screen.root.findAllByType(AppTile).map(tile => tile.props.app.icon);
+  const before = icons();
+  assert.equal(before.filter(Boolean).length, 2);
+  await s.watch("v2");
+  const kept = () => {
+    assert.ok(icons().every((icon, i) => icon === before[i]), "the same pictures");
+    assert.deepEqual(before.map(image => image.releases), [0, 0]);
+  };
+  kept();
+  return { s, images, icons, before, kept };
+}
+
+test("T3037 a picture stays through a reread, and into its answer", async t => {
+  const { s, images, kept } = await pictured(t, "pictures");
+  await s.list([source], "v2");
+  kept();
+  assert.equal(images.length, 2);
+});
+
+test("T3037 a picture of another catalogue or another bundle replaces the held one", async t => {
+  const { s, images, icons, before } = await pictured(t, "edition");
+  await s.list([{ ...source, catalogue: { ...source.catalogue, mark: "next" } }], "v2");
+  assert.deepEqual(before.map(image => image.releases), [1, 1]);
+  assert.equal(images.length, 4);
+  assert.ok(icons().every((icon, i) => icon === images[i + 2]));
+  assert.match(images[3].bundle, /Map1\/.*\/next$/);
 });
