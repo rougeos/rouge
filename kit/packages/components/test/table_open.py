@@ -14,6 +14,8 @@ a folder is absent (`isAbsent`, T772): all that is held of it here holds of a ro
 - a table that opens some of its rows (`isOpenable`, T1001): the others are selected as before, by
   the pointer and by a client, a double press opens nothing there, and they are not offered Open. A
   row whose answer changes under its key gains and loses the action;
+- one run of quick presses opens once, however long it is; two runs with a pause between them open
+  twice; a run that began on another row opens nothing;
 - while a name is edited, a client's Open changes nothing: not the draft, the field's focus or the
   selection. After it, the same action opens once.
 
@@ -30,9 +32,9 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import click, key, typed, wait_for  # noqa: E402
+from driving import centre, click, key, typed, wait_for  # noqa: E402
 from reading import out  # noqa: E402
-from kitapp import App  # noqa: E402
+from kitapp import App, pointer  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "tableOpen.mjs")
 ACTION = "org.a11y.atspi.Action"
@@ -193,6 +195,36 @@ def openable(a):
     check("table-open.opens-once-after-the-edit", s == {**before, "selected": "music", "entered": f"{before['entered']},music"}, s)
 
 
+def quick(a, *ids):
+    """A press on each of these rows in turn, as quickly as the pointer can, after a pause that ends
+    the run before."""
+    places = [centre(a, id) for id in ids]
+    time.sleep(1.2)  # past the double press's interval
+    for x, y in places:
+        pointer("move", int(x), int(y))
+        pointer("click")
+    time.sleep(0.6)
+    a.inspect.idle(5)
+
+
+def runs(a):
+    click(a, "v-report")
+    before = becomes(a, selected="report")["entered"]
+    entered = lambda times: ",".join([before] + ["projects"] * times)
+    quick(a, "v-projects", "v-projects", "v-projects", "v-projects")
+    s = state(a)
+    check("table-open.four-quick-presses-open-once", s["entered"] == entered(1), {**s, "before": before})
+    before = s["entered"]
+    quick(a, "v-projects", "v-projects")
+    quick(a, "v-projects", "v-projects")
+    s = state(a)
+    check("table-open.two-double-presses-open-twice", s["entered"] == entered(2), {**s, "before": before})
+    before = s["entered"]
+    quick(a, "v-music", "v-projects")
+    s = state(a)
+    check("table-open.a-press-of-another-row-is-no-double-press", s["entered"] == before and s["selected"] == "projects", {**s, "before": before})
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("table-open.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
@@ -203,7 +235,7 @@ def main():
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (pointer_and_keys, client, openable):
+        for part in (pointer_and_keys, client, openable, runs):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001

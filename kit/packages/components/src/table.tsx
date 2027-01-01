@@ -475,8 +475,8 @@ export interface TableProps<T> {
   /** Rows that `onOpen` can do something with; every row, when left out. A double press on another row
    *  only selects it, and assistive technology is not offered the action Open there. */
   readonly isOpenable?: (row: T) => boolean;
-  /** The selected rows were opened: a double press on a row (AppKit's double action), or a row's
-   *  action Open, which assistive technology is offered when this is given as the table appears.
+  /** The selected rows were opened: a double press on a row (AppKit's double action; once for a
+   *  run of quick presses, however long), or a row's action Open, which assistive technology is offered when this is given as the table appears.
    *  Neither opens while a cell is edited, and `isOpenable` says which rows have it. Return is the
    *  window's (its default button, or a command), as is a key with the shortcut modifier. */
   readonly onOpen?: (keys: string[]) => void;
@@ -1375,8 +1375,9 @@ export function Table<T>(props: TableProps<T>) {
                   return;
                 }
                 s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
-                // The second press of a double press opens what the first selected.
-                if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
+                // The second press of a double press opens what the first selected. A third or a fourth
+                // of the same run opens nothing more.
+                if ((e?.count ?? 1) === 2 && !e?.shift && !e?.cmd) {
                   activate.current(String(r.key));
                 }
               }}
