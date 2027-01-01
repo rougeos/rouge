@@ -44,29 +44,29 @@ def watch(a, c, phase, seconds):
     end, n, bad, seen = time.time() + seconds, 0, 0, set()
     while time.time() < end:
         first = rows(a.tree(), [])
-        client = bus(c, c.root, [])
+        client = bus(c, c.root, []) if c else []
         second = rows(a.tree(), [])
         if first != second:
             continue
         n += 1
         seen.add(json.dumps(first))
-        if wrong(first) or wrong(client):
+        if wrong(first) or (client and wrong(client)):
             bad += 1
             if bad <= 4:
                 print(f"WRONG {phase}: ours={json.dumps(first)} bus={json.dumps(client)}", flush=True)
-                a.inspect.snapshot(os.path.join(OUT, f"tm-{phase}-{bad}.png"))
+                a.inspect.snapshot(os.path.join(OUT, f"tm-{os.environ.get('PAINTER')}-{phase}-{bad}.png"))
         time.sleep(0.07)
     print(f"{'FAIL' if bad else 'PASS'} taskmanager.{phase}: {bad} wrong of {n} readings, {len(seen)} different", flush=True)
     for s in list(seen)[:5]:
         print("  sample", s, flush=True)
 
 
-a = App(bundle=os.path.join(KIT, "..", "apps", "task-manager", "dist", "repro.mjs"), size="640x460", env={})
+a = App(bundle=os.path.join(KIT, "..", "apps", "task-manager", "dist", "repro.mjs"), size="640x460", painter=os.environ.get("PAINTER", "cpu"))
 try:
     a.wait_first_frame()
     a.wait_sockets()
     time.sleep(1.0)
-    c = Client(a.p.pid)
+    c = Client(a.p.pid) if os.environ.get("READER") == "1" else None
     watch(a, c, "plain", 15)
     for _ in range(20):
         try:
@@ -83,4 +83,5 @@ try:
         time.sleep(0.15)
         watch(a, c, f"back{round_}", 2.5)
 finally:
+    print(open(a.err_path).read()[-1500:])
     a.stop()
