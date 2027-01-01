@@ -33,8 +33,10 @@ type Ended (id: string, name: string, cause: Cause)
 #             what was already there.
 # One that failed for lack of network is tried again by itself: by a List, a
 # minute or more after it failed (not on a metered line), at the next sign-in
-# or the service's next start. After every other failure, and after Stop, the
-# retry is the person's. One that a restart or a sign-out cut goes on.
+# or the service's next start. While the line is metered, List says such a one
+# as waiting with reason metered, not as failed. After every other failure, and
+# after Stop, the retry is the person's. One that a restart or a sign-out cut
+# goes on.
 # reason: metered (with waiting only); with fetching, no_network (below);
 # with failed: no_network (the person's network or the registry cannot be
 # reached), disk_full, not_found (the registry has no such image), broken (the download
@@ -50,8 +52,8 @@ type Ended (id: string, name: string, cause: Cause)
 # minutes after its start, or at once where there is an error). So it goes on
 # by itself after an outage of any length while somebody calls List, and
 # otherwise after one of under ten minutes. One that began on an unmetered line
-# asks for nothing anew on a metered one: it ends there as failed with
-# no_network, and a List goes on with it once the line is not metered.
+# asks for nothing anew on a metered one: it ends there, List says waiting with
+# reason metered, and a List goes on with it once the line is not metered.
 # received and total are bytes of the layers known so far, so total can grow
 # while the download goes on; both are left out when not known.
 type SetupState (waiting, fetching, ready, failed)
@@ -62,12 +64,17 @@ type Setup (state: SetupState, reason: ?SetupReason, received: ?int, total: ?int
 # shades are the reader's own. A new environment gets a random one that no other
 # has, while one is left; SetColor changes it. One made before there were colors
 # has one worked out from its id, the same at every read.
+# restart_needed: as SetFolders answers it for the folders set now. What runs
+# in it has other folders, until it is stopped or nothing of the person's runs
+# in it any more. Worked out at each List. A client that stays connected counts;
+# List gives one that is leaving 200 ms to go, SetFolders 2 s.
 type Environment (
   id: string,
   name: string,
   color: string,
   folders: []string,
   state: State,
+  restart_needed: bool,
   apps: []string,
   sessions: []Session,
   ended: []Ended,
@@ -118,8 +125,9 @@ method Rename(environment: string, name: string) -> ()
 # record alone: no session, link, folder or engine is touched.
 method SetColor(environment: string, color: string) -> ()
 # restart_needed: something runs in it (a session's shell, a program or a
-# container of the person's, a client that stays connected), so it keeps the
-# folders it had until it is stopped (Stop). One that runs for nobody is started
+# container of the person's, a client that stays connected) and it was started
+# with other folders than these, so it keeps those until it is stopped (Stop).
+# List says the same for as long as it is so. One that runs for nobody is started
 # anew by itself at its next use, a download going on or not. Links to the
 # environment follow.
 method SetFolders(environment: string, folders: []string) -> (restart_needed: bool)

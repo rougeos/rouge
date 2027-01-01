@@ -11,7 +11,8 @@
 use crate::frame;
 use crate::link::{self, Link};
 use crate::record::{COLORS, Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
-use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, remove, rename, set_color, set_folders, start, state};
+use crate::{LOOK, add, checked_folders, checked_name, client, first, halt, image, keeps_other_folders, main_container, remove, rename, set_color,
+            set_folders, start, state};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -654,6 +655,7 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
                     json!({"id": r.id, "name": r.name, "color": r.color(), "folders": r.folders, "image": r.image,
                            "setup": image::setup(person, &r),
                            "state": if running { "running" } else { "stopped" }, "apps": apps,
+                           "restart_needed": keeps_other_folders(person, &r, running, LOOK),
                            "sessions": sessions_of(person, &r.id), "ended": []})
                 })
                 .collect();

@@ -524,6 +524,11 @@ fn setup_on(person: &Person, record: &Record, network: &Path) -> Value {
             }
             return Ok(state);
         }
+        // Still wanted, and a metered line is not tried by itself (`due`): it
+        // waits for another line.
+        if said["state"] == "failed" && said["reason"] == "no_network" && wish(person, id).is_some() && is_metered(network) {
+            return Ok(waiting());
+        }
         if let Some(said) = said.as_object_mut() {
             said.remove("token");
             said.remove("at");
@@ -1328,6 +1333,32 @@ mod tests {
         // One that no download starts for by itself is not waiting for the line.
         unwanted(&person, &record.id).unwrap();
         assert_eq!(said(), json!({"state": "waiting"}));
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn one_that_failed_for_the_network_and_is_wanted_waits_for_a_line_that_is_not_metered() {
+        let (top, person, record) = someone();
+        let network = top.join("state.json");
+        let said = |metered: bool| {
+            std::fs::write(&network, json!({"version": 1, "metered": metered}).to_string()).unwrap();
+            setup_on(&person, &record, &network)
+        };
+        let failed = |reason: &str| {
+            write_state(&person, &record.id, &json!({"token": "t", "state": "failed", "reason": reason, "at": 0})).unwrap();
+        };
+        let as_it_is = |reason: &str| json!({"state": "failed", "reason": reason});
+        write_wish(&person, &record.id, "tried").unwrap();
+        failed("no_network");
+        assert_eq!(said(false), as_it_is("no_network"));
+        assert_eq!(said(true), json!({"state": "waiting", "reason": "metered"}));
+        // Another failure is the person's to try again, on any line.
+        failed("disk_full");
+        assert_eq!(said(true), as_it_is("disk_full"));
+        // One that is wanted no more does not wait.
+        failed("no_network");
+        unwanted(&person, &record.id).unwrap();
+        assert_eq!(said(true), as_it_is("no_network"));
         std::fs::remove_dir_all(top).unwrap();
     }
 

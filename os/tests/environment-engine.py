@@ -20,7 +20,7 @@ image (T2867). Their image comes from a registry that the test serves itself,
 in the person's network. EE49 is the list of images to choose from and EE50 the
 installed apps that ask to run commands (T2937). The download starts when the
 environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
-while an engine runs for nobody. EE53 is the person's account name in the
+while an engine runs for nobody, and what `List` says of it (T3015). EE53 is the person's account name in the
 environment and EE54 a linked app's terminal that is gone (T2988). EE55 is a
 download that receives nothing, and one whose connection dies without a word;
 EE56 one that loses its network (T3010).
@@ -2952,10 +2952,16 @@ def sees_second(env):
     return "seen" if seen else "not there"
 
 
+def restart_of(env):
+    """What `List` says of a restart."""
+    return next(e["restart_needed"] for e in answered("List")["environments"] if e["id"] == env)
+
+
 def ee52():
     """Folders changed while an engine runs (T2986): one that runs for nobody
     neither asks for a restart nor misses a folder; one with a program does not
-    lose it."""
+    lose it. `List` says the same as `SetFolders` for as long as it is so
+    (T3015)."""
     ctl("start", "rouge-environments-sessions.socket")
     checks, said, made = {}, {}, []
     both = [WORK, SECOND]
@@ -2973,6 +2979,7 @@ def ee52():
         env = create("After")
         checks["downloaded"] = fetched(env) == {"state": "ready"}
         checks["changed after the download: no restart is asked for"] = change("after", env)
+        checks["List: nothing runs, no restart"] = restart_of(env) is False
         said["after, session"] = sees_second(env)
         checks["and a session sees the new folder"] = said["after, session"] == "seen"
         # The main container runs on, with nothing of the person's in it.
@@ -2985,6 +2992,12 @@ def ee52():
         change("client", env, [WORK])
         client.close()
         checks["with a client that stays connected, a restart is needed"] = said["client"] == {"restart_needed": True}
+        client = socket.socket(socket.AF_UNIX)
+        client.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+        time.sleep(1)
+        checks["List says it while the client stays"] = restart_of(env) is True
+        client.close()
+        checks["List: and not once it has gone"] = bool(waited(lambda: restart_of(env) is False, 10))
         change("client gone", env)
         checks["and none once it has gone"] = said["client gone"] == {"restart_needed": False}
 
@@ -3004,6 +3017,35 @@ def ee52():
         checks["with it, a restart is needed"] = said["server"] == {"restart_needed": True}
         sees_second(env)
         checks["and it lives after a session is asked for"] = podman(env, "ps", "--format", "{{.Names}}")[1].split().count("server") == 1
+        answered("Remove", environment=env)
+
+        env = create("Session")
+        checks["downloaded, for a session"] = fetched(env) == {"state": "ready"}
+        session = session_of(env)
+        change("open", env)
+        checks["with a session open, a restart is needed"] = said["open"] == {"restart_needed": True}
+        checks["List says so"] = restart_of(env) is True
+        serve_again()
+        checks["and still after the service was started again"] = restart_of(env) is True and len(listed(env)) == 1
+        checks["changed back: none"] = change("open, back", env, [WORK])
+        checks["List: changed back, no restart"] = restart_of(env) is False
+        change("open again", env)
+        checks["List: changed once more, a restart"] = restart_of(env) is True
+        answered("Stop", environment=env)
+        checks["List: after a Stop, none"] = restart_of(env) is False
+        checks["nor does SetFolders ask for one then"] = change("stopped", env)
+        session = session_of(env)
+        change("open, then ended", env, [WORK])
+        checks["a restart is needed again"] = restart_of(env) is True
+        answered("EndSession", environment=env, session=session)
+        checks["List: the session ended, nothing runs, none"] = bool(waited(lambda: restart_of(env) is False, 10))
+        session = session_of(env)
+        checks["List: a new session has the new folders, none"] = restart_of(env) is False
+        one = attach(env, session)
+        one.has(REPLAYED)
+        one.type(f"test -e {SECOND}/MARK-second || echo go''ne\r")
+        checks["and it has them"] = one.sees("gone\r\n", 30)
+        one.close()
         answered("Remove", environment=env)
 
         registry.mode("slow")
@@ -3353,9 +3395,9 @@ def ee56():
         env = cut("Moved to a metered line")
         line(True)
         registry = Registry()
-        held = waited(lambda: (s := setup_of(env))["state"] == "failed" and s, 90)
-        checks["a metered line: no new pull, and it says no_network"] = (
-            held == {"state": "failed", "reason": "no_network"} and not is_there(env))
+        waits = {"state": "waiting", "reason": "metered"}
+        held = waited(lambda: (s := setup_of(env)) == waits and s, 90)
+        checks["a metered line: no new pull, and it waits for another"] = held == waits and not is_there(env)
         # Past the minute after which a List tries again.
         time.sleep(65)
         checks["nor does a List there begin one"] = setup_of(env) == held and not is_there(env) and wished(env)
