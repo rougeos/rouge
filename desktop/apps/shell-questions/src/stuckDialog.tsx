@@ -1,5 +1,6 @@
 // The message on a window whose app does not answer (T662, T2857), as the owner approved it: the
-// library's dialog. "Wait" is Return and Escape: the destructive button is not the default.
+// library's dialog. Nobody asked to lose anything, so no button is the default: "Wait" is Escape, and
+// Return does nothing.
 import type { FC } from "react";
 import { Dialog } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
@@ -25,6 +26,6 @@ export const StuckDialog: FC<StuckDialogProps> = props => {
 
   return (
     <Dialog title={t`Not Answering`} description={t`${appName} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost.`}
-      confirmLabel={t`Force Quit`} cancelLabel={t`Wait`} isDestructive hasOwnSurface isUnasked testID="stuck-question" onConfirm={onForceQuit} onCancel={onWait} />
+      confirmLabel={t`Force Quit`} cancelLabel={t`Wait`} loss="warned" hasOwnSurface isUnasked testID="stuck-question" onConfirm={onForceQuit} onCancel={onWait} />
   );
 };

@@ -1,8 +1,8 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Twelve today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Thirteen today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
-copying one to another folder in the same way, making a folder and having it open, opening a folder
+copying one to another folder in the same way, making a folder and having it open, giving it what another folder has beside its content, opening a folder
 below an open one without leaving it, moving an item to the Trash and back, removing one from it for good, opening one only if it
 is a regular file, knowing later whether an item is still the same one, holding items through an
 action and letting go of a volume's, and telling which links lead to a folder inside the person's
@@ -151,8 +151,11 @@ const result = await copyWithoutReplacing(
 - **Given `item`**, the identity `identifyEntries` gave, only that file is copied: another one that has
   come under the name is `otherItem`, and so is one that nothing proves. What is compared is the file
   that was opened, so what is copied is what was compared, whatever happens to the name meanwhile.
-- Its permissions and its modification date come with it, where the volume can hold them. Not kept
-  today: extended attributes, and the holes of a sparse file, which take their full size.
+- Its permissions, its modification date, its attributes and its access list come with it: see
+  [What comes with a copy](#what-comes-with-a-copy).
+- **A file with holes** (a disk image) takes no more room as a copy on Linux, where the destination
+  has holes too: blocks of zeros are not written. Its size is read through, and `completedBytes` counts
+  it. macOS gives room to what is skipped: a copy that is written there can take the whole size.
 
 **`onProgress`** is called at most every 100 ms and at each change of `phase`:
 
@@ -180,7 +183,7 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
 
 | `kind` | |
 | --- | --- |
-| `copied` | Done, with `completedBytes` and `isShared`. |
+| `copied` | Done, with `completedBytes`, `isShared` and `notKept`, empty when all came. |
 | `exists` | The destination has an item of that name. `sizes` has the `incoming` and the `existing` one, in bytes; it is missing if that item is not a regular file, or came while the file was copied. |
 | `missing` | The source has no entry of that name. An open file is never `missing`. |
 | `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device; or the open file is not a regular file. |
@@ -196,6 +199,57 @@ name already is `copied`, and a cancel can take a moment, in `finalizing` and on
   back is not noticed.
 - To move a file to another volume, do not delete the source on `copied` alone: the name may not have
   reached the disk yet. That is not part of this package today.
+
+### What comes with a copy
+
+| What | Comes |
+| --- | --- |
+| Content, modification date | Yes. A volume that cannot hold the date, as some shares, leaves the time of the copy. |
+| Permissions | Read, write and run for the owner, the group and the others; never the set-user and set-group bits. FAT has none: the copy has the stick's own. |
+| The group's and the others' rights | The copy's group is the person's, or the destination folder's. Where it is another than the file's, the group and the others each get only what both had: `0640` becomes `0600`, `0664` becomes `0644`, `0644` stays. In an access list the same goes for the owning group and the others; named entries stay. The copy's group is not changed: a shared folder's own group is meant. |
+| Attributes (`user.*` on Linux) | Where a download came from, tags, a comment: names and values as they are. On macOS every attribute, the mark of a download among them. |
+| `security.*`, `trusted.*` | Never. They are the system's own and hold rights and labels, which a copy must not be given. |
+| `user.document-portal.*` | Never. They say where the file that the portal shows is, which is not true of a copy. |
+| Access list (Linux) | Yes, in place of the one that the destination's folder would give. A file without one, in a folder with a default list, gets that list's named people and groups, as the folder's rule says. Its numbers are those of this computer: on a disk taken to another one they can mean other people. |
+| Access list (macOS) | No. The copy has what its folder gives. |
+| Owner, group | No: the copy is the person's. |
+
+**`notKept` says what did not come**, of the copy that was made all the same:
+
+- `attributes`: the destination takes none (FAT, exFAT, some shares), has no room for one (ext4 holds
+  about 4 kB for each file, btrfs 16 kB for each value), or one could not be read. At most 64 kB is
+  read of one value and 1 MiB of all.
+- `accessList`: the destination takes none. The copy is then the person's alone: its group and others
+  have no rights. So too a folder whose default list did not come.
+
+A copy is its own file: to move to another volume by copying, say what `notKept` holds before the first
+file is removed.
+
+## `copyAttributes(from, to)`
+
+Gives the open folder `to` what the open folder `from` has beside its content and its times: its
+attributes, its permissions, its access list and the default one, which it gives to what is made in
+it. The answer is `{ kind: "copied", notKept }`, with the words above, or `{ kind: "failed", code,
+side }` when one of the two is no folder (`ENOTDIR`) and nothing was changed.
+
+```ts
+const made = await createFolder(archive, "Trips", { mode: 0o700 });
+if (made.kind === "created") {
+  await copyTheContent(trips, made.folder);
+  const { kind } = await copyAttributes(trips, made.folder);
+}
+```
+
+- **Call it when the content is there.** A folder that may not be written in would else take none, and
+  its default list would say what the copies in it get.
+- **Set no mode yourself.** With an access list, the group bits of a folder's mode are the list's mask
+  and not what the group has: a mode set from them can give the group more than the first folder did.
+- [What comes with a copy](#what-comes-with-a-copy) holds for folders too: the group's and the
+  others' rights, in the default list as well, and neither the set-user nor the set-group bit comes.
+  The bit that gives new items the folder's group stays as `to` has it; the group is not carried.
+- Permissions that the volume does not hold stay as they are.
+- It runs on Node's thread pool. Set the folder's times after it or before: it does not change the
+  modification date.
 
 ### Copying a file that is already open
 
@@ -251,8 +305,8 @@ try {
 - **`folder`** is what every operation here takes as a `directory`, `createFolder` too. Whoever made it
   closes it, as a file of [`openRegularFile`](#openregularfiledirectory-name).
 - **`mode`** is its permissions, less what the process's mask takes away: `0o777`, as for `mkdir`. For a
-  copy give `0o700`, so that nobody else sees it half filled, and set the source's permissions and date
-  when it is full: `fchmod` and `futimes` with `folder.fd`.
+  copy give `0o700`, so that nobody else sees it half filled; when it is full, call
+  [`copyAttributes`](#copyattributesfrom-to) and set the date (`futimes` with `folder.fd`).
 - It does not block: it runs on Node's thread pool.
 
 | `kind` | |
@@ -821,6 +875,7 @@ The operations are in `kit_core::fs`, with the same results:
 - `open_regular_file` (`crates/core/src/fs/open.rs`): `Result<File, OpenError>`.
 - `copy_without_replacing` (`crates/core/src/fs/copy.rs`): `Result<Copied, CopyError>`. It blocks until
   the end, so give it a thread; a `CopyControl` shared with it has the count and the cancel.
+- `copy_attributes` (`crates/core/src/fs/attributes.rs`): `Result<NotKept, (Side, io::Error)>`.
 - `create_folder` (`crates/core/src/fs/folder.rs`): `Result<File, CreateFolderError>`; its `Unproven` is
   the one after which a folder can have been left.
 - `move_to_trash`, `put_back` and `read_trash_record` (`crates/core/src/fs/trash.rs`):

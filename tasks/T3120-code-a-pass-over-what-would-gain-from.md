@@ -1,0 +1,30 @@
+---
+id: T3120
+title: Code: a pass over what would gain from being put in order
+status: in-progress
+owner: kit-coordinator
+area: kit
+created: 2027-01-01
+updated: 2027-01-01T21:32Z
+parent: T3101
+---
+
+## Goal
+
+The owner, 2027-01-01, on T3101: “Regardless of Effect or not, let's do a pass to identify places in the current codebase that could benefit from refactoring, using common helpers, moving files around for better structure.”
+
+Looked for: the same thing written several times that one helper could do; files that have grown too large or hold several things; folders in which a thing is not where one looks for it; code that nobody uses; two ways of doing one thing.
+
+It is a reading first. Nothing is moved before the list has been read and put in order, as a moved file costs every branch that is open. Kit reads kit/ and desktop/, Apps reads apps/.
+
+## Done when
+
+- [ ] A list of the places worth changing in kit/ and desktop/, each with what is wrong today, what it would be, its size, its risk and what it saves
+- [ ] The same for apps/, by Apps, in the same form
+- [ ] The owner has the short version: what we do, in which order, and what we leave alone
+- [ ] The first pieces are done, each with no change in behavior
+
+## Log
+
+- 2027-01-01T21:32Z started
+- 2027-01-01T21:32Z Reading kit/ and desktop/ as on kit/joint-94, read only; findings will go to build/handoff-kit/T3120-findings.md (kit-coordinator's reader)

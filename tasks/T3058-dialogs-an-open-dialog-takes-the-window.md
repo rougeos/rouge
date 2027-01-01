@@ -1,11 +1,11 @@
 ---
 id: T3058
 title: Dialogs: an open dialog takes the window’s commands
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:56Z
 parent: T3055
 ---
 
@@ -39,3 +39,11 @@ This is what the commands’ documentation says of a dialog already.
 - 2027-01-01T13:42Z Files’ part read by the apps coordinator: kit/t3058-files-dialog, 0050c9c52b. The question of a window that cannot be saved is drawn inside the window’s commands now, so Close Window waits for its answer. A question with no window of its own to stand in keeps its own window, as before. Files’ whole suite runs on both processors (53146622357, 53146633429).
 - 2027-01-01T13:47Z Apps: Files' half is ready on kit/t3058-files-dialog at 0050c9c52b, from desktop 92 (613f0049c5). Files' whole suite passes on both processors: 1063 pass, 1 skipped (53146622357, 53146633429). No window check was run for it.
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42
+- 2027-01-01T17:46Z Image 42, x86_64 hosted (run 53173215669), Settings with Rename open: Control-F, Control-W, Control-N, Alt-Left do nothing, File > Close Window is off, select all, copy and paste work in the field, and Control-F works again after. Right. Files' half is in a further run.
+- 2027-01-01T18:10Z Seen on image 42: right in Settings. Files follows
+- 2027-01-01T18:30Z Image 42, x86_64 hosted (run 53179442633), Files with 'Couldn't Open' up: Control-N, Control-Shift-N, Control-W, Control-F, Delete, Control-A, Control-Z, Alt-Up and Control-O do nothing, File and Edit are off in the bar, and all is back after it closes. Right, with Settings' half.
+- 2027-01-01T18:56Z done
+
+## Result
+
+With a dialog open, the shortcuts and menu items of the window behind it do nothing, and they work again when it closes. Copy and paste go on working in a dialog's own field. Seen by Apps on image 42 in Settings and in Files; a field in a dialog was tried in Settings only. On main with desktop 92.

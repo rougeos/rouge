@@ -1,11 +1,11 @@
 ---
 id: T2968
 title: Windows: an app's own dialog opens hidden behind its window, and the app looks frozen (VS Code)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:10Z
 parent: T826
 ---
 
@@ -19,9 +19,9 @@ Likely cause, from the compositor's code: `opens_in_front` compares the client's
 
 ## Done when
 
-- [ ] In VS Code from Flathub, Ctrl+K Ctrl+O and the question after a setting that needs a restart both open in front of its window, with the keyboard
-- [ ] A press on the app's icon in the Dock brings such a dialog forward too
-- [ ] A window of another app still does not come in front unasked
+- [x] In VS Code from Flathub, Ctrl+K Ctrl+O and the question after a setting that needs a restart both open in front of its window, with the keyboard
+- [x] A press on the app's icon in the Dock brings such a dialog forward too
+- [x] A window of another app still does not come in front unasked
 
 ## Log
 
@@ -54,3 +54,17 @@ Likely cause, from the compositor's code: `opens_in_front` compares the client's
 - 2027-01-01T13:16Z Last half done at kit/t2968-with-window 1eae861259. Green on arm64 and x86_64 with both painters; red with the rule taken out, and red with the newest window picked in place of the one used last. Command-Tab already brought both windows, so the rule is the Dock's alone. Not seen with VS Code on a real computer.
 - 2027-01-01T13:18Z Read by the coordinator and joined into desktop 92 (984e55502a). Left: VS Code's own question from the Dock, tried on an installed system with 92
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42
+- 2027-01-01T17:27Z Image 42, x86_64 hosted (run 53171630113), VS Code from Flathub: Control-K Control-O and the restart question open in front with the keyboard, and with Settings taken to the front a press on VS Code in the dock brings each forward with the keyboard. A question raised while another app is in front is being checked in a further run.
+- 2027-01-01T17:31Z Seen on image 42, in VS Code: both dialogs open in front of its window, and a press on its icon in the dock brings them forward. Still being looked at: that another app's window does not come in front unasked
+- 2027-01-01T17:31Z checked: In VS Code from Flathub, Ctrl+K Ctrl+O and the question after a setting that needs a restart both open in front of its window, with the keyboard
+- 2027-01-01T17:31Z checked: A press on the app's icon in the Dock brings such a dialog forward too
+- 2027-01-01T17:53Z Image 42: a window raised by VS Code while another app is in front does not take the keyboard (run 53174756811, a file dialog). VS Code's own restart question cannot be raised unasked: it asks nothing while it is not in front (runs 53171630113, 53173147095).
+- 2027-01-01T17:53Z checked: In VS Code from Flathub, Ctrl+K Ctrl+O and the question after a setting that needs a restart both open in front of its window, with the keyboard
+- 2027-01-01T17:53Z checked: A press on the app's icon in the Dock brings such a dialog forward too
+- 2027-01-01T17:53Z checked: A window of another app still does not come in front unasked
+- 2027-01-01T18:10Z checked: A window of another app still does not come in front unasked
+- 2027-01-01T18:10Z done
+
+## Result
+
+Seen on image 42 with VS Code: its dialogs open in front of its window with the keyboard, a press on its icon in the dock brings them forward, and another app's window does not come in front unasked.

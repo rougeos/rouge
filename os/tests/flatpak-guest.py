@@ -961,7 +961,8 @@ def f33_image(tar, bash=True):
 
 # Runs a command at a terminal of its own, types the first word there, and
 # says what was heard and how it ended. Each time the app's SHELL waits for a
-# key before it closes, one is typed.
+# key before it closes, one is typed: Enter where it asks for that, as it does in
+# a platform without stty, like this one.
 F38_PTY = r"""
 import os, subprocess, sys
 ours, theirs = os.openpty()
@@ -980,7 +981,7 @@ while True:
     heard += more
     if heard.count(b"to close this terminal.") > pressed:
         pressed += 1
-        os.write(ours, b"q")
+        os.write(ours, b"\n" if b"Press Enter" in heard else b"q")
 print("status=%d" % run.wait())
 """
 # The app's SHELL, and whether it has the program that it names.
@@ -1186,7 +1187,7 @@ def links(user, pw):
 
         unlinking = threading.Thread(target=unlink_once_up)
         unlinking.start()
-        res["shell_ended"] = terminal(f'cd {work} && "$SHELL" -c "touch up; sleep 600"; echo first=$?; '
+        res["shell_ended"] = terminal(f'cd {work} && "$SHELL" -c ": > up; sleep 600"; echo first=$?; '
                                       '"$SHELL"; echo second=$?')
         unlinking.join()
         as_user(user, f"rm -f {up}")

@@ -138,7 +138,7 @@ export const EnvironmentApps: FC<EnvironmentAppsProps> = (props) => {
                   : t`${appName}’s commands in ${environmentName} will stop. ${appName} can still use the folders in ${environmentName} until it quits.`
           }
           confirmLabel={choice.shouldLink ? t`Link` : t`Unlink`}
-          isDestructive={!choice.shouldLink}
+          loss={choice.shouldLink ? undefined : "chosen"}
           testID={`${testID}-confirm`}
           onConfirm={() => {
             if (!mayConfirm()) {

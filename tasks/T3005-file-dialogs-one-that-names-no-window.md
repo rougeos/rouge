@@ -1,11 +1,11 @@
 ---
 id: T3005
 title: File dialogs: one that names no window opens behind the window in use, without the keyboard
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T14:50Z
+updated: 2027-01-01T17:53Z
 ---
 
 ## Goal
@@ -51,3 +51,11 @@ How to see it: call OpenFile of the FileChooser portal with an empty parent wind
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41
 - 2027-01-01T14:50Z On main since desktop 91. Nobody works on it now: it waits for image 41, to be seen once there, and is then closed
 - 2027-01-01T14:50Z assigned: kit-coordinator
+- 2027-01-01T15:36Z Seen on image 41, x86_64 hosted (run 53157970333): the dialog of an app not in front does not take the keyboard and is marked as asking for attention in the compositor, but nothing on screen shows it: neither the dock nor the bar draws a window's attention (no such code in shell-dock). The done-when on seeing that it waits is not met; with the front window over it the dialog is invisible.
+- 2027-01-01T16:33Z Seen on image 41: the dialog of a program that is not in front does not take the keyboard. That nothing on the screen says that it waits is a task of its own: T3077
+- 2027-01-01T16:33Z done
+- 2027-01-01T17:53Z Image 42, x86_64 hosted (run 53174756811): a dialog of VS Code, or of a program with no window, raised while Settings is in front does not take the keyboard and is marked for attention; a press on VS Code in the dock brings its dialog.
+
+## Result
+
+On an installed system the dialog comes in front for the app in front, and does not take the keyboard for another. The sign that a dialog waits behind a window is not there yet: T3077, a design round with the owner.

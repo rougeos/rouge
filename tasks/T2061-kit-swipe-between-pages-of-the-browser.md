@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T17:30Z
+updated: 2027-01-01T20:57Z
 parent: T2058
 ---
 
@@ -24,3 +24,4 @@ The current scroll offset alone does not tell an app whether the gesture ended o
 
 - 2026-12-27T17:30Z From Apps, a worked example: apps/cosmos/src/profileSidebar.tsx in c96a871e2 (T2058). It changes profile on a horizontal drag over the sidebar, or after 150 ms without scrolling.
   - What the framework is to give: the pages follow the fingers, and settle to the end or go back, as the swipe between pages does (T973, with the owner). Vertical scrolling stays the list's, and a swipe over the page stays Back and Forward.
+- 2027-01-01T20:57Z From the apps coordinator: the owner settled two layouts for Cosmos tonight (D581), and the swipe between profiles in the sidebar is part of the one with tabs on the left. What it needs comes once the owner has seen the new design; until then this waits

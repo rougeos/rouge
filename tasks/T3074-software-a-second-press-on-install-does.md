@@ -2,10 +2,10 @@
 id: T3074
 title: Software: a second press on Install does not cancel it
 status: in-progress
-owner: apps-software
+owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:34Z
+updated: 2027-01-01T20:56Z
 parent: T851
 ---
 
@@ -37,3 +37,7 @@ The look stays as it is.
 - 2027-01-01T16:33Z checked: After a canceled or failed install the page offers Install again without Reload, or it is shown that desktop 92 does so already
 - 2027-01-01T16:33Z Head 960513a06c. Real presses on the window with the sample catalog, both processors (runs 53166048505 arm64, 53166054937 x86_64): a press on Cancel at once leaves the install going, later by pointer and by Tab and Space it cancels. With the wait taken out the same check fails (53165298289, 53165304071). Software's node tests 343 of 343 on Linux (53164518380, 53164529888) and on the Mac. Not run: the installed image, the Command-key part of the window check (no compositor in these runs), a held key's repeat (kit's rule), the full kit run.
 - 2027-01-01T16:34Z Read and accepted by the coordinator: 960513a06c. Cancel, and an Install that is back after it, take only a press that began a second after they came. Nothing looks different.
+- 2027-01-01T18:14Z In kit/joint-93 (2c3d1832d1). Nobody works on it now: it waits for desktop 93 to be on main, and then to be seen on an installed image.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T20:56Z started

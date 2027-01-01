@@ -497,12 +497,14 @@ def an_app(d):
 
 def name_menu(d):
     """The menu under the app's name, for apps that have no menus (T2537). `Writer` runs in the unit of its app,
-    and so can be asked to quit; `Once`, started in the same unit, says that it is another and is a program by
-    itself."""
+    and so can be asked to quit, though the image only declares it, with no desktop entry (T3083); `Once`, started
+    in the same unit, says that it is another and is a program by itself."""
     entries = tempfile.mkdtemp(prefix="entries-", dir=d.stand)
-    for app in (WRITER, ONCE):
-        Path(entries, app + ".desktop").touch()
-    ask_ok(d.ctl, {"cmd": "test_units", "entries": entries, "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{WRITER}@1.service"})
+    Path(entries, ONCE + ".desktop").touch()
+    declarations = tempfile.mkdtemp(prefix="declared-", dir=d.stand)
+    Path(declarations, "writer").mkdir()
+    Path(declarations, "writer", "package.json").write_text(json.dumps({"kit": {"id": WRITER, "hasWindow": True}}))
+    ask_ok(d.ctl, {"cmd": "test_units", "entries": entries, "declarations": declarations, "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{WRITER}@1.service"})
     apps = []
 
     def window(title):

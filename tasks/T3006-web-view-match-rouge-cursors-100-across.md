@@ -5,7 +5,7 @@ status: in-progress
 owner: t3006-web-cursors
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T14:43Z
+updated: 2027-01-01T20:56Z
 ---
 
 ## Goal
@@ -65,3 +65,19 @@ This applies to our current web view and is a hard requirement for the from-sour
 - 2027-01-01T14:20Z t3006-page-picture: the first unit and screen jobs of this round did not compile (an error of mine in the new code); fixed. Running now: unit tests gh-53150224031 and the screen check on both processors.
 - 2027-01-01T14:43Z t3006-page-picture: unit tests green on 925a0ef1a5, the app's pace and the unfinished picture each seen red without its rule (gh-53150224031); the screen check 196 of 196 on arm64 (gh-53150908216) and x86_64 (gh-53150920737).
   - Now the kit run with both processors: 53153555544.
+- 2027-01-01T15:32Z t3006-page-picture: kit run 53153555544 on 4e3e827e62 is green on both processors and macOS, no FAIL. Done with this piece; reported to the coordinator.
+- 2027-01-01T15:34Z Second piece read by the coordinator: right, with two comments to put back in their place and one thing to measure (what a large picture costs at each move of the pointer). Its kit run is green on both processors and macOS (53153555544). Two readings by people who did not write it are under way; then it joins desktop 93
+- 2027-01-01T15:34Z t3006-page-picture: taking up the coordinator's three points (the cost of one look, two comment and layout slips), then merging kit/joint-93 and the unit tests on both processors.
+- 2027-01-01T15:39Z t3006-page-picture: the four findings of the first outside reading are repaired (2ae98163c0), with the coordinator's two layout points; kit/joint-93 merged. Unit tests with the rules taken out run on both processors, and the timing of one look (gh-53159684799).
+- 2027-01-01T15:41Z Both outside readings are in. What is real in them is being repaired, each with a check that is red before; then it joins desktop 93
+- 2027-01-01T15:55Z t3006-page-picture: the coordinator's further points are in with their checks (c4376c5649 and after); unit tests with each new rule taken out, then the screen check, run next on both processors.
+- 2027-01-01T16:34Z t3006-page-picture: unit tests with each new rule taken out (both processors) and the screen check are running as hosted jobs.
+- 2027-01-01T17:16Z t3006-page-picture: unit tests pass on both processors with each new rule taken out in turn and failing its check; the screen check is 196 of 196 on both; clippy is clean (also of the engine's program). A last run of the unit tests on the head commit, macOS included, is going.
+- 2027-01-01T18:08Z t3006-page-picture: unit tests pass on both processors on the head commit. The macOS job of them ran into its 45 minutes with no output; running the surface tests alone there (dev profile).
+- 2027-01-01T18:15Z t3006-page-picture: done with this piece, head 81ccd31f6d; unit tests and the screen check pass on both processors, clippy is clean, the surface tests pass on macOS. Reported to the coordinator.
+- 2027-01-01T18:16Z Read by the coordinator and joined into desktop 93 (8bc1c71e8f): a web page's own cursor pictures. Every rule from the two outside readings has a check that is red without it, but for one that no picture can reach. The screen check is right 196 of 196 on both processors; macOS' surface tests pass.
+  - Known and left: after back, forward or reload the arrow may stay under a pointer that does not move, until the page says its cursor again.
+  - Left: desktop 93 on main, and seen once on an image
+- 2027-01-01T18:57Z Desktop 93's whole run: the test of a pointer picture's bounds failed on arm64 and on macOS. It multiplies the largest sizes and overflows in its own sum, before it asks the code anything. The code refuses such sizes first, so the product is right. Repaired in the test (db63b2df28); the lines after that place run for the first time now
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T20:56Z Landed with desktop 93. Open until it has been seen on image 43 on the M1 Air

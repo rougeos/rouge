@@ -244,8 +244,6 @@ pub struct Restore {
     is_changed: bool,
     /// What the desktop's program was told last.
     told: serde_json::Value,
-    /// The person has just signed in.
-    pub is_sign_in: bool,
     /// Shift was down as they did.
     is_held_off: bool,
     /// How many times faster than the clock its time runs: 1 but in the check.
@@ -350,7 +348,9 @@ impl Comp {
         let is_shift_down = self.backend.is_shift_down() || self.restore.test_shift;
         let commands = self.activation.presses.commands();
         let r = &mut self.restore;
-        r.is_held_off = r.is_sign_in && is_shift_down;
+        // (The lock has seen the session come to the front before this, and has it from the
+        // permission or from the account service's word.)
+        r.is_held_off = self.lock.is_sign_in && is_shift_down;
         (r.began, r.commands) = (r.now(), commands);
         r.is_changed |= r.is_kept();
         r.entries.begins(r.began);

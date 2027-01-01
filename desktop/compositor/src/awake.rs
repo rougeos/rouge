@@ -9,7 +9,7 @@
 //! - **Who asks** is never the app's own word. In a sandbox it is the id the
 //!   sandbox gave (sandbox.rs); outside one, the id in the name of the unit
 //!   the process ran in when it connected (`app_by_unit`), if the image has an
-//!   app of that id. So a program started in a terminal is the terminal.
+//!   app of that id (a desktop entry, or a declaration). So a program started in a terminal is the terminal.
 //!   Anyone else is not counted. The shell's own pieces are the desktop:
 //!   theirs count, and are not in the list.
 //! - **The other way in** is the portal's (T1119, `rouge_awake_v1`): its service
@@ -31,13 +31,14 @@
 //!   in the list again.
 
 use std::{
+    cell::OnceCell,
     collections::{BTreeMap, HashMap, HashSet},
     io::Read,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
         unix::net::UnixStream,
     },
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::Ordering,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -107,6 +108,10 @@ const SO_PEERPIDFD: libc::c_int = 77;
 /// Where apps are looked up. (Elsewhere in the check only.)
 pub struct Places {
     pub entries: PathBuf,
+    /// Where the image declares its apps, a folder each.
+    pub declarations: PathBuf,
+    /// What is declared there (`declared_apps`), read when first asked for.
+    pub declared: OnceCell<HashSet<String>>,
     /// The control group every program that connects is taken to be in.
     pub group: Option<String>,
     /// Where the person's service manager keeps the id of each start (`start_of`).
@@ -117,8 +122,32 @@ impl Default for Places {
     fn default() -> Self {
         // (Without the folder, which main.rs asks for, no start is known.)
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_default();
-        Places { entries: "/usr/share/applications".into(), group: None, starts: runtime.join("systemd/units") }
+        let declarations = "/usr/lib/rouge/apps".into();
+        Places { entries: "/usr/share/applications".into(), declarations, declared: OnceCell::new(), group: None, starts: runtime.join("systemd/units") }
     }
+}
+
+/// The apps with a window that the image declares: `kit.id` of each `package.json` in a folder of
+/// `declarations` that says `kit.hasWindow`. A piece of the desktop says that it has none, and is no app.
+fn declared_apps(declarations: &Path) -> HashSet<String> {
+    let folders = std::fs::read_dir(declarations).into_iter().flatten().flatten();
+    folders
+        .filter_map(|folder| {
+            let path = folder.path().join("package.json");
+            let read = std::fs::read(&path).and_then(|text| Ok(serde_json::from_slice::<serde_json::Value>(&text)?));
+            let declaration = match read {
+                Ok(declaration) => declaration,
+                Err(e) => {
+                    if e.kind() != std::io::ErrorKind::NotFound {
+                        tracing::warn!("{}: not read, so it declares no app: {e}", path.display());
+                    }
+                    return None;
+                }
+            };
+            let kit = &declaration["kit"];
+            kit["id"].as_str().filter(|id| kit["hasWindow"] == true && is_app_id(id)).map(str::to_string)
+        })
+        .collect()
 }
 
 /// Who asks.
@@ -260,9 +289,11 @@ pub fn is_portal_unit(group: &str) -> bool {
     below.is_some_and(|(_, unit)| unit == "session.slice/rouge-portal.service")
 }
 
-/// The app that the unit of a control group is named after; None too if the image has no such app.
+/// The app that the unit of a control group is named after; None too if the image has no such app: none
+/// with a desktop entry, and none that it declares (`declared_apps`).
 pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
-    app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
+    let has_entry = |id: &str| places.entries.join(format!("{id}.desktop")).is_file();
+    app_of_group(group).filter(|id| has_entry(id) || places.declared.get_or_init(|| declared_apps(&places.declarations)).contains(id))
 }
 
 /// Which copy of an app a connection is of, as the unit of that copy: the one place that says so. It is
@@ -730,6 +761,58 @@ mod tests {
             assert_eq!(copy_unit(Some(&game), Some(unit)).as_deref(), Some(unit), "{unit}");
         }
         assert_eq!(copy_unit(Some(&game), None), None);
+    }
+
+    #[test]
+    fn a_unit_names_an_app_only_where_the_image_has_it() {
+        let root = std::env::temp_dir().join(format!("rouge-apps-{}", std::process::id()));
+        let (entries, declarations) = (root.join("entries"), root.join("declared"));
+        let places = Places { entries: entries.clone(), declarations: declarations.clone(), ..Places::default() };
+        std::fs::create_dir_all(&entries).unwrap();
+        std::fs::write(entries.join("org.example.App.desktop"), "").unwrap();
+        // An app, a piece of the desktop, one that does not say, and one that is broken.
+        for (folder, text) in [
+            ("app", r#"{"kit":{"id":"org.example.Declared","hasWindow":true}}"#),
+            ("piece", r#"{"kit":{"id":"org.example.Piece","hasWindow":false}}"#),
+            ("silent", r#"{"kit":{"id":"org.example.Silent"}}"#),
+            ("broken", r#"{"kit":{"id":"org.example.Broken","hasWindow":true}"#),
+        ] {
+            std::fs::create_dir_all(declarations.join(folder)).unwrap();
+            std::fs::write(declarations.join(folder).join("package.json"), text).unwrap();
+        }
+        let app = |id: &str, kind: &str| app_by_unit(&format!("{SLICE}/app-{id}@{kind}.service"), &places);
+        for kind in ["63d8cdf2", "autostart"] {
+            for id in ["org.example.App", "org.example.Declared"] {
+                assert_eq!(app(id, kind).as_deref(), Some(id), "{kind}");
+            }
+            for id in ["org.example.Piece", "org.example.Silent", "org.example.Broken", "org.example.Bare"] {
+                assert_eq!(app(id, kind), None, "{id}");
+            }
+        }
+        // Read once: the same answer with the folder gone.
+        std::fs::remove_dir_all(&declarations).unwrap();
+        assert_eq!(app("org.example.Declared", "1").as_deref(), Some("org.example.Declared"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The packages that the image installs under /usr/lib/rouge/apps: which are apps by this.
+    #[test]
+    fn no_piece_of_the_desktop_is_an_app() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let is_app = |package: &str| {
+            let folder = std::env::temp_dir().join(format!("rouge-declared-{}-{}", std::process::id(), package.replace('/', "-")));
+            std::fs::create_dir_all(folder.join("it")).unwrap();
+            std::fs::copy(root.join(package).join("package.json"), folder.join("it/package.json")).unwrap();
+            let apps = declared_apps(&folder);
+            std::fs::remove_dir_all(folder).unwrap();
+            !apps.is_empty()
+        };
+        for piece in ["desktop/apps/shell", "desktop/apps/lock", "desktop/apps/shell-painter", "desktop/apps/shell-background", "apps/onboarding", "kit/apps/dev-strip"] {
+            assert!(!is_app(piece), "{piece}");
+        }
+        for app in ["apps/files", "apps/settings", "apps/task-manager", "kit/apps/demo", "kit/apps/prototypes/messages", "tools/tasks"] {
+            assert!(is_app(app), "{app}");
+        }
     }
 
     #[test]

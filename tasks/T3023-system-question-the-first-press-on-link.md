@@ -1,11 +1,11 @@
 ---
 id: T3023
 title: System question: the first press on Link does nothing, the second works
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T14:50Z
+updated: 2027-01-01T17:53Z
 parent: T2726
 ---
 
@@ -64,3 +64,10 @@ The steps are in i38s/editors.py, function b5, on the branch kit/i38-settings.
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41
 - 2027-01-01T14:50Z On main since desktop 91. Nobody works on it now: it waits for image 41, to be seen once there, and is then closed
 - 2027-01-01T14:50Z assigned: kit-coordinator
+- 2027-01-01T15:36Z Seen on image 41, x86_64 hosted (run 53157970333): right. After the editor's first-start question was answered with one press, the first press on Link in 'Link to an Environment?' linked the app.
+- 2027-01-01T16:33Z done
+- 2027-01-01T17:53Z Image 42, x86_64 hosted (run 53174756811): the first press on Link links, again.
+
+## Result
+
+Seen on image 41: the first press on Link works.

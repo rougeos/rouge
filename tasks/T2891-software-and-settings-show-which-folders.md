@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T07:45Z
+updated: 2027-01-01T18:23Z
 blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
 waiting: the owner
 parent: T2882
@@ -103,3 +103,6 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2027-01-01T07:45Z Ready on desktop 90 for the owner's answer: kit/t2891-on90 at e31de6d6ff. Only test data changed, to the new folder names.
   - Settings 177 and Software 297 tests pass, and Settings' window checks, on both processors (53106608169, 53106618850).
   - Not seen on an installed image.
+- 2027-01-01T17:28Z Made ready, nothing landed: kit/t2891-on93 (18a67cd110); its join with T3053's page is on kit/t2891-t3053-on93 (af3e2108ab). Types and tests pass on the Mac.
+- 2027-01-01T18:21Z kit/t2891-on93 (18a67cd110) and its join with T3053 (af3e2108ab): types, tests and window checks pass on both processors (53173165556, 53173187523, 53176102943, 53176113803). Stills match the preview but for the button now reading 'Browse your files'. The preview's sample entries are not on this branch and need small changes to draw the built app. Nothing landed.
+- 2027-01-01T18:23Z Ready to land the day it is answered: kit/t2891-on93 (18a67cd110), on desktop 93, the same as the preview but for “Browse your files”, as the system says now. Tests pass on both processors.

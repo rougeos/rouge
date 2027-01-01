@@ -1,11 +1,11 @@
 ---
 id: D555
 title: Choose tab placement and the address control independently in Cosmos
-status: decided
+status: superseded
 date: 2026-12-27
 decided_by: owner
 supersedes: []
-superseded_by: []
+superseded_by: [D581]
 refined_by: []
 refines: [D92]
 specs:
@@ -33,5 +33,7 @@ Review all four combinations with the same tabs and sample pages. A layout chang
 How a Favorite relates to a live tab, and whether several sets of tabs may share one profile, remain open in Q543.
 
 ## Related decisions and specifications
+
+Superseded on 1 January 2027 by [D581](D581-two-layouts-for-cosmos.md): two layouts, each with its own way to enter an address. The swipe between profiles and the exclusion of Easels are kept there.
 
 This refines the browser entry in [D92](D092-the-starting-set-of-first-party-apps.md). The shared engine in [D69](D069-a-chromium-web-view-in-the-framework-and-a-browser-built-on-it.md) and the name and distribution in [D544](D544-standalone-apps.md) stand. See [Cosmos](../specs/17-first-party-apps.md#cosmos).
