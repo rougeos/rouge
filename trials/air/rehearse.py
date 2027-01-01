@@ -19,11 +19,14 @@ sys.path.insert(0, "os/tests")
 import integrity_lib as lib  # noqa: E402
 
 tmp, whats = Path(sys.argv[1]), sys.argv[2:]
+# `size=WxH` among the words: the virtual screen's.
+SIZE = next((w[5:].split("x") for w in whats if w.startswith("size=")), ["1280", "800"])
+whats = [w for w in whats if not w.startswith("size=")]
 guest_dir = tmp / "guest"
 lib.A = SimpleNamespace(work=str(guest_dir), out=str(guest_dir), disk=str(tmp / "test.raw"),
                         enrolled_vars=lib.vmtest.enrolled_vars(str(tmp / "keys"), str(tmp / "enrolled.fd")))
 v = lib.vm(lib.overlay("t"), "t", memory=9216, netdev_opts=",hostfwd=tcp:127.0.0.1:2222-:22",
-           extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"])
+           extra_args=["-vga", "none", "-device", f"virtio-vga,xres={SIZE[0]},yres={SIZE[1]}"])
 KEY = tmp / "ssh-key"
 failed = []
 

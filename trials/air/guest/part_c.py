@@ -10,6 +10,8 @@ from shell import Shell, said
 APP = "com.rougeos.Files"
 NAMES = ["air-one.txt", "air-two.txt", "air-three.bin"]
 HOLD = "air-files"
+# Between a panel and what it is anchored to (kit/packages/components/src/popover.tsx).
+PANEL_GAP = 4
 
 
 def make(person):
@@ -178,23 +180,33 @@ def open_folder(box, app):
     button = until(lambda: named(shell, "Open Folder"), 10, 1)
     if not check("C.dock: its card opens again", button):
         return
-    middle, _ = dock_place(desk, shell, *tile)
-    top = desk.usable[1] + desk.usable[3] - 28 + shell.extents(tile[1])[1]
-    card, (bx, by, bw, bh) = shell.extents(button[0]), shell.extents(button[1])
-    point = [round(middle - card[2] / 2 + bx + bw / 2), round(top - 8 - card[3] + by + bh / 2)]
+    dock, slot = shell.extents(tile[0]), shell.extents(tile[1])
+    unit = dock[2] / desk.width
+    whole, at = shell.extents(button[0]), shell.extents(button[1])
+    # The dialog: the largest thing in the card's surface that is smaller than it (the rest is shadow).
+    inside = [e for e in (shell.extents(p) for p in shell.walk(button[0]))
+              if e and 0 < e[2] < whole[2] and 0 < e[3] < whole[3] and e[0] <= at[0] and e[1] <= at[1]
+              and e[0] + e[2] >= at[0] + at[2] and e[1] + e[3] >= at[1] + at[3]]
+    if not inside:
+        skip("C.dock: Open Folder by the pointer", "the desktop gives no bounds of the card's dialog")
+        desk.key("esc")
+        return
+    card = max(inside, key=lambda e: e[2] * e[3])
+    over = desk.height - (dock[3] - slot[1]) / unit
+    middle = (slot[0] + slot[2] / 2) / unit
+    point = [round(middle + (at[0] + at[2] / 2 - (card[0] + card[2] / 2)) / unit),
+             round(over - PANEL_GAP - (card[1] + card[3] - (at[1] + at[3] / 2)) / unit)]
+    fact("C.dock: places", {"dock surface": dock, "slot": slot, "card surface": whole, "card": card, "button": at, "press": point})
     desk.shot("C-card-before-the-press")
     desk.click(*point)
     came = until(lambda: desk.windows(APP), 30)
     time.sleep(2)
     titles = [w.get("title") for w in desk.windows(APP)]
-    if not came:
-        skip("C.dock: Open Folder by the pointer", f"nothing opened at {point}, a reckoned place (card open still: "
-             f"{bool(named(shell, 'Open Folder'))}): the picture says whether the press hit the button")
+    if not check("C.dock: Open Folder, pressed by the pointer, opens one window at Downloads with the keyboard",
+                 came and titles == ["Downloads"] and desk.window(APP).get("focused"),
+                 {"windows": titles, "pressed": point, "card open still": bool(named(shell, "Open Folder"))}):
         desk.shot("C-open-folder")
         desk.key("esc")
-    elif not check("C.dock: Open Folder, pressed by the pointer, opens one window at Downloads with the keyboard",
-                   titles == ["Downloads"] and desk.window(APP).get("focused"), titles):
-        desk.shot("C-open-folder")
     app.quit_hard()
 
 

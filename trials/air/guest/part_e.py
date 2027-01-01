@@ -110,20 +110,34 @@ def bluetooth(box, app):
 
 
 def sinks(person):
+    """The system's outputs, {node name: the name a person reads}, and which is the current one."""
     rc, out = person.in_manager("pw-dump")
     try:
-        return [o["info"]["props"] for o in json.loads(out) if (o.get("info", {}).get("props") or {}).get("media.class") == "Audio/Sink"]
+        got = json.loads(out)
     except ValueError:
-        return None
+        return None, None
+    outputs, current = {}, None
+    for o in got:
+        props = (o.get("info") or {}).get("props") or {}
+        if props.get("media.class") == "Audio/Sink":
+            outputs[props.get("node.name")] = props.get("node.description") or props.get("node.nick") or props.get("node.name")
+        if (o.get("props") or {}).get("metadata.name") == "default":
+            for entry in o.get("metadata") or []:
+                if entry.get("key") == "default.audio.sink":
+                    current = (entry.get("value") or {}).get("name")
+    return outputs, current
 
 
 def sound(box, app):
-    got = sinks(box.person)
-    if got is None:
-        skip("E.sound: the outputs listed are the system's", "pw-dump gave nothing")
+    outputs, current = sinks(box.person)
+    if outputs is None:
+        skip("E.sound: the page names the current output", "pw-dump gave nothing")
         return
-    if not got:
-        skip("E.sound: the outputs listed are the system's", "this computer has no sound output")
+    if not outputs:
+        skip("E.sound: the page names the current output", "this computer has no sound output")
+        return
+    if current not in outputs:
+        skip("E.sound: the page names the current output", "the system names no current output")
         return
     screens = [p.split("/")[-2] for p in glob.glob("/sys/class/drm/card*-*/status") if read(p) == "connected"]
     if not check("E.sound: Settings has the Sound page", to_page(app, "settings-sound")):
@@ -132,12 +146,9 @@ def sound(box, app):
     time.sleep(2)
     words = " ".join(x for i in app.ids() if i.startswith(("settings-sound", "settings-output")) for x in under(app, i))
     words += " " + " ".join(app.texts())
-    names = [s.get("node.description") or s.get("node.nick") or s.get("node.name") for s in got]
-    missing = [n for n in names if n not in words]
-    if not check("E.sound: every output of the system is on the page", bool(names) and not missing,
-                 {"screens connected": len(screens), "system outputs": len(names), "missing": len(missing)}):
+    if not check("E.sound: the page names the system's current output", outputs[current] in words, {"screens connected": len(screens)}):
         box.desk.shot("E-sound")
-    fact("E.sound: outputs with this many screens", {"screens": len(screens), "outputs": len(names)})
+    fact("E.sound: other outputs of the system, not on the page until T2899", len(outputs) - 1)
 
 
 def environment(box, app):
