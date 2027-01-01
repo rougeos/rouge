@@ -116,9 +116,9 @@ class Guard(unittest.TestCase):
             text = f.read()
         minutes, = re.findall(r"^        MINUTES: (.+)$", text, re.M)
         self.assertEqual(minutes, "${{ inputs.stage == 'go-on' && 60 || 180 }}")
-        paid = text[text.index("\n  build:\n"):text.index("\n  compare:\n")]
-        self.assertEqual(re.findall(r"^    timeout-minutes: (.+)$", paid, re.M),
-                         ["180", "${{ inputs.stage == 'go-on' && 60 || 180 }}"])
+        for job, limit in (("build", "180"), ("tries", "${{ inputs.stage == 'go-on' && 60 || 180 }}")):
+            body = re.split(r"^  [\w-]+:$", text[text.index(f"\n  {job}:\n") + len(job) + 5:], flags=re.M)[0]
+            self.assertEqual(re.findall(r"^    timeout-minutes: (.+)$", body, re.M), [limit])
 
 
 class Folders(unittest.TestCase):
