@@ -1037,7 +1037,7 @@ def comes_forward(work, side):
 
         # The keyboard goes back and forth with nothing pressed in either window: each field takes
         # what is typed at once, and the app is told of the one that has it.
-        s.cmd("bring", ids=["b", "a"])
+        side.apart(s)
         for id in ("a", "b"):
             s.focus(id)
             wait_for(lambda: is_at(id), 3, 0.01)
@@ -1054,6 +1054,9 @@ def comes_forward(work, side):
         typed = {i: s.said(i, "field") or "" for i in "ab"}
         nodes = {i: {k: v for k, v in (find(s.tree(i), "field") or {}).items() if k in ("value", "label", "states", "bounds")} for i in "ab"}
         judge(f"{at}.bring.typed", all(heard) and typed == {i: "kk" for i in "ab"}, {"before": before, "after": typed, "told": heard, "fields": nodes, "windows": s.windows()}, s)
+        # As the checks below have them.
+        s.set("a", "b", "c")
+        s.rest("a", "b", "c")
         s.set("a", "b")
         s.cmd("bring", ids=["b", "a"])
         wait_for(lambda: is_at("a"), 3, 0.02)
