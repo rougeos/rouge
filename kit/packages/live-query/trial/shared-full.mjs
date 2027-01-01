@@ -10,7 +10,7 @@
 // uses; TRUNCATE, PERSIST). KIT_SHARED_FAULT=wal shares it the ordinary way, with a write-ahead log,
 // to see that caught.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -163,6 +163,9 @@ async function cases(work, bundle, system) {
     const seen = await app.ask("see", { name: "note", value: "old" });
     say(name("follows"), !followed.error && seen.values?.note === "old", { msAfterTheWriteAnswered: times });
 
+    // Given back a few blocks at a time below, so that the disk is almost full and not quite.
+    const slack = join(volume.at, "files", "slack");
+    writeFileSync(slack, randomBytes(512 * 1024));
     fill(volume);
     // Too long for the pages the file has: refused. Each of the two tries.
     for (const [who, one, other] of [["page", page, app], ["app", app, page]]) {
@@ -184,6 +187,27 @@ async function cases(work, bundle, system) {
     const none = await first.ask("open", { path: join(volume.at, "data", "first.sqlite") });
     say(name("full.first-start"), (none.reason === "noRoom" || none.values !== undefined) && first.isAlive(), none);
     first.end();
+
+    // Almost full: a write may go into the last blocks. Whatever each is told, both go on reading the
+    // same, and neither ends.
+    const seen = { writes: 0, saved: 0, refused: 0, other: [] };
+    let last = expected;
+    for (let blocks = 1; statSync(slack).size >= blocks * 4096 && others.every((each) => each.isAlive()); blocks = (blocks % 6) + 1) {
+      truncateSync(slack, statSync(slack).size - blocks * 4096);
+      run("sync", "-f", volume.at);
+      const [one, two] = seen.writes % 2 ? [app, page] : [page, app];
+      const value = `${100 + seen.writes++}`;
+      const said = await one.ask("set", { name: "size", value });
+      if (said.died) seen.other.push(said.died);
+      else if (!said.error) [seen.saved, last] = [seen.saved + 1, value];
+      else if (said.isFull) seen.refused++;
+      else seen.other.push(said.error);
+      const theirs = await two.ask("see", { name: "size", value: last });
+      if (theirs.died) seen.other.push(theirs.died);
+      else if (theirs.values.size !== last) seen.other.push(`${theirs.values.size} where ${last} was saved`);
+      if (seen.other.length > 0) break;
+    }
+    say(name("almost-full"), seen.other.length === 0 && seen.saved > 0 && others.every((each) => each.isAlive()), seen);
 
     empty(volume);
     const again = await page.ask("set", { name: "note", length: LARGE });
