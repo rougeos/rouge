@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-unlinked-terminal
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:00Z
+updated: 2027-01-01T20:56Z
 parent: T2356
 ---
 
@@ -34,3 +34,4 @@ Found by Apps with the editor from Flatport on image 41 (run 53169426590). Linke
   - F38's new row: the test, not the terminal. It used a program that its small environment does not have, and pressed a key where Enter was asked for. Repaired; the part runs again on the same image.
   - RT-GB: one sign-in took 6.0 s where 5 s is allowed; the runner's disk took up to 1.1 s for a small write in that time.
 - 2027-01-01T20:00Z The repaired test of Terminal's sentences passes on a built image (run 53187733855, the group of app tests). The product was right; only the test was wrong.
+- 2027-01-01T20:56Z On main with image 43 (f5bb38cc0f); its image test passes. To be looked at on both machines once the image is released.

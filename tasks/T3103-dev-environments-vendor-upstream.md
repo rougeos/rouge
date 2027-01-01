@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-env-images
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:51Z
+updated: 2027-01-01T20:56Z
 parent: T2937
 ---
 
@@ -31,3 +31,6 @@ The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a 
 - 2027-01-01T19:43Z Definitions, test script and workflow written on base/env-images; arm64 builds wait for a build slot.
 - 2027-01-01T20:23Z Waiting for the one build slot: other jobs hold it and stand before us. One earlier turn was lost to an error in our own trial script, now repaired.
 - 2027-01-01T20:51Z On base/env-images: definitions, workflow and test; all three built and passed the test on arm64, x86_64 not yet run. Packages are those of the published images (Fedora has one more). The change of the service's list is the last commit, to land only once the images are public. Waiting for the coordinator to read and push.
+- 2027-01-01T20:56Z The three images are built and tried on both processors by their own workflow (run 53198139532), read by the coordinator, and go to main now. Debian 306 MB, Ubuntu 273 MB, Fedora 367 MB to download on arm64, against 391, 339 and 367 MB before.
+  - Next: they are published from main, the owner makes the three packages public once, and then new environments start from them.
+  - Left out against the originals: Oh My Zsh, which would be fetched unpinned at each build. git is the distribution's own, which gets its security updates, and not the newest from source.
