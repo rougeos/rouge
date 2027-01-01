@@ -115,7 +115,8 @@ test("the connection closes as the last follower leaves, and not before", async 
   const { watching, follow, calls, at } = await sandboxed(t);
   const list = follow(at.developmentEnvironments.list);
   const links = follow(at.links.list);
-  await until(() => watching.length === 1, "the connection");
+  // A list has joined the connection once it has read.
+  await until(() => watching.length === 1 && list.name() === "work" && links.name() === "work", "both joined");
   let isGone = false;
   void watching[0].left.then(() => (isGone = true));
   list.stop();
@@ -157,4 +158,16 @@ test("no service at the first try is not tried on a timer, and is asked once a r
   await until(() => fake.calls.includes("Watch"), "asked");
   fake.set({ environments: [{ id: ID, name: "play" }] });
   await until(() => current(at.developmentEnvironments.list).value?.environments[0]?.name === "play", "the new name");
+});
+
+test("the list says whether Developer Mode is on, and a change of it is seen (T3047)", async (t) => {
+  const { fake, follow, at } = await sandboxed(t);
+  const list = follow(at.developmentEnvironments.list);
+  const value = () => current(at.developmentEnvironments.list).value;
+  await until(() => list.name() === "work", "the first reading");
+  assert.ok(!("isDeveloperModeOn" in value()), "not told: left out, which is not off");
+  for (const isDeveloperModeOn of [true, false]) {
+    fake.set({ isDeveloperModeOn });
+    await until(() => value().isDeveloperModeOn === isDeveloperModeOn, `Developer Mode ${isDeveloperModeOn}`);
+  }
 });
