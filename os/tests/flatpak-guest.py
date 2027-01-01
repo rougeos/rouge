@@ -928,19 +928,21 @@ def f33_ask(user, path, method, **parameters):
         return {"error": f"{rc} {out[-400:]}"}
 
 
-def f33_image(tar):
-    """An environment's image from this computer's own programs: no network."""
+def f33_image(tar, bash=True):
+    """An environment's image from this computer's own programs: no network.
+    Without `bash`, its shell is under the name sh alone."""
     root = f"{WORK}/f33-root"
     shutil.rmtree(root, ignore_errors=True)
     files = set()
     for name in ("bash", "cat", "sleep"):
         path = shutil.which(name, path="/usr/bin")
-        files.add((path, f"/usr/bin/{name}"))
+        files.add((path, f"/usr/bin/{'sh' if name == 'bash' and not bash else name}"))
         files |= {(lib, lib) for lib in re.findall(r"(/\S+\.so[^\s'`]*)(?= \(0x)", sh(["ldd", path])[1])}
     for src, dst in files:
         os.makedirs(os.path.dirname(root + dst), exist_ok=True)
         shutil.copy(src, root + dst)
-    os.symlink("bash", f"{root}/usr/bin/sh")
+    if bash:
+        os.symlink("bash", f"{root}/usr/bin/sh")
     for d in ("bin", "lib", "lib64"):
         if not os.path.lexists(f"{root}/{d}") and os.path.islink(f"/{d}"):
             os.symlink(os.readlink(f"/{d}"), f"{root}/{d}")
@@ -955,6 +957,28 @@ def f33_image(tar):
 
 # The app's platform has bash and few programs, the environment's image bash,
 # cat and sleep: everything else these rows say is bash's own.
+
+# Runs a command at a terminal of its own, types the first word there, and
+# says what was heard and how it ended.
+F38_PTY = r"""
+import os, subprocess, sys
+ours, theirs = os.openpty()
+run = subprocess.Popen(sys.argv[2:], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
+os.close(theirs)
+os.write(ours, sys.argv[1].encode())
+while True:
+    try:
+        more = os.read(ours, 4096)
+    except OSError:
+        break
+    if not more:
+        break
+    sys.stdout.buffer.write(more.replace(b"\r", b""))
+print("status=%d" % run.wait())
+"""
+# The app's SHELL, and whether it has the program that it names.
+F38_SHELL = ('echo "shell=$SHELL"; [ -e /run/flatpak/environment-shell ] && echo program=there || echo program=none')
+
 
 def f38_read(path):
     """Words for the app that say what is in the file, or that there is none,
@@ -1028,11 +1052,21 @@ def links(user, pw):
     res["image"] = f33_image(f"{WORK}/f33.tar")
     env, res["load"] = make_environment("one", work, f"{work}-extra")
     res["env"] = env
-    other_env = ""
+    other_env = plain_env = ""
+    pty = f"{WORK}/f38-pty.py"
+    with open(pty, "w") as f:
+        f.write(F38_PTY)
+    os.chmod(pty, 0o644)
+
+    def terminal(command, typed=""):
+        """`command`, a shell's words, in the app, at a terminal."""
+        run = f"flatpak run --command=bash {F32_TALK} -c {shlex.quote(command)}"
+        return as_user(user, f"timeout 200 python3 -I {pty} {shlex.quote(typed)} {run} 2>&1", timeout=240)[1]
     try:
         # Not linked: refused, nothing of the folder, and the desktop is told.
         res["unlinked"] = host("cat /etc/f33-environment")
         res["unlinked_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+        res["shell_unlinked"] = inside(F32_TALK, F38_SHELL)
         res["requests"] = ours("Requests")
         res["asked_file"] = os.path.exists(f"{runtime}/rouge-environments/requests")
 
@@ -1048,6 +1082,15 @@ def links(user, pw):
         # A command that ends at once, many times: none is told before it has a number.
         res["at_once"] = inside(F32_TALK, "n=0; while [ $n -lt 200 ]; do flatpak-spawn --host sh -c : || break; "
                                           "n=$((n+1)); done; echo ran=$n", timeout=600)
+
+        # The app's SHELL (T2970): at a terminal the environment's shell, in the
+        # folder it was started from, its words kept; without one the app's own.
+        res["shell"] = inside(F32_TALK, F38_SHELL)
+        res["shell_terminal"] = terminal(f"cd {work}-extra && \"$SHELL\" -c 'cat /etc/f33-environment; pwd; "
+                                         "printf \"<%s>\" \"$@\"; echo; exit 7' x 'a  b' '' '$(id)'")
+        res["shell_typed"] = terminal('"$SHELL"', "cat /etc/f33-environment; exit 5\n")
+        res["shell_piped"] = inside(F32_TALK, '"$SHELL" -c \'[ -e /etc/f33-environment ] || echo in-the-app\' </dev/null')
+        res["shell_other"] = inside(F33_OTHER, F38_SHELL)
 
         # The app's record, where the link is: not seen and not written.
         record = f"{home}/apps/{F32_TALK}/rouge-link"
@@ -1137,15 +1180,27 @@ def links(user, pw):
         res["unlinked_again"] = host("cat /etc/f33-environment")
         res["unlinked_again_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
 
+        # "Don't Link", and then an environment that has no bash.
+        ours("Unlink", app=F32_TALK)
+        res["refuse"] = ours("Answer", app=F32_TALK)
+        res["shell_refused"] = inside(F32_TALK, F38_SHELL)
+        res["image_plain"] = f33_image(f"{WORK}/f33.tar", bash=False)
+        plain_env, res["load_plain"] = make_environment("plain", f"{home}/user/f38-plain")
+        res["link_plain"] = ours("Link", app=F32_TALK, environment=plain_env)
+        res["shell_plain"] = terminal('"$SHELL" -c \'[ -e /bin/bash ] || echo no-bash; echo "uses=$SHELL"; '
+                                      "cat /etc/f33-environment'")
+        ours("Unlink", app=F32_TALK)
+
         # Dev mode off, with a link in place.
         res["link_again"] = ours("Link", app=F32_TALK, environment=env)
         res["dev_off"] = set_dev(False)
         res["off"] = host("cat /etc/f33-environment")
+        res["shell_off"] = inside(F32_TALK, F38_SHELL)
         res["off_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
     finally:
         set_dev(False)
         fe("admin", user, "off")
-        for made in filter(None, (env, other_env)):
+        for made in filter(None, (env, other_env, plain_env)):
             as_user(user, f"{F33_ENV} remove {made} 2>&1")
         res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {a} 2>&1",
                                     timeout=600) for a in (F32_TALK, F33_OTHER)]
@@ -2495,7 +2550,7 @@ call() {
 }
 for what in "$@"; do case $what in
   settings) call settings $portal --method org.freedesktop.portal.Settings.ReadAll "['org.freedesktop.appearance', 'org.gnome.desktop.interface']" ;;
-  file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "{}" ;;
+  file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "@a{sv} {}" ;;
   backend) call backend --dest BACKEND --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "[]" ;;
   fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf RougeSystemThai.ttf RougeSystemKorean.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
   # The font each told name leads to. The runtime has no preferences of its

@@ -9,6 +9,50 @@ use std::fmt;
 
 use crate::limiter::{ProcessedBlock, SpeakerLimiter, SILENCE_THRESHOLD_LSB};
 use crate::profiles::SignalPathProfile;
+use crate::thermal_sense::{SenseElectricalFault, SenseTransientFault, ZeroizeI16Buf};
+
+/// Dedicated terminal exit status (`EX_CONFIG` = 78) returned after a Class B electrical
+/// fault so systemd's `RestartPreventExitStatus=78` NEVER restarts the service and
+/// re-energizes a faulted speaker coil even if the disk latch file could not be written.
+pub const ELECTRICAL_FAULT_EXIT_CODE: u8 = 78;
+
+/// Service error carrying the intended process exit code (`1` for recoverable/general
+/// failures, [`ELECTRICAL_FAULT_EXIT_CODE`] = `78` for terminal Class B electrical faults).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceError {
+    pub exit_code: u8,
+    pub message: String,
+}
+
+impl ServiceError {
+    #[must_use]
+    pub fn general(message: impl Into<String>) -> Self {
+        Self {
+            exit_code: 1,
+            message: message.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn electrical_fault(message: impl Into<String>) -> Self {
+        Self {
+            exit_code: ELECTRICAL_FAULT_EXIT_CODE,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for ServiceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl From<String> for ServiceError {
+    fn from(message: String) -> Self {
+        Self::general(message)
+    }
+}
 
 const DRIFT_TRIM_INTERVAL_NS: u64 = 200_000_000;
 const DRIFT_DEADBAND_FRAMES: u64 = 128;
@@ -100,6 +144,28 @@ pub enum WaitOutcome {
     StopRequested,
 }
 
+/// Non-blocking IV-sense capture read outcome (`T2921`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SenseReadStatus {
+    /// One full `period_frames * sense_channels` `S16_LE` sense period was written into `buf`.
+    Ready,
+    /// Fewer than one full sense period is currently available (`EAGAIN`).
+    WouldBlock,
+}
+
+/// Errors returned by non-blocking IV-sense capture reads (`T2921`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SenseReadError {
+    /// Sense capture overrun (`-EPIPE`).
+    Overrun,
+    /// Sense capture suspended (`-ESTRPIPE`).
+    Suspended,
+    /// Interrupted by stop request.
+    Interrupted,
+    /// Unrecoverable sense capture I/O error.
+    Io(String),
+}
+
 /// Live hardware playback PCM state and queued delay (`F5`, `P2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HwPlaybackStatus {
@@ -117,6 +183,10 @@ pub struct EngineStats {
     pub lease_lapses: u64,
     pub silence_releases: u64,
     pub sleep_releases: u64,
+    pub sense_periods_processed: u64,
+    pub sense_transient_faults: u64,
+    pub sense_latched_to_stage2a: bool,
+    pub electrical_fault_latched: bool,
 }
 
 /// Hardware & loopback backend seam for the signal-path speaker protection engine.
@@ -177,6 +247,41 @@ pub trait SignalPathBackend {
 
     /// Adjust loopback `PCM Rate Shift 100000` by `ppm` (strictly `±200 ppm` -> `99980..=100020`).
     fn set_rate_shift_ppm(&mut self, ppm: i32) -> Result<(), String>;
+
+    // --- Optional Stage 2b IV-sense capture & persistent electrical-fault latch hooks ---
+
+    /// Returns `true` if a verified `S16_LE` IV-sense capture PCM (`pcmC<H>D2c`) is attached.
+    fn has_sense_pcm(&self) -> bool {
+        false
+    }
+
+    /// Prepare and start IV-sense capture PCM ONLY while a lease is granted and audio is active.
+    fn prepare_and_start_sense_capture(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Immediately halt IV-sense capture PCM (privacy invariant: called on every silence/release/stop).
+    fn drop_sense_capture(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Non-blocking single-loop read of one `period_frames * sense_channels` `S16_LE` sense period.
+    fn read_sense_period_nonblocking(
+        &mut self,
+        _buf: &mut [i16],
+    ) -> Result<SenseReadStatus, SenseReadError> {
+        Ok(SenseReadStatus::WouldBlock)
+    }
+
+    /// Check whether the persistent boot-scoped electrical fault latch file is present.
+    fn check_electrical_fault_latch(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// Persist and `fsync` the boot-scoped electrical fault latch file (contains zero raw sense data).
+    fn write_electrical_fault_latch(&mut self, _reason_code: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Compute bounded `±200 ppm` desired loopback speed change from hardware playback delay
@@ -229,6 +334,12 @@ struct EngineState {
     grant_sleeps: Option<u32>,
     last_sleep_count: Option<u32>,
     loopback_running: bool,
+    sense_running: bool,
+    sense_start_ns: Option<u64>,
+    last_sense_rx_ns: Option<u64>,
+    sense_stall_periods: u32,
+    sense_periods_this_grant: u64,
+    playback_periods_this_grant: u64,
     route_refused: bool,
     fatal_safety_violation: bool,
     consecutive_xruns: u32,
@@ -248,6 +359,12 @@ impl EngineState {
             last_sleep_count: Some(initial_sleeps),
             // T5: open() only runs PREPARE (locking cable format); loop starts capture when active.
             loopback_running: false,
+            sense_running: false,
+            sense_start_ns: None,
+            last_sense_rx_ns: None,
+            sense_stall_periods: 0,
+            sense_periods_this_grant: 0,
+            playback_periods_this_grant: 0,
             route_refused: false,
             fatal_safety_violation: false,
             consecutive_xruns: 0,
@@ -305,6 +422,16 @@ impl EngineState {
                 self.last_rate_shift_raw = RATE_SHIFT_BASE;
             }
         }
+        // Privacy invariant: ALWAYS drop IV-sense capture immediately on every silence,
+        // lease release, stall, stop, or error teardown so sense never captures idle room audio.
+        if self.sense_running {
+            if let Err(e) = backend.drop_sense_capture() {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
+            self.clear_sense_running_state(limiter);
+        }
         if drop_capture && self.loopback_running {
             if let Err(e) = backend.drop_loopback_capture() {
                 if first_err.is_none() {
@@ -318,6 +445,16 @@ impl EngineState {
             Some(e) => Err(e),
             None => Ok(()),
         }
+    }
+
+    fn clear_sense_running_state(&mut self, limiter: &mut SpeakerLimiter) {
+        self.sense_running = false;
+        self.sense_start_ns = None;
+        self.last_sense_rx_ns = None;
+        self.sense_stall_periods = 0;
+        self.sense_periods_this_grant = 0;
+        self.playback_periods_this_grant = 0;
+        limiter.note_sense_capture_stopped();
     }
 
     /// R3: Count a stall/xrun/timeout; exits `Err` once `MAX_CONSECUTIVE_XRUNS` is reached.
@@ -364,6 +501,21 @@ fn block_is_silent(samples: &[i32]) -> bool {
         .all(|&s| s.unsigned_abs() <= SILENCE_THRESHOLD_LSB)
 }
 
+/// Run the single-loop signal-path speaker protection engine until stop or unrecoverable error,
+/// returning a structured [`ServiceError`] carrying exit code `78` on terminal Class B electrical faults.
+pub fn run_signal_path_service_status<B: SignalPathBackend>(
+    profile: &SignalPathProfile,
+    backend: &mut B,
+) -> Result<EngineStats, ServiceError> {
+    profile.validate().map_err(ServiceError::general)?;
+    let limiter_cfg = profile
+        .to_limiter_config()
+        .map_err(|e| ServiceError::general(e.to_string()))?;
+    let limiter =
+        SpeakerLimiter::new(limiter_cfg).map_err(|e| ServiceError::general(e.to_string()))?;
+    run_signal_path_service_with_limiter(profile, backend, limiter)
+}
+
 /// Run the single-loop signal-path speaker protection engine until stop or unrecoverable error.
 ///
 /// Guarantees via the outer wrapper (`F6`) that NO error path can return with a held lease or
@@ -372,25 +524,59 @@ pub fn run_signal_path_service<B: SignalPathBackend>(
     profile: &SignalPathProfile,
     backend: &mut B,
 ) -> Result<EngineStats, String> {
-    profile.validate()?;
-    let limiter_cfg = profile.to_limiter_config().map_err(|e| e.to_string())?;
-    let limiter = SpeakerLimiter::new(limiter_cfg).map_err(|e| e.to_string())?;
-    run_signal_path_service_with_limiter(profile, backend, limiter)
+    run_signal_path_service_status(profile, backend).map_err(|e| e.message)
 }
 
 fn run_signal_path_service_with_limiter<B: SignalPathBackend>(
     profile: &SignalPathProfile,
     backend: &mut B,
     mut limiter: SpeakerLimiter,
-) -> Result<EngineStats, String> {
+) -> Result<EngineStats, ServiceError> {
+    // Tighten Stage 2b PlaybackRmsRing capacity to `hw_buffer_periods + 2` (10 periods = 53.3 ms on j313).
+    let hw_buffer_periods = (profile.limiter.hw_buffer_frames / profile.limiter.period_frames).max(2);
+    limiter.set_playback_delay_periods(hw_buffer_periods.saturating_add(2));
+
     // Safe floor at startup before entering idle/active loop.
-    backend.revoke_lease()?;
+    backend.revoke_lease().map_err(ServiceError::general)?;
     let _ = backend.drop_hw_playback();
+    if backend.has_sense_pcm() {
+        let _ = backend.drop_sense_capture();
+    }
     let _ = backend.set_rate_shift_ppm(0);
+
+    // Check persistent boot-scoped electrical fault latch BEFORE ever granting a lease.
+    if backend
+        .check_electrical_fault_latch()
+        .map_err(ServiceError::general)?
+    {
+        log!(
+            "rouge-audio-dsp: electrical fault latch present; keeping speakers muted until next boot"
+        );
+        let mut latched_stats = EngineStats {
+            electrical_fault_latched: true,
+            ..EngineStats::default()
+        };
+        // Park cleanly waiting for stop signal without retrying or re-energizing speakers.
+        while !backend.stop_requested() {
+            match backend
+                .sleep_stoppable_ms(60_000)
+                .map_err(ServiceError::general)?
+            {
+                WaitOutcome::StopRequested => break,
+                WaitOutcome::Wakeup => {
+                    // Keep floor enforced defensively if woken by backstop.
+                    let _ = backend.revoke_lease();
+                }
+            }
+        }
+        latched_stats.electrical_fault_latched = true;
+        return Ok(latched_stats);
+    }
+
     let initial_sleeps = match backend.read_sleep_count() {
         Ok(s) => s,
         Err(_) if backend.stop_requested() => return Ok(EngineStats::default()),
-        Err(e) => return Err(e),
+        Err(e) => return Err(ServiceError::general(e)),
     };
     let mut st = EngineState::new(initial_sleeps);
 
@@ -400,11 +586,14 @@ fn run_signal_path_service_with_limiter<B: SignalPathBackend>(
     match (loop_res, teardown_res) {
         (Ok(()), Ok(())) => Ok(st.stats),
         // R10: Clean SIGTERM/SIGINT mid-ioctl ends with success once teardown succeeded,
-        // EXCEPT fatal limiter safety violations MUST NEVER be masked as exit 0.
+        // EXCEPT fatal limiter safety violations / electrical faults MUST NEVER be masked as exit 0.
         (Err(_), Ok(())) if backend.stop_requested() && !st.fatal_safety_violation => Ok(st.stats),
-        (Ok(()), Err(t)) => Err(format!("teardown revoke failed: {t}")),
+        (Ok(()), Err(t)) => Err(ServiceError::general(format!("teardown revoke failed: {t}"))),
         (Err(e), Ok(())) => Err(e),
-        (Err(e), Err(t)) => Err(format!("{e}; teardown revoke failed: {t}")),
+        (Err(e), Err(t)) => Err(ServiceError {
+            exit_code: e.exit_code,
+            message: format!("{}; teardown revoke failed: {t}", e.message),
+        }),
     }
 }
 
@@ -413,15 +602,20 @@ fn run_signal_path_loop<B: SignalPathBackend>(
     backend: &mut B,
     limiter: &mut SpeakerLimiter,
     st: &mut EngineState,
-) -> Result<(), String> {
+) -> Result<(), ServiceError> {
     let block_samples = profile.limiter.period_frames.saturating_mul(profile.limiter.channels);
     let target_delay_frames =
         (profile.limiter.hw_buffer_frames / 2).max(profile.limiter.period_frames) as i64;
     let prefill_periods =
         (profile.limiter.hw_buffer_frames / (2 * profile.limiter.period_frames)).max(1);
+    let hw_buffer_periods =
+        (profile.limiter.hw_buffer_frames / profile.limiter.period_frames).max(2) as u64;
     let lease_ms = profile.kernel_guard.lease_ms;
     let refresh_interval_ns = u64::from(profile.kernel_guard.refresh_interval_ms)
         .saturating_mul(1_000_000);
+    let period_dur_ns = (profile.limiter.period_frames as u64)
+        .saturating_mul(1_000_000_000)
+        / u64::from(profile.limiter.sample_rate_hz);
     let hw_buf_ns = (profile.limiter.hw_buffer_frames as u64)
         .saturating_mul(1_000_000_000)
         / u64::from(profile.limiter.sample_rate_hz);
@@ -429,8 +623,18 @@ fn run_signal_path_loop<B: SignalPathBackend>(
 
     let mut in_buf = vec![0i32; block_samples];
     let mut out_buf = vec![0i32; block_samples];
+    let sense_block_samples = limiter
+        .sense_channels()
+        .map_or(0, |sc| profile.limiter.period_frames.saturating_mul(sc));
+    let mut sense_buf = ZeroizeI16Buf::new(sense_block_samples);
+    let max_sense_stall_periods = limiter.max_sense_stall_periods().unwrap_or(4);
+    let max_sense_stall_ns = u64::from(max_sense_stall_periods).saturating_mul(period_dur_ns);
+    let sense_startup_grace_ns = hw_buf_ns.saturating_add(period_dur_ns.saturating_mul(2));
+    let max_desync_periods = hw_buffer_periods;
 
     loop {
+        sense_buf.zeroize_volatile();
+
         if backend.stop_requested() {
             st.release_lease_and_drop(backend, limiter, true)?;
             return Ok(());
@@ -497,7 +701,9 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 continue;
             }
             Err(PcmReadError::Io(msg)) => {
-                return Err(format!("loopback capture read failed: {msg}"));
+                return Err(ServiceError::general(format!(
+                    "loopback capture read failed: {msg}"
+                )));
             }
         }
 
@@ -523,11 +729,30 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         }
 
         // Do not grant a lease for digital silence while ungranted (`R3`: counts as healthy read).
-        // Still advance persistent Stage 2a thermal clocks strictly by real elapsed boottime.
+        // Still advance persistent Stage 2a/2b thermal clocks strictly by real elapsed boottime.
         if !st.granted && block_is_silent(&in_buf) {
             limiter.advance_thermal_clock(t_capture_ns);
             st.record_healthy_step();
             continue;
+        }
+
+        // Sense-before-playback ordering: drain ready IV-sense periods BEFORE running
+        // `process_block_at` / `write_hw_period` so electrical faults, coil temperature rise,
+        // or fresh sense arrivals take effect before the next audio block is emitted!
+        let mut pre_drained: u32 = 0;
+        if st.granted && st.sense_running && !sense_buf.is_empty() {
+            match drain_ready_sense_periods(
+                max_desync_periods,
+                &mut out_buf,
+                &mut sense_buf,
+                backend,
+                limiter,
+                st,
+            )? {
+                SenseDrainOutcome::Continue { drained } => pre_drained = drained,
+                SenseDrainOutcome::Stop => return Ok(()),
+                SenseDrainOutcome::RestartLoop => continue,
+            }
         }
 
         let starting_new_grant = !st.granted;
@@ -545,10 +770,12 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                     let drop_res = st.release_lease_and_drop(backend, limiter, true);
                     log!("rouge-audio-dsp: fatal limiter safety violation: {e}");
                     return match drop_res {
-                        Ok(()) => Err(format!("limiter processing failed: {e}")),
-                        Err(t) => Err(format!(
+                        Ok(()) => Err(ServiceError::general(format!(
+                            "limiter processing failed: {e}"
+                        ))),
+                        Err(t) => Err(ServiceError::general(format!(
                             "limiter processing failed: {e}; immediate revoke failed: {t}"
-                        )),
+                        ))),
                     };
                 }
             };
@@ -560,6 +787,14 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             st.release_lease_and_drop(backend, limiter, false)?;
             st.record_healthy_step();
             continue;
+        }
+
+        // Privacy invariant (Codex P1 H9): immediately drop IV-sense capture as soon as
+        // `block.is_silent()` becomes true instead of keeping sense open for the 500 ms tail!
+        if block.is_silent() && st.sense_running {
+            sense_buf.zeroize_volatile();
+            backend.drop_sense_capture()?;
+            st.clear_sense_running_state(limiter);
         }
 
         let oldest_t_capture_ns = block.oldest_frame_t_capture_ns().unwrap_or(t_capture_ns);
@@ -676,6 +911,22 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             if prefill_aborted {
                 continue;
             }
+            // Stage 2b privacy & closed-loop start: start IV-sense capture ONLY when granted
+            // AND `!block.is_silent()` (never during idle silence or when latched to Stage 2a).
+            if !block.is_silent()
+                && limiter.has_thermal_sense()
+                && !limiter.is_stage2b_latched_to_2a()
+                && backend.has_sense_pcm()
+                && !start_sense_capture(
+                    prefill_periods,
+                    &mut sense_buf,
+                    backend,
+                    limiter,
+                    st,
+                )?
+            {
+                continue;
+            }
         } else {
             let Some(since_trim) = now.checked_sub(st.last_trim_ns) else {
                 st.release_lease_and_drop(backend, limiter, true)?;
@@ -694,6 +945,17 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                     backend.set_rate_shift_ppm(ppm)?;
                     st.last_rate_shift_raw = raw;
                 }
+            }
+            // If non-silent audio resumed on an active grant after sense was dropped on silence,
+            // cleanly restart sense capture with a fresh PlaybackRmsRing and startup grace window.
+            if !block.is_silent()
+                && !st.sense_running
+                && limiter.has_thermal_sense()
+                && !limiter.is_stage2b_latched_to_2a()
+                && backend.has_sense_pcm()
+                && !start_sense_capture(0, &mut sense_buf, backend, limiter, st)?
+            {
+                continue;
             }
         }
 
@@ -721,6 +983,115 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             match handle_hw_write_error(err, backend, limiter, st)? {
                 WriteRecovery::Stop => return Ok(()),
                 WriteRecovery::Continue => continue,
+            }
+        }
+
+        // Stage 2b single-loop non-blocking IV-sense ingestion, wall-clock stall detection,
+        // and burst-safe desync verification.
+        if limiter.has_thermal_sense() {
+            limiter.record_playback_block(block.samples());
+        }
+        if st.granted && st.sense_running && !sense_buf.is_empty() {
+            st.playback_periods_this_grant = st.playback_periods_this_grant.saturating_add(1);
+            let post_drained = match drain_ready_sense_periods(
+                max_desync_periods,
+                &mut out_buf,
+                &mut sense_buf,
+                backend,
+                limiter,
+                st,
+            )? {
+                SenseDrainOutcome::Continue { drained } => drained,
+                SenseDrainOutcome::Stop => return Ok(()),
+                SenseDrainOutcome::RestartLoop => continue,
+            };
+
+            let total_drained = pre_drained.saturating_add(post_drained);
+            if total_drained > 0 {
+                st.sense_stall_periods = 0;
+            } else {
+                st.sense_stall_periods = st.sense_stall_periods.saturating_add(1);
+                let Some(now_stall) = st.read_monotonic_boottime(backend)? else {
+                    sense_buf.zeroize_volatile();
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!(
+                        "rouge-audio-dsp: backward CLOCK_BOOTTIME jump during sense stall check; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    continue;
+                };
+                let stalled = if let Some(last_rx) = st.last_sense_rx_ns {
+                    match now_stall.checked_sub(last_rx) {
+                        Some(elapsed) => elapsed > max_sense_stall_ns,
+                        None => {
+                            sense_buf.zeroize_volatile();
+                            st.release_lease_and_drop(backend, limiter, true)?;
+                            log!(
+                                "rouge-audio-dsp: backward CLOCK_BOOTTIME anomaly against last_sense_rx_ns; released lease"
+                            );
+                            st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                            continue;
+                        }
+                    }
+                } else if let Some(started) = st.sense_start_ns {
+                    match now_stall.checked_sub(started) {
+                        Some(elapsed) => elapsed > sense_startup_grace_ns,
+                        None => {
+                            sense_buf.zeroize_volatile();
+                            st.release_lease_and_drop(backend, limiter, true)?;
+                            log!(
+                                "rouge-audio-dsp: backward CLOCK_BOOTTIME anomaly against sense_start_ns; released lease"
+                            );
+                            st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                            continue;
+                        }
+                    }
+                } else {
+                    false
+                };
+                if stalled {
+                    handle_transient_sense_fault(
+                        SenseTransientFault::Stall {
+                            missing_periods: st.sense_stall_periods,
+                        },
+                        now_stall,
+                        &mut sense_buf,
+                        backend,
+                        limiter,
+                        st,
+                    )?;
+                    continue;
+                }
+            }
+
+            let sense_ahead = st.sense_periods_this_grant
+                > st.playback_periods_this_grant
+                    .saturating_add(max_desync_periods);
+            let pb_ahead = st.playback_periods_this_grant > max_desync_periods
+                && st.playback_periods_this_grant
+                    > st.sense_periods_this_grant.saturating_add(max_desync_periods);
+            if sense_ahead || pb_ahead {
+                let Some(now_desync) = st.read_monotonic_boottime(backend)? else {
+                    sense_buf.zeroize_volatile();
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!(
+                        "rouge-audio-dsp: backward CLOCK_BOOTTIME jump during sense desync check; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    continue;
+                };
+                handle_transient_sense_fault(
+                    SenseTransientFault::Desync {
+                        playback_periods: st.playback_periods_this_grant,
+                        sense_periods: st.sense_periods_this_grant,
+                    },
+                    now_desync,
+                    &mut sense_buf,
+                    backend,
+                    limiter,
+                    st,
+                )?;
+                continue;
             }
         }
 
@@ -817,7 +1188,9 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                         continue;
                     }
                     Err(LeaseWriteError::Io(msg)) => {
-                        return Err(format!("lease renewal failed: {msg}"));
+                        return Err(ServiceError::general(format!(
+                            "lease renewal failed: {msg}"
+                        )));
                     }
                 }
             }
@@ -828,9 +1201,280 @@ fn run_signal_path_loop<B: SignalPathBackend>(
     }
 }
 
+enum SenseDrainOutcome {
+    Continue { drained: u32 },
+    Stop,
+    RestartLoop,
+}
+
+/// Start IV-sense capture cleanly while a speaker protection lease is granted and audio is non-silent.
+/// Marks `st.sense_running = true` BEFORE invoking `prepare_and_start_sense_capture` so any partial
+/// start failure always drops sense capture cleanly, and logs strictly AFTER revoking the lease.
+fn start_sense_capture<B: SignalPathBackend>(
+    prefill_zeros: usize,
+    sense_buf: &mut ZeroizeI16Buf,
+    backend: &mut B,
+    limiter: &mut SpeakerLimiter,
+    st: &mut EngineState,
+) -> Result<bool, ServiceError> {
+    st.sense_running = true;
+    match backend.prepare_and_start_sense_capture() {
+        Ok(()) => {
+            let Some(now_start) = st.read_monotonic_boottime(backend)? else {
+                sense_buf.zeroize_volatile();
+                st.release_lease_and_drop(backend, limiter, true)?;
+                log!(
+                    "rouge-audio-dsp: backward CLOCK_BOOTTIME jump after sense start; released lease"
+                );
+                st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                return Ok(false);
+            };
+            st.sense_start_ns = Some(now_start);
+            st.last_sense_rx_ns = None;
+            st.sense_stall_periods = 0;
+            st.sense_periods_this_grant = 0;
+            st.playback_periods_this_grant = 0;
+            limiter.note_sense_capture_started();
+            for _ in 0..prefill_zeros {
+                limiter.record_playback_zero_block();
+            }
+            Ok(true)
+        }
+        Err(e) => {
+            sense_buf.zeroize_volatile();
+            // Revoke lease and drop hw + sense FIRST, then log and record fault!
+            st.release_lease_and_drop(backend, limiter, true)?;
+            let Some(now_f) = st.read_monotonic_boottime(backend)? else {
+                log!(
+                    "rouge-audio-dsp: sense capture start error ({e}) with backward CLOCK_BOOTTIME jump; released lease"
+                );
+                st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                return Ok(false);
+            };
+            log!("rouge-audio-dsp: sense capture start error ({e}); lease revoked");
+            handle_transient_sense_fault(
+                SenseTransientFault::StartFailed,
+                now_f,
+                sense_buf,
+                backend,
+                limiter,
+                st,
+            )?;
+            Ok(false)
+        }
+    }
+}
+
+/// Drain all currently ready non-blocking IV-sense periods, immediately scrubbing `sense_buf`
+/// via volatile writes after each period and on every error path.
+fn drain_ready_sense_periods<B: SignalPathBackend>(
+    max_desync_periods: u64,
+    out_buf: &mut [i32],
+    sense_buf: &mut ZeroizeI16Buf,
+    backend: &mut B,
+    limiter: &mut SpeakerLimiter,
+    st: &mut EngineState,
+) -> Result<SenseDrainOutcome, ServiceError> {
+    let mut drained: u32 = 0;
+    let max_drain = max_desync_periods.saturating_add(2);
+
+    for _ in 0..max_drain {
+        match backend.read_sense_period_nonblocking(sense_buf.as_mut_slice()) {
+            Ok(SenseReadStatus::WouldBlock) => break,
+            Ok(SenseReadStatus::Ready) => {
+                drained = drained.saturating_add(1);
+                st.sense_periods_this_grant = st.sense_periods_this_grant.saturating_add(1);
+                st.stats.sense_periods_processed =
+                    st.stats.sense_periods_processed.saturating_add(1);
+                let Some(now_sense) = st.read_monotonic_boottime(backend)? else {
+                    sense_buf.zeroize_volatile();
+                    st.release_lease_and_drop(backend, limiter, true)?;
+                    log!(
+                        "rouge-audio-dsp: backward CLOCK_BOOTTIME jump on sense read; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    return Ok(SenseDrainOutcome::RestartLoop);
+                };
+                st.last_sense_rx_ns = Some(now_sense);
+                let sense_res = limiter.process_sense_period(sense_buf.as_slice(), now_sense);
+                // Privacy invariant: volatile-zero raw sense samples immediately after processing!
+                sense_buf.zeroize_volatile();
+                if let Err(fault) = sense_res {
+                    return Err(handle_electrical_sense_fault(
+                        fault, out_buf, sense_buf, backend, limiter, st,
+                    ));
+                }
+            }
+            Err(SenseReadError::Overrun) => {
+                sense_buf.zeroize_volatile();
+                st.release_lease_and_drop(backend, limiter, true)?;
+                let Some(now_f) = st.read_monotonic_boottime(backend)? else {
+                    log!(
+                        "rouge-audio-dsp: sense overrun with backward CLOCK_BOOTTIME jump; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    return Ok(SenseDrainOutcome::RestartLoop);
+                };
+                handle_transient_sense_fault(
+                    SenseTransientFault::Overrun,
+                    now_f,
+                    sense_buf,
+                    backend,
+                    limiter,
+                    st,
+                )?;
+                return Ok(SenseDrainOutcome::RestartLoop);
+            }
+            Err(SenseReadError::Suspended) => {
+                sense_buf.zeroize_volatile();
+                st.release_lease_and_drop(backend, limiter, true)?;
+                if st.check_system_sleep(backend)? {
+                    // Lid-close / system suspend MUST NOT count as a Class A sense overrun!
+                    log!("rouge-audio-dsp: sense capture suspended on system sleep; released lease");
+                    return Ok(SenseDrainOutcome::RestartLoop);
+                }
+                let Some(now_f) = st.read_monotonic_boottime(backend)? else {
+                    log!(
+                        "rouge-audio-dsp: sense suspend with backward CLOCK_BOOTTIME jump; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    return Ok(SenseDrainOutcome::RestartLoop);
+                };
+                handle_transient_sense_fault(
+                    SenseTransientFault::Overrun,
+                    now_f,
+                    sense_buf,
+                    backend,
+                    limiter,
+                    st,
+                )?;
+                return Ok(SenseDrainOutcome::RestartLoop);
+            }
+            Err(SenseReadError::Interrupted) => {
+                sense_buf.zeroize_volatile();
+                st.release_lease_and_drop(backend, limiter, true)?;
+                if backend.stop_requested() {
+                    return Ok(SenseDrainOutcome::Stop);
+                }
+                return Ok(SenseDrainOutcome::RestartLoop);
+            }
+            Err(SenseReadError::Io(msg)) => {
+                sense_buf.zeroize_volatile();
+                st.release_lease_and_drop(backend, limiter, true)?;
+                let Some(now_f) = st.read_monotonic_boottime(backend)? else {
+                    log!(
+                        "rouge-audio-dsp: sense capture read error ({msg}) with backward CLOCK_BOOTTIME jump; released lease"
+                    );
+                    st.record_stall("backward CLOCK_BOOTTIME jump")?;
+                    return Ok(SenseDrainOutcome::RestartLoop);
+                };
+                log!("rouge-audio-dsp: sense capture read error ({msg}); lease revoked");
+                handle_transient_sense_fault(
+                    SenseTransientFault::IoError,
+                    now_f,
+                    sense_buf,
+                    backend,
+                    limiter,
+                    st,
+                )?;
+                return Ok(SenseDrainOutcome::RestartLoop);
+            }
+        }
+    }
+
+    Ok(SenseDrainOutcome::Continue { drained })
+}
+
 enum WriteRecovery {
     Stop,
     Continue,
+}
+
+/// Class A transient sense fault handler: immediately revokes lease, drops hw PCM + sense
+/// capture, volatile-zeroes `sense_buf`, and resumes cleanly at Stage 2a floor (latching
+/// permanently at Stage 2a floor after 3 transient faults within 10 minutes).
+fn handle_transient_sense_fault<B: SignalPathBackend>(
+    fault: SenseTransientFault,
+    now_boottime_ns: u64,
+    sense_buf: &mut ZeroizeI16Buf,
+    backend: &mut B,
+    limiter: &mut SpeakerLimiter,
+    st: &mut EngineState,
+) -> Result<(), ServiceError> {
+    sense_buf.zeroize_volatile();
+    st.stats.sense_transient_faults = st.stats.sense_transient_faults.saturating_add(1);
+    st.release_lease_and_drop(backend, limiter, true)?;
+    let latched = limiter.record_transient_sense_fault(now_boottime_ns);
+    if latched {
+        st.stats.sense_latched_to_stage2a = true;
+        log!(
+            "rouge-audio-dsp: Stage 2b latched to Stage 2a floor until restart after 3 transient sense faults in 10 minutes ({fault})"
+        );
+    } else {
+        log!(
+            "rouge-audio-dsp: transient sense fault ({fault}); revoked lease and falling back to Stage 2a floor"
+        );
+    }
+    Ok(())
+}
+
+/// Class B electrical fault / independent sense verifier hard breach handler (`C1`):
+/// immediately zeroes output & sense buffers, revokes lease, drops hw PCM + sense capture,
+/// persists the boot-scoped electrical-fault latch, and ALWAYS returns terminal exit code
+/// `78` (`RestartPreventExitStatus=78`). If persisting the latch file fails (e.g. `ENOSPC`
+/// / read-only `/run`), parks silently in-process until `SIGTERM`/`SIGINT` so `Restart=on-failure`
+/// can NEVER re-energize a faulted speaker coil!
+fn handle_electrical_sense_fault<B: SignalPathBackend>(
+    fault: SenseElectricalFault,
+    out_buf: &mut [i32],
+    sense_buf: &mut ZeroizeI16Buf,
+    backend: &mut B,
+    limiter: &mut SpeakerLimiter,
+    st: &mut EngineState,
+) -> ServiceError {
+    out_buf.fill(0);
+    sense_buf.zeroize_volatile();
+    st.fatal_safety_violation = true;
+    st.stats.electrical_fault_latched = true;
+    let drop_res = st.release_lease_and_drop(backend, limiter, true);
+    let latch_res = backend.write_electrical_fault_latch(fault.latch_code());
+    match (drop_res, latch_res) {
+        (Ok(()), Ok(())) => {
+            log!("rouge-audio-dsp: electrical fault latched to disk: {fault}");
+            ServiceError::electrical_fault(format!("electrical fault latched to disk: {fault}"))
+        }
+        (Err(d), Ok(())) => {
+            log!(
+                "rouge-audio-dsp: electrical fault latched to disk: {fault}; immediate revoke failed: {d}"
+            );
+            ServiceError::electrical_fault(format!(
+                "electrical fault latched to disk: {fault}; immediate revoke failed: {d}"
+            ))
+        }
+        (drop_r, Err(l)) => {
+            log!(
+                "rouge-audio-dsp: electrical fault ({fault}); latch write failed ({l}); holding terminal muted state in-process"
+            );
+            // Park silently in-process until SIGTERM/SIGINT; NEVER return to the playback loop!
+            while !backend.stop_requested() {
+                match backend.sleep_stoppable_ms(60_000) {
+                    Ok(WaitOutcome::StopRequested) => break,
+                    Ok(WaitOutcome::Wakeup) => {
+                        let _ = backend.revoke_lease();
+                    }
+                    Err(_) => break,
+                }
+            }
+            match drop_r {
+                Ok(()) => ServiceError::electrical_fault(format!(
+                    "electrical fault ({fault}); latch write failed ({l}); holding terminal muted state in-process"
+                )),
+                Err(d) => ServiceError::electrical_fault(format!(
+                    "electrical fault ({fault}); immediate revoke failed: {d}; latch write failed ({l}); holding terminal muted state in-process"
+                )),
+            }
+        }
+    }
 }
 
 fn handle_hw_write_error<B: SignalPathBackend>(
@@ -1113,6 +1757,7 @@ mod tests {
                     verifier_headroom_cdb: 50,
                     sub_hp_ceiling_cdb: -3700,
                 }),
+                thermal_sense: None,
             },
         };
         let mut limiter =
@@ -1127,8 +1772,9 @@ mod tests {
 
         let err = run_signal_path_service_with_limiter(&profile, &mut backend, limiter)
             .expect_err("fatal limiter safety violation must NEVER be masked by SIGTERM as Ok");
+        assert_eq!(err.exit_code, 1);
         assert!(
-            err.contains("thermal RMS violation"),
+            err.message.contains("thermal RMS violation"),
             "unexpected error: {err}"
         );
         assert!(backend.stop_requested(), "test requires concurrent SIGTERM");

@@ -31,10 +31,11 @@ Measured on the aarch64 development image, 2026-12-27.
 
 ## SemiBold
 
-The design's weight 600. freedesktop-sdk's `noto-fonts` leaves out every `Semi` file, so a script drew its 600 as Bold. `rouge/noto-semibold.bst` (T374) adds, to every image, the SemiBold of each sans family (`NotoSans*`, `NotoKufi*`) that the image has in Regular and Bold and that the release has at that weight: 52 files, beside the others in `/usr/share/fonts/noto`. 7.4 MB on disk, 3.4 MB compressed (zstd, level 3).
+The design's weight 600. freedesktop-sdk's `noto-fonts` leaves out every `Semi` file, so a script drew its 600 as Bold. `rouge/noto-semibold.bst` (T374) adds, to every image, the SemiBold of each sans family (`NotoSans*`, `NotoKufi*`) that the image has in Regular and Bold and that the release has at that weight: 51 files, beside the others in `/usr/share/fonts/noto`. 7.4 MB on disk, 3.4 MB compressed (zstd, level 3).
 
 - The source is the one `noto-fonts` pins, by the same ref: move the two together. The element stops the build when the number of files changes.
 - Not added: serif, italic (600 italic stays Bold Italic), other weights, and CJK, which has no static SemiBold (Chinese, Japanese and Korean draw 600 as Bold). Our apps draw Thai and Korean with Rouge System's own files.
+- Gunjala Gondi, New Tai Lue and Sora Sompeng draw 600 as Bold too (T2942). The release has the files, but each names itself a family of its own, such as "Noto Sans Sora Sompeng Semi", with the weight Bold or Regular. A program that asks for the family's 600 would never get it.
 
 ## The interface font
 

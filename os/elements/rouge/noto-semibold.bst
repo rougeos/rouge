@@ -5,6 +5,11 @@
 # gives in Regular and Bold, and nothing else: no serif, no italic, no other
 # weight, no CJK (which has no static SemiBold).
 #
+# Three families keep Bold for 600 (T2942): the release's SemiBold of Gunjala
+# Gondi, New Tai Lue and Sora Sompeng names itself a family of its own, in
+# Regular or Bold, so nothing that asks for the family's 600 would get it. The
+# first two are spelled Semibold and not found below; the third is left out.
+#
 # The source is noto-fonts' own, the same release by the same ref, so it also
 # comes from freedesktop-sdk's source cache: move the two together. The
 # count below stops the build when the families change.
@@ -38,6 +43,7 @@ config:
       family="${family%-Regular.ttf}"
       # A UI family's files are in another family's folder.
       set -- fonts/*/hinted/ttf/"${family}-SemiBold.ttf"
+      case "${family}" in NotoSansSoraSompeng) set -- "" ;; esac
       if [ -f "%{fontdir}/${family}-Bold.ttf" ] && [ -f "$1" ]; then
         install -Dm644 -t "%{install-root}%{fontdir}" "$1"
         n=$((n + 1))
@@ -46,7 +52,7 @@ config:
       fi
     done
     echo "SemiBold files: ${n}"
-    test "${n}" -eq 52
+    test "${n}" -eq 51
 
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   - install -Dm644 fonts/LICENSE "%{install-root}%{licensedir}/OFL.txt"

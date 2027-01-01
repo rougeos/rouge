@@ -249,8 +249,10 @@ fn heed(c: &mut Connection, id: u64, keeper: &mut Keeper, name: &str, input: &mu
             Err(()) => return Did::Gone,
         };
         match (kind, frame::read_size(&payload)) {
-            (frame::ATTACH, Some((rows, columns))) if !c.window && c.owed.is_empty() && keeper.windows() < WINDOWS => {
-                keeper.attach(id, rows, columns);
+            (frame::ATTACH | frame::ATTACH_SIZED, Some((rows, columns)))
+                if !c.window && c.owed.is_empty() && keeper.windows() < WINDOWS =>
+            {
+                keeper.attach(id, rows, columns, kind == frame::ATTACH_SIZED);
                 c.window = true;
                 did = Did::Attached;
             }
@@ -379,7 +381,7 @@ fn hold(a: Asked) -> Result<(), String> {
     })?;
     let pid = child.id() as libc::pid_t;
 
-    let mut keeper = Keeper::new(a.rows, a.columns, screen::Screen::new(screen::HISTORY, screen::FULL));
+    let mut keeper = Keeper::new(a.rows, a.columns, screen::Screen::new(screen::HISTORY, screen::FULL, (a.rows, a.columns)));
     let mut connections: BTreeMap<u64, Connection> = BTreeMap::new();
     let mut next = 0;
     let mut input = Vec::new();

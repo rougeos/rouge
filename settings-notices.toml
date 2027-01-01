@@ -359,6 +359,22 @@ elsewhere = "/usr/share/licenses/freedesktop-sdk/<component>/ on the image (a ge
 decision = "D018"
 
 [[notice]]
+name = "GeoNames (the list of towns)"
+license = "CC-BY-4.0"
+used = "/usr/share/rouge-cities/cities.tsv, TEST/dev image"
+keeper = "os"
+text = ["os/files/cities/NOTICE", "os/files/cities/CC-BY-4.0.txt"]
+files = ["os/files/cities/cities.tsv.xz"]
+undecided = true
+
+[[notice]]
+name = "Unihan database (simplified forms of Chinese names in the list of towns)"
+license = "Unicode-3.0"
+used = "os/files/cities/cities.tsv.xz"
+keeper = "os"
+text = ["os/files/cities/NOTICE"]
+
+[[notice]]
 name = "The Linux kernel"
 license = "GPL-2.0-only"
 used = "the base"
@@ -544,6 +560,13 @@ license = "MIT"
 used = "the Apple variant"
 keeper = "mac"
 elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
+
+[[notice]]
+name = "speakersafetyd's speaker data for the M1 MacBook Air"
+license = "MIT"
+used = "the Apple variant's speaker protection"
+keeper = "mac"
+text = ["os/files/variants/apple/audio-dsp/NOTICE"]
 
 # The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
 # with the package that does.

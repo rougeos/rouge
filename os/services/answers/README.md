@@ -1,6 +1,6 @@
 # rouge-answers: what each person said an app may do
 
-The service keeps a person's answers to an app's permissions and gives them back to that person's programs (task T1733). It asks nobody: `rouge-permissions` ([os/services/permissions](../permissions/README.md)) puts the questions, and the desktop draws them. The words are `notifications`, `files`, `microphone`, `reauthentication` and `reached`.
+The service keeps a person's answers to an app's permissions and gives them back to that person's programs (task T1733). It asks nobody: `rouge-permissions` ([os/services/permissions](../permissions/README.md)) puts the questions, and the desktop draws them. The words are `notifications`, `files`, `microphone`, `reauthentication` and `reached`, and one for each folder that an app names (the head of [com.rougeos.Answers.varlink](com.rougeos.Answers.varlink)).
 
 It also keeps the app that a person chose for a kind of link ([below](#the-app-for-a-kind-of-link)).
 
@@ -63,6 +63,7 @@ An app's own kind of link, such as `example://` ([D473](../../../decisions/D473-
 - **A file that cannot be read,** or that a newer version wrote, is left as it is, and the person's calls that need it say `Failed`. With a links file like that, `Forget` drops the answers and says `Failed`. The service never starts again from nothing, and today the person has no way out of it but root's.
 - **When it is full** a new app's first answer is not kept, a no as little as a yes: `Full`. The question comes again with the next notice.
 - **The words** are in [words](words), built into the program.
+- **The words of folders** (`folder:rw:NAME`, `folder:ro:NAME`) are not in that list: their form is checked, and nothing else. An image from before them does not know them, so they give nothing there, and `files` says what it said.
 - **A word that this image does not know** stays in the file, unseen, for the newer image that wrote it. A field that it does not know makes the file unreadable: an image from before `asked` says `Failed` to a person whose file has one, until the newer image is back.
 - **Where the machine area is closed** (no security chip, or it did not open) the service does not start. After many calls systemd closes the socket too, until the next start of the machine. Nobody can be asked then, and nothing is allowed.
 
@@ -72,7 +73,7 @@ An app's own kind of link, such as `example://` ([D473](../../../decisions/D473-
 - **Who gets what.** A person's programs outside a sandbox, the units of their own session among them (the portal's, `rouge-portal.service`): that person's answers and links, every call but `Said`. Root: `Said` alone, one word of one app of the person it names; it can read the files anyway. The system's services and sandboxed apps: `NotAllowed`, before anything of the call is read.
 - **What it cannot tell.** One of a person's unsandboxed programs from another ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)). Any of them can answer for the person. It already has what a yes gives.
 - **What it can do that its caller cannot.** Write its own folder in the machine area and its own in `/run`, and nothing else.
-- **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type. An app's id is held to Flatpak's rule: letters, digits, `_` and `-` between dots, no empty part. The account's name comes from the account service, the UUID from the kernel.
+- **What it reads that others control.** One call of at most 16 KiB within 10 s, into its type. An app's id is held to Flatpak's rule: letters, digits, `_` and `-` between dots, no empty part. The account's name comes from the account service, the UUID from the kernel.
 - **What one person can do to another.** Fill 160 KiB of the folder's 1 MiB, 128 of answers and 32 of links; it takes six people at their limit to leave no room. Four connections a person and 32 in all, on 37 threads made at the start: eight people who hold all theirs keep others out.
 - **What another person can learn.** Nothing of the answers: the folder is open to the service alone. The folder in `/run` can be listed, so anyone sees whose answers were read since they signed in. Its files are each for one person and root, by an access list that the service sets on its own file: it has no right to give a file away.
 - **A full `/run`** fails no call. The old number is taken away, one line in the journal says so, and the next call writes the file.

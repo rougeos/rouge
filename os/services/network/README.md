@@ -38,6 +38,7 @@ A join:
 2. It is tried in memory, and saved once it is joined. A join that fails leaves nothing behind.
 3. A new password for a saved network is tried in a second profile beside the saved one, under the same identifier. Once joined, it takes the saved one's place. Each new password is counted in the profile (`rouge.turn`, in the part that NetworkManager keeps for others): should both ever be saved, the one that is joined is used and stays, or else the one with the higher count.
 4. The reason of a join that ended is NetworkManager's, as it was heard with virtual radios (`os/tests/network-answers-guest.py`).
+5. A join that is under way when the computer goes to sleep ends as `interrupted`, and the service takes it back: NetworkManager (1.58.1) may hear of the sleep just as the join begins, and then goes on with it. Only a saved network that is joined by itself is left to NetworkManager, since ending it would keep it from doing that. One that was joined before the sleep was heard of stays joined.
 
 After `Leave`, NetworkManager stays away from that network, also once Wi-Fi was turned off and on. The service then joins it again, once, when it is near and the computer is on no other.
 
