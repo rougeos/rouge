@@ -243,7 +243,9 @@ if (made.kind === "created") {
   its default list would say what the copies in it get.
 - **Set no mode yourself.** With an access list, the group bits of a folder's mode are the list's mask
   and not what the group has: a mode set from them can give the group more than the first folder did.
-- The bit that gives new items the folder's group stays as `to` has it; the group is not carried.
+- [What comes with a copy](#what-comes-with-a-copy) holds for folders too: the group's and the
+  others' rights, in the default list as well, and neither the set-user nor the set-group bit comes.
+  The bit that gives new items the folder's group stays as `to` has it; the group is not carried.
 - Permissions that the volume does not hold stay as they are.
 - It runs on Node's thread pool. Set the folder's times after it or before: it does not change the
   modification date.
