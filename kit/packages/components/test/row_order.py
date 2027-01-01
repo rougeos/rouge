@@ -25,11 +25,10 @@ def rows_of(c, holder):
 
     def go(path):
         n = c.node(path)
-        said = [n["name"]] + [c.node(p)["name"] for _, p in c.children(path)]
-        name = next((x for s in said for x in NAMES if s.startswith(x)), None)
-        if name and n["role"] not in ("table", "list box", "list"):
+        name = next((x for x in NAMES if n["name"].startswith(x)), None)
+        if name:
             ext = extents(c, path)
-            found.append((name, ext[1] if len(ext) > 1 else None, n["role"], path.rsplit("/", 1)[-1], said))
+            found.append((name, ext[1] if len(ext) > 1 else None, n["role"], path.rsplit("/", 1)[-1], n["name"]))
             return
         for _, p in c.children(path):
             go(p)
