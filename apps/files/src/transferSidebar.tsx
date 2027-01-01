@@ -5,7 +5,7 @@ import { currentLanguage, languageTag, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { TransferEvidence } from "./useTransfers.ts";
 import { isConfirmed, type QueuedTransfer } from "./transferQueue.ts";
-import { displayName, formatRate, briefOutcome, transferCount } from "./transferText.ts";
+import { displayName, formatRate, briefOutcome, notKeptText, transferCount } from "./transferText.ts";
 
 //
 // Constants.
@@ -96,7 +96,8 @@ export const TransferSidebar: FC<TransferSidebarProps> = props => {
   const isPreparing = transfers.some(row => row.phase === "discovering");
   const isDeterminate = !isPreparing && written < total && copies.every(row => row.totalBytes !== undefined);
   const text = single?.isCanceling ? t`Stopping…`
-    : single?.result ? briefOutcome(single.result, single.operation)
+    // "Finished" alone would pass over what was not kept, and the sentence does not fit here.
+    : single?.result && !notKeptText(single.result) ? briefOutcome(single.result, single.operation)
     : needsReview ? t`Review transfers`
     : isDone ? t`Finished` : isDeterminate ? percent.format(written / total)
     : isPreparing ? t`Preparing…` : single?.phase === "renaming" ? t`Renaming…`

@@ -125,6 +125,8 @@ function conflictFor({ id, targetName }: TransferAttempt, key?: string): Transfe
 export interface QueuedTransfer extends TransferProgress, TransferAttempt {
   /** Files and links of a folder copy that runs. */
   readonly items?: FolderCopyProgress["items"];
+  /** One number for all that one paste admitted. */
+  readonly paste?: number;
   readonly isQueued: boolean;
   readonly isCanceling: boolean;
   readonly result: TransferResult | undefined;
@@ -148,6 +150,7 @@ export interface QueueSnapshot extends TransferSnapshot {
 export type TransferWindowReason = "work" | "result" | undefined;
 
 interface Job {
+  paste?: number;
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
   isClaimed?: boolean;
@@ -235,6 +238,7 @@ export class TransferQueue {
   private scheduleAgain = false;
   private running = 0;
   private nextId = 1;
+  private nextPaste = 1;
   private readonly host: TransferHost | undefined;
   private needsClear = false;
   private summary: string | undefined;
@@ -360,6 +364,7 @@ export class TransferQueue {
       const progress = this.meter.get(request.id, now);
       const row: QueuedTransfer = {
         ...request,
+        paste: job.paste,
         phase: progress?.phase ?? (result ? resultPhase(result) : "discovering"),
         completedBytes: progress?.completedBytes ?? job.committedBytes ?? 0,
         totalBytes: progress?.totalBytes,
@@ -551,6 +556,7 @@ export class TransferQueue {
     const waiting = new Set<Job>();
     const ids: string[] = [];
     let submitted = false;
+    const paste = this.nextPaste++;
     return {
       add: (request: TransferRequest, binding: TransferBinding | undefined) => {
         if (submitted) return;
@@ -561,6 +567,7 @@ export class TransferQueue {
         const job = this.stage({
           operation, source, destination, name, id, attempt: 1, targetName, ...(isFolder && { isFolder }),
         }, proof);
+        job.paste = paste;
         jobs.set(id, job);
         if (!job.result) waiting.add(job);
         ids.push(id);
@@ -669,6 +676,7 @@ export class TransferQueue {
   private restart(previous: Job, targetName: string) {
     const request = { ...previous.request, attempt: previous.request.attempt + 1, targetName };
     const next = this.stage(request, previous.binding);
+    next.paste = previous.paste;
     next.committedBytes = previous.committedBytes;
     next.nextSuffix = previous.nextSuffix;
     const accept = () => {

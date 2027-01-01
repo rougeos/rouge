@@ -9,7 +9,7 @@ import { tiwi } from "@rouge-kit/style";
 import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
 import type { QueuedTransfer, QueueSnapshot } from "./transferQueue.ts";
 import { TransferRow } from "./transferRow.tsx";
-import { formatRate, notKeptText, transferCount, transferTitle } from "./transferText.ts";
+import { formatRate, notKeptRows, transferCount, transferTitle } from "./transferText.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import type { TransferAction, QuitChoice } from "./useTransferWindow.ts";
 
@@ -101,7 +101,7 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
   }, [canMinimize]);
 
   const rows = [...transfers, ...notices];
-  const notKeptRow = transfers.findLast(row => notKeptText(row.result));
+  const said = notKeptRows(transfers);
   const [initialIds] = useState(() => new Set(rows.map(rowID)));
   const count = rows.length;
   const jobs = transferCount(count);
@@ -119,7 +119,7 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
       isNew={isNew}
       canRetry={!quit}
       isLost={lost.has(rowID(transfer))}
-      isNotKeptSaid={transfer === notKeptRow}
+      isNotKeptSaid={!("request" in transfer) && said.has(transfer)}
       onAction={onAction}
       onDismissNotice={onDismissNotice}
       onShow={onShow}

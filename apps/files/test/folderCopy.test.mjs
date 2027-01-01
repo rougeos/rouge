@@ -900,6 +900,71 @@ test("a read-only folder is made so only once the whole copy is there", { skip }
     [0o555, 0o500, 0o555]);
 });
 
+// The reader's probes (T3072).
+const BOTH = ["accessList", "attributes"];
+
+test("Stop while permissions are set at the end ends it, and says that they are not all there", { skip }, async t => {
+  const s = await setup(t);
+  await tree(join(s.from, "A"), { "one/a": "a", "two/a": "a" });
+  for (const path of ["one", "two"]) await chmod(join(s.from, "A", path), 0o500);
+  const controller = new AbortController();
+  const result = await copy(s.from, "A", s.to, {
+    signal: controller.signal,
+    onProgress: ({ phase }) => {
+      if (phase === "finalizing") controller.abort();
+    },
+  });
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.deepEqual(result.notKept.toSorted(), BOTH);
+  assert.deepEqual([await mode(join(s.to, "A/one")), await mode(join(s.to, "A/two"))], [0o700, 0o700]);
+});
+
+test("an incomplete copy gives whole folders their permissions, and leaves the others to be completed", { skip }, async t => {
+  const s = await setup(t);
+  await tree(join(s.from, "A"), { "whole/a": "a", "lacking/a": "a" });
+  const server = createServer();
+  await new Promise(done => server.listen(join(s.from, "A/lacking/s"), done));
+  t.after(() => server.close());
+  for (const path of ["whole", "lacking", ""]) await chmod(join(s.from, "A", path), 0o500);
+  const result = await copy(s.from, "A", s.to);
+  assert.equal(result.kind, "failed", JSON.stringify(result));
+  assert.equal(result.folder.isNotKept, true);
+  assert.deepEqual([await mode(join(s.to, "A")), await mode(join(s.to, "A/lacking")), await mode(join(s.to, "A/whole"))],
+    [0o700, 0o700, 0o500]);
+});
+
+for (const [said, change] of [
+  ["renamed", source => rename(join(source, "ro"), join(source, "ro renamed"))],
+  ["removed", async source => {
+    await chmod(join(source, "ro"), 0o700);
+    await rm(join(source, "ro"), { recursive: true });
+  }],
+]) {
+  test(`a read-only folder of the original ${said} during the copy is said not to have kept everything`, { skip }, async t => {
+    const s = await setup(t);
+    const source = join(s.from, "A");
+    await tree(source, { "ro/inside": "i", "zz": "z" });
+    await chmod(join(source, "ro"), 0o500);
+    let isChanged = false;
+    const result = await copy(s.from, "A", s.to, {
+      ops: {
+        ...kit,
+        copyWithoutReplacing: async (from, to, options) => {
+          if (!isChanged && String(Buffer.from(from.name)) === "zz") {
+            isChanged = true;
+            await change(source);
+          }
+          return kit.copyWithoutReplacing(from, to, options);
+        },
+      },
+    });
+    assert.equal(result.kind, "copied", JSON.stringify(result));
+    assert.equal(result.isFolderUnverified, undefined);
+    assert.deepEqual(result.notKept.toSorted(), BOTH);
+    assert.equal(await mode(join(s.to, "A/ro")), 0o700);
+  });
+}
+
 const hasSetfacl = spawnSync("setfacl", ["--version"]).status === 0;
 const withoutAcl = skip || (!hasSetfacl && "setfacl is not there");
 const lists = path => execFileSync("getfacl", ["-cpn", path]).toString();

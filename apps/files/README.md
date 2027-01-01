@@ -297,7 +297,9 @@ run left unfinished stays recorded here and is not shown, until its notice is ap
 Copies keep permissions, attributes and access lists (T3079). Where the destination cannot hold
 some, one row says so for the whole paste. A folder whose owner may not do everything in it, a
 read-only one above all, is made so only once the whole copy is there, so that what a stop or a crash
-leaves can be opened and deleted.
+leaves can be opened and deleted. Where such a folder cannot be given its permissions (it lacks
+something, its original has since been moved, or Stop came first), it stays the owner's alone and the
+row says so.
 A folder that stopped or is incomplete has Show in Files on its row (D549). The record holds the
 made folder's identity from the moment it exists, and only that folder is shown: where it is gone,
 another has its name or the record has no identity, the row says it couldn't be located. A copy
