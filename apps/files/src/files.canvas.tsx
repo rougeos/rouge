@@ -13,7 +13,7 @@ import type { FolderCopyResult } from "./folderCopy.ts";
 import { isConfirmed, numberedName, TransferQueue, type TransferProducer } from "./transferQueue.ts";
 import { TransferRow } from "./transferRow.tsx";
 import { transferCount } from "./transferText.ts";
-import { useTransfers } from "./useTransfers.ts";
+import { useTransfers, type TransferEvidence } from "./useTransfers.ts";
 import { useTransferWindow } from "./useTransferWindow.ts";
 import { renameTarget } from "./folderRows.ts";
 import { useDockFolders } from "./useDockFolders.ts";
@@ -346,6 +346,8 @@ interface TryTransfersProps {
   readonly queue: TransferQueue;
   /** How long a paste runs before its window shows, in milliseconds. */
   readonly delay: number;
+  /** What an earlier run left half copied. */
+  readonly cut?: readonly TransferEvidence[];
 }
 
 interface DiskPreviewProps {
@@ -506,9 +508,30 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   );
 };
 
+const NO_CUT: readonly TransferEvidence[] = [];
+
+// A folder copy that a sign-out cut off, as the next start says it: once with the count that was
+// saved, once from a run that ended before it had one.
+const cutCopy = (name: string, count?: readonly [number, number]): TransferEvidence => ({
+  request: { operation: "copy", source: "", destination: "Backups", name, targetName: name, id: name, attempt: 1, isFolder: true },
+  status: "uncertain",
+  isCutFolder: true,
+  progress: undefined,
+  result: {
+    kind: "canceled",
+    folder: {
+      copied: count?.[0] ?? 0, total: count?.[1], special: 0, failures: 0, missing: [],
+      ...(!count && { isUncounted: true as const }),
+    },
+  },
+});
+
+const CUT: readonly TransferEvidence[] = [cutCopy("Photos", [56, 6000]), cutCopy("Projects")];
+
 // The transfer window, drawn in the entry: its rows and what their buttons do are the app's own.
 const TryTransfers: FC<TryTransfersProps> = props => {
-  const { queue, delay } = props;
+  const { queue, delay, cut = NO_CUT } = props;
+  const [notices, setNotices] = useState(cut);
   const { transfers } = useTransfers(queue);
   const { act, clearFinished } = useTransferWindow(queue, false);
   const hasRows = transfers.length > 0;
@@ -530,31 +553,32 @@ const TryTransfers: FC<TryTransfersProps> = props => {
     const timer = setTimeout(() => clearFinished(done), 3000);
     return () => clearTimeout(timer);
   }, [transfers, act, clearFinished]);
-  if (!hasRows || !(delay === 0 || isDue || transfers.some(row => row.phase === "failed" || row.phase === "conflict"))) {
+  const rows = [...transfers, ...notices];
+  if (!rows.length || !(notices.length > 0 || delay === 0 || isDue || transfers.some(row => row.phase === "failed" || row.phase === "conflict"))) {
     return undefined;
   }
   return (
     <Floating role="none">
       <WindowFrame
-        title={transferCount(transfers.length)}
+        title={transferCount(rows.length)}
         toolbarSize="small"
         isClosable={false}
         isMinimizable={false}
         layout="unified"
         width={428}
-        height={44 + Math.min(transfers.length, 4) * 74}
+        height={44 + Math.min(rows.length, 4) * 74}
         testID="try-transfers"
       >
         <CutTextTooltip isEnabled testID="try-transfers-names">
           <Rows role="none">
-            {transfers.map(transfer => (
+            {rows.map(transfer => (
               <TransferRow
-                key={transfer.id}
+                key={"request" in transfer ? transfer.request.id : transfer.id}
                 transfer={transfer}
                 isNew={false}
                 canRetry
                 onAction={act}
-                onDismissNotice={() => {}}
+                onDismissNotice={notice => setNotices(shown => shown.filter(other => other !== notice))}
                 onShow={() => {}}
               />
             ))}
@@ -565,13 +589,13 @@ const TryTransfers: FC<TryTransfersProps> = props => {
   );
 };
 
-const TryPaste: FC<{ readonly delay: number }> = props => {
-  const { delay } = props;
+const TryPaste: FC<{ readonly delay: number; readonly cut?: readonly TransferEvidence[] }> = props => {
+  const { delay, cut } = props;
   const [world] = useState(sampleWorld);
   return (
     <Scene role="none">
       <SampleFiles initial={HOME} folders={TRY} world={world} />
-      <TryTransfers queue={world.queue} delay={delay} />
+      <TryTransfers queue={world.queue} delay={delay} cut={cut} />
     </Scene>
   );
 };
@@ -1018,3 +1042,5 @@ export const OpenDenied = entry("Open: no permission to read", () => (
 export const TryCopy = entry("Try Copy and Paste", () => <TryPaste delay={0} />, WINDOW);
 
 export const TryQuietCopy = entry("Try it with no window for a quick paste", () => <TryPaste delay={1000} />, WINDOW);
+
+export const TryCutCopy = entry("A folder copy cut off by a sign-out, at the next start", () => <TryPaste delay={0} cut={CUT} />, WINDOW);
