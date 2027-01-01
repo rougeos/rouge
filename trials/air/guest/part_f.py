@@ -11,6 +11,8 @@ from session import App, until
 APP, VICTIM = "com.rougeos.TaskManager", "com.rougeos.Notes"
 QUESTION = "taskManager-confirm-confirm"
 CHANGED = "selected processes changed"
+# A selection dropped with nothing said, in an app that has just started.
+KNOWN = " (known until desktop 93: T3067)"
 UNITS = {"KB": 1 / 1024, "MB": 1, "GB": 1024, "KiB": 1 / 1024, "MiB": 1, "GiB": 1024}
 
 
@@ -109,7 +111,8 @@ def force(box, app, victim, started):
         if outcome == "never came" and CHANGED in seen["after"]["status"]:
             fact("F.force: the selection was dropped, and the line says so", seen)
         else:
-            check("F.force: Force Quit asks, and its question stays", False, {"outcome": outcome, **seen})
+            silent = outcome == "never came" and not seen["after"]["status"]
+            check(f"F.force: Force Quit asks, and its question stays{KNOWN if silent else ''}", False, {"outcome": outcome, **seen})
         if QUESTION in app.ids():
             desk.key("esc")
         time.sleep(8)
@@ -162,7 +165,8 @@ def at_once(box, app, victim, times=10):
             until(lambda: QUESTION not in app.ids(), 5, 0.2)
     closed = outcomes.get("closed by itself", 0)
     fact("F.force at once after the start", {"tries": tries, "outcomes": outcomes, "the line said": sorted(said)})
-    check("F.force at once: no question closes by itself, and a dropped selection is said", tries and not closed and not silent,
+    check(f"F.force at once: no question closes by itself, and a dropped selection is said{KNOWN if silent and not closed else ''}",
+          tries and not closed and not silent,
           {"tries": tries, "closed by itself": closed, "dropped with an empty line": silent})
 
 

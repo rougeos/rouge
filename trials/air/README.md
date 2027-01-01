@@ -47,7 +47,8 @@ A computer with no battery, Wi-Fi, Bluetooth or sound output gets `SKIP` with th
 
 Known on image 40, as failures: Software ignores Quit by keys (T3035) and Files opens one window
 after Quit (T3033), both until image 41; Open Folder on a dock card does nothing by Return (T2760).
-No line holds the name of a network or of a Bluetooth device; pictures can show one.
+Task Manager drops a selection made just after an app's start and says nothing (T3067, known until
+desktop 93). No line holds the name of a network or of a Bluetooth device; pictures can show one.
 
 ### Sleep
 
