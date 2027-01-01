@@ -490,6 +490,99 @@ test("group Quit never selects a replacement or a launch with new or uncertain u
   assert.deepEqual(ui.forced(), []);
 });
 
+// T3067. An app picked while it starts: the desktop learns of its launch, then of its sandbox's unit.
+const young = { ...one, starts: ["one"] };
+
+test("an app picked before its launches are known takes them over when they arrive", async t => {
+  const ui = await withActions(t);
+  await ui.select("studio");
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await ui.refresh(young);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  await ui.refresh(one);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  assert.equal(ui.status(), "");
+  await ui.press("force");
+  await act(ui.props(Dialog).onConfirm);
+  assert.deepEqual(ui.forced(), ["one", "sandbox"]);
+});
+
+test("a picked launch stays picked as its units grow, and both actions take the newest", async t => {
+  const ui = await withActions(t, young, two);
+  for (const key of ["studio", "studio/one"]) {
+    await ui.toggle("studio");
+    await ui.select(key);
+    await ui.refresh(one, two);
+    assert.deepEqual(ui.props(Table).selected, [key]);
+    assert.equal(ui.status(), "");
+    await ui.press("quit");
+    assert.deepEqual(ui.quit.mock.calls.at(-1).arguments[0][0], { starts: ["one", "sandbox"] });
+    await ui.refresh(young, two);
+    await ui.toggle("studio");
+  }
+});
+
+test("units that grow while Force Quit asks close the question", async t => {
+  const ui = await withActions(t, young);
+  await ui.select("studio");
+  await ui.press("force");
+  const warning = ui.props(Dialog);
+  await ui.refresh(one);
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.match(ui.status(), /processes changed/);
+  await act(warning.onConfirm);
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("launches that arrive for a pick are refused unless they surely began before it", async t => {
+  const ui = await withActions(t);
+  for (const next of [{ ...young, startedAt: Date.now() + 60_000 }, { ...young, startedAt: undefined }]) {
+    await ui.refresh();
+    await ui.select("studio");
+    await ui.refresh(next);
+    assert.deepEqual(ui.props(Table).selected, []);
+    assert.deepEqual(ui.enabled(), [false, false]);
+    assert.match(ui.status(), /processes changed/);
+  }
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("a run that ended, a copy that came or went and a lost unit let the pick go and say so", async t => {
+  const ui = await withActions(t, one);
+  for (const [before, after] of [
+    [[one], [{ ...one, start: "new", starts: ["new"] }]],
+    [[one], [one, two]],
+    [[one, two], [one]],
+    [[one], [young]],
+    [[young], [{ ...one, starts: ["sandbox"] }]],
+    [[young], [{ ...one, isLaunchUnsure: true }]],
+  ]) {
+    await ui.refresh(...before);
+    await ui.select("studio");
+    await ui.refresh(...after);
+    assert.deepEqual(ui.props(Table).selected, []);
+    assert.deepEqual(ui.enabled(), [false, false]);
+    assert.match(ui.status(), /processes changed/);
+  }
+  await ui.refresh(one, two);
+  await ui.toggle("studio");
+  await ui.select("studio/one");
+  await ui.refresh(two);
+  assert.match(ui.status(), /processes changed/);
+});
+
+test("a pick that ends by the person's own Force Quit is not called changed", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.press("force");
+  await act(ui.props(Dialog).onConfirm);
+  await ui.refresh(two);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.equal(ui.status(), "");
+});
+
 test("only the original group selection can follow a Quit request", async t => {
   const ui = await withActions(t, one, two);
   await ui.select("studio");
