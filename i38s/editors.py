@@ -298,44 +298,66 @@ def b5():
     verdict("3 last link removed: a new terminal runs nowhere", got == "", got=got)
     out = plain_command(CODE, "no link")
     verdict("3 last link removed: a command is refused", "rc=0" not in out, out=out[-300:])
-    end = time.monotonic() + 20
+    link_cards()
+
+
+def stamp():
+    return float(p.d.call("root", "date +%s.%N")["out"].split()[0])
+
+
+def words(since, tag):
+    r = p.d.call("root", f"journalctl -o short-precise --since=@{since - 2:.3f} --until=@{since + 12:.3f} --no-pager | grep -v -E 'systemd-run|probe.py|sshd|sudo' "
+                         "| grep -i -E 'compositor|shell|link|judg|press|question' | cut -c1-230 | tail -30")
+    say(f"journal around {tag}:", r["out"].strip() or "no line of the compositor or the shell")
+
+
+def wait_card(tag):
+    end = time.monotonic() + 40
     while time.monotonic() < end and not card():
-        time.sleep(2)
-    p.shot("link-card")
-    say("link card:", [(n[0], n[2], n[3]) for n in p.u["shell"] if (n[0] or "").startswith("link-") or "Link" in str(n[2])])
-    if not verdict("7 the system asks whether to link the editor again", card()):
-        return
+        time.sleep(1)
+    at = stamp()
+    p.shot(f"card-{tag}")
+    say(f"card {tag} seen at {at:.3f}:", [n[2] for n in card() if n[2]])
+    if card():
+        words(at - 5, f"the coming of card {tag}")
+    return bool(card())
 
-    def tap(nid):
-        n = next(n for n in card() if n[0] == nid)
-        x, y, w, h = n[3]
-        p.d.events([p.d.pointer(x + w / 2, y + h / 2)], 0.12)  # the pointer comes to rest on it first
-        time.sleep(2)
-        p.d.click(x + w / 2, y + h / 2)
-        time.sleep(3)
 
-    def saved():
-        return p.d.call("root", f"cat /home/g38/apps/{CODE}/rouge-link 2>&1 || true")["out"]
-
+def held(nid, tag):
+    """One press: the pointer comes to rest, then the button is down for 100 ms."""
+    x, y, w, h = next(n for n in card() if n[0] == nid)[3]
+    p.d.events([p.d.pointer(x + w / 2, y + h / 2)], 0.12)
+    time.sleep(1)
+    at = stamp()
+    p.d.events([[{"type": "btn", "data": {"down": d, "button": "left"}}] for d in (True, False)], 0.1)
     time.sleep(6)
-    for attempt in ("first", "second", "third"):
-        tap("link-confirm")
-        time.sleep(6)
-        p.ui()
-        p.shot(f"link-card-{attempt}-press")
-        say(f"{attempt} press on Link; card:", [(n[0], n[2]) for n in card() if n[2]], "record:", saved()[-200:])
-        if not any(n[0] == "link-confirm" for n in card()):
-            break
-        say("the shell's words:", p.sh("journalctl --user -o cat --since=-2min | grep -F '[links]' | tail -5", check=False))
-    verdict("7 one press on Link in the question links the app", attempt == "first" and any(n[0] == "link-start-again" for n in card()), attempt=attempt)
-    before = flatpak_pid(CODE)
+    p.ui()
+    p.shot(f"card-{tag}")
+    say(f"{tag}: pressed {nid} at {at:.3f}; card after:", [n[2] for n in card() if n[2]])
+    words(at, tag)
+
+
+def saved():
+    return p.d.call("root", f"cat /home/g38/apps/{CODE}/rouge-link 2>&1 || true")["out"].strip()[-200:]
+
+
+def link_cards():
+    if not verdict("7 the system asks whether to link the editor again", wait_card("A")):
+        return
+    time.sleep(30)
+    held("link-confirm", "A-first-Link-after-30s")
+    first = any(n[0] == "link-start-again" for n in card())
+    verdict("7 one press on Link, 30 s after the card came, links the app", first, record=saved())
+    if not first and card():
+        held("link-confirm", "A-second-Link")
     if not verdict("7 it offers Start Again", any(n[0] == "link-start-again" for n in card())):
         if card():
-            tap("link-close")
+            held("link-close", "A-close")
         quit_app(CODE)
         return
-    tap("link-start-again")
-    time.sleep(30)
+    before = flatpak_pid(CODE)
+    held("link-start-again", "A-first-StartAgain")
+    time.sleep(25)
     p.shot("started-again")
     w = editor_window(CODE)
     after = flatpak_pid(CODE)
@@ -343,6 +365,22 @@ def b5():
     verdict("7 Start Again: VS Code is back, new, in front with the keyboard, with Alpha's folder",
             w and w["focused"] and after and after != before and seen == ["Alpha"], focused=w and w["focused"], sees=seen,
             windows=[(x["box"] or x["app_id"], x["focused"]) for x in p.u["windows"]])
+    switch("Alpha", CODE, "unlink-for-cards")
+    confirm("Alpha", CODE, "unlink-for-cards")
+    for tag, nid in (("B", "link-close"), ("C", None)):
+        terminal_run(CODE, f"ask-{tag}")
+        if not wait_card(tag):
+            say(f"card {tag}: none came")
+            continue
+        if nid is None:
+            found = [n for n in card() if str(n[2]).replace("\u2019", "'") == "Don't Link"]
+            nid = found[0][0] if found else "link-later"
+        held(nid, f"{tag}-first-{nid}")
+        gone = not card()
+        verdict(f"7 one press closes card {tag} ({nid})", gone)
+        if not gone:
+            held(nid, f"{tag}-second-{nid}")
+    say("record at the end:", saved())
     quit_app(CODE)
 
 
