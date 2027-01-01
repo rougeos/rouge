@@ -1,7 +1,7 @@
 ---
 id: T3148
 title: Terminal: a shell of this computer, on test images only
-status: queued
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
@@ -28,3 +28,13 @@ The lead coordinator, Kit and Apps agree on this; OS has not answered yet. It st
 - [ ] Where the system does not offer it nothing of it shows, and Settings never lists it
 - [ ] The owner has seen the row in a preview
 - [ ] Seen on an installed test image on both processors
+
+## Log
+
+- 2027-01-01T23:47Z done
+
+## Result
+
+Not built, by the owner’s word, as the lead coordinator relayed it on 2027-01-01: “Yeah actually, we might not need the terminal app to support the dev terminal, we might just need to support that key combination on dev image.”
+
+The key combination and a sign-in on the text console of test images belong to T3146 (OS and Kit). Terminal stays as it is.
