@@ -152,7 +152,9 @@ const result = await copyWithoutReplacing(
   come under the name is `otherItem`, and so is one that nothing proves. What is compared is the file
   that was opened, so what is copied is what was compared, whatever happens to the name meanwhile.
 - Its permissions, its modification date, its attributes and its access list come with it: see
-  [What comes with a copy](#what-comes-with-a-copy). The holes of a sparse file take their full size.
+  [What comes with a copy](#what-comes-with-a-copy).
+- **A file with holes** (a disk image) takes no more room as a copy, where the destination has holes
+  too: blocks of zeros are not written. Its size is read through, and `completedBytes` counts it.
 
 **`onProgress`** is called at most every 100 ms and at each change of `phase`:
 

@@ -56,6 +56,9 @@ use std::time::{Duration, Instant};
 use super::attributes;
 use super::{Item, NotKept, OpenError, RenameError, Which, entry_name, identify_open, is_refused, open_regular_file, rename_without_replacing, stat_at};
 
+/// The least that a hole is made of: a block of the usual file systems.
+const BLOCK: usize = 4 << 10;
+
 /// What is read, written, waited for and counted at a time, with a look for a cancel each time. Only
 /// where the disk is slow to take a step does a cancel wait longer, for that step.
 const CHUNK: usize = 1 << 20;
@@ -336,6 +339,8 @@ fn copy(
         let mut chunk = vec![0; CHUNK];
         let file = &unfinished.file;
         let can_wait = sys::can_wait(file);
+        // A file that takes less room than its size has holes: the copy is given them too.
+        let has_holes = before.blocks() * 512 < before.len();
         // Up to where the system was told to write, and up to where that is done and counted.
         let (mut begun, mut done) = (0, 0);
         let mut count = |end: u64| {
@@ -367,7 +372,11 @@ fn copy(
             if bytes + n as u64 > before.len() {
                 return Err(CopyError::SourceChanged);
             }
-            (&*file).write_all(&chunk[..n]).map_err(refused)?;
+            if has_holes {
+                write_around_holes(file, &chunk[..n], bytes).map_err(refused)?;
+            } else {
+                (&*file).write_all(&chunk[..n]).map_err(refused)?;
+            }
             bytes += n as u64;
             if !can_wait {
                 count(bytes)?;
@@ -382,6 +391,10 @@ fn copy(
                 begun = bytes;
             }
             at(CopyPhase::Copying);
+        }
+        // A hole at the end has had nothing written.
+        if has_holes {
+            file.set_len(bytes).map_err(refused)?;
         }
         if can_wait && bytes > begun {
             sys::write_out(file, begun, bytes - begun).map_err(refused)?;
@@ -402,6 +415,19 @@ fn copy(
     control.go_on()?;
     unfinished.name(to, &name)?;
     Ok(Copied { bytes, is_shared, not_kept })
+}
+
+/// Writes `chunk` at `at` into a new file, but for its blocks of zeros, which are left as holes.
+fn write_around_holes(file: &File, chunk: &[u8], at: u64) -> io::Result<()> {
+    // From where the bytes are to be written.
+    let mut from = 0;
+    for (i, block) in chunk.chunks(BLOCK).enumerate() {
+        if block == &[0; BLOCK][..block.len()] {
+            file.write_all_at(&chunk[from..i * BLOCK], at + from as u64)?;
+            from = i * BLOCK + block.len();
+        }
+    }
+    file.write_all_at(&chunk[from..], at + from as u64)
 }
 
 fn facts(source: &File) -> Result<Metadata, CopyError> {
@@ -1008,6 +1034,46 @@ mod tests {
                 before = *count;
             }
             assert!(before > 0, "it grew before the end");
+        }
+    }
+
+    #[test]
+    fn a_file_with_holes_takes_no_more_room_as_a_copy() {
+        const SIZE: u64 = 64 << 20;
+        for way in WRITING {
+            let (work, archive) = folders("holes");
+            // Data at two places, a hole before, between and after.
+            let file = File::create(work.path(b"a")).unwrap();
+            file.write_all_at(&content(), 5 << 20).unwrap();
+            file.write_all_at(b"end", 40 << 20).unwrap();
+            file.set_len(SIZE).unwrap();
+            file.sync_all().unwrap();
+            let room = |path: PathBuf| fs::metadata(path).unwrap().blocks() * 512;
+            let had = room(work.path(b"a"));
+            let copied = go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
+            assert_eq!(copied.bytes, SIZE);
+            assert!(fs::read(archive.path(b"b")).unwrap() == fs::read(work.path(b"a")).unwrap(), "another content");
+            // A file system without holes takes the whole size for both.
+            let has = room(archive.path(b"b"));
+            println!("holes: {had} bytes for the file, {has} for the copy");
+            assert!(has <= had + (1 << 20), "{has} for the copy, {had} for the file");
+        }
+    }
+
+    /// Zeros that the file holds as data stay data: room set aside is not given back.
+    #[test]
+    fn a_file_without_holes_is_copied_without_any() {
+        for way in WRITING {
+            let (work, archive) = folders("zeros");
+            fs::write(work.path(b"a"), vec![0; 4 << 20]).unwrap();
+            File::open(work.path(b"a")).unwrap().sync_all().unwrap();
+            let blocks = |path: PathBuf| fs::metadata(path).unwrap().blocks();
+            // A volume that compresses keeps zeros in less room: nothing is said there.
+            if blocks(work.path(b"a")) * 512 < 4 << 20 {
+                continue;
+            }
+            go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
+            assert!(blocks(archive.path(b"b")) * 512 >= 4 << 20);
         }
     }
 
