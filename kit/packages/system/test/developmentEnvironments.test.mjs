@@ -55,6 +55,25 @@ test("the list says the setup of each state, and a failure's reason", async (t) 
   }
 });
 
+test("an empty list says whether Developer Mode is on, and says nothing where it is not known (T3047)", async (t) => {
+  const { fake, state, service } = await started(t, []);
+  const EMPTY = { kind: "read", environments: [] };
+  assert.deepEqual(await service.read(), EMPTY);
+  state.end = (call) => call.answer({ environments: [], dev_mode: null });
+  assert.deepEqual(await service.read(), EMPTY);
+  state.end = undefined;
+  // One that follows the list is told of the change, though no environment came or went.
+  const { now } = followed(t, fake.developmentEnvironments.list);
+  for (const isDeveloperModeOn of [true, false]) {
+    fake.set({ isDeveloperModeOn });
+    assert.deepEqual(await service.read(), { ...EMPTY, isDeveloperModeOn });
+    await until(() => now().value?.isDeveloperModeOn === isDeveloperModeOn, `Developer Mode ${isDeveloperModeOn}`);
+  }
+  // No word that is neither.
+  state.end = (call) => call.answer({ environments: [], dev_mode: "on" });
+  assert.equal((await service.read()).kind, "notRead");
+});
+
 test("a service from before the download says no setup, and that reads as ready", async (t) => {
   const { state, service } = await started(t);
   state.end = (call) => call.answer({ environments: [{ id: ID, name: "work", folders: [], state: "stopped", apps: [], sessions: [], ended: [] }] });

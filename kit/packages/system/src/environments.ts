@@ -174,7 +174,13 @@ export interface EnvironmentLinks {
 }
 
 export type EnvironmentsState =
-  | { readonly kind: "read"; readonly environments: readonly DevelopmentEnvironment[] }
+  | {
+    readonly kind: "read";
+    readonly environments: readonly DevelopmentEnvironment[];
+    /** Whether the person has Developer Mode on, so that an empty list can say what to do. Left out where it is
+     *  not known, which is not "off": by a service from before it, or when it could not be found out. */
+    readonly isDeveloperModeOn?: boolean;
+  }
   | { readonly kind: "refused"; readonly reason: LinksReadRefusal };
 
 export type EnvironmentsRead =
@@ -377,7 +383,10 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
   const service = { interface: NAME, socket };
   const method = <R>(name: string, read: (parameters: unknown) => R): ServiceMethod<object, R> => ({ service, method: name, read });
   const requests = method("Requests", (o) => listOf(fieldsOf(o).requests, (item) => textOf(fieldsOf(item).app)));
-  const list = method("List", (o) => listOf(fieldsOf(o).environments, environmentOf));
+  const list = method("List", (o) => {
+    const { environments, dev_mode } = fieldsOf(o);
+    return { environments: listOf(environments, environmentOf), ...(dev_mode != null && { isDeveloperModeOn: truthOf(dev_mode) }) };
+  });
   const linked = method("Links", (o) => listOf(fieldsOf(o).links, (item) => {
     const { app, environments, refused } = fieldsOf(item);
     return { app: textOf(app), environments: listOf(environments, textOf), isRefused: truthOf(refused) };
@@ -413,7 +422,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 
   const readEnvironments: DevelopmentEnvironmentsService["read"] = async (options) => {
     const listed = await callService(list, {}, options);
-    return listed.kind === "done" ? { kind: "read", environments: listed.value } : notRead(listed);
+    return listed.kind === "done" ? { kind: "read", ...listed.value } : notRead(listed);
   };
   const changedEnvironment = async <Done extends object>(call: ServiceMethod<object, Done>, parameters: object): Promise<EnvironmentChange<Done>> => {
     const result = await callService(call, parameters);
@@ -452,10 +461,10 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
     if (rows.kind !== "done") return notRead(rows);
     const listed = await callService(list, {}, options);
     if (listed.kind !== "done") return notRead(listed);
-    const named = new Map(listed.value.map((one) => [one.id, namedOf(one)]));
+    const named = new Map(listed.value.environments.map((one) => [one.id, namedOf(one)]));
     return {
       kind: "read",
-      environments: listed.value,
+      environments: listed.value.environments,
       // One that went between the two calls is left out: the file says so, and it is read again.
       apps: rows.value.map(({ app, environments, isRefused }) => ({ id: app, environments: environments.flatMap((id) => named.get(id) ?? []), isRefused })),
     };
@@ -517,7 +526,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
         if (isOver || mine !== turn) return;
         if (asked.kind === "done" && listed?.kind === "done") {
           pauseMs = FIRST_PAUSE_MS;
-          onRequests({ apps: asked.value, environments: listed.value.map(namedOf) });
+          onRequests({ apps: asked.value, environments: listed.value.environments.map(namedOf) });
         } else {
           retry = setTimeout(read, pauseMs);
           pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
