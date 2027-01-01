@@ -31,7 +31,7 @@ interface AppTileProps {
 const Card = tiwi(Row)`
   flex-1
   items-center
-  pe-3
+  px-3
   rounded-xl
   corner-continuous
   bg-fill-1
@@ -52,7 +52,11 @@ const Tile = tiwi(Pressable)`
   ring-focus-ring
 
   ${{
-    alone: "bg-fill-1",
+    framing: {
+      // The card around it has the side padding, so that both kinds of row share a line evenly.
+      card: "px-0",
+      alone: "bg-fill-1",
+    },
   }}
 `;
 
@@ -108,7 +112,7 @@ export const AppTile: FC<AppTileProps> = props => {
   const detail = showsPublisher && publisher ? status ? t`${publisher} · ${status}` : publisher : status;
   const description = summary && detail ? t`${summary}. ${detail}` : detail || summary;
   const tile = (
-    <Tile label={rank ? t`${rank}. ${name}` : name} description={description} $alone={!onOpen} onPress={onPress}>
+    <Tile label={rank ? t`${rank}. ${name}` : name} description={description} $framing={onOpen ? "card" : "alone"} onPress={onPress}>
       {rank && <Rank>{rank}</Rank>}
       <AppIcon icon={app.icon} size={showsPublisher ? 52 : 44} />
       <Copy>
