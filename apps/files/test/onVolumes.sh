@@ -18,6 +18,8 @@ for fs in btrfs ext4; do
 done
 # Mounted before the box starts, so that the box sees them.
 kit/tests/ci/box.sh start --rust
+# For the tests of folders with entries for named users.
+kit/tests/ci/box.sh run 'command -v setfacl >/dev/null || dnf -qy install acl >/dev/null'
 kit/tests/ci/box.sh run 'cd .. && tools/yarn install --immutable >/dev/null && cd kit && crates/node-host/build-addon.sh >/dev/null'
 failed=0
 for fs in btrfs ext4; do
