@@ -3,7 +3,7 @@
 //! with `flatpak`, but not through this service.
 
 use crate::changed::KEYS_MAX;
-use crate::flatpak::{KeyFile, Kind, Piece};
+use crate::flatpak::KeyFile;
 use crate::open::note;
 use std::path::{Path, PathBuf};
 
@@ -58,8 +58,6 @@ pub struct Source {
     pub is_ours: bool,
     /// Its apps count as confirmed, all of them (D443).
     pub is_confirmed: bool,
-    /// It gives apps and the parts of its own, and nothing that apps share.
-    pub is_apps_only: bool,
     /// Set for one that is the image's in every account: ours, and those of
     /// others' whose keys the image has as a file.
     pub kept: Option<Kept>,
@@ -88,14 +86,6 @@ impl Kept {
     }
 }
 
-impl Source {
-    /// Whether this may come from it at all. `own`: the ids of its apps that
-    /// are here or come along. What is below one of those is that app's part.
-    pub fn may_give<'a>(&self, piece: &Piece, own: impl IntoIterator<Item = &'a str>) -> bool {
-        !self.is_apps_only || piece.kind == Kind::App || own.into_iter().any(|app| piece.id.strip_prefix(app).is_some_and(|rest| rest.starts_with('.')))
-    }
-}
-
 /// The value of `key` in the lines of a file: `key=value`.
 fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('=')).map(str::trim).filter(|v| !v.is_empty())
@@ -104,7 +94,7 @@ fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 const ORDER_HEADER: &str = "rouge-sources 1";
 
 /// What the order may say of a source.
-const WORDS: [&str; 2] = ["confirmed", "apps-only"];
+const WORDS: [&str; 1] = ["confirmed"];
 
 /// The image's order: each source's name, and the words after it. The error is
 /// what is wrong with it.
@@ -148,7 +138,7 @@ fn described(dir: &Path, ending: &str) -> Vec<(String, String)> {
 /// image's order, then those it does not order, ours first, each by name. A
 /// file that does not describe one is left out, with a line in the journal.
 /// With a fault in the order there is none but ours: what it says of the others
-/// is not known, and what a source may give hangs on that. One whose keys the
+/// is not known, and which of them is preferred hangs on that. One whose keys the
 /// image has withdrawn, all of them, is no source of the image's any more.
 pub fn of_image(folders: &Folders) -> Vec<Source> {
     let order = order(&folders.order).inspect_err(|why| rouge_peer::log!("rouge-apps: only our own sources are used: the order of the image's sources cannot be read: {why}"));
@@ -156,7 +146,7 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
     let mut sources = Vec::new();
     for (name, text) in described(&folders.ours, ".source") {
         match (value(&text, "title"), value(&text, "url")) {
-            (Some(title), Some(url)) => sources.push(Source { title: title.into(), is_ours: true, is_confirmed: false, is_apps_only: false, kept: Some(Kept { url: url.into(), collection: None, keys: None }), name }),
+            (Some(title), Some(url)) => sources.push(Source { title: title.into(), is_ours: true, is_confirmed: false, kept: Some(Kept { url: url.into(), collection: None, keys: None }), name }),
             _ => rouge_peer::log!("rouge-apps: the image's source {name} has no title or no address"),
         }
     }
@@ -179,7 +169,7 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
                 continue;
             }
         };
-        sources.push(Source { title: value(&text, "Title").unwrap_or(&name).into(), is_ours: false, is_confirmed: is(&name, "confirmed"), is_apps_only: is(&name, "apps-only"), kept, name });
+        sources.push(Source { title: value(&text, "Title").unwrap_or(&name).into(), is_ours: false, is_confirmed: is(&name, "confirmed"), kept, name });
     }
     sources.sort_by_cached_key(|s| (order.iter().flatten().position(|(n, _)| *n == s.name).unwrap_or(usize::MAX), !s.is_ours, s.name.clone()));
     sources
@@ -263,16 +253,16 @@ mod tests {
         write(&folders.others, "flathub.flatpakrepo", "[Flatpak Repo]\nTitle=Flathub\nTitle[fr]=Autre\nUrl=https://f.example/\n");
         write(&folders.others, "b.flatpakrepo", "[Flatpak Repo]\nTitle=Not ours\n");
         write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\nUrl=https://p.example/\n");
-        let source = |name: &str, title: &str| Source { name: name.into(), title: title.into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None };
+        let source = |name: &str, title: &str| Source { name: name.into(), title: title.into(), is_ours: false, is_confirmed: false, kept: None };
         let b = Source { is_ours: true, kept: Some(Kept { url: "https://b.example/".into(), collection: None, keys: None }), ..source("b", "B") };
         let (flathub, flatport) = (source("flathub", "Flathub"), source("flatport", "Flatport"));
         assert_eq!(of_image(&folders), [b.clone(), flathub.clone(), flatport.clone()], "none in the order: ours first, then by name");
         // With a fault in it nothing is known of the others: no word is passed
         // over, and nothing is taken for the same source with less said of it.
-        let good = "rouge-sources 1\nflatport confirmed apps-only\n";
+        let good = "rouge-sources 1\nflatport confirmed\n";
         for fault in [
             "", "flatport\n", "rouge-sources 2\nflatport confirmed\n", "rouge-sources 1 \nflatport\n", &format!("\n{good}"),
-            &format!("{good}flathub apps-onl\n"), &format!("{good}flathub Confirmed\n"), &format!("{good}flathub  confirmed\n"), &format!("{good}flathub \n"),
+            &format!("{good}flathub apps-only\n"), &format!("{good}flathub Confirmed\n"), &format!("{good}flathub  confirmed\n"), &format!("{good}flathub \n"),
             &format!("{good} flathub\n"), &format!("{good}flathub\tconfirmed\n"), &format!("{good}flatport\n"), &format!("{good}-x\n"),
         ] {
             std::fs::write(&folders.order, fault).unwrap();
@@ -286,14 +276,14 @@ mod tests {
         std::fs::create_dir(&folders.keys).unwrap();
         write(&folders.keys, "flatport.gpg", "keys");
         write(&folders.keys, "gone.gpg", "keys");
-        order("# x\n\nrouge\nflatport confirmed apps-only\nflathub\n");
+        order("# x\n\nrouge\nflatport confirmed\nflathub\n");
         let kept = Some(Kept { url: "https://p.example/".into(), collection: None, keys: Some(folders.keys.join("flatport.gpg")) });
-        let flatport = Source { is_confirmed: true, is_apps_only: true, kept, ..flatport };
+        let flatport = Source { is_confirmed: true, kept, ..flatport };
         write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\nUrl=https://p.example/\nCollectionID=org.example.P\n");
         assert_eq!(of_image(&folders).iter().find(|s| s.name == "flatport").and_then(|s| s.kept.as_ref()?.collection.as_deref()), Some("org.example.P"));
         write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\nUrl=https://p.example/\n");
         assert_eq!(of_image(&folders), [flatport.clone(), flathub.clone(), b.clone()], "one that is not in the order comes after");
-        order("b confirmed apps-only\nflatport apps-only confirmed\nflathub\n");
+        order("b confirmed\nflatport confirmed\nflathub\n");
         assert_eq!(of_image(&folders), [b.clone(), flatport.clone(), flathub.clone()], "ours needs no word");
         // All its keys withdrawn: the image has it no longer. Nor one of which
         // it cannot be told whose keys it has.
@@ -311,23 +301,6 @@ mod tests {
         assert_eq!(of_image(&folders).last(), Some(&flathub));
         assert_eq!(of_image(&folders).len(), 2, "keys and no address");
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn one_that_gives_apps_only_gives_no_other_apps_parts() {
-        let source = |is_apps_only| Source { name: "a".into(), title: "A".into(), is_ours: false, is_confirmed: false, is_apps_only, kept: None };
-        for (piece, is) in [
-            ("app/x.y.One/m/stable", true),
-            ("app/x.y.Two/m/stable", true),
-            ("runtime/x.y.One.Locale/m/stable", true),
-            ("runtime/x.y.One/m/stable", false),
-            ("runtime/x.y.OneMore.Locale/m/stable", false),
-            ("runtime/x.y.Platform/m/1", false),
-            ("runtime/x.y.Platform.Extra/m/1", false),
-        ] {
-            let read = Piece::read(piece).unwrap();
-            assert_eq!((source(true).may_give(&read, ["w.z.App", "x.y.One"]), source(false).may_give(&read, [])), (is, true), "{piece}");
-        }
     }
 
     #[test]
@@ -354,7 +327,7 @@ mod tests {
     fn a_source_that_is_not_checked_is_known() {
         let d = folder("check");
         std::fs::create_dir(d.join("repo")).unwrap();
-        let of = |name: &str, kept| Source { name: name.into(), title: "T".into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept };
+        let of = |name: &str, kept| Source { name: name.into(), title: "T".into(), is_ours: false, is_confirmed: false, kept };
         let theirs = of("flathub", None);
         let ours = of("ours", Some(Kept { url: "https://o.example/".into(), collection: None, keys: None }));
         assert!(check(&ours, &d).is_err(), "no configuration");

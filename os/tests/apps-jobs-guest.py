@@ -616,13 +616,12 @@ def changes(s, note, evidence, source, repo, work, port):
 
     # Flathub still says nothing, and a source that comes after it in the
     # order has the runtime: that one is asked after a few seconds (T1987).
+    # The test's sources are not in the image's order, so they come after it.
     later = f"{source}-later"
 
     def elsewhere(runtime):
         return fg.sh(["bash", "-euo", "pipefail", f"{work}/elsewhere", repo, runtime, f"{work}/jobs/{runtime}"])
 
-    # It is added before it has the runtime: a source that the account saw to
-    # have it is asked first, and flathub would not be waited for at all.
     made_before = elsewhere("org.rouge.Test.Other")
     fg.sh(f"cp {work}/remotes/{source}.flatpakrepo {work}/remotes/{later}.flatpakrepo")
     added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={repo}/key.gpg {later} http://127.0.0.1:{port}/elsewhere")
