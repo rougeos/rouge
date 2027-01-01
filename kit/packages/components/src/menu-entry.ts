@@ -28,8 +28,9 @@ export type MenuEntry =
     /** What assistive technology says after the label, in place of `detail`: what stands beside the item
      *  and one chooses by, as a warning above it. Not drawn. */
     readonly description?: Text;
-    /** With `isDisabled`: a line that warns. It takes no press and is drawn at the text's full
-     *  strength, not faded as what cannot be used. */
+    /** With `isDisabled`: a line that warns, or that says what is so (the Wi-Fi menu's connection by
+     *  cable). It takes no press and is drawn at the text's full strength, not faded as what cannot be
+     *  used. */
     readonly isWarning?: boolean;
     readonly isDisabled?: boolean;
     readonly isChecked?: boolean;

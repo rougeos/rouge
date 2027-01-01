@@ -80,3 +80,16 @@ test("the way to Settings ends the menu in every state of it, and only where it 
   wifiPick(controller({ setOn: () => asked.push("switch"), join: () => asked.push("join") }), { isOffered: true, open: () => asked.push("open") })("settings");
   assert.deepEqual(asked, ["open"]);
 });
+
+test("connected by cable, the first row says so, takes no press and comes before the switch", () => {
+  const asked = [];
+  const cable = controller({ shown: { kind: "cable" }, setOn: () => asked.push("switch"), join: () => asked.push("join") });
+  const [way, line, sw, , network] = wifiEntries(cable, none);
+  assert.deepEqual([way.value, String(way.label), String(way.description), way.isChecked, way.isDisabled], ["connection", "Ethernet", "Connected", true, true]);
+  assert.deepEqual([line.separator, sw.value, network.value], [true, "switch", "join:0"]);
+  wifiPick(cable, none)(way.value);
+  assert.deepEqual(asked, []);
+  for (const shown of [{ kind: "notJoined" }, { kind: "off" }, { kind: "joined", name: NAME, bars: 2, internet: "usual" }]) {
+    assert.equal(first({ shown }).value, "switch", shown.kind);
+  }
+});

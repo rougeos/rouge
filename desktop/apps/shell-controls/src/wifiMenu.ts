@@ -1,7 +1,7 @@
 // The Wi-Fi menu, the same under the bar's item and the column's tile (T193: one dropdown for both):
-// Wi-Fi's switch, then the networks near by with a check on the joined one. A network that
+// what the computer is connected by where that is not Wi-Fi (T3136), Wi-Fi's switch, then the networks near by with a check on the joined one. A network that
 // needs a password is there and takes no press, until one can be typed (T1825).
-import { wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type FilledIcon } from "@rouge-kit/icons";
+import { ethernetPort, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type FilledIcon } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
 import type { NetworkBars } from "@rouge-kit/system";
@@ -26,6 +26,12 @@ export function wifiEntries(controller: WifiController, settings: SettingsRowCon
   const { shown, isOn, rows, failure } = controller;
   // The way to Settings ends the menu in every state of it.
   const end: MenuEntry[] = settings.isOffered ? [{ separator: true }, { value: "settings", label: t`Wi-Fi Settings…` }] : [];
+  // The first row where the computer is connected by something else: what is so, not a command. It is
+  // drawn at full strength, as a warning's line is, so that it does not read as unavailable.
+  const other = shown.kind === "cable" ? { label: t`Ethernet`, icon: ethernetPort } : undefined;
+  const connection: MenuEntry[] = other
+    ? [{ value: "connection", ...other, description: t`Connected`, isChecked: true, isDisabled: true, isWarning: true }, { separator: true }]
+    : [];
   if (shown.kind === "unknown") {
     return [menuNote("unknown", t.string`Network Status Not Available`), ...end];
   }
@@ -42,6 +48,7 @@ export function wifiEntries(controller: WifiController, settings: SettingsRowCon
     notes.push(menuNote("internet", shown.internet === "none" ? t.string`No Internet Connection` : t.string`Sign In Required`));
   }
   return [
+    ...connection,
     { value: "switch", label: t`Wi-Fi`, isSwitchedOn: !isHeldOff && !!isOn, isDisabled: isHeldOff },
     ...notes,
     ...(rows.length > 0 ? [{ separator: true } as const] : []),

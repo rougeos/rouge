@@ -31,12 +31,12 @@
       "source": "Off",
       "where": [
         "src/accessibilityTile.tsx:36",
-        "src/bluetoothTile.tsx:46",
+        "src/bluetoothTile.tsx:47",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
         "src/keepAwakeTile.tsx:56",
-        "src/quickTile.tsx:233",
-        "src/wifiTile.tsx:41"
+        "src/quickTile.tsx:230",
+        "src/wifiTile.tsx:42"
       ],
       "state": "draft",
       "translation": "Disattivato"
@@ -94,7 +94,7 @@
       "where": [
         "src/batteryTile.tsx:35",
         "src/bluetoothMenu.ts:47",
-        "src/levelBar.tsx:120"
+        "src/levelBar.tsx:157"
       ],
       "state": "draft",
       "translation": "{$percent}%"
@@ -167,8 +167,8 @@
       "source": "Connecting…",
       "where": [
         "src/bluetoothMenu.ts:41",
-        "src/bluetoothTile.tsx:47",
-        "src/wifiTile.tsx:42"
+        "src/bluetoothTile.tsx:48",
+        "src/wifiTile.tsx:43"
       ],
       "state": "draft",
       "translation": "Connessione…"
@@ -217,7 +217,7 @@
       "source": "Turned Off by a Switch",
       "where": [
         "src/bluetoothMenu.ts:78",
-        "src/wifiMenu.ts:34"
+        "src/wifiMenu.ts:40"
       ],
       "state": "draft",
       "translation": "Disattivato da un interruttore"
@@ -274,7 +274,7 @@
       "source": "Bluetooth",
       "where": [
         "src/bluetoothMenu.ts:92",
-        "src/bluetoothTile.tsx:54"
+        "src/bluetoothTile.tsx:55"
       ],
       "state": "draft",
       "translation": "Bluetooth"
@@ -290,8 +290,8 @@
     "wFXhCE7J": {
       "source": "Not Available",
       "where": [
-        "src/bluetoothTile.tsx:44",
-        "src/wifiTile.tsx:39"
+        "src/bluetoothTile.tsx:45",
+        "src/wifiTile.tsx:40"
       ],
       "state": "draft",
       "translation": "Non disponibile"
@@ -299,8 +299,8 @@
     "LbA4S7T-": {
       "source": "Off by a Switch",
       "where": [
-        "src/bluetoothTile.tsx:45",
-        "src/wifiTile.tsx:40"
+        "src/bluetoothTile.tsx:46",
+        "src/wifiTile.tsx:41"
       ],
       "state": "draft",
       "translation": "Spento da interruttore"
@@ -308,8 +308,8 @@
     "Pf3Hup2m": {
       "source": "Turning On…",
       "where": [
-        "src/bluetoothTile.tsx:46",
-        "src/wifiTile.tsx:41"
+        "src/bluetoothTile.tsx:47",
+        "src/wifiTile.tsx:42"
       ],
       "state": "draft",
       "translation": "Attivazione…"
@@ -317,7 +317,7 @@
     "pOIrSJ8-": {
       "source": "{$count} Connected",
       "where": [
-        "src/bluetoothTile.tsx:49"
+        "src/bluetoothTile.tsx:50"
       ],
       "state": "draft",
       "translation": "{$count} connessi"
@@ -325,10 +325,10 @@
     "Z5HWHdEf": {
       "source": "On",
       "where": [
-        "src/bluetoothTile.tsx:50",
+        "src/bluetoothTile.tsx:51",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
-        "src/quickTile.tsx:233",
+        "src/quickTile.tsx:230",
         "src/soundTile.tsx:37"
       ],
       "state": "draft",
@@ -337,7 +337,7 @@
     "CPLh3I5D": {
       "source": "Bluetooth Options",
       "where": [
-        "src/bluetoothTile.tsx:58"
+        "src/bluetoothTile.tsx:59"
       ],
       "state": "draft",
       "translation": "Opzioni Bluetooth"
@@ -440,8 +440,8 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:245",
-        "src/quickTile.tsx:252"
+        "src/quickTile.tsx:242",
+        "src/quickTile.tsx:249"
       ],
       "state": "draft",
       "translation": "{$label}, {$status}"
@@ -568,10 +568,26 @@
       "state": "draft",
       "translation": "Impostazioni Wi-Fi…"
     },
+    "jHWpN5Ty": {
+      "source": "Ethernet",
+      "where": [
+        "src/wifiMenu.ts:31"
+      ],
+      "state": "draft",
+      "translation": "Ethernet"
+    },
+    "QHcLENFK": {
+      "source": "Connected",
+      "where": [
+        "src/wifiMenu.ts:33"
+      ],
+      "state": "draft",
+      "translation": "Connesso"
+    },
     "NtLnGEYq": {
       "source": "Network Status Not Available",
       "where": [
-        "src/wifiMenu.ts:30"
+        "src/wifiMenu.ts:36"
       ],
       "state": "draft",
       "translation": "Stato della rete non disponibile"
@@ -579,7 +595,7 @@
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/wifiMenu.ts:37"
+        "src/wifiMenu.ts:43"
       ],
       "state": "draft",
       "translation": "Impossibile collegarsi a {$name}"
@@ -587,7 +603,7 @@
     "DuOzhpvQ": {
       "source": "Couldn’t Turn Wi-Fi On",
       "where": [
-        "src/wifiMenu.ts:39"
+        "src/wifiMenu.ts:45"
       ],
       "state": "draft",
       "translation": "Impossibile attivare il Wi-Fi"
@@ -595,7 +611,7 @@
     "8uMQpwAh": {
       "source": "Couldn’t Turn Wi-Fi Off",
       "where": [
-        "src/wifiMenu.ts:39"
+        "src/wifiMenu.ts:45"
       ],
       "state": "draft",
       "translation": "Impossibile disattivare il Wi-Fi"
@@ -603,7 +619,7 @@
     "1PjTeR8p": {
       "source": "No Internet Connection",
       "where": [
-        "src/wifiMenu.ts:42"
+        "src/wifiMenu.ts:48"
       ],
       "state": "draft",
       "translation": "Nessuna connessione a Internet"
@@ -611,8 +627,8 @@
     "9kh4cNLY": {
       "source": "Sign In Required",
       "where": [
-        "src/wifiMenu.ts:42",
-        "src/wifiTile.tsx:45"
+        "src/wifiMenu.ts:48",
+        "src/wifiTile.tsx:46"
       ],
       "state": "draft",
       "translation": "Accesso richiesto"
@@ -620,8 +636,8 @@
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/wifiMenu.ts:45",
-        "src/wifiTile.tsx:51"
+        "src/wifiMenu.ts:52",
+        "src/wifiTile.tsx:52"
       ],
       "state": "draft",
       "translation": "Wi-Fi"
@@ -629,7 +645,7 @@
     "uEEHCrcM": {
       "source": "The password is wrong.",
       "where": [
-        "src/wifiPassword.tsx:80"
+        "src/wifiPassword.tsx:82"
       ],
       "state": "draft",
       "translation": "La password è errata."
@@ -637,7 +653,7 @@
     "mTcxW54f": {
       "source": "Enter the password.",
       "where": [
-        "src/wifiPassword.tsx:80"
+        "src/wifiPassword.tsx:82"
       ],
       "state": "draft",
       "translation": "Inserisci la password."
@@ -645,7 +661,7 @@
     "3c5NVJp3": {
       "source": "Wi-Fi Password",
       "where": [
-        "src/wifiPassword.tsx:83"
+        "src/wifiPassword.tsx:85"
       ],
       "state": "draft",
       "translation": "Password del Wi-Fi"
@@ -653,7 +669,7 @@
     "xHbgoN6o": {
       "source": "Password for “{$name}”",
       "where": [
-        "src/wifiPassword.tsx:85"
+        "src/wifiPassword.tsx:87"
       ],
       "state": "draft",
       "translation": "Password di “{$name}”"
@@ -661,8 +677,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/wifiPassword.tsx:87",
-        "src/wifiPassword.tsx:89"
+        "src/wifiPassword.tsx:89",
+        "src/wifiPassword.tsx:91"
       ],
       "state": "draft",
       "translation": "Password"
@@ -670,8 +686,8 @@
     "sqa3-Ipz": {
       "source": "Show Password",
       "where": [
-        "src/wifiPassword.tsx:98",
-        "src/wifiPassword.tsx:99"
+        "src/wifiPassword.tsx:100",
+        "src/wifiPassword.tsx:101"
       ],
       "state": "draft",
       "translation": "Mostra password"
@@ -679,7 +695,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/wifiPassword.tsx:102"
+        "src/wifiPassword.tsx:104"
       ],
       "state": "draft",
       "translation": "Annulla"
@@ -687,7 +703,7 @@
     "t8Lc2Xqq": {
       "source": "Joining…",
       "where": [
-        "src/wifiPassword.tsx:103"
+        "src/wifiPassword.tsx:105"
       ],
       "state": "draft",
       "translation": "Connessione…"
@@ -695,7 +711,7 @@
     "0wdd7XGK": {
       "source": "Join",
       "where": [
-        "src/wifiPassword.tsx:103"
+        "src/wifiPassword.tsx:105"
       ],
       "state": "draft",
       "translation": "Connetti"
@@ -703,7 +719,7 @@
     "KnidLU7G": {
       "source": "Not Connected",
       "where": [
-        "src/wifiTile.tsx:43"
+        "src/wifiTile.tsx:44"
       ],
       "state": "draft",
       "translation": "Non connesso"
@@ -711,7 +727,7 @@
     "sjGern1m": {
       "source": "No Internet",
       "where": [
-        "src/wifiTile.tsx:44"
+        "src/wifiTile.tsx:45"
       ],
       "state": "draft",
       "translation": "Niente Internet"
@@ -719,7 +735,7 @@
     "OG6ZtAL2": {
       "source": "Wi-Fi Options",
       "where": [
-        "src/wifiTile.tsx:56"
+        "src/wifiTile.tsx:57"
       ],
       "state": "draft",
       "translation": "Opzioni Wi-Fi"
