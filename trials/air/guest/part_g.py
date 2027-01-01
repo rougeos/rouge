@@ -142,12 +142,22 @@ def after(box):
                   {"before": was["windows"][a], "now": seen(desk, a)})
         desk.shot("G-after")
         files_current(box)
+        # Terminal comes to the front as a person brings it, from Command-Space: other windows lie over it.
         term = part_b.Terminal(desk)
-        press = term.place(f"terminal-screen-{(term.screens() or [''])[0]}")
-        if press:
-            desk.click(*press)
+        desk.key("meta+spc")
+        time.sleep(1)
+        desk.type("terminal")
+        time.sleep(1.2)
+        desk.key("ret")
+        front = until(lambda: (desk.window(APPS[0]) or {}).get("focused"), 20)
+        if check("G.after: Terminal comes to the front from Command-Space, no new window", front and len(desk.windows(APPS[0])) == 1,
+                 {"windows": len(desk.windows(APPS[0]))}):
             desk.key("ctrl+c")
+            time.sleep(1)
             got = term.said_by_shell("echo awake")
-            check("G.after: Terminal takes typing", got == "awake", got)
+            if not check("G.after: Terminal takes typing", got == "awake", {"got": got, "focused": term.focused()}):
+                desk.shot("G-terminal-typing")
+        else:
+            desk.shot("G-terminal-front")
     finally:
         desk.input.close()
