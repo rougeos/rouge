@@ -272,6 +272,8 @@ type Given (
 # While the first start is still to come nobody has said yes: what belongs to a
 # word in `asks` of Look or Access (files: the person's folders, home and the
 # like) is then in here too, and is not refused for good. The person is asked.
+# A disk that an app names beside folders is refused for good: no answer to
+# `files` gives it.
 type Refused (
   # As the app asks for it.
   what: Permission,
@@ -294,6 +296,20 @@ type Permissions (
   gets: []Given,
   # Empty: nothing it asks for is refused.
   refused: []Refused
+)
+
+# A folder of the person's that an app is asked about by itself. name: `user`
+# (all of them, to read only), `xdg-documents`, `xdg-download`, `xdg-pictures`,
+# `xdg-music`, `xdg-videos` or `xdg-desktop`, alone or with a path below, or
+# `~/user/NAME` for one of the person's own. The app chose what follows the
+# first part: show it as the app's words.
+type Folder (
+  name: string,
+  level: (read, write),
+  # Access only, and not to Software. true: the person has no such folder now,
+  # or a link or a file stands there, so a yes gives nothing until there is one.
+  # Left out: it is there, or that cannot be told.
+  missing: ?bool
 )
 
 # Pictures of a source's catalogue.
@@ -440,7 +456,12 @@ method Look(id: string, source: string) -> (
   # nobody confirmed, even if this is empty.
   asks: ?[]string,
   # not-given, not-readable
-  asks_missing: ?string
+  asks_missing: ?string,
+  # Which folders of the person's `files` in `asks` is about, where it is not
+  # all of them: the list that the first start asks, in its order, never empty.
+  # Left out: all of them, or it cannot be told. Never says which of them the
+  # person has: no `missing` here.
+  folders: ?[]Folder
 )
 
 # What an installed app gets now, with what was granted to it and what the
@@ -471,7 +492,12 @@ method Access(id: string) -> (
   # there is nothing to ask. Not what it gets: that is `access`.
   asks: ?[]string,
   # not-readable
-  asks_missing: ?string
+  asks_missing: ?string,
+  # Which folders of the person's `files` in `asks` is about, where it is not
+  # all of them: the list that a first start asks and that a yes gives, in its
+  # order, never empty. Left out: all of them, or it cannot be told. A yes from
+  # before this list existed still gives all of them (`access` says so).
+  folders: ?[]Folder
 )
 
 # An installed app that declares a kind of link.

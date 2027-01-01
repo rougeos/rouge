@@ -10,8 +10,8 @@
 
 use crate::frame;
 use crate::link::{self, Link};
-use crate::record::{Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
-use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, remove, rename, set_folders, start, state};
+use crate::record::{COLORS, Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
+use crate::{add, checked_folders, checked_name, client, first, halt, image, main_container, remove, rename, set_color, set_folders, start, state};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -524,7 +524,20 @@ fn needs_dev_mode(person: &Person) -> Result<(), Value> {
     }
 }
 
-/// `Create`, `Rename`, `SetFolders`, `Stop`, `Remove` and `Fetch`.
+/// The image that `Create` asked for, of the list: the default where `image` is
+/// left out.
+fn image_of(list: Res<Vec<image::Image>>, parameters: &Value) -> Result<Res<String>, Value> {
+    let asked = match parameters.get("image") {
+        None | Some(Value::Null) => None,
+        Some(asked) => Some(asked.as_str().ok_or_else(bad)?),
+    };
+    match list {
+        Ok(list) => image::of_list(list, asked).map(Ok).ok_or_else(|| refused("image")),
+        Err(e) => Ok(Err(e)),
+    }
+}
+
+/// `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove` and `Fetch`.
 fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Value> {
     // The words go to the log: the caller gets a code.
     let failed = |e: String| {
@@ -534,16 +547,23 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
     if method == "Create" {
         needs_dev_mode(person)?;
         let (name, folders) = (name_of(parameters)?, folders_of(person, parameters)?);
-        let image = image::default_image().map_err(failed)?;
+        let image = image_of(image::images(), parameters)?.map_err(failed)?;
         let id = add(person, name, image, folders).map_err(failed)?;
         return Ok(json!({ "environment": id }));
     }
-    if matches!(method, "Rename" | "SetFolders" | "Fetch") {
+    if matches!(method, "Rename" | "SetColor" | "SetFolders" | "Fetch") {
         needs_dev_mode(person)?;
     }
     let id = environment_of(person, parameters)?;
     match method {
         "Rename" => rename(person, id, name_of(parameters)?).map_err(failed)?,
+        "SetColor" => {
+            let color = text(parameters, "color").ok_or_else(bad)?;
+            if !COLORS.contains(&color) {
+                return Err(refused("color"));
+            }
+            set_color(person, id, color).map_err(failed)?;
+        }
         "SetFolders" => {
             let folders = folders_of(person, parameters)?;
             let running = set_folders(person, id, folders).map_err(failed)?;
@@ -569,7 +589,7 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         return ok(json!({ "description": DESCRIPTION }));
     }
     match method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
-        Some(name @ ("Create" | "Rename" | "SetFolders" | "Stop" | "Remove" | "Fetch")) => {
+        Some(name @ ("Create" | "Rename" | "SetColor" | "SetFolders" | "Stop" | "Remove" | "Fetch")) => {
             change(person, name, parameters).map_or_else(|refusal| refusal, ok)
         }
         Some("Link") => match (text(parameters, "app"), text(parameters, "environment")) {
@@ -583,6 +603,20 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         Some("Unlink") => match text(parameters, "app") {
             Some(app) => unlink(person, app, text(parameters, "environment")),
             None => bad(),
+        },
+        Some("Images") => match image::images() {
+            Ok(images) => ok(json!({ "images": images })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Images: {e}");
+                refused("failed")
+            }
+        },
+        Some("Apps") => match link::host_apps() {
+            Ok(apps) => ok(json!({ "apps": apps })),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: Apps: {e}");
+                refused("failed")
+            }
         },
         Some("Links") => {
             let rows: Vec<Value> = links(person)
@@ -610,7 +644,7 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
                     let running = state(person, &r.id).is_ok_and(|s| s == "running");
                     let apps: Vec<&String> =
                         linked.iter().filter(|(_, l)| l.environments.contains(&r.id)).map(|(a, _)| a).collect();
-                    json!({"id": r.id, "name": r.name, "folders": r.folders, "image": r.image,
+                    json!({"id": r.id, "name": r.name, "color": r.color(), "folders": r.folders, "image": r.image,
                            "setup": image::setup(person, &r),
                            "state": if running { "running" } else { "stopped" }, "apps": apps,
                            "sessions": sessions_of(person, &r.id), "ended": []})
@@ -791,10 +825,10 @@ fn next_call(conn: &mut UnixStream, rest: &mut Vec<u8>) -> Option<Vec<u8>> {
 }
 
 /// Asks the holder to take this connection for a window, and gives its first
-/// frame, the size in force, which says that it has.
-fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
+/// frame, a size, which says that it has. `kind`: `ATTACH` or `ATTACH_SIZED`.
+fn let_in(holder: &mut UnixStream, kind: u8, rows: u16, columns: u16) -> Option<[u8; 9]> {
     let mut attach = Vec::new();
-    frame::put(&mut attach, frame::ATTACH, &frame::size(rows, columns));
+    frame::put(&mut attach, kind, &frame::size(rows, columns));
     let began = Instant::now();
     holder.write_all(&attach).ok()?;
     let mut first = [0; 9];
@@ -812,6 +846,25 @@ fn let_in(holder: &mut UnixStream, rows: u16, columns: u16) -> Option<[u8; 9]> {
         }
     }
     (first[..5] == [frame::IN_FORCE, 4, 0, 0, 0] && frame::read_size(&first[5..]).is_some()).then_some(first)
+}
+
+/// The holder's connection that has let the window in, and its first frame. A
+/// holder from before `ATTACH_SIZED` closes at it: it is asked anew as before,
+/// and the window then hears the size in force alone.
+fn let_in_as_asked(
+    mut holder: UnixStream,
+    again: impl FnOnce() -> Option<UnixStream>,
+    is_sized: bool,
+    (rows, columns): (u16, u16),
+) -> Option<(UnixStream, [u8; 9])> {
+    if is_sized {
+        if let Some(first) = let_in(&mut holder, frame::ATTACH_SIZED, rows, columns) {
+            return Some((holder, first));
+        }
+        holder = again()?;
+    }
+    let first = let_in(&mut holder, frame::ATTACH, rows, columns)?;
+    Some((holder, first))
 }
 
 fn answer(conn: &mut UnixStream, reply: &Value) -> bool {
@@ -845,21 +898,26 @@ fn connection(person: &Person, who: Who, mut conn: UnixStream) {
             }
             continue;
         }
-        let (Some(true), Some((rows, columns))) =
-            (said.get("upgrade").and_then(Value::as_bool), size(&parameters))
+        let is_sized = match parameters.get("sizes") {
+            None | Some(Value::Null) => Some(false),
+            Some(value) => value.as_bool(),
+        };
+        let (Some(true), Some((rows, columns)), Some(is_sized)) =
+            (said.get("upgrade").and_then(Value::as_bool), size(&parameters), is_sized)
         else {
             answer(&mut conn, &bad());
             return;
         };
-        let (id, mut holder) = match named(person, &parameters) {
+        let (id, holder) = match named(person, &parameters) {
             Ok(found) => found,
             Err(refusal) => {
                 answer(&mut conn, &refusal);
                 return;
             }
         };
-        match let_in(&mut holder, rows, columns) {
-            Some(first) => {
+        let again = || named(person, &parameters).ok().map(|(_, holder)| holder);
+        match let_in_as_asked(holder, again, is_sized, (rows, columns)) {
+            Some((holder, first)) => {
                 if answer(&mut conn, &ok(json!({}))) && conn.write_all(&first).is_ok() {
                     let why = || std::fs::read_to_string(person.why_of(&id)).ok().filter(|w| !w.is_empty());
                     relay(conn, holder, rest, why);

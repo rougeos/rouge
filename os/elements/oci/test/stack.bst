@@ -159,6 +159,9 @@ depends:
 - apps/system-apps.bst
 # Settings (T2387), made as Files is; it runs only while it has a window.
 - apps/settings.bst
+# The towns that Settings and the setup pick from with no network (task T2948,
+# os/docs/cities.md).
+- rouge/cities.bst
 # Task Manager (T853), as Settings.
 - apps/task-manager.bst
 # The account service with its test hook (spec 26 section 6.8), for the

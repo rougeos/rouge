@@ -331,7 +331,7 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true, began: Some(9), repeat: true };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true, began: Some(9), repeat: true, arrow: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
     let zoomed = |zoom| Event::Zoomed { id: 7, shown: Shown { zoom, scale: 1.5, visible: [1.5, 2.5, 30.5, 40.5], center: [15.5, 20.5] } };

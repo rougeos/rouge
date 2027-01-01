@@ -5,9 +5,10 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T11:18Z
+updated: 2026-12-31T22:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -46,3 +47,4 @@ Lean: 1
 ## Log
 
 - 2026-12-31T11:18Z asked: Which button should a dialog highlight? You asked whether the main action is the Mac's rule: it is, and our library has it wrong for destructive actions, where Cancel is the default today. The rule I propose: - You chose the action by name, and the dialog only confirms it (Empty Trash, Remove App, Force Quit): its button is highlighted, Return does it, and it is not red. - The dialog warns of a loss you did not ask for (saving over another file, closing an app to update it): no button is highlighted, Return does nothing, and the button that loses something is red. - Cancel is never highlighted. Escape always cancels. The paste warning in Terminal, which has Cancel as its default, stays as it is unless you want it under this rule too. (1: Yes, this rule, and the paste warning stays as it is; 2: Yes, this rule, and the paste warning follows it: no button highlighted; 3: Simpler: the main action is always highlighted, also in a warning)
+- 2026-12-31T22:31Z priority: high

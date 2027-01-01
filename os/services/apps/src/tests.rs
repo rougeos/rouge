@@ -17,7 +17,7 @@ use crate::records::{self, Record, State};
 use crate::open::{self, Marks, Running};
 use crate::refresh::{Fetches, Refreshes};
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Call, Can, Claimant, Job, JobKind, JobStep, KindOf, LinksAnswer, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Claimant, Folder, FolderLevel, Job, JobKind, JobStep, KindOf, LinksAnswer, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -5598,4 +5598,172 @@ fn a_second_half_at_work_holds_the_list_up_only_briefly() {
     let begun = std::time::Instant::now();
     assert_eq!(data::ask(&socket, [EDITOR.to_string()].into()), Default::default());
     assert!(begun.elapsed() < std::time::Duration::from_millis(600), "{:?}", begun.elapsed());
+}
+
+/// A build of `org.example.Folders` with these `filesystems=`, offered by the
+/// source of a fresh account on an image that asks about files.
+fn with_folders(name: &str, filesystems: &str) -> Apps {
+    let dir = fresh(name);
+    sh(&dir, &format!("cp -a {} repo", base().join("repo").display()));
+    // As the other apps of these tests are built, with more in its metadata.
+    publish(
+        &dir.join("repo"),
+        &format!(
+            r#"eval "$(declare -f app | sed 's#flatpak build-export#printf "[Context]\\nfilesystems=%s;\\n" "$FILES" >> "$1/metadata"; flatpak build-export#')"
+FILES='{filesystems}' app org.example.Folders org.example.Platform 1"#
+        ),
+    );
+    let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\nask files\n").unwrap();
+    apps
+}
+
+fn folder(name: &str, level: FolderLevel) -> Folder {
+    Folder { name: name.into(), level, missing: None }
+}
+
+// What Software shows before an install is the list that the first start asks.
+#[test]
+fn the_folders_that_an_install_would_ask_about() {
+    use FolderLevel::{Read, Write};
+    let look = |name: &str, filesystems: &str| {
+        let apps = with_folders(name, filesystems);
+        let look = apps.look("org.example.Folders", SOURCE).unwrap();
+        (look.asks.unwrap(), look.folders)
+    };
+    let files = || vec!["files".to_string()];
+    assert_eq!(
+        look("folders-named", "~/user/Projects:ro;xdg-download;xdg-documents/Zoom:create;/media;~/Games"),
+        (files(), Some(vec![folder("xdg-download", Write), folder("~/user/Projects", Read), folder("xdg-documents/Zoom", Write)])),
+    );
+    assert_eq!(look("folders-read", "home:ro"), (files(), Some(vec![folder("user", Read)])));
+    // All of them: no list.
+    assert_eq!(look("folders-all", "home;xdg-download"), (files(), None));
+    // Eight of nine, the last by name left out, as at a start.
+    let nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(|n| format!("~/user/{n}")).join(";");
+    let (asks, folders) = look("folders-nine", &nine);
+    assert_eq!((asks, folders.unwrap().len()), (files(), 8));
+    // Only what no yes gives: the start asks nothing of it.
+    assert_eq!(look("folders-disk", "/media"), (vec![], None));
+    assert_eq!(look("folders-disk-beside", "/media;xdg-download"), (files(), Some(vec![folder("xdg-download", Write)])));
+    assert_eq!(look("folders-host", "host"), (files(), None));
+}
+
+// An image that asks about nothing names no folder in Look.
+#[test]
+fn no_folders_where_files_are_not_asked_about() {
+    let apps = with_folders("folders-unasked", "xdg-download");
+    std::fs::write(&apps.folders.ceiling, "flatpak-ceiling 1\n").unwrap();
+    let look = apps.look("org.example.Folders", SOURCE).unwrap();
+    assert_eq!((look.asks, look.folders), (Ok(vec![]), None));
+}
+
+// Settings says which are not there; what Software is told says nothing of it,
+// and Look never looks. A home of its own, so in a process of its own.
+#[test]
+fn which_of_the_folders_are_not_there() {
+    const HOME: &str = "ROUGE_APPS_TEST_HOME";
+    if std::env::var_os(HOME).is_none() {
+        let home = fresh("folders-home");
+        for there in ["user/Downloads", "user/Elsewhere", "user/Music"] {
+            std::fs::create_dir_all(home.join(there)).unwrap();
+        }
+        std::fs::write(home.join("user/Pictures"), "").unwrap();
+        std::os::unix::fs::symlink("Elsewhere", home.join("user/Videos")).unwrap();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::which_of_the_folders_are_not_there", "--nocapture"])
+            .env("HOME", &home)
+            .env(HOME, &home)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&result.stdout).into_owned() + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
+    use FolderLevel::Write;
+    let apps = with_folders("folders-missing", "xdg-documents;xdg-download;xdg-pictures;xdg-music;xdg-videos");
+    let id = "org.example.Folders";
+    let shown = |missing: &[&str]| {
+        Some(["documents", "download", "pictures", "music", "videos"]
+            .map(|n| Folder { missing: missing.contains(&n).then_some(true), ..folder(&format!("xdg-{n}"), Write) })
+            .to_vec())
+    };
+    assert_eq!(apps.look(id, SOURCE).unwrap().folders, shown(&[]));
+    install(&apps, id);
+    // Not there, a file in its place, a link in its place.
+    assert_eq!(apps.access(id, false).unwrap().folders, shown(&["documents", "pictures", "videos"]));
+    assert_eq!(apps.access(id, true).unwrap().folders, shown(&[]));
+    // No folder of the person's, or something else in its place: none is there.
+    let all = shown(&["documents", "download", "pictures", "music", "videos"]);
+    let user = PathBuf::from(std::env::var_os("HOME").unwrap()).join("user");
+    std::fs::remove_dir_all(&user).unwrap();
+    assert_eq!(apps.access(id, false).unwrap().folders, all);
+    std::fs::write(&user, "").unwrap();
+    assert_eq!(apps.access(id, false).unwrap().folders, all);
+    std::fs::remove_file(&user).unwrap();
+    std::os::unix::fs::symlink(".", &user).unwrap();
+    assert_eq!(apps.access(id, false).unwrap().folders, all);
+}
+
+// Access says what a start gives: the person's overrides count, by their
+// words. Only where the image's rules are, as for all of `access`.
+#[test]
+fn access_has_what_the_overrides_leave() {
+    const HOME: &str = "ROUGE_APPS_TEST_OVERRIDES";
+    if std::env::var_os(HOME).is_none() {
+        let home = fresh("overrides-home");
+        std::fs::create_dir_all(home.join("flatpak/overrides")).unwrap();
+        std::fs::write(home.join("flatpak/overrides/global"), "[Context]\nfilesystems=~/user;\n").unwrap();
+        std::fs::write(home.join("flatpak/overrides/org.example.Folders"), "[Context]\nfilesystems=!xdg-download;xdg-documents:ro;\n").unwrap();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::access_has_what_the_overrides_leave", "--nocapture"])
+            .env("HOME", &home)
+            .env("FLATPAK_USER_DIR", home.join("flatpak"))
+            .env(HOME, &home)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&result.stdout).into_owned() + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
+    let apps = with_folders("folders-overrides", "xdg-documents;xdg-download");
+    let id = "org.example.Folders";
+    install(&apps, id);
+    // The override is all that stands between what was said yes to and this.
+    let words = vec!["folder:rw:xdg-documents".to_string(), "folder:rw:xdg-download".to_string()];
+    let metadata = std::fs::read(apps.account.join("app").join(id).join("current/active/metadata")).unwrap();
+    let (_, _, permissions) = crate::rules::ask_both(&apps.rules, id, metadata, words, false);
+    if !Path::new("/usr/share/rouge/flatpak/ceiling").exists() {
+        assert_eq!(permissions.err(), Some("rules-not-readable"));
+        return;
+    }
+    let permissions = permissions.unwrap();
+    let folders: Vec<_> = permissions.gets.iter().filter(|g| g.what.name.starts_with("~/user/")).map(|g| (g.what.name.as_str(), g.what.level.as_deref())).collect();
+    // Documents is not there in this home: it is said by the words all the same.
+    assert_eq!(folders, [("~/user/Documents", Some("read"))], "{permissions:?}");
+    assert!(permissions.refused.iter().any(|r| r.what.name == "xdg-download"), "{permissions:?}");
+}
+
+// The most that is kept of an app, in the longest words, beside the most that
+// is read of what it says of itself.
+#[test]
+fn the_longest_answers_reach_access() {
+    let a = Asked::new();
+    let words: Vec<String> = (0..rouge_peer::folder::KEPT_MAX)
+        .map(|n| {
+            let name = format!("~/user/{n:02}");
+            format!("folder:rw:{name}{}", "\u{1f600}".repeat(rouge_peer::folder::NAME_MAX - name.len()))
+        })
+        .collect();
+    assert!(words.iter().all(|w| rouge_peer::folder::parse(w).is_some()));
+    let file = a.apps.account.join("app").join(EDITOR).join("current/active/metadata");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push('#');
+    text.push_str(&"\u{1}".repeat(crate::permissions::METADATA_MAX - text.len() - 1));
+    text.push('\n');
+    std::fs::remove_file(&file).unwrap();
+    std::fs::write(&file, &text[..crate::permissions::METADATA_MAX]).unwrap();
+    a.says(&words.iter().map(String::as_str).collect::<Vec<_>>(), Some(a.install()));
+    let access = a.apps.access(EDITOR, false).unwrap();
+    assert_eq!((access.first_start, access.asks), (Ok(false), Ok(vec![])));
 }

@@ -19,6 +19,8 @@ export interface CommandContextMenuProps {
   readonly shouldFill?: boolean;
   readonly testID?: string;
   readonly children: ReactNode;
+  /** ContextMenu's `onOpenChange`: as the menu opens and closes, and `false` once as it mounts. */
+  readonly onOpenChange?: (isOpen: boolean) => void;
 }
 
 //
@@ -26,7 +28,7 @@ export interface CommandContextMenuProps {
 //
 
 export const CommandContextMenu: FC<CommandContextMenuProps> = props => {
-  const { label, items, shouldFill, testID, children } = props;
+  const { label, items, shouldFill, testID, children, onOpenChange } = props;
   const { registry, scope } = useCommandPlace();
   useRegistryVersion(registry);
   const itemsFor = (rows: readonly string[]) => (typeof items === "function" ? items(rows) : items);
@@ -39,6 +41,7 @@ export const CommandContextMenu: FC<CommandContextMenuProps> = props => {
       shouldFill={shouldFill}
       testID={testID}
       onAction={(value, rows) => registry.invokeMenuItem(itemsFor(rows), value, scope)}
+      onOpenChange={onOpenChange}
     >
       {children}
     </ContextMenu>

@@ -144,7 +144,7 @@
       {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
     ],
     "longpress": [
-      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"longpress"},
+      {"activating":true,"alt":true,"arrow":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
     ],
     "menuitem": [
@@ -185,7 +185,7 @@
       {"ask":9,"shown":true,"t":"presentedin"}
     ],
     "press": [
-      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"press"},
+      {"activating":true,"alt":true,"arrow":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"press"},
       {"id":7,"t":"press"}
     ],
     "quitcopies": [
@@ -208,7 +208,7 @@
       {"id":7,"input":4,"key":"r1","t":"reorder"}
     ],
     "row": [
-      {"action":3,"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","repeat":true,"shift":true,"t":"row"},
+      {"action":3,"activating":true,"alt":true,"arrow":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","repeat":true,"shift":true,"t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"},
       {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"}
     ],

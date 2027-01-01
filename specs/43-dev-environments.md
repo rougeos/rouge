@@ -26,7 +26,9 @@ With dev mode off, apps are refused exactly as today. It never loosens D413.
 
 **The first environment (built, T2867).** It is called Development and has the folder `~/user/Projects`. It is made once for a person, right after the switch and without a network. A mark beside the records remembers that, so it does not come back when it is removed or when the mode is turned off and on. A person who already has an environment is given no other.
 
-**The image is downloaded at the first use (built, T2867):** at the first terminal session, or when Settings asks for it. The switch therefore costs no download that nobody asked for; the price is that the first session waits. `List` says how far it is, or why it failed, and a new try takes up what is there already. Which image it is stays open (T2867); the proposal is named in one file of the image and nowhere else.
+**The person picks the image of an environment they make** (decided by the owner, 2026-12-31: "we also let them pick the base image when creating + the folders it has access to"; built, T2937): from a short list, [below](#images). It does not change afterwards. The first environment starts from the default.
+
+**The image is downloaded at the first use (built, T2867):** at the first terminal session, or when Settings asks for it. The switch therefore costs no download that nobody asked for; the price is that the first session waits. `List` says how far it is, or why it failed, and a new try takes up what is there already. Which image is the default stays open (T2867); the images are named in one file of the image and nowhere else.
 
 **Who says whether it is on:** the account's file, `/run/rouge/accounts-list/<uid>.json`, and nothing of ours besides (T2352). Settings, the desktop and the helper each read it; the environments' interface has no call for it. Three states: on, off, not known (no file, for a moment while the account service starts again). The helper reads it again before it begins anything, begins only at "on", ends only at "off", and at "not known" does neither.
 
@@ -34,9 +36,9 @@ With dev mode off, apps are refused exactly as today. It never loosens D413.
 
 | Part | What it is |
 | --- | --- |
-| Environment | `~/config/environments/<id>/`: record (id, name, folders) and the engine's store. The id is random and never changes |
+| Environment | `~/config/environments/<id>/`: record (id, name, color, image, folders) and the engine's store. The id is random and never changes |
 | Its engine | Podman in a view holding only the environment's folders. Starts at first use, ends when no container runs (T475) |
-| Its container | One main container, where commands and sessions run. Which image is open |
+| Its container | One main container, where commands and sessions run, of the image the environment was made with |
 | A link | In the app's record, `~/apps/<app id>/`, by environment id, so a rename keeps it and removing the app removes it |
 | `rouge-environments` | One helper per signed-in person, with no right the person lacks. Starts engines, holds links, answers host commands, serves the terminal, passes the engine's socket |
 
@@ -64,6 +66,26 @@ With dev mode off, apps are refused exactly as today. It never loosens D413.
 - An environment reaches an app that listens on `127.0.0.1` through `--map-host-loopback` in the image's `containers.conf` (T2143's line); not needed for a container in the person's own network.
 
 T2143's trial showed the shared `localhost` with containers from a Podman started inside; not with our limited view around it.
+
+### Images
+
+**Open:** which of these is the default (Debian meanwhile, T2867), and whether this list is the one to offer. Letting a person type any image name is not offered in Settings; the command `rouge-env` takes one.
+
+**Built (T2937), the list:** an image comes from an official or widely used publisher, is made for x86_64 and arm64, has glibc (editors' servers need it), has git, and runs as our container does, as root that is the person outside.
+
+Tried on 2026-12-31 on arm64 (a Linux build machine, real containers, pulled with no account; "size" is the download, compressed, and on disk for arm64):
+
+| Id and name | Image | Size x86_64 / arm64 | On disk | Download | A prompt after it | `apt`/`dnf` installs a tool | Tools there |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `debian`, Debian 13 | `mcr.microsoft.com/devcontainers/base:trixie` | 388 / 380 MB | 995 MB | 13 s | 0.3 s | 3 s | git 2.56, gcc, make, sudo, curl, zsh |
+| `ubuntu`, Ubuntu 26.04 LTS | `mcr.microsoft.com/devcontainers/base:resolute` | 341 / 331 MB | 925 MB | 10 s | 0.2 s | 2 s | git 2.56, gcc, make, sudo, curl, zsh |
+| `fedora`, Fedora 45 | `registry.fedoraproject.org/fedora-toolbox:45` | 392 / 366 MB | 1.1 GB | 10 s | 0.2 s | 13 s | git 2.98, sudo, curl, python3; no compiler |
+
+In all three: the session is `bash` as root; a file made in a project folder belongs to the person outside; Ctrl-C ends a command and the session goes on; the terminal's size follows the window; after "Stop" and a new session, what was installed is there. Download times are of one fast line and say little about another. An image pinned by digest (`name@sha256:...`) downloads and runs the same way (tried with the Ubuntu one), so the list can name one of our own registry later.
+
+Not listed: Ubuntu 24.04 (`devcontainers/base:noble`, 298 / 290 MB, passes all of it; one Ubuntu is enough), openSUSE Tumbleweed (`registry.opensuse.org/opensuse/toolbox`: has no git). Arch has no official arm64 image and Alpine no glibc.
+
+Neither publisher's registry documents a limit of pulls for people without an account, unlike Docker Hub, which none of these uses. **Not tried:** x86_64.
 
 ## 3. Linking: only the person
 
@@ -138,10 +160,14 @@ Varlink, with errors as `Refused(reason)`, `NotKnown` and `BadRequest`, as in th
 
 | Who | Calls |
 | --- | --- |
-| Settings | `List` (with each session's id, name and windows, and how far the image is; no right to attach), `Create`, `Rename`, `SetFolders`, `Stop`, `Remove`, `Fetch`, `Link`, `Unlink`, `Links` |
-| The desktop | The same, and `Apps`, `Requests`, `Answer`, `Dismiss`, `Prepare`, `CopyEnvironment` |
+| Settings | `List` (with each session's id, name and windows, and how far the image is; no right to attach), `Images`, `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove`, `Fetch`, `Apps`, `Link`, `Unlink`, `Links` |
+| The desktop | The same, and `Requests`, `Answer`, `Dismiss`, `Prepare`, `CopyEnvironment` |
 | App Store | `OfferLink(app, job, installation)`: checked when offered and when answered, once a job |
 | Terminal | `List`, `Sessions`, `NewSession`, `EndSession`, `Attach` |
+
+**A color each** (decided by the owner, 2026-12-31: "Give them a random color each that we will also show in the terminal app. Add the possibility to edit the color. (Same terminal icon, with a color. This way we can show the color on the linked app icons too)."; the service's part built, T2951). One of eight words, red, orange, yellow, green, teal, blue, purple, pink, which `List` gives to Settings and Terminal; the shades are the desktop's. A new one gets a random color that no other has, while one is left. `SetColor` changes the record alone. An absent or unknown word reads as one worked out from the id. **Not built:** showing it in Terminal and on linked apps' icons.
+
+**Which apps Settings offers to link** (decided by the owner, 2026-12-31: "only apps that enable host run appear in that list"; built, T2937): `Apps`, the installed apps whose package asks to talk to `org.freedesktop.Flatpak`. A person's override does not count in it, though the bus filter does count one (section 3): an app granted only by an override can ask to run commands and is not in the list.
 
 **What Apps builds:** the Environments page and an app's links in Settings, the switch beside T1607's, the Store's offer, Terminal. **What Kit and the desktop build:** the link dialog, "Editor in work", starting it, the environment's name in the menu bar. The account service's call for the switch is designed once, with T1607.
 
@@ -161,6 +187,8 @@ Each piece is of use without the later ones.
 **Built (T2353):** the record, the engine in its limited view, one main container on the person's network, containers with networks of their own beside it, and the command `rouge-env`. Folders are at or under the person's own files; an engine and its containers are in `app.slice`, so they are paused and ended as an app is.
 
 **Built (T2867):** the first environment, the image's download with its progress, and the calls of Settings. The Terminal may call its five and no other.
+
+**Built (T2937):** the list of images, `Create` with one of them, and `Apps`. **Built (T2951):** each environment's color and `SetColor`.
 
 **Built (T2356, the first part):** links, their requests and calls, a linked app's host commands in the environment, and the environment's folders at the app's next start, as section 3 says. The engine's socket is not built.
 

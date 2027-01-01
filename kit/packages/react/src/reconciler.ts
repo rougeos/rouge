@@ -1523,10 +1523,10 @@ function handle(m: any, traced = false) {
   const t0 = performance.now();
   try {
     switch (m.t) {
-      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }); break;
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isByArrow: !!m.arrow, isActivating: !!m.activating }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
       case "action": p.accessibleActions?.[m.n]?.onInvoke(); break;
-      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1, isActivating: !!m.activating }); break;
+      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1, isByArrow: false, isActivating: !!m.activating }); break;
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;

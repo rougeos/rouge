@@ -5,7 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-31T20:56Z
+updated: 2026-12-31T22:41Z
+waiting: the owner
+preview: page Back to the desktop
 ---
 
 ## Goal
@@ -22,6 +24,15 @@ The compositor handles one reserved action before any app sees input:
 What exists: an interim way out for developers. A press with Control and Command held takes the window under the pointer out of full screen, and no app sees that press (T263). It is removed when the reserved action comes.
 
 What it waits for: which action it is, on a keyboard, a touchpad and a touch screen (Q99). The OS coordinator puts that to the owner (T114).
+
+## Thread
+
+- 2026-12-31T22:41Z agent, iteration 1: The way back to the desktop, filmed: Command-Escape, or a swipe up with three or four fingers. The windows slide away, and the same again brings them back.
+  - Seven short films. You can play them at half or a tenth of the speed, and frame by frame.
+  - Look first at the movement: is it right that each window leaves past its nearer side, in about 0.4 seconds, and comes back in about 0.3?
+  - Then at the second film, with an app in full screen: it slides over the menu bar and the dock.
+  - One question, about what brings the windows back besides the key. As built: when you press an app in the dock, or open a window another way, all windows come back with that one in front. An app cannot do it by itself. The other way: only that window comes, and the rest stay away. I would keep it as built, so that nothing seems lost.
+  - The films are made on a test machine with sample data. It has not run on real hardware yet.
 
 ## Done when
 
@@ -94,3 +105,15 @@ What it waits for: which action it is, on a keyboard, a touchpad and a touch scr
   - Seen: the movement's timing is the spring's (out 0.4 s to 99%, back 0.3 s, then a tail under a point).
   - The windows' round buttons do not slide with their windows (they are placed by the window's resting place, not where it is drawn: decorations.rs, content_rect). To mend before the owner sees it, or to say so with the film.
   - Over a full screen app the menu bar and the dock are there at once at the key, not with the movement.
+- 2026-12-31T22:08Z Two faults from the film are repaired on kit/t107-way-back.
+  - A sliding window left its frame's three buttons and title behind: the bar was placed from the resting place. All that is drawn now goes by the drawn place (809e22aff2).
+  - A full screen window had the bar and dock over it from the key on: it was no longer the front window for drawing. It now slides above them, and a hiding dock is not sent away before it is covered (e1fc8d5b1c).
+  - way_back checks, mid-slide pictures: 84 pass, 0 fail on each renderer; with the old source 5 fail on each.
+  - Next: unit tests, clippy, plain-check, then the takes are filmed again (running).
+- 2026-12-31T22:40Z The repair is checked and filmed.
+  - way_back: 84 pass, 0 fail on each renderer at f6a1a97e4e. With the old hiding rule alone, one check fails (the dock that hides).
+  - Unit tests 833 pass, 1 ignored; clippy clean; plain-check 14 pass; notices PASS.
+  - All takes filmed again with the repair: no piece of a window left behind, a full screen window slides over the bar and dock and uncovers them, no jump seen.
+  - Seen still: on the way back the menu bar already shows the full screen app's own items on the part not yet covered (its ground stays black).
+- 2026-12-31T22:41Z preview: page Back to the desktop
+- 2026-12-31T22:41Z Repairs read by the coordinator and accepted (f6a1a97e4e); all seven films looked at. The page is private and with the owner. T107 joins build 88 after the owner's word.

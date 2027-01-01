@@ -15,6 +15,7 @@ import {
   useSystemValue,
   watch,
   type InstalledApp,
+  type SystemValue,
 } from "@rouge-kit/system";
 import {
   environmentLinks,
@@ -24,6 +25,7 @@ import {
   type LinkableAppsRead,
   type LinkRefusal,
   type LinksReadRefusal,
+  type LinksState,
 } from "@rouge-kit/system/environments";
 
 //
@@ -81,6 +83,19 @@ const loading: EnvironmentLinksController = {
   refresh: () => {},
 };
 
+// What the page takes from a reading of the links. A download's bytes make a new reading each
+// second, with the same answer here: it must not start the page over.
+function linksKey(reading: SystemValue<LinksState>) {
+  if (reading.kind !== "value") {
+    return reading.kind;
+  }
+  if (reading.value.kind === "refused") {
+    return `refused ${reading.value.reason}`;
+  }
+  const { apps, environments } = reading.value;
+  return JSON.stringify([apps, environments.map(({ id, name, color }) => [id, name, color])]);
+}
+
 function sameInstallation(before: InstalledApp, now: InstalledApp) {
   return (
     before.id === now.id &&
@@ -116,6 +131,8 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
     let isRefreshing = false;
     let isSaving = false;
     let problem: EnvironmentLinksController["problem"];
+    // Of the reading that the page was last made from. None while a new one is asked for.
+    let shown: string | undefined;
 
     function replace() {
       request.abort();
@@ -151,6 +168,7 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
       }
 
       setPage({ ...loading, problem });
+      shown = undefined;
       isRefreshing = shouldRefresh;
       if (shouldRefresh) {
         const { isCurrent } = await source.links.refresh();
@@ -163,6 +181,7 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
         }
       }
       const reading = current(source.links.list);
+      shown = linksKey(reading);
       if (reading.kind !== "value") {
         return fail(reading.kind === "noService" ? "unavailable" : "failed");
       }
@@ -282,7 +301,7 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
         } else if (check.kind !== "installed" || !sameInstallation(app, check.app)) {
           forgetEligibility();
           problem = "changed";
-        } else if (!holds(appId) || current(source.links.list) !== reading) {
+        } else if (!holds(appId) || linksKey(current(source.links.list)) !== linksKey(reading)) {
           problem = "changed";
         } else {
           // An omitted environment would remove every link and forget a refusal.
@@ -313,7 +332,7 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
       }
     });
     const stop = watch(source.links.list, () => {
-      if (!isRefreshing && !isSaving) {
+      if (!isRefreshing && !isSaving && linksKey(current(source.links.list)) !== shown) {
         void load(false);
       }
     });

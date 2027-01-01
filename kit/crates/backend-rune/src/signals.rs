@@ -132,6 +132,28 @@ pub(crate) fn is_activating(tx: &Tx) -> bool {
     tx.press_activation() == Some(PressActivation::Activating)
 }
 
+thread_local! {
+    /// Where a secondary press came up that an element's own handler took.
+    static TAKEN: std::cell::Cell<Option<[f32; 2]>> = const { std::cell::Cell::new(None) };
+}
+
+/// Said by an element that takes a secondary press itself, as the press comes up at `at` in window
+/// points: the elements around it are not told of it, so no context menu opens over what it took.
+pub(crate) fn take_secondary(at: [f32; 2]) {
+    TAKEN.set(Some(at));
+}
+
+/// Forgets a press that was taken and then told to nobody, as the next one goes down.
+pub(crate) fn forget_secondary() {
+    TAKEN.set(None);
+}
+
+/// Whether the secondary press being told, which came up at `at`, was taken. Never one by the menu
+/// key or by assistive technology, which are no press of a button.
+pub(crate) fn is_secondary_taken(tx: &Tx, at: [f32; 2]) -> bool {
+    tx.press_clicks() > 0 && TAKEN.take() == Some(at)
+}
+
 /// Notes since when the pointer is in the window, for the same.
 pub(crate) fn notes_pointer(root: El) -> El {
     root.on_hover_change(|h: &mut Host, is_in: bool, tx: &mut Tx| {

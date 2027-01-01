@@ -652,6 +652,9 @@ pub struct PressMods {
     /// A held key that came again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub repeat: bool,
+    /// An arrow key, Home or End moved to the node in a group whose choice follows the focus.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arrow: bool,
 }
 
 fn single(n: &u32) -> bool {

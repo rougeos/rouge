@@ -28,6 +28,8 @@ What each patch changes, and why, is written at its head. In short:
   0020  an app that may use X11 gets an X server of its own at each start, and never another's
   0021  an app linked to a dev environment is given its folders, and may ask for host commands there
   0022  before an app's first copy starts, lock files that an ended one left in its /tmp are removed
+  0023  an app that names folders of the person's is asked about each, and given those alone
+  0024  an app linked to a dev environment has its terminal and tasks there
 
 They are applied when the image is built (os/elements/rouge/flatpak.bst), so the source of the
 Flatpak in the image is that version of Flatpak with these files.

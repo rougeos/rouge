@@ -15,6 +15,8 @@ interface ShellProps {
   readonly environment: string;
   readonly testID: string;
   readonly textSize: number;
+  /** Each new number asks the pane in use to take the keyboard back. */
+  readonly focusRequest: number;
   readonly isInactive?: boolean;
   readonly onRefresh?: () => void;
 }
@@ -45,7 +47,7 @@ const Notice = tiwi.text`
 //
 
 export const Shell: FC<ShellProps> = props => {
-  const { shell, environment, testID, textSize, isInactive, onRefresh } = props;
+  const { shell, environment, testID, textSize, focusRequest, isInactive, onRefresh } = props;
   const { status, terminal, onResize } = shell;
   const [isRefused, setIsRefused] = useState(false);
   const [paste, setPaste] = useState<{ lines: number; answer: (shouldPaste: boolean) => void }>();
@@ -56,7 +58,7 @@ export const Shell: FC<ShellProps> = props => {
     if (shouldFocus && area.current) {
       void native.focusFirst(area);
     }
-  }, [terminal, shouldFocus]);
+  }, [terminal, shouldFocus, focusRequest]);
   // A hidden tab keeps its terminal alive. The question belongs to this pane only.
   useLayoutEffect(() => () => cancelPaste.current?.(), [terminal, status, isInactive]);
 

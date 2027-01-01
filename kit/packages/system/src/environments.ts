@@ -55,8 +55,9 @@ export type SetupFailure = "noNetwork" | "diskFull" | "notFound" | "broken" | "f
 
 /** The environment's image, which is downloaded at its first use (about 400 MB) and not before. */
 export type EnvironmentSetup =
-  /** Not there yet, and nothing is being downloaded. */
-  | { readonly kind: "waiting" }
+  /** Not there yet, and nothing is being downloaded. `isMetered`: the download waits for a
+   *  connection that is not metered; left out for any other reason, and for none. */
+  | { readonly kind: "waiting"; readonly isMetered?: true }
   /** Bytes of the parts known so far, so `total` can grow. Each is left out while not known. */
   | { readonly kind: "fetching"; readonly received?: number; readonly total?: number }
   | { readonly kind: "ready" }
@@ -574,7 +575,8 @@ function setupOf(v: unknown): EnvironmentSetup {
   if (v == null) return { kind: "ready" };
   const { state, reason, received, total } = fieldsOf(v);
   switch (state) {
-    case "waiting": case "ready": return { kind: state };
+    case "waiting": return reason === "metered" ? { kind: state, isMetered: true } : { kind: state };
+    case "ready": return { kind: state };
     case "fetching":
       return { kind: state, ...(received != null && { received: countOf(received) }), ...(total != null && { total: countOf(total) }) };
     case "failed": return { kind: state, reason: SETUP_FAILURES[String(reason)] ?? "failed" };

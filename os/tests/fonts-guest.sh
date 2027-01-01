@@ -66,7 +66,8 @@ have=0; given=0; not=
 for f in /usr/share/fonts/noto/Noto*-SemiBold.ttf; do
   [ -f "$f" ] || continue
   have=$((have + 1))
-  family=$(fc-scan -f '%{family[0]}' "$f")
+  # The family's own name: a file can name itself something else (T2942).
+  family=$(fc-scan -f '%{family[0]}' "${f%-SemiBold.ttf}-Regular.ttf")
   if [ "$(fc-match -f '%{file}' "$family:weight=180")" = "$f" ]; then given=$((given + 1)); else not="$not ${f##*/}"; fi
 done
 printf 'semibold\t%s\t%s\t%s\n' "$have" "$given" "$not"

@@ -1,11 +1,11 @@
 ---
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-31T22:08Z
+updated: 2027-01-01T01:30Z
 parent: T723
 ---
 
@@ -17,8 +17,8 @@ Keep payloads and their original locations inaccessible through an app’s gener
 
 ## Done when
 
-- [ ] Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
-- [ ] Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
+- [x] Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
+- [x] Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
 
 ## Log
 
@@ -114,3 +114,18 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-31T21:56Z The second half is on main now: an account has its Trash, and an older account is moved at its next sign-in. Left before it closes: the same tests on the image with 16 KiB pages, and Files using it on an image (T1451).
 - 2026-12-31T22:08Z Files' own Trash code works with the accounts of image 36, on both processors (T1451, by Apps): what is put back is the same file with the same content and dates, and where the name is taken, both files and the record stay.
   - Left: the tests on the image with 16 KiB pages.
+- 2026-12-31T22:57Z First run of the account tests on image 36 with 16 KiB pages: seven of eight rows pass, among them a power cut at each step of the move.
+  - The red one is the move of an old account: everything compares equal and no copy is left, but the test found a second move. There was none: the service's journal has the move once, and the next sign-in moved nothing.
+  - The test read the journal from the beginning of a whole second, and the first move stood in that same second. It now counts the service's lines; a second check with the same weakness is repaired too.
+  - The whole part runs again on the same image.
+- 2026-12-31T23:08Z Image 36 with 16 KiB pages: all eight rows of the account tests pass, a power cut at each step of an account's move included, in 601 s. With that the account's move and its Trash are tested on x86_64, on plain arm64 and on arm64 with 16 KiB pages.
+  - My word for the M1 Air is given to the Mac coordinator and the lead, for main's commit and its signed build, once that build has ended green and the owner has named a moment.
+- 2026-12-31T23:08Z checked: Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
+- 2026-12-31T23:08Z checked: Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
+- 2026-12-31T23:08Z Both items are met on image 36: a Trash is there before any app starts, for a new account and for an old one at its sign-in (TR1, TR4); a sandboxed app sees nothing of it (F21); Files puts an item back (T1451). The task closes when main's own run of 36 is green.
+- 2027-01-01T01:30Z Main's run of image 36 is green. On the test PC the account from before got its Trash at the first start of 36, in 12 ms, with its files in place.
+- 2027-01-01T01:30Z done
+
+## Result
+
+Every account has a Trash of its own, made before its apps start; an account from before gets it at its first sign-in. Shown in tests on both page sizes and on the test PC. Emptying the Trash is T2889.
