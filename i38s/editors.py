@@ -510,7 +510,7 @@ def b8():
     long_plain(CODE)
     verdict("control: a command runs in the terminal and one with none", got.startswith("Alpha: Alpha") and beating() and beating2(),
             got=got, terminal=beating(), plain=beating2())
-    palette("Terminal: Kill All Terminals")
+    palette("kill all terminals")
     p.shot("hang-killed")
     time.sleep(5)
     verdict("39 a terminal that is closed hangs up what ran in it; the command with none goes on", not beating() and beating2(),
@@ -559,6 +559,7 @@ def b11():
             any(n[0] == "link-start-again" for n in card()), record=saved())
     if card():
         held("link-close", "E-close")
+    quit_app(CODE)
 
 
 def b7():
