@@ -43,7 +43,7 @@ LOGIN = split("(automatic login)") + "|" + split("login: root")
 # What VM.failed_units() asks the guest: nothing when no unit failed and no
 # mount was tried again. %d is the most bytes of it that come back.
 FAILED_UNITS = r"""{ u=$(systemctl list-units --state=failed --plain --no-legend | cut -d' ' -f1)
-r=$(journalctl -b -q -o cat -u 'rouge-mount-retry@*' | head -n 1)
+r=$(journalctl -b -q -o cat -u 'rouge-mount-retry@*' 2>/dev/null | head -n 1)
 if [ -n "$u$r" ]; then
   echo failed: $u
   [ -z "$r" ] || journalctl -b -q --no-pager -o short-monotonic -n 20 -u 'rouge-mount-retry@*'

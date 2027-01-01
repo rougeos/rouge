@@ -13,6 +13,7 @@ import time
 
 from integrity_lib import *  # noqa: E402,F401,F403
 import vmtest  # noqa: E402
+from vmtest import Facts  # noqa: E402
 import person_times  # noqa: E402
 
 
@@ -783,48 +784,129 @@ TPM_TRIES = (
 )
 
 
-# What a start of FM1's is given (task T3000): a plain file where each of the
-# two mount points goes, so that both mounts fail once, and a program that
-# takes each away again as soon as its unit has failed.
-OBSTRUCT = """[Unit]
+# What a start of FM1's or FM2's is given (task T3000): a plain file where a
+# mount point goes, so that its mount fails. In the real system alone, once
+# /var is there. FM1's takes each file away again as soon as its unit has
+# failed; FM2's leaves it.
+OBSTRUCT_HEAD = """[Unit]
 DefaultDependencies=no
+ConditionPathExists=!/etc/initrd-release
+RequiresMountsFor=/var/lib
 Before=var-lib-rouge-homes.mount var-lib-rouge-machine.mount
 [Service]
-Type=exec
+"""
+OBSTRUCT_ONCE = OBSTRUCT_HEAD + """Type=exec
 ExecStartPre=/bin/sh -c 'mkdir -p /var/lib/rouge && : > /var/lib/rouge/homes && : > /var/lib/rouge/machine'
 ExecStart=/bin/sh -c 'for u in homes machine; do n=0; until systemctl -q is-failed var-lib-rouge-$$u.mount; do sleep 0.1; n=$$((n+1)); [ $$n -lt 900 ] || exit 1; done; rm /var/lib/rouge/$$u; echo t3000-obstruct-removed $$u; done'
 """
+OBSTRUCT_FOR_GOOD = OBSTRUCT_HEAD + """Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'mkdir -p /var/lib/rouge && : > /var/lib/rouge/homes && echo t3000-obstruct-stays'
+"""
+def obstruction(unit):
+    return (smbios_cred("systemd.extra-unit.t3000-obstruct.service", unit)
+            + smbios_cred("systemd.unit-dropin.local-fs.target", "[Unit]\nWants=t3000-obstruct.service\n"))
 
 
 def t_mount_again():
-    """FM1: a mount that fails once at a start is tried again in it, and the
-    account service then starts (task T3000)."""
-    crit = ("With the mounts of @homes and @machine made to fail once, both are mounted in the same start, "
-            "with nodev,nosuid,noexec and from the disk's subvolumes, the account service and the machine area "
-            "it requires are active, and it still requires the mounts")
+    """FM1: a mount that fails once at a start is tried again in it, the
+    account service then starts, and the sign-in screen lists the account
+    (task T3000)."""
+    crit = ("On a computer with an account, with the mounts of @homes and @machine made to fail once, both are mounted "
+            "in the same start, with nodev,nosuid,noexec and from the disk's subvolumes, the account service and the "
+            "machine area it requires are active, it still requires the mounts, and the sign-in screen is in front, "
+            "told of the account by the account service, which lists it. Picture: FM1-screen.png")
     title = "A mount that fails once is tried again in the same start"
-    creds = (smbios_cred("systemd.extra-unit.t3000-obstruct.service", OBSTRUCT)
-             + smbios_cred("systemd.unit-dropin.local-fs.target", "[Unit]\nWants=t3000-obstruct.service\n"))
-    with vm(overlay("FM1"), "FM1", extra_args=creds) as v:
+    folder = tempfile.mkdtemp(prefix="fm1-")
+    qsock = os.path.join(folder, "qmp.sock")
+    screen = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    # A first start makes the account: the TEST image's dev, for a given key.
+    key = os.path.join(folder, "key")
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "fm1", "-f", key)
+    with open(key + ".pub") as f:
+        first = smbios_cred("ssh.authorized_keys.root", f.read())
+    v = vm(overlay("FM1"), "FM1", extra_args=first)
+    with v:
+        v.login(300)
+        rc, made = v.run("for i in $(seq 90); do systemctl is-active -q rouge-dev-user.service && break; sleep 1; done; "
+                         "systemctl is-active rouge-dev-user.service", timeout=120)
+        v.poweroff()
+        if rc != 0:
+            record("FM1", title, crit, False, f"the account was not made at the first start: {made}\n" + tail(v))
+            return
+        # The same disk and TPM: the screen is asked for, with no developer's key.
+        v.extra_args = obstruction(OBSTRUCT_ONCE) + screen + smbios_cred("rouge.test.greeter", "1")
+        for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
+                     "rouge-screen-ended.service"):
+            v.extra_args += smbios_cred(f"systemd.unit-dropin.{unit}~90-fm1",
+                                        "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/nonexistent\n")
+        v.buf = b""
+        v.start()
         v.login(300)
         # The login prompt comes when the account service's first job is over,
         # failed or not: wait for the state that is judged.
-        v.run("for i in $(seq 60); do systemctl is-active -q rouge-accounts.service && break; sleep 1; done", timeout=90)
+        v.run("for i in $(seq 60); do systemctl is-active -q rouge-accounts.service rouge-greeter.service && "
+              "[ \"$(cat /sys/class/tty/tty0/active)\" = tty1 ] && journalctl -b -q -o cat -t rouge-greeter "
+              "| grep -q 'the accounts: [1-9]' && break; sleep 1; done", timeout=120)
         _, states = v.run("for u in var-lib-rouge-homes.mount var-lib-rouge-machine.mount home.mount "
-                          "rouge-machine-area.service rouge-accounts.service; do echo $u=$(systemctl is-active $u); done")
+                          "rouge-machine-area.service rouge-accounts.service rouge-greeter.service; do "
+                          "echo $u=$(systemctl is-active $u); done; echo front=$(cat /sys/class/tty/tty0/active)")
+        # What the screen says of the list it was given, and who is on it.
+        _, told = v.run("journalctl -b -q -o cat -t rouge-greeter | grep 'the accounts:' | tail -n 3")
+        _, listed = v.run("rouge-accounts list 2>&1", timeout=60)
         _, mounts = v.run("findmnt -rno TARGET,FSTYPE,OPTIONS /var/lib/rouge/homes; "
                           "findmnt -rno TARGET,FSTYPE,OPTIONS /var/lib/rouge/machine")
         _, needs = v.run("systemctl show -p Requires --value rouge-accounts.service")
         _, why = v.run("journalctl -b -o cat --no-pager -u t3000-obstruct.service -u 'rouge-mount-retry@*' "
-                       "-u var-lib-rouge-homes.mount -u var-lib-rouge-machine.mount | head -n 60")
+                       "-u var-lib-rouge-homes.mount -u var-lib-rouge-machine.mount | head -n 60; "
+                       "journalctl -b -o short-monotonic --no-pager _SYSTEMD_UNIT=rouge-screen.service + "
+                       "SYSLOG_IDENTIFIER=rouge-greeter + _SYSTEMD_UNIT=rouge-accounts.service | tail -n 30")
+        try:
+            time.sleep(5)  # for the picture, which is not judged
+            person_times.keep(person_times.screen(qsock, folder), A.out, "FM1-screen")
+        except Exception as e:  # noqa: BLE001
+            why += f"\nno picture: {e!r}"
         v.poweroff()
+    failed = all(f"t3000-obstruct-removed {u}" in why for u in ("homes", "machine"))
     lines = [l.split() for l in mounts.splitlines() if l.startswith("/var/lib/rouge/")]
-    ok = (states.count("=active") == 5
+    ok = (failed and states.count("=active") == 6 and "front=tty1" in states
+          and re.search(r"the accounts: [1-9]", told) is not None and re.search(r"\bdev\b", listed) is not None
           and len(lines) == 2 and all(l[1] == "btrfs" and {"nodev", "nosuid", "noexec"} <= set(l[2].split(",")) for l in lines)
-          and "var-lib-rouge-homes.mount" in needs
-          # It did fail: otherwise this shows nothing.
-          and all(f"t3000-obstruct-removed {u}" in why for u in ("homes", "machine")))
-    record("FM1", title, crit, ok, f"{states}\n{mounts}\nRequires: {needs}\n{why}")
+          and "var-lib-rouge-homes.mount" in needs)
+    record("FM1", title, crit, ok, ("" if failed else "NOTHING WAS MADE TO FAIL\n")
+           + f"{states}\nthe screen: {told}\nlist: {listed}\n{mounts}\nRequires: {needs}\n{why}")
+
+
+def t_mount_for_good():
+    """FM2: a mount that goes on failing is given up after the last try, said
+    once, and not started again and again (task T3000)."""
+    crit = ("With the mount of @homes made to fail for good, it is tried four times in all (the start and three more), "
+            "the retry unit runs once, says once that the folder is still not mounted and ends as failed, nothing more "
+            "is tried in the 25 s after, and the account service does not run")
+    title = "A mount that goes on failing ends after the last try"
+    count = ("echo tries=$(journalctl -b -q -o cat -u var-lib-rouge-homes.mount | grep -c 'Failed with result'); "
+             "echo runs=$(journalctl -b -q -o cat _PID=1 | grep -c 'Starting Try a failed mount.*var-lib-rouge-homes'); "
+             "echo said=$(journalctl -b -q -o cat -u rouge-mount-retry@var-lib-rouge-homes.mount.service "
+             "| grep -c 'is still not mounted')")
+    with vm(overlay("FM2"), "FM2", extra_args=obstruction(OBSTRUCT_FOR_GOOD)) as v:
+        v.login(300)
+        v.run("for i in $(seq 60); do systemctl is-failed -q rouge-mount-retry@var-lib-rouge-homes.mount.service "
+              "&& break; sleep 1; done", timeout=90)
+        _, before = v.run(count)
+        time.sleep(25)  # the window in which nothing more may come: longer than a whole round of tries
+        _, after = v.run(count)
+        _, states = v.run("echo retry=$(systemctl is-failed rouge-mount-retry@var-lib-rouge-homes.mount.service); "
+                          "echo accounts=$(systemctl is-active rouge-accounts.service); "
+                          "mountpoint -q /var/lib/rouge/homes; echo mounted=$?")
+        _, why = v.run("journalctl -b -o short-monotonic --no-pager -u t3000-obstruct.service "
+                       "-u 'rouge-mount-retry@*' -u var-lib-rouge-homes.mount | head -n 40")
+        v.poweroff()
+    failed = "t3000-obstruct-stays" in why
+    got = [Facts(x) for x in (before, after)]
+    ok = (failed and all((g.get("tries"), g.get("runs"), g.get("said")) == ("4", "1", "1") for g in got)
+          and "retry=failed" in states and "accounts=inactive" in states and "mounted=0" not in states)
+    record("FM2", title, crit, ok, ("" if failed else "NOTHING WAS MADE TO FAIL\n")
+           + f"after the last try:\n{before}\n25 s later:\n{after}\n{states}\n{why}")
 
 
 def t_tpm_tries():
