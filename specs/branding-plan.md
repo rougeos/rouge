@@ -1,6 +1,6 @@
 # The Branding part's plan, in order
 
-**Working plan, updated 2026-12-31.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
+**Working plan, updated 2027-01-01.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
 
 ## First review
 
@@ -30,6 +30,11 @@ The owner, 2026-12-28: "And yeah I think these classic Apple pages do a better j
 The owner also suggested [Ardia](https://ardia.dev/) for the website and Cosmos (2026-12-28, T1645 and T1663). Scroll from its opening landscape into the browser demo. The landscape stays in the selected tab as the sidebar comes into view. A hand-drawn circle points to the next tab to try.
 
 For Cosmos, try keeping the same page in view as the visitor moves tabs from the side to the top. For the OS, show the desktop from the start and keep the same document recognizable through each action. These are ideas for the next round.
+
+The owner suggested two more references on 2027-01-01 (T1645). Both let visitors try an idea right where the page introduces it.
+
+- [Blood](https://blood-lang.org/) links highlighted words in the opening lines directly to demonstrations. In the [airlock example](https://blood-lang.org/#verify), switch between the bug and the fix and watch the same two doors. If we tell the rollback story, let visitors restart the laptop in the demo with the previous system version and find Saturday’s recording still there.
+- [Bleed](https://bleed.build/) puts a movable glass drop over huge lettering. One short line explains the product. Below it, the headings double as controls for the editor view. For the Cosmos bookmark experiment (T1663), try “Tab open” and “Tab closed” above one browser window. Click the same Favorite to see the product you were looking at or the store’s homepage.
 
 ## Cross-area seams (recorded 2026-12-26)
 
