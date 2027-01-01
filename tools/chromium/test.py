@@ -159,11 +159,14 @@ class Folders(unittest.TestCase):
     def test_a_library_the_machine_lacks_is_named_and_the_target_s_are_left(self):
         ninja = ("build ./made: link a.o\n  ldflags = --sysroot=../sys-amd64-sysroot\n  libs = -lgone -lhere\n"
                  "build ./unused: link a.o\n  ldflags = --sysroot=../sys-amd64-sysroot\n  libs = -lnone\n"
-                 "build ./for_arm: link a.o\n  ldflags = --sysroot=../sys-arm64-sysroot\n  libs = -lnone\n")
+                 "build ./for_arm: link a.o\n  ldflags = --sysroot=../sys-arm64-sysroot\n  libs = -lnone\n"
+                 # An action that only waits for the program, through a phony.
+                 "build phony/waits: phony ./made\nbuild gen/x: run x.py || phony/waits\n"
+                 "build goal: phony gen/x ./for_arm\n")
         self.write("out/obj/a.ninja", ninja.encode())
         for name in ("gone", "here"):
             self.write(f"sys-amd64-sysroot/usr/lib/lib{name}.so", f"GROUP ( lib{name}.so.1 )".encode())
-        looked, missing = libs.judge(os.path.join(self.root, "out"), {"made", "for_arm"},
+        looked, missing = libs.judge(os.path.join(self.root, "out"), ["goal"],
                                      load=lambda n: "no libgone" if "gone" in n else None)
         self.assertEqual(looked, ["made"])
         self.assertEqual(missing, {"no libgone": ["made"]})

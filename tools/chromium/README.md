@@ -13,7 +13,7 @@ W=/somewhere/chromium
 tools/chromium/box $W make                        # the build machine (network)
 python3 -I tools/chromium/fetch.py $W             # 1. download and check
 python3 -I tools/chromium/unpack.py $W            # 2. unpack and check again
-tools/chromium/box $W /scripts/configure.sh x64   # 3. gn gen, every source present
+tools/chromium/box $W /scripts/configure.sh x64   # 3. gn gen, then the checks below
 tools/chromium/box $W /scripts/build.sh x64       # 4. build
 tools/chromium/box $W python3 -I /scripts/package.py x64   # 5. $W/result/x64
 python3 -I tools/chromium/compare.py ONE/files TWO/files   # 6. bit for bit
@@ -23,6 +23,8 @@ python3 -I tools/chromium/change.py $W source     # 7. then 4 again (or: header)
 `sample.py` is not a stage of a build: it times 600 compile steps picked at random, for the estimate below (`pick`, then ninja on the picked list, then `report`). Run it again when the version moves far.
 
 `arm64` in place of `x64` cross-compiles, from the same machine. `TARGETS` and `GN_LABEL` build and package something smaller than the browser (`TARGETS=d8 GN_LABEL=//v8:d8`). `python3 -I -B tools/chromium/test.py` tests the guards, the comparison and the table on made-up input.
+
+Stage 3 fails, before anything is compiled, on: a source the archive lacks; a library that the build machine cannot load and that a program of the build is linked with ([libs.py](libs.py): the build makes such programs and then runs them); a file of the package's list that no step writes (`package.py --check`). What a program loads only by itself while running is not seen. The machine's libraries are the release's own list, in [pins.toml](pins.toml).
 
 ## The inputs
 
@@ -84,6 +86,14 @@ Read 2026-12-29 from GitHub's [price list](https://docs.github.com/en/billing/re
 | Compiles that read `base/functional/callback.h` | 21,889 | 31,223 | |
 
 No build had a network. All 600 picked compiles of each target succeeded. The whole browser has **not** been built or linked.
+
+### Measured, on the paid runner (`rouge-large-x64`)
+
+| Run | What | Billed | Result |
+| --- | --- | --- | --- |
+| 53059132943 | x86_64, build and rebuilds, 2027-01-01 | 36 min, $5.83 | Failed: `v8_context_snapshot_generator` could not load `libglib-2.0.so.0` |
+
+The machine: 64 processors, 251 GB of memory, 1.9 TB free. Build machine, fetch, unpack and configure took 2.3 minutes. The build stopped after 33.3 minutes at step 47,513 of 57,873, the browser not linked, with 54.5 GB of memory at most and 98 GB of disk in use (56 GB of it before the job).
 
 ### Estimate for the whole browser, not measured
 

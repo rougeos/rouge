@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Part of stage 3, inside `box`: the build makes programs and then runs them,
 and they load libraries of the build machine. Finds each such program in the
-files `gn gen` wrote (a program that some step of the goals reads, and each
-goal), and asks this machine's own loader for each library it is linked with.
+files `gn gen` wrote (each program that a goal is made from, at any depth), and asks this machine's own loader for each library it is linked with.
 What a program loads only by itself while running is not seen here.
 
     tools/chromium/box WORK python3 -I /scripts/libs.py OUT GOAL...
@@ -18,9 +17,17 @@ import sys
 PROGRAM_RULE = re.compile(r"(^|_)(link|rust_bin)$")
 
 
-def programs(out):
-    """{program: {variable: value}} of every program the ninja files declare."""
-    found = {}
+def paths(text):
+    """The paths of one side of a `build` line, ninja's escapes undone."""
+    return [os.path.normpath(re.sub(r"\$(.)", r"\1", p)) for p in re.findall(r"(?:\$.|[^ $\n])+", text)
+            if p not in ("|", "||", "|@")]
+
+
+def graph(out):
+    """(what each output is made from, {program: {variable: value}}), as the
+    ninja files declare them. Every kind of input counts, the order-only ones
+    too: `ninja -t inputs` does not list a program that an action only waits for."""
+    made_from, found = {}, {}
     for folder, _, names in os.walk(out):
         for name in (n for n in names if n.endswith(".ninja")):
             with open(os.path.join(folder, name), errors="replace") as f:
@@ -28,16 +35,28 @@ def programs(out):
                 for line in f:
                     if line.startswith("build "):
                         outputs, _, rest = line[6:].partition(": ")
-                        rule = rest.split(" ", 1)[0].strip()
-                        current = None
-                        if PROGRAM_RULE.search(rule):
-                            current = found.setdefault(os.path.normpath(outputs.split(" ")[0]), {})
+                        rule, _, inputs = rest.strip().partition(" ")
+                        outputs, inputs = paths(outputs), paths(inputs)
+                        for output in outputs:
+                            made_from.setdefault(output, []).extend(inputs)
+                        current = found.setdefault(outputs[0], {}) if PROGRAM_RULE.search(rule) else None
                     elif current is not None and line.startswith("  ") and "=" in line:
                         key, _, value = line.strip().partition("=")
                         current[key.strip()] = value.strip()
                     else:
                         current = None
-    return found
+    return made_from, found
+
+
+def needed(made_from, goals):
+    """Everything the goals are made from, and the goals."""
+    seen, left = set(), list(goals)
+    while left:
+        path = left.pop()
+        if path not in seen:
+            seen.add(path)
+            left.extend(made_from.get(path, ()))
+    return seen
 
 
 def soname(path):
@@ -96,10 +115,12 @@ def load(name):
     return None
 
 
-def judge(out, used, load=load):
+def judge(out, goals, load=load):
     """(the programs looked at, what is missing as {what: [programs]})."""
     looked, missing, names = [], {}, {}
-    for program, variables in sorted(programs(out).items()):
+    made_from, found = graph(out)
+    used = needed(made_from, goals)
+    for program, variables in sorted(found.items()):
         if program not in used:
             continue
         sysroot = re.search(r"--sysroot=(\S+)", variables.get("ldflags", ""))
@@ -122,19 +143,16 @@ def judge(out, used, load=load):
     return looked, missing
 
 
+# What the browser's build runs, and the program whose library was missed once: a
+# walk that does not reach these has looked at too little to mean anything.
+RUNS = ("mksnapshot", "torque", "v8_context_snapshot_generator")
+
+
 def main(out, *goals):
-    with open(os.path.join(out, "inputs.txt")) as f:
-        used = {os.path.normpath(line.strip()) for line in f}
-    used.update(goals)
-    looked, missing = judge(out, used)
-    declared = programs(out)  # TEMPORARY: why some programs are left out.
-    raw = [line.strip() for line in open(os.path.join(out, "inputs.txt"))]
-    for n in ("torque", "mksnapshot", "nasm", "v8_context_snapshot_generator"):
-        print(f"DEBUG {n}: declared={[k for k in declared if os.path.basename(k) == n]} "
-              f"inputs={[r for r in raw if os.path.basename(r) == n][:4]} "
-              f"ldflags={declared.get(n, {}).get('ldflags', '')[:600]!r} libs={declared.get(n, {}).get('libs')!r}")
-    if not looked:
-        sys.exit("no program found in the ninja files: nothing was checked")
+    looked, missing = judge(out, goals)
+    unseen = set(RUNS) - {os.path.basename(p) for p in looked} if "chrome" in goals else set()
+    if not looked or unseen:
+        sys.exit(f"the check did not reach {' '.join(sorted(unseen)) or 'any program'}: nothing was shown")
     print(f"{out}: {len(looked)} programs of the build machine: {' '.join(looked)}")
     for what, who in sorted(missing.items()):
         print(f"NOT LOADABLE: {what} (wanted by {' '.join(who[:6])}{' and more' if len(who) > 6 else ''})")

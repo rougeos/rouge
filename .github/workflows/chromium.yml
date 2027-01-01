@@ -125,6 +125,8 @@ jobs:
       timeout-minutes: 10
       run: |
         mkdir -p "$WORK"; nproc; free -g; df -h "$WORK"
+        # The package is compressed after the build: not found out then.
+        command -v zstd
         # Fail in the first minute on a machine too small for the build.
         [ "$(df -BG --output=avail "$WORK" | tail -1 | tr -dc 0-9)" -ge 200 ] || { echo "::error::under 200 GB free"; exit 1; }
         python3 -I tools/chromium/measure.py "$WORK" machine -- tools/chromium/box "$WORK" make
