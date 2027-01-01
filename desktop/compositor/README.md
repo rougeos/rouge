@@ -1085,7 +1085,7 @@ shares no build with the renderer.
   - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s. What the programs
     that are there ask is answered meanwhile, as a piece may be in a round trip when it is told
     (T3004), and a piece's frames are answered, as its closing
-    may wait for one. Nothing else is done: no device is read, no new program is taken, no window has
+    may wait for one. Nothing else is done: no device is read, a new program that connects is refused, no window has
     the keyboard, no timer runs and nothing is drawn. The screen keeps its last picture.
 - **The shell's pieces from folders** (task T253; spec 02, "How the compositor learns its shell
   pieces"). Which shell processes to start is declared one file a piece, in two folders read at

@@ -853,7 +853,14 @@ fn serve(clients: &Clients, state: &mut Comp, within: Duration) {
 /// (T3004: without this it was killed at `GRACE`, and the sign-out waited for
 /// it). No window has the keyboard from here on, so a key that is held does not
 /// repeat there.
-pub fn stop_all(state: &mut Comp, clients: &Clients) {
+///
+/// `listener`, our socket, is closed, so that who connects now is refused at
+/// once. One whom nobody takes waits for an answer that never comes, as a piece
+/// does that opens a second connection while it starts.
+pub fn stop_all(state: &mut Comp, clients: &Clients, listener: Option<RegistrationToken>) {
+    if let Some(token) = listener {
+        state.handle.remove(token);
+    }
     state.personal_setup_leaves();
     state.feed_detach_all();
     state.lock_program_gone();

@@ -530,10 +530,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
         }
     }
-    let socket_name = if is_greeter {
+    let (socket_name, listener) = if is_greeter {
         // The sign-in screen serves the program that draws it, which has a connection from its
         // start, and nobody else. So there is no socket: this is a name for toolkits that look for one.
-        args.socket.clone().unwrap_or_else(|| "wayland-1".into())
+        (args.socket.clone().unwrap_or_else(|| "wayland-1".into()), None)
     } else {
         let socket = match &args.socket {
             Some(n) => ListeningSocket::bind(n),
@@ -541,8 +541,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         }
         .map_err(|e| format!("Wayland socket: {e}"))?;
         let name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
-        clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
-        name
+        let listener = clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
+        (name, Some(listener))
     };
     // Kept here too: while we leave, it alone is served (shell.rs, `stop_all`).
     let clients = Dispatcher::new(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state: &mut Comp| {
@@ -976,7 +976,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Before the shell's pieces go, and the room they keep with them.
     let is_asked = state.failure.is_none() && ran.is_ok();
     state.restore_ends(is_asked);
-    shell::stop_all(&mut state, &clients);
+    shell::stop_all(&mut state, &clients, listener);
     let failure = state.failure.take();
     drop(state);
     drop(event_loop);

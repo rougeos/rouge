@@ -2,7 +2,7 @@
 
 A piece that ignores SIGTERM keeps it leaving for its whole grace. Meanwhile, open and locked: a program
 that is there is answered; a key that is held is let go; what is typed reaches no window; a new program
-is not taken; a window that maps is never shown; and no picture that can be had shows a window while
+is refused at once; a window that maps is never shown; and no picture that can be had shows a window while
 the screen is locked."""
 import os
 import signal
@@ -83,10 +83,12 @@ def leaves(hc, renderer, target, work, how):
                 s.connect(os.path.join(rt, name))
                 # wl_display.sync: object 1, request 0, twelve bytes, the new callback 2.
                 s.sendall(struct.pack("=III", 1, 12 << 16, 2))
-                got = s.recv(64)
+                got = f"{len(s.recv(64))} bytes in answer"
+            except TimeoutError:
+                got = "left waiting"
             except OSError:
-                got = b""
-        say(not got, f"a new program is not taken: {len(got)} bytes in answer")
+                got = "refused"
+        say(got == "refused", f"a new program is refused at once: {got}")
 
         mapped = other("toplevel 300 200 c03090", 0.3)
         # Again and again, to most of the grace: a picture there is to have, and what a key does.
