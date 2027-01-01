@@ -5,7 +5,7 @@ status: in-progress
 owner: t3023-first-press
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:55Z
+updated: 2027-01-01T13:10Z
 parent: T2726
 ---
 
@@ -25,9 +25,9 @@ The steps are in i38s/editors.py, function b5, on the branch kit/i38-settings.
 
 ## Done when
 
-- [ ] The cause is known: which side drops the first press, and why
-- [ ] One press on Link links the app, on both processors; a check holds it
-- [ ] The system’s other questions are looked at for the same fault
+- [x] The cause is known: which side drops the first press, and why
+- [x] One press on Link links the app, on both processors; a check holds it
+- [x] The system’s other questions are looked at for the same fault
 
 ## Log
 
@@ -55,3 +55,10 @@ The steps are in i38s/editors.py, function b5, on the branch kit/i38-settings.
   - 2. arm64, image 39: signed out and in, so the shell started anew. No question was up, none came when the editor opened, and nothing was pressed in the shell before. The link card came (a command from the editor with no link). One press on Link linked at once. As Kit expects.
 - 2027-01-01T11:41Z The cause is confirmed on installed images by Apps. In all four runs another question had been answered with one press before the link card. After a fresh sign-in, with no question before it, one press on Link linked at once.
 - 2027-01-01T11:55Z Read whole by the coordinator, accepted and joined into desktop 91 (a625ad0d43). Left: 91's whole runs on both processors.
+- 2027-01-01T12:10Z checked: The cause is known: which side drops the first press, and why
+- 2027-01-01T12:10Z checked: One press on Link links the app, on both processors; a check holds it
+- 2027-01-01T12:10Z checked: The system’s other questions are looked at for the same fault
+- 2027-01-01T12:10Z Done, for the coordinator to check and land: kit/t3023-first-press at de1b8f5de4. Kit run 53131922668 is green in every job on arm64 and x86_64, with link.one-press-after-another-question passing on both.
+  - The other questions: the open-an-app question, the did-not-open dialog and the stalled-window card numbered their presses from one too, and use the shared count now (a check each); the web link question already started at a number of its own; the disk dialog asks the compositor about no press; the memory question is judged by the compositor with no number (read, not changed).
+  - Not seen: the installed system (needs an image with this).
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41

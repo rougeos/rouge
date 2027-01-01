@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:58Z
+updated: 2027-01-01T13:10Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ Owner (2026-12-31): "Menu bar feedback: when I open a menu from the left strip, 
 - 2027-01-01T10:58Z The work is finished and read by the coordinator. It is in the joint branch of build 91 and waits for that build's whole runs. No agent is at work on it.
   - It closes once 91 is on main and it was seen on an image.
 - 2027-01-01T10:58Z assigned: kit-coordinator
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41

@@ -1,11 +1,11 @@
 ---
 id: T3020
 title: Wallpaper: with Reduce Motion a third color was seen between two pictures
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:17Z
+updated: 2027-01-01T13:10Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ It was seen once and was green when it ran again. It may be a frame in which nei
 - 2027-01-01T10:16Z Seen on the way, a different check, not changed: 'three quick choices' (gles, arm64, in a hosted job's container) reads 181 for a few looks at the end of a fade to 180, and ends on 180 (gh-53123590120). The desktop run passed it.
 - 2027-01-01T10:16Z checked: That side is repaired, and the check is green over many repeats on both processors
 - 2027-01-01T10:17Z Read by the coordinator: 1c2b1107dd on kit/wall-third-color is right and joins build 91. Nobody sees a flash: the third color was the gradient that stands at the start of a session, and the check looked before the first picture was on the screen. The check is as strict as before once it has begun.
+- 2027-01-01T13:10Z done
+
+## Result
+
+The third color was the startup picture, read before the first wallpaper was on the screen: the check was wrong and is repaired. On main with desktop 91 (761176395b).
