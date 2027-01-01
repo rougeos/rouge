@@ -4186,7 +4186,7 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
-            ["parent-ask", app, ref process @ ..] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 2..=2, ()) {
+            ["parent-ask", app, process @ ..] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 2..=2, ()) {
                 Ok(m) => {
                     // "-": no id. With a number, the caller's process too.
                     let app = if *app == "-" { String::new() } else { app.to_string() };
