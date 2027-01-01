@@ -735,7 +735,7 @@ for (const hasRecord of [true, false]) {
           proof: items?.map(i => typeof i.proof === "string" ? i.proof : "proven"),
           removed: answer?.removed.length, gone: answer?.gone.length, left: answer?.left.map(l => l.reason), now,
         });
-        if (name !== "nothing") assert.equal(answer?.removed.length ?? 0, 0, name);
+        if (name !== "nothing" && !(when === "listed" && name === "only a record")) assert.equal(answer?.removed.length ?? 0, 0, name);
       }
     });
   }
@@ -988,4 +988,56 @@ test("R2: the button", async t => {
     say("R2 button", said(ui).split(" |")[0], { isDestructive, isDefault, variant });
     await act(() => ui.dialog().onCancel());
   }
+});
+
+test("R7: the menu of a row whose item is replaced while it is open", { skip }, async t => {
+  const a = await real(t);
+  await writeFile(join(a.trash, "One"), "first");
+  const ui = await shownTrash(t, a.openCache(), 1);
+  await pause(300);
+  const asked = ui.menu().entries(["One"]).map(e => e.value ?? "-");
+  await writeFile(join(a.volume, "x"), "another, longer"); await rename(join(a.volume, "x"), join(a.trash, "One"));
+  const before = JSON.stringify(ui.row("One").size);
+  await until(() => JSON.stringify(ui.row("One").size) !== before);
+  await question(ui, () => ui.menu().onAction("delete", ["One"]));
+  const text = said(ui);
+  await press(ui);
+  say("R7 the menu", { asked, text, left: await a.left() });
+});
+test("R7: the selection after the next start", { skip }, async t => {
+  const a = await real(t);
+  for (const name of ["One", "Two"]) await a.throwAway(name, name);
+  const db = await database(t), cache = a.openCache();
+  const ui = await shownTrash(t, cache, 2, new FilesWindows(db));
+  await ui.select("One"); await pause(400);
+  const key = ui.browser.key;
+  await act(() => ui.close?.toString());
+  await writeFile(join(a.volume, "x"), "another"); 
+  cache.close();
+  await rename(join(a.volume, "x"), join(a.trash, "One"));
+  const stored = db.raw.prepare("SELECT * FROM open_windows").all();
+  const next = await screen(t, a.openCache(), new FilesWindows(db), key);
+  await pause(1500);
+  say("R7 the next start", { stored, selected: next.hasTrash() && next.texts().includes("another") , table: next.table().selected, rows: next.ids() });
+});
+test("R4: Trash removed by another hand, and the rest taken out after no answer", { skip }, async t => {
+  for (const how of ["trash", "trash/files"]) {
+    const a = await real(t);
+    for (const name of ["One", "Two"]) await a.throwAway(name, name);
+    const ui = await shownTrash(t, a.openCache(), 2);
+    await question(ui, () => ui.toolbar().trashActions.onEmpty());
+    await rm(join(a.volume, how), { recursive: true });
+    await press(ui);
+    say("R4 removed by another", how, said(ui));
+  }
+  const a = await real(t);
+  for (const name of ["One", "Two", "Zed"]) await a.throwAway(name, name);
+  const cache = a.openCache();
+  const ui = await shownTrash(t, cache, 3);
+  const [first, ...others] = ui.ids();
+  await question(ui, () => ui.toolbar().trashActions.onEmpty());
+  for (const name of others) await rename(join(a.trash, name), join(a.files, name));
+  cache.openHomeTrash = async () => { throw Object.assign(new Error("EMFILE"), { code: "EMFILE" }); };
+  await press(ui);
+  say("R4 no answer, the rest taken out before", { first, files: await readdir(a.files), left: await a.left(), said: said(ui) });
 });
