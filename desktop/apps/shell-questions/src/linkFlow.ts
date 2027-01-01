@@ -17,10 +17,12 @@
 //   it asks, and it is started once its windows are gone. The dialog goes at that press, as it would
 //   cover the app's own question. An app that stays is left as it is.
 // - A refusal that the person can do nothing about closes the dialog and is a line in the log.
-import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
+import { IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine, WaitingPlace } from "@rouge-kit/shell-feed";
 import type { Environment, Environments, LinkEnd, LinkRequests } from "@rouge-kit/system/environments";
+import { nextPress } from "./pressNumber.ts";
+import { pressRefusal } from "./pressRefusal.ts";
 
 //
 // Types.
@@ -118,7 +120,6 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
   /** When the half second was over. */
   let armedAt = 0;
   let stopWaiting = () => {};
-  let presses = 0;
   /** The press that is under way: first the compositor is asked whether it counts, then the service
    *  is told (`isSent`). */
   let sending: { readonly choice: Choice; readonly press: number; isSent: boolean; stop?: () => void } | undefined;
@@ -132,7 +133,6 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
   const restartWait = () => {
     stopWaiting();
     drawing += 1;
-    log(`[links] TRACE restart ${drawing} ${new Error().stack?.split("\n").slice(2,4).join(" < ")}`);
     isDrawn = false;
     isWaited = false;
   };
@@ -256,8 +256,13 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
     publish();
   };
 
-  const isArmed = (input: InputBegan | undefined) =>
-    isSeen() && isDrawn && isWaited && !sending && countsFrom(input, armedAt);
+  const isArmed = (input: InputBegan | undefined) => {
+    const why = pressRefusal({ isSeen: isSeen(), isDrawn, isWaited, isSending: sending !== undefined }, input, armedAt);
+    if (why) {
+      log(`[links] a press was not taken: ${why}`);
+    }
+    return why === undefined;
+  };
 
   const failed = (result: LinkEnd, choice: Choice) => {
     if (result.kind === "done") {
@@ -332,14 +337,14 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
   };
 
   /** The compositor's word on the press that is under way. */
-  const judged = (of: object, isCounted: boolean) => {
+  const judged = (of: object, isCounted: boolean, why = "the compositor says that it does not count") => {
     if (sending !== of || sending.isSent) {
       return;
     }
     const mine = sending;
     mine.stop?.();
-    log(`[links] TRACE judged ${isCounted}`);
     if (!isCounted) {
+      log(`[links] a press did not count: ${why}`);
       sending = undefined;
       restartWait();
       return publish();
@@ -353,17 +358,15 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
 
   const send = (input: InputBegan | undefined, choice: Choice) => {
     if (!isArmed(input)) {
-      log(`[links] TRACE dropped: seen ${isSeen()} drawn ${isDrawn} waited ${isWaited} sending ${!!sending} at ${input?.at} armedAt ${armedAt} drawing ${drawing}`);
       return;
     }
-    log(`[links] TRACE sent ${choice} at ${input?.at}`);
-    const mine = { choice, press: ++presses, isSent: false, stop: undefined as (() => void) | undefined };
+    const mine = { choice, press: nextPress(), isSent: false, stop: undefined as (() => void) | undefined };
     sending = mine;
     item = { ...item!, failure: undefined };
-    mine.stop = after(JUDGE_WAIT, () => judged(mine, false));
+    mine.stop = after(JUDGE_WAIT, () => judged(mine, false, "no word of the compositor on it in time"));
     publish();
     if (!say({ question: "answered", number: item.number, press: mine.press })) {
-      judged(mine, false);
+      judged(mine, false, "the compositor could not be asked");
     }
   };
 
@@ -415,16 +418,13 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
       return () => listeners.delete(listener);
     },
     drawn: (of) => {
-      log(`[links] TRACE drawn() ${of} now ${drawing} isDrawn ${isDrawn} seen ${isSeen()}`);
       if (of !== drawing || isDrawn || !isSeen()) {
         return;
       }
       isDrawn = true;
-      log(`[links] TRACE drawn ${of}`);
       stopWaiting = after(IN_SIGHT, () => {
         isWaited = true;
         armedAt = now();
-        log(`[links] TRACE armed ${of} ${armedAt}`);
       });
     },
     choose: (environment, input) => {
