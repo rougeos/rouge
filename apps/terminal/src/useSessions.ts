@@ -30,9 +30,8 @@ export const FAILURES: Readonly<Record<SetupFailure, Failure>> = {
 interface Listing {
   readonly environments: readonly (Pick<Environment, "id" | "name" | "state">
     & Partial<Pick<Environment, "folders" | "needsDownload">>
-    // T2987. How its software stands before any press, from useEnvironmentSetups. Kit gives
-    // `isMetered` from desktop 89.
-    & { readonly setup?: EnvironmentSetup & { readonly isMetered?: boolean } })[];
+    // T2987. How its software stands before any press, from useEnvironmentSetups.
+    & { readonly setup?: EnvironmentSetup })[];
   readonly isBusy: boolean;
   readonly problem?: "developerMode" | "unavailable" | "failed" | "missing" | "uncertain" | "uncertainUnavailable";
 }

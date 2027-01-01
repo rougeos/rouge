@@ -26,10 +26,10 @@ const APPS = [
 const RUNNING: EnvironmentSetup = { kind: "fetching", received: 96_000_000, total: TOTAL };
 const UNKNOWN_SIZE: EnvironmentSetup = { kind: "fetching", received: 48_000_000 };
 const NO_NETWORK: EnvironmentSetup = { kind: "failed", reason: "noNetwork" };
-const HELD: EnvironmentSetup & { readonly isMetered: boolean } = { kind: "waiting", isMetered: true };
+const HELD: EnvironmentSetup = { kind: "waiting", isMetered: true };
 
 const environment = (id: string, name: string, color: DevelopmentEnvironment["color"], setup: EnvironmentSetup): DevelopmentEnvironment => ({
-  id, name, color, setup, image: IMAGE, folders: ["/home/ada/user/Projects"], state: "stopped", sessions: [], ended: [],
+  id, name, color, setup, image: IMAGE, folders: ["/home/ada/files/Projects"], state: "stopped", sessions: [], ended: [],
 });
 
 const LIST = [
@@ -75,11 +75,11 @@ const sample = (start: readonly DevelopmentEnvironment[]): readonly Fake[] => [
     };
   }),
   fake(useProjectsFolder, function useSampleProjects() {
-    return { isPending: false, path: "/home/ada/user/Projects" };
+    return { isPending: false, path: "/home/ada/files/Projects" };
   }),
   fake(useEnvironmentFolders, function useSampleFolders() {
     return {
-      home: "/home/ada", places: [{ kind: "projects", path: "/home/ada/user/Projects" }],
+      home: "/home/ada", places: [{ kind: "projects", path: "/home/ada/files/Projects" }],
       canChoose: true, isChoosing: false, problem: undefined, choose: () => {},
     };
   }),

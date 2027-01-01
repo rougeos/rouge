@@ -2,9 +2,9 @@
 import { formatSize, t } from "@rouge-kit/intl";
 import type { EnvironmentSetup } from "@rouge-kit/system/environments";
 
-/** Held back on a connection with a data limit. Kit gives `isMetered` from desktop 89. */
+/** Held back on a connection with a data limit. */
 export function isHeld(setup: EnvironmentSetup) {
-  return setup.kind === "waiting" && "isMetered" in setup && setup.isMetered === true;
+  return setup.kind === "waiting" && setup.isMetered === true;
 }
 
 /** How far a download is. The total is of the parts known so far, and is not there until the service

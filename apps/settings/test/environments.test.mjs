@@ -21,6 +21,7 @@ await build({
     contents: `
       export { useEnvironments } from "./useEnvironments.ts";
       export { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
+      export { setupSummary } from "./environmentSetup.ts";
       export { Window, render } from "@rouge-kit/react";
       export { environmentsAt } from "@rouge-kit/system/environments";`,
     resolveDir: join(app, "src"),
@@ -51,7 +52,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { useEnvironments, useEnvironmentLinks, environmentsAt, render, Window } = await import(pathToFileURL(bundle).href);
+const { useEnvironments, useEnvironmentLinks, environmentsAt, render, setupSummary, Window } = await import(pathToFileURL(bundle).href);
 
 const images = [
   { id: "z", image: "example/z:1", name: "Z 1", isDefault: false },
@@ -403,4 +404,37 @@ test("over Kit's stand-in: no call at rest, and during a download only the lists
   await until(() => page.environments.environments[0].setup.kind === "ready");
   await act(async () => sleep(1500));
   assert.deepEqual(await during(2500), []);
+});
+
+test("over Kit's stand-in: a download held on a metered connection is said so, and can be started", async (t) => {
+  const id = "0123456789ab";
+  const fake = await startFakeEnvironments({ environments: [{ id, name: "Development", setup: { kind: "waiting", isMetered: true } }] });
+  const own = environmentsAt({ file: fake.file, socket: { path: fake.path } });
+  const source = { environments: own.developmentEnvironments, images: own.developmentEnvironmentsService.images };
+  const page = {};
+  function Read() {
+    page.environments = useEnvironments(own.developmentEnvironmentsService, source);
+    return null;
+  }
+  t.after(async () => {
+    await act(async () => render(null));
+    await fake.stop();
+  });
+  await act(async () => render(createElement(Window, { title: "Test", onClose() {} }, createElement(Read))));
+  const until = async (isSo) => {
+    const end = performance.now() + 5000;
+    while (!isSo()) {
+      assert.ok(performance.now() < end, String(isSo));
+      await act(async () => sleep(10));
+    }
+  };
+  await until(() => page.environments.status === "ready");
+  const setup = () => page.environments.environments[0].setup;
+  assert.deepEqual(setup(), { kind: "waiting", isMetered: true });
+  assert.equal(String(setupSummary(setup())), "Download on hold");
+  assert.equal(fake.calls.filter((name) => name === "Fetch").length, 0);
+
+  await act(async () => page.environments.download(id));
+  await until(() => setup().kind === "fetching" && !page.environments.isSaving);
+  assert.equal(fake.calls.filter((name) => name === "Fetch").length, 1);
 });

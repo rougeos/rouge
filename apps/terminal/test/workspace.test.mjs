@@ -947,7 +947,7 @@ test("a download that fails under a press keeps the reason, and one restarted el
 });
 
 test("waiting with no reason, and with a reason this reader does not know, are as before", async t => {
-  for (const reason of [undefined, "metered"]) {
+  for (const reason of [undefined, "aReasonOfLater"]) {
     await t.test(String(reason), async t => {
       const raw = { environments: [{ id: ID, name: "Development", folders: [], state: "stopped", apps: [], sessions: [], ended: [],
         setup: { state: "waiting", ...(reason && { reason }) } }] };
@@ -961,19 +961,14 @@ test("waiting with no reason, and with a reason this reader does not know, are a
   }
 });
 
-test("a held download says so once Kit's reader gives isMetered", async t => {
-  const setups = {
-    family: "held", name: "environments.list",
-    observe(report) {
-      const timer = setTimeout(() => report({ kind: "read", environments: [{ id: ID, setup: { kind: "waiting", isMetered: true } }] }));
-      return () => clearTimeout(timer);
-    },
-  };
-  const ui = await mount(t, [{ ...host(ID, [], "stopped"), needsDownload: true }], undefined, {
-    live: { setups: { list: setups, refresh: async () => ({ isCurrent: true }) } },
-  });
-  await pause(50);
-  assert.equal(String(ui.control(SectionRow, `terminal-environment-${ID}`).detail), "To save data, waits for another network.");
+test("a download held on a metered connection says so, and one press asks for the shell", async t => {
+  const ui = await early(t, { kind: "waiting", isMetered: true });
+  await until(() => String(ui.row()?.detail) === "To save data, waits for another network.", "held");
+  assert.equal(ui.row().value, undefined);
+  await pause(300);
+  assert.deepEqual(await ui.during(2500), []);
+  await press(ui);
+  await until(() => ui.count("NewSession") === 1, "the request for a shell");
 });
 
 for (const [name, setup] of [["ready", { state: "ready" }], ["from a service that says nothing of setup", undefined]]) {
