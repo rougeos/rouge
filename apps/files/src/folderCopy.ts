@@ -434,13 +434,13 @@ export function folderCopier(ops: typeof kit = kit) {
         }
         const { folder } = result;
         try {
-          const made = await remember(folder);
+          const identity = await remember(folder);
           await fill(child.folder, folder, found, path);
           await keepFacts(child.folder, folder, entry.facts!);
           await keep(folder);
           // Moved while it was being filled: what went into it went with it.
           const { entries: [there] } = await ops.identifyEntries(target, [entry.name]);
-          if (there?.kind !== "identified" || Buffer.compare(there.identity, made) !== 0) isMoved = true;
+          if (there?.kind !== "identified" || Buffer.compare(there.identity, identity) !== 0) isMoved = true;
         } finally {
           await folder.close();
         }
