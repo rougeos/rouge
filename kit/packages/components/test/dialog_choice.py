@@ -12,12 +12,13 @@ a window of 680 by 480.
 - `.pseudo`: the same rules in the pseudo-language.
 - `.opens-on.KIND`: the focus at the opening is on what has it without the second choice.
 - `.tab`: Tab goes second choice, Cancel, default.
-- `.keys.*`: Return runs the default (Cancel when destructive), Escape cancels, Space runs the second
-  choice when it has the focus, and a click does.
+- `.keys.*`: Return runs the default, also where the loss was chosen, and nothing where it is only
+  warned of; Escape cancels; Space runs what has the focus, and a click its button. Cancel is never
+  the default (T3097).
 - `.disabled.*`: a disabled choice is skipped and runs nothing; the other one still runs.
 - `.once`: two keys sent together run one handler.
-- `.one-button.*`: with no cancel there is no Cancel, and Return and Escape each press the button, a
-  destructive one too; on a button that is switched off, neither does anything.
+- `.one-button.*`: with no cancel there is no Cancel, and Return and Escape each press the button, one whose
+  loss was chosen too, but Return not one only warned of; on a button that is switched off, neither does anything.
 
 Linux, in the headless session: python3 dialog_choice.py. Exit status: the number of failures."""
 import os, subprocess, sys, time
@@ -122,7 +123,7 @@ def stacks(a):
 
 
 def opening(a):
-    for kind in ("fits", "choices", "field", "text", "destructive", "noConfirm"):
+    for kind in ("fits", "choices", "field", "text", "chosen", "noConfirm"):
         opened(a, kind, "plain")
         without = focused(a)
         opened(a, kind)
@@ -149,7 +150,13 @@ def after(a, kind, *keys):
 
 def keys(a):
     for name, kind, sent, want in (("return", "fits", ("Return",), "confirm"), ("return-on-alternate", "fits", ("shift+Tab", "Return"), "confirm"),
-                                   ("return-destructive", "destructive", ("Return",), "cancel"), ("escape", "fits", ("Escape",), "cancel"),
+                                   ("return-chosen", "chosen", ("Return",), "confirm"), ("return-warned", "warned", ("Return",), ""),
+                                   ("escape", "fits", ("Escape",), "cancel"), ("escape-chosen", "chosen", ("Escape",), "cancel"),
+                                   ("escape-warned", "warned", ("Escape",), "cancel"),
+                                   # At the opening Space is on the second choice's neighbour: Cancel where the loss was
+                                   # chosen, nothing where it is warned of, the focus resting on the buttons' row.
+                                   ("space-chosen", "chosen", ("space",), "cancel"), ("space-warned", "warned", ("space",), ""),
+                                   ("tab-warned", "warned", ("Tab", "space"), "alternate"),
                                    ("space", "fits", ("shift+Tab", "space"), "alternate")):
         got = after(a, kind, *sent)
         check(f"dialog-choice.keys.{name}", got == want, got)
@@ -201,8 +208,9 @@ def one_button(a):
         key(name)
         time.sleep(0.2)
         check(f"dialog-choice.one-button.{name.lower()}", presses(a) == "confirm", presses(a))
-    got = after(a, "oneButtonDestructive", "Return")
-    check("dialog-choice.one-button.destructive", got == "confirm", got)
+    for kind, name, want in (("oneButtonChosen", "Return", "confirm"), ("oneButtonWarned", "Escape", "confirm"), ("oneButtonWarned", "Return", "")):
+        got = after(a, kind, name)
+        check(f"dialog-choice.one-button.{kind}.{name.lower()}", got == want, got)
     # Last: nothing closes this one.
     got = after(a, "oneButtonDisabled", "Return", "Escape")
     check("dialog-choice.one-button.disabled", got == "" and bool(find(a.tree(), "dialog")), got)

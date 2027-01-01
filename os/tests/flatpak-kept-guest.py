@@ -11,7 +11,8 @@ First the image's own such source, Flatport, as the sign-in gave it to USER's
 account. Its server is not asked for anything: the machine has no network, and
 its name leads to the machine itself. Then a made-up one, `made`, with throwaway
 keys, in the image's place: a bind mount over the files that name the sources.
-It has the tests' app and a runtime, which another source has as well. Last,
+It has the tests' app and a runtime, which another source has as well. Later the
+image names a collection for it (T3073), in the account that has it already. Last,
 Flathub, of which the image keeps the key alone (T2343): the image's key is
 changed and then withdrawn under an account that has the real one and that the
 person has made their own. Nothing is asked of Flathub's servers.
@@ -49,6 +50,9 @@ WANTS, SHARED = "org.rouge.Test.Wants", "org.freedesktop.Platform"
 UNIT = "rouge-flatpak-remotes.service"
 FLATPORT = ["063AD7F436CD97661C14999D4BEAF18326829ECE", "5EF1C77CF421BDF8BC505952A8B81074D21AECA6"]
 KEYS = {}
+# The name of a collection that the image comes to give the made-up source, and
+# another.
+NAME, ELSEWHERE = "org.rouge.Test.Made", "org.rouge.Test.Elsewhere"
 # The two that are signed with at first, and the two that replace both.
 OLD, NEW = ("a1", "a2"), ("b1", "b2")
 SOURCE = r"""
@@ -68,26 +72,36 @@ def must(cmd, timeout=300):
     return out
 
 
-def publish(names):
+def publish(names, listed=None, built=None):
     """A new build of all that the made-up source has, and its list, signed
-    with these keys and no others."""
+    with these keys and no others; the builds for the collection `built`, the
+    list for `listed`."""
     arch = must("flatpak --default-arch")
     sign = f"--gpg-homedir={WORK}/gnupg " + " ".join(f"--gpg-sign={KEYS[n]}" for n in names)
+    def for_collection(name):
+        config = f"ostree --repo={WORK}/www/made config"
+        must(f"{config} set core.collection-id {name}" if name else f"{config} unset core.collection-id || true")
+
+    # A build's time is in seconds, and an update takes none that is older.
+    time.sleep(1)
+    for_collection(built)
     for src, refs in ((f"{f14.REPO}/repo", [f"app/{APP}/{arch}/stable", f"runtime/{PLATFORM}/{arch}/1"]),
                       (f"{WORK}/built", [f"app/{WANTS}/{arch}/stable", f"runtime/{SHARED}/{arch}/99"])):
         must(f"flatpak build-commit-from --force --no-update-summary {sign} --src-repo={src} {WORK}/www/made {' '.join(refs)}")
+    for_collection(listed)
     # Without the last catalogue, which is kept with its old signature while the apps are the same.
     must(f"rm -rf {WORK}/www/made/summary* {WORK}/www/made/refs/heads/appstream*; flatpak build-update-repo {sign} {WORK}/www/made; chmod -R a+rX {WORK}/www/made")
     return must(f"ostree --repo={WORK}/www/made rev-parse app/{APP}/{arch}/stable")
 
 
-def image_has(names):
-    """The image's files name the made-up source with these keys, as the build
-    makes them."""
+def image_has(names, collection=None):
+    """The image's files name the made-up source with these keys, and with this
+    collection, as the build makes them."""
     must(f"cat {' '.join(f'{WORK}/{n}.gpg' for n in names)} > {WORK}/image/keys/{MADE}.gpg")
     key = must(f"base64 -w0 {WORK}/image/keys/{MADE}.gpg")
     with open(f"{WORK}/image/remotes/{MADE}.flatpakrepo", "w") as f:
-        f.write(f"[Flatpak Repo]\nTitle=Made up\nUrl={URL}/made/\nGPGKey={key}\n")
+        named = f"CollectionID={collection}\n" if collection else ""
+        f.write(f"[Flatpak Repo]\nTitle=Made up\nUrl={URL}/made/\n{named}GPGKey={key}\n")
 
 
 def fingerprints(path):
@@ -151,9 +165,10 @@ def flatport(a):
     with open(f"{SHARE}/order") as f:
         order = [line.split() for line in f.read().splitlines()[1:] if line and not line.startswith("#")]
     note("the image prefers its own source, then Flatport, then Flathub", order == [["rouge"], ["flatport", "confirmed", "apps-only"], ["flathub"]], order)
-    want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.nodeps": "true", "xa.title": "Flatport"}
+    want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.nodeps": "true", "xa.title": "Flatport",
+            "collection-id": "org.flatport.Stable"}
     same = fg.sh(f"cmp {SHARE}/keys/flatport.gpg {a.repo}/flatport.trustedkeys.gpg && stat -c '%U %F' {a.repo}/flatport.trustedkeys.gpg")
-    note("an account has Flatport at its address, checked by its two keys alone", want.items() <= config.items() and "gpgkeypath" not in config
+    note("an account has Flatport at its address, under its collection, checked by its two keys alone", want.items() <= config.items() and "gpgkeypath" not in config
          and keys == sorted(FLATPORT) and same == (0, f"{a.user} regular file"), (config, keys, same))
     listed = a.s.one("List")[0].get("sources", [])
     note("List has Flatport before Flathub", [(x["name"], x["state"], x.get("catalogue_missing")) for x in listed]
@@ -235,18 +250,36 @@ def run(user, password):
     refused = a.s.one("Look", {"id": APP, "source": MADE})[1], a.job("Update", {"id": APP}), a.app(APP).get("commit")
     note("what the old two sign is refused", refused == ("com.rougeos.Apps.BadSignature", "BadSignature", second), refused)
 
-    # The same again for a source that the person switched off.
+    # The same again for a source that the person switched off, and with a
+    # collection from now on, which the account from before has to get.
     switched = fg.as_user(user, f"flatpak remote-modify --user --disable {MADE}")
     a.sign_out()
-    image_has(OLD)
+    image_has(OLD, NAME)
     signed_in = a.sign_in()
     (config, keys), listed = a.has(MADE), a.source(MADE)
-    note("both keys replaced while it is off: it has them, and stays off", switched[0] == 0 and signed_in["well"] and keys == sorted(KEYS[n] for n in OLD)
-         and config.get("xa.disable") == "true" and listed.get("state") == "off", (switched, signed_in, config, keys, listed))
-    third = publish(OLD)
+    note("both keys replaced while it is off, and a collection named: it has both, and stays off", switched[0] == 0 and signed_in["well"]
+         and keys == sorted(KEYS[n] for n in OLD) and config.get("collection-id") == NAME and config.get("xa.disable") == "true" and listed.get("state") == "off", (switched, signed_in, config, keys, listed))
+    third = publish(OLD, NAME, NAME)
     fg.as_user(user, f"flatpak remote-modify --user --enable {MADE}")
     ended, app = a.job("Update", {"id": APP}), a.app(APP)
     note("switched on by the person, it updates its app", ended == "done" and app.get("commit") == third and app.get("source") == MADE, (ended, app, third))
+
+    # Builds that were not made for the collection, by the service and by hand.
+    seen = []
+    for built in (None, ELSEWHERE):
+        publish(OLD, NAME, built)
+        ended = a.job("Update", {"id": APP})
+        by_hand = fg.as_user(user, f"flatpak update --user -y --noninteractive {APP} 2>&1", timeout=300)
+        seen.append((built, ended, by_hand[0] != 0 and "collection ID" in by_hand[1], a.app(APP).get("commit") == third, by_hand[1][-300:]))
+    note("a build for no collection, or for another, is refused", all(s[1:4] == ("BadSignature", True, True) for s in seen), seen)
+    # And the list still needs its signature: one by other keys, and none.
+    publish(NEW, NAME, NAME)
+    by_others = a.s.one("Look", {"id": APP, "source": MADE})[1]
+    publish(OLD, NAME, NAME)
+    must(f"rm {WORK}/www/made/*.sig {WORK}/www/made/summaries/*.sig")
+    unsigned = a.s.one("Look", {"id": APP, "source": MADE})[1]
+    note("under the collection, a list signed by others or not at all is refused", by_others == unsigned == "com.rougeos.Apps.BadSignature"
+         and a.app(APP).get("commit") == third, (by_others, unsigned))
     flathub(a)
     evidence.append("--- the step's own words (recorded, not judged)\n" + fg.sh(f"journalctl -q -b -o cat _UID={a.s.uid} -t rouge-flatpak-remotes -t flatpak-remotes | tail -20")[1])
 

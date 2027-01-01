@@ -66,12 +66,16 @@ def places(a):
 
 
 def no_default(a, at):
-    for kind in ("noDefault", "noDefaultDestructive"):
+    for kind in ("noDefault", "noDefaultChosen", "warned"):
         opened(a, kind)
         states = [find(a.tree(), f"dialog-{n}").get("states", []) for n in ("cancel", "confirm")]
         check(f"dialog-unasked.no-default.told.{kind}", not any("default" in s for s in states), states)
         on = focused(a)
         check(f"dialog-unasked.no-default.focus.{kind}", on == ["dialog-actions"], on)
+        # What is read as it opens: the title, and the words.
+        dialog = find(a.tree(), "dialog")
+        said = (dialog.get("label"), dialog.get("description"))
+        check(f"dialog-unasked.no-default.read.{kind}", said == ("Pair This Device?", "A device wants to connect."), said)
         key("Return")
         got = then(a)
         check(f"dialog-unasked.no-default.return.{kind}", got == ("", True), got)

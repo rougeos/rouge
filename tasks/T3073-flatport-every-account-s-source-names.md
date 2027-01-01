@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-collection
 area: os
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-01T20:56Z
 parent: T2890
 ---
 
@@ -36,3 +36,4 @@ Flatpak may treat the signature of the list otherwise once a source has such a n
   - Review points repaired: a name written in another way stops the image's build, and a server's error keeps its own reason. The service's tests pass (230 and 3). The run on an image goes on with the commit before.
 - 2027-01-01T18:30Z In image 43's full run with desktop 93: a539ce1503, run 53180804205.
 - 2027-01-01T19:14Z The image run is green: 16 jobs, the apps' sources among them. Two small repairs after it were checked by the service's own tests, and image 43's full run has them.
+- 2027-01-01T20:56Z On main with image 43 (f5bb38cc0f). To be looked at on both machines once the image is released.

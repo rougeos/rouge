@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2027-01-01T19:14Z
+updated: 2027-01-01T21:19Z
 parent: T2670
 ---
 
@@ -55,3 +55,10 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
 - 2026-12-30T13:55Z Read by the coordinator: a file on the main partition works in a virtual machine, with 4 KiB and 16 KiB pages. The outside readers have not read the repaired version and the file; that comes with the swap half's design (T2785), as the two depend on each other.
 - 2027-01-01T18:52Z A second round of review points is being repaired; the virtual machine setup is being rebuilt first.
 - 2027-01-01T19:14Z The repairs of the second review are made and each has a virtual machine check; now running the earlier checks again and updating the notes.
+- 2027-01-01T21:08Z On the M1 Air: the memory layout that hibernation needs is there already. The kernel still refuses it, because the security chip's connection cannot be carried over yet. A trial without that chip comes next, to see which devices come back; the connection is designed after it. The machine is back on image 42 and nothing was written.
+- 2027-01-01T21:09Z The second review is repaired on the local branch: virtual machine checks pass with the repairs and fail without them; notes and handoff are updated. Left for the coordinator: a few design choices listed in the handoff.
+- 2027-01-01T21:10Z The review points of our own hibernation's prototype are repaired, each with a check that failed before and passes now, in a virtual machine for arm64. A fresh outside reading is under way.
+  - Not tried yet: x86_64, real hardware, Secure Boot with a signed image, more than one processor.
+- 2027-01-01T21:19Z A third outside reading is done and each point judged. The prototype has answered its question, so it gets no further round now.
+  - What the reading found is the list of conditions for the real implementation. Nothing of the prototype is in any image.
+  - Next: the trial on the M1 Air without the security chip, which shows whether the devices come back at all.

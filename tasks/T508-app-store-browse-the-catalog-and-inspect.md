@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T19:30Z
-blocked: When you look at a listing in Software, can you tell which permissions you can refuse? Compare the sample app’s network access with the request to use your Home folder on first launch.
+updated: 2027-01-01T21:52Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -101,6 +100,7 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T23:35Z agent, iteration 11: In Featured app, Permissions and App info now sit in a narrower column beside About and What’s New. The cards stack below the release notes in Narrow featured app.
   - Star Atlas can use the network and graphics hardware right away. It asks about your Home folder when you first open it. App info shows who made the app and where it comes from. These are sample listings.
   - Does the Permissions card make it clear which access you can decide on?
+- 2027-01-01T21:52Z agent, state: No answer needed here any more: the page of an app gets a design of its own in T3124, as you asked today.
 
 ## Done when
 
@@ -608,3 +608,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - For the live integration check the installed build before showing its icon. Distinguish defaults, choices in Settings and an unreadable report. With details closed the offer still showed names such as fallback-x11 and xdg-run/gvfs. Check these against the plain-language summary and the separate folder question in T2891. The current preview is unchanged.
 - 2026-12-31T22:31Z priority: high
 - 2027-01-01T19:30Z priority: cleared
+- 2027-01-01T21:52Z unblocked: The question is withdrawn. The owner, 2027-01-01, wants Software’s page for an app redesigned in a task of its own: T3124. How this page looks is asked there.

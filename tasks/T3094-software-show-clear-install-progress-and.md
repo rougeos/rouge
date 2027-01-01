@@ -5,9 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:00Z
+updated: 2027-01-01T21:48Z
 waiting: the owner
 preview: canvas kit/t3094-open: Apps/Software/Install/Try it: Install fails, Try Again succeeds; Apps/Software/Install/Downloading 42%; Apps/Software/Install/Failed, no reason given; Apps/Software/Install/Library while installing; Apps/Software/Install/Library after a failed install
+priority: high
 ---
 
 ## Goal
@@ -70,3 +71,6 @@ Check both:
 - 2027-01-01T20:00Z The preview is with the owner (kit/t3094-open, 3ee5e75670). “Nothing was installed.” is taken out: an install can fail after the app is already in place, so the sentence could be untrue. 367 tests and types pass on the Mac; the failure and the successful try were looked at as pictures.
   - Not seen: a real install with a long download. Blender is for that, once its new build is out.
   - Found beside it: when the person has the app from another source, the line that says so disappears as soon as the list shows that copy. It is repaired after the owner’s answer.
+- 2027-01-01T20:01Z priority: high
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5): a failed install can be tried again. The first image with it is 44.

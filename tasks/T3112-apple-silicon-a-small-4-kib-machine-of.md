@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:34Z
+updated: 2027-01-01T20:41Z
 parent: T2977
 ---
 
@@ -42,3 +42,5 @@ The first thing to find out: a game talks to the Steam client while it runs, for
   - The trial begins with a free game packaged with Proton and FEX and without Steam: it has no Steam client to reach. The Flatpak coordinator prepares it.
   - Whether a game reaches the Steam client from inside the machine is tried beside it.
   - A package must also work where the service is missing: with 4 KiB pages it runs the translator directly.
+- 2027-01-01T20:37Z Owner picked Babbdi (https://lemaitre-bros.itch.io/babbdi — BABBDI_WINDOWS_1.2.3.zip, ~616 MB, standalone UE4 3D Windows game, zero login, full controller support) as the first free standalone 3D trial game for rouge-microvm-4k.
+- 2027-01-01T20:41Z Updated first standalone 3D trial game to Voices of the Void (0.9.0n stable) from official EternityDev archive (https://archive.votv.dev/manifest.json -> https://r2.votv.dev/archive/votv/090n.7z, 2.15 GiB, official sha256 4b80dacb0926d21d6650c6842e17785c3d9dbeaade5e2a3159346c39bba20799). Permanent direct HTTPS R2 download + clean JSON manifest makes it 100% publishable on Flatport via extra-data (x86_64 GE-Proton + ARM64 Proton/FEX), with real UE4 3D DirectX 11 rendering, audio, and zero login/Steam/anti-cheat.

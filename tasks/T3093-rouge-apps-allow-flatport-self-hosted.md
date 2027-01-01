@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:17Z
+updated: 2027-01-01T21:37Z
 ---
 
 ## Goal
@@ -44,3 +44,7 @@ Flatport now publishes self-hosted Freedesktop 26.08, GNOME 51, KDE 6.10, and GL
 - 2027-01-01T19:38Z Pushed base/shared-parts (d3af2e0566 and ba246dc980). The service's tests pass (226 and 3), and the new ones fail without the change. Flatport is now asked first for every runtime; 'apps only' is gone. Waiting for the run with the accounts tests on a built image.
 - 2027-01-01T19:42Z Read by the coordinator, nothing to change: a shared part comes from the first source in the image's order that has it, Flatport before Flathub; Flathub is asked when Flatport has not the part or has not answered after five seconds. Its tests on a built image are running (run 53188979303). It is in image 44.
 - 2027-01-01T20:17Z The owner's decision is recorded: D579, shared parts come from Flatport first.
+- 2027-01-01T20:42Z Seen from the PC: Flatport has the Nvidia graphics parts for the driver of our image (620.85.02), the one for 64-bit and the one for 32-bit programs. A driver version that it lacks still comes from Flathub.
+- 2027-01-01T21:07Z Image run: the dictation check's app install did not end in 300 s. It runs with no network, and now Flatport is asked as well as Flathub; the check answers both names itself. Committed, to be pushed when the run ends.
+  - Seen from this: where a name gets no answer at all, 'flatpak install' from another source waits for Flatport and for Flathub in turn.
+- 2027-01-01T21:37Z Run 53188979303 ended: all accounts parts pass but two. DT: the install timeout, fixed. FP: one App Store row still expected Flathub where a job now waits for Flatport first (fixed), and F38, which the base branch fails too and has fixed since. Both parts now run again on that image.

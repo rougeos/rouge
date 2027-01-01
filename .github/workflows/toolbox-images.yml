@@ -1,0 +1,133 @@
+# The images that a new dev environment can start from (os/toolbox-images,
+# task T3103): built and tried with Podman on x86_64 and arm64, and on main
+# published as ghcr.io/rougeos/rouge-toolbox-NAME, one manifest list for the
+# two. Each week too, so that the distributions' security updates arrive; by
+# hand from main publishes as well. An image that failed on either processor
+# is not published.
+name: toolbox images
+
+on:
+  push:
+    branches: [main, 'base/**']
+    paths: [os/toolbox-images/**, '!os/toolbox-images/**/*.md', .github/workflows/toolbox-images.yml]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolbox-images-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.image }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [debian, ubuntu, fedora]
+        arch: [x86_64, aarch64]
+    env:
+      IMAGE: ${{ matrix.image }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # --init, as the environments' service starts a container, needs catatonit.
+      - name: Podman
+        run: |
+          command -v catatonit > /dev/null || { sudo apt-get update && sudo apt-get install -y catatonit; }
+          podman --version
+      - name: Build
+        run: |
+          # Fedora's into one layer: its upgrade writes again much of what the base holds.
+          squash=()
+          case "$IMAGE" in
+            debian) tag=13 licenses=MIT ;;
+            ubuntu) tag=26.04 licenses=MIT ;;
+            fedora) tag=45 licenses=GPL-3.0-or-later squash=(--squash-all) ;;
+          esac
+          podman build --pull=always --format oci "${squash[@]}" -f "os/toolbox-images/$IMAGE/Dockerfile" -t "localhost/rouge-toolbox-$IMAGE" \
+            --label "org.opencontainers.image.title=rouge-toolbox-$IMAGE" \
+            --label "org.opencontainers.image.description=A dev environment image. Licenses: the build's definition; each package has its own." \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/main/os/toolbox-images" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$tag" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --label "org.opencontainers.image.vendor=rougeos" \
+            --label "org.opencontainers.image.licenses=$licenses" \
+            os/toolbox-images
+      - name: Try it
+        run: python3 -I os/toolbox-images/test-image.py "$IMAGE" "localhost/rouge-toolbox-$IMAGE"
+      - name: Save it for publishing
+        if: github.ref == 'refs/heads/main'
+        run: podman save --format oci-archive -o "$IMAGE-$ARCH.tar" "localhost/rouge-toolbox-$IMAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: toolbox-${{ matrix.image }}-${{ matrix.arch }}
+          path: ${{ matrix.image }}-${{ matrix.arch }}.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  # One image at a time, each on its own: a distribution whose build fails one
+  # week does not hold back the updates of the others. A download of an image
+  # that was not tried with success fails, and then nothing of it is pushed.
+  publish:
+    name: publish ${{ matrix.image }}
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [debian, ubuntu, fedora]
+    env:
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: toolbox-${{ matrix.image }}-x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: toolbox-${{ matrix.image }}-aarch64
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          case "$IMAGE" in
+            debian) tag=13 ;;
+            ubuntu) tag=26.04 ;;
+            fedora) tag=45 ;;
+          esac
+          repo="ghcr.io/rougeos/rouge-toolbox-$IMAGE"
+          dated="$tag-$(date -u +%Y%m%d)"
+          printf '%s\n' "$GH_TOKEN" | podman login ghcr.io -u "$ACTOR" --password-stdin > /dev/null
+          podman manifest create list
+          podman manifest add list "oci-archive:$IMAGE-x86_64.tar"
+          podman manifest add list "oci-archive:$IMAGE-aarch64.tar"
+          # The dated tag first: the moving one never names what has no date.
+          podman manifest push --all --digestfile digest list "docker://$repo:$dated"
+          podman manifest push --all list "docker://$repo:$tag"
+          echo "\`$repo:$tag\` and \`:$dated\`: \`$(cat digest)\`" >> "$GITHUB_STEP_SUMMARY"
+          podman logout ghcr.io > /dev/null
+          if ! skopeo inspect --raw "docker://$repo:$tag" > /dev/null 2>&1; then
+            echo "::warning::$repo cannot be read without signing in: make the package public"
+            echo "Not public yet: a computer cannot download it." >> "$GITHUB_STEP_SUMMARY"
+          fi

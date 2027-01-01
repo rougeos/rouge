@@ -34,7 +34,7 @@ export const DeleteConfirmation: FC = () => {
           title="Delete File?"
           description="“Report” will be deleted. You can't undo this."
           confirmLabel="Delete"
-          isDestructive
+          loss="chosen"
           onConfirm={() => {
             setDeleted(deleted + 1);
             setIsOpen(false);

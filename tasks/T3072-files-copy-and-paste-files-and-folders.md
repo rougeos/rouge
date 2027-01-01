@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:09Z
+updated: 2027-01-01T21:34Z
+waiting: the owner
+preview: canvas kit/files-copy-open: Try Copy and Paste; Try it with no window for a quick paste; A folder copy cut off by a sign-out, at the next start; A folder stopped, incomplete and out of space; Proposed: when the clipboard refuses
 ---
 
 ## Goal
@@ -15,6 +17,20 @@ The installed Files has no way to copy or move a file: no menu item, no key, no 
 The engine for it is largely written and decided: requests kept in Files’ database (D529), one window for all transfers (D550), the names of folder copies (D536), stopping one (D549), moves between disks (D548), drags (D563). What is missing is the way in. T797, T856, T1155 and T2283 wait for it.
 
 First Copy and Paste inside the personal folder. Moving, dragging and other disks come after.
+
+## Thread
+
+- 2027-01-01T20:57Z agent, iteration 1: Does copy and paste in Files feel right, and should a quick paste open a window?
+  - Files can now copy and paste files and folders, with the keys, the menu bar and a right-click. Everything in Open Preview works on made-up files.
+  - In “Try Copy and Paste”:
+  - Click Holiday plan, press Command-C, then Command-V. “Holiday plan 2” appears beside it.
+  - Right-click Large recording and choose Copy. Open Documents, right-click the empty space and choose Paste. This one is slow on purpose: the cross beside it stops it.
+  - Copy Reading list and paste it in Documents, where that name is taken. You are asked what to do.
+  - Copy Photos and paste it in Backups. A few of its files can’t be read, and the window says how many were copied.
+  - The choice: as it is now, a small window with the progress opens for every paste, even one that is done at once. It closes by itself three seconds after the last copy. “Try it with no window for a quick paste” opens it only if the paste is still going half a second after you press Paste, or at once if there is a question or a problem. The new file is then selected, so you see where it went. I’d take this second one.
+  - The other three examples are about words. One is what you see after signing out in the middle of a copy: it doesn’t go on by itself. One shows folders of which only a part was copied. In the last, press OK to go through what Files says when copying or pasting isn’t possible. Tell me any sentence you would change.
+  - “Not all permissions and details were kept” will be rare. It is for a disk that can’t store who may open a file, or the tags on it.
+  - Pasting between Files and other apps comes later.
 
 ## Done when
 
@@ -79,3 +95,16 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
 - 2027-01-01T20:04Z Drew the preview's five entries in English and German, light and dark, and looked at each. The clipboard's proposed sentences are English in the German stills, as they are not in the app. The preview branch follows at bab3dc5d5a.
 - 2027-01-01T20:05Z Kit's copies that keep attributes, permissions and access lists (T3079) are read and go into Copy and Paste now. The owner's preview stays on the commit before, as it needs no new native build. Copy and Paste is expected in desktop 95: it also needs the owner's word on the preview and the system's clipboard (T3076), which is being repaired.
 - 2027-01-01T20:09Z Merged Kit's copy engine (2c4d8daf57) into kit/files-copy: copies keep permissions, attributes and access lists (T3079). The preview branch stays at bab3dc5d5a. Hosted checks started at 83a3523081: Files suite 53192719613 and 53192761905, window check 53192740728 and 53192780781, btrfs and ext4 53192785482 and 53192787840.
+- 2027-01-01T20:37Z Hosted checks at 83a3523081 on both processors: Files suite 1140 pass, 0 fail, 8 skipped (53192719613, 53192761905); window check 242 pass (53194314170, 53194335584); btrfs and ext4 261 of 261 and the power cut held (53192787840, 53192785482).
+- 2027-01-01T20:39Z Show in Files now leads only to the folder that the copy made, and says so when it cannot find it. Copies keep permissions, attributes and access lists (Kit's T3079, merged at 83a3523081).
+  - Green at 83a3523081 on both processors: Files' tests 1,140 pass and 8 not run there (53192719613, 53192761905); the window's check 242 (53194314170, 53194335584); btrfs and ext4 261 each (53192787840, 53192785482).
+  - A reader who did not write it goes over everything after 82b33018de. Before the preview goes to the owner, its examples are driven once more with real keys at bab3dc5d5a.
+- 2027-01-01T20:53Z Third reading, at 83a3523081: nothing found that loses or damages files, and Show in Files no longer leads to another folder (hosted runs 53196695407, 53196699486, btrfs and ext4, arm64). It may land; left as small follow-ups: with several pastes only one row says that details were not kept, and Stop is not heard while read-only folders are finished.
+- 2027-01-01T20:56Z The reader found nothing that loses or damages a file, and says it may land (kit/files-copy-review, 2819938e04). Four smaller faults are repaired first: Stop is not heard while permissions are set at the end, and three cases where the window does not say, or says wrongly, that permissions and details were not kept.
+- 2027-01-01T20:57Z Repaired what the second reading of the permissions work listed: Stop is heard while permissions are set, an incomplete copy sets them on its whole folders, and what was not kept is said once for each paste and not called just finished in the sidebar (fa9e10c138). Hosted checks are running.
+- 2027-01-01T20:57Z preview: canvas kit/files-copy-open: Try Copy and Paste; Try it with no window for a quick paste; A folder copy cut off by a sign-out, at the next start; A folder stopped, incomplete and out of space; Proposed: when the clipboard refuses
+- 2027-01-01T20:57Z Seen by the coordinator with real keys and presses at a71595f961 (hosted run 53197603675): every example the owner opens does what its text says. Before that a finished row stayed too long in the preview while another copy went on; repaired there, Files itself had it right.
+- 2027-01-01T21:30Z A drive's number and the Files folder's name now follow a change of language. All checks pass at 5aee34760a on both processors: Files' tests and types, the window's check, and btrfs and ext4.
+- 2027-01-01T21:31Z The four smaller faults from the review are repaired at 5aee34760a on kit/files-copy, and two names now follow a change of language. Files 1,147 tests pass on both processors, 8 skipped (53200127803, 53200156258), the window check 242 (53200140826, 53200168459), and the copies on btrfs and ext4 266 each (53200172350, 53200175092).
+  - I read the change. The reader who found the faults now checks the repair; after that it goes to Kit for desktop 95.
+- 2027-01-01T21:34Z Clipboard part taken up on kit/files-clipboard, from kit/files-copy with Kit's T3076 merged in.

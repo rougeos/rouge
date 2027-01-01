@@ -1,13 +1,11 @@
 ---
 id: T3001
 title: Web engine, step 5: where our changes to Chromium are built, and the first of them
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T07:14Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-01T21:36Z
 parent: T1656
 priority: high
 ---
@@ -43,9 +41,13 @@ I lean to the first. It rents nothing, and the trial shows within a day whether 
 
 Lean: 1
 
+## Answer
+
+- 2027-01-01T21:35Z option 1: Keep the finished build online and go on with the machine we have: a trial of about $10, then about $1 to $2.50 a try, at most $100 in the first month
+
 ## Done when
 
-- [ ] The owner has said where the tries are built, and what they may cost
+- [x] The owner has said where the tries are built, and what they may cost
 - [ ] A changed line is built in a later job in minutes, not from nothing, or that is shown not to work
 - [ ] One tab in a window of ours, with our own window class and picture path, on Linux
 - [ ] One extension works in it
@@ -57,3 +59,9 @@ Lean: 1
 - 2027-01-01T06:10Z A correction to the last item: how the pages are shut in is the plan's own proposal (A+, section 3 of the web engine's plan), not yet a decision of its own. D255 is the one that says web pages run in a program beside the app.
 - 2027-01-01T06:10Z priority: high
 - 2027-01-01T07:14Z A hard requirement from the owner (T3006): over a page of our own Chromium every cursor is one of ours, at the right size and point, and a page's own picture is shown truly.
+- 2027-01-01T21:35Z answered: option 1 (Keep the finished build online and go on with the machine we have: a trial of about $10, then about $1 to $2.50 a try, at most $100 in the first month)
+- 2027-01-01T21:36Z checked: The owner has said where the tries are built, and what they may cost
+- 2027-01-01T21:36Z The owner's answer: keep the finished build and go on with the machine we have. A trial of about 10 dollars, then 1 to 2.50 a try, at most 100 in the first month.
+  - Everything is tried on free machines first. Each paid run has the coordinator's word, and the jobs refuse to start once the 100 could be passed
+- 2027-01-01T21:36Z started
+- 2027-01-01T21:36Z Agent for the first half (the build that a later job goes on from) started: branch kit/t2736-chromium-build, origin/main merged in. No paid run yet; $0 spent on this task.

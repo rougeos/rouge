@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:20Z
+updated: 2027-01-01T21:20Z
 waiting: the owner
 parent: T3098
 preview: canvas kit/t3109-app-settings: Prototypes/Settings/App settings: Try it; Prototypes/Settings/App settings: Terminal’s page; Prototypes/Settings/App settings: an app without any; Prototypes/Settings/App settings: before the value is known; Prototypes/Settings/App settings: cannot be read; Prototypes/Settings/App settings: search for “text size”
@@ -46,3 +46,4 @@ The rows are drawn by Settings from what the app describes. The spec is 18-setti
 - 2027-01-01T20:20Z Looked at by the coordinator, all entries as pictures and the change of size as a film: the shell beside Settings follows at once. Corrected at 1b6f1f45f4: Terminal is part of the system, so its page has no Uninstall, and it sees none of the person's files by itself.
   - Not tried: a press on a search result, and Try Again.
   - This branch is for the design only. Its merge with main dropped two details of the back swipe of T372, so it is never merged back into that branch.
+- 2027-01-01T21:20Z The form of an app's description of its settings is agreed with OS (T3108). Each app's page has the same command name. Rows are switches, choices, status rows and buttons. A row that an older image does not know is left out there, and the others stay. Apps writes the build step that makes the description from the app's translated texts.

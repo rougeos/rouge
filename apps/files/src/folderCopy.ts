@@ -203,7 +203,11 @@ export function folderCopier(ops: typeof kit = kit) {
     });
 
     const end = (result: FolderCopyResult): FolderCopyResult => isFolderMade
-      ? { ...result, folder: counts(), committedBytes: writtenBytes }
+      ? {
+        ...result,
+        folder: { ...counts(), ...(result.kind === "failed" && notKept.size > 0 && { isNotKept: true as const }) },
+        committedBytes: writtenBytes,
+      }
       : result;
 
     function stopIfAsked() {
@@ -456,6 +460,7 @@ export function folderCopier(ops: typeof kit = kit) {
         // The copy's own folder was moved since it was filled.
         if (!folder) {
           isMoved = true;
+          loseKept();
           continue;
         }
         let original: Folder | undefined;
@@ -600,14 +605,14 @@ export function folderCopier(ops: typeof kit = kit) {
       stopIfAsked();
       phase = "finalizing";
       report(true);
-      await keepWaiting(source, target);
+      await keepWaiting(source, target).catch(error => {
+        loseKept();
+        throw error;
+      });
       // The new folder's own entries, then its name in the folder it is in.
       await keep(target);
       await keep(to);
-      if (failures) {
-        const result = end({ kind: "failed" });
-        return notKept.size ? { ...result, folder: { ...counts(), isNotKept: true } } : result;
-      }
+      if (failures) return end({ kind: "failed" });
 
       // The copy is whole. Whether it is still under its name is another matter.
       const { entries: [named] } = await ops.identifyEntries(to, [copyName]);

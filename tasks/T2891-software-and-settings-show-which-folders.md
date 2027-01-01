@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T18:23Z
-blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
-waiting: the owner
+updated: 2027-01-01T21:52Z
 parent: T2882
 preview: canvas kit/t2891-folder-access: Apps/Software/Downloads request; Apps/Settings/Folder access in Settings; Apps/Software/Mixed folder request; Apps/Software/Request for four folders
 priority: high
@@ -27,6 +25,12 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - Click “Folder access in Settings” at the top. In this example you installed Paper Trail earlier and allowed all folders. Compare “Requested” with “Allowed”.
   - Next to Paper Trail, click “All Folders” and choose “Requested Folders Only”. Look for “Requested and Allowed” above Downloads. Then open the same menu and choose “No Access”.
   - Your turn: Is it clear what you’ve allowed at each step?
+- 2027-01-01T21:48Z owner: The store page is still terrible. We need a different task (if it doesn't already exist) to just improve the store page. I don't want to fix it as part of this project.
+  - The dialog that needs to be updated as part of this task is the first run dialog, that I'm not seeing.
+  - The settings page is also bad:
+  - 1. I can't review this in isolation, I need to see the real settings around, and the flow to get here.
+  - 2. To busy, too much text, too many fonts.
+- 2027-01-01T21:50Z agent, state: Understood. Software’s page comes out of this task and gets its own. Here you’ll get the dialog at the first start, and Settings as the whole window with the way to the page, with much less text.
 
 ## Done when
 
@@ -106,3 +110,9 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2027-01-01T17:28Z Made ready, nothing landed: kit/t2891-on93 (18a67cd110); its join with T3053's page is on kit/t2891-t3053-on93 (af3e2108ab). Types and tests pass on the Mac.
 - 2027-01-01T18:21Z kit/t2891-on93 (18a67cd110) and its join with T3053 (af3e2108ab): types, tests and window checks pass on both processors (53173165556, 53173187523, 53176102943, 53176113803). Stills match the preview but for the button now reading 'Browse your files'. The preview's sample entries are not on this branch and need small changes to draw the built app. Nothing landed.
 - 2027-01-01T18:23Z Ready to land the day it is answered: kit/t2891-on93 (18a67cd110), on desktop 93, the same as the preview but for “Browse your files”, as the system says now. Tests pass on both processors.
+- 2027-01-01T21:51Z The owner, 2027-01-01: “The dialog that needs to be updated as part of this task is the first run dialog, that I'm not seeing.” And of the page in Settings: “I can't review this in isolation, I need to see the real settings around, and the flow to get here.” and “To busy, too much text, too many fonts.”
+  - What follows from it:
+  - Software’s page leaves this task and has its own.
+  - The next round shows the dialog at the first start (T2882), then the same app’s page in the whole Settings window of T372, under Apps. Folder access is one row there, Your Files, and no page of its own.
+  - The page with Requested and Allowed beside each other is dropped. kit/t2891-on93 does not land as it is; its part that reads and saves the folders stays good.
+- 2027-01-01T21:52Z unblocked: The owner answered: see the log. The next round is being made.
