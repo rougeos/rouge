@@ -5,6 +5,7 @@
 // computer: a laptop at home with headphones on, its people named by role
 // (kit/docs/app-structure.md, "Fake data is made up"). Canvas entries fake it for other states (an
 // update ready, a backup that failed).
+import type { ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import { controller } from "@rouge-kit/react";
 
 export interface Network {
@@ -51,6 +52,8 @@ export interface TypingLanguage {
 export interface InstalledApp {
   readonly id: string;
   readonly name: string;
+  /** Its own icon, where the repository has one. */
+  readonly icon?: ApprovedApp;
   readonly size: string;
   readonly camera?: boolean;
   readonly microphone?: boolean;

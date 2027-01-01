@@ -12,6 +12,7 @@ import { SETTINGS, type Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { useSystem } from "./useSystem.ts";
 import { AreaTile } from "./areaTile.tsx";
+import { AppPicture } from "./appPicture.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { AppSettings } from "./appSettings.tsx";
 import { FilesRow } from "./filesRow.tsx";
@@ -81,7 +82,7 @@ export const AppPage: FC<AppPageProps> = props => {
   return (
     <Layout role="group" aria-label={app.name} testID={testID}>
       <Section testID={`${testID}-card`}>
-        <SectionRow label={app.name} detail={app.size} picture={<AreaTile icon={appWindow} hue="indigo" size="large" />} testID={`${testID}-card-row`} />
+        <SectionRow label={app.name} detail={app.size} picture={app.icon == null ? <AreaTile icon={appWindow} hue="indigo" size="large" /> : <AppPicture app={app.icon} size="large" />} testID={`${testID}-card-row`} />
       </Section>
       {ownSettings.length > 0 ? (
         <AppSettings appId={app.id} appName={app.name} settings={ownSettings} values={values} markedId={markedId} testID={`${testID}-own`} onChange={onChange} />

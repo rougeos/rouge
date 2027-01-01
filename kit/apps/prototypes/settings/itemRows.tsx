@@ -3,10 +3,12 @@
 // switch, or the chevron of a row that goes one step in.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
+import type { ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { Icon, SectionRow, SectionRows, Switch } from "@rouge-kit/components";
 import type { Hue } from "./catalog.ts";
 import { AreaTile } from "./areaTile.tsx";
+import { AppPicture } from "./appPicture.tsx";
 import { PersonDisc } from "./personDisc.tsx";
 
 //
@@ -23,6 +25,8 @@ export interface Item {
   /** The value is a number that stands under the other rows' numbers. */
   readonly isAlignedNumber?: boolean;
   readonly tile?: { readonly icon: IconData; readonly hue: Hue };
+  /** An app's own icon, in the tile's place. */
+  readonly appIcon?: ApprovedApp;
   readonly glyph?: IconData;
   readonly initials?: string;
   readonly isOn?: boolean;
@@ -60,6 +64,9 @@ const Glyph = tiwi.view`
 //
 
 const pictureOf = (item: Item) => {
+  if (item.appIcon != null) {
+    return <AppPicture app={item.appIcon} size="medium" />;
+  }
   if (item.tile != null) {
     return <AreaTile icon={item.tile.icon} hue={item.tile.hue} size="medium" />;
   }

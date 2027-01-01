@@ -27,7 +27,7 @@ test("up to three folders are named in the sentence, in the order given", () => 
 
 test("four or more are counted, and named under it", () => {
   assert.deepEqual(words(write("xdg-documents", "xdg-pictures", "xdg-music", "xdg-videos", "xdg-desktop")),
-    ["See and change files in 5 of your folders", "Documents, Pictures, Music, Videos, and Desktop"]);
+    ["See and change files in 5 folders", "Documents, Pictures, Music, Videos, Desktop"]);
   assert.deepEqual(words(read("xdg-documents", "xdg-download", "xdg-pictures", "xdg-music")),
     ["See files in 4 of your folders", "Documents, Downloads, Pictures, and Music"]);
 });

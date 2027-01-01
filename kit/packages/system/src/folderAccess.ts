@@ -104,7 +104,8 @@ export function folderAccessWords(folders: readonly AskedFolder[] | undefined): 
   if (changed.length > 0) {
     return isFew
       ? one(t`See and change files in ${changeable}`)
-      : { sentence: t`See and change files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: changeable };
+      // Counted: the names under the count are a plain list, without an "and".
+      : { sentence: t`See and change files in ${plural(count, { one: "# folder", other: "# folders" })}`, names: new Intl.ListFormat(languageTag(currentLanguage()), { type: "unit", style: "short" }).format(changed.map(folder => folderName(folder.name))) };
   }
   return isFew ? one(t`See files in ${visible}`) : { sentence: t`See files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: visible };
 }

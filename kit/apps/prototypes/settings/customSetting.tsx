@@ -207,7 +207,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
     case "apps.list":
       return (
         <ItemRows testID={testID} isMarked={isMarked} onOpen={onOpenApp} items={system.apps.map((a, i) => ({
-          id: a.id, title: a.name, tile: { icon: appWindow, hue: APP_HUES[i % APP_HUES.length]! }, value: a.size, isAlignedNumber: true, goesIn: true,
+          id: a.id, title: a.name, appIcon: a.icon, tile: { icon: appWindow, hue: APP_HUES[i % APP_HUES.length]! }, value: a.size, isAlignedNumber: true, goesIn: true,
         }))} />
       );
     case "privacy.kinds":
