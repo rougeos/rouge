@@ -2454,6 +2454,9 @@ What a client can and cannot do today:
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
     one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
     system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
+    A window brought so brings the older window that its program has on another connection right beneath it, the
+    one used last, so that a toolkit's dialog with no parent does not come alone; any window of a second
+    connection does, as such a dialog cannot be told from an ordinary window (T2968).
   - By the same rules it may write `{"move":12}` (T2456, D202, `src/dock_move.rs`): that window comes forward and is
     moved, with no button held. It asks nothing of the app, so it works for one that has stopped answering. Not
     for a window that is minimized or full screen: that one has `"fullscreen":true` in the line.

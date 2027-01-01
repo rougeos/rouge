@@ -1,6 +1,5 @@
 import type { FC } from "react";
 import { Back, useCommandHandler } from "@rouge-kit/commands";
-import { FindApps } from "./commands.ts";
 
 //
 // Props.
@@ -8,19 +7,17 @@ import { FindApps } from "./commands.ts";
 
 interface StoreCommandsProps {
   readonly canGoBack: boolean;
-  readonly canFind: boolean;
   readonly onBack: () => void;
-  readonly onFind: () => void;
 }
 
 //
 // Component.
 //
 
-// What Software's toolbar does, as the window's commands: for their keys and the menu bar.
+// What Software's toolbar does, as the window's commands: for their keys and the menu bar. Find is
+// the search field's own (`SearchField findCommand`).
 export const StoreCommands: FC<StoreCommandsProps> = props => {
-  const { canGoBack, canFind, onBack, onFind } = props;
+  const { canGoBack, onBack } = props;
   useCommandHandler(Back, onBack, { isEnabled: canGoBack });
-  useCommandHandler(FindApps, onFind, { isEnabled: canFind });
   return null;
 };

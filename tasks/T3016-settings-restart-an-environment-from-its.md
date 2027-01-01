@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T10:28Z
+updated: 2027-01-01T11:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2726
@@ -61,3 +61,4 @@ Lean: 1
 - 2027-01-01T08:58Z preview: canvas kit/t3016-restart: Apps/Settings/Folder changes waiting; Apps/Settings/Question before stopping; Apps/Settings/Stopping; Apps/Settings/Environment stopped; Apps/Settings/Stopping failed; Apps/Settings/List with folder changes waiting
 - 2027-01-01T08:58Z asked: Is it clear how to make changed folders take effect? In Open Preview, open “Folder changes waiting” and press Stop…, then Stop Environment. The system can stop an environment, and it starts again when you next use it. So the button says Stop. (1: Yes, with Stop; 2: I want a Restart button that starts it again at once)
 - 2027-01-01T10:28Z Image 39 shows the other half of the fault: the note stays after the new folders are in force. Both halves need T3015.
+- 2027-01-01T11:37Z From image 41 the system says for each environment whether something runs there with other folders than are set (T3015, being built). So Settings can show the note about reopening from that alone, and it goes away by itself. Apps uses it once Kit’s reader has the field.

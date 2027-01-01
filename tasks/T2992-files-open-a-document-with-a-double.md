@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T08:37Z
+updated: 2027-01-01T12:48Z
 waiting: the owner
 parent: T644
 preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
@@ -88,3 +88,8 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
   - Joined with the Trash view: kit/t2885-t2992-join at 6d53f9461d, 1048 tests, 58 and 181 checks on each (53110607986, 53110621068). Nothing opens from Trash, and its question comes before those of opening. Whichever of the two lands second, lands from there.
   - The sideways wheel works in Columns, with a wheel and a touchpad. The earlier remark was the test’s own mistake.
   - Not seen on an installed image.
+- 2027-01-01T12:47Z The lead coordinator approved landing this in desktop 92 with the messages as they are (#21678, 2027-01-01). This is the lead’s approval, not the owner’s word on the messages.
+  - Why now: with Preview in the image since 40, a double click on a picture does nothing and says nothing.
+  - The owner’s look at the nine messages stays open here. Changes of words follow as a small piece.
+  - The previews stay as they are.
+- 2027-01-01T12:48Z t2992-on92: merged onto desktop 92 as kit/t2992-on92. Four Files view conflicts resolved, keeping both opening and Undo's selection. Types and the Files suite pass on the Mac (956 pass, 104 Linux ones skipped). Hosted runs next.

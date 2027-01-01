@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T11:38Z
+updated: 2027-01-01T11:57Z
 parent: T2726
 ---
 
@@ -32,3 +32,8 @@ Settings will then show the note as long as it is true, with a way to restart fr
 - 2027-01-01T10:28Z From Apps, seen installed on image 39 (arm64): the note also stays when it is no longer true. A session had already got the new folders, and Settings still asked for a restart, as it knows only the answer to SetFolders. So List's word goes as soon as the new folders are in force, and not only after a stop.
 - 2027-01-01T11:36Z One more point for this piece, as it is the same answer of the same service: a download that is still wanted, on a metered line, is said as waiting with the reason metered, and not as failed with no_network (from T3010).
 - 2027-01-01T11:38Z started
+- 2027-01-01T11:42Z List has restart_needed, worked out at each call by the same function as SetFolders' answer; unit tests and clippy clean in the build machine (arm64)
+  - List with five environments: 21-26 ms before and after; 265 ms while a client stays connected to one with old folders (a 200 ms look)
+  - a metered, still wanted download that failed for no_network is said as waiting, metered
+  - engine rows EE52 and EE56 running
+- 2027-01-01T11:57Z Seen on the test PC with image 39, the small example: a folder is added and at once removed again, with a session open. What runs has the same folders as are set, and Settings still says to restart the environment.

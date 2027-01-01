@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T11:15Z
+updated: 2027-01-01T12:46Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -275,3 +275,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2027-01-01T08:38Z i38-files: arm64 scrolled Columns list, 50 items and one Undo, passes on TEST image 38, so the several-item checks pass on both processors. The Undo fault with an item gone from Trash is repaired on a later branch and not checked by me.
 - 2027-01-01T08:39Z Several items on image 38 are checked on both processors, the scrolled Columns list with 50 items too. What is left of this task: the Trash view, which waits for the owner, and the Undo repair, which comes with desktop 90.
 - 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
+- 2027-01-01T12:46Z Checked on TEST image 40 (x86_64): 3 items at the top and 5 or 50 from a subfolder go to ~/trash, and one Undo brings them back byte for byte, in list, icons and columns.
