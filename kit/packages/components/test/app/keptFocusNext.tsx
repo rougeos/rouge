@@ -29,16 +29,18 @@ const Readout = tiwi.text`
 //
 
 const Second: FC = () => {
-  const back = useRef<HostNode>(null);
+  const actions = useRef<HostNode>(null);
   const [isReady, setReady] = useState(false);
   useLayoutEffect(() => {
-    if (back.current) native.focus(back.current);
+    void native.focusFirst(actions);
     setReady(true);
   }, []);
   return (
     <Page key="second">
-      <Button testID="back">Back</Button>
-      <Button testID="next" isDisabled>Continue</Button>
+      <Column ref={actions}>
+        <Button testID="back">Back</Button>
+        <Button testID="next" isDisabled>Continue</Button>
+      </Column>
       <Button testID="last">Last</Button>
       <Readout testID="out-ready" role="status" aria-label={`out-ready=${isReady ? "yes" : "no"}`}>Second</Readout>
     </Page>
@@ -56,9 +58,8 @@ const First: FC<{ readonly onNext: () => void }> = props => {
     <Page key="first">
       <Button testID="next" onPress={onNext}>Continue</Button>
       <Button testID="stay" isDisabled={isOff} onPress={() => setOff(true)}>Stay</Button>
-      <Column ref={aside} focusable testID="aside" role="button" aria-label="Aside">
-        <Readout testID="out-off" role="status" aria-label={`out-off=${isOff ? "yes" : "no"}`}>Aside</Readout>
-      </Column>
+      <Column ref={aside} focusable testID="aside" role="button" aria-label="Aside" />
+      <Readout testID="out-off" role="status" aria-label={`out-off=${isOff ? "yes" : "no"}`}>Stay</Readout>
     </Page>
   );
 };

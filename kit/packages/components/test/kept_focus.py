@@ -463,6 +463,9 @@ def next_page():
         settled(a)
         check("kept.next-page.tab-passes-the-switched-off-button", ok and focused(a) == ["last"], (focused(a), states(a, "next")))
     finally:
+        for line in open(a.err_path, errors="replace"):
+            if "T3089" in line:
+                print("  " + line.strip(), flush=True)
         a.stop()
 
 
