@@ -170,6 +170,12 @@ class Person:
         self.until("a Settings window", lambda u: self.window("com.rougeos.Settings") and self.node("settings-search"), 60)
         time.sleep(2)
         self.ui()
+        w = self.window("com.rougeos.Settings")
+        if not w["focused"]:
+            self.d.click(w["x"] + w["width"] / 2, w["y"] + 14)
+            time.sleep(1)
+            self.ui()
+        say("windows:", [(x["app_id"], x["focused"]) for x in self.u["windows"]])
 
     def area(self, name):
         self.ui()
@@ -273,4 +279,6 @@ def start(d):
          "&& mkdir -p Alpha/deep && echo deep-file > Alpha/deep/deep.txt && echo beta-file > Beta/beta.txt && echo gamma-file > Gamma/gamma.txt "
          "&& echo secret-beside > Beside/secret.txt && echo secret-home > secret-at-home.txt")
     time.sleep(8)
+    p.ui()
+    say("at the start:", [(x["app_id"], x["focused"]) for x in p.u["windows"]], p.u["errors"])
     return p

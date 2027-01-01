@@ -22,6 +22,7 @@ RE = "/usr/libexec/rouge-environments/rouge-env"
 
 
 def setup():
+    os.umask(0o022)
     g["no_other_apps"]()
     for app in APPS:
         d = Path(f"/run/systemd/user/app-{app}.service.d")

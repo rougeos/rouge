@@ -55,7 +55,7 @@ try:
 
     sys.stdout, sys.stderr = Hidden(sys.stdout), Hidden(sys.stderr)
     try:
-        guest(f"umask 077; printf %s {password} > /run/g7/pw")
+        guest(f"(umask 077; printf %s {password} > /run/g7/pw)")
     except Exception:  # noqa: BLE001
         raise RuntimeError("the guest did not take the password file") from None
     D = Desk(guest, q, str(out))
