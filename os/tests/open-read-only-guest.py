@@ -20,7 +20,8 @@ host.openFiles([Buffer.from(process.argv[3])], process.argv[2], new host.OpenReq
   .then((answers) => { console.log(JSON.stringify(answers)); process.exit(0); });
 """
 HOME = os.path.expanduser("~")
-DATA = os.environ.get("XDG_DATA_HOME") or f"{HOME}/.local/share"
+# The person's own installation, where the image has it (os/files/flatpak).
+FLATPAK = os.environ.get("FLATPAK_USER_DIR") or f"{HOME}/config/flatpak"
 
 
 def run(*cmd, timeout=120):
@@ -93,7 +94,7 @@ def main():
     try:
         for app in KINDS:
             seen[f"install {app}"] = run("flatpak", "install", "--user", "-y", "--noninteractive", "rouge-test", app, timeout=600)
-            entry = read(f"{DATA}/flatpak/exports/share/applications/{app}.desktop")
+            entry = read(f"{FLATPAK}/exports/share/applications/{app}.desktop")
             if entry is not None:
                 seen["entries"][app] = [line.split("=", 1)[1] for line in entry.splitlines() if line.startswith("X-Flatpak-Tags=")]
         for app in KINDS:
