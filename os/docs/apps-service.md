@@ -726,7 +726,7 @@ A runtime that an app needs and that is not here comes from **the first source i
 - A source that is later than that still counts when it answers. **The first that answers with the runtime is taken,** so a slow source can lose to one later in the order. Nobody waits for a silent source when another has the runtime (T1987).
 - The app itself comes from the source that was asked for, and so does a part that only it brings. A part that comes with the runtime and that the app declares too, as Blender the graphics part, comes with the runtime: Flatpak alone would take it from the app's source. An installed app or runtime stays with its own source, and is updated from it. There is one copy of a runtime, whatever apps use it.
 - While none that answered has it, the call waits for the rest. `NoRuntime` says that all of them answered without it. A silent one ends a `Look` after 28 seconds and a job after five minutes, with `SourceDown` or `Offline`.
-- The `flatpak` command takes the same one: the sign-in gives Flatport a higher priority in the account (`xa.prio`).
+- The `flatpak` command takes the same one: the sign-in gives our own source the highest priority in the account and Flatport the next (`xa.prio`).
 
 ### Remove
 

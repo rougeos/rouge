@@ -1232,7 +1232,7 @@ fn the_sign_in_puts_a_kept_source_right() {
     };
     let changes: &[(&str, &str)] = &[
         ("gpg-verify", "false"), ("gpg-verify-summary", "false"), ("url", "http://127.0.0.1:2/"), ("url-is-set", "false"), ("xa.title", "Other"),
-        ("xa.title-is-set", "false"), ("gpgkeypath", "/etc/keys"), ("gpgkeypath", ""), ("xa.nodeps", "false"), ("xa.nodeps", "true"), ("xa.prio", "1"), ("xa.prio", "3"),
+        ("xa.title-is-set", "false"), ("gpgkeypath", "/etc/keys"), ("gpgkeypath", ""), ("xa.nodeps", "false"), ("xa.nodeps", "true"), ("xa.prio", "1"), ("xa.prio", "4"),
     ];
     // `behind`: the order has it after Flathub, so it is not preferred. An
     // account from an older image has xa.nodeps, which goes.
@@ -1248,7 +1248,8 @@ fn the_sign_in_puts_a_kept_source_right() {
         sign_in(&apps);
         let source = sources::of_image(&apps.folders).remove(0);
         let (good, key) = (read(&apps), apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg")));
-        assert_eq!((good.0.contains("xa.prio=2"), good.1.is_some(), sources::check(&source, &apps.account)), (kind == "preferred", kind != "ours", Ok(())));
+        let prio = good.0.iter().find_map(|line| line.strip_prefix("xa.prio="));
+        assert_eq!((prio, good.1.is_some(), sources::check(&source, &apps.account)), (match kind { "ours" => Some("3"), "preferred" => Some("2"), _ => None }, kind != "ours", Ok(())));
         assert!(!good.0.iter().any(|line| line.starts_with("xa.nodeps")));
         let is_put_right = |what: &str| {
             assert_ne!(read(&apps), good, "{kind}: {what}: nothing was changed");
