@@ -190,3 +190,10 @@ depends:
     depends:
       (>):
       - rouge/translate-32.bst
+# Our VA-API driver for a Mac's video decoder (task T2078): the dev image for
+# Macs only; product images wait until the decoder's driver is made ready for
+# apps (os/files/product-absent).
+- variant == "apple":
+    depends:
+      (>):
+      - variants/apple/video-driver.bst
