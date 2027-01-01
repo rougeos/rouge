@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:57Z
+updated: 2027-01-01T20:00Z
 ---
 
 ## Goal
@@ -43,3 +43,9 @@ Coordinate across Apps, Kit, and OS:
   - Two things are corrected from the first thoughts:
   - An app’s database belongs to one process at a time, so the page cannot write to it while the app is open. Proposed is a small database of its own for settings, which both may open.
   - Terminal saves no setting today. It stays the proposed pilot, as it is sandboxed and open while one changes it; its first row is the text size (T507).
+- 2027-01-01T19:59Z The base system's three answers are given to Apps. Settings starts an app's page through one small program of the image, which chooses the copy and drops all extra rights. An app asks for its own page by a call, not by a link, so that the system and not the app says who asks. The description is read at install by the service for apps.
+- 2027-01-01T20:00Z Read by Kit and OS, and agreed between the three. Their answers are in the spec:
+  - The saved settings use a journal without a shared memory file, so a full disk refuses one write and ends nothing (Kit, T3106).
+  - An app asks for its own page with a call and not with a link, as only then the system knows who asks (Kit, T3107).
+  - A small program of the image starts the page’s process in a sandbox and decides which copy of the app it takes (OS).
+  - Nothing is built before a word on the proposal.

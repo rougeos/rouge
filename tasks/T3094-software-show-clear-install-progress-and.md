@@ -5,7 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:49Z
+updated: 2027-01-01T20:00Z
+waiting: the owner
+preview: canvas kit/t3094-open: Apps/Software/Install/Try it: Install fails, Try Again succeeds; Apps/Software/Install/Downloading 42%; Apps/Software/Install/Failed, no reason given; Apps/Software/Install/Library while installing; Apps/Software/Install/Library after a failed install
 ---
 
 ## Goal
@@ -20,6 +22,16 @@ Observed live on the M1 Air (18:36:02-18:36:03Z):
 Check both:
 - Why the Failed state from rouge-apps wasn't clearly shown on Blender's page / Downloads / Installed list (and whether Software displays actionable error feedback + retry cleanly).
 - Ensuring active installs show clear live progress (downloading/installing percentage or stage) so a user always knows what Software is doing.
+
+## Thread
+
+- 2027-01-01T20:00Z agent, iteration 1: Is it clear now what Software is doing while it installs an app, and what happened when that fails?
+  - When you installed Blender, it failed within a second, and its page said so only in one grey line.
+  - In Open Preview, start with the example called “Try it”. Press Install: the first try fails. Press Try Again: the second one works.
+  - While it installs, the app’s page names the step (Waiting, Preparing, Downloading, Installing) above a moving bar. Only Downloading has a percentage, as the other steps don’t report one. Library, the list of your apps, shows the same.
+  - When it fails, the page says so in red and offers Try Again. It gives the reason where one is known, such as no space or no network. Otherwise it says “Couldn’t install this app.”
+  - The failed app also stays in Library until you press the x on its row.
+  - One choice: Try Again in Library opens the app’s page, where you press Try Again once more. You see there again what the app may access. It could also install at once, which saves a press but skips that. I’d keep the page.
 
 ## Done when
 
@@ -51,3 +63,10 @@ Check both:
 - 2027-01-01T19:37Z Kit: read at 13e32c8501 and joined into desktop 94, with T3051
 - 2027-01-01T19:49Z Real image 42 run with pictures every 100 ms, Steam from Flatport, step 2 (53188992545): the page stays when the job fails, no 'Loading the Catalog'. Left to see: for about 0.1 s the permissions box says 'Checking permissions...' and the icon is the plain one. Install comes back and a second press starts a second job.
 - 2027-01-01T19:49Z Step 3 is pushed on kit/t3094-open (09e1105e9d) for the design round. Stills looked at in light and dark; Software has no German yet, so the German ones are in English.
+- 2027-01-01T19:54Z Carried on after the coordinator's session was renewed. The stills are looked at: progress and failure read well. Before the owner opens the preview, its sample data is made believable and the failed row in Library is lined up with the others.
+- 2027-01-01T19:57Z preview: canvas kit/t3094-open: Apps/Software/Install/Try it: Install fails, Try Again succeeds; Apps/Software/Install/Downloading 42%; Apps/Software/Install/Failed, no reason given; Apps/Software/Install/Library while installing; Apps/Software/Install/Library after a failed install
+- 2027-01-01T19:57Z The design preview is tidied and pushed (fa09d29466 on kit/t3094-open): the sample names Flatport and shows believable permissions, the title no longer moves when a failure is said, and a failed row in Library is as wide as the others. 367 tests and types pass on the Mac; stills of all entries looked at in light and dark.
+  - The preview is set to five entries. Found: the words 'Nothing was installed' can be false in rare cases, left as they are until decided.
+- 2027-01-01T20:00Z The preview is with the owner (kit/t3094-open, 3ee5e75670). “Nothing was installed.” is taken out: an install can fail after the app is already in place, so the sentence could be untrue. 367 tests and types pass on the Mac; the failure and the successful try were looked at as pictures.
+  - Not seen: a real install with a long download. Blender is for that, once its new build is out.
+  - Found beside it: when the person has the app from another source, the line that says so disappears as soon as the list shows that copy. It is repaired after the owner’s answer.
