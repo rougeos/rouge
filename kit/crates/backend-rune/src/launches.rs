@@ -523,7 +523,7 @@ fn raise(slot: Slot, press: Press) {
 /// waits for its answer: there is none it could be taken from, and the window need not wait for the
 /// app's word. A dialog of another program's window never does.
 pub(crate) fn opens(slot: Slot) {
-    asked_forward(slot);
+    ASKED_FORWARD.lock().unwrap().0 = Some((slot, true));
     if !windows::is_alone_for_a_launch(slot) || TOKEN.lock().unwrap().is_some() {
         return;
     }
@@ -549,23 +549,44 @@ pub(crate) fn bring(root: NodeId) {
     windows::slot_with(root).into_iter().for_each(bring_slot);
 }
 
-/// The window this process last asked the display server to have in front (brought forward, or
-/// opened), while no word has come since of which window has the keyboard.
-static ASKED_FORWARD: Mutex<Option<Slot>> = Mutex::new(None);
+/// The window this process last asked the display server to have in front, until that window itself
+/// says that it has the keyboard. Only its own word counts: another's may be older than the request
+/// (it had just opened), and says nothing about what is still to be carried out (T3057).
+///
+/// A request that is refused stays here, as nothing is said of it. The next request for the window
+/// that is in front then asks the display server, once: from there on that window is the one here.
+static ASKED_FORWARD: Mutex<AskedForward> = Mutex::new(AskedForward(None));
+
+/// A window's slot, and whether it was asked for by being opened only.
+struct AskedForward(Option<(Slot, bool)>);
+
+impl AskedForward {
+    fn heard_keyboard(&mut self, slot: Slot) {
+        self.0.take_if(|(asked, _)| *asked == slot);
+    }
+
+    /// A window that has opened behind the others says so once: its opening is answered.
+    fn heard_behind(&mut self, slot: Slot) {
+        self.0.take_if(|asked| *asked == (slot, true));
+    }
+
+    fn is_other_than(&self, slot: Slot) -> bool {
+        self.0.is_some_and(|(asked, _)| asked != slot)
+    }
+}
 
 fn asked_forward(slot: Slot) {
-    *ASKED_FORWARD.lock().unwrap() = Some(slot);
+    ASKED_FORWARD.lock().unwrap().0 = Some((slot, false));
 }
 
-/// A window heard that it has the keyboard: what was asked before is answered.
-pub(crate) fn heard_keyboard() {
-    *ASKED_FORWARD.lock().unwrap() = None;
+/// A window heard that it has the keyboard.
+pub(crate) fn heard_keyboard(slot: Slot) {
+    ASKED_FORWARD.lock().unwrap().heard_keyboard(slot);
 }
 
-/// A window heard that it is not the active one. The one that was asked for has its answer: it opened
-/// behind the others.
+/// A window heard that it is not the active one.
 pub(crate) fn heard_behind(slot: Slot) {
-    ASKED_FORWARD.lock().unwrap().take_if(|asked| *asked == slot);
+    ASKED_FORWARD.lock().unwrap().heard_behind(slot);
 }
 
 /// An open window comes forward by the app's own right. On Linux not one that has the keyboard
@@ -585,7 +606,7 @@ fn bring_slot(slot: Slot) {
         let again = app.clone();
         app.update_if(move |h: &mut Host, _| {
             crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{}"#, h.window_in_use));
-            let is_other_asked = ASKED_FORWARD.lock().unwrap().is_some_and(|asked| asked != slot);
+            let is_other_asked = ASKED_FORWARD.lock().unwrap().is_other_than(slot);
             if cfg!(target_os = "macos") || !h.window_in_use || is_other_asked {
                 asked_forward(slot);
                 show(&again);
@@ -818,6 +839,23 @@ mod answers {
         assert_eq!(asked(None, true).forward(None, Some(1)), Forward::Stays);
         assert_eq!(asked(None, true).forward(Some(1), Some(1)), Forward::Stays);
         assert_eq!(asked(None, true).forward(Some(0), Some(1)), Forward::This(0));
+    }
+
+    /// The order of words that no check can force on the display server (T3057): `1` has just
+    /// opened, `0` is asked for, and `1`'s word of the keyboard arrives after that.
+    #[test]
+    fn only_the_asked_windows_own_word_ends_a_request() {
+        let mut asked = AskedForward(Some((0, false)));
+        asked.heard_keyboard(1);
+        assert!(asked.is_other_than(1), "`1` is still to be asked, whatever it heard");
+        asked.heard_behind(0);
+        assert!(asked.is_other_than(1), "older than the request for an open window");
+        asked.heard_keyboard(0);
+        assert!(!asked.is_other_than(1));
+        // One that opened behind the others has its answer.
+        let mut opened = AskedForward(Some((2, true)));
+        opened.heard_behind(2);
+        assert!(!opened.is_other_than(1));
     }
 }
 

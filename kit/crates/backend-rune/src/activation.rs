@@ -24,7 +24,7 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     h.window_activated = Some(active);
     crate::front::set(h.slot, active);
     if active {
-        crate::launches::heard_keyboard();
+        crate::launches::heard_keyboard(h.slot);
         h.window_in_use = true;
         crate::windows::note_used(h.slot);
     } else {
@@ -43,7 +43,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     #[cfg(not(feature = "overlay-surfaces"))]
     let to_popup = false;
     if focused {
-        crate::launches::heard_keyboard();
+        crate::launches::heard_keyboard(h.slot);
         h.focus_moved(tx);
         h.window_in_use = true;
         if !crate::shell::active() {

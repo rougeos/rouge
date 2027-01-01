@@ -980,7 +980,7 @@ def comes_forward(work, side):
             """`ids`, back to front, asked for in one go."""
             ready = s.cmd("bring", ids=ids).get("isOpen")
             came = wait_for(lambda: order()[-len(ids):] == ids and is_at(ids[-1]), 3, 0.01)
-            time.sleep(QUIET_S)
+            time.sleep(1)  # Nothing turns it again.
             seen = {"ready": bool(ready), "order": order(), "state": state(), "wanted": ids}
             judge(f"{at}.{name}", ready and came and seen["order"][-len(ids):] == ids and seen["state"]["keyboard"] == [ids[-1]], seen, s)
 
