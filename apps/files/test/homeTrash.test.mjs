@@ -882,6 +882,8 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     await mkdir(folder);
     await writeFile(raw, "raw");
     await writeFile(literal, "literal");
+    // A window holds the folder that it shows, so the cache does not let it go.
+    const release = reopened.subscribe("\0ff", () => {});
     await reopened.preload("\0ff");
     // Kit syncs the record before the move. A busy disk can hold that for longer
     // than the cache waits before it lets a folder go (T3038).
@@ -893,6 +895,7 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     const moved = await reopened.moveToTrash(slow, "\0ff", reopened.get("\0ff"), "\0fe");
     assert.equal(moved.kind, "trashed");
     assert.deepEqual(reopened.get("\0ff").entries.map(row => row.name), ["\\xFE"]);
+    release();
     assert.equal((await reopened.putBack(trash, moved.undo)).kind, "restored");
     assert.equal(await readFile(raw, "utf8"), "raw");
     assert.equal(await readFile(literal, "utf8"), "literal");
