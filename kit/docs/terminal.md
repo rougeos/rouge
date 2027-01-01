@@ -142,6 +142,10 @@ if (closed.signal.aborted) return
 const to = size ?? { columns: 80, rows: 24 }   // told the view's size later, if a view comes
 ```
 
+**A terminal that ends while its view is still there** (a tab that closes: the hook goes a moment
+before the view does) is drawn as it was last drawn until the view is gone. It takes no keys and no
+pointer, and has no caret for a screen reader.
+
 **A new session** needs its size before there is one, so show its view first: put the pane with its
 `TerminalView` on screen at the press, await `measured()`, then `NewSession` and `Attach` with that
 size. The view is empty (its cursor only) until the session writes. Where the new view has the same
