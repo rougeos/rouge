@@ -157,7 +157,7 @@ test("Look questions survive a missing report but never a changed offer", async 
   assert.doesNotMatch(changed.text(), /you’ll be asked|rules couldn’t be read/);
 });
 
-test("withheld answers leave installed access unavailable while the offer can still be reviewed", async t => {
+test("without the person’s answers, what an installed app asks for is shown as a request, never as current access", async t => {
   const card = await render(t, {
     look: { permissions: { gets: [{ what: { kind: "share", name: "network" }, from: "app", asked: true }], refused: [] } },
     installed: {
@@ -172,12 +172,14 @@ test("withheld answers leave installed access unavailable while the offer can st
     if (isExpanded) {
       await card.toggle();
     }
-    const [proposed, current] = card.text().split("Current Access");
+    const [proposed, installed] = card.text().split("Installed from previous · stable");
     assert.match(proposed, /Permission Requests.*store.*beta.*Network/s);
-    assert.match(current, /Installed from previous · stable.*Permission information is unavailable/s);
-    assert.doesNotMatch(current, /without asking|Shared appearance|gtk.css|Request Refused|Files folder|you’ll be asked/);
+    assert.match(installed, /without asking.*asks for your permission for seeing and changing files/s);
+    assert.doesNotMatch(installed, /unavailable|Request Refused|you’ll be asked|Settings/);
   }
-  assert.match(card.text(), /Build next.*Current Access.*Build old/s);
+  // Refused here only because nobody was asked: it is listed in the details as a request.
+  assert.match(card.text(), /Requested by the app\nFiles folder/);
+  assert.doesNotMatch(card.text(), /Current Access/);
 });
 
 test("system defaults stay visible even with no requests, and details restore the shared styles", async t => {
@@ -225,8 +227,8 @@ test("a prompt needs both a pending first start and a declared question, indepen
     assert.doesNotMatch(current.text(), /Permission Requests|you’ll be asked/);
   }
   const unknown = await render(t, { installed: { asks: ["files"], access: empty } });
-  assert.match(unknown.text(), /Current Access.*unavailable/s);
-  assert.doesNotMatch(unknown.text(), /you’ll be asked|no permission requests/);
+  assert.match(unknown.text(), /Permission Requests.*No access without asking.*asks for your permission/s);
+  assert.doesNotMatch(unknown.text(), /you’ll be asked|Current Access/);
 });
 
 test("Software describes identity checks only as a pending question for the installed app", async t => {
@@ -256,7 +258,7 @@ test("unavailable or deferred permission reports never become an empty list", as
     assert.doesNotMatch(card.text(), /no permission requests|No access|internal details/);
   }
   const missing = await render(t, { look: { permissions_missing: "not-given" }, installed: {} });
-  assert.match(missing.text(), /source didn’t supply.*Current Access.*unavailable/s);
+  assert.match(missing.text(), /source didn’t supply.*Installed from previous.*unavailable/s);
   assert.doesNotMatch(missing.text(), /no permission requests|No access/);
 });
 
@@ -276,4 +278,20 @@ test("T851 a removal says that the app is still open only when it is", async t =
   assert.match(JSON.stringify(tree.toJSON()), /App removed\. It’s still open and goes away when you close it\./);
   await act(() => tree.update(createElement(JobNotice, { controller, isStillOpen: false })));
   assert.match(JSON.stringify(tree.toJSON()), /"App removed\."/);
+});
+
+// The service's answer to Software as it sends it: what the build gets, and no word of the person's.
+test("T3053 an installed app says what it asks for, though Software is not told the answers", async t => {
+  const network = { kind: "share", name: "network" };
+  const home = { kind: "folder", name: "home", level: "write" };
+  const card = await render(t, {
+    installed: {
+      first_start_missing: "not-for-you", asks: ["files", "microphone"],
+      access: { gets: [{ what: network, from: "app", asked: true }], refused: [{ what: home, part: [] }] },
+    },
+  });
+  const text = card.text();
+  assert.match(text, /Permission Requests.*Network.*asks for your permission for seeing and changing files in your folders and microphone\./s);
+  assert.match(text, /about the microphone is in Settings, under App Permissions\./);
+  assert.doesNotMatch(text, /unavailable|Current Access|Request Refused/);
 });

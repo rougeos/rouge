@@ -197,13 +197,17 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
         const rights = app && ("access" in app ? app.access : app.permissions);
         const grants = rights?.kind === "value" ? rights.value.gets : undefined;
         const visible = isExpanded ? grants : app?.summaryGrants;
+        // Software is not told what the person answered an installed app. What the service gives
+        // it is what this build asks for, as before it was installed, not what it has now.
+        const isUntold = !!app && "access" in app && app.isFirstStart.kind === "missing" &&
+          app.isFirstStart.reason === "not-known";
         const pending = app?.asks.kind === "value" &&
-          ("permissions" in app || (app.isFirstStart.kind === "value" && app.isFirstStart.value))
+          ("permissions" in app || isUntold || (app.isFirstStart.kind === "value" && app.isFirstStart.value))
           ? [...new Set(app.asks.value)] : [];
         const questions = pending.length > 0 && new Intl.ListFormat(languageTag(language)).format(pending.map(word => {
           switch (word) {
             case "notifications": return t.string`notifications`;
-            case "files": return isInstalled ? t.string`files` : t.string`seeing and changing files in your folders`;
+            case "files": return isInstalled && !isUntold ? t.string`files` : t.string`seeing and changing files in your folders`;
             case "camera": return t.string`camera`;
             case "microphone": return t.string`microphone`;
             case "reauthentication": return t.string`letting the computer confirm it’s you`;
@@ -219,7 +223,7 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
           <Report key={isInstalled ? "installed" : "offered"}>
             <Label>
               <Icon icon={shieldCheck} size={19} className="text-primary" />
-              <Heading role="heading">{isInstalled ? t`Current Access` : t`Permission Requests`}</Heading>
+              <Heading role="heading">{isInstalled && !isUntold ? t`Current Access` : t`Permission Requests`}</Heading>
             </Label>
             {app && (
               <Meta>{isInstalled ? t`Installed from ${source} · ${branch}` : t`Package from ${source} · ${branch}`}</Meta>
@@ -253,7 +257,7 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
                 ))}
                 {grants && visible && grants.length > visible.length && <Meta><Tr>Shared appearance files · Read only</Tr></Meta>}
                 {rights.value.refused.map(({ what, part }, index) => {
-                  const isPending = !isInstalled && part.length === 0 && isPendingRequest(what, pending);
+                  const isPending = (!isInstalled || isUntold) && part.length === 0 && isPendingRequest(what, pending);
                   if (isPending && !isExpanded) {
                     return undefined;
                   }
@@ -272,7 +276,19 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
                 })}
               </>
             )}
-            {questions && <Body><Tr>When you open the app, you’ll be asked about {questions}.</Tr></Body>}
+            {questions && (isUntold
+              ? <Body><Tr>The app asks for your permission for {questions}.</Tr></Body>
+              : <Body><Tr>When you open the app, you’ll be asked about {questions}.</Tr></Body>)}
+            {/* Settings has a page for these two answers and for no other yet. */}
+            {isUntold && (pending.includes("microphone") || pending.includes("reauthentication")) && (
+              <Meta>
+                {!pending.includes("reauthentication")
+                  ? t`What you answer about the microphone is in Settings, under App Permissions.`
+                  : !pending.includes("microphone")
+                    ? t`What you answer about confirming it’s you is in Settings, under App Permissions.`
+                    : t`What you answer about the microphone and confirming it’s you is in Settings, under App Permissions.`}
+              </Meta>
+            )}
           </Report>
         );
       })}
