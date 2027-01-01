@@ -19,7 +19,7 @@
 //   {"cmd":"heir","id":"c"}            the next window that the person closes makes way for this one
 //   {"cmd":"plan","of":"F"}            what a launch with a folder of the name F does: renders the windows
 //                                      "ids", and answers "to", "after" so many milliseconds
-//   {"cmd":"bring","id":"a"}           `bringForward`
+//   {"cmd":"bring","id":"a"}           `bringForward`; with "ids", for each of them, in one go
 //   {"cmd":"askquit"}, {"cmd":"quit"}  what its Quit command does; `quit()`
 //   {"cmd":"hold","until":FILE}        holds the app's thread, once it has answered, until that file is there
 //   {"cmd":"place","id":"a"}           where the focus is in that window: "place", with none left out
@@ -303,7 +303,7 @@ if (SOCK) {
         plans.set(of, { ids, answer: to, after });
         answer({});
       } else if (cmd === "bring") {
-        answer({ isOpen: bringForward(id) });
+        answer({ isOpen: ((ids ?? [id]) as string[]).map((one) => bringForward(one)).every(Boolean) });
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
         answer({});
