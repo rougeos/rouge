@@ -748,7 +748,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         tracing::warn!("the sign-in screen cannot restart the computer or shut it down: {e}");
     }
     state.lock_field();
-    if state.is_in_front() {
+    // (For the check, a locked session that starts behind another has not been in front: it
+    // comes there by `test_lock`.)
+    let is_behind = start_as == lock::Start::Locked && test_hooks::var_os(Hook::Behind).is_some();
+    if state.is_in_front() && !is_behind {
         state.lock_on(lock::Event::Front, "the session is in front");
     }
     // What the last session left: in the folder that whoever starts us names, or, in
