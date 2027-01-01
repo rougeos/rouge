@@ -1478,7 +1478,7 @@ export function Table<T>(props: TableProps<T>) {
       // for the controls of an empty table: it would take their Space.
       // Return is not claimed: the default button's, or, with none, the list's (`onUnusedKey`).
       keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined)
-        : [...(menu ? (canAnyOpen ? TREE_KEYS_WITH_MENU : KEYS_WITH_MENU) : canAnyOpen ? TREE_KEYS : SELECTABLE_KEYS)]}
+        : menu ? (canAnyOpen ? TREE_KEYS_WITH_MENU : KEYS_WITH_MENU) : canAnyOpen ? TREE_KEYS : SELECTABLE_KEYS}
       onKeyDown={onKey}
       onUnusedKey={editing || hasEmptyContent ? undefined : s.onUnusedKey}
       // Its own focus or that of what is in it: when the field of an edit gives the focus back, or a
