@@ -1,13 +1,11 @@
 ---
 id: T600
 title: Apple Silicon speaker protection Stage C1b, v2 lease, and Phase 2 tuning extraction (Rouge-native)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-31T13:49Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-01T21:46Z
 priority: high
 ---
 
@@ -43,6 +41,10 @@ What the test involves on your M1 MacBook Air, and the risk:
 2. Keep the -30 dB cap until automatic live temperature protection is finished, reviewed, and tested. Avoids any extra risk from relying on software-only heat estimation on your only M1 MacBook Air, at the cost of keeping built-in speakers at today's quiet volume until automatic live protection is ready.
 
 Lean: 1
+
+## Answer
+
+- 2027-01-01T21:44Z wrote: Haven't we built close-loop limiter since then? Let's make sure to combine redundant tasks.
 
 ## Thread
 
@@ -340,3 +342,11 @@ Lean: 1
   - Ready to file the cold-reader-passed owner approval question for the Stage 2a stepped loudness ladder (-24 -> -20 -> -18 -> -15 dBFS peak / -18 dBFS sustained).
 - 2026-12-31T13:49Z asked: May we run a 5-minute step-by-step loudness test on your M1 MacBook Air's built-in speakers — and, only if every step passes cleanly, raise the default M1 MacBook Air speaker cap from today's quiet limit (0.1% of full amplifier power) up to about 2.5x to 3x louder to the ear (1.6% of full amplifier power)? Why this is being asked: Earlier you noted that music and games on the M1 MacBook Air's built-in speakers are still too quiet. Today our speaker-protection program caps output at -30 dB (about 0.1% of full amplifier power, where 0 dB is full power) so the small speaker coils cannot overheat or tear. What is already done (not being decided here): - We built a stronger software safety limiter that smooths out sudden volume spikes, removes deep bass that can over-stretch the speaker cones, estimates speaker heat across pauses and program restarts so repeated loud bursts cannot sneak past it, and runs a separate final checker that mutes audio immediately if any limit is crossed. - Two independent reviews, software-only simulated audio tests, and a full 10-minute stability soak on your M1 MacBook Air at today's -30 dB limit have all passed with zero stops, lapses, or errors. Nothing louder has been turned on yet: your laptop and our M1 MacBook Air builds are still capped at -30 dB. What the test involves on your M1 MacBook Air, and the risk: - This is your only M1 MacBook Air. Right now, our safety limiter estimates speaker heat in software rather than reading live speaker temperature during playback (automatic live temperature protection is the next piece of work we are finishing). - Worst-case risk: if an unseen software bug let loud, sustained audio slip past both the limiter and its final checker, it could overheat or permanently damage your laptop's built-in speakers. - How we run the test (about 5 minutes over SSH while you are near the laptop to listen for any buzzing or distortion): (1) We play short test tones and step up in four small stages: -24 dB, -20 dB, -18 dB (both brief peaks and sustained power at each stage), and finally -15 dB for brief peaks while sustained average power stays capped at -18 dB (1.6% of full amplifier power, roughly 2.5x to 3x louder to the ear than today). (2) Between steps, we take a manual reading from the speaker amplifier's built-in electrical sensor to measure the speaker coil's resistance (copper wire resistance rises predictably as it heats up; this manual check between steps works today even though automatic live control during playback is not ready yet). (3) Stop rule set in advance: if measured coil resistance rises by more than 15% above its cold starting reading (roughly +38 °C of coil warming, well below damage limits), or if you hear any buzzing or distortion, or if the final checker mutes audio, we stop immediately, restore today's -30 dB cap, and report what happened. (4) Only if all four steps pass cleanly would we raise the default cap in our M1 MacBook Air builds to -15 dB brief peaks / -18 dB sustained while automatic live temperature protection is finished and verified. (1: Approve the stepped test on your M1 MacBook Air (and raising the M1 MacBook Air default cap to -15 dB peaks / -18 dB sustained only if all four steps pass cleanly). Gives noticeably louder built-in speakers soon, accepting the small risk of relying on software heat estimation before automatic live temperature protection is ready.; 2: Keep the -30 dB cap until automatic live temperature protection is finished, reviewed, and tested. Avoids any extra risk from relying on software-only heat estimation on your only M1 MacBook Air, at the cost of keeping built-in speakers at today's quiet volume until automatic live protection is ready.)
 - 2026-12-31T13:49Z priority: high
+- 2027-01-01T21:44Z answered: Haven't we built close-loop limiter since then? Let's make sure to combine redundant tasks.
+- 2027-01-01T21:46Z Owner (2027-01-01): 'Haven't we built close-loop limiter since then? Let's make sure to combine redundant tasks.'
+  - Consolidated into T2921 per owner direction and lead-coordinator (#22117). Stage C1b, Stage 1 v2 lease, and Stage 2a open-loop thermal limiter are all landed and verified on main at -30.00 dBFS; Stage 2b closed-loop IV-sense thermal protection also landed on main in Image 37 under T2921. All remaining work (observe-only M1 Air verification at -30 dB, unified runtime profile loader, and a single combined owner question for the closed-loop stepped loudness test) continues exclusively in T2921.
+- 2027-01-01T21:46Z done
+
+## Result
+
+Stage C1b Apple speaker profiles, Stage 1 v2 lease signal-path DSP, and Stage 2a open-loop thermal limiter landed and verified on main at the -30.00 dBFS safety ceiling. Remaining speaker-protection work (Stage 2b closed-loop IV-sense observe-only verification at -30 dB, unified runtime per-model profile loader, and the single owner-approved closed-loop stepped loudness test) is consolidated into T2921 per owner direction (2027-01-01) so there are no duplicate tasks.

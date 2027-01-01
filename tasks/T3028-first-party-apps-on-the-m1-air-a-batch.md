@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:12Z
+updated: 2027-01-01T19:44Z
 ---
 
 ## Goal
@@ -124,3 +124,8 @@ It never touches the account or the files of the person whose computer it is, pl
   - Seen once in the VM: Task Manager's silent drop (T3067, known until desktop 93).
 - 2027-01-01T18:51Z The batch for image 42 is rehearsed and ready: kit/t3028-air-42, 86c25d6544. In a virtual machine every part passed, the new one with 44 of 44. Open: once the catalog did not show an app within 90 seconds, cause not known; the check keeps what Software shows if it happens again.
 - 2027-01-01T19:12Z Image 42 on the M1 Air: started at 19:06 UTC and stopped after two minutes, because somebody was using the laptop by hand in the same account. Not a result. It starts again once the laptop is free.
+- 2027-01-01T19:31Z M1 Air, image 42, every part with a real sleep in the middle (86c25d6544): 169 passed, 1 failed, 1 left out. No crash. The failure is the known T3067, repaired in desktop 93.
+  - New on real hardware: Preview with pictures and PDFs, Cosmos with a public page and a wrong address, Developer Mode off and on again.
+  - Next: a real install from Flatport (Blender), and an editor linked to an environment on arm64.
+- 2027-01-01T19:43Z Image 42 on the test PC: the whole batch passed, 144 checks of 144.
+- 2027-01-01T19:44Z Test PC, image 42, run by the OS coordinator: 144 of 144, every part but the sleep. So image 42 is checked on both machines.

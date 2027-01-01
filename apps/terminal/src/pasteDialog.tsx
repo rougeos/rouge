@@ -27,7 +27,7 @@ export const PasteDialog: FC<PasteDialogProps> = props => {
         other: "Pasting # lines may run commands right away.",
       })}`}
       confirmLabel={t`Paste`}
-      isDestructive
+      loss="warned"
       testID="terminal-paste"
       onConfirm={() => onAnswer(true)}
       onCancel={() => onAnswer(false)}

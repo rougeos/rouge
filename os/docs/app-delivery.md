@@ -109,6 +109,12 @@ At each sign-in `rouge-flatpak-remotes` compares the account's entry and key fil
 2. the account's key file is replaced by the image's, whole, never added to;
 3. the entry is written anew, whole; a source that the person switched off stays off.
 
+**A collection name.** When the source's `.flatpakrepo` has a `CollectionID=` line, the account's entry has that name too (`collection-id`), and an account from before gets it at the sign-in like any other field; `rouge-apps` compares it before each use. Flatpak then takes only builds that were published under the name: each app, runtime and part of one says in its signed commit which collection it was made for, and one made for none or for another is refused (`BadSignature` from the apps' service). Both signatures, the builds' and the list's, are required as before. Flatport is `org.flatport.Stable` (T3073).
+
+- An installed app keeps its source and updates as soon as the source offers a newer build, which is published under the name.
+- A build that was installed before the account had the name cannot get more of itself (a language, say) until it has been updated.
+- The image before leaves the name in the account's entry, as it does not look at it. So after a way back, builds are still held to it.
+
 A sign-in that is cut in between is made good by the next one. If the keys cannot be written, the entry stays as it was, and `rouge-apps` makes no use of the source.
 
 **A name that the image gives to such a source is the image's.** If an account has a source of the person's own under it, that entry becomes the image's at the next sign-in. Think of it when you choose the name of the next one.

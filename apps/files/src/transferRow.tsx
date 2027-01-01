@@ -8,7 +8,7 @@ import { fileKind } from "./fileIcon.ts";
 import type { TransferAction } from "./useTransferWindow.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import { isConfirmed, type QueuedTransfer } from "./transferQueue.ts";
-import { activeTransferTitle, displayName, formatRate, location, missingText, notKeptText, outcome, transferred, transferTitle } from "./transferText.ts";
+import { activeTransferTitle, displayName, formatRate, location, missingText, moreMissingText, notKeptText, outcome, transferred, transferTitle } from "./transferText.ts";
 
 //
 // Props.
@@ -111,7 +111,16 @@ const Amount = tiwi.text`
 
   ${{
     proposal: "truncate-middle",
+    // A long path loses its middle, and the name and the count stay.
+    missing: "truncate-middle",
   }}
+`;
+
+const More = tiwi.text`
+  shrink-0
+  ms-2
+  text-secondary-material
+  text-xs
 `;
 
 const Speed = tiwi.text`
@@ -174,6 +183,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
   const missing = missingText(result) ?? (isNotKeptSaid ? notKeptText(result) : undefined);
+  const more = moreMissingText(result);
   // Red where something is not there that should be. A stop that the person asked for is not that.
   const isFailed = row?.phase === "failed" || !!result?.folder?.failures;
   const original = location(source);
@@ -232,12 +242,18 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </Name>
               </Line>
               <Below role="none">
-                <Amount $proposal={!!alternative} role={isLost ? "status" : undefined}>
+                <Amount $proposal={!!alternative} $missing={!!result?.folder?.missing.length} role={isLost ? "status" : undefined}>
                   {alternative ? keepBothLabel(alternative)
                     : isLost ? t`The copied folder couldn’t be located.`
                       : missing ?? (!isStopped ? t`From ${original}/${file}` : unchanged)}
                 </Amount>
+                {more && !alternative && !isLost && <More>{more}</More>}
               </Below>
+              {result?.folder?.isNotKept && (
+                <Below role="none">
+                  <Amount><Tr>Not all permissions and details were kept</Tr></Amount>
+                </Below>
+              )}
             </Texts>
             <Line role="none">
               {row && choice ? (

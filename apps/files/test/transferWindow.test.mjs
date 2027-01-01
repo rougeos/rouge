@@ -356,11 +356,11 @@ test("what could not be kept is said once for each paste, and the sidebar does n
   assert.ok(text("Review transfers"));
 });
 
-test("an incomplete folder says that permissions are not all there, before what is missing", { timeout: 60000 }, async t => {
+test("an incomplete folder says what is missing and, apart from it, that not all was kept", { timeout: 60000 }, async t => {
   const { calls, start, until, text } = await transferHost(t);
   start("Archive");
   await until(() => calls.length === 1);
-  const folder = { copied: 1, total: 2, special: 1, failures: 1, missing: [{ path: "s", reason: "special" }], isNotKept: true };
+  const folder = { copied: 1, total: 4, special: 1, failures: 3, missing: [{ path: "s", reason: "special" }], isNotKept: true };
   calls[0].finish({ kind: "failed", folder });
-  await until(() => text("Some permissions not kept. Not copied: s"));
+  await until(() => text("Not copied: s") && text("+2 more") && text("Not all permissions and details were kept"));
 });

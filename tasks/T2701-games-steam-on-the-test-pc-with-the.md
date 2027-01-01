@@ -5,8 +5,8 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T04:58Z
-blocked: Waits for the two outside reviews (T2700), for image 31 with the window server for older apps, and for the test PC, which is on an old image until main's run is green.
+updated: 2027-01-01T18:40Z
+blocked: Behind the M1 laptop's needs. The translator is read and repaired; the account and the terms are the owner's step.
 parent: T1954
 ---
 
@@ -28,3 +28,4 @@ It begins after the two outside reviews. Nobody but the owner makes the account,
 
 - 2026-12-30T03:25Z blocked: Waits for the two outside reviews (T2700), for image 31 with the window server for older apps, and for the test PC, which is on an old image until main's run is green.
 - 2026-12-30T04:58Z The translator's review points are repaired (T2700). Nothing found speaks against a first try of Steam on the test PC, once an image has the repairs. The account and the terms are the owner's step.
+- 2027-01-01T18:40Z blocked: Behind the M1 laptop's needs. The translator is read and repaired; the account and the terms are the owner's step.

@@ -764,6 +764,7 @@ test("the row's menu deletes a folder, and the chosen action is the highlighted 
     const confirm = ui.button("files-removal-confirm");
     assert.equal(confirm.isDefault, true, "Return presses the chosen action");
     assert.equal(confirm.variant, "primary");
+    assert.equal(confirm.isDestructive, true, "a press that only brings the window forward removes nothing");
     const cancel = ui.button("files-removal-cancel");
     assert.equal(cancel.isCancel, true, "Escape cancels");
     assert.ok(!cancel.isDefault && cancel.variant !== "primary");

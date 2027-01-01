@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T13:23Z
-blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
-waiting: the owner
+updated: 2027-01-01T21:30Z
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Original folders; Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
@@ -46,6 +44,8 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T14:03Z agent, iteration 4: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back?
   - Click Open Preview and choose the example named “Original folders”. Meeting notes.txt is selected. Look at the Put Back button and the message below the list.
   - Select the Report.pdf from Downloads and click Put Back. When Downloads opens, click Trash in the sidebar to see which copy remains. Only sample files change.
+- 2027-01-01T21:28Z owner: Yes all of that works.
+- 2027-01-01T21:30Z agent, state: Thank you. I’m bringing the Trash view, Put Back, Delete Immediately and Empty Trash into the current Files, then it goes through the full checks.
 
 ## Done when
 
@@ -277,3 +277,6 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
 - 2027-01-01T12:46Z Checked on TEST image 40 (x86_64): 3 items at the top and 5 or 50 from a subfolder go to ~/trash, and one Undo brings them back byte for byte, in list, icons and columns.
 - 2027-01-01T13:23Z To do when this lands: a request to open ~/trash is refused from desktop 92 on (T3059), as nothing could show it. With the Trash view the exception in Kit’s opens.rs comes back, and Files opens the view for it. kit/t2885-on90 does not do that yet.
+- 2027-01-01T21:30Z unblocked
+- 2027-01-01T21:30Z The design is approved. The owner, 2027-01-01: “Yes all of that works.”
+  - Next: the view with Put Back, Delete Immediately and Empty Trash goes onto the current desktop, with the full checks. The folder ~/trash, asked for from elsewhere, then opens the view (T3059).

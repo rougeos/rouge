@@ -91,6 +91,7 @@ export const RemovalDialog: FC<RemovalDialogProps> = props => {
             other: "All # items in Trash will be permanently deleted.",
           })} You can’t undo this.`}
           confirmLabel={t`Empty Trash`}
+          loss="chosen"
           testID={testID}
           onConfirm={onConfirm}
           onCancel={onCancel}
@@ -102,6 +103,7 @@ export const RemovalDialog: FC<RemovalDialogProps> = props => {
             ? t`The folder “${name}” will be permanently deleted, including everything in it when deletion starts. You can’t undo this.`
             : t`“${name}” will be permanently deleted. You can’t undo this.`}
           confirmLabel={t`Delete Immediately`}
+          loss="chosen"
           testID={testID}
           onConfirm={onConfirm}
           onCancel={onCancel}

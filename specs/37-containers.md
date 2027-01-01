@@ -27,6 +27,8 @@ Containers are how development happens on Rouge: the vision's sixth pillar puts 
 | Several environments in one terminal | Each environment runs a server by default. Our terminal app comes with dev mode, shows every environment of the account by itself and can add remote ones. Whether the server also speaks the Rex protocol is open. | D432, D420, Q150 |
 | A terminal | No terminal of the desktop is assumed. A terminal is scoped to a dev environment and opens within it, or the terminal we ship knows about environments. | D400, C2; [D502](../decisions/D502-terminal-and-development-images.md) |
 
+**x86 containers on Apple Silicon (D580, owner, 2027-01-01).** They are to run in a small hidden machine with 4 KiB pages that the system starts for them, the same one that x86 games use. A direction: nothing is built, and until then a Mac runs ARM containers alone ([D301](../decisions/D301-apple-silicon-x86-containers-deferred.md)). See [D580](../decisions/D580-one-small-machine-for-x86-programs-on-apple-silicon.md) and task T3112.
+
 ## Built, and how it is tested
 
 - The subordinate IDs, the sign-out and storage in the folder: part CT of the accounts tests, nine groups, in every build (run, a build with several users inside, ranges that never overlap, storage inside the folder only, the same ranges after a restart).

@@ -5,11 +5,10 @@ status: in-progress
 owner: t2971-open-after-link
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T22:31Z
+updated: 2027-01-01T21:34Z
 waiting: the owner
 parent: T2357
 preview: canvas kit/t2971-open-after-link: After Link: the app is closed
-priority: high
 ---
 
 ## Goal
@@ -51,3 +50,5 @@ The dialog already knows whether the app is running. It follows T2969, which rep
 - 2026-12-31T20:01Z preview: canvas kit/t2971-open-after-link: After Link: the app is closed
 - 2026-12-31T20:01Z The design is looked at by the coordinator and is with the owner: d4663c9771, the entry 'After Link: the app is closed'. Known for the build: the dialog knows that an app has no window, not that it has ended; what to show for an app that cannot be started (probably Done alone).
 - 2026-12-31T22:31Z priority: high
+- 2027-01-01T19:30Z priority: cleared
+- 2027-01-01T21:34Z Open Preview works again: it refused the owner's press on branches with the window rule of T2924, since the Tasks app has been open from before that rule. Repaired on main (85199e2de9)
