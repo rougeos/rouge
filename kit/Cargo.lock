@@ -1357,6 +1357,7 @@ dependencies = [
 name = "kit-web"
 version = "0.0.1"
 dependencies = [
+ "base64",
  "kit-core",
  "libc",
  "serde",

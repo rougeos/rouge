@@ -32,16 +32,17 @@
 //! whole box, whose key names the element and the source: a new surface is told by its own first
 //! layout, once, as the box is then (T688).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, Weak};
 
 use kit_core::NodeId;
 use kit_core::protocol::Kind;
-use kit_core::surface::{self as ks, Alpha, Caret, Form, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Caret, CursorPicture, Form, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format, Matrix, Orient};
-use rune::{Align, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, Tx, VideoFrame, el};
+use rune::{Align, CursorImage, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, Tx, VideoFrame, el};
 
 use crate::HANDLE;
 use crate::view::Host;
@@ -58,6 +59,31 @@ enum Stroke {
     Free,
 }
 
+/// The producer's own picture as the pointer ([`SurfaceHold::cursor_picture`]). It is the arrow unless the whole
+/// of it lies over the surface, with nothing of ours in the way ([`RuneSurface::judge`]).
+#[derive(Clone, Copy, PartialEq)]
+struct Pointing {
+    image: CursorImage,
+    /// In points.
+    size: [f32; 2],
+    hot: [f32; 2],
+}
+
+/// Where the pointer was last heard of over the element: in the window, in the element, and the element's size.
+#[derive(Clone, Copy)]
+struct Place {
+    window: [f32; 2],
+    at: [f32; 2],
+    size: [f32; 2],
+}
+
+/// The most that the points looked at in a picture's box lie apart, in points.
+const APART: f32 = 12.0;
+
+/// What is drawn over the whole window and shows nothing of itself: the overlays' layer, whose open overlays are
+/// refused by name.
+const SEE_THROUGH: [&str; 1] = ["kit-overlays"];
+
 #[derive(Default)]
 struct State {
     stroke: Stroke,
@@ -66,6 +92,14 @@ struct State {
     is_picture_only: bool,
     popup: Option<[f32; 4]>,
     cursor: ks::Cursor,
+    pointing: Option<Pointing>,
+    /// Where the pointer is, and whether the picture's box there lies wholly over the surface.
+    place: Option<Place>,
+    is_inside: bool,
+    /// Which look at the box is the newest: the answers of an older one are left.
+    look: u64,
+    /// The element's rect in the window as last laid out.
+    rect: Option<[f32; 4]>,
     caret: Option<Caret>,
     has_keyboard: bool,
     /// The press of Quit that was left to the window, while the key is held: the producer hears nothing of it.
@@ -223,6 +257,11 @@ pub fn remove(name: &str) {
 
 static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// An overlay opened or closed: what a surface shows as the pointer depends on it.
+pub(crate) fn overlays_changed() {
+    REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
 /// Moves whenever a surface's popup, cursor or caret changes (the view's memo keys mix it in).
 pub fn revision() -> u64 {
     REVISION.load(std::sync::atomic::Ordering::Relaxed)
@@ -292,6 +331,68 @@ impl RuneSurface {
         let Some(h) = HANDLE.get() else { return };
         let name = self.name.clone();
         h.update_where(move |t| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id), f);
+    }
+
+    /// The pointer was heard of at `place`, or has left the element.
+    fn points_at(self: &Arc<Self>, place: Option<Place>, tx: &mut Tx) {
+        self.state.lock().unwrap().place = place;
+        self.judge(tx);
+    }
+
+    /// The element lies elsewhere in the window than it did, with a pointer that has not said where it is since:
+    /// until it does, the picture is not shown.
+    fn lies_at(self: &Arc<Self>, rect: [f32; 4], tx: &mut Tx) {
+        let had_moved = {
+            let mut st = self.state.lock().unwrap();
+            let had_moved = st.rect.replace(rect).is_some_and(|before| before != rect);
+            if had_moved {
+                st.place = None;
+            }
+            had_moved
+        };
+        if had_moved {
+            self.judge(tx);
+        }
+    }
+
+    /// Whether the whole of the picture's box, at the pointer, is this surface: inside the element, and at every
+    /// point looked at nothing drawn over it, no edge of the window and nothing that clips it. Anything else is no.
+    fn judge(self: &Arc<Self>, tx: &mut Tx) {
+        let (pointing, place, look) = {
+            let mut st = self.state.lock().unwrap();
+            st.look += 1;
+            (st.pointing, st.place, st.look)
+        };
+        let Some((pointing, place)) = pointing.zip(place) else { return self.found(false, look) };
+        if !lies_within(pointing, place) {
+            return self.found(false, look);
+        }
+        let points = looked_at(pointing, place.window);
+        // (answers awaited, whether all so far were ours)
+        let answers = Rc::new(Cell::new((points.len(), true)));
+        for [x, y] in points {
+            let (surface, answers) = (self.clone(), answers.clone());
+            tx.elements_at(x, y, move |_h: &mut Host, stack, tx: &mut Tx| {
+                let (left, is_ours) = answers.get();
+                let topmost = stack.iter().find(|picked| !picked.key().is_some_and(|key| SEE_THROUGH.contains(&key)));
+                let is_ours = is_ours && topmost.and_then(|picked| picked.key()).is_some_and(|key| is_of(key, &surface.name));
+                answers.set((left - 1, is_ours));
+                if left == 1 {
+                    surface.found(is_ours, look);
+                }
+                tx.live_only();
+            });
+        }
+    }
+
+    fn found(&self, is_inside: bool, look: u64) {
+        let is_changed = {
+            let mut st = self.state.lock().unwrap();
+            st.look == look && std::mem::replace(&mut st.is_inside, is_inside) != is_inside && st.pointing.is_some()
+        };
+        if is_changed {
+            self.rebuild();
+        }
     }
 
     fn client(&self) -> Option<Arc<dyn SurfaceClient>> {
@@ -520,6 +621,7 @@ impl RuneSurface {
         let before = {
             let mut st = self.state.lock().unwrap();
             (st.popup, st.cursor, st.caret, st.is_composing, st.has_given_up) = Default::default();
+            (st.pointing, st.is_inside) = Default::default();
             st.is_picture_only = is_picture_only.unwrap_or(st.is_picture_only);
             std::mem::replace(&mut st.client, client)
         };
@@ -619,7 +721,34 @@ impl SurfaceHold for Hold {
     }
 
     fn cursor(&self, cursor: ks::Cursor) {
-        self.change(|st| std::mem::replace(&mut st.cursor, cursor) != cursor);
+        self.change(|st| {
+            let had = st.pointing.take().is_some();
+            std::mem::replace(&mut st.cursor, cursor) != cursor || had
+        });
+    }
+
+    fn cursor_picture(&self, picture: CursorPicture) {
+        let pointing = pointing(&picture);
+        let mut is_new = false;
+        self.change(|st| {
+            // One that the renderer does not take is the arrow.
+            let before = std::mem::replace(&mut st.pointing, pointing);
+            st.cursor = ks::Cursor::Default;
+            let shape = |p: &Option<Pointing>| p.map(|p| (p.size, p.hot));
+            // A box of another shape is judged anew, and is not believed until then.
+            st.is_inside &= shape(&before) == shape(&pointing);
+            is_new = before != pointing;
+            is_new
+        });
+        if is_new {
+            let (surface, number) = (self.surface.clone(), self.number);
+            self.surface.update(move |_h: &mut Host, tx: &mut Tx| {
+                if *surface.holder.lock().unwrap() == number {
+                    surface.judge(tx);
+                }
+                false
+            });
+        }
     }
 
     fn focus_next(&self, forward: bool) {
@@ -1243,6 +1372,46 @@ pub(crate) fn cursor(c: ks::Cursor) -> rune::Cursor {
     }
 }
 
+/// The renderer's cursor of a producer's picture: its pixels with the colour no longer multiplied by alpha.
+fn pointing(picture: &CursorPicture) -> Option<Pointing> {
+    let (width, height, scale, hot) = (picture.width(), picture.height(), picture.scale(), picture.hot());
+    let image = CursorImage::rgba(width, height, &straight_rgba(picture.bgra()), hot, scale)?;
+    Some(Pointing { image, size: [width as f32 / scale, height as f32 / scale], hot: hot.map(|at| at as f32 / scale) })
+}
+
+fn straight_rgba(bgra: &[u8]) -> Vec<u8> {
+    bgra.chunks_exact(4)
+        .flat_map(|p| {
+            let a = u32::from(p[3]);
+            let straight = |c: u8| (u32::from(c) * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
+            [straight(p[2]), straight(p[1]), straight(p[0]), p[3]]
+        })
+        .collect()
+}
+
+/// Whether the box is inside the element by the element's own numbers.
+fn lies_within(pointing: Pointing, place: Place) -> bool {
+    (0..2).all(|i| place.at[i] - pointing.hot[i] >= 0.0 && place.at[i] - pointing.hot[i] + pointing.size[i] <= place.size[i])
+}
+
+/// The points of the window to look at for a box at this pointer: its corners, and between them no farther apart
+/// than [`APART`]. Each is just inside.
+fn looked_at(pointing: Pointing, pointer: [f32; 2]) -> Vec<[f32; 2]> {
+    let along = |i: usize| {
+        let (from, long) = (pointer[i] - pointing.hot[i] + 0.25, (pointing.size[i] - 0.5).max(0.0));
+        let steps = (long / APART).ceil().max(1.0) as u32;
+        (0..=steps).map(move |n| from + long * n as f32 / steps as f32)
+    };
+    along(1).flat_map(|y| along(0).map(move |x| [x, y])).collect()
+}
+
+/// Whether an element of this key is the surface of `source`'s own: the element, its layout's box, or its caret.
+/// Not its list: a page's own popup has no picture of the page's.
+fn is_of(key: &str, source: &str) -> bool {
+    key.strip_suffix(source).is_some_and(|key| key.ends_with('-'))
+        && (key.contains("-box-") || key.contains("-caret-"))
+}
+
 pub(crate) fn mods(m: rune::Mods) -> ks::Mods {
     ks::Mods { shift: m.shift, ctrl: m.ctrl, alt: m.alt, meta: m.logo || (cfg!(target_os = "macos") && m.cmd) }
 }
@@ -1370,14 +1539,20 @@ pub(crate) fn composed(h: &mut Host, ime: &Ime, tx: &mut Tx) -> bool {
 /// The element for a `surface` node: the main picture, the popup above it, and input to the
 /// producer. Called from the view, with the node's key and its border's widths (top, right, bottom,
 /// left); `e`'s styles are applied by the caller.
-pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
+pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4], is_covered: bool) -> El {
     let s = get(source);
     let st = s.state.lock().unwrap();
     if st.is_picture_only {
         // The renderer scales it into the box (`object-fit: contain`): its own pictures are not made for one.
         return el().native_surface(&s.main, SurfaceFit::Fit);
     }
-    let (popup, cur, size) = (st.popup, st.cursor, st.size.unwrap_or_default());
+    let (popup, size) = (st.popup, st.size.unwrap_or_default());
+    // With something of ours open over the page, its picture is the arrow.
+    let cur = match st.pointing {
+        Some(p) if st.is_inside && !is_covered => rune::Cursor::Image(p.image),
+        Some(_) => rune::Cursor::Default,
+        None => cursor(st.cursor),
+    };
     // The renderer turns the input method on wherever this is drawn. For a password it says so to the desktop, which
     // asks none; on macOS it has nobody to say it to, and there is no input method, as in our own password field.
     let caret = st.caret.filter(|c| st.has_keyboard && !(c.is_secret && cfg!(target_os = "macos")));
@@ -1387,7 +1562,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         .surface_unscaled(true)
         .surface_anchor(Align::Start, Align::Start)
         .focusable(true)
-        .cursor(cursor(cur))
+        .cursor(cur)
         .pointer_buttons([rune::PointerButton::Secondary]);
     let s1 = s.clone();
     e = e.child(
@@ -1395,11 +1570,15 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
             // From inside the border, out to the element's own box, which a frame covers whole.
             .pin(Some(-left), Some(-top), Some(-right), Some(-bottom))
             .inert()
-            .on_layout_any(move |r: [f32; 4], tx: &mut Tx| s1.laid_out(r[2], r[3], tx.scale())),
+            .on_layout_any(move |r: [f32; 4], tx: &mut Tx| {
+                s1.laid_out(r[2], r[3], tx.scale());
+                s1.lies_at(r, tx);
+            }),
     );
     let s2 = s.clone();
     e = e.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
         if !p.pressing {
+            s2.points_at(Some(Place { window: [p.window_x, p.window_y], at: [p.x, p.y], size: [p.w, p.h] }), tx);
             s2.send(Input::PointerMove { x: p.x, y: p.y, mods: mods(tx.mods()) });
         }
         tx.live_only();
@@ -1407,6 +1586,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     let s3 = s.clone();
     e = e.on_hover_change_any(move |on: bool, tx: &mut Tx| {
         if !on {
+            s3.points_at(None, tx);
             s3.send(Input::PointerLeave)
         }
         tx.live_only();
@@ -1434,6 +1614,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         if is_to_front(tx.button(), tx) {
             return tx.live_only();
         }
+        s4.points_at(Some(Place { window: d.window, at: [x, y], size: [d.w, d.h] }), tx);
         let clicks = {
             let mut st = s4.state.lock().unwrap();
             st.is_after_activation &= d.clicks > 1;
@@ -1551,7 +1732,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     if let Some(caret) = caret {
         let [x, y, w, h] = held_in(caret.place, size);
         let purpose = if caret.is_secret { ImePurpose::Password } else { ImePurpose::Normal };
-        e = e.child(el().absolute(x - left, y - top).w(w).h(h).ime_cursor().ime_purpose(purpose));
+        e = e.child(el().key(format!("{node_key}-caret-{id}-{source}")).absolute(x - left, y - top).w(w).h(h).ime_cursor().ime_purpose(purpose));
     }
     e
 }
@@ -1599,6 +1780,45 @@ mod tests {
     }
 
     /// What a producer puts on a surface.
+    #[test]
+    fn a_pointers_picture_goes_with_the_page_that_had_it() {
+        let s = get("pointing");
+        let picture = || CursorPicture::new(2, 2, [1, 1], 2.0, vec![64, 0, 128, 128].repeat(4)).unwrap();
+        let has = || s.state.lock().unwrap().pointing.map(|p| (p.size, p.hot));
+        let hold = s.clone().attach(Arc::new(Nobody));
+        hold.cursor_picture(picture());
+        assert_eq!(has(), Some(([1.0, 1.0], [0.5, 0.5])));
+        hold.cursor(ks::Cursor::Text);
+        assert_eq!(has(), None, "a named cursor takes its place");
+        hold.cursor_picture(picture());
+        hold.stop();
+        assert_eq!(has(), None, "nothing stays of a page that has stopped");
+        hold.cursor_picture(picture());
+        assert_eq!(has(), None, "and nothing comes after its end");
+        let hold = s.clone().attach(Arc::new(Nobody));
+        hold.cursor_picture(picture());
+        s.clone().attach(Arc::new(Nobody));
+        assert_eq!(has(), None, "nor of the one before");
+        assert_eq!(straight_rgba(&[64, 0, 128, 128, 9, 9, 9, 0]), [255, 0, 128, 128, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_pictures_box_is_looked_at_from_corner_to_corner() {
+        let pointing = Pointing { image: CursorImage::rgba(1, 1, &[0; 4], [0, 0], 1.0).unwrap(), size: [32.0, 128.0], hot: [4.0, 6.0] };
+        let place = |x: f32, y: f32| Place { window: [x + 10.0, y + 10.0], at: [x, y], size: [300.0, 200.0] };
+        assert!(lies_within(pointing, place(4.0, 6.0)) && lies_within(pointing, place(272.0, 78.0)));
+        for (x, y) in [(3.9, 100.0), (100.0, 5.9), (272.1, 100.0), (100.0, 78.1)] {
+            assert!(!lies_within(pointing, place(x, y)), "{x} {y}");
+        }
+        let points = looked_at(pointing, [100.0, 100.0]);
+        let (xs, ys): (Vec<f32>, Vec<f32>) = points.iter().map(|[x, y]| (*x, *y)).unzip();
+        let ends = |v: &[f32]| (v.iter().copied().fold(f32::MAX, f32::min), v.iter().copied().fold(f32::MIN, f32::max));
+        assert_eq!((ends(&xs), ends(&ys)), ((96.25, 127.75), (94.25, 221.75)));
+        assert_eq!(points.len(), 4 * 12, "no two farther apart than {APART}");
+        assert!(is_of("kit-7-box-3-web", "web") && is_of("kit-7-caret-3-web", "web"));
+        assert!(!is_of("kit-7-list-3-web", "web") && !is_of("kit-7-box-3-other", "web") && !is_of("web", "web"));
+    }
+
     fn shown(s: &RuneSurface) -> (u64, Option<[f32; 4]>, ks::Cursor, Option<Caret>) {
         let st = s.state.lock().unwrap();
         (st.frames, st.popup, st.cursor, st.caret)

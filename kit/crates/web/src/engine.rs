@@ -26,11 +26,11 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter, WheelPhase};
+use kit_core::surface::{Alpha, Caret, Cursor, CursorPicture, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter, WheelPhase};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written, CursorParts};
 use crate::line::closing::is_held_up;
 use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
@@ -245,6 +245,8 @@ struct Copying {
 /// What is the surface's to do.
 enum ForSurface {
     Say(Arc<dyn SurfaceHold>, ToApp),
+    /// A page's pointer picture, all its parts in.
+    Picture(Arc<dyn SurfaceHold>, u32, CursorPicture),
     /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
     Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
 }
@@ -302,6 +304,8 @@ struct Slot {
     state: PageState,
     opened: Instant,
     has_picture: bool,
+    /// Of the pointer picture that the page says in parts.
+    cursor_parts: CursorParts,
     /// Its page went with an engine that is started once more: the view asks for it again when it is heard.
     is_to_return: bool,
     heard: VecDeque<Event>,
@@ -743,6 +747,7 @@ impl View {
         let hold = self.shared.with(|s, _| {
             let slot = s.views.get_mut(&self.id).filter(|slot| slot.is_shown != on)?;
             slot.is_shown = on;
+            slot.cursor_parts = CursorParts::default();
             let had_focus = !on && replace(&mut slot.has_focus, false);
             let (page, hold) = (slot.page?, slot.hold.clone());
             if had_focus {
@@ -1006,6 +1011,7 @@ impl Slot {
             state,
             opened: Instant::now(),
             has_picture: false,
+            cursor_parts: CursorParts::default(),
             is_to_return: false,
             heard: VecDeque::new(),
             unheard: 0,
@@ -1037,6 +1043,7 @@ impl Slot {
     /// the web.
     fn leave(&mut self, after: &mut After) {
         (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
+        self.cursor_parts = CursorParts::default();
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
@@ -1454,6 +1461,17 @@ impl Shared {
         let (surface, message) = match for_surface {
             None => return Ok(()),
             Some(ForSurface::Say(surface, message)) => (surface, message),
+            Some(ForSurface::Picture(surface, page, picture)) => {
+                // As every word to a surface below: not to one whose page is shown to nobody by now.
+                if self.lock().shown(number, page).is_none() {
+                    return Ok(());
+                }
+                surface.cursor_picture(picture);
+                if self.lock().shown(number, page).is_none() {
+                    clear(&*surface);
+                }
+                return Ok(());
+            }
             Some(ForSurface::Copy { surface, text, cut }) => {
                 let me = self.clone();
                 surface.copy(
@@ -1596,6 +1614,7 @@ impl State {
                         slot.state.standing = Standing::Silent;
                     }
                     if slot.state.standing == Standing::Stopped {
+                        slot.cursor_parts = CursorParts::default();
                         after.emptied.extend(slot.hold.clone());
                     }
                     slot.tell(Event::State(slot.state.clone()), after);
@@ -1723,8 +1742,16 @@ impl State {
                 let Some(surface) = slot.filter(|v| !v.is_secret && !text.is_empty()).and_then(|v| v.hold.clone()) else { return Ok(None) };
                 return Ok(Some(ForSurface::Copy { surface, text, cut: is_cut.then_some((page, ticket)) }));
             }
+            ToApp::CursorPicture { .. } => {
+                let Some(slot) = slot.filter(|slot| slot.is_shown) else { return Ok(None) };
+                let picture = slot.cursor_parts.take(&message);
+                return Ok(picture.zip(slot.hold.clone()).map(|(picture, surface)| ForSurface::Picture(surface, page, picture)));
+            }
             _ => {
                 let Some(slot) = slot else { return Ok(None) };
+                if let ToApp::Cursor { .. } = message {
+                    slot.cursor_parts = CursorParts::default();
+                }
                 if let ToApp::Caret { is_secret, .. } = message {
                     slot.is_secret = is_secret;
                 }

@@ -1,6 +1,6 @@
 use super::super::{Pixels, Plane};
 use super::*;
-use kit_core::surface::{Button, Layer, Mods, Part};
+use kit_core::surface::{Button, CursorPicture, Layer, Mods, Part};
 
 fn part(from: usize, to: usize) -> Part {
     Part { from, to, is_chosen: true }
@@ -101,6 +101,7 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Popup { page: 1, place: Some([1.0, 2.0, 3.0, 4.5]) }, r#"{"is":"popup","page":1,"place":[1.0,2.0,3.0,4.5]}"#),
         (ToApp::Popup { page: 1, place: None }, r#"{"is":"popup","page":1,"place":null}"#),
         (ToApp::Cursor { page: 1, cursor: Cursor::ColResize }, r#"{"is":"cursor","page":1,"cursor":"col-resize"}"#),
+        (ToApp::CursorPicture { page: 1, width: 1, height: 1, hot: [0, 0], scale: 1.0, from: 0, pixels: "AAAAAA==".into() }, r#"{"is":"cursor-picture","page":1,"width":1,"height":1,"hot":[0,0],"scale":1.0,"from":0,"pixels":"AAAAAA=="}"#),
         (ToApp::Caret { page: 1, place: None, is_secret: false }, r#"{"is":"caret","page":1,"place":null}"#),
         (ToApp::Caret { page: 1, place: Some([1.0, 2.0, 1.0, 0.0]), is_secret: true }, r#"{"is":"caret","page":1,"place":[1.0,2.0,1.0,0.0],"is_secret":true}"#),
         (ToApp::FocusLeaves { page: 1, forward: true }, r#"{"is":"focus-leaves","page":1,"forward":true}"#),
@@ -303,9 +304,61 @@ fn only_what_the_newer_one_replaces_is_merged() {
     // How something is now takes the place of how it was; what happened is never replaced.
     let all: Vec<ToApp> = to_app().into_iter().map(|(m, _)| m).collect();
     let replaced: Vec<&ToApp> = all.iter().filter(|m| m.replaces(m)).collect();
-    assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
-    assert!(replaced.len() == 9 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
+    assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::CursorPicture { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
+    assert!(replaced.len() == 10 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
     assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
+}
+
+#[test]
+fn a_pointers_picture_out_of_bounds_is_refused_before_a_byte_of_it() {
+    let said = |width, height, scale, from, pixels: &str| ToApp::CursorPicture { page: 1, width, height, hot: [0, 0], scale, from, pixels: pixels.into() }.check().is_ok();
+    assert!(said(1, 1, 1.0, 0, "") && said(128, 128, 1.0, 0, "") && said(256, 256, 2.0, 0, "") && said(256, 256, 4.0, 0, ""));
+    assert!(!said(129, 128, 1.0, 0, ""), "more than 128 points");
+    assert!(!said(128, 258, 2.0, 0, ""), "more than 256 pixels");
+    assert!(!said(257, 1, 4.0, 0, ""), "more than 256 pixels");
+    assert!(!said(0, 16, 1.0, 0, "") && !said(16, 0, 1.0, 0, ""));
+    assert!(!said(1, 1, 2.0, 0, ""), "less than a point");
+    for scale in [0.4, 4.1, 0.0, -1.0, f32::NAN, f32::INFINITY] {
+        assert!(!said(16, 16, scale, 0, ""), "{scale}");
+    }
+    assert!(!said(u32::MAX, u32::MAX, 1.0, 0, ""));
+    assert!(!said(1, 1, 1.0, 4, ""), "past its end");
+    assert!(!said(256, 256, 2.0, 0, &"A".repeat(CURSOR_PART.div_ceil(3) * 4 + 4)), "a part too long");
+}
+
+#[test]
+fn a_pointers_picture_comes_whole_or_not_at_all() {
+    let bytes: Vec<u8> = (0..256 * 256 * 4u32).map(|n| (n % 251) as u8).collect();
+    let picture = CursorPicture::new(256, 256, [-5, 900], 2.0, bytes).expect("the largest one");
+    assert_eq!(picture.hot(), [0, 255], "moved inside");
+    let parts: Vec<ToApp> = cursor_parts(3, &picture).collect();
+    assert_eq!(parts.len(), 6);
+    let mut gathered = CursorParts::default();
+    for (n, message) in parts.iter().enumerate() {
+        assert!(write(message, 0).is_ok(), "part {n} fits a message");
+        let whole = gathered.take(message);
+        assert_eq!(whole.is_some_and(|whole| whole == picture), n == parts.len() - 1, "part {n}");
+    }
+    assert!(parts[0].replaces(&parts[1]) && parts[0].replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }));
+    assert!(!parts[1].replaces(&parts[0]) && !parts[0].replaces(&ToApp::Cursor { page: 5, cursor: Cursor::Text }));
+    assert!(ToApp::Cursor { page: 3, cursor: Cursor::Text }.replaces(&parts[2]));
+    // Without its first part, with one left out, with one twice, with other numbers or too few bytes: nothing.
+    let takes = |order: &[&ToApp]| {
+        let mut gathered = CursorParts::default();
+        order.iter().filter_map(|message| gathered.take(message)).count()
+    };
+    let all: Vec<&ToApp> = parts.iter().collect();
+    assert_eq!(takes(&all), 1);
+    assert_eq!(takes(&all[1..]), 0);
+    assert_eq!(takes(&[all[0], all[2], all[3], all[4], all[5]]), 0);
+    assert_eq!(takes(&[all[0], all[1], all[1], all[2], all[3], all[4], all[5]]), 0);
+    for (hot, pixels) in [([1, 1], None), ([0, 255], Some("AAAA"))] {
+        let mut other = parts[1].clone();
+        let ToApp::CursorPicture { hot: said, pixels: theirs, .. } = &mut other else { unreachable!() };
+        (*said, *theirs) = (hot, pixels.map_or(theirs.clone(), String::from));
+        assert_eq!(takes(&[all[0], &other, all[2], all[3], all[4], all[5]]), 0);
+    }
+    assert!(CursorPicture::new(2, 2, [0, 0], 1.0, vec![0; 15]).is_none(), "not as long as it says");
 }
 
 /// Runs a test that is ignored, in a process of its own.

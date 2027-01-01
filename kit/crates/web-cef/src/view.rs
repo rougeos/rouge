@@ -3,17 +3,20 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::mem::replace;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use cef::*;
-use kit_core::surface::{self as ks, Alpha, Caret, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
+use kit_core::surface::{self as ks, Alpha, Caret, CursorPicture, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, written};
 use kit_web::line::within;
+use kit_web::pace::{Pace, Step};
 
-use crate::{Sent, keys, offered_view, page, paint, say_offered, string, stroke};
+use crate::{Sent, keys, offered_view, on_ui_later, page, paint, say_offered, string, stroke};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -38,6 +41,19 @@ pub enum Event {
 
 pub type Events = Box<dyn Fn(Event) + Send + Sync>;
 
+/// What the engine said last of the pointer over the page.
+#[derive(Clone)]
+enum Shape {
+    Named(ks::Cursor),
+    Picture(Arc<CursorPicture>),
+}
+
+impl Default for Shape {
+    fn default() -> Shape {
+        Shape::Named(ks::Cursor::default())
+    }
+}
+
 thread_local! {
     /// By the number of their page. Never borrowed during a call into Chromium, which may call back.
     static BROWSERS: RefCell<HashMap<u32, Browser>> = RefCell::default();
@@ -57,7 +73,8 @@ pub struct CefView {
     /// Mouse buttons held, as the framework's event flags (moves carry them).
     buttons: Mutex<u32>,
     /// Whether a button is held with the pointer beside the page, and the cursor the engine said last.
-    shape: Mutex<(bool, ks::Cursor)>,
+    shape: Mutex<(bool, Shape)>,
+    pace: Mutex<Pace>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
     /// A load that failed, until it is known whether the engine shows a page about it.
@@ -94,7 +111,7 @@ struct Offer {
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), shape: Mutex::default(), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), shape: Mutex::default(), pace: Mutex::default(), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
     }
 
     pub fn address(&self) -> String {
@@ -236,18 +253,49 @@ impl CefView {
 
     /// The engine's word on the cursor. With a button held and the pointer beside the page, the shape stays
     /// as it is, as a drag's does over our own elements: the word is kept for when the pointer is back.
-    fn cursor_said(&self, cursor: ks::Cursor) {
+    fn cursor_said(self: &Arc<Self>, said: Shape) {
         let mut shape = self.shape.lock().unwrap();
-        shape.1 = cursor;
+        shape.1 = said.clone();
         if !shape.0 {
-            self.surface.cursor(cursor);
+            self.show_shape(said);
         }
     }
 
-    fn set_beside(&self, is_beside: bool) {
+    /// Tells the app; a picture no more often than [`Pace`] lets it.
+    fn show_shape(self: &Arc<Self>, shape: Shape) {
+        let mut pace = self.pace.lock().unwrap();
+        match shape {
+            Shape::Named(cursor) => {
+                pace.forget();
+                self.surface.cursor(cursor);
+            }
+            Shape::Picture(picture) => match pace.offer(picture, Instant::now()) {
+                Step::Say(picture) => self.surface.cursor_picture(&picture),
+                Step::Later(wait) => {
+                    let view = self.clone();
+                    on_ui_later(wait, Box::new(move || view.say_waiting()));
+                }
+                Step::Nothing => {}
+            },
+        }
+    }
+
+    fn say_waiting(&self) {
+        let mut pace = self.pace.lock().unwrap();
+        if let Some(picture) = pace.due(Instant::now()) {
+            self.surface.cursor_picture(&picture);
+        }
+    }
+
+    /// The app shows no picture of this page any more: the next one is said, equal or not.
+    fn forget_picture(&self) {
+        self.pace.lock().unwrap().forget();
+    }
+
+    fn set_beside(self: &Arc<Self>, is_beside: bool) {
         let mut shape = self.shape.lock().unwrap();
-        if std::mem::replace(&mut shape.0, is_beside) && !is_beside {
-            self.surface.cursor(shape.1);
+        if replace(&mut shape.0, is_beside) && !is_beside {
+            self.show_shape(shape.1.clone());
         }
     }
 
@@ -256,6 +304,7 @@ impl CefView {
     /// button held the shape is the drag's and stays.
     fn forget_cursor(&self) {
         if *self.buttons.lock().unwrap() == 0 {
+            self.forget_picture();
             self.surface.cursor(ks::Cursor::Default);
         }
     }
@@ -395,8 +444,10 @@ wrap_display_handler! {
         fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
             (self.view.events)(Event::Title(text(title)))
         }
-        fn on_cursor_change(&self, _browser: Option<&mut Browser>, _cursor: NativeCursor, type_: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
-            self.view.cursor_said(cursor(type_));
+        fn on_cursor_change(&self, _browser: Option<&mut Browser>, _cursor: NativeCursor, type_: CursorType, custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
+            // A picture that we do not take shows our arrow, which is what `cursor` makes of `CUSTOM`.
+            let picture = custom.filter(|_| type_ == CursorType::CUSTOM).and_then(picture_of);
+            self.view.cursor_said(picture.map_or_else(|| Shape::Named(cursor(type_)), |p| Shape::Picture(Arc::new(p))));
             1
         }
     }
@@ -454,6 +505,7 @@ wrap_request_handler! {
                     None
                 });
             }
+            self.view.forget_picture();
             (self.view.events)(Event::Crashed(Ended { cause: cause(status), code }))
         }
     }
@@ -574,6 +626,19 @@ fn cause(status: TerminationStatus) -> Cause {
     }
 }
 
+/// The page's own pointer picture, when it is within bounds. The engine gives no length of a row: its pixels are
+/// `width * height * 4` bytes, and the numbers are judged before one of them is read.
+fn picture_of(info: &CursorInfo) -> Option<CursorPicture> {
+    let (width, height) = (u32::try_from(info.size.width).ok()?, u32::try_from(info.size.height).ok()?);
+    let bytes = CursorPicture::bytes(width, height, info.image_scale_factor)?;
+    if info.buffer.is_null() {
+        return None;
+    }
+    // SAFETY: the engine lends `size` pixels of four bytes for this call, and they are copied here.
+    let bgra = unsafe { std::slice::from_raw_parts(info.buffer.cast::<u8>(), bytes) }.to_vec();
+    CursorPicture::new(width, height, [info.hotspot.x.into(), info.hotspot.y.into()], info.image_scale_factor, bgra)
+}
+
 fn cursor(t: CursorType) -> ks::Cursor {
     use ks::Cursor as C;
     match t {
@@ -682,6 +747,7 @@ impl CefView {
     /// A hidden page runs on and draws nothing.
     pub fn show(&self, is_shown: bool) {
         self.is_hidden.store(!is_shown, Ordering::Relaxed);
+        self.forget_picture();
         self.with_host(|h| {
             h.was_hidden((!is_shown) as i32);
             if is_shown {

@@ -7,6 +7,10 @@ cursors it shows, and its picture of the screen must hold that cursor from our t
 the pointer's pixel, at scale 1 and 2. Then from the page to the window and back, with no old shape
 left, and a page that changes its cursor under a still pointer.
 
+A page's own picture (`cursor: url(…)`) is on the screen, its pixels and its hot spot, only while the
+whole of it lies over the web view: not past an edge, not over something of ours, not where the view is
+clipped, not while something of ours is open, not after the view changed size under a still pointer.
+
 The cases are the CSS values and say nothing of the engine: another engine's program, named by
 KIT_WEB_ENGINE, runs the same check.
 
@@ -47,12 +51,45 @@ CSS = {
 GROUND = "#3355aa"
 
 
-def picture_url():
-    """A page's own cursor picture: a red square of 16 pixels."""
-    chunk = lambda kind, body: struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    rows = (b"\0" + b"\xff\0\0\xff" * 16) * 16
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
-    return "data:image/png;base64," + base64.b64encode(png).decode()
+class Picture:
+    """A page's own cursor picture: a square of one half-clear colour, `side` pixels, `factor` pixels to a
+    point (`image-set`), its hot spot at `hot`, in CSS pixels."""
+
+    def __init__(self, colour, side, factor=1, hot=(4, 6)):
+        self.colour, self.side, self.factor, self.hot = colour, side, factor, hot
+
+    def url(self):
+        chunk = lambda kind, body: struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+        rows = (b"\0" + bytes(self.colour) * self.side) * self.side
+        png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", self.side, self.side, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+        return "data:image/png;base64," + base64.b64encode(png).decode()
+
+    def css(self):
+        url = f"url({self.url()})"
+        if self.factor != 1:
+            url = f"image-set({url} {self.factor}x)"
+        return f"cursor:{url} {self.hot[0]} {self.hot[1]}, pointer"
+
+    def points(self):
+        return self.side // self.factor
+
+    def frame(self, scale):
+        """As [`frames_of`] gives a cursor of ours: on a screen of this scale."""
+        side = self.points() * scale
+        r, g, b, a = self.colour
+        pixel = bytes([round(b * a / 255), round(g * a / 255), round(r * a / 255), a])
+        return (side, side, self.hot[0] * scale, self.hot[1] * scale, pixel * side * side)
+
+
+OWN = Picture((230, 60, 20, 160), 32)
+SHARP = Picture((20, 200, 90, 160), 64, factor=2)
+TURNS = (OWN, Picture((40, 40, 230, 255), 32))
+# The largest that the engine takes is 128 points: past it, the page's next cursor.
+TOO_BIG = Picture((200, 0, 0, 255), 129)
+PICTURES = {"own": OWN, "own-sharp": SHARP, "own-strip": OWN}
+PICTURES.update({name: OWN for name in ("do-cover", "do-resize", "do-clip", "do-reset", "do-leave")})
+# Not in the grid: (left, top, width, height) in the page. `own` is in its corner, `own-strip` along its bottom.
+PLACED = {"own": (0, 0, 70, 60), "own-strip": (0, 470, 720, 90)}
 
 
 # The other boxes: (id, what is in it, its style, our cursor there, whether the picture is looked at).
@@ -62,21 +99,36 @@ OTHERS = (
     ("auto-field", "<input style='display:block;width:100%;height:68px;border:0;padding:0;outline:0;background:#3355aa'>", "", "text", True),
     # A picture that cannot be loaded: the page's next choice, as CSS says.
     ("url-missing", "", "cursor:url(/nothing.png), pointer", "pointer", True),
-    # A picture that can: not taken over yet, so our arrow, and never the engine's drawing of anything.
-    ("url-own", "", f"cursor:url({picture_url()}), pointer", "default", True),
+    # One past the engine's limit: the same.
+    ("url-too-big", "", TOO_BIG.css(), "pointer", True),
 )
-BOXES = [(css, "", f"cursor:{css}", ours, True) for css, ours in CSS.items()] + list(OTHERS)
+# `own` first: its place in the grid is left free.
+BOXES = [("own", "", OWN.css(), None, False)] + [(css, "", f"cursor:{css}", ours, True) for css, ours in CSS.items()] + list(OTHERS)
+# The boxes with a picture that the checks of pictures use, and no other.
+OWN_BOXES = [(name, "", PICTURES[name].css(), None, False) for name in PICTURES if name != "own"]
 # Boxes whose cursor goes back and forth while the pointer is on them: (id, the two values).
 TURNING = (("still", "wait", "zoom-in"), ("still-none", "none", "help"))
 
 
+def ids():
+    """Every box of the page. Those of the grid keep this order."""
+    return [b[0] for b in BOXES + OWN_BOXES] + [t[0] for t in TURNING] + ["own-turn"]
+
+
+def place(name):
+    if name in PLACED:
+        return PLACED[name]
+    n = ids().index(name)
+    return (n % 10 * 72 + 1, n // 10 * 64 + 4, 70, 60)
+
+
 def page():
     cells = []
-    ids = [b[0] for b in BOXES] + [t[0] for t in TURNING]
-    for n, name in enumerate(ids):
-        body, style = next(((b[1], b[2]) for b in BOXES if b[0] == name), ("", ""))
-        cells.append(f"<div id='{name}' style='position:absolute;left:{n % 8 * 90 + 1}px;top:{n // 8 * 76 + 4}px;"
-                     f"width:88px;height:68px;overflow:hidden;background:{GROUND};color:#fff;{style}'>{body}</div>")
+    for name in ids():
+        body, style = next(((b[1], b[2]) for b in BOXES + OWN_BOXES if b[0] == name), ("", ""))
+        left, top, width, height = place(name)
+        cells.append(f"<div id='{name}' style='position:absolute;left:{left}px;top:{top}px;"
+                     f"width:{width}px;height:{height}px;overflow:hidden;background:{GROUND};color:#fff;{style}'>{body}</div>")
     turning = "".join(f"turn('{i}', '{a}', '{b}');" for i, a, b in TURNING)
     return f"""<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;overflow:hidden;background:{GROUND};font:14px sans-serif">
 {''.join(cells)}<script>
@@ -89,13 +141,16 @@ function turn(id, one, other) {{
   box.onmouseleave = () => {{ clearInterval(timer); n = 0; box.style.cursor = one; }};
 }}
 {turning}
+turn("own-turn", "{TURNS[0].css().split(":", 1)[1]}", "{TURNS[1].css().split(":", 1)[1]}");
+document.getElementById("do-leave").onmouseenter = () => setTimeout(() => {{ location.href = "/left"; }}, 1500);
 document.title = "ready";
 </script>"""
 
 
 class Server(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = page().encode() if self.path == "/" else b""
+        left = f"<body style='margin:0;height:100vh;background:{GROUND}'><script>document.title = 'left'</script>"
+        body = page().encode() if self.path == "/" else left.encode() if self.path == "/left" else b""
         self.send_response(200 if body else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -152,14 +207,19 @@ class Run:
         [self.window] = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
         x, y, _, _ = find(app.tree(), "page")["bounds"]
         self.page = (self.window["x"] + x, self.window["y"] + y)
-        self.ids = [b[0] for b in BOXES] + [t[0] for t in TURNING]
 
     def box(self, name):
         """The middle of a box of the page, on the screen; `blank` is the page beside its boxes."""
         if name == "blank":
-            return (self.page[0] + 360, self.page[1] + 510)
-        n = self.ids.index(name)
-        return (self.page[0] + n % 8 * 90 + 45, self.page[1] + n // 8 * 76 + 38)
+            return self.at(360, 440)
+        if name == "own-strip":
+            return self.at(200, 500)
+        left, top, width, height = place(name)
+        return self.at(left + width / 2, top + height / 2)
+
+    def at(self, x, y):
+        """A point of the page, on the screen."""
+        return (self.page[0] + x, self.page[1] + y)
 
     def native(self, id):
         x, y, w, h = find(self.app.tree(), id)["bounds"]
@@ -220,6 +280,28 @@ class Run:
         ok = bool(wait_for(look, timeout, 0.05))
         return ok, seen[-1]
 
+    def holds(self, picture, point, timeout=3):
+        """Whether the screen has the page's `picture` with its hot spot at `point`, drawn by the app and
+        none of the compositor's; and how many pixels are off."""
+        seen = []
+
+        def look():
+            cursor = self.move(point)
+            screen, px, py = self.pixels(point)
+            frame = picture.frame(self.scale)
+            ground = screen.at(px - 30 * self.scale, py)
+            seen.append((screen.off_by(frame, px, py, ground), cursor))
+            return seen[-1] == (0, None)
+
+        ok = bool(wait_for(look, timeout, 0.05))
+        return ok, seen[-1]
+
+    def arrow(self, point, timeout=3):
+        """Whether our arrow is there, by name and on the screen."""
+        named, seen = self.to(point, "default", timeout)
+        drawn, off = self.shows("default", point) if named else (False, None)
+        return named and drawn, {"shown": seen, "pixels off": off}
+
     def kind_at(self, point, kinds):
         """Which of `kinds` the screen has at `point` now, without moving the pointer."""
         screen, px, py = self.pixels(point)
@@ -235,7 +317,7 @@ class Run:
 
 def cases(run):
     at = f"{run.scale}x"
-    for name, _, _, want, looks in BOXES:
+    for name, _, _, want, looks in BOXES[1:]:
         # The engine's last word is the arrow (the blank page), and the window's own shape is another:
         # neither can stand in for what this box asks.
         run.to(run.box("blank"), "default")
@@ -244,9 +326,6 @@ def cases(run):
         point = run.box(name)
         named, seen = run.to(point, want)
         there = wait_for(lambda: out(run.app, "title") == name, 5)
-        if want == "default":
-            time.sleep(0.5)
-            named = run.move(point) == want
         drawn, off = run.shows(want, point) if looks else (True, None)
         shown = run.move(point)
         print(f"MEASURE cursor {at} {name}: {shown or 'no pointer'}", flush=True)
@@ -317,6 +396,109 @@ def still(run):
         check(f"web.cursor.{name}.{at}", seen == set(kinds), {"want": list(kinds), "seen": list(seen)})
 
 
+def own(run):
+    """A page's own picture: where it is shown, and where our arrow is."""
+    at = f"{run.scale}x"
+
+    def fresh():
+        run.to(run.box("blank"), "default")
+        run.to(run.native("n-grab"), "grab")
+
+    def picture(name, point, what=OWN, title=None):
+        fresh()
+        run.to(point, None)
+        ok, seen = run.holds(what, point)
+        check(f"web.cursor.own.{name}.{at}", ok, {"(pixels off, cursor)": seen, "page says": out(run.app, "title")})
+
+    def arrow(name, point):
+        ok, seen = run.arrow(point)
+        check(f"web.cursor.own.{name}.{at}", ok, seen)
+
+    picture("picture", run.box("own"))
+    picture("sharp-picture", run.box("own-sharp"), SHARP)
+    picture("along-the-bottom", run.box("own-strip"))
+
+    # Each edge of the view: as near as the whole picture fits, and two points farther.
+    edges = (("left", (4.5, 30), (2, 30)), ("top", (30, 6.5), (30, 3)),
+             ("right", (720 - 28 - 0.5, 500), (720 - 25, 500)), ("bottom", (200, 560 - 26 - 0.5), (200, 560 - 23)))
+    for name, inside, outside in edges:
+        picture(f"at-the-{name}-edge", run.at(*inside))
+        arrow(f"past-the-{name}-edge", run.at(*outside))
+        ok, seen = run.holds(OWN, run.at(*inside))
+        check(f"web.cursor.own.back-from-the-{name}-edge.{at}", ok, {"(pixels off, cursor)": seen})
+
+    # Something of ours drawn over the page (16 points at (330, 500)), under a corner of the box only.
+    picture("beside-what-is-drawn-over-it", run.at(290, 500))
+    arrow("over-what-is-drawn-over-it", run.at(315, 490))
+
+    # Off the page to an element of ours: that element's cursor, and no picture on the way back.
+    picture("before-leaving", run.box("own"))
+    ok, seen = run.to(run.native("n-grab"), "grab")
+    check(f"web.cursor.own.then-our-grab.{at}", ok and run.shows("grab", run.native("n-grab"))[0], seen)
+    run.move(run.box("blank"))
+    arrow("none-left-behind", run.box("blank"))
+
+    # A button held from the page: beside the page the picture is not shown, and is again back over it.
+    point, beside = run.box("own"), run.native("n-plain")
+    picture("before-a-press", point)
+    run.button(point, "press")
+    run.watch(point, 0.3)
+    arrow("held-beside-the-page", beside)
+    ok, seen = run.holds(OWN, point)
+    check(f"web.cursor.own.held-back-over-it.{at}", ok, {"(pixels off, cursor)": seen})
+    run.move(beside)
+    run.button(beside, "release")
+    arrow("let-go-beside-the-page", beside)
+
+    # The picture changes under a still pointer.
+    fresh()
+    point = run.box("own-turn")
+    run.to(point, None)
+    seen = set()
+    end = time.monotonic() + 8
+    while time.monotonic() < end and len(seen) < 2:
+        screen, px, py = run.pixels(point)
+        ground = screen.at(px - 30 * run.scale, py)
+        seen |= {i for i, turn in enumerate(TURNS) if screen.off_by(turn.frame(run.scale), px, py, ground) == 0}
+        time.sleep(0.1)
+    check(f"web.cursor.own.turns-under-a-still-pointer.{at}", seen == {0, 1}, {"seen": list(seen)})
+
+    # Something of ours opens elsewhere, under a still pointer.
+    point = run.box("do-cover")
+    picture("before-something-opens", point)
+    time.sleep(2.0)
+    arrow("while-something-is-open", point)
+    picture("after-it-closed", run.box("own"))
+
+    # The view changes size under a still pointer: the arrow until the pointer moves.
+    point = run.box("do-resize")
+    picture("before-a-resize", point)
+    time.sleep(2.0)
+    screen, px, py = run.pixels(point)
+    ground = screen.at(px - 30 * run.scale, py)
+    off = screen.off_by(OWN.frame(run.scale), px, py, ground)
+    arrows = [screen.off_by(f, px, py, ground) for f in frames_of("default", SIZES[run.scale])]
+    check(f"web.cursor.own.a-resize-under-a-still-pointer.{at}", off > 0 and min(arrows) == 0, {"picture off by": off, "arrow off by": arrows})
+    ok, seen = run.holds(OWN, (point[0] + 1, point[1]))
+    check(f"web.cursor.own.after-the-resize-it-moves.{at}", ok, {"(pixels off, cursor)": seen})
+
+    # The view cut off at 400 points.
+    picture("before-a-clip", run.box("do-clip"))
+    time.sleep(2.0)
+    picture("beside-the-clip", run.at(360, 500))
+    arrow("over-the-clip", run.at(390, 500))
+    run.move(run.box("do-reset"))
+    time.sleep(2.0)
+    picture("unclipped", run.at(390, 500))
+
+    # The page goes to another: nothing of its picture stays.
+    point = run.box("do-leave")
+    picture("before-leaving-the-page", point)
+    left = wait_for(lambda: out(run.app, "title") == "left", 10)
+    ok, seen = run.arrow(point)
+    check(f"web.cursor.own.none-after-the-page-went.{at}", bool(left) and ok, seen)
+
+
 def at_scale(scale, base, work):
     rt = os.path.join(work, f"rt{scale}")
     os.mkdir(rt, 0o700)
@@ -351,6 +533,7 @@ def at_scale(scale, base, work):
             cases(run)
             crossings(run)
             still(run)
+            own(run)
         finally:
             if app:
                 app.stop()

@@ -39,8 +39,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
-use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
-use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine};
+use kit_core::surface::{Caret, Cursor, CursorPicture, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
+use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine, cursor_parts};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
@@ -197,6 +197,11 @@ wrap_task! {
 /// Whether it will run: not before Chromium has started.
 fn on_ui(task: UiTask) -> bool {
     post_task(ThreadId::UI, Some(&mut Run::new(Arc::new(Mutex::new(Some(task)))))) == 1
+}
+
+/// On Chromium's thread, no sooner than `wait` from now. Only there.
+fn on_ui_later(wait: std::time::Duration, task: UiTask) {
+    post_delayed_task(ThreadId::UI, Some(&mut Run::new(Arc::new(Mutex::new(Some(task))))), wait.as_millis().max(1) as i64);
 }
 
 /// Something came over the line. Any thread.
@@ -459,6 +464,12 @@ impl Sent {
     fn cursor(&self, cursor: Cursor) {
         if !self.is_held() {
             say(ToApp::Cursor { page: self.page, cursor });
+        }
+    }
+
+    fn cursor_picture(&self, picture: &CursorPicture) {
+        if !self.is_held() {
+            cursor_parts(self.page, picture).for_each(say);
         }
     }
 

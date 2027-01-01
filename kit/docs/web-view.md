@@ -95,8 +95,20 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 cursor is shown over the element, as our own cursor of that kind: the engine says which kind, and
 its picture is never taken (`view.rs`, `fn cursor`; the names that share one of ours are in
 `desktop/compositor/docs/cursors.md`). When the pointer leaves the page with no button held, the
-page's cursor is forgotten, so that it does not show on the way back over something else. With a button held, the shape stays while the pointer is beside the page, as over our own elements. A page's own picture (`cursor: url(…)`) shows our arrow for
-now. `packages/web/test/web_cursors.py` checks every CSS value over a real page
+page's cursor is forgotten, so that it does not show on the way back over something else. With a button held, the shape stays while the pointer is beside the page, as over our own elements. 
+**A page's own picture** (`cursor: url(…)`) is shown too, from 1 to 128 points a side (256 pixels; `image-set` for a
+sharper one), but only where the whole of it lies over the web view: near an edge of the view, over anything of
+ours drawn on it, where the view is clipped, and while a menu, popover or dialog of the app is open, it is our
+arrow. So is it after the view moves or changes size, until the pointer moves. One that cannot be loaded or is too
+large shows the next cursor of the page's own list, as in a browser. A page changes it at most once in 33 ms. A
+page's own popup (a `select`'s list) shows no picture.
+
+An app has nothing to do for this. What it may notice is a page whose pointer turns to the arrow at the edges.
+
+Something of the app's that appears over the page by itself, under a pointer that does not move, and is no menu,
+popover or dialog, is looked at when the pointer moves next.
+
+`packages/web/test/web_cursors.py` checks every CSS value over a real page
 (`packages/web/test/web_cursors.sh`, in a hosted job).
 
 **Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
@@ -247,6 +259,7 @@ download's name is counted in its own bytes, as a folder does.
 | A copy or a cut | an answer of more than 1,000,000 bytes in all, or a part of more than 16 KiB; an answer that was not asked for is left | it sends none of a longer one, and says so | `more_than_the_most_goes_neither_way`, `a_page_gives_one_answer_to_one_press` |
 | A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. Both sides ask one rule for it (`within` in `line/picture.rs`): at least a pixel to the point, and fewer only for a view that would need more than that | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
+| A page's pointer picture | 128 points and 256 pixels a side, 0.5 to 4 pixels to a point; parts of 45,000 bytes | the arrow; one that the engine sends past these ends it | `a_pointers_picture_out_of_bounds_is_refused_before_a_byte_of_it` |
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
 
 - **After a page's address was too long, a reload in a new engine opens only whose it was.**
