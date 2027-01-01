@@ -16,7 +16,7 @@ import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteName
 import { isPreviewName } from "./fileKinds.ts";
 import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
-import { entryBytes, originalPath, readTrashItem, trashEntry, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
+import { entryBytes, entryKind, originalPath, readTrashItem, trashEntry, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
 import { accountFolder } from "../../accountFolders.ts";
 import type { ThumbnailStore } from "./visiblePictures.ts";
 import { TRASH_PATH } from "./trashPath.ts";
@@ -159,6 +159,10 @@ export interface ConfirmedTrash {
   readonly key: string;
   readonly name: string;
   readonly isFolder: boolean;
+  /** Set where another row has the same name: what the question adds to tell them apart. */
+  readonly twin?: {
+    readonly show: "folder" | "date" | "both"; readonly folder: string | undefined; readonly trashedAt: number | undefined;
+  };
   /** `changed`: another item has the name by now. `unsupported`: nothing can prove which it is. */
   readonly proof: { readonly item: Uint8Array; readonly record?: Uint8Array } | "changed" | "unsupported";
 }
@@ -167,7 +171,9 @@ export type RemovalReason = "changed" | "kept" | "denied" | "otherDisk" | "faile
 
 export interface TrashRemoval {
   readonly removed: readonly ConfirmedTrash[];
-  /** What was confirmed and is still there, in the order asked. `isPartly`: something of it is gone. */
+  /** What was confirmed and had left Trash by its turn, by another hand: put back or removed. */
+  readonly gone: readonly ConfirmedTrash[];
+  /** What was confirmed and not removed, in the order asked. `isPartly`: something of it is gone. */
   readonly left: readonly { readonly item: ConfirmedTrash; readonly reason: RemovalReason; readonly isPartly: boolean }[];
 }
 
@@ -835,6 +841,8 @@ export class FolderCache extends FolderListings {
 
   // Moves to Trash, Put Back and removal from Trash take turns, across every window.
   private trashTail: Promise<unknown> = Promise.resolve();
+  // The items this session has removed for good, by identity.
+  private readonly deletedItems = new Set<string>();
   private removals = 0;
   private readonly removalListeners = new Set<() => void>();
   private readonly ending = new AbortController();
@@ -1813,11 +1821,12 @@ export class FolderCache extends FolderListings {
     }
   }
 
-  // What the person is about to be asked about, and nothing that arrives later. The identities are
-  // taken now; the removal compares each before anything goes. Only the account's Trash is opened.
+  // What the person is about to be asked about, and nothing that arrives later. Each row is the item
+  // it was read from, by identity and kind: another one under its name is never removed, and neither is
+  // a row that was read with no identity. Only the account's Trash is opened.
   async confirmTrash(
     shown: readonly { readonly id: string; readonly name: string; readonly kind: FolderEntry["kind"];
-      readonly target: TrashItem | undefined }[],
+      readonly identity: Uint8Array | undefined }[],
   ): Promise<readonly ConfirmedTrash[] | undefined> {
     const trash = await this.openHomeTrash();
     if (!trash) return;
@@ -1838,13 +1847,17 @@ export class FolderCache extends FolderListings {
         const records = await trash.fs.identifyEntries(
           info, names.map(name => Buffer.concat([name, Buffer.from(".trashinfo")])),
         );
+        const folder = process.platform === "linux" ? `/proc/self/fd/${files.fd}` : join(trash.volume, "trash/files");
+        const kinds = await Promise.all(names.map(name => lstat(Buffer.concat([Buffer.from(folder + "/"), name]))
+          .then(entryKind, () => undefined)));
         for (const [index, row] of batch.entries()) {
           const item = items.entries[index];
           const record = records.entries[index];
           if (item.kind === "missing" || item.kind === "invalidName") continue;
-          const isChanged = item.kind === "identified" && !!row.target && !Buffer.from(row.target.item).equals(item.identity);
+          const isChanged = item.kind === "identified" && !!row.identity
+            && (!Buffer.from(row.identity).equals(item.identity) || kinds[index] !== row.kind);
           const proof = isChanged ? "changed"
-            : item.kind !== "identified" || !item.identity.length || record.kind === "unavailable"
+            : !row.identity || item.kind !== "identified" || !item.identity.length || record.kind === "unavailable"
               || record.kind === "failed" && record.code !== "ENAMETOOLONG"
               ? "unsupported"
               : { item: item.identity, ...record.kind === "identified" && { record: record.identity } };
@@ -1871,6 +1884,7 @@ export class FolderCache extends FolderListings {
       return await this.trashTurn(async () => {
         const removed: ConfirmedTrash[] = [];
         const left: TrashRemoval["left"][number][] = [];
+        const gone: ConfirmedTrash[] = [];
         // Why no further item can be tried.
         let ended: RemovalReason | undefined;
         for (const item of items) {
@@ -1896,9 +1910,15 @@ export class FolderCache extends FolderListings {
               await trash.directory.close().catch(() => {});
             }
             switch (result.kind) {
-              case "removed": removed.push(item); break;
-              // Gone by another's hand: nothing of it is left, and it was not ours to count.
-              case "missing": break;
+              case "removed":
+                removed.push(item);
+                this.deletedItems.add(Buffer.from(item.proof.item).toString("hex"));
+                break;
+              // Removed by this session's other window: deleted, as confirmed. Anything else is another's
+              // doing, a Put Back or a removal, and is said.
+              case "missing":
+                (this.deletedItems.has(Buffer.from(item.proof.item).toString("hex")) ? removed : gone).push(item);
+                break;
               case "changed": keep("changed"); break;
               case "stopped": keep("stopped", result.removed > 0); break;
               case "partial":
@@ -1912,12 +1932,12 @@ export class FolderCache extends FolderListings {
                 break;
             }
           } catch {
-            // No answer: it may have gone, whole or in part. Say so and stop.
-            ended = "unknown";
-            keep(ended);
+            // No answer: it may have gone, whole or in part. Say so and stop. The rest were never tried.
+            ended = "stopped";
+            keep("unknown");
           }
         }
-        return { removed, left };
+        return { removed, gone, left };
       });
     } finally {
       count(-1);

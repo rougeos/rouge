@@ -150,7 +150,7 @@ function discardedItem(
   id: string, name: string, folder: string | undefined, trashedAt: number, size: number | undefined,
 ): DiscardedItem {
   const kind = size === undefined ? "directory" : "file";
-  return { id, name, folder, trashedAt, size, kind, target: undefined };
+  return { id, name, folder, trashedAt, size, kind, identity: undefined, target: undefined };
 }
 
 const DISCARDED: readonly DiscardedItem[] = [
@@ -471,7 +471,7 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   };
   const fakes = [
     fake(useTrashPlace, () => trashStage !== undefined && trashStage !== "unavailable"),
-    fake(useTrash, function usePreviewTrash(isShown, onRestored) {
+    fake(useTrash, function usePreviewTrash(isShown, _selected, onRestored) {
       const [question, ask] = useState<TrashQuestion | undefined>(() => trashStage === "conflict"
         ? { item: DISCARDED[4], otherName: "Garden plan 2.pdf", otherLabel: "Garden plan 2.pdf" } : undefined);
       const isUnavailable = trashStage === "unavailable";
@@ -503,6 +503,7 @@ const SampleFiles: FC<SampleFilesProps> = props => {
         : trashStage === "empty" ? { kind: "empty", items: DISCARDED.map(confirmed) } : undefined);
       const [problem, say] = useState(() => trashStage === "left" ? {
         removed: DISCARDED.slice(0, 3).map(confirmed),
+        gone: [],
         left: [{ item: confirmed(DISCARDED[3]), reason: "denied" as const, isPartly: true }],
       } : undefined);
       return {

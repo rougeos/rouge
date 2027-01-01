@@ -889,7 +889,7 @@ def removal(env, bundle, account):
         (files / "other").write_bytes(b"another")
         (files / "other").rename(files / "B.txt")
         key("Return")
-        dialog("delete-replaced", "Couldn’t Delete", "Nothing was deleted.", "has changed")
+        dialog("delete-replaced", "Couldn’t Delete", "“B.txt” was not deleted.", "has changed")
         pictures("trash-delete-problem")
         check("files-home.delete-replaced-kept", (files / "B.txt").read_bytes() == b"another", held())
         key("Return")

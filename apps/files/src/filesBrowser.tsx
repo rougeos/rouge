@@ -206,7 +206,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   // A view brings a single selected row into view. What Undo put back is shown from its first row.
   const returned = trash.returned;
   const reveal = returned && rows.find(row => returned.has(row.name))?.name;
-  const discarded = useTrash(isInTrash, (target, restored) => go(target, [restored]), trash.forget);
+  const discarded = useTrash(isInTrash, state.selected.length === 1 ? state.selected[0] : undefined,
+    (target, restored) => go(target, [restored]), trash.forget);
   const matches = search ? searchMatch(search) : undefined;
   const discardedRows = discarded.items.filter(item => !matches || matches(item.label ?? item.name));
   const chosen = state.selected.length === 1 ? discardedRows.find(item => item.id === state.selected[0]) : undefined;
@@ -491,7 +492,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 testID={`${testID}-trash`}
                 onSelect={selectRows}
                 onPutBack={discarded.putBack}
-                onDelete={removal.askToDelete}
+                onDelete={item => removal.askToDelete(item, discarded.items)}
                 onRetry={discarded.retry}
               />
             ) : view === "icons" ? (

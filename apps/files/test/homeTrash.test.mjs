@@ -531,8 +531,8 @@ test("Trash lists payloads after reopening and keeps each numbered move separate
   assert.equal(payload.fd, -1);
   assert.notEqual(fresh.directory.fd, -1);
   assert.deepEqual(rows.toSorted((a, b) => a.key.localeCompare(b.key)), [
-    { key: "note", kind: "file", target: { ...target, key: "note" }, deletedAt },
-    { key: "note 2", kind: "file", target: { ...target, item: second }, deletedAt: undefined },
+    { key: "note", kind: "file", identity: item, target: { ...target, key: "note" }, deletedAt },
+    { key: "note 2", kind: "file", identity: second, target: { ...target, item: second }, deletedAt: undefined },
   ]);
 });
 
@@ -543,12 +543,12 @@ test("only a matching mark warns about possible missing contents, even without a
   trash.fs.readTrashRecord = async (_, name) => String(name) === target.key ? answer : { kind: "missing" };
   const row = async () => (await cache.listTrash(trash)).find(entry => entry.key === target.key);
   const read = () => readTrashItem(trash, target.key);
-  assert.deepEqual(await row(), { kind: "directory", key: target.key, target, deletedAt: undefined, isPartial: true });
+  assert.deepEqual(await row(), { kind: "directory", identity: item, key: target.key, target, deletedAt: undefined, isPartial: true });
   assert.deepEqual(await read(), { kind: "read", target, isPartial: true });
 
   for (const field of ["parent", "path"]) {
     answer = { ...record, isPartial: true, [field]: undefined };
-    assert.deepEqual(await row(), { kind: "directory", key: target.key, target: undefined, deletedAt: undefined, isPartial: true });
+    assert.deepEqual(await row(), { kind: "directory", identity: item, key: target.key, target: undefined, deletedAt: undefined, isPartial: true });
     assert.deepEqual(await read(), { kind: "incomplete", isPartial: true });
   }
   for (answer of [{ ...record, isPartial: false }, record]) {

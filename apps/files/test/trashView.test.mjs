@@ -728,12 +728,12 @@ test("an item that took the name after the question stays, and is named", async 
   await ui.select("Report.pdf");
   await ui.listFocus();
   await question(ui, () => ui.key("Backspace", true, true));
-  assert.equal(said(ui), "Delete Immediately? | “Report.pdf” will be permanently deleted. You can’t undo this.");
+  assert.equal(said(ui), "Delete Immediately? | “Report.pdf” will be permanently deleted. Original folder: Documents. You can’t undo this.");
   account.identities.set("Report.pdf", identified(Buffer.of(9)));
   await act(() => ui.dialog().onConfirm());
   await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Couldn’t Delete");
   assert.equal(String(ui.dialog().description),
-    "Nothing was deleted. “Report.pdf” is still in Trash. The item in Trash has changed. Check Trash and try again.");
+    "“Report.pdf” was not deleted. Original folder: Documents. The item in Trash has changed. Check Trash and try again.");
   assert.ok((await held(account)).includes("Report.pdf"));
 });
 
@@ -799,7 +799,7 @@ test("with no answer Files says it cannot tell, and stops there", async t => {
   await act(() => ui.dialog().onConfirm());
   await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Couldn’t Delete");
   assert.equal(String(ui.dialog().description), "Deleted 1 of 4 items. Files couldn’t confirm whether “Report.pdf” "
-    + "was deleted. Check Trash. 2 other items are still in Trash.");
+    + "was deleted. Original folder: Downloads. 2 other items are still in Trash. Check Trash.");
   assert.deepEqual(removals(account), ["Report.pdf", "Report 2.pdf"]);
   assert.equal(account.fs.removeFromTrash.mock.callCount(), 2);
   assert.deepEqual(await held(account), ["Notes.txt", "Photos", "Report 2.pdf"]);
@@ -897,7 +897,7 @@ test("a removal waits for a Put Back that is under way", async t => {
     key: "Report 2.pdf", path: "Downloads", name: "Report.pdf", parent, item,
   });
   await until(() => account.fs.putBack.mock.callCount() === 1);
-  const items = await cache.confirmTrash([{ id: "Report.pdf", name: "Report.pdf", kind: "file", target: undefined }]);
+  const items = await cache.confirmTrash([{ id: "Report.pdf", name: "Report.pdf", kind: "file", identity: item }]);
   const removal = cache.removeTrashed(items, new AbortController().signal);
   await act(() => new Promise(resolve => setTimeout(resolve, 100)));
   assert.equal(account.fs.removeFromTrash.mock.callCount(), 0);
@@ -924,7 +924,7 @@ test("nothing outside Trash can be removed", async t => {
   const account = await home(t);
   await writeFile(join(account.files, "Keep.txt"), "keep");
   const cache = account.openCache();
-  const row = id => ({ id, name: id, kind: "file", target: undefined });
+  const row = id => ({ id, name: id, kind: "file", identity: item });
   assert.deepEqual(await cache.confirmTrash([row(".."), row("."), row("../../files/Keep.txt")]), []);
   const forged = { key: "../../files/Keep.txt", name: "Keep.txt", isFolder: false, proof: { item } };
   const answer = await cache.removeTrashed([forged], new AbortController().signal);
@@ -977,6 +977,191 @@ test("a large Trash is emptied without holding the window, and is not read for e
   assert.ok(reads <= 3, `${reads} reads`);
   assert.equal(String(ui.toolbar().subtitle), "0 items");
 });
+
+// Delete Immediately of one row, as far as the question or the refusal.
+async function askDelete(ui, id) {
+  await ui.select(id);
+  await ui.listFocus();
+  await question(ui, () => ui.key("Backspace", true, true));
+}
+
+// Empty Trash and the press, as far as what is said of it.
+async function emptied(ui) {
+  await question(ui, () => ui.toolbar().trashActions.onEmpty());
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.dialogs().length === 1 && !String(ui.dialog().title).endsWith("?"));
+  return String(ui.dialog().description);
+}
+
+test("an item with no record that was replaced after it was listed is never removed", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  account.identities.set("Notes.txt", identified(Buffer.of(9)));
+  await askDelete(ui, "Notes.txt");
+  assert.equal(String(ui.dialog().description),
+    "“Notes.txt” was not deleted. The item in Trash has changed. Check Trash and try again.");
+  assert.equal(account.fs.removeFromTrash.mock.callCount(), 0);
+});
+
+test("a row stands for its own item and kind, and one read with no identity is refused", async t => {
+  const account = await home(t);
+  const cache = account.openCache();
+  const row = { id: "Notes.txt", name: "Notes.txt", kind: "file", identity: item };
+  const proof = async shown => (await cache.confirmTrash([shown]))[0].proof;
+  assert.equal(typeof await proof(row), "object");
+  assert.equal(await proof({ ...row, identity: undefined }), "unsupported");
+  await rm(join(account.trash, "Notes.txt"));
+  await mkdir(join(account.trash, "Notes.txt"));
+  assert.equal(await proof(row), "changed", "the question would have named a file");
+});
+
+test("two items of one shown name are told apart by where they were, or else by when", async t => {
+  const account = await home(t);
+  account.records.set("Report 2.pdf", { ...at("Documents/Report.pdf"), deletedAt: "2026-12-29T08:00:00" });
+  const ui = await trashScreen(t, account);
+  await askDelete(ui, "Report 2.pdf");
+  assert.match(String(ui.dialog().description), /deleted\. Date trashed: .+\. You can’t undo this\.$/);
+  assert.doesNotMatch(String(ui.dialog().description), /Original folder/);
+});
+
+test("what had left Trash by the press is said, and never as deleted by Files", async t => {
+  const account = await home(t);
+  removing(t, account, (name, _, real) => name === "Report.pdf" ? { kind: "missing" } : real());
+  const ui = await trashScreen(t, account);
+  assert.equal(await emptied(ui), "Deleted 3 of 4 items. “Report.pdf” was no longer in Trash. "
+    + "Original folder: Documents. Files didn’t delete it.");
+});
+
+test("when all had left Trash, Files says that it deleted none of them", async t => {
+  const account = await home(t);
+  removing(t, account, () => ({ kind: "missing" }));
+  const ui = await trashScreen(t, account);
+  assert.equal(await emptied(ui), "4 items were no longer in Trash. Files didn’t delete them. "
+    + "The first is “Report.pdf”. Original folder: Documents.");
+});
+
+test("what this session's other window deleted is not said to be another's doing", async t => {
+  const account = await home(t);
+  let calls = 0;
+  removing(t, account, (name, _, real) => calls++ ? { kind: "missing" } : real());
+  const cache = account.openCache();
+  const items = await cache.confirmTrash([{ id: "Report.pdf", name: "Report.pdf", kind: "file", identity: item }]);
+  const { signal } = new AbortController();
+  await cache.removeTrashed(items, signal);
+  const second = await cache.removeTrashed(items, signal);
+  assert.deepEqual([second.removed.length, second.gone.length, second.left.length], [1, 0, 0]);
+});
+
+const denied = { kind: "failed", reason: "system", code: "EACCES" };
+const halfway = { kind: "partial", reason: "failed", code: "EACCES", removed: 2, listed: 3, isMarked: true };
+for (const [name, answers, text] of [
+  ["a changed one, then no answer", { "Report.pdf": { kind: "changed" }, "Report 2.pdf": new Error("lost") },
+    "Files couldn’t confirm whether “Report.pdf” was deleted. Original folder: Downloads. "
+    + "2 other items are still in Trash. 1 other item was not deleted. Check Trash."],
+  ["a changed one, then one partly deleted", { "Report.pdf": { kind: "changed" }, Photos: halfway },
+    "Deleted 2 of 4 items. “Report.pdf” was not deleted. Original folder: Documents. The item in Trash has changed. "
+    + "Check Trash and try again. 1 other item is still in Trash. "
+    + "Some contents of 1 other item may already be deleted."],
+  ["two reasons", { "Report.pdf": denied, "Report 2.pdf": { kind: "failed", reason: "otherVolume" } },
+    "Deleted 2 of 4 items. “Report.pdf” is still in Trash. Original folder: Documents. "
+    + "You don’t have permission to make this change. 1 other item is still in Trash. Check Trash."],
+]) {
+  test(`what is said of several left speaks of each truly: ${name}`, async t => {
+    const account = await home(t);
+    removing(t, account, (key, _, real) => {
+      if (answers[key] instanceof Error) throw answers[key];
+      return answers[key] ?? real();
+    });
+    assert.equal(await emptied(await trashScreen(t, account)), text);
+  });
+}
+
+test("the selection in Trash stays with its item, not with the name", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  const other = Buffer.of(7);
+  account.identities.set("Report.pdf", identified(other));
+  account.records.set("Report.pdf", { ...at("Downloads/Salary.pdf"), item: other });
+  await writeFile(join(account.trash, "tick"), "");
+  await until(() => ui.ids().includes("tick"));
+  assert.deepEqual(ui.table().selected, []);
+});
+
+// An account of its own on the disk, with Kit's own calls.
+async function onDisk(t) {
+  const stand = globalThis.__kitHost;
+  const native = createRequire(import.meta.url)(addonPath());
+  globalThis.__kitHost = { ...native, drawOwnSvg: stand.drawOwnSvg };
+  const volume = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "changed-"));
+  t.after(async () => {
+    await rm(volume, { recursive: true, force: true });
+    globalThis.__kitHost = stand;
+  });
+  const files = join(volume, "files"), trash = join(volume, "trash/files");
+  for (const path of [files, trash, join(volume, "trash/info")]) await mkdir(path, { recursive: true });
+  const throwAway = async content => {
+    await writeFile(join(files, "Item"), content);
+    const bin = await open(join(volume, "trash")), from = await open(files);
+    const moved = await kit.moveToTrash({ directory: from, name: "Item" }, bin,
+      { path: Buffer.from("Item"), deletedAt: new Date() });
+    await bin.close();
+    await from.close();
+    assert.equal(moved.kind, "trashed");
+  };
+  const cache = new FolderCache(files);
+  t.after(() => cache.close());
+  const openTrash = cache.openHomeTrash.bind(cache);
+  cache.openHomeTrash = () => openTrash(volume);
+  const rows = async () => {
+    const bin = await cache.openHomeTrash();
+    try {
+      return (await cache.listTrash(bin)).map(entry => ({ ...entry, id: entry.key, name: entry.key }));
+    } finally {
+      await bin.directory.close();
+    }
+  };
+  const putBack = async () => {
+    const [row] = await rows();
+    const bin = await cache.openHomeTrash();
+    assert.equal((await cache.putBack(bin, row.target)).kind, "restored");
+    await bin.directory.close();
+  };
+  return { volume, files, trash, cache, throwAway, rows, putBack };
+}
+
+const CHANGES = {
+  "put back": [async a => a.putBack(), "gone"],
+  "put back, and another under its name": [async a => {
+    await a.putBack();
+    await rename(join(a.files, "Item"), join(a.files, "Kept"));
+    await a.throwAway("another");
+  }, "changed"],
+  "replaced": [async a => {
+    await writeFile(join(a.trash, "new"), "new");
+    await rename(join(a.trash, "new"), join(a.trash, "Item"));
+  }, "changed"],
+  "its files folder exchanged": [async a => {
+    await rename(a.trash, join(a.volume, "trash/old"));
+    await mkdir(a.trash);
+    await writeFile(join(a.trash, "Item"), "other");
+  }, "changed"],
+  "the Trash made a link": [async a => {
+    await rename(join(a.volume, "trash"), join(a.volume, "elsewhere"));
+    await symlink(join(a.volume, "elsewhere"), join(a.volume, "trash"));
+  }, "noTrash"],
+};
+for (const [name, [change, answer]] of Object.entries(CHANGES)) {
+  test(`between the question and the press, ${name}: nothing is removed`, { skip }, async t => {
+    const a = await onDisk(t);
+    await a.throwAway("old");
+    const items = await a.cache.confirmTrash(await a.rows());
+    await change(a);
+    const result = await a.cache.removeTrashed(items, new AbortController().signal);
+    assert.deepEqual([result.removed.length, answer === "gone" ? "gone" : result.left[0]?.reason], [0, answer]);
+    assert.equal(result.gone.length, answer === "gone" ? 1 : 0);
+  });
+}
 
 test("Kit empties a real Trash of the account, follows no link and keeps what arrived", { skip }, async t => {
   const stand = globalThis.__kitHost;
