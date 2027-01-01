@@ -16,6 +16,7 @@ A crash, `kill -9` or a power cut can lose **at most what was typed in the last 
 After a power cut SQLite may also lose its newest commits, as before (`synchronous=NORMAL`,
 [spec 10](../../specs/10-reactive-data.md#a-planned-update-and-an-abrupt-stop)).
 
-A second window shows the same held text and may go on typing in it. Another program's
-write to the same note does not replace text that waits: the write of it fails instead, and
-Notes keeps it on screen to be saved as a copy.
+Notes opens its library for itself alone, so no other program writes to it while Notes runs.
+Every editor in the app shows the same held text and may go on typing in it. Before Notes
+gets a second window, text whose write fails as its editor closes has to pass to an editor
+that stays (T3111); today it would be dropped.
