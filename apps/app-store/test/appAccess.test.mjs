@@ -4210,3 +4210,16 @@ test("an older Look can offer the build without proving the name, developer or v
     assert.deepEqual(label, { kind: "missing", reason: "not-known" });
   }
 });
+
+test("T851 an install that found no room offers Install again, with no new Look", async t => {
+  const s = await installing(t);
+  await act(s.current.install);
+  await s.calls.at(-1).answer({ job: "ours" });
+  await s.calls[1].progress(snapshot({ ...selectedJob, step: "failed", error: "NoRoom" }));
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.current.job.error, "NoRoom");
+  assert.equal(s.current.store.page.isLookDeferred, false);
+  await act(s.current.install);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List", "Install"]);
+  assert.deepEqual(s.calls.at(-1).parameters, { id, ...offer });
+});
