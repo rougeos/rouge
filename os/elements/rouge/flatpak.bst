@@ -36,7 +36,9 @@
 # copy starts, lock files that an ended one left in its /tmp are removed (task
 # T2802); 0023, an app that names folders of the person's is asked about each
 # and given those alone (task T2882); 0024, a linked app is given a SHELL that
-# is the environment's at a terminal (task T2970). Replaces
+# is the environment's at a terminal (task T2970); 0025, an app whose package
+# says that it only shows files is forwarded a document for reading alone
+# (task T3003, decision D239). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).

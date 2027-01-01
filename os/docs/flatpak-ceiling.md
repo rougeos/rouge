@@ -809,7 +809,9 @@ And, inside Flatpak, what it leaves as Flatpak has it:
 - the Documents portal's FUSE mount under `/run/flatpak/doc` and the
   forwarding of files (`--file-forwarding`, the `@@` arguments) are
   given whatever the `portal-service` lines say: the ceiling only decides
-  whether the app may call the Documents portal on the bus;
+  whether the app may call the Documents portal on the bus. A forwarded
+  file is given to read and write, and to read alone to an app whose package
+  says it only shows files (patch 0025, D239);
 - the accessibility bus's proxy keeps its built-in rules (the
   `org.a11y.atspi` calls every app makes); only `a11y-own` is capped;
 - `run devel` allows `--devel`, and `--devel` relaxes the seccomp filter

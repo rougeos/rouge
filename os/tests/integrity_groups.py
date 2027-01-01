@@ -233,6 +233,8 @@ GROUPS = {
         "G49",
         # What wakes a computer that does nothing (T2279): one boot, about 70 s of it waiting.
         "IW1",
+        # How often our services wake with a person signed in (T2279): one boot, about 3 minutes, waiting.
+        "IW2",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
         # The network of a person's apps and containers (T2143): one boot.

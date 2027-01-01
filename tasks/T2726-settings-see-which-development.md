@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T11:42Z
+updated: 2027-01-01T14:03Z
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -305,6 +305,7 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Open: T3023 (first press on Link), T3013 (Back), T3015 and T3016 (restart note and control).
 - 2027-01-01T11:42Z checked: Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 - 2027-01-01T11:42Z done
+- 2027-01-01T14:03Z Seen on the M1 Air with image 40: an environment’s page has the section of linked editors. A linked editor that runs there was not part of this batch.
 
 ## Result
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:37Z
+updated: 2027-01-01T16:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2986
@@ -113,3 +113,5 @@ If you stop a download yourself, Settings shows nothing about it today. The next
   - It holds all of T2987 on desktop 90, and replaces kit/t2987-on90 for landing.
   - It needs Kit’s reader (T3011) and, to be seen for real, the service (T3010).
 - 2027-01-01T11:37Z For image 41 the system says that a download waits for the network, and goes on by itself when it is back. On a metered connection it says so, and no longer that it failed. The design that waits for the owner already has words for both.
+- 2027-01-01T16:32Z Seen on image 41 (run 53164533031). Terminal's list says 'The first shell needs a download.' before, during and after the outage until New Shell is pressed; then 'Downloading…', '40.6 MB of about 388.3 MB', 'Your shell will open in Projects when the download finishes.', unchanged while offline, no word of the network.
+- 2027-01-01T16:33Z Image 41, x86_64: with the network gone during an environment’s first download, Terminal goes on saying “Downloading…” with “40.6 MB of about 388.3 MB”, and not a word of the network. Settings says nothing of a download at all. Once the network is back it goes on by itself and the shell opens. The sentences for it are in the preview that waits for the owner.

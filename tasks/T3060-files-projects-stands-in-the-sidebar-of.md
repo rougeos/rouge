@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:25Z
+updated: 2027-01-01T15:07Z
 parent: T2985
 ---
 
@@ -17,7 +17,7 @@ Both are to show the same places, from one list. Where there is no Projects fold
 
 ## Done when
 
-- [ ] One list of places for the window and the dialogs, with a test
+- [x] One list of places for the window and the dialogs, with a test
 - [ ] Seen on an installed image
 
 ## Log
@@ -30,3 +30,5 @@ Both are to show the same places, from one list. Where there is no Projects fold
   - Whole suite on Linux 1008 passed, 1 skipped; window check 225 passed (53143793872, 53143086084). The order of windows after Quit is T3057.
 - 2027-01-01T13:25Z Kit has joined it into desktop 92 (kit/joint-92, 2db3c50f0a).
 - 2027-01-01T13:25Z For later, seen by Kit: an open window keeps the names in the sidebar in the old language when the language is changed, until it opens again.
+- 2027-01-01T15:07Z checked: One list of places for the window and the dialogs, with a test
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.

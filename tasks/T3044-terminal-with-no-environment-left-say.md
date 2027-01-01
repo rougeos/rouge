@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:37Z
+updated: 2027-01-01T15:07Z
 blocked: Terminal cannot tell whether Developer Mode is on: its one call, List, answers the same either way, and it has no other source. Needs the system to say it (a field in List's reply), or other words. Nothing changed yet.
 parent: T3041
 ---
@@ -43,3 +43,4 @@ It joins with the words for downloads that wait for the owner (T2987).
   - Left: seen on an installed image, from image 41 with desktop 92 on.
 - 2027-01-01T12:37Z checked: With Developer Mode on and no environment, Terminal leads to the place where one is added
 - 2027-01-01T12:37Z checked: With Developer Mode off, and without an administrator account, the words are those of today
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T02:41Z
+updated: 2027-01-01T17:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T826
@@ -115,3 +115,10 @@ Lean: 1
   - Not linked: it is refused for the right reason now, and the system's question Link to an Environment comes by itself. Ghostty's own window speaks of configuration errors, which is not true.
   - Linked: its request is taken, but it asks for the shell of an account that the environment does not know, gets nothing and closes. With a shell named by hand it opens in the environment, in Projects.
   - The part that is ours is a task of its own.
+- 2027-01-01T16:16Z Found on the way (image 41, x86_64, 53162661916): Software installs the Flatport package of Visual Studio Code, whose request to start programs outside is shown as refused, and Settings still offers to link it. Whether that package works once it is linked is asked of its packagers.
+- 2027-01-01T17:22Z Flatport's Visual Studio Code 1.151.1, installed from Software and linked, on an x86_64 VM with image 41 (run 53169426590, 14 of 14).
+  - Before the install Software says 'Request Refused' for ssh-auth, devel and org.freedesktop.Flatpak. Linked by its switch in Settings, it does run commands in the environment: its terminal, before and after Open Folder, and a shell task of tasks.json gave Debian 13, user root, in ~/files/Alpha. A file edited and saved there, and a file the terminal wrote was seen in Files. ssh-auth and debugging (devel) were not tried.
+  - Unlinked with the app open: the running terminal ends and a new one does not start. The person reads only 'The terminal process "/run/flatpak/environment-shell" terminated with exit code: 137' and '... failed to launch (exit code: 1)', and the card Link to an Environment comes. The sentence 'this app is not linked to a dev environment' is what a command with no terminal gets; no terminal showed it.
+  - Quit and opened again: the terminal is the app's own sandbox shell, with no words, and ~/files/Alpha is not in it. The Explorer still lists the folder: the app keeps the read and write grant that Open Folder's dialog gave (seen in flatpak documents); that it reads through that grant is inferred.
+  - For comparison, the earlier check of a linked VS Code (run 53142853048, image 40) was Flathub's package, installed by command.
+- 2027-01-01T17:23Z Flatport’s package, the one that Software installs, works once it is linked (14 of 14, 53169426590), and the packagers have been told. So “Request Refused” for org.freedesktop.Flatpak on the page before the install is not the whole truth: the app gets commands in an environment, and only there, when a person links it. The words of T3053 should say that.

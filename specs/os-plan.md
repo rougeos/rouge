@@ -32,10 +32,10 @@ Brought up to 2027-01-01. What each image holds is in its task's list.
 
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The thirty-ninth image: on `main` since 2027-01-01, its own run goes; then the test PC, the checks in a virtual Mac, and the M1 laptop with the owner's word | An environment that downloads from the moment it is made (T2986), a linked terminal that finds the person's shell (T2988), menus of apps in a sandbox in the bar (T2981). |
-| 2 | One Home with files, apps, settings and the Trash in it (T2983), with the desktop's 90th build: its second trial goes; then the fortieth image | Every account is laid out anew, so it comes before people keep work on the machines. They are reset by hand, with the owner's word. |
-| 3 | Dev environments: a download that waits for the network (T3010), then which environment still has its old folders (T3015) | The first hour on the laptop, on any network. |
-| 4 | The default environment with Homebrew and containers in it (T2939), after the owner's answer; then two real editors from start to end (T2358) | Daily work in an environment. |
+| 1 | The forty-second image on the M1 laptop, which takes each image as soon as the checks in a virtual Mac are green; then the forty-third, with the desktop's 93rd build | The laptop as the daily machine: documents open from Files (T2992), a quiet computer at rest (T2279, T3046), a terminal that says why it ends (T3082), Flatport's source with its own name (T3073). |
+| 2 | Real editors in an environment on aarch64 (T2358): Visual Studio Code is through on x86_64 | Daily work on the laptop. |
+| 3 | Paid apps and purchases inside apps: the outline is written, the questions are with the owner (T3078) | Developers can plan for it; nothing is built before the answers. |
+| 4 | The default environment with Homebrew and containers in it (T2939), after the owner's answer | Daily work in an environment. |
 | 5 | Swap files of our own: the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
 | 6 | The next signing keys and the new names, after the owner's command (T2576, T2577) | The change of keys is tried before a first release. |
 | 7 | Hibernation of our own (T2713), after the swap files | A laptop that loses nothing in a week in a bag. |
