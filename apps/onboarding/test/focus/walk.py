@@ -54,7 +54,7 @@ class Ours(host_of.Ours):
         self.log = open(self.log_path, "w")
         self.comp = subprocess.Popen([host_of.COMPOSITOR, "--headless", "--size", "1280x800", "--scale", "1", "--renderer", "pixman",
                                       "--socket", self.socket, "--control", "--no-shell-folders",
-                                      "--shell", f"cd {APP} && exec {NODE} {CLI} start --bundle {BUNDLE} >>{self.app_log} 2>&1"],
+                                      "--shell", f"env -C {APP} {NODE} {CLI} start --bundle {BUNDLE} >>{self.app_log} 2>&1"],
                                      cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         if not wait(lambda: os.path.exists(self.ctl), 20):
             raise RuntimeError("our compositor did not start")
@@ -241,7 +241,7 @@ class Setup:
     # The way to Privacy, by Tab and Space or Return.
     def to_privacy(self):
         self.page("welcome")
-        self.starts("welcome", "welcome", None)
+        self.starts("welcome", "welcome", "setup-start")
         self.picture("welcome")
         self.tab_order("welcome")
         self.tab_to("setup-start")
@@ -280,16 +280,17 @@ class Setup:
         check(f"setup-focus.{self.host.name}.privacy.untouched", "checked" in (switch.get("states") or []),
               {"states": switch.get("states")})
 
-    def arrives(self, name):
-        """On the account panel, Full name has the keyboard and takes what is typed."""
+    def arrives(self, name, typing):
+        """On the account panel, Full name has the keyboard and takes what is typed. `typing`: letters that
+        no earlier arrival typed. The name that is there from before is selected or kept, as for any field
+        that gets the keyboard."""
         self.page("account", then=0.1)
         there = wait(lambda: "setup-full-name" in self.at(), 5)
-        before = self.value("setup-full-name") or ""
         self.say(f"account after {name}")
-        self.keys.text("hi")
-        typed = wait(lambda: self.value("setup-full-name") == before + "hi", 3)
+        self.keys.text(typing)
+        typed = wait(lambda: typing in (self.value("setup-full-name") or ""), 3)
         check(f"setup-focus.{self.host.name}.account.{name}", bool(there and typed),
-              {"keyboard": self.focused(), "typing arrived": bool(typed)})
+              {"keyboard": self.focused(), "the field holds": self.value("setup-full-name")})
         time.sleep(0.7)
 
     def back_to_privacy(self):
@@ -309,29 +310,29 @@ def computer(host):
         time.sleep(0.5)
         s.say("Space down on Continue")
         s.keys.state("space", "release")
-        s.arrives("space")
+        s.arrives("space", "ab")
         s.back_to_privacy()
         s.tab_to("setup-next")
         s.keys.key("Return")
-        s.arrives("return")
+        s.arrives("return", "cd")
         s.back_to_privacy()
         s.say("before a press by pointer, nothing was asked to move")
         s.click("setup-next")
-        s.arrives("pointer")
+        s.arrives("pointer", "ef")
         s.back_to_privacy()
         s.tab_to("setup-location")
         s.click("setup-next")
-        s.arrives("pointer-from-a-switch")
+        s.arrives("pointer-from-a-switch", "gh")
         s.back_to_privacy()
         s.tab_to("setup-location")
         s.keys.key("space")
         s.tab_to("setup-place")
         s.click("setup-next")
-        s.arrives("pointer-from-a-field")
+        s.arrives("pointer-from-a-field", "ij")
         s.back_to_privacy()
         s.tab_to("setup-access")
         s.click("setup-next")
-        s.arrives("pointer-from-the-bar")
+        s.arrives("pointer-from-the-bar", "kl")
         # Every later step of the account panel, and a redraw leaves the keyboard where it is.
         s.tab_order("account")
         s.tab_to("setup-password")
