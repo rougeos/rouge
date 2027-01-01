@@ -22,7 +22,8 @@ RESULTS = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results
 # Not under /tmp: no app is given a file from there.
 WORK = os.path.join(KIT, "tests", "results", "open-with-files", "work")
 ENTER, ESC, UP, DOWN = 28, 1, 103, 108
-PDF, PNG = b"%PDF-1.7\n", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
+# A file's kind goes by its name (kit/crates/core/src/opens.rs), in the test's own table of names.
+GLOBS = "50:application/pdf:*.pdf\n50:image/png:*.png\n"
 PREFIX = "open-with-org.example."
 
 
@@ -35,8 +36,11 @@ class Trial:
         shutil.rmtree(self.root, ignore_errors=True)
         for folder in ("home/files", "data/applications", "installed/applications", "config", "run", "bin"):
             os.makedirs(os.path.join(self.root, folder))
-        for file, content in files.items():
-            self.write(file, content)
+        os.makedirs(os.path.join(self.root, "image", "mime"))
+        with open(os.path.join(self.root, "image", "mime", "globs2"), "w") as f:
+            f.write(GLOBS)
+        for file in files:
+            self.write(file)
         for app in ("Alpha", "Beta"):
             self.entry(app, self.program(app), "application/pdf;")
         self.choices = os.path.join(self.root, "config", "mimeapps.list")
@@ -46,7 +50,8 @@ class Trial:
         rows = [{**row, "paths": [self.file(file) for file in row["paths"]]} for row in rows]
         env = {"OW_ROWS": json.dumps(rows), "KIT_APP_ID": "com.rougeos.OpenWithTrial", "HOME": os.path.join(self.root, "home"),
                "XDG_DATA_HOME": os.path.join(self.root, "data"), "XDG_CONFIG_HOME": os.path.join(self.root, "config"),
-               "XDG_DATA_DIRS": os.path.join(self.root, "installed") + ":/usr/share", "KIT_TEST_USER_MANAGER": "0",
+               "XDG_DATA_DIRS": os.path.join(self.root, "installed"), "KIT_TEST_USER_MANAGER": "0",
+               "KIT_TEST_IMAGE_SHARE": os.path.join(self.root, "image"),
                "KIT_TEST_OWN_FOLDER": os.path.join(self.root, "temporary"), **host.env()}
         env.setdefault("XDG_RUNTIME_DIR", os.path.join(self.root, "run"))
         self.a = App(bundle=BUNDLE, size="640x560", painter="cpu", n=0, cwd=os.path.dirname(HERE), env=env)
@@ -58,9 +63,9 @@ class Trial:
     def file(self, name):
         return os.path.join(self.root, "home", "files", name)
 
-    def write(self, name, content):
-        with open(self.file(name), "wb") as f:
-            f.write(content)
+    def write(self, name):
+        with open(self.file(name), "w") as f:
+            f.write(name)
 
     def program(self, app):
         path = os.path.join(self.root, "bin", app)
@@ -160,9 +165,9 @@ def trial(host, name, rows, files, run, default=None):
             t.stop()
 
 
-ONE = [{"id": "lease", "paths": ["Lease"]}]
-ASKED = [{"id": "lease", "paths": ["Lease"], "isAsked": True}]
-FILES = {"Lease": PDF}
+ONE = [{"id": "lease", "paths": ["Lease.pdf"]}]
+ASKED = [{"id": "lease", "paths": ["Lease.pdf"], "isAsked": True}]
+FILES = ["Lease.pdf"]
 
 
 def cancel(t):
@@ -194,7 +199,7 @@ def once(t):
     said = t.outcome()
     wait(lambda: t.got("Beta"), 10)
     check("open-with-files.return-opens-once", said.get("kind") == "answered" and said.get("appId") == "org.example.Beta" and [o["kind"] for o in said["opened"]] == ["delivered"] and "kept" not in said, said)
-    check("open-with-files.once-keeps-nothing", t.got("Beta") == ["Lease"] and not t.got("Alpha") and t.kept() == "", (t.got("Beta"), t.kept()))
+    check("open-with-files.once-keeps-nothing", t.got("Beta") == ["Lease.pdf"] and not t.got("Alpha") and t.kept() == "", (t.got("Beta"), t.kept()))
     check("open-with-files.chosen-said-first", [s["kind"] for s in t.said()] == ["chosen", "answered"], t.said())
     check("open-with-files.focus-back-after-open", *t.back())
 
@@ -223,7 +228,7 @@ def always(t):
     t.back()
     t.key(ENTER)
     wait(lambda: len(t.got("Alpha")) == 2, 15)
-    check("open-with-files.always.next-time-no-dialog", t.got("Alpha") == ["Lease", "Lease"] and "open-with-confirm" not in t.nodes(), (t.got("Alpha"), t.said()))
+    check("open-with-files.always.next-time-no-dialog", t.got("Alpha") == ["Lease.pdf", "Lease.pdf"] and "open-with-confirm" not in t.nodes(), (t.got("Alpha"), t.said()))
 
 
 def not_kept(t):
@@ -235,7 +240,7 @@ def not_kept(t):
         return
     said = t.outcome()
     wait(lambda: t.got("Alpha"), 10)
-    check("open-with-files.not-kept.opened-is-opened", said.get("kind") == "answered" and [o["kind"] for o in said["opened"]] == ["delivered"] and t.got("Alpha") == ["Lease"], said)
+    check("open-with-files.not-kept.opened-is-opened", said.get("kind") == "answered" and [o["kind"] for o in said["opened"]] == ["delivered"] and t.got("Alpha") == ["Lease.pdf"], said)
     check("open-with-files.not-kept.kept-says-why", said.get("kept") == {"kind": "choicesUnreadable"} and "org.example.Alpha" not in t.kept(), (said.get("kept"), t.kept()))
 
 
@@ -266,7 +271,7 @@ def several(t):
     t.key(ENTER)
     said = t.outcome()
     wait(lambda: len(t.got("Alpha")) == 2, 10)
-    check("open-with-files.several.both-open", [o["kind"] for o in said.get("opened", [])] == ["delivered", "delivered"] and t.got("Alpha") == ["Lease", "Deed"], (said, t.got("Alpha")))
+    check("open-with-files.several.both-open", [o["kind"] for o in said.get("opened", [])] == ["delivered", "delivered"] and t.got("Alpha") == ["Lease.pdf", "Deed.pdf"], (said, t.got("Alpha")))
 
 
 def several_kinds(t):
@@ -285,6 +290,12 @@ def changed(name, change, want):
         time.sleep(1)
         check(f"open-with-files.{name}", [o["kind"] for o in said.get("opened", [])] == [want] and not t.got("Alpha"), (said, t.got("Alpha")))
     return run
+
+
+def replaced(t):
+    """A folder of the same name: the one replacement that changes the kind, which goes by the name."""
+    os.remove(t.file("Lease.pdf"))
+    os.mkdir(t.file("Lease.pdf"))
 
 
 def default_chosen(t):
@@ -306,12 +317,12 @@ def main():
         trial(host, "always", ONE, FILES, always)
         trial(host, "not-kept", ONE, FILES, not_kept)
         trial(host, "not-started", ONE, FILES, not_started)
-        trial(host, "no-app", ASKED, {"Lease": PNG}, no_app)
-        trial(host, "several", [{"id": "both", "paths": ["Lease", "Deed"], "isAsked": True}], {"Lease": PDF, "Deed": PDF}, several)
-        trial(host, "several-kinds", [{"id": "both", "paths": ["Lease", "Photo"], "isAsked": True}], {"Lease": PDF, "Photo": PNG}, several_kinds)
-        trial(host, "deleted", ONE, FILES, changed("deleted", lambda t: os.remove(t.file("Lease")), "fileMissing"))
-        trial(host, "moved", ONE, FILES, changed("moved", lambda t: os.rename(t.file("Lease"), t.file("Moved")), "fileMissing"))
-        trial(host, "replaced", ONE, FILES, changed("replaced", lambda t: t.write("Lease", PNG), "kindNotOpened"))
+        trial(host, "no-app", [{"id": "photo", "paths": ["Photo.png"], "isAsked": True}], ["Photo.png"], no_app)
+        trial(host, "several", [{"id": "both", "paths": ["Lease.pdf", "Deed.pdf"], "isAsked": True}], ["Lease.pdf", "Deed.pdf"], several)
+        trial(host, "several-kinds", [{"id": "both", "paths": ["Lease.pdf", "Photo.png"], "isAsked": True}], ["Lease.pdf", "Photo.png"], several_kinds)
+        trial(host, "deleted", ONE, FILES, changed("deleted", lambda t: os.remove(t.file("Lease.pdf")), "fileMissing"))
+        trial(host, "moved", ONE, FILES, changed("moved", lambda t: os.rename(t.file("Lease.pdf"), t.file("Moved.pdf")), "fileMissing"))
+        trial(host, "replaced", ONE, FILES, changed("replaced", replaced, "kindNotOpened"))
         trial(host, "default", ASKED, FILES, default_chosen, default="Beta")
     finally:
         host.stop()

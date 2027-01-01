@@ -61,9 +61,9 @@ const Trial: FC = () => {
 
   return (
     <>
-    <Page keys={["Enter"]} onKeyDown={(e) => e.key === "Enter" && void open(selected)}>
-      <List label="Files" items={CASES.map((row) => ({ id: row.id, title: row.id }))} selected={selected} shouldAutoFocus testID="files" onSelectionChange={setSelected} onOpen={open} />
-    </Page>
+      <Page keys={["Enter"]} onKeyDown={(e) => e.key === "Enter" && void open(selected)}>
+        <List label="Files" items={CASES.map((row) => ({ id: row.id, title: row.id }))} selected={selected} shouldAutoFocus testID="files" onSelectionChange={setSelected} onOpen={open} />
+      </Page>
       {asked ? (
         <OpenWithFiles
           key={asks.current}
