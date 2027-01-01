@@ -53,6 +53,13 @@ const OverRow = tiwi.view`
   ps-[120px]
 `;
 
+// A control of an app's own whose place the app also reads (`measure`).
+const Measured = tiwi.view`
+  w-[40px]
+  h-[24px]
+  bg-surface-2
+`;
+
 const FieldBox = tiwi.view`
   w-[140px]
 `;
@@ -209,6 +216,7 @@ const App: FC = () => {
             <Text testID="over-text" className="select-text">
               Selectable words
             </Text>
+            <Measured testID="over-measured" measure onPress={() => {}} />
           </OverRow>
         ) : (
           <Page testID="page" initialScroll={mode === "scrolled-down" ? { offset: 14 } : undefined}>

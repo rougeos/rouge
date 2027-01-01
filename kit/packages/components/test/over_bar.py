@@ -3,7 +3,7 @@ is drawn under the bar does not (T3014). On our compositor, which takes a press 
 region for itself, with the window of test/app/overBar.tsx, at scale 1:
 
 - overlap: a row after the bar, pulled up over it: its button takes a click, and a drag that starts
-  on the button, on the field or on the selectable text does not move the window; a drag beside
+  on the button, on the field, on the selectable text or on a measured control does not move the window; a drag beside
   them does;
 - scrolled: a page that scrolls from 8 points inside the bar: a click in that strip on the page's
   button presses it, and a drag from it, or from the scroll bar's strip, does not move the window;
@@ -100,6 +100,8 @@ def overlap(ctl, app, tag):
     stays(ctl, tag + ".drag-on-button-stays", mid(button))
     stays(ctl, tag + ".drag-on-field-stays", mid(field))
     stays(ctl, tag + ".drag-on-text-stays", mid(text))
+    # A control whose place the app reads too (`measure`).
+    stays(ctl, tag + ".drag-on-measured-stays", mid(bounds(app, "over-measured")))
     moves(ctl, tag + ".beside-moves", (text[0] + text[2] + 80, mid(button)[1]))
 
 

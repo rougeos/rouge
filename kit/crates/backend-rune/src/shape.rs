@@ -281,12 +281,32 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId, st: &Style, bar: Op
     }
     let (order, around) = place(&h.tree(), id);
     let entry = parts.entry(id).or_insert_with(|| {
-        // A password field publishes its place to one value, which captures read too (capture.rs).
-        let drawn = if crate::capture::is_secret(n) { crate::live::shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone() } else { Live::new([0.0; 4]) };
-        Piece { part, drawn, is_clip, bar, order: Vec::new(), around: Vec::new() }
+        Piece { part, drawn: Live::new([0.0; 4]), is_clip, bar, order: Vec::new(), around: Vec::new() }
     });
+    // An element publishes its rectangle to one value, the last one given it. Where another of
+    // ours gives it the shared one later (a measured element, view.rs; a password field,
+    // capture.rs; a swiped one, swipe.rs), that one is read here too.
+    if is_published_elsewhere(h, n) {
+        entry.drawn = crate::live::shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
+    }
     (entry.part, entry.is_clip, entry.bar, entry.order, entry.around) = (part, is_clip, bar, order, around);
     e.drawn_rect_into(&entry.drawn)
+}
+
+/// Whether the node's drawn rectangle goes to the shared value of its, as well as here.
+fn is_published_elsewhere(h: &Host, n: &Node) -> bool {
+    let p = &n.props;
+    crate::capture::is_secret(n)
+        || p.listens(listen::MEASURE)
+        || p.measure
+        || p.zoomable.is_some()
+        || p.draggable.is_some()
+        || p.handle_of.is_some()
+        || (p.listens(listen::SWIPE) && !p.disabled)
+        || {
+            let tree = h.tree();
+            n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()))
+        }
 }
 
 /// Whether a press on the node is its own: it listens for one (a press, a double press, a held
