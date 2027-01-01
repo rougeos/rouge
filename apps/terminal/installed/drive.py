@@ -5,7 +5,7 @@ keyboard and pointer. A trial for a branch, not a check of the suite.
     drive.py x86 DISK.raw KEYS_DIR OUT PART...
     drive.py arm MACHINE_DIR OUT PART...     (MACHINE_DIR from `os/tools/mac-vm make`, never started)
 
-PART: resize, paste, focus. Every line `CHECK pass|FAIL name | detail` is the result."""
+PART: resize, resize70, paste, focus. Every line `CHECK pass|FAIL name | detail` is the result."""
 import base64
 import contextlib
 import json
@@ -145,7 +145,7 @@ class Box:
         time.sleep(0.15)
 
     def type(self, text, enter=False):
-        table = {**G7_SHELL_KEYS, ".": ("dot",), "/": ("slash",), "-": ("minus",), "_": ("shift", "minus")}
+        table = {**G7_SHELL_KEYS, ".": ("dot",), "/": ("slash",), "-": ("minus",), "_": ("shift", "minus"), "?": ("shift", "slash")}
         steps = []
         for ch in text + ("\n" if enter else ""):
             names = ("ret",) if ch == "\n" else table.get(ch) or (("shift", ch.lower()) if ch.isupper() else (ch,))
@@ -179,6 +179,7 @@ class Box:
 
     def drag(self, start, end):
         self.qmp([self.at(*start), self.button(True),
+                  self.at(start[0] + 1, start[1]), self.at(start[0] + 3, start[1]),
                   *[self.at(*(s + (e - s) * i / 4 for s, e in zip(start, end))) for i in range(1, 5)],
                   self.button(False)], 0.03)
         time.sleep(0.3)
@@ -235,6 +236,8 @@ class Box:
         say("account", o.strip(), o2.replace("\n", " "))
         wait_for(lambda: self.windows(), 120, 2)
         time.sleep(8)
+        # The session's own two windows, out of the way: a press beside ours raises no other.
+        v.run(f"{self.mgr} systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
         v.run(f"rouge-accounts admin {u} on")
         say("environment image:", v.run("python3 -I /run/g7/terminal-guest.py image /run/g7/term.tar 2>&1 | tail -3", timeout=300)[1])
         dev = self.guest("dev-on", f"--setenv=PW='{self.password}'")
@@ -337,7 +340,7 @@ class Box:
         left, top, right, bottom = self.pane()
         self.chord("shift", "home")
         time.sleep(0.5)
-        self.click(left + 1, top + self.ch / 2)
+        self.drag((left + 1, top + self.ch / 2), (left + 2 * self.cw + 2, top + self.ch / 2))
         self.chord("shift", "end")
         time.sleep(0.5)
         left, top, right, bottom = self.pane()
@@ -376,7 +379,8 @@ def prefix_same(first, then):
     return ""
 
 
-def resize(box):
+def resize(box, drags=28):
+    many = drags > 40
     box.measure()
     long = "abcdefghij" * 13
     box.script("gen", "printf '\\033[3J\\033[H\\033[2J'\nfor ((i=1;i<=120;i++)); do if ((i%10)); then printf 'row-%03d\\n' $i; "
@@ -393,19 +397,19 @@ def resize(box):
     first_size = (f0["width"], f0["height"])
     say("window before", f0)
     widths, heights = [520, 760, 600, 820, 480, 700, 640, 560], [380, 470, 420, 500, 360, 450, 400]
-    for i in range(70):
+    for i in range(drags):
         f = box.frame()
-        w, h = (box.final if i == 69 else (widths[i % 8] + i % 5 * 7, heights[i % 7]))
+        w, h = (box.final if i == drags - 1 else (widths[i % 8] + i % 5 * 7, heights[i % 7]))
         start = (f["x"] + f["width"] - 3, f["y"] + f["height"] - 3)
         box.drag(start, (min(1275, f["x"] + w - 3), min(795, f["y"] + h - 3)))
-        time.sleep(0.25)
-        if i % 10 == 9:
+        time.sleep(0.6)
+        if i % (10 if many else 4) == (9 if many else 3):
             box.line(f"echo at-{i + 1}")
     time.sleep(2)
     sizes = (box.read("sizes") or b"").decode().split("\n")
     seen = [s for i, s in enumerate(sizes) if s and (not i or s != sizes[i - 1])]
     f1 = box.frame()
-    check("T2916: the program heard 64 or more size changes", len(seen) - 1 >= 64,
+    check(f"T2916: the program heard {'more' if many else 'fewer'} than 64 size changes", (len(seen) - 1 > 64) == many,
           f"{len(seen) - 1} changes, first {seen[:3]}, last {seen[-3:]}, window {f1['width']}x{f1['height']}")
     box.line("kill %1")
     box.line("clear -x 2>/dev/null; echo before-close")
@@ -449,6 +453,8 @@ def resize(box):
     h3 = box.history("h3")
     gap = prefix_same(h1, h3)
     check("T2916: resized wider and narrower after reopening, the lines stay", not gap and numbered(h3) == want, gap)
+    if many:
+        return
     # A program in front: close, reopen, finish it.
     box.script("f", "echo earlier-mark; echo waiting-mark; cat >c4; echo finished-$?\n")
     box.line(". ./f")
@@ -660,6 +666,7 @@ def focus(box):
     check("focus: a new tab shows a new shell", two, (first, box.screens(), tabs_of(box)))
     box.listen()
     box.line("m=TWO;IGNOREEOF=20;set +m")
+    box.shot("new-tab")
     check("focus: typed text goes to the new tab with no click", who(box, "w1") == "TWO", who(box, "w1"))
     for n, answer in enumerate(("esc", "cancel", "ret")):
         box.clip("alpha\nbeta\n")
@@ -691,10 +698,12 @@ def focus(box):
     box.chord("ctrl", "shift", "t")
     wait_for(lambda: len(tabs_of(box)) == 2, 60, 1)
     box.listen()
-    box.line("m=THREE")
+    box.line("m=THREE;IGNOREEOF=20;set +m")
     ids = tabs_of(box)
     closed = len(ids) == 2 and box.press_node(f"terminal-tabs-{ids[0]}-close")
-    time.sleep(1)
+    time.sleep(1.5)
+    say("focused after the tab behind closed", focused(box), box.screens(), tabs_of(box))
+    box.shot("tab-behind")
     got = who(box, "w4")
     check("focus: closing the tab behind leaves the keyboard with the shell in front", closed and got == "THREE",
           (closed, got, focused(box)))
@@ -773,7 +782,7 @@ def main(argv):
         try:
             box.boot()
             box.start_terminal()
-            {"resize": resize, "paste": paste, "focus": focus}[part](box)
+            {"resize": resize, "resize70": lambda b: resize(b, 70), "paste": paste, "focus": focus}[part](box)
         except BaseException as e:  # noqa: BLE001
             import traceback
             traceback.print_exc()
