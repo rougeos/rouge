@@ -81,7 +81,7 @@ const SAMPLE: readonly Fake[] = [
       terminal.reset();
       void terminal.write(new TextEncoder().encode(output.join("\r\n"))).then(terminal.goLive);
     }, [pair, terminal]);
-    return { status: undefined, terminal, onResize: resize };
+    return { status: undefined, isLive: true, terminal, onResize: resize };
   }),
 ];
 

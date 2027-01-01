@@ -281,6 +281,7 @@ export interface TerminalConnection extends Pick<TerminalViewProps, "onResize"> 
  * into the same handle. On a change of pair, detach and mount a fresh view. */
 export function connectTerminal(
   pair: Session, terminal: TerminalHandle, initialSize: TerminalSize, signal: AbortSignal, onRefresh: SessionWindow["onRefresh"],
+  onLive?: (isLive: boolean) => void,
 ): TerminalConnection {
   const stop = new AbortController();
   const lifetime = AbortSignal.any([signal, stop.signal]);
@@ -305,9 +306,11 @@ export function connectTerminal(
           return terminal.write(event.bytes);
         case "replayed":
           live = current;
+          onLive?.(true);
           return terminal.goLive();
         case "disconnected":
           live = current = undefined;
+          onLive?.(false);
       }
     },
   }).finally(() => {
