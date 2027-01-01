@@ -407,6 +407,26 @@ test("the window restores only a selected page and size, and works without a sta
   assert.equal(await openWindowState(), undefined);
 });
 
+test("a window database that the last start still holds is asked for again, and what was saved comes back", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const open = t.mock.method(LiveDb, "openState", async () => ({ db }));
+  await openWindowState();
+  db.raw.exec("INSERT INTO windows (id, area, width, height) VALUES (1, 'sound', 840, 550)");
+  open.mock.resetCalls();
+  open.mock.mockImplementationOnce(async () => ({ reason: "inUse" }));
+  const saved = await openWindowState();
+  assert.equal(saved?.area, "sound");
+  assert.deepEqual(saved.size, { width: 840, height: 550 });
+  assert.equal(open.mock.callCount(), 2);
+});
+
+test("a window database that stays in use is given up after twenty more tries", async t => {
+  const open = t.mock.method(LiveDb, "openState", async () => ({ reason: "inUse" }));
+  assert.equal(await openWindowState(), undefined);
+  assert.equal(open.mock.callCount(), 21);
+});
+
 test("saving the page and size keeps a window detail added by a newer Settings", async t => {
   const db = await LiveDb.open(":memory:");
   t.after(() => db.raw.close());
