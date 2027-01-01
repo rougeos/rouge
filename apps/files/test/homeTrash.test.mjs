@@ -848,6 +848,9 @@ if (!skip && !process.env.CI) {
 test("Kit moves and restores in a disposable Home", { skip }, async t => {
   let unsupported = false;
   const exercise = async (t, base) => {
+    // With no watches, the cache drops a listing or reads it again by the clock.
+    // Time is the test's too: a slow disk must not decide what a check finds.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const { cache, volume, root, trash, listing, note } = await fixture(t, kit, base);
     const home = await open(root);
     const { directory } = await kit.identifyEntries(home, []).finally(() => home.close());
@@ -906,10 +909,20 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     await mkdir(folder);
     await writeFile(raw, "raw");
     await writeFile(literal, "literal");
+    // A window holds the folder that it shows, so the cache does not let it go.
+    const release = reopened.subscribe("\0ff", () => {});
     await reopened.preload("\0ff");
-    const moved = await reopened.moveToTrash(trash, "\0ff", reopened.get("\0ff"), "\0fe");
+    // Kit syncs the record before the move. A busy disk can hold that for longer
+    // than the cache waits before it lets a folder go (T3038).
+    const slow = { ...trash, fs: { ...kit, moveToTrash: async (...args) => {
+      const result = await kit.moveToTrash(...args);
+      t.mock.timers.tick(2_000);
+      return result;
+    } } };
+    const moved = await reopened.moveToTrash(slow, "\0ff", reopened.get("\0ff"), "\0fe");
     assert.equal(moved.kind, "trashed");
     assert.deepEqual(reopened.get("\0ff").entries.map(row => row.name), ["\\xFE"]);
+    release();
     assert.equal((await reopened.putBack(trash, moved.undo)).kind, "restored");
     assert.equal(await readFile(raw, "utf8"), "raw");
     assert.equal(await readFile(literal, "utf8"), "literal");
