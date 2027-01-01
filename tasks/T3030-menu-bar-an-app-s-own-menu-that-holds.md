@@ -1,11 +1,11 @@
 ---
 id: T3030
 title: Menu bar: an app's own menu that holds only Quit is not shown beside the app's name
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T14:50Z
+updated: 2027-01-01T16:33Z
 parent: T2981
 ---
 
@@ -23,8 +23,8 @@ One question: Files and Preview have no such menu. Does Command-Q quit them on o
 
 ## Done when
 
-- [ ] The bar shows the app’s name once for the four apps
-- [ ] Command-Q and Quit under the name quit an app of each kind, with and without such a menu
+- [x] The bar shows the app’s name once for the four apps
+- [x] Command-Q and Quit under the name quit an app of each kind, with and without such a menu
 - [x] A check reads the bar of an app in a sandbox
 
 ## Log
@@ -56,3 +56,11 @@ One question: Files and Preview have no such menu. Does Command-Q quit them on o
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41
 - 2027-01-01T14:50Z On main since desktop 91. Nobody works on it now: it waits for image 41, to be seen once there, and is then closed
 - 2027-01-01T14:50Z assigned: kit-coordinator
+- 2027-01-01T16:01Z Seen on image 41, x86_64 hosted (runs 53157634097, 53159741722): Notes, Terminal, Settings, Task Manager, Files, Software and Preview have their name once in the bar, and Quit under it quits each. Control-Q quits all but Terminal, which quits by Control-Shift-Q by its own table (Control-Q stays the shell's, also on the list of sessions).
+- 2027-01-01T16:33Z checked: The bar shows the app’s name once for the four apps
+- 2027-01-01T16:33Z checked: Command-Q and Quit under the name quit an app of each kind, with and without such a menu
+- 2027-01-01T16:33Z done
+
+## Result
+
+Seen on image 41: one name in the bar, and Quit works for Notes, Settings, Task Manager, Terminal and an app with menus of its own. Terminal quits with Control-Shift-Q, as Control-Q belongs to the shell in it.

@@ -206,7 +206,8 @@ def main():
                                  "--control", "--no-shell-folders", "--shell", f"{NODE} {CLI} start --bundle {BAR_APP}"],
                                 cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
-        said = lambda what: [ln.strip() for ln in open(log_path, errors="replace") if what in ln]
+        # (A line still being written has no end yet: it is read the next time.)
+        said = lambda what: [ln.strip() for ln in open(log_path, errors="replace") if what in ln and ln.endswith("\n")]
         picture = lambda: png_rows(ask(ctl, {"cmd": "picture"})["png"])
         shown = lambda: near(pixel(picture(), 1000, 14), BAR)
         ready = wait_for(lambda: os.path.exists(ctl), 15) and wait_for(shown, 40)

@@ -64,6 +64,7 @@ export const SetupZone: FC<SetupZoneProps> = (props) => {
       isLarge={isLarge}
       isStrong={isStrong}
       isBusy={isSaving}
+      isAwaitingContent={status !== "ready"}
       onBack={onBack}
       action={needsRetry ? t`Try Again` : undefined}
       onContinue={needsRetry ? retry : status === "ready" && value ? confirm : undefined}

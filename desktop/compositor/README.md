@@ -2803,6 +2803,11 @@ What a client can and cannot do today:
     app too.
   - A window's dialogs stay above it and come forward with it. A modal one opens over its middle and moves
     along with it.
+- **A window that its app makes larger or smaller** (T2309, T3070, `src/dialogs.rs`, `window_sized`): a
+  dialog keeps its top edge and its horizontal middle, any other window its top left corner. One that was
+  whole on its screen is moved only as far as it takes to stay whole; one larger than the screen's usable
+  area has its top left corner in it. Nothing moves for a size that the compositor asked for, while the
+  person moves or resizes the window, or for a window that the person pushed partly off.
 - **Text that the desktop puts in an app's field** (T1922, `src/text_input.rs`;
   [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
   the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's (step `text_input`).

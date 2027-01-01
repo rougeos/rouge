@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:16Z
+updated: 2027-01-01T19:14Z
 parent: T2726
 ---
 
@@ -47,3 +47,5 @@ A person who installs an editor in Software and comes back to Settings is to fin
   - Not tested: turning either switch on, and Software installing an app that asks from Flathub. The earlier finding stands: only an install by command, with Settings' window kept active, is not told to the page.
 - 2027-01-01T16:16Z checked: Seen on an installed image, with an editor installed from Software
 - 2027-01-01T16:16Z An editor installed from Software is on the environment’s page at once, with Settings still behind Software, and one installed by the system’s service with Settings in front too, 0.3 s after (image 41, x86_64, 53162661916). Left: the page that no longer blinks as it is read again, with desktop 93.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed

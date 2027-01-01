@@ -28,7 +28,7 @@ APPSG = os.path.join(HERE, "apps-service-guest.py")
 FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
-KEPT_CHECKS = 16  # as the next
+KEPT_CHECKS = 18  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_CHECKS = 97  # so that one that is not reached fails
 MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
@@ -195,6 +195,10 @@ def judge_links(ln):
         and heard("shell_terminal")[-3].endswith("/files/f33-extra")
         and heard("shell_terminal")[-2:] == ["<a  b><><$(id)>", "status=7"]
         and "in-the-environment" in str(ln.get("shell_typed", "")) and heard("shell_typed")[-1:] == ["status=5"],
+        "shell_says_the_link_ended": all(
+            word in str(ln.get("shell_ended", "")) for word in (
+                "dev environment has ended. You can link it again in Settings", "first=137",
+                "is not linked to a dev environment. You can link it in Settings", "second=1")),
         "shell_without_a_terminal": rc("shell_piped") == 0 and lines("shell_piped")[-1] == "in-the-app",
         "shell_without_bash": heard("shell_plain")[-4:] == ["no-bash", "uses=/bin/sh", "in-the-environment", "status=0"],
         "unlinked": refused("unlinked") and no_folder("unlinked_folder"),
@@ -742,13 +746,13 @@ def f30_kept(b):
     bad = [k for k, v in s["checks"].items() if not v]
     record("F30", "Flatport is in every account as the image has it, and a system update replaces its keys, and Flathub's key, in the accounts that exist",
            f"each of {KEPT_CHECKS} checks held: the image prefers our own source, then Flatport, then Flathub, and the apps' service lists them so; the account has "
-           "Flatport at its address, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
+           "Flatport at its address, under its collection, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
            "in the image: the sign-in adds it; its app comes from it, counts as confirmed, and gets its runtime from another source though the first has it "
            "too; org.freedesktop.Platform in its list is not used, by the service or the flatpak command; with both keys replaced at once while the person "
            "is signed out, the next sign-in leaves the account with the new two alone, the same source, no old catalogue, and an app that updates from it "
            "though another source has the same app, and what the old two sign is refused; the same for a source that the person switched off, which stays off "
-           "until they switch it on; Flathub's key replaced and then withdrawn in the image reaches an account that had the real one, while the person's "
-           "mirror, filter and switched-off source stay, and nothing is asked of Flathub's servers (os/docs/app-delivery.md, T1600, T2343)",
+           "until they switch it on, and which then gets a collection that the image has come to name; builds made for no collection or for another are refused, by the service and the flatpak command, as is a list signed by others or not at all; Flathub's key replaced and then withdrawn in the image reaches an account that had the real one, while the person's "
+           "mirror, filter and switched-off source stay, and nothing is asked of Flathub's servers (os/docs/app-delivery.md, T1600, T2343, T3073)",
            not bad and len(s["checks"]) == KEPT_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
 
 

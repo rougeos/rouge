@@ -93,6 +93,8 @@ wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 
 # The renderer's limits, checked (src/renderer_limits.rs).
 [dev-dependencies]
+# A commit with no frame drawn, for view.rs `undrawn_tests`.
+rune-runtime = { workspace = true, features = ["test-helpers"] }
 rune-font.workspace = true
 rune-svg.workspace = true
 rune-text-raster.workspace = true

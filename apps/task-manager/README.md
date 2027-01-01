@@ -34,6 +34,9 @@ whether the app is responding, Task Manager says only that it is still open.
 The selection tracks the original launches. A sandbox may outlive the
 unit that started it, so both actions use the live units of those launches.
 A new copy opened while the warning is visible must survive.
+While an app starts, a selection takes in what is then learned of the same
+launch: its first details, and units such as a sandbox's. It never does so
+while the warning is open.
 
 ## Checks
 

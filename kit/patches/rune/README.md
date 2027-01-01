@@ -4030,3 +4030,19 @@ In the pin since 2027-01-01: `a9c91521` (tag `pin-2027-01-01a`, the fork's branc
 Checked on the pin they were picked onto with our own checks of pictures, icons, text and fonts. None
 of them has a check of its own here. The renderer's tests that came with them are not compiled.
 
+## undrawn-window-tree.patch
+
+- **What**: `Runtime::accessibility_tree` (and `accessibility_json`) gives no nodes while fewer
+  boxes have been drawn than there are nodes; a client's text selection on a node past the drawn
+  boxes is refused.
+- **Why**: a window that has committed elements and has not drawn them yet (a new one, or a covered
+  one rebuilt) has no box to read for them, and the read ended the whole app (T3066).
+- **What could notice**: the tooling socket's `tree` gives `"accessibility": null` for such a window
+  (upstream `dev` at `1f4754c2` still reads past the end). A screen reader's tree is unchanged: it is
+  built only after a frame. Nothing on a frame's path changes.
+- **Used by**: `kit-backend-rune` (`inspect.rs`), which asks again until the window is drawn.
+- **Check**: `view.rs`, `undrawn_tests`, in `kit-backend-rune`: both fail without the patch, so the
+  branch lands with the pin that carries it.
+- **Status**: on the fork and in the pin since 2027-01-01: `d92bb6bf` (tag `pin-2027-01-01b`, the fork's branch
+  `patched-2027-01-01b`). Only the accessibility tree's code differs from the pin before it, `a9c91521`.
+

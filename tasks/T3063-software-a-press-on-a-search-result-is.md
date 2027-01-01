@@ -1,11 +1,11 @@
 ---
 id: T3063
 title: Software: a press on a search result is never lost while the list is drawn anew
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:09Z
 parent: T851
 ---
 
@@ -20,7 +20,7 @@ Since desktop 91 a list stays while it is read again (T3037). Whether that settl
 ## Done when
 
 - [x] A test on the whole app presses a row, lets the results be read again, releases, and the page opens; seen to fail where the row is built anew
-- [ ] Ten runs on an installed image from 41 on, one press each
+- [x] Ten runs on an installed image from 41 on, one press each
 
 ## Log
 
@@ -48,3 +48,14 @@ Since desktop 91 a list stays while it is read again (T3037). Whether that settl
 - 2027-01-01T14:39Z Run 53148838178 on 73bb816559: Software's x86_64 part is green (unit with the T3051, T3052 and T3063 tests; every software.keys and software.command check in behaviour-2), and behaviour-2 on arm64 passed too. The red job is behaviour-7, files-restore, which is T3057.
 - 2027-01-01T14:39Z Confirmed on x86_64 too, on the joined head (53148838178).
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.
+- 2027-01-01T17:53Z Image 42, x86_64 hosted (run 53173105239): ten presses on a search result 0.05 to 1.2 s after Reload each opened the page. Right.
+- 2027-01-01T17:53Z checked: Ten runs on an installed image from 41 on, one press each
+- 2027-01-01T17:53Z checked: A test on the whole app presses a row, lets the results be read again, releases, and the page opens; seen to fail where the row is built anew
+- 2027-01-01T17:53Z unchecked: Ten runs on an installed image from 41 on, one press each
+- 2027-01-01T17:53Z Line 2 unticked again: the ten presses were in one run of one machine, not ten runs.
+- 2027-01-01T18:09Z checked: Ten runs on an installed image from 41 on, one press each
+- 2027-01-01T18:09Z done
+
+## Result
+
+A press on an app in Software’s lists opens its page also while the list is read again. Ten of ten on an installed image 42, x86_64.

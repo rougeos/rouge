@@ -1,11 +1,11 @@
 ---
 id: T3035
 title: Software: menus and the usual keys, as our other apps have
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:01Z
+updated: 2027-01-01T17:01Z
 parent: T2981
 ---
 
@@ -21,7 +21,7 @@ No new button and no new look in the window. Checking for updates now has its ow
 
 - [x] Close Window and Quit work by their keys, also with the search field in use
 - [x] The bar shows Software’s menus while it is in front, and each command works from there
-- [ ] Seen on an installed image, on both processors
+- [x] Seen on an installed image, on both processors
 
 ## Log
 
@@ -40,3 +40,10 @@ No new button and no new look in the window. Checking for updates now has its ow
 - 2027-01-01T16:01Z Seen on image 41, x86_64 hosted (runs 53157809326, 53159646112, 53161366604): Control-W and Control-Q close and quit, also with the cursor in Search; the bar's Software, File, Edit and Go commands work. Alt-Left does nothing while the sidebar has the keyboard (T3054); Control-[ and the menu's Back work. arm64 not seen.
 - 2027-01-01T16:01Z checked: Close Window and Quit work by their keys, also with the search field in use
 - 2027-01-01T16:01Z checked: The bar shows Software’s menus while it is in front, and each command works from there
+- 2027-01-01T16:33Z All right on image 41, x86_64: Close Window, Quit, Find, Back and each menu. On the M1 Air the batch checks Quit and the menus; then it can be closed.
+- 2027-01-01T17:01Z checked: Seen on an installed image, on both processors
+- 2027-01-01T17:01Z done
+
+## Result
+
+Software has its menus in the bar, and the usual keys close its window, quit it, find and go back. Seen on image 41: each menu and key on x86_64, and Quit by key with the app’s start on the M1 Air.
