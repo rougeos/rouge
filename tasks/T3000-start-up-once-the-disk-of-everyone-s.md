@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-startup-mount
 area: os
 created: 2027-01-01
-updated: 2027-01-01T06:28Z
+updated: 2027-01-01T07:01Z
 ---
 
 ## Goal
@@ -33,3 +33,10 @@ Find the cause by starting the image until it happens again with the reason reco
   - The repair (try again in the same start, then start the account service) is written. Its test did not yet bring the fault about, so it is being repaired before the change counts as proved.
 - 2027-01-01T06:22Z Start loop ended: 482 starts on hosted runners (162, 140, 180), 334 after a power cut, 0 mounts failed by themselves (the 4 made to fail in each job were seen). The hunt for the cause stops here; a login in tests now prints why if it comes again. FM1's first runs proved nothing: its obstruction ran before /var was there.
 - 2027-01-01T06:28Z FM1 now fails the mounts only once /var is there and says when nothing was made to fail; it also judges the sign-in screen and the account's place in the list. FM2 keeps one mount failing and counts the tries. Both are running against the branch's image (green wanted) and main's image without the repair (red wanted). Trial files removed.
+- 2027-01-01T06:40Z The cause is found. It was seen a second time in main's run 53077814891, after an ordinary restart.
+  - When systemd mounts something, it first makes the folders above it. If another program makes the same folder in the same instant, systemd takes "it exists already" for an error and gives the mount up.
+  - Since the last move of the base, a step of bootc makes /var/lib at that very moment of every start.
+  - Shown on the test PC in a scratch folder: 1,004 mounts alone, none failed; 1,003 with a second program making the folder, one failed, with that message.
+  - The repair: our mounts wait for that step. The program that would have tried again is taken out, since the cause is gone.
+- 2027-01-01T06:43Z Cause found (by the coordinator): systemd makes the folders above a mount point itself, and the mount unit fails when another program makes one at the same moment; at our start bootc's early tmpfiles unit makes /var/lib just as the two folders below it are mounted. The retry is dropped. base/startup-mount-2 orders the two mounts after that unit, checked in S1; its image run and a before/after measurement are running.
+- 2027-01-01T07:01Z Measured on one hosted runner, 10 starts each way: both mounts are done at 5.50 s without the new line and 5.50 s with it (medians), userspace 4.19 s and 4.18 s; bootc's unit takes about 40 ms. No ordering cycle. The S1 row is red on main's image without the line. No other program was found that makes /var/lib/rouge before local-fs.target.

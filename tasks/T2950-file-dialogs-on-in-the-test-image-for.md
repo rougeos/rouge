@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T03:25Z
+updated: 2027-01-01T07:00Z
 parent: T935
 ---
 
@@ -49,3 +49,4 @@ They come together with a Files that serves them, first in image 37, after a tri
 - 2027-01-01T03:25Z checked: On an image, on both processors: a sandboxed app and one outside a sandbox open and save through Files, and Cancel works
 - 2027-01-01T03:25Z checked: With Files ended or not answering, the app hears so and nothing hangs longer than the 30 s of today
 - 2027-01-01T03:25Z The file dialogs pass on image 37 for arm64 as well, with the Files that the image holds: every row, in a sandbox and outside one. With Files ended or standing still, the app hears of it within 30 s. Left before this closes: a look on the test PC at whether a dialog can open behind other windows, seen once.
+- 2027-01-01T07:00Z Tried on the test PC with image 37: a dialog that names no window opens behind the window in use. It is a task of its own in Kit's area.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T04:58Z
+updated: 2027-01-01T06:41Z
 parent: T863
 ---
 
@@ -50,3 +50,4 @@ Not in image 36. The first one is the image whose desktop version has the progra
 - 2026-12-31T20:16Z Repaired after a remark of the Apps' coordinator: in G52 a judge that stopped after some true checks still counted as finished. It must now come to its last line and end without an error; tried with a judge that is interrupted, one that leaves early and one with a false check.
 - 2027-01-01T04:58Z G52 walked the real setup program on image 38, twice, with no network and with a cable: the account is made and signed in, and every answer is kept as it was given.
   - One fault, in both runs: on the account panel the field Full name does not have the keyboard as the panel comes; Tab takes one there. Apps has it with the likely cause. The test says it as a known fault until then, and judges all the rest.
+- 2027-01-01T06:41Z The setup program is in the TEST image on main (image 38), and a test walks it by the keyboard, offline and with a cable: green, but for the first field of the account panel (T2999, repaired for desktop 90). Left: the image starts this program instead of the stand-in, once that repair is in.

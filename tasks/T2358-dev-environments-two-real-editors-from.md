@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-31T16:38Z
+updated: 2027-01-01T07:00Z
 blocked: Waits for T2970 (the editors' own terminal) and T2939 (containers from inside); then both are tried again with no setting changed
 parent: T826
 ---
@@ -41,3 +41,8 @@ It waits for the links and the dialog.
 - 2026-12-31T16:38Z checked: A server started in the environment opens at localhost in the browser
 - 2026-12-31T16:38Z checked: What does not work is written down with its cause
 - 2026-12-31T16:38Z blocked: Waits for T2970 (the editors' own terminal) and T2939 (containers from inside); then both are tried again with no setting changed
+- 2027-01-01T07:00Z Tried on the test PC with image 37, VS Code and Zed from Flathub, both linked, no setting changed in either.
+  - VS Code: its terminal opens in the environment, in the project's folder. A file made there is in the project and belongs to the person.
+  - Zed: starts while linked, opens its project, and its terminals are in the environment.
+  - VS Code's Open Folder dialog comes in front with the keyboard (T2968), and Escape gives the keyboard back to VS Code.
+  - Left: containers from inside (T2939).
