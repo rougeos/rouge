@@ -292,9 +292,10 @@ class LinkedShell(unittest.TestCase):
         self.assertIn("33 111", terminal.said())
 
     def test_control_c_is_the_command_s(self):
-        # The command goes on after the first, and ends with its own status.
-        terminal = self.terminal("-c", "n=0; trap 'n=$((n+1)); echo got-$n; [ $n = 2 ] && exit 42' INT; "
-                                       "echo ready; while :; do sleep 0.05; done")
+        # The command goes on after the first, and ends with its own status. It answers outside its trap: bash holds
+        # back a Control-C that comes while it still handles the one before.
+        terminal = self.terminal("-c", "n=0; said=0; trap 'n=$((n+1))' INT; echo ready; while :; do sleep 0.05; "
+                                       "[ $n = $said ] || { said=$n; echo got-$n; [ $n = 2 ] && exit 42; }; done")
         terminal.listen("ready")
         terminal.type("\x03")
         terminal.listen("got-1")
