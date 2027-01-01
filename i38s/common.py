@@ -237,11 +237,11 @@ class Person:
     def add_environment(self, name, folders):
         """Through the dialog: Projects is there by default and is taken out unless asked for."""
         self.press(ENVS + "-new")
-        self.wait_node(ENVS + "-edit-name")
+        self.wait_node(ENVS + "-name")
         say("add dialog:", self.texts())
         self.shot("add-dialog-" + name)
         default = self.remove_buttons(ENVS + "-draft")
-        self.press(ENVS + "-edit-name")
+        self.press(ENVS + "-name")
         self.type(name)
         for folder in folders:
             if folder != "Projects":
@@ -253,7 +253,7 @@ class Person:
         say("add dialog before Add:", self.texts())
         self.shot("add-dialog-filled-" + name)
         self.press(ENVS + "-edit-confirm")
-        self.until("the dialog closed", lambda u: not self.node(ENVS + "-edit-name"), 40)
+        self.until("the dialog closed", lambda u: not self.node(ENVS + "-name"), 40)
         time.sleep(2)
         self.ui()
         return default

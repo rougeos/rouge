@@ -37,17 +37,6 @@ def a1():
 
 
 def a2():
-    p.press(ENVS + "-new")
-    p.wait_node(ENVS + "-edit-image")
-    p.press(ENVS + "-edit-image")
-    say("image menu nodes:", [n[:3] for n in p.nodes() if "option" in n[1] or "menu" in n[1]])
-    p.shot("image-menu")
-    p.d.key("esc")
-    time.sleep(1)
-    p.ui()
-    if p.node(ENVS + "-edit-name"):
-        p.d.key("esc")
-        time.sleep(1)
     default = p.add_environment_image("Work", ["Alpha", "Gamma"])
     envs = p.envs()
     w = envs.get("Work", {})
@@ -165,7 +154,7 @@ def a6():
     before = p.hashes("Alpha", "Beta", "Gamma", "Beside", "Projects")
     p.open_environment(w["id"])
     p.press(ENVS + "-rename")
-    p.wait_node(ENVS + "-edit-name")
+    p.wait_node(ENVS + "-name")
     say("rename dialog:", p.texts())
     p.type("Development")
     time.sleep(1)
@@ -219,19 +208,27 @@ p.add_environment_image = None
 
 def add_environment_image(name, folders):
     p.press(ENVS + "-new")
-    p.wait_node(ENVS + "-edit-name")
+    p.wait_node(ENVS + "-name")
     say("add dialog:", p.texts())
     p.shot("add-dialog")
     default = p.remove_buttons(ENVS + "-draft")
-    p.press(ENVS + "-edit-image")
-    options = [n for n in p.nodes() if ("option" in n[1] or n[1].startswith("menuitem")) and n[2]]
-    say("image options:", [(n[1], n[2], n[4]) for n in options])
-    other = next(n for n in options if not set(n[4] or []) & {"selected", "checked"})
-    S["image"] = other[2]
-    p.d.click(*p.point(p.window("com.rougeos.Settings"), other))
+    had = {(n[0], n[1], n[2]) for n in p.nodes()}
+    p.press(ENVS + "-image")
+    new = [n for n in p.nodes() if (n[0], n[1], n[2]) not in had]
+    say("image list nodes:", [(n[0], n[1], n[2], n[4]) for n in new])
+    p.shot("image-list")
+    other = next((n for n in new if n[2] and n[1] not in ("group", "text") and ("Ubuntu" in n[2] or "Fedora" in n[2])), None)
+    if other:
+        S["image"] = other[2]
+        p.d.click(*p.point(p.window("com.rougeos.Settings"), other))
+    else:
+        p.d.key("down")
+        p.d.key("ret")
     time.sleep(1)
     p.ui()
-    p.press(ENVS + "-edit-name")
+    say("the image field after choosing:", p.node(ENVS + "-image"), [t for t in p.texts() if "Ubuntu" in t or "Fedora" in t or "Debian" in t])
+    p.shot("image-chosen")
+    p.press(ENVS + "-name")
     p.type(name)
     for folder in folders:
         p.add_folder(ENVS + "-draft-add", folder)
@@ -241,7 +238,7 @@ def add_environment_image(name, folders):
     say("add dialog before Add:", p.texts())
     p.shot("add-dialog-filled")
     p.press(ENVS + "-edit-confirm")
-    p.until("the dialog closed", lambda u: not p.node(ENVS + "-edit-name"), 40)
+    p.until("the dialog closed", lambda u: not p.node(ENVS + "-name"), 40)
     time.sleep(3)
     p.ui()
     return default
