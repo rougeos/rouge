@@ -1,48 +1,50 @@
 #!/usr/bin/env bash
-# Review probes of Paste (T3072), second round. On a hosted runner:
+# Review probes of Paste (T3072), third round. On a hosted runner:
 #   os/tools/hosted start --arm64 --setup disks kit/files-copy-review -- apps/files/test/review/run.sh
 set -uo pipefail
 repo=$(cd "$(dirname "$0")/../../../.." && pwd)
 cd "$repo"
-mkdir -p build/volumes/broken
-for spec in ext4:8G small-btrfs:300M small-ext4:300M btrfs:4G; do
-  name=${spec%:*}; fs=${name#small-}
+mkdir -p build/volumes
+for spec in btrfs:8G ext4:8G; do
+  name=${spec%:*}
   truncate -s "${spec#*:}" "build/volumes/$name.img"
-  "mkfs.$fs" -q "build/volumes/$name.img"
+  if [ "$name" = ext4 ]; then mkfs.ext4 -q -N 1000000 "build/volumes/$name.img"; else mkfs.btrfs -q "build/volumes/$name.img"; fi
   mkdir -p "build/volumes/$name"
   sudo mount -o loop "build/volumes/$name.img" "build/volumes/$name"
   sudo chmod 0777 "build/volumes/$name"
 done
-# A volume whose middle of A/2 cannot be read.
-truncate -s 200M build/volumes/bad.img
-loop=$(sudo losetup -f --show build/volumes/bad.img)
-sectors=$(sudo blockdev --getsz "$loop")
-echo "0 $sectors linear $loop 0" | sudo dmsetup create review
-sudo mkfs.ext4 -q /dev/mapper/review
-sudo mount /dev/mapper/review build/volumes/broken
-sudo mkdir build/volumes/broken/A
-for i in 1 2 3; do sudo dd if=/dev/urandom of=build/volumes/broken/A/$i bs=1M count=8 status=none; done
-sudo sync
-start=$(sudo filefrag -v build/volumes/broken/A/2 | awk '$1=="0:"{gsub(/\./,"",$4); print $4}')
-sudo umount build/volumes/broken
-bad=$(( start * 8 + 8000 ))
-sudo dmsetup suspend review
-printf '0 %s linear %s 0\n%s 8 error\n%s %s linear %s %s\n' "$bad" "$loop" "$bad" $((bad+8)) $((sectors-bad-8)) "$loop" $((bad+8)) | sudo dmsetup load review
-sudo dmsetup resume review
-sudo mount -o ro,noload /dev/mapper/review build/volumes/broken
 kit/tests/ci/box.sh start --rust
 kit/tests/ci/box.sh run 'cd .. && tools/yarn install --immutable >/dev/null && cd kit && crates/node-host/build-addon.sh >/dev/null'
+box() { kit/tests/ci/box.sh run "cd ../apps/files && FILES_TEST_ROOT=/src/build/volumes/$1 KIT_ADDON=/src/kit/target/addon/kit_node_host.node timeout -k 5 ${LIMIT:-600} node test/review/$2" 2>&1 | grep -v ExperimentalWarning; }
 probe() { # fs, script, args...
   local fs=$1; shift
-  kit/tests/ci/box.sh run "cd ../apps/files && FILES_TEST_ROOT=/src/build/volumes/$fs FILES_SMALL_ROOT=/src/build/volumes/small-$fs \
-    KIT_ADDON=/src/kit/target/addon/kit_node_host.node timeout -k 5 ${LIMIT:-600} node test/review/$*" 2>&1 | grep -v ExperimentalWarning
+  box $fs "$*"
   echo "-- $fs $* ended $?"
-  sudo rm -rf build/volumes/"$fs"/review-* build/volumes/small-"$fs"/*-*
+  sudo rm -rf build/volumes/"$fs"/review-*
 }
-probe ext4 broken.mjs
-probe ext4 changing.mjs
-probe ext4 full.mjs
-probe btrfs full.mjs
-for n in 1000 4000 16000; do LIMIT=700 probe ext4 many.mjs $n 500; done
-sudo umount build/volumes/broken; sudo dmsetup remove review
+# The disk as a power cut would leave it, right after the copy is called done.
+for fs in btrfs ext4; do
+  for job in crash crashfile; do
+    echo "== $job $fs"
+    box $fs $job.mjs
+    cp --sparse=always "build/volumes/$fs.img" "build/volumes/after-$fs.img"
+    mkdir -p "build/volumes/after-$fs"
+    sudo mount -o loop "build/volumes/after-$fs.img" "build/volumes/after-$fs"
+    a=build/volumes/after-$fs/$job
+    echo "PROBE $job $fs: after the cut, entries at the destination: $(sudo find $a/To -mindepth 1 | wc -l), in the source: $(sudo find $a/From -mindepth 1 | wc -l); differences:"
+    sudo diff -rq --no-dereference $a/From $a/To 2>&1 | head -5
+    echo "PROBE $job $fs: lines of difference $(sudo diff -rq --no-dereference $a/From $a/To 2>&1 | wc -l)"
+    sudo umount "build/volumes/after-$fs"; rm "build/volumes/after-$fs.img"
+    sudo rm -rf build/volumes/$fs/$job build/volumes/$fs/review-*
+  done
+done
+for fs in btrfs ext4; do
+  echo "== $fs"
+  probe $fs words.mjs
+  probe $fs ends.mjs
+  probe $fs show.mjs
+done
+for fs in ext4 btrfs; do
+  for n in 1000 4000 16000; do LIMIT=700 probe $fs many.mjs $n 500; done
+done
 exit 0

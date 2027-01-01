@@ -4,7 +4,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { home, say, session, tree } from "./common.mjs";
+import { home, say, session, transferReadings, tree, words } from "./common.mjs";
 
 const self = fileURLToPath(import.meta.url);
 async function midway(s) {
@@ -36,9 +36,13 @@ if (process.argv[2] === "child") {
     await new Promise(done => child.once("exit", done));
     const s = await session(h, database);
     await delay(300);
+    const readings = transferReadings(s.queue);
+    readings.subscribe({}, () => {});
+    const drawn = (readings.get().evidence ?? []).filter(record => record.isCutFolder);
+    for (const record of drawn) say("after", how, "notice says", words(record.result));
     const arrived = (await readdir(join(h, "To/Photos"))).length;
     say("after", how, "folder To/Photos holds", arrived, "of 6000;",
-      "rows the views draw:", s.queue.snapshot().transfers.length, "(notices are NO_NOTICES);",
+      "rows the views draw:", s.queue.snapshot().transfers.length, "; notices drawn:", drawn.length, ";",
       "saved:", JSON.stringify(s.requests.read().map(r => [r.state, r.result?.kind, r.progress?.items])),
       "reason for a window:", s.queue.windowReason(new Set()) ?? "none");
   }

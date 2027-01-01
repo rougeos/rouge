@@ -7,7 +7,8 @@ import * as fs from "@rouge-kit/fs";
 import { folderCopier } from "../../src/folderCopy.ts";
 import { FolderCache } from "../../src/folderCache.ts";
 import { TransferRequests } from "../../src/transferRequests.ts";
-import { missingText, outcome } from "../../src/transferText.ts";
+import { copyAttributes } from "../../src/copyAttributes.ts";
+import { missingText, notKeptText, outcome } from "../../src/transferText.ts";
 
 export const root = process.env.FILES_TEST_ROOT;
 const app = fileURLToPath(new URL("../..", import.meta.url));
@@ -49,7 +50,7 @@ export async function tree(base, files) {
 }
 
 export const kit = {
-  copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
+  copyAttributes, copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
   identifyEntries: fs.identifyEntries, openFolder: fs.openFolder,
 };
 
@@ -77,5 +78,5 @@ export async function copy(from, name, to, { as = name, ops = kit, copier = fold
 export function words(result) {
   const line = result.folder ? "The original folder is unchanged." : "The original file is unchanged.";
   const stopped = result.kind === "canceled";
-  return JSON.stringify({ outcome: outcome(result, "copy"), below: missingText(result) ?? (stopped ? line : undefined) });
+  return JSON.stringify({ outcome: outcome(result, "copy"), below: missingText(result) ?? notKeptText(result) ?? (stopped ? line : undefined) });
 }
