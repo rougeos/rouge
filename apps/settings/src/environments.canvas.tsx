@@ -45,6 +45,9 @@ const sample = (start: readonly DevelopmentEnvironment[]): readonly Fake[] => [
   fake(useEnvironments, function useSampleEnvironments() {
     const [environments, setEnvironments] = useState(start);
     useEffect(() => {
+      if (!environments.some(one => one.setup.kind === "fetching")) {
+        return;
+      }
       const timer = setTimeout(() => setEnvironments(list => list.map(one => {
         const { setup } = one;
         if (setup.kind !== "fetching") {
