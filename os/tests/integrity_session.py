@@ -2387,7 +2387,9 @@ def t_desktop_watch():
         return all(checks.values())
 
     def typed():
-        for key in (*"g42trial12345", "ret"):
+        # Escape first, as the locked screen asks: one that comes to the front
+        # without being picked takes no other key before it (T1940).
+        for key in ("esc", *"g42trial12345", "ret"):
             press_key(qsock, key)
         return True
 
