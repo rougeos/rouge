@@ -20,8 +20,9 @@ hand:
 
 Aliases are resolved first: the list holds canonical names only.
 
-Beside them the list names Files for folders (inode/directory), only in an
-image where Files' own entry declares that kind.
+Beside them the list names Files for folders (inode/directory), and Preview
+for JPEG and PNG pictures and PDF documents (task T2995), each only in an
+image where the app's own entry declares the kind.
 
 The text kinds that rule 1 leaves out (scripts, and JSON through JavaScript)
 would still end at the refusing entry in a person's session where the one
@@ -73,6 +74,14 @@ PROGRAMS = ("application/x-executable", "application/x-sharedlib", "application/
 UNNAMED = "application/octet-stream"
 FOLDER = "inode/directory"
 FILES_ID = "com.rougeos.Files.desktop"
+# Preview's entry is in the image's own app installation (delivery/core.bst),
+# which a product image does not carry.
+CORE_APPS = "usr/share/rouge/flatpak/core/exports/share/applications"
+PREVIEW_ID = "com.rougeos.Preview.desktop"
+PREVIEW_KINDS = ("image/jpeg", "image/png", "application/pdf")
+# The kinds an app of ours keeps though others may declare them: its entry and
+# folder, and the kinds. A line only for a kind its entry declares.
+KEPT = ((APPS, FILES_ID, (FOLDER,)), (CORE_APPS, PREVIEW_ID, PREVIEW_KINDS))
 EDITOR_ID = "com.rougeos.test.TextEditor.desktop"
 TEXT = "text/plain"
 
@@ -150,11 +159,12 @@ def groups(path):
 def defaults(root):
     """{kind: entry} of the list an image must carry."""
     want = {k: ENTRY_ID for k in derive(os.path.join(root, MIME))[0]}
-    files = os.path.join(root, APPS, FILES_ID)
-    if os.path.exists(files):
-        opens = [v for g, ps in groups(files) if g == "[Desktop Entry]" for k, v in ps if k == "MimeType"]
-        if FOLDER in ";".join(opens).split(";"):
-            want[FOLDER] = FILES_ID
+    for folder, name, kinds in KEPT:
+        entry = os.path.join(root, folder, name)
+        if os.path.exists(entry):
+            opens = [v for g, ps in groups(entry) if g == "[Desktop Entry]" for k, v in ps if k == "MimeType"]
+            declared = ";".join(opens).split(";")
+            want.update({k: name for k in kinds if k in declared})
     return want
 
 
@@ -291,10 +301,13 @@ def check():
     kinds = sorted(k for k, v in want.items() if v == ENTRY_ID)
     print(f"not_opened_kinds={len(kinds)} {' '.join(kinds)}")
     print(f"folders={want.get(FOLDER, 'no default')}")
+    print("preview_kinds=" + " ".join(k for k in PREVIEW_KINDS if want.get(k) == PREVIEW_ID))
 
     home = tempfile.mkdtemp()
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": home, "XDG_CURRENT_DESKTOP": "Rouge",
-           "XDG_DATA_HOME": f"{home}/data", "XDG_CONFIG_HOME": f"{home}/config"}
+           "XDG_DATA_HOME": f"{home}/data", "XDG_CONFIG_HOME": f"{home}/config",
+           # As a session has it, with the image's own apps (Flatpak's exports).
+           "XDG_DATA_DIRS": f"/{os.path.dirname(CORE_APPS)}:/usr/share"}
     try:
         # The program: status 0, one line that does not name the file.
         name = f"{home}/a name to keep quiet"
@@ -483,6 +496,21 @@ def self_test():
         edit(root, LIST, f"{FOLDER}={FILES_ID}\n", "")
         _, bad = check_list(root)
         say(any(f"{FOLDER} is missing" in b for b in bad), "Files in the image and no line for folders", bad)
+        # Preview's entry is an app's of the image's installation, as Flatpak exports it: a link.
+        for n, (what, declares, given) in enumerate([("Preview that declares its kinds", "image/jpeg;image/png;application/pdf;", PREVIEW_KINDS),
+                                                     ("Preview that declares one of them", "application/pdf;", ("application/pdf",))]):
+            root = image(f"preview-{n}")
+            put(root, f"{CORE_APPS}/real", f"[Desktop Entry]\nExec=preview %F\nMimeType={declares}\n")
+            os.symlink("real", os.path.join(root, CORE_APPS, PREVIEW_ID))
+            write(root)
+            _, bad = check_list(root)
+            with open(os.path.join(root, LIST), encoding="utf-8") as f:
+                text = f.read()
+            has = tuple(k for k in PREVIEW_KINDS if f"{k}={PREVIEW_ID}\n" in text)
+            say(has == given and not bad, what, f"given {list(has)}; {bad or 'accepted'}")
+            edit(root, LIST, f"application/pdf={PREVIEW_ID}\n", "")
+            _, bad = check_list(root)
+            say(any("application/pdf is missing" in b for b in bad), f"{what}, and no line for PDF", bad)
         root = image("partial")
         put(root, f"{MIME}/types", "text/plain\n")
         put(root, f"{MIME}/subclasses", "")

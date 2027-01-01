@@ -11,3 +11,5 @@ com.rougeos.TestSample
 com.rougeos.Cosmos
 # com.rougeos.Notes (delivery/notes.bst, T2853): its library is in its own data folder.
 com.rougeos.Notes
+# com.rougeos.Preview (delivery/preview.bst, T2995): it sees the documents the person opens with it, and no folder.
+com.rougeos.Preview
