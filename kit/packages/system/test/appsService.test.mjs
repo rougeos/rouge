@@ -837,7 +837,9 @@ test("the readers and the interface file name the same fields, words and errors"
   }
   // What only a NoFramework failure has.
   appsService.watch.read(make(methods.Watch.answer, "Watch", { words: { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } }));
-  assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
+  // `Look` has the folder's type of `Access`, but never says which folders the person has.
+  const unsaid = ["Look.folders.missing"];
+  assert.deepEqual([...declared].filter((f) => !read.has(f)), unsaid, "fields of the file that are not read");
   assert.deepEqual([...read].filter((f) => !declared.has(f) && !later.includes(f)), [], "fields read that the file does not have");
   for (const [name, parameters] of [
     ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["About", ["id"]], ["Refresh", ["source"]], ["Watch", []],
