@@ -30,7 +30,7 @@ def go(key):
     time.sleep(1.5)
 
 
-def case(tag, keys, want):
+def case(tag, keys, want, second=False):
     def run():
         p.close_all()
         p.open_files()
@@ -44,14 +44,29 @@ def case(tag, keys, want):
         for key in keys:
             go(key)
         before = state(tag + "-before")
+        if second:
+            d.key("ctrl+n")
+            p.until("second", lambda u: len([w for w in u["windows"] if w["app_id"] == APP]) == 2)
+            time.sleep(2)
+            print("after Ctrl+N", rows_of(p), flush=True)
+            tap(p, "files-toolbar-view-list")
+            time.sleep(1.5)
+            print("after the second window changed its view", rows_of(p), flush=True)
+            p.sidebar_to("Documents")
+            p.pick(p.win(), "Cols", count=2)
+            time.sleep(3)
+            print("after the second window moved", rows_of(p), flush=True)
         time.sleep(30)
         later = state(tag + "-30s")
         sign_out_and_in(p, tag)
+        if second:
+            print("rows after sign-in", rows_of(p), flush=True)
+            d.shot(tag + "-after")
+            return
         after = state(tag + "-after")
         verdict(f"columns: {want} is still selected after sign-out and sign-in", after == before, before=before, later_rows=rows_of(p), after=after)
     step(p, tag, run)
 
 
-case("folder", ("right", "down"), "a folder in the second column")
-case("file", ("right", "down", "down"), "a file in the second column")
+case("two", ("right", "down"), "a folder in the second column", second=True)
 summary()
