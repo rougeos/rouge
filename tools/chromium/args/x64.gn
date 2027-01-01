@@ -1,0 +1,25 @@
+# The settings of Chrome's own releases, with Chromium's name and codecs.
+
+# Full optimization: ThinLTO, CFI, no checks of debug builds.
+is_official_build = true
+is_debug = false
+is_component_build = false
+# Chromium's own name and pictures, not Google Chrome's.
+is_chrome_branded = false
+# Use the release's PGO profile (2 = use). The default of an official build,
+# written so that a missing profile is an error and not a slower program.
+chrome_pgo_phase = 2
+# No debug data: nothing reads crash reports here, and it costs disk and link
+# time. It changes no instruction. Google's releases keep line tables (1).
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+# Codecs as Chromium builds them. H.264 and AAC are the owner's open question.
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"
+# Plain ninja on this machine: no remote compiler, no store of pieces.
+use_siso = false
+use_remoteexec = false
+
+target_os = "linux"
+target_cpu = "x64"

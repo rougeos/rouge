@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-31T17:14Z
+updated: 2026-12-31T22:28Z
 ---
 
 ## Goal
@@ -73,3 +73,8 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 - 2026-12-31T17:14Z On main as 77407f1f68, alone.
   - Last full run 52994557374: 67 jobs green, one red: the row "a join that a sleep cuts". It passed when repeated on the same image (53001994669) and was red once on image 34, before this move. It has its own task, T2972.
   - Main's own run is 53006127401. This task closes when that is green.
+- 2026-12-31T21:56Z Main's own run of the base move ended red on arm64 only: the build was cut by our time limit of 126 minutes during the cold rebuild. No element failed, and what was built is saved. Image 36, which stands on this base, is green in full and is on main now (ac8e24c499); this task closes with main's run of it.
+- 2026-12-31T22:28Z Main's own run of the base move is read to the end: besides arm64's time limit two groups were red, and neither is a fault of the system.
+  - Setup (G30): all 40 of its checks were green, then the test missed the automatic login, because two lines of the kernel's fell into the middle of it. The tests now know the login there too: tried on the text of that run, where the old mark finds nothing.
+  - Credentials: one start took 20.9 s of 18, on a machine whose disk stood still for 2.2 s.
+  - Both groups are green in image 36's full run on the same base. The task closes with main's run of 36 (53044526551).
