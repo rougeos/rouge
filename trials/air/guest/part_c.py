@@ -129,6 +129,26 @@ def named(shell, want):
     return None
 
 
+def card_point(desk, shell, tile, item):
+    """Where to press ITEM of the card that the dock's TILE has open: (point, what it was reckoned
+    from), or None. The card is a surface of its own, and what it holds has its places in it."""
+    dock, slot = shell.extents(tile[0]), shell.extents(tile[1])
+    unit = dock[2] / desk.width
+    whole, at = shell.extents(item[0]), shell.extents(item[1])
+    # The dialog: the largest thing in the card's surface that is smaller than it (the rest is shadow).
+    inside = [e for e in (shell.extents(p) for p in shell.walk(item[0]))
+              if e and 0 < e[2] < whole[2] and 0 < e[3] < whole[3] and e[0] <= at[0] and e[1] <= at[1]
+              and e[0] + e[2] >= at[0] + at[2] and e[1] + e[3] >= at[1] + at[3]]
+    if not inside:
+        return None
+    card = max(inside, key=lambda e: e[2] * e[3])
+    over = desk.height - (dock[3] - slot[1]) / unit
+    middle = (slot[0] + slot[2] / 2) / unit
+    point = [round(middle + (at[0] + at[2] / 2 - (card[0] + card[2] / 2)) / unit),
+             round(over - PANEL_GAP - (card[1] + card[3] - (at[1] + at[3] / 2)) / unit)]
+    return point, {"dock surface": dock, "slot": slot, "card surface": whole, "card": card, "item": at, "press": point}
+
+
 def keyboard_open_folder(box, shell, button):
     """Open Folder by Return, and whether the card answers any key (T2760)."""
     desk = box.desk
@@ -180,23 +200,13 @@ def open_folder(box, app):
     button = until(lambda: named(shell, "Open Folder"), 10, 1)
     if not check("C.dock: its card opens again", button):
         return
-    dock, slot = shell.extents(tile[0]), shell.extents(tile[1])
-    unit = dock[2] / desk.width
-    whole, at = shell.extents(button[0]), shell.extents(button[1])
-    # The dialog: the largest thing in the card's surface that is smaller than it (the rest is shadow).
-    inside = [e for e in (shell.extents(p) for p in shell.walk(button[0]))
-              if e and 0 < e[2] < whole[2] and 0 < e[3] < whole[3] and e[0] <= at[0] and e[1] <= at[1]
-              and e[0] + e[2] >= at[0] + at[2] and e[1] + e[3] >= at[1] + at[3]]
-    if not inside:
+    place = card_point(desk, shell, tile, button)
+    if not place:
         skip("C.dock: Open Folder by the pointer", "the desktop gives no bounds of the card's dialog")
         desk.key("esc")
         return
-    card = max(inside, key=lambda e: e[2] * e[3])
-    over = desk.height - (dock[3] - slot[1]) / unit
-    middle = (slot[0] + slot[2] / 2) / unit
-    point = [round(middle + (at[0] + at[2] / 2 - (card[0] + card[2] / 2)) / unit),
-             round(over - PANEL_GAP - (card[1] + card[3] - (at[1] + at[3] / 2)) / unit)]
-    fact("C.dock: places", {"dock surface": dock, "slot": slot, "card surface": whole, "card": card, "button": at, "press": point})
+    point, places = place
+    fact("C.dock: places", places)
     desk.shot("C-card-before-the-press")
     desk.click(*point)
     came = until(lambda: desk.windows(APP), 30)

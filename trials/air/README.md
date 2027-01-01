@@ -1,6 +1,6 @@
 # The apps batch on an installed computer
 
-Checks the first-party apps of image 40 on a real computer, over ssh, in an account made for tests.
+Checks the first-party apps of images 40 to 42 on a real computer, over ssh, in an account made for tests.
 It gives input through devices of its own (uinput), so it acts on whatever is in front: before every
 press and key it asks whether the test account's session is in front and unlocked, and stops if it
 is not or if nothing answers. Nothing plays a sound, and no setting of the computer is changed.
@@ -8,7 +8,7 @@ is not or if nothing answers. Nothing plays a sound, and no setting of the compu
 ## What must be there before
 
 - A TEST image (the session's compositor needs its control socket), python3 and root over ssh with a
-  key. The computer is on the network: parts b and d download.
+  key. The computer is on the network: parts b and d download (and h, run without b).
 - Two files, made by whoever owns the computer:
   - `/run/rouge-apps-test-account`: root's, not writable by others, the account's name (`qa`) and a
     newline;
@@ -26,7 +26,7 @@ From a computer with this folder, with `AIR_HOST` and `AIR_KEY` set:
 
     python3 -B trials/air/run.py --account qa all
 
-`all` is `account-open a b f c d e clean`. The sleep check is not in it (below). Parts can be named
+`all` is `account-open a b f c d e h clean`. The sleep check is not in it (below). Parts can be named
 one by one.
 
 | Part | What it does | About |
@@ -38,6 +38,7 @@ one by one.
 | c | Files: Trash and Undo, windows after Quit, Open Folder from the dock | 100 s |
 | d | Notes takes typing; Software installs, opens and removes Pixelorama | 90 s |
 | e | Settings against the system: battery, Wi-Fi, Bluetooth, sound outputs, environments, Back | 90 s |
+| h | Preview (PNG, JPEG, a PDF of three pages, damaged files, two windows); Cosmos; ten quick picks in Task Manager; Developer Mode off under an open shell, and on again | TIME |
 | clean | takes away what the parts made and lists what is left | 5 s |
 | account-close | signs the account out and wipes it | 5 s |
 
@@ -48,7 +49,14 @@ A computer with no battery, Wi-Fi, Bluetooth or sound output gets `SKIP` with th
 Known on image 40, as failures: Software ignores Quit by keys (T3035) and Files opens one window
 after Quit (T3033), both until image 41; Open Folder on a dock card does nothing by Return (T2760).
 Task Manager drops a selection made just after an app's start and says nothing (T3067, known until
-desktop 93). No line holds the name of a network or of a Bluetooth device; pictures can show one.
+desktop 93).
+
+Part h needs Preview (image 40 on) and, for Command-Q there, image 41. Files opens documents from
+image 42; before that h opens them from the dock's Downloads card and says so (`SKIP`). Its ten
+quick picks must all stay from desktop 93 on. Its two pages for Cosmos are served to the computer
+itself (127.0.0.1:8767) by a unit of the test account, and a name that cannot resolve stands for no
+network: the computer's network is never touched. A tree that keeps rows' old places (T3075) is said
+as a fact, and the row is found by what is selected. No line holds the name of a network or of a Bluetooth device; pictures can show one.
 
 ### Sleep
 

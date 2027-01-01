@@ -5,7 +5,7 @@ from report import check, fact
 from session import App, until
 
 APPS = ["com.rougeos.Files", "com.rougeos.Terminal", "com.rougeos.Notes", "com.rougeos.Store", "com.rougeos.Settings",
-        "com.rougeos.TaskManager", "com.rougeos.Cosmos"]
+        "com.rougeos.TaskManager", "com.rougeos.Cosmos", "com.rougeos.Preview"]
 
 
 class NoDesk:
@@ -26,12 +26,18 @@ def run(box):
     person = box.person
     for ident in APPS:
         App(NoDesk(person), ident, "").quit_hard()
+    # With Developer Mode off nothing removes an environment: on for that, and off after it.
+    if envs.records(person):
+        envs.developer_mode(person, True)
     said = envs.remove_all(person)
     check("clean: the environments are removed", not said and not envs.records(person), said)
     if envs.developer_mode(person, False) not in ("done", "already"):
         fact("clean: Developer Mode", "could not be turned off")
     person.run("sh", "-c", 'find "$HOME/files" -name "air-*" -prune -exec rm -rf {} + ; '
                            'rmdir "$HOME/files/Projects" 2>/dev/null; rm -f "$HOME/config/environments/first-made"; true')
+    # Part h's page server and its way to read Preview's window.
+    person.systemctl("stop", "air-h-web.service")
+    person.in_manager("flatpak", "override", "--user", "--reset", "com.rougeos.Preview")
     trash = person.trash
     person.run("sh", "-c", f'rm -rf {trash}/files/air-* {trash}/info/air-*.trashinfo 2>/dev/null; true')
     left = made(person) + [f"environment {i}" for i in envs.records(person)]

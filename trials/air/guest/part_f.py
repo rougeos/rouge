@@ -45,17 +45,19 @@ def pick(box, app, victim=None, started=None, settle=1.0, say_it=False):
     found = until(lambda: row(app)[0], 20, 0.2)
     if not found:
         return False
-    w = box.desk.window(APP)
-    x, y, wide, high = found["bounds"]
-    point = (x + wide / 2, y + high / 2)
     # Read once more at the moment of the press: a list sorted by processor time moves.
     nodes, name, line = notes_row(app)
+    w = box.desk.window(APP)
+    x, y, wide, high = (name or found)["bounds"]
+    point = (x + wide / 2, y + high / 2)
     under = [str(n.get("label") or n.get("value")) for n in nodes if (n.get("label") or n.get("value")) and n["bounds"][3] < 60
              and n["bounds"][0] <= point[0] <= n["bounds"][0] + n["bounds"][2]
              and n["bounds"][1] <= point[1] <= n["bounds"][1] + n["bounds"][3]]
     after_start = round(time.monotonic() - started, 1) if started else None
     box.desk.click(w["x"] + point[0], w["y"] + point[1])
     time.sleep(settle)
+    if not right_row(box, app, w, point):
+        return False
     if say_it:
         fact("F.pick", {"s after Notes' window": after_start, "row's top when found": round(y), "at the press": name and round(name["bounds"][1]),
                         "under the pointer": under[:4], "the Notes line": " ".join(dict.fromkeys(line))[:80],
@@ -63,6 +65,42 @@ def pick(box, app, victim=None, started=None, settle=1.0, say_it=False):
                         "its windows": victim and len(box.desk.windows(victim.id))})
         fact("F.pick: then", state(app))
     return True
+
+
+def table_rows(app):
+    """The table's rows by their key, the app's id: {key: node}."""
+    prefix = "taskManager-table-"
+    return {i.removeprefix(prefix): n for i, n in app.ids().items() if i.startswith(prefix) and n.get("role") == "row" and n.get("bounds")}
+
+
+def selected_rows(app):
+    return [k for k, n in table_rows(app).items() if "selected" in (n.get("states") or [])]
+
+
+def right_row(box, app, w, point):
+    """After a new order the tree can keep the rows' old places (T3075), and a press aimed by it hits
+    another row. Judged by the row that is selected, by its name: where it is another's, the other
+    places of rows are tried. No selection at all is left as it is (T3067)."""
+    got = selected_rows(app)
+    if not got or got == [VICTIM]:
+        return True
+    fact("F.pick: the place the tree gave for Notes selected another row (T3075)", got[:2])
+    box.desk.shot("F-another-row")
+    places = sorted({round(n["bounds"][1] + n["bounds"][3] / 2) for n in table_rows(app).values()} - {round(point[1])})
+    for y in places:
+        box.desk.click(w["x"] + point[0], w["y"] + y)
+        time.sleep(0.4)
+        if selected_rows(app) in ([VICTIM], []):
+            return True
+    check("F.pick: Notes' row can be pressed", False, {"selected": selected_rows(app)[:2], "places tried": len(places)})
+    return False
+
+
+def names_victim(app):
+    """The question names Notes: nothing else is ever confirmed."""
+    node = app.ids().get("taskManager-confirm")
+    said = words(node) if node else app.texts()
+    return any("\u201cNotes\u201d" in t for t in said)
 
 
 def words(node):
@@ -124,13 +162,17 @@ def force(box, app, victim, started):
     if not check("F.force: Force Quit asks, and its question stays (selected again if dropped)", outcome == "stays", {"outcome": outcome, **seen}):
         desk.shot("F-no-question-again")
         return
+    if not check("F.force: the question names the app of the test", names_victim(app), app.texts()[-8:]):
+        desk.shot("F-other-name")
+        desk.key("esc")
+        return
     app.press("taskManager-confirm-confirm", seconds=5)
     if not check("F.force: Force Quit ends the app", until(lambda: not desk.windows(VICTIM) and not measure.processes(victim), 20, 1),
                  {"windows": len(desk.windows(VICTIM))}):
         desk.shot("F-force")
 
 
-def at_once(box, app, victim, times=10):
+def at_once(box, app, victim, times=10, part="F", must_keep=False):
     """Pick and Force Quit at once after the app's start: how often the selection is dropped, and
     whether the window says so. Nothing is confirmed."""
     desk = box.desk
@@ -165,9 +207,14 @@ def at_once(box, app, victim, times=10):
             until(lambda: QUESTION not in app.ids(), 5, 0.2)
     closed = outcomes.get("closed by itself", 0)
     fact("F.force at once after the start", {"tries": tries, "outcomes": outcomes, "the line said": sorted(said)})
-    check(f"F.force at once: no question closes by itself, and a dropped selection is said{KNOWN if silent and not closed else ''}",
-          tries and not closed and not silent,
-          {"tries": tries, "closed by itself": closed, "dropped with an empty line": silent})
+    said_of = {"tries": tries, "closed by itself": closed, "dropped with an empty line": silent}
+    if must_keep:
+        kept = outcomes.get("stays", 0)
+        check(f"{part}.taskmanager: {times} quick picks after the app's start all keep the pick (needs desktop 93: T3067)",
+              kept == times, {**said_of, "kept": kept, "the line said": sorted(said)})
+    else:
+        check(f"{part}.force at once: no question closes by itself, and a dropped selection is said{KNOWN if silent and not closed else ''}",
+              tries and not closed and not silent, said_of)
 
 
 def run(box):

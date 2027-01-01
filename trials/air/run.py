@@ -26,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # What gives the most first, should the turn be cut short.
-ALL = ["account-open", "a", "b", "f", "c", "d", "e", "clean"]
+ALL = ["account-open", "a", "b", "f", "c", "d", "e", "h", "clean"]
 PARTS = ALL + ["g-before", "g-after", "sleep", "account-close"]
 REMOTE = "/run/rouge-air"
 

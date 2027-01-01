@@ -29,7 +29,7 @@ from session import OUT, STATE, Desk, Person, require_test_account  # noqa: E402
 from uinput import Devices  # noqa: E402
 
 # Seconds a part may take.
-LIMITS = {"account-open": 300, "account-close": 120, "a": 420, "b": 900, "c": 420, "d": 420, "e": 360, "f": 420,
+LIMITS = {"account-open": 300, "account-close": 120, "a": 420, "b": 900, "c": 420, "d": 420, "e": 360, "f": 480, "h": 1200,
           "g-before": 600, "g-after": 180, "clean": 240}
 NO_INPUT = ("account-open", "account-close", "clean")
 

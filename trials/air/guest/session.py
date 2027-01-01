@@ -152,10 +152,12 @@ class Desk:
             part.write_bytes(data)
             part.chmod(0o600)
             part.rename(path)
+            return path
         except Stop:
             raise
         except Exception as e:  # noqa: BLE001
             say("no picture", name, type(e).__name__)
+            return None
 
     # -- input, in the screen's points
     def move(self, x, y):

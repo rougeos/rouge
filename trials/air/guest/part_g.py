@@ -84,9 +84,10 @@ def files_current(box):
 
 def before(box):
     desk, person = box.desk, box.person
+    # Part h turns Developer Mode off at its end, and the environments' files stay.
+    said = envs.developer_mode(person, True)
     ids = envs.records(person)
     if not ids:
-        said = envs.developer_mode(person, True)
         ids = until(lambda: envs.listed(person) and envs.records(person), 30, 2)
     if not ids:
         person.run("mkdir", "-p", f"{person.user}/Projects")
