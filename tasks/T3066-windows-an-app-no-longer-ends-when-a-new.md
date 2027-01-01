@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T14:36Z
+updated: 2027-01-01T19:14Z
 parent: T3027
 ---
 
@@ -49,3 +49,5 @@ A window that is not drawn yet answers that it has nothing, or a moment later, a
 - 2027-01-01T14:33Z checked: Reading a window that has opened and is not drawn yet no longer ends the app, in a check that is red before, on both processors
 - 2027-01-01T14:35Z Every other action a client can ask, read in the renderer: none reads a box that has not been drawn. No further guard.
 - 2027-01-01T14:36Z Repaired and read: 240 of 240 under load on both processors, where 9 of 240 ended before. No other action of a screen reader has the same gap. It needs a move of the renderer's pin, with its own whole runs, and goes first into desktop 93
+- 2027-01-01T15:25Z In desktop 93's first whole run (53153132819): 41 jobs green, both new checks green on arm64 and x86_64, macOS green with the new renderer pin. Its one red is T3057's. Left: 93 on main
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed

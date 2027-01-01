@@ -1,11 +1,11 @@
 ---
 id: T3076
 title: Clipboard: an app puts files on it and reads what is there
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T16:14Z
+updated: 2027-01-01T18:57Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ By reading: the renderer has `text/uri-list` both ways, and the compositor lets 
 ## Log
 
 - 2027-01-01T16:14Z Taken by Kit for desktop 94. The interface is settled with Apps: native.copy with files, native.readClipboard for a press or a command only, useClipboard for what a menu asks. Begins when one of the running pieces is done
+- 2027-01-01T16:52Z started
+- 2027-01-01T16:52Z Given to an agent on kit/t3076-clipboard, from desktop 93's branch. First: whether the renderer's list of files works for the clipboard and not only for dragging
+- 2027-01-01T16:58Z First code on kit/t3076-clipboard: by reading, the renderer carries a list of files both ways; a trial in a hosted job is next
+- 2027-01-01T17:41Z Trial under our compositor in a hosted job: files copied in one instance are read in a second, by key, menu and button; no renderer patch needed so far. Checks for order, refusals and a program of another kind are being run
+- 2027-01-01T18:57Z Checks in hosted jobs on both processors pass: files copied in one instance are read in another with real keys, both orders with a program that is not ours, refusals, long and bad lists, a source that never answers; each condition broken on purpose once turned its check red. The full kit run is on the branch head. On macOS reading works; that other apps get the copied files is still being looked at

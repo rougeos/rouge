@@ -1,11 +1,11 @@
 ---
 id: T3048
 title: Dock: Return on Open Folder in a folder’s card does nothing
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:40Z
 parent: T2760
 ---
 
@@ -33,3 +33,10 @@ Not known: whether the card has the keyboard at all when it was opened with the 
 - 2027-01-01T13:16Z checked: The ring shows where the keyboard is, or no element says that it has it
 - 2027-01-01T13:18Z Read by the coordinator and joined into desktop 92 (984e55502a): Return opens the folder, or the file that has the keyboard. Left: seen on an installed system with 92
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42
+- 2027-01-01T17:25Z Image 42, x86_64 hosted (run 53171716428): Return and Space on Open Folder in the dock's Downloads card (opened with the pointer) open Downloads in front, 2 of 2 each. Right.
+- 2027-01-01T17:31Z done
+- 2027-01-01T18:40Z Open Folder's ring: the card's picture was looked at only through the tree, which says the button has the keyboard.
+
+## Result
+
+Seen on image 42 with real keys: Return and Space on Open Folder in a folder's card open the folder.
