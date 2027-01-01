@@ -541,7 +541,7 @@ def t_setup_walk():
         until = time.time() + 5
         while not (at := says("focused full") == "yes") and time.time() < until:
             time.sleep(0.3)
-        ev.append(f"--- {case}  KNOWN FAULT (T2944): Full name has the keyboard as its panel comes: {'yes, repaired: judge it' if at else 'no'}")
+        ev.append(f"--- {case}  KNOWN FAULT (T2944): Full name has the keyboard as its panel comes: {'yes, repaired: judge it' if at else 'no, it is at ' + says('where')}")
         print(ev[-1], flush=True)
         need("the keyboard reaches Full name", reaches("full"))
         need("announcements are counted", says("watch", 20) == "yes")
