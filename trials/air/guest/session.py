@@ -281,6 +281,8 @@ class App:
     def press(self, ident, seconds=20, count=1, right=False):
         at = until(lambda: self.place(ident), seconds)
         if not at:
+            # The picture while the window is still there: a part closes its apps on the way out.
+            self.desk.shot(f"missing-{ident}")
             raise LookupError(f"{ident} is not in {self.word}'s window")
         time.sleep(0.3)
         self.desk.click(*(self.place(ident) or at), count=count, right=right)

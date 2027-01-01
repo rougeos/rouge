@@ -173,7 +173,7 @@ def open_folder(box, app):
         desk.key("esc")
         return
     keyboard_open_folder(box, shell, button)
-    # By the pointer, as image 39's own check did: the card is centred over its tile, 8 points above it.
+    # By the pointer, as image 39's own check did.
     app.quit_hard()
     if not named(shell, "Open Folder"):
         desk.click(*dock_place(desk, shell, *tile))

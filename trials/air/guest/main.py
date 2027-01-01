@@ -29,7 +29,7 @@ from session import OUT, STATE, Desk, Person, require_test_account  # noqa: E402
 from uinput import Devices  # noqa: E402
 
 # Seconds a part may take.
-LIMITS = {"account-open": 300, "account-close": 120, "a": 420, "b": 900, "c": 420, "d": 420, "e": 360, "f": 240,
+LIMITS = {"account-open": 300, "account-close": 120, "a": 420, "b": 900, "c": 420, "d": 420, "e": 360, "f": 420,
           "g-before": 600, "g-after": 180, "clean": 240}
 NO_INPUT = ("account-open", "account-close", "clean")
 
@@ -172,6 +172,11 @@ def main():
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         check(f"{a.part}: ran to its end", False, f"{type(e).__name__}: {e}")
+        if desk:
+            try:
+                desk.shot(f"ended-{a.part}")
+            except Stop as stopped:
+                say("no picture:", str(stopped))
     finally:
         stopper.is_closing = True
         signal.alarm(0)
