@@ -192,7 +192,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       void native.focusFirst(activePaneRef.current);
     }
   }, [path]);
-  const kept = room?.path === path ? room.panes * PANE_WIDTH : 0;
+  const kept = room?.path === path && room.panes > panes ? room.panes * PANE_WIDTH : 0;
 
   return (
     <Strip
@@ -204,7 +204,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
         setFirst(Math.floor(x / PANE_WIDTH));
       } : undefined}
     >
-      <Trail role="none" style={kept ? { minW: Math.max(kept, width ?? 0) } : undefined}>
+      <Trail role="none" testID={`${testID}-trail`} style={kept ? { w: kept } : undefined}>
         {paths.map((place, index) => {
           // A deep path must not open every ancestor before its current
           // folder. Keep the end and a spare pane beside the scrolled area.
