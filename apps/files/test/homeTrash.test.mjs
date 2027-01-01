@@ -1132,9 +1132,12 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     assert.equal(await readFile(aside, "utf8"), "new");
     assert.equal(await readFile(payload, "utf8"), "replacement");
     assert.equal((await readTrashItem(trash, first.undo.key)).kind, "read");
-    assert.deepEqual(await reopened.listTrash(fresh), [
+    // The row is the replacement's own: its identity, and nothing of the record of what it replaced.
+    const listed = await reopened.listTrash(fresh);
+    assert.deepEqual(listed.map(({ identity, ...row }) => row), [
       { key: first.undo.key, kind: "file", target: undefined, deletedAt: undefined },
     ]);
+    assert.ok(listed[0].identity.length && !Buffer.from(listed[0].identity).equals(first.undo.item));
     await assert.rejects(readFile(note), { code: "ENOENT" });
 
     const folder = Buffer.concat([Buffer.from(root + "/"), Buffer.of(0xff)]);
