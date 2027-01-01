@@ -108,8 +108,31 @@ test("Update that comes where Remove stood alone takes no press at once", async 
 });
 
 test("a row in Library offers Open only for an app with a window", async t => {
-  const row = createElement(LibraryTile, { app, onPress() {} });
+  const row = createElement(LibraryTile, { app, isBusy: false, onPress() {} });
   assert.deepEqual(await buttons(t, row, "open"), ["Open"]);
   assert.deepEqual(await buttons(t, row, "noWindow"), []);
   assert.deepEqual(await buttons(t, row, "unknown"), []);
+});
+
+test("Open on a row that a job has left takes no press at once; on a row with no job it does", async t => {
+  const now = { at: 1000 };
+  t.mock.method(Date, "now", () => now.at);
+  let opened = 0;
+  const opening = fake(useOpenApp, () => ({ availability: "open", status: "idle", open: () => opened++ }));
+  const element = isBusy => createElement(Fakes, { fakes: [opening] },
+    createElement(LibraryTile, { app, isBusy, onPress() {} }));
+  let screen;
+  await act(() => { screen = create(element(false)); });
+  t.after(() => act(() => screen.unmount()));
+  const press = () => act(() => screen.root.findByType(Button).props.onPress());
+  await press();
+  assert.equal(opened, 1);
+  await act(() => screen.update(element(true)));
+  assert.equal(screen.root.findAllByType(Button).length, 0);
+  await act(() => screen.update(element(false)));
+  await press();
+  assert.equal(opened, 1);
+  now.at += 1100;
+  await press();
+  assert.equal(opened, 2);
 });

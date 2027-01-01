@@ -3,6 +3,7 @@ import { AppIcon, Button, Column, Icon, Pressable, Row, Spinner } from "@rouge-k
 import { chevronRight } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { SettledButton } from "./settledButton.tsx";
 import type { Listing } from "./useMarket.ts";
 
 //
@@ -18,6 +19,8 @@ interface AppTileProps {
   readonly showsPublisher?: boolean;
   /** The app has been asked to open and has not answered. */
   readonly isOpening?: boolean;
+  /** Open came to the row while the person looked at it. */
+  readonly isOpenInPlaceOfAnother?: boolean;
   readonly onPress: () => void;
   /** Where given, Open stands at the row's end. */
   readonly onOpen?: () => void;
@@ -107,7 +110,7 @@ const Summary = tiwi.text`
 //
 
 export const AppTile: FC<AppTileProps> = props => {
-  const { app, rank, isBusy, percent, status, showsPublisher, isOpening, onPress, onOpen } = props;
+  const { app, rank, isBusy, percent, status, showsPublisher, isOpening, isOpenInPlaceOfAnother, onPress, onOpen } = props;
   const { name, publisher, summary } = app;
   const detail = showsPublisher && publisher ? status ? t`${publisher} · ${status}` : publisher : status;
   const description = summary && detail ? t`${summary}. ${detail}` : detail || summary;
@@ -132,7 +135,8 @@ export const AppTile: FC<AppTileProps> = props => {
   return !onOpen ? tile : (
     <Card role="none">
       {tile}
-      <Button variant="base" isPill isDisabled={isOpening} label={t`Open ${name}`} onPress={onOpen}><Tr>Open</Tr></Button>
+      <SettledButton variant="base" isPill isInPlaceOfAnother={!!isOpenInPlaceOfAnother} isDisabled={!!isOpening}
+        label={t`Open ${name}`} onPress={onOpen}><Tr>Open</Tr></SettledButton>
     </Card>
   );
 };

@@ -566,13 +566,15 @@ export const AppStore: FC<AppStoreProps> = props => {
                                 : currentState === "new" ? t`Update available`
                                 : currentState === "ready" ? t`Ready on next launch`
                                 : currentState === "installed" ? t`Installed` : undefined;
-                              if (section === "library" && !job) {
+                              if (section === "library") {
                                 return (
                                   <LibraryTile
                                     key={app.id}
                                     app={app}
                                     status={status}
                                     showsPublisher
+                                    isBusy={!!job}
+                                    percent={stage === "downloading" ? job?.downloadPercent : undefined}
                                     onPress={() => select(app)}
                                   />
                                 );

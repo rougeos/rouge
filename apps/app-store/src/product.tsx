@@ -68,24 +68,20 @@ const Meta = tiwi.text`
   whitespace-normal
 `;
 
-// The header keeps one height. Remove stands apart from what is pressed often, under a place
-// kept for it and never beside it: no new answer brings Remove to where Install or Update was.
+// As tall as the icon is drawn, so that the first row is at its top and Remove ends at its bottom.
+// The height is one for every state: nothing below moves while a job runs. Remove stands apart
+// from what is pressed often, under it and never beside it.
 const Action = tiwi(Column)`
   items-end
   gap-1
   shrink-0
-  ${{
-    keeps: {
-      place: "min-h-[84px]",
-      none: "",
-    },
-  }}
+  h-[68px]
 `;
 
 const Primary = tiwi(Column)`
   items-end
   gap-1
-  min-h-[52px]
+  min-h-[40px]
 `;
 
 const Controls = tiwi(Row)`
@@ -234,7 +230,7 @@ export const Product: FC<ProductProps> = props => {
             </Meta>
           )}
         </Identity>
-        <Action $keeps={(actions || isSample) && !app.isSystem ? "place" : "none"}>
+        <Action>
           {app.isSystem && <Meta><Tr>System App</Tr></Meta>}
           {keepsPrimary && <Primary>
             {stage && (actions || isSample) && <Tagline role="status">{stage === "removing" ? t`Removing…`
