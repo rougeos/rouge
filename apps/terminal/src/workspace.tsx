@@ -161,6 +161,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
   });
   const { sessions, selected } = layout;
   const isDownloading = download?.state === "fetching";
+  const downloadLabel = download?.state !== "fetching" ? t`Retry`
+    : download.isWaitingForNetwork ? t`Waiting for the network…` : t`Downloading…`;
   // A download or its failure never takes the window back from a shell that was chosen meanwhile.
   const isDownloadInFront = !!download && !isAway && environments.some(item => item.id === download.environment);
   const session = isDownloadInFront ? undefined : sessions.find(item => item.id === selected);
@@ -315,7 +317,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
       value: item.id, label: sessionTitle(item), isChecked: item === session, isDisabled: isBusy,
     })),
     environment.id === download?.environment && (isDownloading || isAway) ? {
-      value: "download", label: isDownloading ? t`Downloading…` : t`Retry`,
+      value: "download", label: downloadLabel,
     } : {
       value: `new-${environment.id}`, icon: plus, isDisabled: !canCreate,
       label: environment.id === download?.environment ? t`Retry`

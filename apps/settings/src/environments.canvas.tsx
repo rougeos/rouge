@@ -1,7 +1,8 @@
 // T2987. Environments over sample data: what Settings says while their software is on its way.
-import { useEffect, useState, type FC } from "react";
+import { createContext, useContext, useEffect, useState, type FC } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
-import { Preview, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { Preview, Row, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { tiwi } from "@rouge-kit/style";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import type { DevelopmentEnvironment, EnvironmentSetup, SetupFailure } from "@rouge-kit/system/environments";
 import { EnvironmentPage, type EnvironmentPageProps } from "./environmentPage.tsx";
@@ -40,12 +41,16 @@ const LIST = [
   environment("data", "Data", "teal", { kind: "ready" }),
 ];
 
+// Whether the sample's network is gone. Only the entry that is about that says so.
+const NetworkGone = createContext(false);
+
 // A download moves on a little each second, and a press of Retry or Download Anyway starts one.
 const sample = (start: readonly DevelopmentEnvironment[]): readonly Fake[] => [
   fake(useEnvironments, function useSampleEnvironments() {
     const [environments, setEnvironments] = useState(start);
+    const isGone = useContext(NetworkGone);
     useEffect(() => {
-      if (!environments.some(one => one.setup.kind === "fetching")) {
+      if (isGone || !environments.some(one => one.setup.kind === "fetching")) {
         return;
       }
       const timer = setTimeout(() => setEnvironments(list => list.map(one => {
@@ -57,9 +62,11 @@ const sample = (start: readonly DevelopmentEnvironment[]): readonly Fake[] => [
         return { ...one, setup: received >= (setup.total ?? TOTAL) ? { kind: "ready" } : { ...setup, received } };
       })), 1000);
       return () => clearTimeout(timer);
-    }, [environments]);
+    }, [environments, isGone]);
     return {
-      status: "ready", imagesStatus: "ready", environments,
+      status: "ready", imagesStatus: "ready",
+      environments: !isGone ? environments : environments.map(one => one.setup.kind === "fetching"
+        ? { ...one, setup: { ...one.setup, isWaitingForNetwork: true } } : one),
       images: [{ id: "ubuntu", name: "Ubuntu 26.04", image: IMAGE, isDefault: true }],
       isSaving: false, problem: undefined, refusedFolder: undefined, restartNeeded: [],
       create: async () => undefined, rename: async () => false, setColor: () => {}, setFolders: () => {},
@@ -100,6 +107,10 @@ interface SampleProps {
 
 // The app's own page in a window.
 
+const Windows = tiwi(Row)`
+  gap-6
+`;
+
 //
 // Component.
 //
@@ -125,6 +136,19 @@ const FailedSample: FC = () => {
     selected="development" />;
 };
 
+// The environment's page and the list, at the same moment.
+const OfflineSample: FC = () => {
+  const { network } = useKnobs({ network: knob<"gone" | "back">("gone", ["gone", "back"]) });
+  return (
+    <NetworkGone.Provider value={network === "gone"}>
+      <Windows role="none">
+        <Sample environments={[environment("development", "Development", "blue", RUNNING)]} selected="development" />
+        <Sample environments={LIST} />
+      </Windows>
+    </NetworkGone.Provider>
+  );
+};
+
 //
 // Entries.
 //
@@ -147,3 +171,6 @@ export const Failed = entry("Download failed", () => <FailedSample />, page);
 export const Held = entry("Download on hold", () => (
   <Sample environments={[environment("development", "Development", "blue", HELD)]} selected="development" />
 ), page);
+
+export const Offline = entry("Download waits for the network", () => <OfflineSample />,
+  { group: "Apps/Settings", size: [1512, 608], padding: 24, background: "sunken", moving: true });

@@ -1,7 +1,7 @@
 // addon-features: terminal-engine
 // The only terminal data in these entries is the scripted output below.
-import { useEffect, useRef, useState, type FC } from "react";
-import { entry } from "@rouge-kit/canvas";
+import { createContext, useContext, useEffect, useRef, useState, type FC } from "react";
+import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { Preview, Row, WindowContent, WindowFrame, useTerminal } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -103,13 +103,17 @@ type Setup = NonNullable<SessionsController["environments"][number]["setup"]>;
 
 const TOTAL = 320_000_000;
 
+// Whether the sample's network is gone. Only the entry that is about that says so.
+const NetworkGone = createContext(false);
+
 const early = (start: Setup): readonly Fake[] => [
   ...SAMPLE,
   fake(useSessions, function useSampleEarlyDownload(): SessionsController {
     const [setup, setSetup] = useState(start);
+    const isGone = useContext(NetworkGone);
     const [waiting, setWaiting] = useState<{ readonly done: Parameters<SessionsController["create"]>[1] }>();
     useEffect(() => {
-      if (setup.kind !== "fetching") {
+      if (setup.kind !== "fetching" || isGone) {
         return;
       }
       const timer = setTimeout(() => {
@@ -117,7 +121,7 @@ const early = (start: Setup): readonly Fake[] => [
         setSetup(received >= (setup.total ?? TOTAL) ? { kind: "ready" } : { ...setup, received });
       }, 1000);
       return () => clearTimeout(timer);
-    }, [setup]);
+    }, [setup, isGone]);
     useEffect(() => {
       if (waiting && setup.kind === "ready") {
         setWaiting(undefined);
@@ -125,13 +129,17 @@ const early = (start: Setup): readonly Fake[] => [
       }
     }, [waiting, setup]);
     const isFollowing = !!waiting && setup.kind === "fetching";
+    // Kit has no field for it on this branch.
+    const offline = { ...setup, isWaitingForNetwork: true };
     return {
       environments: [{
         id: "development", name: "Development", state: "stopped", folders: ["/home/ada/Projects"],
-        needsDownload: setup.kind !== "ready", setup,
+        needsDownload: setup.kind !== "ready",
+        setup: isGone && setup.kind === "fetching" ? offline : setup,
       }],
       download: isFollowing
-        ? { environment: "development", state: "fetching", received: setup.received, total: setup.total } : undefined,
+        ? { environment: "development", state: "fetching", received: setup.received, total: setup.total, isWaitingForNetwork: isGone }
+        : undefined,
       isBusy: false,
       refresh: () => {},
       create: (_, done) => {
@@ -170,6 +178,19 @@ const Sample: FC<SampleProps> = props => {
   const { size } = props;
   const shell = useShell(TEST_RUN, undefined);
   return <Shell shell={shell} environment="Web" testID={`terminal-size-${size}`} textSize={size} focusRequest={0} />;
+};
+
+const OfflineSample: FC = () => {
+  const { network } = useKnobs({ network: knob<"gone" | "back">("gone", ["gone", "back"]) });
+  return (
+    <Preview>
+      <NetworkGone.Provider value={network === "gone"}>
+        <Fakes fakes={early({ kind: "fetching", received: 96_000_000, total: TOTAL })}>
+          <Terminal />
+        </Fakes>
+      </NetworkGone.Provider>
+    </Preview>
+  );
 };
 
 //
@@ -271,3 +292,6 @@ export const EarlyHold = entry("On hold before a press", () => (
     </Fakes>
   </Preview>
 ), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });
+
+export const EarlyOffline = entry("Download waits for the network", () => <OfflineSample />,
+  { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken", moving: true });

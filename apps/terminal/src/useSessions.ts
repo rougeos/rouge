@@ -15,7 +15,7 @@ export interface Service {
 
 /** The image that a press for a shell waits for, or why the wait ended without one. */
 export type Download = { readonly environment: string } & (
-  | { readonly state: "fetching"; readonly received?: number; readonly total?: number }
+  | { readonly state: "fetching"; readonly received?: number; readonly total?: number; readonly isWaitingForNetwork?: boolean }
   | { readonly state: "failed"; readonly reason: Failure }
 );
 

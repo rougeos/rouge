@@ -4,7 +4,7 @@ import type { FC } from "react";
 import { Button, Section, SectionRow, Spinner } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import type { EnvironmentSetup } from "@rouge-kit/system/environments";
-import { downloadedSize, isHeld } from "./environmentSetup.ts";
+import { downloadedSize, isHeld, isWaitingForNetwork } from "./environmentSetup.ts";
 
 //
 // Props.
@@ -34,10 +34,12 @@ export const EnvironmentDownload: FC<EnvironmentDownloadProps> = props => {
 
   if (setup.kind === "fetching") {
     const { received, total } = setup;
+    const isWaiting = isWaitingForNetwork(setup);
     return (
       <Section testID={`${testID}-download`}>
-        <SectionRow label={t`Downloading…`} value={downloadedSize(received, total)} isStatus>
-          <Spinner size={20} tone="accent" label={t`Downloading ${name}`} isImmediate
+        <SectionRow label={isWaiting ? t`Waiting for the network…` : t`Downloading…`}
+          value={downloadedSize(received, total)} isStatus>
+          <Spinner size={20} tone="accent" label={t`Downloading ${name}`} isImmediate isStill={isWaiting}
             value={received !== undefined && total ? Math.min(1, received / total) : undefined} />
         </SectionRow>
       </Section>

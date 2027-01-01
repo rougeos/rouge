@@ -27,8 +27,10 @@ export const DownloadRow: FC<DownloadRowProps> = props => {
   const name = isolated(environment);
   const received = download.state === "fetching" ? download.received : undefined;
   const total = download.state === "fetching" ? download.total : undefined;
+  const isWaitingForNetwork = download.state === "fetching" && download.isWaitingForNetwork;
   const value = downloadedSize(received, total);
-  const detail = download.state === "fetching" ? t`Downloading…` : t`${select(download.reason, {
+  const detail = isWaitingForNetwork ? t`Waiting for the network…`
+    : download.state === "fetching" ? t`Downloading…` : t`${select(download.reason, {
     network: "Can’t reach the download server. Check your internet connection.",
     disk: "Your disk is full. Free up some space and try again.",
     interrupted: "The download was interrupted. Try again to finish setup.",
@@ -46,7 +48,7 @@ export const DownloadRow: FC<DownloadRowProps> = props => {
       ) : (
         <Spinner size={20} tone="accent" label={t`Downloading ${name}`}
           value={received !== undefined && total ? Math.min(1, received / total) : undefined}
-          isImmediate testID="terminal-download" />
+          isImmediate isStill={isWaitingForNetwork} testID="terminal-download" />
       )}
     </SectionRow>
   );
