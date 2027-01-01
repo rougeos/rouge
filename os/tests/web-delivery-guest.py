@@ -213,7 +213,7 @@ def stop(u):
 
 def draws(user):
     u = base.User(user)
-    # The development session's own apps lie over a window that opens under them.
+    # A window of the demo or of Tasks, where one is up, lies over a window that opens under it.
     u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
     framework_checks(u)  # before the app is open: each starts an engine of its own
     said = start(u)

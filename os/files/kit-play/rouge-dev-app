@@ -3,8 +3,8 @@
 # window of the play set's app NAME, as a transient service of the user's
 # service manager in app.slice named app-<appid>@<random>.service (spec 32,
 # section 3), so that the app is the manager's child, not the caller's, and
-# its id can be read from its cgroup. Run by the development strip and, at
-# session start, by rouge-dev-apps.service.
+# its id can be read from its cgroup. Run by the development strip, and by
+# a person or a test.
 #
 # NAME is a line of /usr/lib/rouge/dev/apps.list: the name, a tab, the
 # strip's label, then, tab separated, any KEY=VALUE settings for the app's
