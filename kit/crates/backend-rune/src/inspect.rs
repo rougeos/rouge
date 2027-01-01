@@ -64,6 +64,22 @@ impl RuneInspector {
         Ok(v.get("result").cloned().unwrap_or(Value::Null))
     }
 
+    /// The renderer's dump of one window. One that has opened and is not drawn yet has no tree to
+    /// give (kit/patches/rune, `undrawn-window-tree`): asked again until it is drawn.
+    fn tree(&self, params: Value) -> Result<Value, String> {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let r = self.call("tree", params.clone(), Duration::from_secs(20))?;
+            if r.get("tree").and_then(|t| t.get("accessibility")).is_none_or(|a| !a.is_null()) {
+                return Ok(r);
+            }
+            if Instant::now() > end {
+                return Err("the window has opened and is not drawn yet".into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// Waits, until `end`, for the window named to be idle as the renderer has it, or without a name for
     /// every window that shows something.
     fn wait_windows_idle(&self, surface: Option<&str>, end: Instant) -> Result<(), String> {
@@ -392,7 +408,7 @@ impl Inspector for RuneInspector {
         // Each surface's content is the renderer's tree of its overlay, asked by the overlay's
         // name; a surface still opening may not be known to the renderer yet, and holds nothing.
         if crate::shell::active() {
-            let tree = crate::shell::inspect_tree(|overlay, shown| match self.call("tree", json!({"window": overlay}), Duration::from_secs(20)) {
+            let tree = crate::shell::inspect_tree(|overlay, shown| match if shown { self.tree(json!({"window": overlay})) } else { self.call("tree", json!({"window": overlay}), Duration::from_secs(20)) } {
                 Ok(r) => content_of(&r),
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
@@ -400,7 +416,7 @@ impl Inspector for RuneInspector {
             return Ok(without_keys(with_password_names(with_popups(tree, None)?, None)?));
         }
         let of = target(surface)?;
-        let r = self.call("tree", of.address(json!({})), Duration::from_secs(20))?;
+        let r = self.tree(of.address(json!({})))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
         let slot = match of {
             Target::Window(slot) => Some(slot),
@@ -465,7 +481,7 @@ impl Inspector for RuneInspector {
         // try again with the new one, a few ms later, for at least 20 tries and `ANSWER_WAIT`.
         let mut stale = 0;
         loop {
-            let rev = self.call("tree", of.address(json!({})), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
+            let rev = self.tree(of.address(json!({})))?.get("revision").cloned().unwrap_or(json!(0));
             let e = match self.call("action", of.address(json!({"revision": rev, "key": id, "action": a})), Duration::from_secs(20)) {
                 Ok(_) => return Ok(()),
                 Err(e) => e,
@@ -708,7 +724,7 @@ impl Inspector for RuneInspector {
         // every id, so they come from the same frame.
         let of = target(surface)?;
         let slot = if let Target::Window(slot) = of { Some(slot) } else { None };
-        let r = self.call("tree", of.address(json!({})), Duration::from_secs(20))?;
+        let r = self.tree(of.address(json!({})))?;
         let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
         Ok(ids
             .iter()
@@ -729,7 +745,7 @@ impl Inspector for RuneInspector {
         // content of a scrolled area is drawn at its scroll offset, and a hidden scroll bar keeps
         // a target of nothing. One that draws nothing (invisible, or of no size) is left out; an
         // entrance that starts invisible is seen in the frames after.
-        let r = self.call("tree", target(surface)?.address(json!({})), Duration::from_secs(20))?;
+        let r = self.tree(target(surface)?.address(json!({})))?;
         let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
         Ok(Value::Array(
             els.iter()
@@ -807,7 +823,7 @@ impl Inspector for RuneInspector {
     // core's state reached on the drawing thread through the app handle.
 
     fn layout(&self, surface: Option<&str>) -> Result<Layout, String> {
-        let r = self.call("tree", target(surface)?.address(json!({})), Duration::from_secs(20))?;
+        let r = self.tree(target(surface)?.address(json!({})))?;
         let t = r.get("tree").ok_or("no tree")?;
         Ok(convert_layout(t))
     }
