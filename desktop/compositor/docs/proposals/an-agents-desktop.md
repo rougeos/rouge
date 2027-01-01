@@ -58,7 +58,7 @@ neighbors, read on 2026-12-27 (R). "As it is": what it does for a hidden desktop
 | **A new window, and coming forward** | | |
 | `state.rs`, `map_if_ready` | Puts the window in sight, then moves it out in the same turn | **Change:** asks first whose it is, and puts it straight on its desktop. It is never in the list in sight |
 | `activation.rs`, `opens_in_front` | In front if nobody has the keyboard, or if a window of the same app has it | **Change:** never, asked before anything else |
-| `state.rs`, `place` | The next free step among the windows in sight | **Change:** among those of its own desktop |
+| `placing.rs`, `place` | The next free step among the windows in sight | **Change:** among those of its own desktop |
 | `desktops.rs`, `go_along` | A dialog goes to its window's desktop, from another app too | As it is, but for the system's own questions (section 6) |
 | `desktops.rs`, `open_where_asked` | To the desktop where the person pressed | **Change:** not asked |
 | `dialogs.rs`, `stack`, `raise_group` | Order within one desktop. All other windows are told that they are not active | As it is: an agent's window is never the active one |
