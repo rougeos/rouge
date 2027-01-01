@@ -1082,7 +1082,8 @@ shares no build with the renderer.
     namespace (kit's `ShellSurface` name: "menu-bar", "dock", ...) is back with an exclusive
     zone, or when the process is left stopped (then windows are laid out again, once). A surface
     its process destroys on purpose takes its zone with it at once.
-  - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
+  - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s. Their connections
+    are served meanwhile, as one may be in a round trip when it is told (T3004).
 - **The shell's pieces from folders** (task T253; spec 02, "How the compositor learns its shell
   pieces"). Which shell processes to start is declared one file a piece, in two folders read at
   start, lowest first, both root's:

@@ -976,7 +976,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Before the shell's pieces go, and the room they keep with them.
     let is_asked = state.failure.is_none() && ran.is_ok();
     state.restore_ends(is_asked);
-    shell::stop_all(&mut state);
+    shell::stop_all(&mut event_loop, &mut state);
     let failure = state.failure.take();
     drop(state);
     drop(event_loop);

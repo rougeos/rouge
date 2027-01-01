@@ -24,7 +24,8 @@
 //! (`EX_UNAVAILABLE`) means "do not start me again" (a kit app that asked
 //! for a shell surface where none can be had): it is left stopped at once.
 //! The compositor, the windows and the other shell processes go on at every
-//! step. On the compositor's clean exit, shell processes get SIGTERM, then
+//! step. On the compositor's clean exit, shell processes get SIGTERM and are
+//! served until they have ended, then
 //! SIGKILL after `GRACE`. One that writes its core is not killed (`dumping`).
 //!
 //! While a shell process is away, the exclusive zones of its layer surfaces
@@ -45,6 +46,7 @@ use std::{
 
 use smithay::reexports::{
     calloop::{
+        EventLoop,
         Interest, Mode, PostAction, RegistrationToken,
         generic::Generic,
         timer::{TimeoutAction, Timer},
@@ -804,7 +806,12 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
 
 /// On the compositor's clean exit: SIGTERM to each shell process, then
 /// SIGKILL to those still there after `GRACE`.
-pub fn stop_all(state: &mut Comp) {
+///
+/// Its clients are served meanwhile: a piece told to end may be in a round
+/// trip to us, as it is while it makes its surfaces, and it hears nothing of
+/// its signal until that is answered (T3004: without this it was killed at
+/// `GRACE`, and the sign-out waited for it).
+pub fn stop_all(event_loop: &mut EventLoop<'static, Comp>, state: &mut Comp) {
     state.personal_setup_leaves();
     state.feed_detach_all();
     state.lock_program_gone();
@@ -842,7 +849,11 @@ pub fn stop_all(state: &mut Comp) {
             }
             break;
         }
-        std::thread::sleep(Duration::from_millis(10));
+        if let Err(e) = event_loop.dispatch(Duration::from_millis(10), state) {
+            tracing::warn!("serving the clients while leaving: {e}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = state.dh.flush_clients();
     }
 }
 

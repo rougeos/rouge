@@ -13,7 +13,8 @@ set time after its start, from 0 to past the first frame in steps of 50 ms, and 
 - `gone`: the compositor killed (the desktop's program only).
 
 A try is red when the program ends by a signal other than the SIGTERM sent to it (an abort, a
-fault), or more than 1 s after it was told to end (where the compositor leaves or is gone: 2 s). A red one's
+fault), or more than 1 s after it was told to end (with the compositor gone: 2 s; told before its first frame:
+4 s, as its closing waits for that frame). A red one's
 native stack is printed where the machine has a C compiler.
 
     python3 ../desktop/apps/shell/test/early_end.py [--rounds N] [--only signal,leave,signout,gone]
@@ -29,7 +30,11 @@ sys.path.insert(0, HERE)
 from program import BUNDLE, CLI, COMPOSITOR, NODE, SHELL, check, failures, wait_for  # noqa: E402
 from shell import APP_ID, BUNDLE as WINDOW  # noqa: E402
 
-LATE_S = {"signal": 1.0, "leave": 2.0, "signout": 2.0, "gone": 2.0}
+LATE_S = {"signal": 1.0, "leave": 1.0, "signout": 1.0, "gone": 2.0}
+# Told before its first frame, a program runs its closing only once that frame is drawn: on a
+# loaded machine with software drawing, up to some seconds. Still under the 5 s at which the
+# service manager kills.
+LATE_BEFORE_FRAME_S = 4.0
 # Past this a program has not ended: the try is red and it is killed.
 STUCK_S = 12
 
@@ -204,7 +209,8 @@ def one(what, how, delay_ms, wrapper, trace):
             code, took = None, time.monotonic() - told
             send(pid, signal.SIGKILL)
         quiet_signal = code == -signal.SIGTERM
-        bad = code is None or (code < 0 and not quiet_signal) or took > LATE_S[how]
+        limit = LATE_S[how] if stage == "first frame" else max(LATE_S[how], LATE_BEFORE_FRAME_S)
+        bad = code is None or (code < 0 and not quiet_signal) or took > limit
         result = {"code": code, "took": round(took, 3), "stage": stage}
         if bad:
             result["red"] = "did not end" if code is None else f"signal {-code}" if code < 0 and not quiet_signal else "late"
@@ -252,6 +258,8 @@ def main():
     args = parser.parse_args()
     if args.late is not None:
         LATE_S.update(dict.fromkeys(LATE_S, args.late))
+        global LATE_BEFORE_FRAME_S
+        LATE_BEFORE_FRAME_S = args.late
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
             check("early-end.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one")
@@ -278,7 +286,7 @@ def main():
                 took = sorted(r["took"] for _, r in results if "took" in r)
                 check(f"early-end.{what}.{how}", not reds and stages["starting"] and stages["first frame"],
                       {"tries": len(results), "red": len(reds), "by": dict(collections.Counter(r["red"] for _, r in reds)),
-                       "told_while": dict(stages), "codes": dict(codes), "took_s": took and [took[len(took) // 2], took[-1]],
+                       "told_while": dict(stages), "over_1s_before_first_frame": sum(r.get("took", 0) > 1 for _, r in results if r.get("stage") != "first frame"), "codes": dict(codes), "took_s": took and [took[len(took) // 2], took[-1]],
                        "red_at_ms": sorted(d for d, _ in reds)[:40]})
                 shown = set()
                 for d, r in reds:
