@@ -28,9 +28,9 @@ NODE = os.path.join(REPO, "build", "node", "bin", "node")
 
 
 def flatpak_run(app, command):
-    """The words that start `command` as the app `app`. It sees this checkout, and the folder of the check's
-    compositor, which holds the sockets of the check's own."""
-    return ["flatpak", "run", "--user", "--die-with-parent", f"--filesystem={REPO}", '--filesystem="$XDG_RUNTIME_DIR"', f"--command={command}", app]
+    """The words that start `command` as the app `app`. It sees this checkout, and not the folder of the
+    compositor's socket: a sandbox has the socket that Flatpak makes for it, and no other."""
+    return ["flatpak", "run", "--user", "--die-with-parent", f"--filesystem={REPO}", f"--command={command}", app]
 
 
 # What kitapp starts in place of Node.
@@ -68,12 +68,14 @@ class Sandboxed(Plain):
     last = None
 
     def __init__(self, *args, **more):
-        before = kitapp.NODE
-        kitapp.NODE = WRAPPER
+        d, before = args[0], kitapp.NODE
+        at, kitapp.NODE = d.at, WRAPPER
+        # The app's socket of the check's is where it can make it: in this checkout.
+        d.at = lambda *p: os.path.join(WORK, *p) if p[-1].startswith("writer-") else at(*p)
         try:
             super().__init__(*args, **more)
         finally:
-            kitapp.NODE = before
+            d.at, kitapp.NODE = at, before
         theirs = inside("org.example.Writer")
         if theirs:
             self.a.p = Process(self.a.p, max(theirs))
