@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T08:31Z
+updated: 2027-01-01T09:21Z
 parent: T2872
 ---
 
@@ -35,3 +35,5 @@ Steps: a fresh account, Developer Mode on, open Terminal, New Shell, unplug the 
 - 2027-01-01T08:29Z Does it give up: refused or unreachable network ends within seconds (failed, no_network). A silent connection is ended by the service after 10 minutes, as failed with reason failed, which is not retried by itself. Remedy proposed to the coordinator
 - 2027-01-01T08:29Z The list says it now: 19e4c10786, local, read and accepted. Measured on the way: a download gives up when the network stays away for ten minutes, or stays silent after it is back, and is then not tried again by itself. That is repaired next in the same branch: it asks again on new connections, and one that failed for lack of network starts again by itself.
 - 2027-01-01T08:31Z Building the remedy as a second commit: drop a silent pull after 2 min, retry after an outage, retry a failed one on a later List
+- 2027-01-01T09:21Z The second half is read: after two silent minutes the connection is made anew, and after a lost network the download tries again by itself for ten minutes.
+  - One point went back before the commit: a download begun on an ordinary line must not go on by itself on a metered one, such as a phone's hotspot.

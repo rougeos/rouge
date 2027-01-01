@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T06:25Z
+updated: 2027-01-01T08:47Z
 parent: T103
 ---
 
@@ -35,3 +35,4 @@ The app is on kit/t103-land at 212fc81559, for desktop 90. Files opens documents
 - 2027-01-01T06:25Z The base's part is written and read through: Preview is an app of the image, the default for JPEG, PNG and PDF, with a window and the graphics card as its only rights. A document is given to it for reading only.
   - A test opens a picture and a PDF as Files does, looks for them on the screen, and tries to change them from Preview's sandbox.
   - A trial image with it and one Home is being built and tested now.
+- 2027-01-01T08:47Z The image's test has a new row: while a picture or a PDF is open, the desktop's menu bar has Preview's name and then File and View, and no longer Preview's name once it is closed. The reader was tried on the test PC's desktop with another app in front; the row itself runs for the first time with the next trial of one Home.

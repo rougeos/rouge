@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T08:44Z
+updated: 2027-01-01T09:32Z
 ---
 
 ## Goal
@@ -67,3 +67,4 @@ Requirements:
 - 2027-01-01T08:44Z The first trial on an image is read to its end (run 53100295172): eleven rows red, each traced to its test, none to the image.
   - Repaired: the old folder names, the order of an example, a restored snapshot put under the protected top of the folder, a changed sentence, a log line read too early, and a reading of what the apps' service may write, which now asks the file system itself.
   - check-sources passes. The repairs have not run on an image yet: the next trial does that, with desktop 90's final head, when most of image 39's tests are through.
+- 2027-01-01T09:32Z The second trial on an image is running (53119802786, a full run on both processors). It has desktop 90's one head with Back in Settings repaired (T3013), image 39's changes, the repaired tests, and the new row for Preview's menus in the bar.

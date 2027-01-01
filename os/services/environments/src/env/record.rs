@@ -96,6 +96,11 @@ impl Person {
         self.run_of(id).with_file_name(format!("idle-{id}"))
     }
 
+    /// The folders that the engine was started with.
+    pub fn view_of(&self, id: &str) -> PathBuf {
+        self.run_of(id).with_file_name(format!("view-{id}"))
+    }
+
     /// The engine's socket, which the person's service manager listens on.
     pub fn socket_of(&self, id: &str) -> PathBuf {
         self.runtime
@@ -123,6 +128,15 @@ impl Person {
     /// Held while an environment is started or removed, so that the two do not
     /// cross: one command waits for the other. Let go when dropped, or at exec.
     pub fn lock(&self, id: &str) -> Res<File> {
+        self.flock(id, 0)?.ok_or_else(|| format!("{id}: not locked"))
+    }
+
+    /// The same without waiting: `None` while another holds it.
+    pub fn try_lock(&self, id: &str) -> Res<Option<File>> {
+        self.flock(id, libc::LOCK_NB)
+    }
+
+    fn flock(&self, id: &str, how: libc::c_int) -> Res<Option<File>> {
         check_id(id)?;
         let path = self.folder_of(id);
         let folder = File::open(&path).map_err(|e| match e.kind() {
@@ -130,10 +144,14 @@ impl Person {
             _ => format!("{}: {e}", path.display()),
         })?;
         // SAFETY: a descriptor that is open.
-        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX) } < 0 {
-            return Err(format!("{}: {}", path.display(), Error::last_os_error()));
+        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | how) } < 0 {
+            let error = Error::last_os_error();
+            if error.kind() == ErrorKind::WouldBlock {
+                return Ok(None);
+            }
+            return Err(format!("{}: {error}", path.display()));
         }
-        Ok(folder)
+        Ok(Some(folder))
     }
 
     /// A random color that no environment of the person has, where one is left.
