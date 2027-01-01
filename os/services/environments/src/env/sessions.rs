@@ -585,6 +585,16 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
     Ok(json!({}))
 }
 
+/// `List`'s answer. Where dev mode is not known it is left out: not known is
+/// not off.
+fn list_answer(environments: Vec<Value>, dev_mode: Option<bool>) -> Value {
+    let mut said = json!({ "environments": environments });
+    if let Some(is_on) = dev_mode {
+        said["dev_mode"] = is_on.into();
+    }
+    ok(said)
+}
+
 /// Every call but `Attach`, which takes the connection over.
 fn call(person: &Person, method: &str, parameters: &Value) -> Value {
     if method == "org.varlink.service.GetInfo" {
@@ -659,7 +669,7 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
                            "sessions": sessions_of(person, &r.id), "ended": []})
                 })
                 .collect();
-            ok(json!({ "environments": rows }))
+            list_answer(rows, dev_mode_of(person.uid))
         }
         Some("Sessions") => {
             let ids = match text(parameters, "environment") {

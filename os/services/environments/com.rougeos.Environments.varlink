@@ -85,8 +85,9 @@ type Environment (
 # Starts nothing, as Sessions. While one is "fetching", ask again (once a second
 # is enough). The first environment, "Development" with the folder
 # ~/files/Projects, is made when development mode is turned on; a List right
-# after that already has it.
-method List() -> (environments: []Environment)
+# after that already has it. dev_mode: true while development mode is on for
+# the person's account, left out where that is not known.
+method List() -> (environments: []Environment, dev_mode: ?bool)
 
 # environment left out: all of them.
 method Sessions(environment: ?string) -> (sessions: []Session)

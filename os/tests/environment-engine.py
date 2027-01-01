@@ -2572,7 +2572,9 @@ def ee42():
     switch(True)
     time.sleep(3)
     checks["off and on again: still that one"] = [r["id"] for r in records()] == [r["id"] for r in made]
-    every = answered("List")["environments"]
+    said = answered("List")
+    every = said["environments"]
+    checks["List says development mode is on, with its environment"] = said.get("dev_mode") is True and len(every) == 1
     checks["its image came with nothing asking"] = bool(arrived)
     checks["and it is listed with it"] = [(e["setup"], e["image"]) for e in every] == [({"state": "ready"}, FETCHED)]
     registry.stop()
@@ -2588,6 +2590,10 @@ def ee42():
     own = answered("Create", name="Own", folders=[WORK])["environment"]
     answered("Remove", environment=own)
     checks["who made their own and removed it gets none"] = answered("List")["environments"] == [] and os.path.isfile(MARK)
+    checks["on, with the last one removed: said on, with none"] = answered("List") == {"environments": [], "dev_mode": True}
+    switch(False)
+    checks["off: said off, with none"] = answered("List") == {"environments": [], "dev_mode": False}
+    switch(True)
     ctl("stop", "rouge-environments-first.service")
     check("EE42 development mode makes the first environment once, downloads its image, and a removed one does not come back", checks,
           {"out": out, "made": made, "now": records(), "journal": journal("*")})
