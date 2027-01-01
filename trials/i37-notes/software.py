@@ -34,6 +34,9 @@ def run(m):
         return got[0] if got else None
 
     def press(node, wait=2):
+        if not node:
+            see("stopped-here")
+            raise SystemExit("what was to be pressed is not there (stopped-here.png)")
         m.click(*m.center(STORE, node))
         time.sleep(wait)
 
@@ -54,6 +57,14 @@ def run(m):
     say("tile:", json.dumps(tile))
     press(tile, 5)
     see("s2-page")
+    choose = find("Choose a Source") or starts("Choose a Source")
+    if choose:
+        say("the page asks for a source first (the image's first source is out of reach here); choosing ours by two presses")
+        press(choose, 2)
+        see("s2b-sources")
+        option = find("A test source") or starts("A test source")
+        press(option, 5)
+        see("s2c-chosen")
     install = m.wait(lambda: find("Install", "button"), 60, 2)
     say("Install button:", json.dumps(install), "| before:", inst())
     press(install, 1)
