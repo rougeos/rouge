@@ -176,6 +176,10 @@ def uris(*paths):
 def checks(desk):
     files = desk.files
     names = "a b.txt\né#?%.txt"
+    # The pasteboard gives another program the URL of a file that is there, and none of one that is not.
+    os.makedirs("/tmp/clip", exist_ok=True)
+    for name in files:
+        open(name, "a").close()
     whole = {"files": files, "text": names}
 
     b = desk.app()
