@@ -43,6 +43,7 @@ mod record;
 mod resizer;
 mod seal;
 mod session;
+mod sleep;
 mod signin;
 mod space;
 mod spare;

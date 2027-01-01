@@ -81,6 +81,9 @@ def t_greeter():
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
                  "rouge-screen-ended.service"):
         qmp += smbios_cred(f"systemd.unit-dropin.{unit}~90-g20", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    # The sign-in as images for people make it: the TEST image has changes between
+    # people switched on (T1940), where a desktop is told to open and no file says so.
+    qmp += smbios_cred("systemd.unit-dropin.rouge-accounts.service~90-g20", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=off\n")
     # The plain cover alone, as an image without the program that draws the look (os/files/product-absent) has it: an
     # empty file in the machine's folder takes that piece out. The look over it is G44's.
     plain = smbios_cred("tmpfiles.extra", "d /etc/rouge 0755 root root -\nd /etc/rouge/shell.d 0755 root root -\n"

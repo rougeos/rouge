@@ -268,8 +268,8 @@ def crash(user):
 
 def locked_mark():
     """The login service's mark of a locked session (T2313, T2296): B's, in
-    front, is locked, then its compositor killed. The TEST image's sessions
-    start open (--start open), after a crash too. The compositor says locked
+    front, is locked, then its compositor killed. The tests' machines'
+    sessions start open (--start open, os/tools/vmtest.py), after a crash too. The compositor says locked
     once the locked screen was seen, so the mark is waited for."""
     def mark(sid):
         return out(f"loginctl show-session {sid} -p LockedHint --value")
@@ -285,7 +285,7 @@ def locked_mark():
           new not in (None, old) and old not in [x.split()[0] for x in left.splitlines() if x.split()],
           f"{old} {new} {left}")
     time.sleep(3)
-    check("the new one starts open, as the TEST image's sessions do, and has no mark",
+    check("the new one starts open, as the tests' machines' sessions do, and has no mark",
           bool(new) and running(B) and mark(new) == "no", mark(new))
     # The crash counts towards the limit that the next phase uses up.
     sh(f"systemctl reset-failed {unit(B)}")
