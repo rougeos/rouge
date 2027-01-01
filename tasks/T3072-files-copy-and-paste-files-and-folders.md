@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:14Z
+updated: 2027-01-01T17:05Z
 ---
 
 ## Goal
@@ -33,3 +33,14 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
 - 2027-01-01T16:14Z Plan read and accepted. What the owner approved in T797 (the window, the sidebar’s summary, a name that is taken, the question at Quit) is built on kit/apps-transfer-zoom and was never landed; it is brought over now, with Copy and Paste for files, for desktop 94. Folders follow at once, by a second agent: no folder copy is written yet.
   - Work cut off by a crash or a power loss leaves the original alone and no partial file. Files does not report it until the notice in T1689 is approved, though D524 asks for it. The record of it is kept.
 - 2027-01-01T16:14Z Kit makes the clipboard for files for desktop 94 too (T3076), and its shape is agreed. So Files keeps no memory of its own of what was copied: the system’s clipboard is the one place, also between two windows, and a paste takes the file as it is at that moment.
+- 2027-01-01T16:22Z Brought the approved transfer window and sidebar over to kit/files-copy (0a5d14db2c).
+  - File Copy and Paste written on top (d5227b4da4), with an in-app stand-in for Kit's clipboard. Linux checks running.
+- 2027-01-01T16:23Z The approved window for transfers is brought over onto desktop 93’s code (kit/files-copy, 0a5d14db2c), and Copy and Paste for files is on top of it. A second agent writes the copying of whole folders, with no interface of its own, on kit/files-folders.
+- 2027-01-01T16:34Z Folder copy engine written on kit/files-folders, with no interface; types pass on the Mac. Running its tests on btrfs and ext4, both processors.
+- 2027-01-01T16:53Z Copy and Paste of files are written on kit/files-copy (eb513dee05): window check with real keys, transfer tests on btrfs and ext4, canvas pictures. Final hosted runs under way.
+- 2027-01-01T17:05Z Folder copy engine passes on btrfs and ext4, arm64 and x86_64: 227 of 227, none skipped (runs 53168495938, 53168493546), head 04ac545563. It has no interface; Paste still refuses folders until it is joined. 20,000 small files take 11 to 62 seconds, nearly all of it the file copies.
+- 2027-01-01T17:05Z Copying whole folders is written (kit/files-folders, 04ac545563) and passes 227 of 227 with real files on btrfs and ext4, on both processors (53168495938, 53168493546). It is being joined with Copy and Paste.
+  - 20,000 small files take 11 to 54 seconds, nearly all of it for writing each file safely to the disk. Copying several at once may be faster; not tried.
+  - Extended attributes and access lists are not copied, as for single files today.
+  - Before it goes to Kit, somebody who did not write it reads the whole for loss of data.
+- 2027-01-01T17:05Z What a copy loses until Kit’s T3079: extended attributes and access lists, for example where a download came from. The original always stays, as Files does not move between disks yet; that move (D548) waits for T3079 too.

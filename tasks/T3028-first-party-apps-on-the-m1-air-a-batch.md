@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:17Z
+updated: 2027-01-01T17:01Z
 ---
 
 ## Goal
@@ -109,3 +109,8 @@ It never touches the account or the files of the person whose computer it is, pl
 - 2027-01-01T14:49Z Head 26e8ad3723 rehearsed (run 53151753693): part f and the sleep halves with --sleep-by login pass; the dropped selection is named as T3067. The batch's work is done until the Air runs again.
 - 2027-01-01T14:50Z The batch’s last head for now, 26e8ad3723, rehearsed for the parts that changed (53151753693). Next on the Air with image 41, then with the first image that has desktop 93.
 - 2027-01-01T16:17Z Part h written on kit/t3028-air-42 (a079317d07; 26e8ad3723 untouched): Preview, Cosmos, ten quick picks, Developer Mode off and on again; part f presses Notes' row and judges by what is selected (T3075). Rehearsal gh-53164657494 on the x86_64 TEST image of run 53138396869 (image 41's content).
+- 2027-01-01T17:01Z M1 Air, image 41 (26e8ad3723), all parts with a sleep by the login service: 120 passed, 1 failed, 1 left out.
+  - Failed: Return on Open Folder in the dock, known, repaired in desktop 92.
+  - Left out: an editor linked and running there, as it needs a large download.
+  - Right since 41: Software quits by its key, and Files’ windows come back after Quit.
+  - After the wake the screen was locked, the password opened it, and 15 of 15 were as before. No crash and no failed unit.

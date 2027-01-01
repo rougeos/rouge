@@ -5,7 +5,7 @@ status: queued
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:05Z
+updated: 2027-01-01T16:30Z
 parent: T659
 ---
 
@@ -33,3 +33,4 @@ The keyboard stays in the list, as today. Only Return with nothing picked is to 
 - 2027-01-01T16:03Z Kit agrees: where the dialog has a default button that can be pressed, Return with nothing picked is the button’s, for tables, lists and the sidebar alike. Written by the Files agent on kit/t3071-return, reviewed by Kit.
 - 2027-01-01T16:04Z A list cannot hand a key back once it has claimed it, so the list asks for the dialog’s default button at the press (defaultButtonOf, in the framework’s React part). Told to Kit before it is built.
 - 2027-01-01T16:05Z Changed with Kit before it was built: no second rule for the default button. The list no longer claims Return while nothing is picked; the renderer gives it to the default button first, and only a Return that nobody used comes back to the list, which then picks its first row.
+- 2027-01-01T16:30Z Apps agent: Return with nothing picked now goes to the default button in Kit (Rune presses it; the list is asked only for an unused key), on kit/t3071-return. The real-key check was red before on hosted arm64 (gh-53164061591, 15 fails) and is now running with the wider list, table and dialog parts and the Files window checks on both processors.

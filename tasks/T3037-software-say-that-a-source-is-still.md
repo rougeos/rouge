@@ -1,11 +1,11 @@
 ---
 id: T3037
 title: Software: say that a source is still loading, not that it is unavailable
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:49Z
+updated: 2027-01-01T16:33Z
 parent: T3028
 ---
 
@@ -26,7 +26,7 @@ When the list arrives, the apps appear and the sentence goes away by itself.
 
 ## Done when
 
-- [ ] A test gives each of the service’s reasons, and the sentence fits it
+- [x] A test gives each of the service’s reasons, and the sentence fits it
 - [x] The apps of a source that arrives late appear without a press, and the sentence goes
 - [x] Seen on an installed image, in a new account
 
@@ -58,3 +58,9 @@ When the list arrives, the apps appear and the sentence goes away by itself.
 - 2027-01-01T15:49Z Seen on image 41, x86_64 hosted (runs 53157809326, 53157813124): in a new account Software shows 135 apps with 'More apps are still loading.', then 3,506 without a press. With no network it says to connect, and the apps appear about 75 s after the network is back, window untouched.
 - 2027-01-01T15:49Z checked: The apps of a source that arrives late appear without a press, and the sentence goes
 - 2027-01-01T15:49Z checked: Seen on an installed image, in a new account
+- 2027-01-01T16:33Z checked: A test gives each of the service’s reasons, and the sentence fits it
+- 2027-01-01T16:33Z done
+
+## Result
+
+Software says that a source is still loading while it is, and that there is no network where there is none. The apps appear by themselves, and their pictures stay. Seen in a new account on an installed image 41 on x86_64, with and without a network.

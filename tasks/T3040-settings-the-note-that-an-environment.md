@@ -1,11 +1,11 @@
 ---
 id: T3040
 title: Settings: the note that an environment still uses the old folders goes away by itself
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:01Z
+updated: 2027-01-01T16:33Z
 parent: T3015
 ---
 
@@ -18,7 +18,7 @@ From image 41 the system says it for each environment in its list (T3015). Setti
 ## Done when
 
 - [x] With the system’s word, the note comes and goes with it, also in a Settings opened anew
-- [ ] Without it, nothing changes from today
+- [x] Without it, nothing changes from today
 - [x] Seen on an installed image from 41 on
 
 ## Log
@@ -36,3 +36,9 @@ From image 41 the system says it for each environment in its list (T3015). Setti
 - 2027-01-01T16:01Z Seen on image 41, x86_64 hosted (run 53160458335): with a shell running, adding a folder brings 'Restart this environment to apply your folder changes.', taking it back removes it, Settings opened anew shows it, and it goes when the shell ends or after 'rouge-env stop' with the page left open.
 - 2027-01-01T16:01Z checked: With the system’s word, the note comes and goes with it, also in a Settings opened anew
 - 2027-01-01T16:01Z checked: Seen on an installed image from 41 on
+- 2027-01-01T16:33Z checked: Without it, nothing changes from today
+- 2027-01-01T16:33Z done
+
+## Result
+
+An environment’s page says that it needs a restart exactly as long as that is so, also in Settings opened anew. Seen on an installed image 41 on x86_64.

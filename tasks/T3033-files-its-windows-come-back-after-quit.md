@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:49Z
+updated: 2027-01-01T17:02Z
 parent: T2769
 ---
 
@@ -52,3 +52,8 @@ Files needs a word from Kit for it (T3032): today a Quit looks like a close of e
 - 2027-01-01T15:49Z Seen on image 41, x86_64 hosted (runs 53157699799, 53159583470): two windows of different size, folder and view come back after Control-Q, Quit Files in the bar and the dock's Quit, and a closed one stays closed. After the bar's or the dock's Quit the back one comes in front (T3057). File has no Quit.
 - 2027-01-01T15:49Z Open Folder after Quit brings the kept windows back and opens Downloads in a new window, but that new window stands behind them in 5 of 5 rounds, so the asked folder does not get the keyboard. Likely the same fault as T3057 (order of creation), to be looked at again on image 42. arm64 not seen.
 - 2027-01-01T15:49Z checked: After Quit, by every way to quit, the next opening brings back all windows that were open, and none that was closed before
+- 2027-01-01T16:33Z Image 41, x86_64: windows, places, folders and views are back after every way to quit, and a closed window stays closed.
+  - What comes back beside a folder asked for after Quit: all windows that were open, and the folder’s own. That is right. But the folder’s window comes behind the others, 5 of 5. Told to Kit beside T3057.
+  - Seen again on image 42.
+- 2027-01-01T17:01Z M1 Air, image 41: after Quit each of Files’ windows is back at its own size and folder. So both processors have it. Left: the folder asked for from the dock after Quit comes in front, on image 42.
+- 2027-01-01T17:02Z The order of the windows after the desktop’s own Quit is repaired in desktop 93 (T3057): 40 of 40 on both processors, by Kit.
