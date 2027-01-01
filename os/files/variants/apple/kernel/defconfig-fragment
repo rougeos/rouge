@@ -204,7 +204,7 @@ CONFIG_INET_DIAG=m
 CONFIG_INET_TCP_DIAG=m
 # CONFIG_INET_DIAG_DESTROY is not set
 
-# Apple Neural Engine (M1 ane.ko only; blacklisted from auto-load until confined OS service lands, T2621)
+# Apple Neural Engine (M1 ane.ko only; loaded by a device rule on the M1 alone, for the confined service, T2621, T3091)
 CONFIG_DRM_ACCEL=y
 CONFIG_DRM_ACCEL_ANE=m
 # CONFIG_DRM_ACCEL_ANE_T6021 is not set
