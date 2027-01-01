@@ -5,12 +5,8 @@ import { openRegularFile, type FileFacts, type OpenFile, type OpenResult } from 
 
 export class MissingDocument extends Error {}
 
-// A file's numbers are unsigned in Kit's facts and signed in Node's bigint stats. The document
-// portal gives a sandbox inode numbers over the whole range, so half of them differ by sign alone.
-const isSameNumber = (a: bigint, b: bigint) => BigInt.asUintN(64, a) === BigInt.asUintN(64, b);
-
 export function sameDocument(a: FileFacts, b: FileFacts) {
-  return isSameNumber(a.dev, b.dev) && isSameNumber(a.ino, b.ino) && a.size === b.size
+  return a.dev === b.dev && a.ino === b.ino && a.size === b.size
     && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 

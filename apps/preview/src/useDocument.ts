@@ -152,7 +152,10 @@ export const useDocument = controller(function useDocument(
       }
       try {
         signal.throwIfAborted();
-        const before = file.facts ?? await stat(file.fd, { bigint: true });
+        // Node's reading, not the facts Kit gave with the handle: Node reads an inode number as signed
+        // and Kit as unsigned, and a document portal's numbers use the high bit half the time. What is
+        // compared here and by the page reader must be Node's on both sides.
+        const before = await stat(file.fd, { bigint: true });
         signal.throwIfAborted();
         const result = await read({
           onFacts: needsFacts ? openingSize : undefined,
