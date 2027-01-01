@@ -322,11 +322,11 @@ def wait_card(tag):
     return bool(card())
 
 
-def held(nid, tag):
+def held(nid, tag, rest=1):
     """One press: the pointer comes to rest, then the button is down for 100 ms."""
     x, y, w, h = next(n for n in card() if n[0] == nid)[3]
     p.d.events([p.d.pointer(x + w / 2, y + h / 2)], 0.12)
-    time.sleep(1)
+    time.sleep(rest)
     at = stamp()
     p.d.events([[{"type": "btn", "data": {"down": d, "button": "left"}}] for d in (True, False)], 0.1)
     time.sleep(6)
@@ -537,6 +537,24 @@ def r1():
         say("a link was left from before the switch-off:", record(CODE))
 
 
+def b10():
+    # A fresh card: the pointer goes onto Link, rests two seconds, and presses once.
+    for env in ("Alpha", "Beta"):
+        p.open_settings()
+        p.open_environment(S[env]["id"])
+        if "checked" in (p.node(f"{ENVS}-{CODE}")[4] or []):
+            switch(env, CODE, f"fresh-{env}")
+            confirm(env, CODE, f"fresh-{env}")
+    if flatpak_pid(CODE):
+        quit_app(CODE)
+    launch(CODE, f"{U}/Alpha")
+    terminal_run(CODE, "ask-fresh", new=False)
+    if not verdict("a fresh card came", wait_card("D"), record=saved()):
+        return
+    held("link-confirm", "D-first-Link-after-2s-rest", rest=2)
+    verdict("7 a first press on Link, the pointer resting on it for 2 s, links", any(n[0] == "link-start-again" for n in card()), record=saved())
+
+
 def b7():
     # Developer Mode off while a linked editor runs, and on again.
     no_card()
@@ -608,7 +626,7 @@ WANT = os.environ.get("I38_PARTS", "b1 b2 b3 b4 b5 b6 b7").split()
 
 
 for name, fn in (("r1 resumed", r1), ("b1 environments", b1), ("b2 editors installed", b2), ("b3 link both", b3), ("b4 unlink one", b4),
-                 ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6), ("b8 hang up", b8), ("b7 Developer Mode off with an editor open", b7)):
+                 ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6), ("b8 hang up", b8), ("b10 fresh card", b10), ("b7 Developer Mode off with an editor open", b7)):
     if name.split()[0] in WANT:
         part(p, name, fn)
 summary()
