@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:24Z
+updated: 2027-01-01T13:10Z
 parent: T3015
 ---
 
@@ -32,3 +32,4 @@ From image 41 the system says it for each environment in its list (T3015). Setti
 - 2027-01-01T11:56Z Read and accepted by the coordinator: 155b81c74c, green on both processors (53133526135, 53133535932). With Kit for desktop 91. Left: an installed image from 41 on.
 - 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
 - 2027-01-01T12:24Z From image 41 the system says by itself whether an environment needs a restart (T3015). Changing the folders back, or Stop, clears it.
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.

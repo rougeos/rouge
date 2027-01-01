@@ -1,11 +1,11 @@
 ---
 id: T3004
 title: Shell: told to end while it is still starting, it crashes and holds up the sign-out by five seconds
-status: in-progress
+status: done
 owner: t3004-early-end
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:55Z
+updated: 2027-01-01T13:10Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Seen once; the same test was green in the runs before and after. The stack could
 
 ## Done when
 
-- [ ] The shell, and any app, ends quietly when it is told to end at any moment of its start, shown by a check that tries many moments
+- [x] The shell, and any app, ends quietly when it is told to end at any moment of its start, shown by a check that tries many moments
 
 ## Log
 
@@ -53,3 +53,14 @@ Seen once; the same test was green in the runs before and after. The stack could
   - Kit run 53127166569 (arm64): green but behaviour-7's known password-call line (T3012), so its x86_64 jobs did not run; early_end.py ran on x86_64 as a hosted job. Part early-end takes 121 s now.
 - 2027-01-01T11:39Z Answering the pieces' frames turned out not to be needed: without it early_end.py gives the same on both processors (runs 53131508501, 53131523849: all pass, leaving at most 0.29 s, none killed), so it is taken out again. The only starts over 1.5 s left are the first cold drawing of a first frame, as before. The whole runs are started again on the smaller repair.
 - 2027-01-01T11:55Z Read whole by the coordinator, accepted and joined into desktop 91 (a625ad0d43). Left: 91's whole runs on both processors.
+- 2027-01-01T12:16Z Final head 6b7418f432, both whole runs read.
+  - Desktop run 53133142814: every job green on arm64 and x86_64, no FAIL.
+  - Kit run 53133145554 (arm64): two known reds, the password-call line (T3012) and the Terminal panels first frame (T3043); its x86_64 test jobs therefore did not run. Part early-end passed there (122 s).
+- 2027-01-01T13:10Z checked: The shell, and any app, ends quietly when it is told to end at any moment of its start, shown by a check that tries many moments
+- 2027-01-01T13:10Z done
+
+## Result
+
+The desktop’s programs end at once when they are told to while starting: 612 starts on each processor, each told to end at another moment, none killed.
+What is left is rare: the very first drawing on a new computer can take about 2.3 seconds, and a program told to end during it is still stopped at 1.5.
+On main with desktop 91 (761176395b).

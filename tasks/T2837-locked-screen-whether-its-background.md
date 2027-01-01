@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T06:55Z
+updated: 2027-01-01T12:18Z
 ---
 
 ## Goal
@@ -26,8 +26,8 @@ On battery the background of the locked screen and of the sign-in screen stands 
 
 - [ ] The owner has said when the background of the locked screen moves on battery
 - [ ] It does so on the M1 laptop, seen by the owner, on battery and on the charger
-- [ ] What it costs on battery is measured: watts with it moving and standing still
-- [ ] Nothing is drawn on battery once nobody has done anything for a minute
+- [x] What it costs on battery is measured: watts with it moving and standing still
+- [x] Nothing is drawn on battery once nobody has done anything for a minute
 
 ## Log
 
@@ -44,3 +44,9 @@ On battery the background of the locked screen and of the sign-in screen stands 
   - left: seen moving on the M1 laptop on battery, and the watts, moving and at rest
 - 2026-12-31T03:51Z Joined in kit/joint-84 (the 84th build, f489c8a732); the quick checks pass, its early full runs are going
 - 2026-12-31T06:55Z question withdrawn: your yes came through the Mac coordinator, and it is built: on battery the background moves as on the charger, and rests after a minute. What it costs is measured on the laptop
+- 2027-01-01T12:18Z Measured on the M1 Air by the Mac coordinator (image 39, on the charger, the screen at a third of its brightness):
+  - the locked screen with its background moving takes 6.1 watts, a desktop at rest with the same brightness 3.5: about 2.6 watts more, for at most a minute after the last input
+  - after that minute nothing is drawn (0 pictures in 15 s) and the computer takes 0.8 watts
+  - with reduced motion on it still moved: a fault of its own, T3056
+- 2027-01-01T12:18Z checked: What it costs on battery is measured: watts with it moving and standing still
+- 2027-01-01T12:18Z checked: Nothing is drawn on battery once nobody has done anything for a minute

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:51Z
+updated: 2027-01-01T13:48Z
 ---
 
 ## Goal
@@ -77,3 +77,21 @@ It never touches the account or the files of the person whose computer it is, pl
   - The sleep part follows on its own: our apps open, the Mac coordinator puts the computer to sleep for 8 seconds, then our checks go on.
   - Found in rehearsal: no Install after Remove (T3051, repaired), and a press on a search result that was lost twice (T3063).
 - 2027-01-01T12:51Z For image 40: head 822fd3a3ba sent for the Air without G (in rehearsal, run 53140913063); the sleep check that waits for Mac's sleep is on the branch, in rehearsal.
+- 2027-01-01T13:27Z Image 40: head a06efab021 on kit/t3028-air-40; B, C, D (run 53140913063) and the sleep halves (run 53143698130) rehearsed as expected; a last run of all parts and the sleep at the head is on.
+- 2027-01-01T13:28Z The sleep part is ready and read by the coordinator: a06efab021. Rehearsed with the screen locked in the middle, 14 of 14 (53143698130).
+  - Our program opens Terminal with a running command, Files and Notes, and waits. The Mac coordinator puts the computer to sleep and wakes it. Then ours checks windows, the command, the note, Files, typing, the network and the clock.
+  - It opens only the test account’s own lock, and only when that session is in front.
+  - It waits for image 40 on the Air.
+- 2027-01-01T13:37Z Image 40's run on main is green, 84 jobs. The test PC is being updated to it; its old account is backed up and checked. The batch of tests follows there.
+- 2027-01-01T13:38Z Image 40 is whole and checked on main (53133603452). The OS coordinator runs this batch on the test PC now, without the sleep part.
+- 2027-01-01T13:46Z Head a06efab021 (kit/t3028-air-40) rehearsed whole on full run 53119802786, x86_64 (run 53145035338): all parts, then the sleep halves in the same account; failures only T3035, T3033 and T2760. Ready for the Air and the test PC.
+- 2027-01-01T13:47Z The last rehearsal of everything in one go, the sleep part with it, is green but for the three known faults (53145035338, a06efab021): 99 checks passed, 3 failed as expected (T3035, T3033, T2760), 5 skipped.
+  - The three faults are repaired in later images or have their tasks.
+  - Only the Air itself can show a real sleep, the network’s return, Wi-Fi, Bluetooth and the battery.
+- 2027-01-01T13:48Z The batch on the test PC with image 40: 90 checks pass, 4 fail, 3 are skipped; no crash, and nothing is left behind.
+  - Three of the failures are known and repaired in desktop 91 or 92. The fourth is a question: the Sound page shows the output in use and offers no choice of another.
+- 2027-01-01T13:48Z Run on the test PC with image 40 by the OS coordinator (x86_64, Nvidia, 2560 x 1440): 90 passed, 4 failed, 3 skipped, no crash, nothing left behind.
+  - Three of the four are known (T3035, T3033, T2760). The fourth is the check’s own: it asked for every sound output on the Sound page, which shows the current one; the choice is T2899.
+  - First windows: Files, Notes and Software after 0.2 s, Terminal after 0.7 s.
+  - Memory 10 s after the start: Notes 72 MB, Terminal 75, Software 146, Settings 147, Files 150, Task Manager 203.
+  - Two checks are being corrected, the one of the sound and the press on Open Folder.

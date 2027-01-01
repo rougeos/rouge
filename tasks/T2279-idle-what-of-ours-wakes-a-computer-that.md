@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2027-01-01T12:04Z
+updated: 2027-01-01T12:49Z
 blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.
 parent: T2274
 ---
@@ -68,3 +68,20 @@ Nothing may get slower or less safe by it: what the memory guard and the account
   - rouge-person-net: 88 for each person on the Air; the program that joins a person's programs to the network (pasta): 212 to 228 there, 126 on the PC.
   - rouge-accounts 92 on the Air, rouge-memory 60 on both, rouge-idle-guard 36 on the PC.
   - The light sensor's program: 108 on the Air, and it tells the bus of a change about every second in a still room.
+- 2027-01-01T12:10Z The permissions service is repaired (local branch): at rest it is woken only by a change or by a caller leaving. Its new test fails on the old code and passes on the new; all its tests and clippy pass.
+  - A check IW2 that counts our services' wakes over a quiet minute with a person signed in is written; it has not run yet.
+- 2027-01-01T12:11Z Read on the test PC: the account service and the network of a person's apps wake only for what has its reason written in the code; not changed. The laptop's reading is still to come.
+- 2027-01-01T12:12Z Read the repair of rouge-permissions (the dialog's and the sign's threads woke each second, 180 wakes a minute in all): each now waits for a change or for its caller to leave. I found no fault; two outside readings have begun, as for every service that local programs can reach.
+  - IW2, which counts our services' wakes with a person signed in, has not run on an image yet; its limits are from the code.
+- 2027-01-01T12:14Z The reading at rest on the M1 Air explains the account service's extra wakes: while a sign-in screen exists, and a hidden one stays behind the desktop, the service looks up the list of accounts for it every second. It is being changed to wait for a change.
+  - The network relay wakes 49 times a minute for each person there, with no change of the network's links in the same minute; what wakes it is being looked for.
+- 2027-01-01T12:16Z Permissions service: review points repaired (local branch); its tests and clippy pass.
+- 2027-01-01T12:19Z Both outside readings of the change to rouge-permissions are done; the review points are being repaired.
+- 2027-01-01T12:33Z Account service: the sign-in screen's list now waits for a change instead of looking each second (local branch). Unit tests 601 passed; new tests seen red on the old loop; check-sources passes. The network relay is next.
+- 2027-01-01T12:35Z Network relay: a second reading, of what the home network says to all, is needed before deciding whether its wakes are its work.
+- 2027-01-01T12:36Z The account service: the sign-in screen's list waits for a change now, instead of a look each second. Read by me and accepted in its design; two outside readings have begun, since the service runs as root.
+  - The review points of rouge-permissions are repaired and read.
+- 2027-01-01T12:37Z What wakes the network relay on the M1 Air is measured: devices of the local network announce themselves and ask for others, about 100 messages a minute, a third of them answers that apps may need. That is the relay's work; it stays as it is. A filter in the kernel for the questions could spare it about half, and is not worth its code now.
+- 2027-01-01T12:43Z Both outside readings of the account service's change are done; the review points are being repaired.
+- 2027-01-01T12:48Z Account service: review points repaired (local branch); 604 unit tests and the two root tests touched pass, check-sources passes. The relay's wakes are its own work and stay.
+- 2027-01-01T12:49Z All review points are repaired and read. On base/idle-wakes-2 the new check (IW2: how often our services wake with a person signed in) runs on an image for the first time, with the accounts tests. It goes into image 42.

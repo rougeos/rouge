@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T12:13Z
+updated: 2027-01-01T13:05Z
 parent: T2760
 ---
 
@@ -25,3 +25,6 @@ Not known: whether the card has the keyboard at all when it was opened with the 
 ## Log
 
 - 2027-01-01T12:13Z started
+- 2027-01-01T12:27Z Found: the card opened by the pointer does have the keyboard (the compositor gives it the popup's grab; Tab, Escape, Space and a press elsewhere work). Only Return is lost: a focused button presses on Space, and Return goes to a default button, which the card has none of. So it is the same when the card is opened by the keyboard. The check is red on that (run gh-53137257958).
+- 2027-01-01T12:37Z Repaired on kit/t3048-dock-card-keys (48ca48373f): Open Folder is the card's default button and a file in it takes Return. The check with real keys was red for Return (on the button, on a file, and with the card opened by the keyboard; run gh-53137888090) and is green (run gh-53138581185, arm64, with the dock's other checks). The kit run with x86_64 is started.
+- 2027-01-01T13:05Z x86_64: the folder card's checks and the dock's keyboard checks pass (run gh-53141494458). In the kit run 53139407632, unit (arm64) is red on a Files launch test, which is red the same way on the base (run 53135453924); the run's other jobs are still going.

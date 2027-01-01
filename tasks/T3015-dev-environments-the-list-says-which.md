@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T11:57Z
+updated: 2027-01-01T12:24Z
 parent: T2726
 ---
 
@@ -19,8 +19,8 @@ Settings will then show the note as long as it is true, with a way to restart fr
 
 ## Done when
 
-- [ ] List tells it for each environment, and no longer once the new folders are in force
-- [ ] It is right after Settings or the service was started again
+- [x] List tells it for each environment, and no longer once the new folders are in force
+- [x] It is right after Settings or the service was started again
 - [ ] Kit’s reader gives it to apps
 
 ## Log
@@ -37,3 +37,10 @@ Settings will then show the note as long as it is true, with a way to restart fr
   - a metered, still wanted download that failed for no_network is said as waiting, metered
   - engine rows EE52 and EE56 running
 - 2027-01-01T11:57Z Seen on the test PC with image 39, the small example: a folder is added and at once removed again, with a session open. What runs has the same folders as are set, and Settings still says to restart the environment.
+- 2027-01-01T12:24Z Verified on the final source of T3015 (arm64, build machine, real Podman): 74+18+41+29 unit tests, clippy clean, check-sources 55 passed, whole engine suite all passed (55, EE39 skipped)
+  - each change seen red with its repair taken out
+  - committed locally on base/env-folders, not pushed
+  - left for Kit: the reader gives restart_needed to apps
+- 2027-01-01T12:24Z checked: List tells it for each environment, and no longer once the new folders are in force
+- 2027-01-01T12:24Z checked: It is right after Settings or the service was started again
+- 2027-01-01T12:24Z Read and accepted: List says which environment keeps its old folders, by the same rule as SetFolders, worked out each time. It goes into image 41. Settings can drop its remembered note once Kit's reader passes the field on.

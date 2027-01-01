@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:30Z
+updated: 2027-01-01T13:28Z
 parent: T2769
 ---
 
@@ -46,3 +46,6 @@ Files needs a word from Kit for it (T3032): today a Quit looks like a close of e
   - Likely cause, being proved: Files asks for both windows to come forward in one go, and the framework drops the request for the one that still believes it has the keyboard.
   - Kit measures how often, and says whether 91 waits. The coordinator’s view: it need not.
 - 2027-01-01T12:30Z The wrong order is the framework’s, and Kit repairs it there for desktop 92 (T3057). Files stays as it is. Desktop 91 lands with this as a known fault: both windows come back, now and then the wrong one in front.
+- 2027-01-01T13:08Z The wrong order is not rare: with desktop 91 it is there in every run, on both processors. Kit has proved two causes and repaired both (T3057); the repair is in its whole run and goes into desktop 92. On image 41 all windows come back, in the wrong order.
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.
+- 2027-01-01T13:28Z Not settled yet: with Kit’s repair the order is right after Command-Q, and still wrong in about half of the rounds when the desktop itself closes the app (T3057, 20 rounds on each processor). Kit looks for the remaining cause.

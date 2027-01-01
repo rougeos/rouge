@@ -2,7 +2,7 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 1, midday UTC).** Image 39 runs on the M1 Air. Image 40, with desktop 90, is on main at `4699e2b22a`; its build for the Air is under way, and it goes on once OS has checked it. The Air is a test machine: nothing waits for a word from the owner before an image goes on it. Desktop 91 is in its last whole run and comes with image 41.
+**Now (January 1, midday UTC).** Image 39 runs on the M1 Air. Image 40, with desktop 90, is on main at `4699e2b22a`; its build for the Air is under way, and it goes on once OS has checked it. The Air is a test machine: nothing waits for a word from the owner before an image goes on it. Desktop 91 is on main at `761176395b` and comes with image 41.
 
 **In place, and seen on an installed image:**
 
@@ -17,28 +17,29 @@
 
 **In desktop 91, to be seen on image 41:**
 
-- Files: its windows come back after Quit (T3033). Undo selects what came back (T3017).
+- Files: its windows come back after Quit (T3033), with the front one behind until desktop 92 (T3057, Kit). Undo selects what came back (T3017).
 - Software: menus and the usual keys (T3035). A source that still loads is not called unavailable, and pictures stay (T3037).
 - Settings: the note that an environment needs a restart (T3040), which the system then says itself (T3015).
 - From Kit: the first press on Link works (T3023).
 
 **For desktop 92, in work:**
 
-- Software: Install after Remove (T3051), the line about an unknown job (T3052), an app’s page that stays while it is read again (T3039).
+- Files opens a document (T2992), with its messages as they are. The lead coordinator approved this; the owner’s look at the messages stays open.
+- Software: Install after Remove (T3051), the line about an unknown job (T3052), a press that is never lost in a list (T3063).
 - Terminal with no environment says how to add one (T3044, Kit’s half T3047).
 - Command-F in every app with a search field (T3055).
+- Small ones from image 40: Command-Q in Preview (T3061), Projects in the sidebar (T3060), an app that asks for the Trash (T3059).
 - From Kit: the keyboard in the dock’s card (T3048), a full battery says 100% (T3050), Alt-Left (T3054).
 
 **Ready, each waiting for the owner’s answer.** They land in this order:
 
 1. What Terminal and Settings say while an environment downloads, also with no network (T2987, `kit/t2987-offline`). It needs Kit’s T3011 and OS’s T3010.
-2. Opening a document from Files (T2992, `kit/t2992-on90`).
-3. The Trash view with Put Back (T2885, `kit/t2885-on90`). Whichever of 2 and 3 lands second comes from `kit/t2885-t2992-join`.
-4. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
-5. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`), with removing one (T3041, `kit/t3041-remove`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
-6. Open in Software, and looking for updates (T3034, `kit/t3034-t3039-join`). OS then allows Software to start an app (T3036).
+2. The Trash view with Put Back (T2885, from `kit/t2885-t2992-join`).
+3. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
+4. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`), with removing one (T3041, `kit/t3041-remove`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
+5. Open in Software, looking for updates, and a page that stays while it is read again (T3034, T3039, `kit/t3034-t3039-join`). OS then allows Software to start an app (T3036).
 
-A design of what an installed app may use, on its page in Software, follows (T3053). Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
+The icon of Preview (T3062) waits for a choice. A design of what an installed app may use, on its page in Software, follows (T3053). Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
 
 **Still off.** Keep the setup stand-in and leave the new sign-in entry off until the installed trial of first setup passes (T497, T2944).
 

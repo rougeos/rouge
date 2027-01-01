@@ -1,11 +1,11 @@
 ---
 id: T2880
 title: M1 Air: brightness control stopped working on Image 34
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2027-01-01T12:04Z
+updated: 2027-01-01T14:10Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Measure on M1 Air whether the regression is in the Apple Silicon backlight devic
 ## Done when
 
 - [x] Identify the exact cause of broken brightness control on M1 Air Image 34 (hardware/kernel vs OS service vs Desktop 82 key/OSD path).
-- [ ] Fix brightness control and verify hardware brightness keys and slider both change screen brightness cleanly on M1 Air.
+- [x] Fix brightness control and verify hardware brightness keys and slider both change screen brightness cleanly on M1 Air.
 
 ## Log
 
@@ -42,3 +42,13 @@ Measure on M1 Air whether the regression is in the Apple Silicon backlight devic
   - End-to-end hardware brightness key check via /dev/uinput -> rouge-compositor -> rouge-power -> logind SetBrightness -> apple-panel-bl: KEY_BRIGHTNESSUP stepped 140 -> 166 (/420) and KEY_BRIGHTNESSDOWN stepped back 166 -> 140.
   - Backlight control survived both s2idle and deep (S2R) sleep/wake cycles cleanly.
   - Keeping T2880 open briefly until Control Center / Settings brightness slider UI path is also confirmed (Apps T3028 Part E / owner check).
+- 2027-01-01T14:10Z checked: Fix brightness control and verify hardware brightness keys and slider both change screen brightness cleanly on M1 Air.
+- 2027-01-01T14:10Z Verified Control Center brightness slider live on M1 Air Image 40 (1.20270101.11050) via /dev/uinput pointer clicks on the live Control Center column:
+  - Brightness slider click at ~70% stepped /sys/class/backlight/apple-panel-bl/brightness from 140 -> 298 (/420).
+  - Brightness slider click at ~33% stepped it back 298 -> 143 (restored 140).
+  - Both hardware brightness keys (140 -> 166 -> 140) and Control Center slider work end-to-end on cold boot and after s2idle + deep S2R wake with zero ClaimLight refusals. Closing T2880.
+- 2027-01-01T14:10Z done
+
+## Result
+
+Fixed rouge-power ClaimLight session-active gating and retry (f7a3cb9e10, landed in Image 36) and verified end-to-end on bare-metal M1 Air (Images 39 and 40): zero ClaimLight refusal on cold boot, hardware brightness keys (140 -> 166 -> 140) and Control Center brightness slider (140 -> 298 -> 143) both control apple-panel-bl cleanly before and after s2idle/deep S2R wake.

@@ -1,11 +1,11 @@
 ---
 id: T3011
 title: Environments: give apps the reason no_network during a download
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T08:06Z
+updated: 2027-01-01T13:10Z
 parent: T2872
 ---
 
@@ -35,3 +35,8 @@ It blocks the last state of T2987. Nothing waits for it in desktop 90.
 - 2027-01-01T08:01Z checked: waitForSetup tells it in both directions and goes on waiting
 - 2027-01-01T08:01Z checked: The stand-in service can set it, and a change entry names it
 - 2027-01-01T08:06Z Linux (arm64), the whole package: 777 passed, none failed, 2 skipped (gh-53110377687). What is left is the landing, after desktop 90.
+- 2027-01-01T13:10Z done
+
+## Result
+
+A download that waits for the network says so to apps. On main with desktop 91 (761176395b).
