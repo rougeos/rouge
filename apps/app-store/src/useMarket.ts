@@ -198,8 +198,26 @@ export const useMarket = controller(function useMarket(route: Route, services = 
     else if (action === "cancel") actions.cancel?.();
     else (actions.install ?? actions.update)?.();
   }
+  // A List that is read again, and the catalog's import after it, would empty the page for a
+  // moment and lose the person's place. The last rows stay meanwhile, unless a source is
+  // another one. A press on them does nothing, as selectionFor answers from the new reading.
+  const view = JSON.stringify([route.section, route.query, route.limit]);
+  const marks = JSON.stringify(store.inventory?.sources.map(item =>
+    [item.name, item.isOn, item.mark.kind === "value" && item.mark.value]));
+  const isRereading = !choice && !!store.inventory && !store.failure &&
+    (store.isStale || actions.catalogs.isStale || isReading);
+  const held = useRef<{
+    view: string; marks: string; items: Listing[]; total: number;
+    hasMissing: boolean; missingReason: MissingReason | undefined;
+  }>(undefined);
+  const now = { view, marks, items, total: local ? items.length : index.total, hasMissing, missingReason };
+  const last = held.current;
+  const shown = isRereading && last?.view === view && last.marks === marks ? last : undefined;
+  useLayoutEffect(() => {
+    if (!isRereading) held.current = inventory && !choice ? now : undefined;
+  });
   return {
-    apps: inventory ? items : undefined, sample: undefined, state: {}, jobs,
+    apps: shown?.items ?? (inventory ? items : undefined), sample: undefined, state: {}, jobs,
     recent: recent.flatMap(item => {
       const app = installed.get(item.id);
       return app && app.source === item.source ? [{ app: copy(app) }] : [];
@@ -207,7 +225,8 @@ export const useMarket = controller(function useMarket(route: Route, services = 
     group: group && { isAutomatic: group.isAutomatic, updateNow: updates.updateNow, cancel: updates.cancel },
     live: {
       store: catalog, actions, updates, selected, selectionFor, stateOf,
-      total: local ? items.length : index.total, isReading, hasMissing, missingReason,
+      total: (shown ?? now).total, isReading, hasMissing: (shown ?? now).hasMissing,
+      missingReason: (shown ?? now).missingReason,
       hasActiveUpdate: updating.size > 0,
       // A reread keeps the last answer, so that the line does not come and go.
       isRemovedButOpen: !store.failure && store.inventory?.kept.kind === "value" &&

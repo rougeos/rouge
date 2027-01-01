@@ -210,8 +210,12 @@ export const useStoreRefresh = controller(function useStoreRefresh(
   const [report, show] = useState<Report>();
   const { inventory, listOrder, recheckLocal, isCurrent } = store;
   const surface = useContext(SurfaceContext);
+  // An app's page is empty while List is read, so it is not read again there only because a
+  // source could not be fetched.
   const check = useEffectEvent(() => {
-    if (isCurrent() && catalogs.isCurrent()) recheckLocal();
+    const isWaiting = !!store.selectedId && !!inventory?.sources.some(row =>
+      row.catalogueFetch === "offline" || row.catalogueFetch === "failed");
+    if (!isWaiting && isCurrent() && catalogs.isCurrent()) recheckLocal();
   });
   useLayoutEffect(() => shared.join({ show, reread: recheckLocal, check }), [shared, recheckLocal]);
   useLayoutEffect(() => {
