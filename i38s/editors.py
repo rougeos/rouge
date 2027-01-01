@@ -385,8 +385,60 @@ def b6():
     verdict("3 reopened: Zed's terminal runs in Beta", got.startswith("Beta: Beta"), got=got)
 
 
+def engine(tag):
+    """What of the environments' engine and containers is there."""
+    r = p.d.call("root", "ps -u g38 -o pid=,unit=,args= | grep -E 'conmon|podman|crun|rouge-env|/run/rouge' | grep -v grep | cut -c1-170;"
+                         " systemctl --user -M g38@ list-units --all --no-legend --plain 'rouge-env*' | cut -c1-150")["out"]
+    say(f"engine {tag}:", r.strip()[-2500:] or "nothing")
+    running = [l for l in r.splitlines() if l.split()[:1] and l.split()[0].isdigit() and ("conmon" in l or "podman" in l or "crun" in l or "rouge-env run" in l)]
+    return running
+
+
+def mounts(app):
+    """The person's folders mounted in the running app's sandbox."""
+    pid = flatpak_pid(app)
+    if not pid:
+        return None
+    r = p.d.call("root", f"grep -E ' /(var/)?home/g38/' /proc/{pid}/mountinfo | awk '{{print $5, $6}}' | cut -d, -f1")["out"]
+    return [l for l in r.split("\n") if l and "/.var/" not in l]
+
+
+def writes(app, name):
+    """Whether the running app's sandbox can read and write Alpha: a throwaway file, seen from outside."""
+    pid = flatpak_pid(app)
+    r = p.d.call("root", f"nsenter -t {pid} -m -S $(id -u g38) -G $(id -g g38) /bin/sh -c 'cat {U}/Alpha/alpha.txt >/dev/null && echo read; echo x > {U}/Alpha/{name} && echo wrote' 2>&1 || true")["out"]
+    outside = p.sh(f"test -e Alpha/{name} && echo there || echo absent", check=False).strip()
+    return {"inside": r.split()[-6:], "outside": outside}
+
+
+def long_plain(app):
+    pid = flatpak_pid(app)
+    p.d.call("root", f"systemd-run --quiet --collect --unit=i38-long nsenter -t {pid} -m -S $(id -u g38) -G $(id -g g38) "
+                     f"/usr/bin/env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus /usr/bin/flatpak-spawn --host "
+                     f"sh -c 'cd {U}/Alpha && while :; do date +%s > beat2; sleep 1; done'")
+    time.sleep(6)
+
+
+def beating2():
+    a = p.sh("cat Alpha/beat2; sleep 3; cat Alpha/beat2", check=False).split()
+    return len(a) == 2 and a[0] != a[1]
+
+
+def record(app):
+    return p.d.call("root", f"cat /home/g38/apps/{app}/rouge-link 2>&1 || true")["out"].strip()[-300:]
+
+
+def alpha_switch():
+    p.open_settings()
+    p.area("environments")
+    p.open_environment(S["Alpha"]["id"])
+    n = p.node(f"{ENVS}-{CODE}")
+    p.shot(f"alpha-page-{int(time.time())}")
+    return None if not n else ("checked" in (n[4] or []))
+
+
 def b7():
-    # Developer Mode off while a linked editor runs.
+    # Developer Mode off while a linked editor runs, and on again.
     no_card()
     p.open_settings()
     p.open_environment(S["Alpha"]["id"])
@@ -394,34 +446,69 @@ def b7():
         switch("Alpha", CODE, "link-again")
         confirm("Alpha", CODE, "link-again")
     launch(CODE, f"{U}/Alpha")
-    seen = app_sees(CODE)
-    say("before Developer Mode goes off VS Code has:", seen)
+    say("before: record:", record(CODE), "sandbox folders:", mounts(CODE))
+    got = terminal_run(CODE, "off-before", new=False)
+    out = plain_command(CODE, "before")
+    verdict("control: with Developer Mode on, the editor's terminal and its command get into Alpha",
+            got.startswith("Alpha: Alpha") and "Alpha" in out and "rc=0" in out, terminal=got, out=out[-200:])
+    focus(CODE)
+    p.type("sh s\n")
+    long_plain(CODE)
+    verdict("control: a command runs in the terminal and one with none", beating() and beating2(), terminal=beating(), plain=beating2())
+    engine("before off")
     p.open_settings()
     p.area("account")
     p.press("settings-developer-mode")
     p.wait_node("settings-developer-stop-confirm")
-    said = [t for t in p.texts() if "Linked apps" in t]
+    say("the dialog:", [t for t in p.texts() if "Linked apps" in t])
     p.shot("off-with-editor")
     p.press("settings-developer-stop-confirm")
-    time.sleep(10)
-    after = app_sees(CODE)
-    p.sh("echo written-after-off > Alpha/after-off.txt")
-    got = p.d.call("root", f"nsenter -t {flatpak_pid(CODE)} -m cat {U}/Alpha/after-off.txt 2>&1 || true")["out"] if flatpak_pid(CODE) else "not running"
-    verdict("7 Developer Mode off: 'Linked apps will lose access to your environments' holds for an editor that runs",
-            after == [] and "written-after-off" not in got, said=said, before=seen, after=after, reads_new_file=got[:100])
+    time.sleep(20)
+    left = engine("after off")
+    verdict("1 Developer Mode off: the commands that ran there end", not beating() and not beating2(), terminal=beating(), plain=beating2())
+    verdict("1 Developer Mode off: no engine or container process is left", not left, left=left)
     out = plain_command(CODE, "developer mode off")
-    verdict("7 Developer Mode off: its commands are refused", "rc=0" not in out, out=out[-300:])
-    got = terminal_run(CODE, "code-off")
-    verdict("7 Developer Mode off: a new terminal of the running editor runs nowhere", got == "", got=got)
+    got = terminal_run(CODE, "off-terminal")
+    time.sleep(10)
+    again = engine("after the editor asked")
+    inside = "rc=0" in out and "Alpha" in out or got.startswith("Alpha: Alpha")
+    verdict("1 Developer Mode off: a new command and a new terminal of the running editor do not get into Alpha or start it",
+            not inside and not again, command=out[-200:], terminal=got[-200:], engine=again)
+    if inside or again:
+        p.shot("got-in")
+        return
+    say("2 sandbox folders of the running editor:", mounts(CODE), "record:", record(CODE), "read and write:", writes(CODE, "while-off.txt"))
     quit_app(CODE)
     launch(CODE)
-    p.shot("code-off-reopened")
+    p.shot("off-reopened")
     seen = app_sees(CODE)
-    verdict("7 Developer Mode off, editor opened again: no environment folder", seen == [], sees=seen,
-            record=p.d.call("root", f"cat /home/g38/apps/{CODE}/rouge-link 2>&1 || true")["out"][-300:])
+    verdict("2 Developer Mode off, editor opened again: the folders are gone", seen == [], sees=seen, mounts=mounts(CODE), record=record(CODE))
+    got = terminal_run(CODE, "off-reopened-terminal")
+    verdict("1 Developer Mode off, reopened: its terminal is not in an environment", not got.startswith(("Alpha: Alpha", "Beta: Beta")) and not engine("off, reopened"), terminal=got[-200:])
+    # On again.
+    p.open_settings()
+    p.developer_mode_on()
+    switched = alpha_switch()
+    say("on again: Alpha's switch for VS Code is on:", switched, "record:", record(CODE), "texts:", p.texts()[-14:])
+    out = plain_command(CODE, "on again, editor opened while off")
+    say("on again, editor opened while it was off: command:", out[-200:], "folders:", app_sees(CODE))
+    quit_app(CODE)
+    launch(CODE)
+    p.shot("on-again")
+    seen = app_sees(CODE)
+    got = terminal_run(CODE, "on-again-terminal")
+    out = plain_command(CODE, "on again, reopened")
+    linked = bool(seen) and got.startswith("Alpha: Alpha") and "rc=0" in out
+    say("on again, reopened: folders:", seen, "terminal:", got[-200:], "command:", out[-200:], "record:", record(CODE))
+    verdict("3 on again: what Settings shows for the link is what the editor gets", switched is not None and switched == linked,
+            switch_on=switched, editor_linked=linked, sees=seen)
+
+
+WANT = os.environ.get("I38_PARTS", "b1 b2 b3 b4 b5 b6 b7").split()
 
 
 for name, fn in (("b1 environments", b1), ("b2 editors installed", b2), ("b3 link both", b3), ("b4 unlink one", b4),
                  ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6), ("b7 Developer Mode off with an editor open", b7)):
-    part(p, name, fn)
+    if name.split()[0] in WANT:
+        part(p, name, fn)
 summary()
