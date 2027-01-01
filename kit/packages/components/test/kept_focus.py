@@ -18,6 +18,8 @@ Then: the others inside that box, which get no keyboard either; what is typed in
 undo in a field, and a paste asked for before it; an input method's open composition; another
 app's window taking the keyboard for a moment; a press on
 what is kept; a button that switches itself off by its own press; Escape; the page moving the focus.
+And in test/app/keptFocusNext.tsx, that the next page's switched-off button, which has the testID of
+the button that had the keyboard, is not taken for it (T3089).
 
     python3 packages/components/test/kept_focus.py   # Linux, after building test/app/keptFocus.tsx
 
@@ -35,6 +37,7 @@ from png import read  # noqa: E402
 from reading import focused, node, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "keptFocus.mjs")
+NEXT = os.path.join(HERE, "app", "dist", "keptFocusNext.mjs")
 # Each kind, the element that has the keyboard, and the button after it that stays enabled.
 KINDS = (
     ("field", "field", "after-field"),
@@ -437,6 +440,25 @@ def escape(a, id):
     settled(a)
 
 
+def next_page():
+    """A button of the next page that never had the keyboard gets none, though it has the testID of
+    the one that had it."""
+    a = App(bundle=NEXT, size="400x400", n=3, painter="cpu")
+    try:
+        a.wait_first_frame(30)
+        a.wait_sockets()
+        settled(a)
+        ok = tab_to(a, "next")
+        key("space")
+        ok = ok and is_out(a, "ready", "yes") and has_keyboard(a, "back")
+        check("kept.next-page.control-keyboard-on-back", ok, focused(a))
+        key("Tab")
+        settled(a)
+        check("kept.next-page.tab-passes-the-switched-off-button", ok and focused(a) == ["last"], (focused(a), states(a, "next")))
+    finally:
+        a.stop()
+
+
 if __name__ == "__main__":
     OUT = os.path.join(KIT, "build", "kept-focus")
     os.makedirs(OUT, exist_ok=True)
@@ -458,5 +480,7 @@ if __name__ == "__main__":
     own_press(a)
     for id in ("field", "button"):
         escape(a, id)
+    a.stop()
+    next_page()
     print(f"{'PASS' if not failures else 'FAIL'}: {len(failures)} failed", flush=True)
     sys.exit(len(failures))

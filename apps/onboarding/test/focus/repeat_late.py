@@ -95,7 +95,11 @@ def once(k):
             for ms, row in trace.rows:
                 print(f"  T {TAG}.{k} {ms:6d} {row}", flush=True)
             for path in (host.app_log, host.log_path):
-                print(f"  LOG {TAG}.{k} {path}:", open(path, errors="replace").read()[-3000:], flush=True)
+                said = open(path, errors="replace").read()
+                print(f"  LOG {TAG}.{k} {path}:", said[-1500:], flush=True)
+                for line in said.splitlines():
+                    if "T3089" in line:
+                        print(f"  DBG {TAG}.{k} {line}", flush=True)
         return bad
     finally:
         if trace:

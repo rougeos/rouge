@@ -735,7 +735,10 @@ impl Host {
         let focused = tx.focused().filter(|key| !self.is_removed(key, gone));
         // What has the keyboard keeps it when this batch switched it off (field_edits.rs). A move of
         // the focus that the batch asks for comes after, and takes it away as any move does.
+        let raw = tx.focused().map(|k| k.to_string());
+        let was_removed = raw.is_some() && focused.is_none();
         self.keeps_keyboard(focused);
+        eprintln!("T3089 batch: renderer focus {raw:?} removed {was_removed} gone {:?} kept {:?}", gone.iter().map(|g| g.keys.len()).collect::<Vec<_>>(), self.field_edits.kept.and_then(|k| self.key(k)));
         let is_free = focused.is_none();
         for fx in effects {
             // What is for a node in a popup of its own is done there (popups.rs).
