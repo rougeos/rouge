@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { FlatPortDetails } from "./flatPortDetails.tsx";
 import { ProductAccess } from "./productAccess.tsx";
 import { JobNotice } from "./jobNotice.tsx";
+import { SettledButton } from "./settledButton.tsx";
 import { categories } from "./categories.ts";
 import { type LiveMarket, type Listing, type Action, type Stage, type State, type Selection } from "./useMarket.ts";
 
@@ -198,8 +199,12 @@ export const Product: FC<ProductProps> = props => {
               {stage && <Tagline role="status">{stage === "removing" ? t`Removing…`
                 : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
                 : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
-              {actions.install && <Button variant="primary" size="large" isPill onPress={actions.install}><Tr>Install</Tr></Button>}
-              {actions.cancel && <Button onPress={actions.cancel}><Tr>Cancel</Tr></Button>}
+              {actions.install && (
+                // Back after a Cancel, it stands where that was.
+                <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={!!actions.request?.cancelReply}
+                  onPress={actions.install}><Tr>Install</Tr></SettledButton>
+              )}
+              {actions.cancel && <SettledButton isInPlaceOfAnother onPress={actions.cancel}><Tr>Cancel</Tr></SettledButton>}
               {(actions.remove || actions.update) && (
                 <Controls role="group" aria-label={t`Manage ${name}`}>
                   {actions.remove && <Button size="large" onPress={() => onChange("remove")}><Tr>Remove…</Tr></Button>}
@@ -212,7 +217,8 @@ export const Product: FC<ProductProps> = props => {
             : stage ? (
               <>
                 <Tagline role="status">{stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…` : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>
-                {stage !== "installing" && !isGroupUpdate && <Button onPress={() => onChange("cancel")}><Tr>Cancel</Tr></Button>}
+                {stage !== "installing" && !isGroupUpdate &&
+                  <SettledButton isInPlaceOfAnother onPress={() => onChange("cancel")}><Tr>Cancel</Tr></SettledButton>}
               </>
             ) : state === "blocked" ? <Tagline><Tr>Install Unavailable</Tr></Tagline>
             : isInstalled ? (
