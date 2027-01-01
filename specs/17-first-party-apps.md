@@ -42,11 +42,18 @@ Across the apps:
 
 ## Cosmos
 
-**First window ([D555](../decisions/D555-cosmos-window.md), T2058).** Cosmos should work for people coming from either Arc or Chrome. Choose tabs on the left or across the top. Independently choose an address bar or a command palette. Swipe the sidebar to switch profiles. Leave out Easels.
+**Decided: two layouts ([D581](../decisions/D581-two-layouts-for-cosmos.md), T2058).** Cosmos should work for people coming from either Arc or Chrome.
+
+- **Tabs on top** have an address bar.
+- **Tabs on the left** have a command palette. The address stands in the sidebar as a pill, and the page has the full height of the window. A swipe across the sidebar switches profiles, with another way for people who cannot swipe.
+- The choice is made at first setup and later in settings. The browser’s window has no switch for it.
+- The tabs are the component library’s standard tab control. Easels are left out.
+
+Which layout a new person starts with is open.
 
 **Speed bar (owner, 2026-12-28): Ardia.** The browser speed and responsiveness target for Cosmos is **Ardia** (Rust GPU-accelerated UI on GPUI over a stripped-down Chromium engine): fast cold startup, native frame-rate sidebar/tab switching and command palette, low memory overhead, and smooth responsiveness even with hundreds of tabs open. Benchmark Cosmos's UI interactions, startup, tab switching, and memory against Ardia once the real web view integration (`T503`, `T2054`) is up.
 
-**In design.** Try all four combinations with the same example pages. Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
+**In design.** Try both layouts with the same example pages. The owner named Ardia as the reference for how the whole should work (2027-01-01). Follow a link, change the tab layout and go Back. Switch profiles and check that returning restores the page and its history. Over the tab list, scrolling vertically should stay in that list. A horizontal profile swipe must leave the page history alone (Kit T2061).
 
 **Open (Q543).** The [Arc and Chrome study](cosmos-comparison.md) compares three ways for Favorites and tabs to work together (T2059, T2064). In the first trial a Favorite can remember an address while returning to a tab that has moved on. Compare this with an ordinary bookmark. Whether a profile needs more than one set of tabs, how to handle inactive tabs and the default layout are open.
 

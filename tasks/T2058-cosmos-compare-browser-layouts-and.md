@@ -5,9 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-31T22:31Z
+updated: 2027-01-01T20:53Z
 blocked: Which combination would you want when you first open the Cosmos browser? Choose tabs above the page or down the side. Should the address bar stay visible, or appear when you click the site name?
-waiting: the owner
 parent: T503
 preview: canvas kit/t2058-cosmos: Apps/Cosmos/Left Tabs and Command Palette; Apps/Cosmos/Top Tabs and Address Bar; Apps/Cosmos/Left Tabs and Address Bar; Apps/Cosmos/Top Tabs and Command Palette
 priority: high
@@ -33,6 +32,12 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - From The outer islands, click Next story, then another tab, then the Journal Favorite. It should return to A winter crossing. Click the site name in Palette mode to find Return to Favorite Home, or close the tab and choose Journal again.
   - Swipe across the sidebar to switch between Personal and Studio. The arrows and profile menu work as alternatives. Swipe timing is experimental. Everything here uses local sample pages.
   - your turn: Which combination would you start with? What feels awkward when returning to a Favorite or switching profiles?
+- 2027-01-01T20:52Z owner: - Let's use the standard tab control that we've standardized since.
+  - We won't provide left/top and address/palette toggles in the app. These will be during onboarding and then in settings. You can use in-canvas controls to allow switching.
+  - Top will have address, and left will have palette, these are not two different choices.
+  - In left mode, display the URL pill in the sidebar, the content needs to be full height.
+  - Check ardia for reference of how this whole things should work.
+- 2027-01-01T20:53Z agent, state: Seen, all five points. The next version follows them: top tabs with the address, left tabs with the palette, the standard tabs, and a page of full height.
 
 ## Done when
 
@@ -70,3 +75,10 @@ Compare the four combinations in one interactive window using sample pages. Keep
 - 2026-12-30T11:10Z In the installed Cosmos trial on both processors, losing the network showed the browser engine’s own error page. Review how Cosmos should explain that failure and let the person try again in the next design round. T503 and T2777 cover keeping the address available to correct. This does not hold image 33 or change the current preview.
 - 2026-12-31T07:05Z blocked: Which combination would you want when you first open the Cosmos browser? Choose tabs above the page or down the side. Should the address bar stay visible, or appear when you click the site name?
 - 2026-12-31T22:31Z priority: high
+- 2027-01-01T20:53Z Settled by the owner in the thread, 2027-01-01, in the owner's words:
+  - “Let's use the standard tab control that we've standardized since.”
+  - “We won't provide left/top and address/palette toggles in the app. These will be during onboarding and then in settings. You can use in-canvas controls to allow switching.”
+  - “Top will have address, and left will have palette, these are not two different choices.”
+  - “In left mode, display the URL pill in the sidebar, the content needs to be full height.”
+  - “Check ardia for reference of how this whole things should work.”
+- 2027-01-01T20:53Z Started the second design on branch kit/t2058-cosmos-2. First the standard tabs and Ardia.

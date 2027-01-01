@@ -217,7 +217,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
 | [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
 | [D554](D554-window-state-reserve.md) | Reserve space for app window state | decided | 2026-12-27 |
-| [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | decided | 2026-12-27 |
+| [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | superseded | 2026-12-27 |
 | [D556](D556-files-new-window-folder.md) | Open a new Files window in the current folder | decided | 2026-12-27 |
 | [D557](D557-software-streaming-reader.md) | Read Software catalogs with our own streaming parser | decided | 2026-12-27 |
 | [D558](D558-files-thumbnail-budget.md) | Share up to 100 MB of Files thumbnails per account | decided | 2026-12-27 |
@@ -240,6 +240,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D578](D578-settings-of-our-apps-inside-settings.md) | The settings of our own apps stand inside Settings, under Apps and the app's name | decided | 2027-01-01 |
 | [D579](D579-shared-parts-come-from-flatport-first.md) | The parts that apps share come from Flatport first, and from Flathub when Flatport has not got them | decided | 2027-01-01 |
 | [D580](D580-one-small-machine-for-x86-programs-on-apple-silicon.md) | Programs for Intel and AMD processors run on Apple Silicon Macs in one small hidden machine of the system's | decided | 2027-01-01 |
+| [D581](D581-two-layouts-for-cosmos.md) | Cosmos has two layouts, tabs on top with an address bar or tabs on the left with a palette | decided | 2027-01-01 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:09Z
+updated: 2027-01-01T20:56Z
 ---
 
 ## Goal
@@ -79,3 +79,9 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
 - 2027-01-01T20:04Z Drew the preview's five entries in English and German, light and dark, and looked at each. The clipboard's proposed sentences are English in the German stills, as they are not in the app. The preview branch follows at bab3dc5d5a.
 - 2027-01-01T20:05Z Kit's copies that keep attributes, permissions and access lists (T3079) are read and go into Copy and Paste now. The owner's preview stays on the commit before, as it needs no new native build. Copy and Paste is expected in desktop 95: it also needs the owner's word on the preview and the system's clipboard (T3076), which is being repaired.
 - 2027-01-01T20:09Z Merged Kit's copy engine (2c4d8daf57) into kit/files-copy: copies keep permissions, attributes and access lists (T3079). The preview branch stays at bab3dc5d5a. Hosted checks started at 83a3523081: Files suite 53192719613 and 53192761905, window check 53192740728 and 53192780781, btrfs and ext4 53192785482 and 53192787840.
+- 2027-01-01T20:37Z Hosted checks at 83a3523081 on both processors: Files suite 1140 pass, 0 fail, 8 skipped (53192719613, 53192761905); window check 242 pass (53194314170, 53194335584); btrfs and ext4 261 of 261 and the power cut held (53192787840, 53192785482).
+- 2027-01-01T20:39Z Show in Files now leads only to the folder that the copy made, and says so when it cannot find it. Copies keep permissions, attributes and access lists (Kit's T3079, merged at 83a3523081).
+  - Green at 83a3523081 on both processors: Files' tests 1,140 pass and 8 not run there (53192719613, 53192761905); the window's check 242 (53194314170, 53194335584); btrfs and ext4 261 each (53192787840, 53192785482).
+  - A reader who did not write it goes over everything after 82b33018de. Before the preview goes to the owner, its examples are driven once more with real keys at bab3dc5d5a.
+- 2027-01-01T20:53Z Third reading, at 83a3523081: nothing found that loses or damages files, and Show in Files no longer leads to another folder (hosted runs 53196695407, 53196699486, btrfs and ext4, arm64). It may land; left as small follow-ups: with several pastes only one row says that details were not kept, and Stop is not heard while read-only folders are finished.
+- 2027-01-01T20:56Z The reader found nothing that loses or damages a file, and says it may land (kit/files-copy-review, 2819938e04). Four smaller faults are repaired first: Stop is not heard while permissions are set at the end, and three cases where the window does not say, or says wrongly, that permissions and details were not kept.
