@@ -1,8 +1,10 @@
 import { useContext, useLayoutEffect, useState } from "react";
 import { addWindowSignalListener, controller, SurfaceContext } from "@rouge-kit/react";
 import {
-  answers, answersService, appsService, callService, cleaned, current, followService, isClosed, isolated, watch,
-  type AnswersService, type AnswerState, type AppAnswers, type AppJobs, type InstalledApp,
+  answers, answersService, appsService, callService, cleaned, current, folderAccessWords, folderSaveWords,
+  foldersBuildGets, followService, isClosed, isEveryFolder, isolated, watch,
+  type AnswersService, type AnswerState, type AppAnswers, type AppJobs, type AskedFolder, type FolderSave,
+  type GrantedFolder, type InstalledAccess, type InstalledApp, type InstalledFolder,
 } from "@rouge-kit/system";
 
 //
@@ -19,7 +21,32 @@ interface Row<State> {
   readonly state: State;
 }
 
+/** What to allow: what the installed build asks for, or nothing. */
+export type FolderChoice = "requested" | "none";
+
+/** `previous`: every folder, from an older yes, where the build asks for less. It can be kept, and is
+ *  not offered again once changed. `partial`: less than the build asks for. */
+type FileState = FolderChoice | "previous" | "partial" | "pending" | "unavailable";
+
+export interface FilePermission extends Row<FileState> {
+  /** What the installed build asks for. Left out: all folders, also where that is not known. */
+  readonly requested: readonly AskedFolder[] | undefined;
+  /** False where the system couldn't say what the build asks for: there is nothing to narrow to. */
+  readonly isScopeKnown: boolean;
+  /** What the build asks for and the person has no such folder. */
+  readonly missing: readonly AskedFolder[];
+  /** What the app can use, where `partial`. */
+  readonly allowed: readonly GrantedFolder[] | undefined;
+}
+
+interface FileRow {
+  readonly row: FilePermission;
+  /** The words of the one Save that leaves this choice. */
+  readonly words: (choice: FolderChoice) => FolderSave;
+}
+
 interface AppRows {
+  readonly files: FileRow | undefined;
   readonly identity: Row<IdentityState> | undefined;
   readonly microphone: Row<MicrophoneState> | undefined;
   readonly isIncomplete: boolean;
@@ -28,10 +55,14 @@ interface AppRows {
 
 export interface AppPermissionsController {
   readonly status: "loading" | "unavailable" | "ready";
+  readonly files: {
+    readonly apps: readonly FilePermission[];
+    readonly set: (id: string, choice: FolderChoice) => void;
+  };
   readonly identity: readonly Row<IdentityState>[];
   readonly microphone: readonly Row<MicrophoneState>[];
   readonly isIncomplete: boolean;
-  readonly saving: { readonly id: string; readonly word: Permission } | undefined;
+  readonly saving: { readonly id: string; readonly word: Permission | "files" } | undefined;
   readonly problem: "changed" | "refused" | "unknown" | undefined;
   readonly set: (id: string, word: Permission, isAllowed: boolean) => void;
   readonly refresh: () => void;
@@ -52,7 +83,7 @@ const readers = {
 };
 
 const loading: AppPermissionsController = {
-  status: "loading", identity: [], microphone: [], isIncomplete: false,
+  status: "loading", files: { apps: [], set: () => {} }, identity: [], microphone: [], isIncomplete: false,
   saving: undefined, problem: undefined, set: () => {}, refresh: () => {},
 };
 
@@ -62,6 +93,29 @@ function answer(app: AppAnswers | undefined, word: Permission) {
 
 function sameBuild(app: InstalledApp, other: Pick<InstalledApp, "id" | "place" | "source" | "commit">) {
   return app.id === other.id && app.place === other.place && app.source === other.source && app.commit === other.commit;
+}
+
+/** Whether a yes to all folders is no more than what the build asks: to see and change all of them.
+ *  Told by Kit's words, so that no folder's name is read here. */
+export function isAllToChange(requested: readonly AskedFolder[] | undefined): boolean {
+  return isEveryFolder(requested) &&
+    String(folderAccessWords(requested).sentence) === String(folderAccessWords(undefined).sentence);
+}
+
+function fileState(
+  saved: AppAnswers, access: InstalledAccess, requested: readonly InstalledFolder[] | undefined, isScopeKnown: boolean,
+): Pick<FilePermission, "state" | "allowed"> {
+  const has = foldersBuildGets(saved, access);
+  if (has.kind !== "given") {
+    return { state: has.kind === "none" ? "none" : "unavailable", allowed: undefined };
+  }
+  if (has.gets === undefined) {
+    return { state: isScopeKnown && isAllToChange(requested) ? "requested" : "previous", allowed: undefined };
+  }
+  const gets = has.gets;
+  const isAll = requested?.every(asked =>
+    gets.some(one => one.name === asked.name && (one.level === "write" || asked.level === "read")));
+  return isAll ? { state: "requested", allowed: undefined } : { state: "partial", allowed: gets };
 }
 
 async function rowsFor(
@@ -84,6 +138,38 @@ async function rowsFor(
   const microphone: Row<MicrophoneState> | undefined = hasRecordingAnswer && isFirstStart === false && hasInstallation
     ? { id, name, state: recording } : undefined;
 
+  // The list omits apps without saved answers. Read such a one explicitly, once, so that an older
+  // service that doesn't know a word cannot be mistaken for an unanswered choice.
+  let own: Promise<AppAnswers | undefined> | undefined;
+  function answersOf() {
+    own ??= (async () => {
+      if (saved || signal.aborted) return saved;
+      const result = await source.read(id, { signal });
+      // AnswersService flattens both kinds of closed call into notRead.
+      shouldRetry ||= result.kind === "notRead" && (result.reason === "closed" || result.reason === "noConnection");
+      return result.kind === "read" && result.revision === revision ? result.apps.find(entry => entry.id === id) : undefined;
+    })();
+    return own;
+  }
+
+  let files: FileRow | undefined;
+  // The service lists `files` only where the first start asks about folders.
+  if (access?.asks.kind === "value" && access.asks.value.includes("files")) {
+    const folders = access.folders;
+    const isScopeKnown = folders !== "not-known";
+    const requested = folders === "not-known" ? undefined : folders;
+    const row: FilePermission = {
+      id, name, requested, isScopeKnown, state: isFirstStart ? "pending" : "unavailable", allowed: undefined,
+      missing: requested?.filter(folder => folder.isMissing) ?? [],
+    };
+    const kept = isFirstStart === false && hasInstallation ? await answersOf() : undefined;
+    files = kept ? {
+      row: { ...row, ...fileState(kept, access, requested, isScopeKnown) },
+      words: choice => folderSaveWords(kept,
+        choice === "none" ? { kind: "none" } : { kind: "given", folders: requested }, folders),
+    } : { row: isFirstStart && hasInstallation ? row : { ...row, state: "unavailable" }, words: () => [] };
+  }
+
   let state = answer(saved, "reauthentication");
   let identity: Row<IdentityState> | undefined;
   if (declares || state === "yes" || state === "no") {
@@ -94,22 +180,13 @@ async function rowsFor(
         identity = { id, name, state: "pending" };
       }
     } else {
-      // The list omits apps without saved answers. Read this one explicitly so an older
-      // service that doesn't know the word cannot be mistaken for an unanswered choice.
-      if (!saved && !signal.aborted) {
-        const result = await source.read(id, { signal });
-        // AnswersService flattens both kinds of closed call into notRead.
-        shouldRetry = result.kind === "notRead" && (result.reason === "closed" || result.reason === "noConnection");
-        if (result.kind === "read" && result.revision === revision) {
-          state = answer(result.apps.find(entry => entry.id === id), "reauthentication");
-        }
-      }
+      state = answer(await answersOf(), "reauthentication");
       identity = { id, name, state: hasInstallation && state ? state : "unavailable" };
     }
   }
-  const isIncomplete = declares === undefined || identity?.state === "unavailable" ||
+  const isIncomplete = declares === undefined || identity?.state === "unavailable" || files?.row.state === "unavailable" ||
     (hasRecordingAnswer && (isFirstStart === undefined || !hasInstallation));
-  return { identity, microphone, isIncomplete, shouldRetry };
+  return { files, identity, microphone, isIncomplete, shouldRetry };
 }
 
 export const useAppPermissions = controller(function useAppPermissions(
@@ -210,6 +287,16 @@ export const useAppPermissions = controller(function useAppPermissions(
 
           const ready: AppPermissionsController = {
             status: "ready",
+            files: {
+              apps: rows.flatMap(app => app.files ? [app.files.row] : []),
+              set: (id, choice) => {
+                if (signal.aborted || shown !== ready) return;
+                const files = rows.find(app => app.files?.row.id === id)?.files;
+                if (!files || files.row.state === "pending" || files.row.state === "unavailable") return;
+                if (files.row.state === choice || (choice === "requested" && !files.row.isScopeKnown)) return;
+                void save(ready, installed.get(id)!, "files", files.words(choice), revision);
+              },
+            },
             identity: rows.map(app => app.identity).filter(row => row !== undefined),
             microphone: rows.map(app => app.microphone).filter(row => row !== undefined),
             isIncomplete: rows.some(app => app.isIncomplete),
@@ -221,7 +308,7 @@ export const useAppPermissions = controller(function useAppPermissions(
               const row = choices.find(row => row.id === id);
               if (!row || row.state === "pending" || row.state === "unavailable") return;
               if (row.state === (isAllowed ? "yes" : "no")) return;
-              void save(ready, installed.get(id)!, word, isAllowed, revision);
+              void save(ready, installed.get(id)!, word, [{ word, yes: isAllowed }], revision);
             },
           };
           if (rows.some(app => app.shouldRetry)) afterPause(delay, scan);
@@ -234,7 +321,7 @@ export const useAppPermissions = controller(function useAppPermissions(
     }
 
     async function save(
-      ready: AppPermissionsController, app: InstalledApp, word: Permission, isAllowed: boolean, revision: number,
+      ready: AppPermissionsController, app: InstalledApp, word: Permission | "files", changes: FolderSave, revision: number,
     ) {
       const signal = replaceRequest();
       hasChanged = false;
@@ -255,11 +342,13 @@ export const useAppPermissions = controller(function useAppPermissions(
           problem = "changed";
         } else {
           isWriting = true;
-          const result = await writer.save(app.id, [{ word, yes: isAllowed }], { revision, signal });
+          const result = await writer.save(app.id, changes, { revision, signal });
           if (signal.aborted) return;
           isWriting = false;
           if (result.kind === "notKnown") {
             problem = "unknown";
+            // What the app can use is read again at once, and said under the warning.
+            if (word === "files") return void load(true);
             return unavailable(current(source.answers.list).kind === "unknown" ? "answers" : undefined);
           }
           if (result.kind === "refused") {
