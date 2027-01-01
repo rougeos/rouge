@@ -593,19 +593,19 @@ def first_shell(box):
     box.shot("second-shell")
 
 
-def close_midway(box):
+def close_midway(box, quick=False):
     box.developer_mode(False)
     opened = box.launch(APP, "terminal")
     press = f"terminal-new-{box.env}"
     if not check("close: Terminal offers the first shell", opened and wait_for(lambda: press in box.nodes(), 60, 1), sorted(box.nodes())):
         return
     box.press_node(press)
-    seen, shown = box.follow("close-before", 60, until=lambda g: g["screen"] or "of about" in str(g["row"]), service=False)
+    seen, shown = box.follow("close-before", 60, until=lambda g: g["screen"] or "ownloading" in str(g["row"]) if quick else g["screen"] or "of about" in str(g["row"]), service=False)
     say("at the close: window", box.look(), "service", box.setup_state())
     box.shot("close-at-close")
     closed = box.close()
     check("close: the window closes in the middle of the download", closed, seen[-1:])
-    time.sleep(8)
+    time.sleep(0 if quick else 8)
     say("window closed: service", box.setup_state())
     again = box.launch(APP, "terminal")
     say("reopened: focused", focused(box))
@@ -949,7 +949,7 @@ def joined_part(box):
           and "waiting-mark" in [l.rstrip() for l in lines], joined(lines) or lines[:12])
 
 
-PARTS = {"joined": joined_part, "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
+PARTS = {"joined": joined_part, "reopen": lambda box: close_midway(box, True), "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
 
 
 class Scrub:
