@@ -1,12 +1,11 @@
 ---
 id: T3044
 title: Terminal: with no environment left, say how to add one
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
-blocked: Terminal cannot tell whether Developer Mode is on: its one call, List, answers the same either way, and it has no other source. Needs the system to say it (a field in List's reply), or other words. Nothing changed yet.
+updated: 2027-01-01T18:09Z
 parent: T3041
 ---
 
@@ -22,7 +21,7 @@ It joins with the words for downloads that wait for the owner (T2987).
 
 - [x] With Developer Mode on and no environment, Terminal leads to the place where one is added
 - [x] With Developer Mode off, and without an administrator account, the words are those of today
-- [ ] Seen on an installed image
+- [x] Seen on an installed image
 
 ## Log
 
@@ -44,3 +43,10 @@ It joins with the words for downloads that wait for the owner (T2987).
 - 2027-01-01T12:37Z checked: With Developer Mode on and no environment, Terminal leads to the place where one is added
 - 2027-01-01T12:37Z checked: With Developer Mode off, and without an administrator account, the words are those of today
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.
+- 2027-01-01T17:46Z Image 42, x86_64 hosted (run 53173215669): with Developer Mode on and the last environment removed Terminal says 'No development environments found. Add one in Settings → Environments.'; with it off, today's words. A non-administrator account reads today's words (run 53171716428). Right.
+- 2027-01-01T17:46Z checked: Seen on an installed image
+- 2027-01-01T18:09Z done
+
+## Result
+
+With Developer Mode on and no environment, Terminal leads to the place where one is added. With it off, and without an administrator’s account, the words are as before. Seen on an installed image 42, x86_64.

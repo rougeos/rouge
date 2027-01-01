@@ -563,6 +563,18 @@ It says nothing of anyone's files or apps, or of who is signed in. With two acco
 
 **What it costs a request** (measured on a full run, x86_64). The middle time of a sign-in was 1.47 s with the files and 1.47 s without them (`main`), of a sign-out 0.10 s and 0.11 s; creations differ more between test machines than the files could add. Where writing them was a request's longest step, in requests that do little else, it took 1 to 2 ms.
 
+### Room for swap files
+
+**Decided (D583, owner, 2027-01-01); designed, not built (T2785).** People's folders hold nearly the whole disk, so the account service keeps the room from which the swap service makes its files.
+
+- **The part kept ready** is a quarter of the memory, at least 2 GiB and at most 8 GiB, on top of the reserve and of what is held for an update. When a swap file takes from it, the account service takes the room back from the open folders, as it does today when the reserve runs short. Nobody asks it, and there is no new call.
+- **All swap files together** take at most twice the memory and at most a quarter of the disk. What is left of that limit also bounds the part kept ready.
+- **The person comes first.** Once a person has 10 GiB or less left free, counted over the open folders and the free partition together, the part kept ready goes back to the folders and no swap file is made. That is where the desktop says that disk space is low.
+- **An update's room is never used for swap.**
+- **The swap service reads one figure** that the account service writes: how much it may take now. No figure, or one older than 30 seconds, is none.
+- **The Storage page** shows this room as a line of its own, and not as another person's files.
+- **An older image** knows no swap files and would leave them on the disk. So the part that removes leftover files at a start is in an image before the one that makes them.
+
 ## 11. Deliberately not built
 
 - Locking folders at sleep, the TPM-bound slot of D120, restart-and-resume, a cloud-held recovery key: the key-slot kinds leave room for each.

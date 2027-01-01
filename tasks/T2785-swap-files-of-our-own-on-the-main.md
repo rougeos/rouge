@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T08:20Z
+updated: 2027-01-01T21:27Z
 parent: T086
 ---
 
@@ -93,3 +93,4 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - Among them: memory and disk full together, disk errors, a power cut, every step of switching on and off made to fail once, and files added and removed under load. No data was lost and nothing readable was found in swap on the disk.
   - The point on standing still stays open until the real service passes the same trials.
   - Next: the answer on the share of the disk (T2865), then both outside readings of the service.
+- 2027-01-01T21:27Z The owner answered T2865 (D583): at most twice the memory and a quarter of the disk, a small part kept ready, nothing more below 10 GB free. Next is the account service's part: it keeps that room and takes it back from open folders.

@@ -1,11 +1,11 @@
 ---
 id: T3033
 title: Files: its windows come back after Quit
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T17:02Z
+updated: 2027-01-01T18:01Z
 parent: T2769
 ---
 
@@ -20,8 +20,8 @@ Files needs a word from Kit for it (T3032): today a Quit looks like a close of e
 ## Done when
 
 - [x] After Quit, by every way to quit, the next opening brings back all windows that were open, and none that was closed before
-- [ ] Files opened by Open Folder or a document after Quit: what comes back beside it is decided and checked
-- [ ] Seen on an installed image, on both processors
+- [x] Files opened by Open Folder or a document after Quit: what comes back beside it is decided and checked
+- [x] Seen on an installed image, on both processors
 
 ## Log
 
@@ -57,3 +57,13 @@ Files needs a word from Kit for it (T3032): today a Quit looks like a close of e
   - Seen again on image 42.
 - 2027-01-01T17:01Z M1 Air, image 41: after Quit each of Files’ windows is back at its own size and folder. So both processors have it. Left: the folder asked for from the dock after Quit comes in front, on image 42.
 - 2027-01-01T17:02Z The order of the windows after the desktop’s own Quit is repaired in desktop 93 (T3057): 40 of 40 on both processors, by Kit.
+- 2027-01-01T17:25Z Image 42 (desktop 92), x86_64 hosted, runs 53170914200 and 53170918071: Open Folder on Downloads after Quit puts the folder's window in front, 5 of 5 rounds (5 of 5 behind on 41), the kept windows beside it. Order after Control-Q, the bar's Quit and the dock's Quit was kept in every round.
+- 2027-01-01T17:31Z Image 42, x86_64: the folder asked for from the dock after Quit comes in front, with the windows that were open beside it, 5 of 5 (53170914200, 53170918071).
+- 2027-01-01T17:31Z checked: Files opened by Open Folder or a document after Quit: what comes back beside it is decided and checked
+- 2027-01-01T17:31Z checked: Seen on an installed image, on both processors
+- 2027-01-01T17:31Z done
+- 2027-01-01T18:01Z Image 42: a mismatch of views after Open Folder, seen in two of my programs (runs 53173011827, 53175497639), is my programs pairing a window with another's tree; the program that pairs them by title and size (run 53170914200) finds every view kept.
+
+## Result
+
+After Quit, Files opens again with every window that was open, each at its size and folder, and none that was closed before. Seen on the M1 Air and the test PC with image 41. A folder asked for from the dock after Quit comes in front (image 42). Which window is in front after the desktop’s own Quit is T3057, repaired for desktop 93.

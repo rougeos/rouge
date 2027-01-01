@@ -1,11 +1,11 @@
 ---
 id: T3043
 title: Terminal: no empty picture as a tab closes
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:10Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ The likely cause: the terminal is closed on a way of its own, and the picture th
 ## Done when
 
 - [x] A terminal keeps its text in every picture until its view is gone, with a check that was red before
-- [ ] Looked at in Terminal: a tab closed beside another, and the last tab of a window
+- [x] Looked at in Terminal: a tab closed beside another, and the last tab of a window
 
 ## Log
 
@@ -32,3 +32,11 @@ The likely cause: the terminal is closed on a way of its own, and the picture th
 - 2027-01-01T12:52Z checked: A terminal keeps its text in every picture until its view is gone, with a check that was red before
 - 2027-01-01T12:52Z Read by the coordinator and joined into desktop 92. The check was red on the old code and green with the repair. Left: closing a tab and the last tab in Terminal, seen on an image with 92
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42
+- 2027-01-01T18:01Z Image 42, x86_64 hosted (run 53175958914): 24 pictures in 0.9 s as a tab was closed by its cross beside another, and as the last tab's window was closed: the text is there in every picture, also in the window's fade. No empty picture. Right.
+- 2027-01-01T18:01Z checked: Looked at in Terminal: a tab closed beside another, and the last tab of a window
+- 2027-01-01T18:10Z checked: Looked at in Terminal: a tab closed beside another, and the last tab of a window
+- 2027-01-01T18:10Z done
+
+## Result
+
+Seen on image 42 in Terminal: a tab closed beside another and the last tab of a window show no empty picture.

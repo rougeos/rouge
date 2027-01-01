@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T13:48Z
+updated: 2027-01-01T18:21Z
 blocked: When no screen is plugged in, should Settings → Sound show the two screen outputs in gray or hide them? In the preview, Play Through lists Screen and Screen 2 in gray under “Not connected”. Switch to “Sound, one screen connected” to see one become available.
 waiting: the owner
 parent: T498
@@ -49,3 +49,4 @@ Coordinate with Kit on T2898 and Mac on T2897. The Air report in T2897 describes
   - The two examples already use the same output fields. After review, use Kit’s fakeSoundDevices for the sample and sound.devices for the app. On image 36, check whether unplugging and reconnecting a screen keeps its number and whether audio stays on the selected device. Mac is tracking this on the Air in T2897.
 - 2026-12-31T08:34Z blocked: When no screen is plugged in, should Settings → Sound show the two screen outputs in gray or hide them? In the preview, Play Through lists Screen and Screen 2 in gray under “Not connected”. Switch to “Sound, one screen connected” to see one become available.
 - 2027-01-01T13:48Z Seen on the test PC with image 40: it has an analog output with nothing connected, the screen’s, which is in use, and a digital one. The Sound page shows only the one in use, so a person cannot choose the digital one in Settings. The Play Through menu of this design gives that choice.
+- 2027-01-01T18:21Z The preview changes a prototype copy only; there is no product branch. Settings on desktop 93 has no Play Through menu yet, so an answer needs the product side built before anything can land.

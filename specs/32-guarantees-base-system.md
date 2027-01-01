@@ -240,7 +240,7 @@ D571 puts swap in encrypted files on the main partition, made as they are needed
 
 **`systemd-oomd` stays as it is.** It ends a program when the swap in use reaches its limit: 97 % on images that pause, 90 % as shipped on images without pausing and on small computers. The guard reads the limit the image has. The room is counted to that line rather than to a full swap, and the limit is not moved while the question is up: it is the last resort underneath, moving it would take that away at the moment memory is shortest, and a guard that died would leave it moved. What is pushed out after a pause must stop above the line (to be built with the pausing).
 
-**From the swap service, one figure:** what it can still add, in bytes, in `/run/rouge-swap/growable`, written at each change and every 10 s; missing or older than 30 s it is nothing. It is the less of what the files still allowed would hold and what the space manager can give above a floor of free disk. Proposed floor: the larger of 10 GiB and 5 % of the disk, at most 25 GiB; a judgement, not measured.
+**From the swap service, one figure:** what it can still add, in bytes, in `/run/rouge-swap/growable`, written at each change and every 10 s; missing or older than 30 s it is nothing. It is the less of what the files still allowed would hold and what the space manager can give above a floor of free disk. The floor is 10 GiB free for the person (D583), counted over the open folders and the partition together ([26](26-account-service.md) section 10).
 
 **Measured** (one PC with 24 threads and a fast disk, memory held to 8 GiB, a 16 GiB swap file behind zswap with a pool of 635 MiB, unencrypted, test data; one run each):
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T07:05Z
+updated: 2027-01-01T21:31Z
 blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
 waiting: the owner
 parent: T498
@@ -248,3 +248,7 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-31T05:15Z Kit confirmed the board comparison was reporting superseded changes. The correction is due on main. The Storage entries already use the current tabs.
 - 2026-12-31T05:19Z Retested with the board fix in b32ffd4860 and the toolbar subtitle color from main. The board now reports zero missing standalone changes. The five Storage entries themselves are unchanged.
 - 2026-12-31T07:05Z blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
+- 2027-01-01T21:29Z Storage preview: a notice at the top while the account's free space is under 10 GB, and a stronger one under 2 GB, with two new entries (T3118). Existing entries draw pixel for pixel as before; not yet posted to the owner.
+- 2027-01-01T21:31Z The notice for low disk space is in the preview (T3118): “Storage when space is low” with 7.4 GB left and “Storage when the disk is almost full” with 1.2 GB left. I looked at both, light and dark, and the figures agree with the bar and the rows.
+  - Changed after that: while sizes are being measured, the notice no longer says that the largest files are below.
+  - The round goes to the owner as soon as Kit’s picture of the notification is here, so that one answer covers both.

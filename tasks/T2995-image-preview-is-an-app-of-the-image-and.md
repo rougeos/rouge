@@ -1,11 +1,11 @@
 ---
 id: T2995
 title: Image: Preview is an app of the image, and opens pictures and PDFs
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T13:52Z
+updated: 2027-01-01T19:44Z
 parent: T103
 ---
 
@@ -23,7 +23,7 @@ The app is on kit/t103-land at 212fc81559, for desktop 90. Files opens documents
 
 - [x] The image builds Preview from the same revision as its framework and refuses a right that is not on its list, on arm64 and x86_64.
 - [x] It is the default for image/jpeg, image/png and application/pdf where the person has not chosen another app.
-- [ ] On an installed image a double click in Files opens a picture and a PDF in it, and the file cannot be changed from there.
+- [x] On an installed image a double click in Files opens a picture and a PDF in it, and the file cannot be changed from there.
 
 ## Log
 
@@ -43,3 +43,9 @@ The app is on kit/t103-land at 212fc81559, for desktop 90. Files opens documents
 - 2027-01-01T12:46Z Correction: desktop 90 has Preview itself, but not opening from Files. That is T2992, which waits for the owner. On image 40 a document opens by hand only from the Downloads card in the dock.
 - 2027-01-01T13:52Z On the test PC with image 40, Preview opens a picture and a PDF when they are opened with the system's default app. A double click in Files still opens folders only: that comes with desktop 92 (T2992), and item 3 waits for it.
   - That the file cannot be changed is not true yet for every way of opening: T3003.
+- 2027-01-01T19:44Z checked: On an installed image a double click in Files opens a picture and a PDF in it, and the file cannot be changed from there.
+- 2027-01-01T19:44Z done
+
+## Result
+
+Preview is an app of the image since image 41. On an installed image 42 a double click in Files opens a PNG, a JPEG and a PDF in it, each in a window in front, on the test PC (x86_64) and the M1 Air, and the files stay unchanged.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T23:24Z
+updated: 2027-01-01T15:39Z
 parent: T1662
 ---
 
@@ -103,3 +103,4 @@ Lean: 1
 - 2026-12-30T23:04Z The owner answered, 2026-12-30: not now, only keep the two changes ourselves, and "Keep track in the centralized place where we keep track of where we should upstream changes."
   - Both are in that list already, os/docs/upstream.md, which reaches main with the 82nd build. Their state there becomes: not now, the owner, 2026-12-30. Nothing is sent.
 - 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
+- 2027-01-01T15:39Z Image 40, x86_64 only (full run 53133603452, play set): Cosmos's page processes have the system call filter, no new rights, no person's file, no network of their own, no bus and no other process in sight. arm64 and 16 KiB pages are not seen on this image.
