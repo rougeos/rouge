@@ -1,7 +1,7 @@
 // A List never starts an environment. NewSession can, so send it only for a fresh press.
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { controller, onClosing } from "@rouge-kit/react";
-import type { developmentEnvironmentsService, SetupFailure } from "@rouge-kit/system/environments";
+import type { developmentEnvironmentsService, EnvironmentSetup, SetupFailure } from "@rouge-kit/system/environments";
 import type { connectTerminal, listEnvironments, newSession, Environment, Session } from "./sessions.ts";
 import type { Layout } from "./layout.ts";
 import type { WindowState } from "./windowState.ts";
@@ -21,13 +21,16 @@ export type Download = { readonly environment: string } & (
 
 type Failure = "network" | "disk" | "interrupted" | "unavailable" | "other";
 
-const FAILURES: Readonly<Record<SetupFailure, Failure>> = {
+export const FAILURES: Readonly<Record<SetupFailure, Failure>> = {
   noNetwork: "network", diskFull: "disk", notFound: "unavailable", broken: "other", failed: "other",
 };
 
 interface Listing {
   readonly environments: readonly (Pick<Environment, "id" | "name" | "state">
-    & Partial<Pick<Environment, "folders" | "needsDownload">>)[];
+    & Partial<Pick<Environment, "folders" | "needsDownload">>
+    // T2987. How its software stands before any press. The live list does not give it yet, and
+    // Kit gives `isMetered` from desktop 89.
+    & { readonly setup?: EnvironmentSetup & { readonly isMetered?: boolean } })[];
   readonly isBusy: boolean;
   readonly problem?: "developerMode" | "unavailable" | "failed" | "missing" | "uncertain" | "uncertainUnavailable";
 }
