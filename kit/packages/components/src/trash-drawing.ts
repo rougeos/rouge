@@ -77,11 +77,10 @@ const BALLS: readonly Ball[] = [
   { x: 704, y: 262, radius: 122, turn: 22, isMirrored: true },
 ];
 
-/** What is seen of the paper further down, through the front. */
+/** Further down, where they are seen only through the front: larger, so that few shapes are made out. */
 const BELOW: readonly Ball[] = [
-  { x: 640, y: 420, radius: 190, turn: 100 },
-  { x: 360, y: 450, radius: 200, turn: 30, isMirrored: true },
-  { x: 530, y: 680, radius: 220, turn: -20 },
+  { x: 470, y: 560, radius: 236, turn: 38, isMirrored: true },
+  { x: 690, y: 470, radius: 190, turn: -32 },
 ];
 
 /** At 16, in cells from the tile's upper left corner. */
@@ -109,7 +108,7 @@ const upper = (x: number, y: number, a: number, b: number) => `${corner(x - a, y
 const lower = (x: number, y: number, a: number, b: number) => `${corner(x + a, y + b, a, N, W, b)}${corner(x - a, y + b, a, E, N, b)}`;
 const loop = (y: number, a: number, b: number) => `M${MIDDLE - a} ${y}${upper(MIDDLE, y, a, b)}${lower(MIDDLE, y, a, b)}Z`;
 
-const put = ([x, y]: Point) => `${+x.toFixed(1)} ${+y.toFixed(1)}`;
+const put = ([x, y]: Point) => `${Math.round(x)} ${Math.round(y)}`;
 
 /** A ball of paper: white, lit from above, with a soft shade on one side of each crease. */
 function crumpled(id: string, { x, y, radius, turn, isMirrored }: Ball): readonly [definitions: string, part: string] {
@@ -122,7 +121,7 @@ function crumpled(id: string, { x, y, radius, turn, isMirrored }: Ball): readonl
     const across = ([a, b]: Point, by: number): Point => [a - (q[1] - p[1]) * share * by, b + (q[0] - p[0]) * share * by];
     const middle: Point = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], [x2, y2] = across(middle, 1);
     return [
-      `<linearGradient id="${id}-${i}" gradientUnits="userSpaceOnUse" x1="${+middle[0].toFixed(1)}" y1="${+middle[1].toFixed(1)}" x2="${+x2.toFixed(1)}" y2="${+y2.toFixed(1)}"><stop offset="0" stop-color="#47505e" stop-opacity="${depth}"/><stop offset="1" stop-color="#47505e" stop-opacity="0"/></linearGradient>`,
+      `<linearGradient id="${id}-${i}" gradientUnits="userSpaceOnUse" x1="${Math.round(middle[0])}" y1="${Math.round(middle[1])}" x2="${Math.round(x2)}" y2="${Math.round(y2)}"><stop offset="0" stop-color="#47505e" stop-opacity="${depth}"/><stop offset="1" stop-color="#47505e" stop-opacity="0"/></linearGradient>`,
       `<path d="M${[p, q, across(q, 1), across(p, 1)].map(put).join("L")}Z" fill="url(#${id}-${i})"/>`,
     ] as const;
   });
@@ -181,11 +180,11 @@ export function trashSvg(drawing: TrashDrawing): string {
     // The bin lets through what is behind it, and that is not its own shadow.
     mask("beside", `<rect ${WHOLE} fill="#fff"/><path d="${whole}" fill="#000"/>`),
     isGrooved ? mask("in-grooves", grooves(0, "#fff")) + mask("in-walls", grooves(0, "#fff") + grooves(WALL, "#000")) + gradient("floor", 380, 790, [[0, tone(0.8)], [1, tone(0.835)]]) : "",
-    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 22), clip("in-body", body),
+    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 6), gradient("fade", mouth + depth, FOOT - 2 * CELL, [[0, "#ffffff"], [0.45, "#a0a0a0"], [1, "#000000"]]), mask("fading", `<rect ${WHOLE} fill="url(#fade)"/>`), clip("in-body", body),
   ], [
     `<g mask="url(#beside)"><path d="${whole}" fill="#000" fill-opacity="0.34" filter="url(#ground-blur)"/><path d="${whole}" fill="none" stroke="${SHADE}" stroke-opacity="${EDGE}" stroke-width="13"/></g>`,
     `<g opacity="${BODY}"><path d="${whole}" fill="url(#side)"/><path d="${body}" fill="url(#body)"/>`,
-    below.length > 0 ? `<g clip-path="url(#in-body)"><g filter="url(#below-blur)" opacity="0.27">${below.map(([, part]) => part).join("")}</g></g>` : "",
+    below.length > 0 ? `<g clip-path="url(#in-body)"><g mask="url(#fading)" opacity="0.4"><g filter="url(#below-blur)">${[...below, ...papers.slice(1)].map(([, part]) => part).join("")}</g></g></g>` : "",
     isGrooved ? `${grooves(GLINT, "#ffffff")}<rect ${WHOLE} fill="url(#floor)" mask="url(#in-grooves)"/><rect ${WHOLE} fill="${tone(0.67)}" mask="url(#in-walls)"/>` : "",
     `<g clip-path="url(#in-whole)"><rect ${WHOLE} fill="url(#turn)"/><path d="${rim}" fill="${SHADE}" fill-opacity="0.3" filter="url(#rim-blur)"/></g></g>`,
     `<path d="${rim}" transform="translate(0 ${LIP})" fill="${tone(0.79)}"/><path d="${rim}" fill="url(#rim)"/><path d="${inside}" fill="url(#inside)"/>`,

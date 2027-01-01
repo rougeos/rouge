@@ -3,7 +3,7 @@
 // it (T2885).
 import { useState, type FC, type ReactNode } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
-import { AppIcon, Button, Column, Dialog, Draggable, FileIcon, FolderIcon, Preview, Row, TrashIcon, type FileIconProps, type TrashFront } from "@rouge-kit/components";
+import { AppIcon, Button, Column, Dialog, Draggable, FileIcon, FolderIcon, Preview, Row, SegmentedControl, TrashIcon, type FileIconProps, type TrashFront } from "@rouge-kit/components";
 import { fake, Fakes, Image, within, type DragEvent } from "@rouge-kit/react";
 import { drawOwnSvg } from "@rouge-kit/react/own-svg";
 import { tiwi } from "@rouge-kit/style";
@@ -45,7 +45,8 @@ const PLACES: readonly (readonly [number, number])[] = [[56, 96], [186, 96], [31
 
 const FILES: readonly MadeUpFile[] = [{ name: "Old notes.txt", kind: "text" }, { name: "Poster draft.png", kind: "image" }, { name: "Invoice.pdf", kind: "pdf" }];
 
-/** The pick first. */
+/** The pick first: as the large page names them, and as the switch does. */
+const VERSION_OPTIONS = [{ value: "frosted" as const, label: "1: Frosted" }, { value: "grooved" as const, label: "2: With Grooves" }];
 const VERSIONS: readonly (readonly [TrashFront, string])[] = [["frosted", "1: Frosted (our pick)"], ["grooved", "2: With grooves"]];
 
 const GROUNDS: readonly WallpaperId[] = ["bright", "warm", "vivid", "night"];
@@ -85,8 +86,6 @@ const nothing = () => {};
 //
 
 interface TryItProps {
-  readonly front: TrashFront;
-  readonly isInitiallyFull: boolean;
   readonly size: DockSize;
   readonly amount: Amount;
   readonly wallpaper: WallpaperId;
@@ -218,8 +217,9 @@ const dockFakes = (apps: readonly DockApp[], minimized: readonly DockWindow[]) =
 ];
 
 const TryIt: FC<TryItProps> = props => {
-  const { front, isInitiallyFull, size, amount, wallpaper } = props;
-  const [count, setCount] = useState(isInitiallyFull ? 3 : 0);
+  const { size, amount, wallpaper } = props;
+  const [front, setFront] = useState<TrashFront>("frosted");
+  const [count, setCount] = useState(0);
   const [gone, setGone] = useState<readonly string[]>([]);
   const [held, setHeld] = useState<{ readonly name: string; readonly place: readonly [number, number] }>();
   const [isAsking, setIsAsking] = useState(false);
@@ -260,7 +260,7 @@ const TryIt: FC<TryItProps> = props => {
 
   const isTarget = held !== undefined && isOver(held.place);
   const startOver = () => {
-    setCount(isInitiallyFull ? 3 : 0);
+    setCount(0);
     setGone([]);
     setHeld(undefined);
     setNote(undefined);
@@ -286,6 +286,8 @@ const TryIt: FC<TryItProps> = props => {
         <Heading role="heading" style={{ abs: [WINDOW[0] + 16, WINDOW[1] + 14] }}>Documents (made up)</Heading>
         <Note role="none" style={{ abs: [500, 40], w: 300 }}>
           <Words role="status">{note ?? "Drag a file onto the Trash. Press the Trash to open it. Right-click it to empty it."}</Words>
+          <SegmentedControl label="Version" options={VERSION_OPTIONS} value={front} testID="version" onChange={setFront} />
+          <SegmentedControl label="What is in the Trash" options={[{ value: "empty", label: "Empty" }, { value: "full", label: "Full" }]} value={count > 0 ? "full" : "empty"} testID="amount" onChange={value => setCount(value === "full" ? 3 : 0)} />
           <Row role="none" className="gap-controls">
             <Button size="small" testID="keyboard" onPress={() => setTimes((times ?? 0) + 1)}>Use the Keyboard (Control-F3)</Button>
             <Button size="small" testID="start-over" onPress={startOver}>Start Over</Button>
@@ -370,16 +372,14 @@ const SmallDock: FC<SmallDockProps> = props => {
 //
 
 export const Try = entry("Trash in the dock (T2884): try it", () => {
-  const { version, trash, size, items, wallpaper } = useKnobs({
-    version: knob<TrashFront>("frosted", ["frosted", "grooved"]),
-    trash: knob<"empty" | "full">("empty", ["empty", "full"]),
+  const { size, items, wallpaper } = useKnobs({
     size: knob<DockSize>("regular", ["regular", "small"]),
     items: knob<Amount>("many", ["few", "many"]),
     wallpaper: knob<WallpaperId>("warm", ["warm", "bright", "vivid", "night"]),
   });
   return (
     <Around>
-      <TryIt key={`${trash}-${items}`} front={version} isInitiallyFull={trash === "full"} size={size} amount={items} wallpaper={wallpaper} />
+      <TryIt key={items} size={size} amount={items} wallpaper={wallpaper} />
     </Around>
   );
 }, { group: GROUP, size: "content" });
@@ -398,14 +398,17 @@ export const Large = entry("Trash in the dock (T2884): large", () => (
 ), { group: GROUP, size: "content" });
 
 export const Sizes = entry("Trash in the dock (T2884): every size", () => {
-  const { version } = useKnobs({ version: knob<TrashFront>("frosted", ["frosted", "grooved"]) });
+  const [front, setFront] = useState<TrashFront>("frosted");
   return (
     <Around>
       <Sheet role="none">
-        <Title role="heading">The dock at 48, 40, 32, 24 and 16 points: the Trash empty, then full</Title>
+        <Line role="none" className="gap-4">
+          <SegmentedControl label="Version" options={VERSION_OPTIONS} value={front} testID="version" onChange={setFront} />
+          <Title role="heading">The dock at 48, 40, 32, 24 and 16 points: the Trash empty, then full</Title>
+        </Line>
         {SIZES.map(tile => (
           <Column key={tile} role="none" className="gap-2">
-            {[false, true].map(isFull => <Line key={String(isFull)} role="none" className="gap-2">{GROUNDS.map(wallpaper => <SmallDock key={wallpaper} front={version} isFull={isFull} wallpaper={wallpaper} tile={tile} />)}</Line>)}
+            {[false, true].map(isFull => <Line key={String(isFull)} role="none" className="gap-2">{GROUNDS.map(wallpaper => <SmallDock key={wallpaper} front={front} isFull={isFull} wallpaper={wallpaper} tile={tile} />)}</Line>)}
           </Column>
         ))}
       </Sheet>
