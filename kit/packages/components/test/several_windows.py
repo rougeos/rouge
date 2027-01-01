@@ -81,6 +81,8 @@ Which window comes forward (ours; `a` and `b`, with another app's window in fron
 
 An app that ends with its last window (`plain`):
 
+- `.plain.bring-then-close` (ours): its first window is asked forward after a press and taken away in
+  the same turn: it does not come back.
 - `.plain.first-closed`: its first window closes, told, while another stays: no `closing`.
 - `.plain.taken-away`: the app renders none: the window used last stays, empty, and the next one is
   drawn in it. `.plain.last`: the person's close of the last ends it, told `closed`, with 0.
@@ -1313,6 +1315,19 @@ def plain(work, side):
     s = Several(work, side, "plain", kit=PLAIN, ids="a,b")
     try:
         both = s.opened("a", "b")
+        if side.name == "ours":
+            # After a press, the window asked forward is shown once the desktop has answered for the
+            # press. Taken away in between, it stays away (T3057).
+            side.apart(s)
+            w = s.window("b")
+            side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
+            wait_for(lambda: (s.window("b") or {}).get("focused"), 3, 0.02)
+            s.cmd("bring-close", id="a", ids=["b"])
+            gone = s.opened("b")
+            time.sleep(1)
+            judge(f"{at}.bring-then-close", gone and sorted(s.windows()) == ["Window b"] and s.alive(), {"windows": s.windows()}, s)
+            s.set("a", "b")
+            s.rest("a", "b")
         s.side.close(s.window("a"))
         left = s.opened("b")
         time.sleep(QUIET_S)
