@@ -190,11 +190,20 @@ def columns(app, home, log):
           [got, before, there])
 
 
+def to_start(app):
+    """The strip back at its first column: one scrolled out of view lies under the sidebar."""
+    strip = node(app, "files-columns").get("bounds")
+    pointer("move", int(strip[0] + strip[2] / 2), int(strip[1] + strip[3] / 2))
+    pointer("hscroll", -4000)
+    app.inspect.idle(5)
+    time.sleep(0.6)
+
+
 def in_columns(app, home, log):
     """What a column does right after the press that made its folder the window's, what a column of
     another folder does, and where the strip and the lists stand. Follows `columns`."""
     # The window is in Albums, with Side.png chosen. A right press at once, in a column just pressed.
-    time.sleep(0.6)
+    to_start(app)
     point(app, "files-columns-1-" + PICTURE)
     pointer("rclick")
     check("files-open.columns-right-press-at-once", wait_for(lambda: node(app, "files-columns-1-context-menu-rename"), 20),
@@ -216,6 +225,7 @@ def in_columns(app, home, log):
     key("Escape")
     wait_for(lambda: not node(app, "files-columns-0-edit"))
     # A scrolled column keeps its place when the window leaves its folder and comes back.
+    to_start(app)
     double(app, "files-columns-0-Music")
     wait_for(lambda: node(app, "files-columns-1-Albums"))
     double(app, "files-columns-1-Albums")
@@ -240,6 +250,7 @@ def in_columns(app, home, log):
         capture(app, f"open-columns-{'dark' if dark else 'light'}")
     # The pressed column is the last one in view: the preview scrolls the strip, and the second press
     # lands on a row of it. That row is not opened.
+    to_start(app)
     double(app, "files-columns-0-Music")
     wait_for(lambda: node(app, "files-columns-1-Albums"))
     double(app, "files-columns-1-Albums")
