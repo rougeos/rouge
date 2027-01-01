@@ -40,6 +40,8 @@ try:
     for src, dst in ((f"{HERE}/guest.py", "probe.py"), ("os/tests/first-question-guest.py", "g38.py"), ("os/tests/guest_lib.py", "guest_lib.py")):
         lib.push_file(v, src, f"/run/g7/{dst}")
     guest("chmod 644 /run/g7/*.py")
+    if os.path.exists(f"{HERE}/dist.tgz"):
+        lib.push_file(v, f"{HERE}/dist.tgz", "/run/g7/dist.tgz")
     # Made for this machine alone, never printed.
     password = "p" + secrets.token_hex(6)
     # Nothing this prints may hold it.

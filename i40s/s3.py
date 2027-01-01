@@ -1,4 +1,4 @@
-"""Image 42, Software: T3051, T3052, T3063, and T3055's Ctrl+F."""
+"""Image 42, Software: T3051 with the image's bundle, then with the repaired one over it."""
 import json
 import os
 import sys
@@ -218,80 +218,69 @@ def removed_then(tag):
     say(tag, "Install seen", wait_button(("Install",), 60), "words:", words()[-12:])
 
 
-def t3051():
+def gone(tag):
+    """Remove on the page that installed the app; what the page says in the seconds after."""
+    press_text("Remove", "button", exact=False)
+    time.sleep(2)
+    n = [n for n in p.nodes("Store") if n[1] == "button" and str(n[2]) in ("Remove", "Remove App")]
+    if n:
+        click_node(n[-1])
+    end, seen = time.monotonic() + 90, []
+    while time.monotonic() < end:
+        now = [str(x) for x in words()]
+        seen += [x for x in now if "Reload this page" in x and x not in seen]
+        if "Install" in buttons():
+            break
+        time.sleep(1)
+    time.sleep(3)
+    p.shot(tag + "-after")
+    say(tag, "buttons:", buttons(), "words:", words()[-14:])
+    return "Install" in buttons(), seen
+
+
+def image():
     launch()
     p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
     time.sleep(20)
     open_page()
     install()
-    removed_then("discover")
-    if not wait_button(("Install",), 5):
-        press_text("Reload", "button")
-        time.sleep(8)
-        say("after Reload:", buttons(), words()[-12:])
-        p.shot("after-reload")
+    has, seen = gone("image")
+    verdict("control: the image's own Software has no Install after Remove", not has, said=seen)
+
+
+def repaired():
+    p.sh(f"flatpak kill {STORE}; true", check=False)
+    time.sleep(3)
+    loc = p.sh(f"flatpak info --show-location {STORE}").strip()
+    at = d.call("root", f"find {loc}/files -name app.mjs | head -1")["out"].strip()
+    folder = at.rsplit("/", 1)[0]
+    say("bundle at", at)
+    say(d.call("root", f"ls {folder}; sha256sum {at}; mkdir -p /run/g7/dist && tar -xzf /run/g7/dist.tgz -C /run/g7/dist "
+               f"&& chmod -R a+rX /run/g7/dist && mount --bind /run/g7/dist/app.mjs {at} "
+               f"&& if test -d {folder}/app.locales; then mount --bind /run/g7/dist/app.locales {folder}/app.locales; fi "
+               f"&& sha256sum {at} /run/g7/dist/app.mjs")["out"])
+    launch()
+    p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
+    time.sleep(10)
+    open_page()
+    for turn in ("first", "second"):
+        if not wait_button(("Install",), 30):
+            return verdict(f"repaired {turn}: Install to begin with (script)", False, words=words()[:50])
+        install()
+        has, seen = gone("repaired-" + turn)
+        verdict(f"repaired, {turn} time on the page found by search: Install after Remove, and no word of Reload", has and not seen, said=seen)
     install()
     press_text("Library")
     time.sleep(4)
-    p.shot("library")
     n = row()
     if not n:
-        return verdict("T3051 library: the app is listed (script)", False, words=words()[:50])
+        return verdict("repaired library: the app is listed (script)", False, words=words()[:50])
     click_node(n)
     time.sleep(2)
-    removed_then("library")
+    has, seen = gone("repaired-library")
+    verdict("repaired, from Library: Install after Remove, and no word of Reload", has and not seen, said=seen)
 
 
-def t3052():
-    say("scope:", p.sh(f"flatpak list --app --columns=application,installation,version,active | grep {APP}; true", check=False))
-    if not p.sh(f"flatpak list --app --columns=application | grep {APP}; true", check=False).strip():
-        press_text("Discover", seconds=10)
-        open_page()
-        install()
-    log = d.call("root", f"flatpak remote-info --system --log flathub {APP} 2>&1 | head -60")["out"]
-    say("log:", log)
-    commits = [l.split()[1] for l in log.splitlines() if l.strip().startswith("Commit:")]
-    if len(commits) < 2:
-        return verdict("T3052 an older commit is found (script)", False, log=log[-400:])
-    say("older:", d.call("root", f"flatpak update --system -y --noninteractive --commit={commits[1]} {APP} 2>&1 | tail -5")["out"])
-    press_text("Updates")
-    time.sleep(5)
-    for b_ in ("Check for Updates", "Reload"):
-        n = next((x for x in p.nodes("Store") if x[1] == "button" and str(x[2]) == b_), None)
-        if n:
-            click_node(n)
-            break
-    got = wait_button(("Update",), 240)
-    p.shot("updates-there")
-    say("updates:", words()[:60])
-    if not got:
-        return verdict("T3052 an update is offered (script)", False, words=words()[:50])
-    press_text("Update All", "button") if node("Update All", "button") else press_text("Update", "button")
-    time.sleep(1)
-    # A second press on the same work, as a person who is impatient.
-    n = node("Update All", "button") or node("Update", "button")
-    if n and "disabled" not in (n[4] or []):
-        click_node(n)
-    p.shot("updating")
-    say("updating:", words()[:60])
-    end = time.monotonic() + 400
-    while time.monotonic() < end and any(str(x).startswith("Updat") and x not in ("Updates",) for x in buttons()):
-        time.sleep(5)
-    time.sleep(20)
-    p.shot("updated")
-    now = words()
-    say("after:", now[:80])
-    verdict("T3052 after the update no line about an unknown job stays", not any("unavailable" in str(t).lower() or "Job accepted" in str(t) for t in now), words=now[:40])
-
-
-def first():
-    launch()
-    p.until("catalog", lambda u: len(p.texts("Store")) > 30, 240)
-    time.sleep(20)
-    open_page()
-    install()
-
-
-for name, fn in (("install", first), ("t3052", t3052)):
+for name, fn in (("image", image), ("repaired", repaired)):
     part(p, name, fn)
 summary()
