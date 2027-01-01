@@ -84,6 +84,9 @@ export interface EndedSession {
 export interface DevelopmentEnvironment extends Environment {
   readonly folders: readonly string[];
   readonly state: "stopped" | "running";
+  /** Whether what runs there has other folders than `folders`: they come with its next start. False again as soon
+   *  as they are in force. Left out by a service from before it, which says it in the answer to `setFolders` alone. */
+  readonly isRestartNeeded?: boolean;
   readonly sessions: readonly EnvironmentSession[];
   readonly ended: readonly EndedSession[];
   /** The full name of the image it was made with, which never changes. The list of images may no longer
@@ -540,7 +543,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 }
 
 function environmentOf(item: unknown): DevelopmentEnvironment {
-  const { id, name, color, folders, state, sessions, ended, image, setup } = fieldsOf(item);
+  const { id, name, color, folders, state, restart_needed, sessions, ended, image, setup } = fieldsOf(item);
   const known = ENVIRONMENT_COLORS.find((one) => one === color);
   if (state !== "running" && state !== "stopped") throw new Error("not a state");
   return {
@@ -550,6 +553,7 @@ function environmentOf(item: unknown): DevelopmentEnvironment {
     ...(image != null && { image: textOf(image) }),
     folders: listOf(folders, textOf),
     state,
+    ...(restart_needed != null && { isRestartNeeded: truthOf(restart_needed) }),
     sessions: listOf(sessions, (row) => {
       const { id, name, windows, folder } = fieldsOf(row);
       return { id: textOf(id), name: textOf(name), windows: countOf(windows), ...(folder != null && { folder: textOf(folder) }) };
