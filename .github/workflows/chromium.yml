@@ -223,9 +223,9 @@ jobs:
       ${{ (inputs.stage == 'keep' || inputs.stage == 'go-on') && (inputs.what == 'd8' || inputs.runner != '') &&
           github.repository == 'rougeos/rouge' && github.ref == 'refs/heads/kit/t2736-chromium-build' }}
     runs-on: ${{ inputs.what == 'd8' && 'ubuntu-24.04' || inputs.runner }}
-    # For the browser: $29.16 at most to keep, $9.72 to go on. The guard job's
-    # MINUTES is the same.
-    timeout-minutes: ${{ inputs.stage == 'go-on' && 60 || 180 }}
+    # For the browser: $29.16 at most to keep, $9.72 to go on; the guard job's
+    # MINUTES is the same. d8 runs on 4 processors, for nothing.
+    timeout-minutes: ${{ inputs.what == 'd8' && 150 || inputs.stage == 'go-on' && 60 || 180 }}
     concurrency:
       group: ${{ inputs.what == 'browser' && 'chromium-paid' || format('chromium-tries-{0}', github.run_id) }}
       cancel-in-progress: false
@@ -289,7 +289,7 @@ jobs:
         [ "$STAGE" != go-on ] || [ "$steps" -le "$MOST" ] || { echo "::error::more than $MOST steps: nothing is built"; exit 1; }
     - name: Build, with no network
       id: build
-      timeout-minutes: ${{ inputs.stage == 'go-on' && 35 || 140 }}
+      timeout-minutes: ${{ inputs.what == 'd8' && 100 || inputs.stage == 'go-on' && 35 || 140 }}
       run: |
         python3 -I tools/chromium/measure.py "$WORK" "build $TARGET" -- tools/chromium/box "$WORK" /scripts/build.sh "$TARGET" | tee "$WORK/build.log"
         echo "ninja ran: $(grep -c '^\[' "$WORK/build.log" || true) lines of steps; last: $(grep '^\[' "$WORK/build.log" | tail -1 | cut -c1-60)" | tee -a "$GITHUB_STEP_SUMMARY"
