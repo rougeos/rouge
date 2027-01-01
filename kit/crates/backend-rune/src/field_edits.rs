@@ -6,7 +6,8 @@
 //! edit done (the `ed` operation). A menu takes the focus while it is open, so the field it opened
 //! over stays the one the edits go to, and has the focus again when the menu closes.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 
 use kit_core::props::Props;
 use kit_core::protocol::{Event, FieldEdit};
@@ -31,6 +32,9 @@ pub(crate) struct FieldEdits {
     pub(crate) kept: Option<NodeId>,
     /// What had the focus at the app's last batch: looked up again only once the focus has moved.
     had_focus: Option<NodeId>,
+    /// What took the key of the element that had the keyboard as that one was removed: none of
+    /// these has had it, though the renderer says that key until it has drawn ([`frame_drawn`]).
+    strangers: RefCell<HashSet<NodeId>>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 7])>>,
     /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
@@ -101,6 +105,12 @@ pub(crate) fn tell(h: &Host) {
     });
 }
 
+/// Called after each drawn frame: the renderer has put the keyboard where it belongs, and what it
+/// says from now on is of the elements there now.
+pub(crate) fn frame_drawn(h: &Host) {
+    h.field_edits.strangers.borrow_mut().clear();
+}
+
 /// Called after each drawn frame: scrolls a multi-line field that was just edited to its caret, by the
 /// smallest move. After a key the renderer does it, and only then.
 pub(crate) fn show_caret(rt: &Runtime<Host>) {
@@ -141,6 +151,14 @@ impl Host {
         (self.off(id) as u64) << 1 | u64::from(is_around)
     }
 
+    /// A batch removed the element that had the keyboard, and the renderer still says `key`: what
+    /// has that key now is another element, which has not had it (T3113).
+    pub(crate) fn lost_keyboard(&self, key: &str) {
+        let tree = self.tree();
+        let now = tree.nodes.iter().filter(|(_, n)| n.key == key).map(|(id, _)| *id);
+        self.field_edits.strangers.borrow_mut().extend(now);
+    }
+
     /// Called with each batch of the app's: `current` is what has the focus now. When that is
     /// switched off it keeps the keyboard, until the focus moves (view.rs).
     pub(crate) fn keeps_keyboard(&mut self, current: Option<&str>) {
@@ -150,7 +168,7 @@ impl Host {
             let is_still = |id: &NodeId| tree.nodes.get(id).is_some_and(|n| n.key == key) && tree.root_of(*id) == Some(self.root);
             self.field_edits.had_focus.filter(is_still).or_else(|| tree.find_key_in(self.root, key))
         });
-        let kept = id.filter(|id| tree.is_disabled_within(*id));
+        let kept = id.filter(|id| tree.is_disabled_within(*id) && !self.field_edits.strangers.borrow().contains(id));
         drop(tree);
         self.field_edits.had_focus = id;
         self.field_edits.kept = kept;
@@ -249,5 +267,89 @@ impl Host {
         if is_changed {
             self.tell_text(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
+
+    use rune::{Key, KeyEvent, Mods, Runtime};
+
+    use crate::host::{Host, Landing};
+
+    const SIZE: (f32, f32) = (300.0, 200.0);
+
+    fn arrive(rt: &mut Runtime<Host>, ops: &str) {
+        let batch = kit_core::protocol::decode_batch(&format!(r#"{{"ops":{ops}}}"#)).unwrap();
+        rt.update(move |h, tx| _ = h.apply_batch(batch, &Rc::new(Landing { input: None, batch: 0 }), tx));
+    }
+
+    /// A frame, and what the app does once one is drawn.
+    fn draw(rt: &mut Runtime<Host>, at: f64) {
+        rt.frame(at);
+        super::frame_drawn(&rt.state);
+    }
+
+    fn tab(rt: &mut Runtime<Host>, at: f64) {
+        rt.key(KeyEvent { key: Key::Tab, mods: Mods::default() });
+        draw(rt, at);
+    }
+
+    fn focused(rt: &mut Runtime<Host>) -> String {
+        let seen = Arc::new(Mutex::new(String::new()));
+        let told = seen.clone();
+        rt.update(move |_, tx| *told.lock().unwrap() = tx.focused().unwrap_or("").to_owned());
+        let seen = seen.lock().unwrap();
+        seen.clone()
+    }
+
+    /// A page with one button, which has the keyboard.
+    fn first_page() -> Runtime<Host> {
+        let spec = rune::AppSpec::<Host>::new("kept", SIZE, Host::default, crate::view::view);
+        let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime(SIZE, rune::Env::new(false, 1.0));
+        arrive(&mut rt, r#"[["c",1,"view",{}],["c",2,"view",{"id":"first"}],["c",3,"view",{"id":"next","focusable":true}],["a",2,3,0],["a",1,2,0],["a",0,1,0]]"#);
+        draw(&mut rt, 0.0);
+        arrive(&mut rt, r#"[["f",3]]"#);
+        draw(&mut rt, 0.1);
+        assert_eq!(focused(&mut rt), "next");
+        rt
+    }
+
+    /// T3113: the next page's button has the testID of the one that had the keyboard and is
+    /// switched off from the start. A second batch comes before a frame is drawn, while the
+    /// renderer still says that testID: the button has not had the keyboard and is no Tab stop.
+    #[test]
+    fn the_next_pages_switched_off_button_is_not_the_one_that_had_the_keyboard() {
+        rune::credentials::scoped_headless(|| {
+            let mut rt = first_page();
+            arrive(&mut rt, r#"[["d",1,2],["c",4,"view",{"id":"second"}],["c",5,"view",{"id":"back","focusable":true}],["c",6,"view",{"id":"next","focusable":false,"disabled":true}],["c",7,"view",{"id":"last","focusable":true}],["a",4,5,0],["a",4,6,0],["a",4,7,0],["a",1,4,0]]"#);
+            arrive(&mut rt, r#"[["f",5]]"#);
+            draw(&mut rt, 0.2);
+            assert_eq!(focused(&mut rt), "back");
+            tab(&mut rt, 0.3);
+            assert_eq!(focused(&mut rt), "last");
+        });
+    }
+
+    /// A button switched off under the keyboard keeps it (T1886), through a batch that follows
+    /// before a frame, until the app moves it: then it is switched off like any other.
+    #[test]
+    fn a_button_switched_off_under_the_keyboard_keeps_it_until_it_is_moved() {
+        rune::credentials::scoped_headless(|| {
+            let mut rt = first_page();
+            arrive(&mut rt, r#"[["c",5,"view",{"id":"back","focusable":true}],["a",2,5,0]]"#);
+            draw(&mut rt, 0.2);
+            arrive(&mut rt, r#"[["u",3,{"focusable":false,"disabled":true}]]"#);
+            arrive(&mut rt, r#"[["c",8,"text",{"text":"more"}],["a",2,8,0]]"#);
+            draw(&mut rt, 0.3);
+            assert_eq!(focused(&mut rt), "next");
+            arrive(&mut rt, r#"[["f",5]]"#);
+            draw(&mut rt, 0.4);
+            assert_eq!(focused(&mut rt), "back");
+            tab(&mut rt, 0.5);
+            assert_eq!(focused(&mut rt), "back", "the switched-off button is no stop: back is the only one");
+        });
     }
 }

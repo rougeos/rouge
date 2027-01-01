@@ -592,7 +592,8 @@ sent) keeps it, so that what the person still types goes nowhere else:
   disabled as any other node. So does an op that moves the focus in the same batch.
 
 This holds too for a node with the focus inside a node that is switched off. A node that leaves the
-tree loses the focus as any other does.
+tree loses the focus as any other does, and what takes its place, whatever its `testID`, has not had
+it: switched off, it does not keep it.
 
 ## Inputs
 
