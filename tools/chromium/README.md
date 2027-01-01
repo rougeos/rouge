@@ -94,6 +94,7 @@ No build had a network. All 600 picked compiles of each target succeeded. The wh
 | 53059132943 | x86_64, build and rebuilds, 2027-01-01 | 36 min, $5.83 | Failed: `v8_context_snapshot_generator` could not load `libglib-2.0.so.0` |
 | 53070578835 | x86_64, build and rebuilds, 2027-01-01 | 67 min, $10.85 | Passed |
 | 53078572047 | arm64 (cross), build and rebuilds, 2027-01-01 | 64 min, $10.37 | Passed |
+| 53085448354 | x86_64, second build from nothing, 2027-01-01 | 52 min, $8.42 | Passed |
 
 The machine: 64 processors, 251 GB of memory, 1.9 TB free. Build machine, fetch, unpack and configure took 2.3 minutes. The build stopped after 33.3 minutes at step 47,513 of 57,873, the browser not linked, with 54.5 GB of memory at most and 98 GB of disk in use (56 GB of it before the job).
 
@@ -108,7 +109,7 @@ The machine: 64 processors, 251 GB of memory, 1.9 TB free. Build machine, fetch,
 | Rebuild after one line in a `.cc` of content/, 2 steps | 3.5 | 0.57 | 16.3 | 102 |
 | Rebuild after one line in `web_contents.h`, 3,538 steps | 11.2 | 1.82 | 63.6 | 103 |
 
-The package: 4,867 files, 777 MB unpacked, 209 MB compressed. The link of `chrome` took 296 s in the build from nothing and 184 and 218 s in the rebuilds (ninja's times). The link's own peak memory is not measured: a stage's peak covers all that runs in it. A build from nothing with no rebuild would be about 52 minutes of stages (estimate below: 55). Whether two builds are the same bit for bit is not measured yet.
+The package: 4,867 files, 777 MB unpacked, 209 MB compressed. The link of `chrome` took 296 s in the build from nothing and 184 and 218 s in the rebuilds (ninja's times). The link's own peak memory is not measured: a stage's peak covers all that runs in it. A build from nothing with no rebuild would be about 52 minutes of stages (estimate below: 55). **Two builds are the same bit for bit:** all 4,867 files of the package of this run and of a second build from nothing (run 53085448354: 47.9 minutes of building, 55.6 GB of memory at most) are equal (the free comparison, run 53090930220). The second ran on the same kind of runner, in the same folder, from the same pinned inputs; another folder or kind of machine was not tried. The comparison is of the files' contents, not of the archive around them.
 
 **arm64, cross-compiled, run 53078572047.** The same, on the same kind of machine.
 
