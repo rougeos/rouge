@@ -376,34 +376,34 @@ pub fn unmount_stage_left(user: &str) -> Res<bool> {
     Ok(true)
 }
 
-/// With the top level mounted: `home` onto /home/<user>, once, read-write, and
-/// made whole (home.rs). Everything is done on descriptors: the mount point is
-/// made here, on /home (memory), and `home` is reached beneath the top level
-/// without following a link. Nothing is mounted where its mark is not this
-/// layout's.
+/// With the top level mounted: `home` checked and made whole (home.rs), then
+/// mounted onto /home/<user>, once, read-write. Everything is done on
+/// descriptors: the mount point is made here, on /home (memory), and `home` is
+/// reached beneath the top level without following a link. A folder that is
+/// refused is not mounted. One that is mounted already is checked where it is.
 pub fn attach(user: &str, person: Option<(u32, u32)>) -> Res<()> {
     let home = home_of(user);
-    if !mounts::is_mounted(&home) {
-        let top = sys::open_dir(&stage_of(user))?;
-        let src = sys::open_beneath(top.as_raw_fd(), "home", libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NONBLOCK, Beneath::SameMount)
-            .map_err(|e| io("the folder's root", e))?;
-        home::check_mark(&src, &home)?;
-        let homes = sys::open_dir(HOMES)?;
-        let n = c(user)?;
-        // SAFETY: a valid name in an open directory.
-        if unsafe { libc::mkdirat(homes.as_raw_fd(), n.as_ptr(), 0o700) } != 0 {
-            let e = std::io::Error::last_os_error();
-            if e.raw_os_error() != Some(libc::EEXIST) {
-                return Err(io(&format!("mkdir {home}"), e));
-            }
-        }
-        let mp = sys::open_beneath(homes.as_raw_fd(), user, libc::O_PATH | libc::O_DIRECTORY, Beneath::SameMount)
-            .map_err(|e| io(&format!("open {home}"), e))?;
-        let tree = sys::clone_tree(src.as_raw_fd())?;
-        sys::set_attr(tree.as_raw_fd(), sys::MOUNT_ATTR_NOSUID | sys::MOUNT_ATTR_NODEV)?;
-        sys::attach_onto(tree.as_raw_fd(), mp.as_raw_fd())?;
+    if mounts::is_mounted(&home) {
+        return home::ensure_mounted(&home, person);
     }
-    home::ensure(&home, person)
+    let top = sys::open_dir(&stage_of(user))?;
+    let src = sys::open_beneath(top.as_raw_fd(), "home", libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NONBLOCK, Beneath::SameMount)
+        .map_err(|e| io("the folder's root", e))?;
+    home::ensure(&src, &home, person)?;
+    let homes = sys::open_dir(HOMES)?;
+    let n = c(user)?;
+    // SAFETY: a valid name in an open directory.
+    if unsafe { libc::mkdirat(homes.as_raw_fd(), n.as_ptr(), 0o700) } != 0 {
+        let e = std::io::Error::last_os_error();
+        if e.raw_os_error() != Some(libc::EEXIST) {
+            return Err(io(&format!("mkdir {home}"), e));
+        }
+    }
+    let mp = sys::open_beneath(homes.as_raw_fd(), user, libc::O_PATH | libc::O_DIRECTORY, Beneath::SameMount)
+        .map_err(|e| io(&format!("open {home}"), e))?;
+    let tree = sys::clone_tree(src.as_raw_fd())?;
+    sys::set_attr(tree.as_raw_fd(), sys::MOUNT_ATTR_NOSUID | sys::MOUNT_ATTR_NODEV)?;
+    sys::attach_onto(tree.as_raw_fd(), mp.as_raw_fd())
 }
 
 /// What closing a folder did (spec 26 section 6.6).
@@ -557,14 +557,15 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
             }
         }
     }
+    // Known now: kept also by a close that stops before the unmounts.
+    if out.data_may_be_lost {
+        mark_lost(user)?;
+    }
     if let Err(e) = between(flushed, deadline) {
         if !out.data_may_be_lost {
             let _ = std::fs::remove_file(closing_mark(user));
         }
         return Err(e);
-    }
-    if out.data_may_be_lost {
-        mark_lost(user)?;
     }
     // Held elsewhere with our own flush still in `syncfs` on the mount: the
     // key leaves without any unmount under that flush (review 6, item 2):
@@ -1904,7 +1905,7 @@ mod tests {
         let target = s.p("target");
         std::fs::create_dir(&target).unwrap();
         let home = top_with(&s, |f| std::os::unix::fs::symlink(&target, f).unwrap());
-        let e = home::ensure(&home, Some((4242, 4242))).unwrap_err();
+        let e = home::ensure_mounted(&home, Some((4242, 4242))).unwrap_err();
         assert!(e.contains("(`files`)"), "a folder that is a link was accepted: {e}");
     }
 
@@ -1919,7 +1920,7 @@ mod tests {
             // SAFETY: a valid path.
             assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
         });
-        let r = within(5, move || home::ensure(&home, None).is_err());
+        let r = within(5, move || home::ensure_mounted(&home, None).is_err());
         assert_eq!(r, Some(true), "a FIFO in place of a folder was accepted (or waited on)");
     }
 
@@ -1987,23 +1988,47 @@ mod tests {
         activate(&disk, user, &vk);
         let top = mount_top(user).unwrap();
         let t = top.join("home").display().to_string();
-        sh(&format!("chattr -i {t} {t}/trash && rm -r {t}/trash && chmod 755 {t}"));
+        sh(&format!("chattr -i {t} {t}/trash && rm -r {t}/trash && chmod 755 {t} && chown {uid}:0 {t}"));
         attach(user, Some((uid, 1000))).unwrap();
         for p in ["/trash", "/trash/files", "/trash/info"] {
             assert_eq!(stat(p).uid(), if p == "/trash" { 0 } else { uid }, "{p}");
         }
+        assert_eq!((stat("").uid(), stat("").gid(), stat("").mode() & 0o7777), (0, 1000, 0o750));
         assert!(home::locked(h));
+        // Append-only stops the same changes, and is taken away with the rest.
+        sh(&format!("chattr -i {h} {h}/trash && chmod 755 {h}/trash && chattr +a {h}/trash {h}"));
+        home::ensure_mounted(h, Some((uid, 1000))).unwrap();
+        assert_eq!((stat("/trash").mode() & 0o7777, home::locked(h)), (0o750, true));
+        // Something mounted on one of the folders keeps nobody out.
+        sh(&format!("mount -t tmpfs none {h}/files"));
+        let mounted = home::ensure_mounted(h, Some((uid, 1000)));
+        sh(&format!("umount {h}/files"));
+        mounted.unwrap();
+        // Whose folder it is: the top's group, whatever `files` says. A group
+        // that no account has is refused.
+        sh(&format!("chown 1999:1999 {h}/files"));
+        assert_eq!(home::person_of(h), Ok(1000));
+        sh(&format!("chown {uid}:1000 {h}/files && chattr -ia {h} && chgrp 0 {h}"));
+        assert!(home::person_of(h).is_err());
+        home::ensure_mounted(h, Some((uid, 1000))).unwrap();
         sh(&format!("chattr -i {h} {h}/trash && rmdir {h}/trash/info && mkdir -m 700 {h}/trash/info"));
         assert!(!home::locked(h));
-        home::ensure(h, Some((uid, 1000))).unwrap();
+        home::ensure_mounted(h, Some((uid, 1000))).unwrap();
         assert_eq!((stat("/trash/info").uid(), home::locked(h)), (uid, true));
         // A link where the Trash is to be keeps nobody out, and is not followed.
         sh(&format!("chattr -i {h} {h}/trash && rm -r {h}/trash && ln -s files {h}/trash"));
-        home::ensure(h, Some((uid, 1000))).unwrap();
+        home::ensure_mounted(h, Some((uid, 1000))).unwrap();
         assert!(home::locked(h) && !std::path::Path::new(&format!("{h}/files/info")).exists());
+        // A Trash that cannot be locked keeps nobody out, and the top is
+        // locked all the same.
+        sh(&format!("chattr -ia {h} && rm {h}/trash && btrfs -q subvolume create {h}/trash && mkdir -m 700 {h}/trash/files {h}/trash/info \
+                     && chown {uid}:1000 {h}/trash/files {h}/trash/info && chown 0:1000 {h}/trash && chmod 750 {h}/trash \
+                     && btrfs property set -ts {h}/trash ro true"));
+        home::ensure_mounted(h, Some((uid, 1000))).unwrap();
+        sh(&format!("lsattr -d {h} | cut -d' ' -f1 | grep -q i && btrfs property set -ts {h}/trash ro false"));
         // A missing `files` is refused by name, and not made.
         sh(&format!("chattr -i {h} && rm -r {h}/files"));
-        let e = home::ensure(h, Some((uid, 1000))).unwrap_err();
+        let e = home::ensure_mounted(h, Some((uid, 1000))).unwrap_err();
         assert!(e.contains("(`files`)"), "{e}");
         assert!(!std::path::Path::new(&format!("{h}/files")).exists(), "made again");
         unmount_top(user).unwrap();
@@ -2022,7 +2047,7 @@ mod tests {
         let user = "t2983m";
         let vk = signed_in_folder(&disk, user, b"");
         close(user).unwrap();
-        for (mark, word) in [(None, "earlier version"), (Some("4"), "newer version"), (Some("2"), "newer version")] {
+        for (mark, word) in [(None, "does not say which layout"), (Some("4"), "newer version"), (Some("2"), "newer version")] {
             activate(&disk, user, &vk);
             let t = mount_top(user).unwrap().join("home").display().to_string();
             sh(&format!("chattr -i {t}"));
@@ -2036,10 +2061,40 @@ mod tests {
             };
             assert_eq!(r, 0, "{}", std::io::Error::last_os_error());
             let e = attach(user, Some((1000, 1000))).unwrap_err();
-            assert!(e.contains(word) && !mounts::is_mounted(&home_of(user)), "{mark:?}: {e}");
+            assert!(e.contains(word) && !e.contains("nothing") && !mounts::is_mounted(&home_of(user)), "{mark:?}: {e}");
             unmount_top(user).unwrap();
             close(user).unwrap();
         }
+        // Refused for another reason than the mark: nothing mounted either.
+        activate(&disk, user, &vk);
+        let t = mount_top(user).unwrap().join("home").display().to_string();
+        let path = CString::new(t.clone()).unwrap();
+        // SAFETY: a valid path and name, a value of the length given.
+        let r = unsafe { libc::setxattr(path.as_ptr(), home::MARK.as_ptr(), home::LAYOUT.as_ptr().cast(), home::LAYOUT.len(), 0) };
+        assert_eq!(r, 0, "{}", std::io::Error::last_os_error());
+        sh(&format!("rm -r {t}/files"));
+        let e = attach(user, Some((1000, 1000))).unwrap_err();
+        assert!(e.contains("(`files`)") && !mounts::is_mounted(&home_of(user)), "{e}");
+        unmount_top(user).unwrap();
+        close(user).unwrap();
+        let _ = std::fs::remove_dir_all(&images);
+    }
+
+    // A close that stops after its flush failed keeps the warning for the one
+    // that finishes it.
+    #[test]
+    #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_close_that_stops_after_a_failed_flush_keeps_the_warning() {
+        let images = crate::store::temp_dir("t2983l");
+        fresh_paths();
+        let disk = Disk { home: images.clone() };
+        let user = "t2983l";
+        signed_in_folder(&disk, user, b"");
+        sh(&format!("mount -o remount,bind,ro {}", home_of(user)));
+        let e = close_with(user, None, Instant::now() + Duration::from_secs(60), |_, _| Err("stopped here".into())).unwrap_err();
+        assert_eq!(e, "stopped here");
+        assert_eq!(std::fs::read(closing_mark(user)).unwrap(), LOST);
+        assert!(close(user).unwrap().data_may_be_lost);
         let _ = std::fs::remove_dir_all(&images);
     }
 

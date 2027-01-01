@@ -365,15 +365,31 @@ fn with_user_as<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>)
 }
 
 /// The same for a request that derives a key from a password (sign-in,
-/// password change, repair). Not for an account of an earlier layout, which is
-/// refused before anything of it is recovered or opened, and left as it is.
+/// password change, repair). Not for an account of an earlier or a later
+/// layout, which is refused before anything of it is recovered or opened, and
+/// left as it is. Asked again after the recovery: a change that was cut can
+/// write a record where there was none.
 fn with_password_user(name: &str, despite_repair: bool, caller: Option<&UnixStream>, f: impl FnOnce() -> R) -> R {
-    if is_old_layout(name) {
-        return Err(home::OLD.to_string());
-    }
+    refuse_other_layout(name)?;
     let ul = user_lock(name);
     let _u = lock_behind(&ul, name, caller.map(|c| (c, Instant::now() + CHECK_WAIT)))?;
-    with_user_locked(name, despite_repair, f)
+    with_user_locked(name, despite_repair, || {
+        refuse_other_layout(name)?;
+        f()
+    })
+}
+
+/// An account whose record says another folder layout than this version's. One
+/// without a readable record is left to what reads it next.
+fn refuse_other_layout(name: &str) -> Res<()> {
+    let Ok(r) = record(name) else { return Ok(()) };
+    if r.is_old_layout() {
+        return Err(home::OLD.to_string());
+    }
+    if r.folder_layout > crate::record::FOLDER_LAYOUT {
+        return Err(home::NEWER.to_string());
+    }
+    Ok(())
 }
 
 /// The account's lock `ul`, behind a sign-out or a wipe of the account that
@@ -841,7 +857,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             let by_key = note_key_used(&rec, slot)?;
             note_public(&rec, &vk);
             drop(vk);
-            home::ensure(&home, Some((rec.uid, rec.gid)))?;
+            home::ensure_mounted(&home, Some((rec.uid, rec.gid)))?;
             if area_key::holds_a_key(&rec) {
                 area_key_in_open_folder(name);
             }
@@ -1922,13 +1938,12 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     // Shown as "closing" from here until it is closed, or watched again.
     let leaving = space::Moving::begin(name, true);
     // A record that cannot be read does not keep the folder open (review 5,
-    // F7): the owner of the folder's top is the user's ID.
+    // F7): the folder's top says whose it is (home.rs).
     let uid = match record(name) {
         Ok(r) => r.uid,
         Err(e) => {
-            use std::os::unix::fs::MetadataExt;
             rouge_peer::log!("{name}: signing out without a readable record ({e})");
-            std::fs::symlink_metadata(format!("{}/files", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
+            home::person_of(&folder::home_of(name)).map_err(|m| format!("{e}; and the folder's owner: {m}"))?
         }
     };
     // Before anything is asked of their programs: what the memory guard
@@ -2469,7 +2484,7 @@ fn reconcile() -> R {
         let home = folder::home_of(name);
         if mounts::is_mounted(&home) && !home::locked(&home) {
             let person = record(name).ok().map(|r| (r.uid, r.gid));
-            match home::ensure(&home, person) {
+            match home::ensure_mounted(&home, person) {
                 Ok(()) => done.push(format!("{name}: locked")),
                 Err(e) => return done.push(format!("{name}: could not lock: {e}")),
             }

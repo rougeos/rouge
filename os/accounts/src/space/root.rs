@@ -2292,6 +2292,19 @@ fn the_services_sign_in_that_fails_gives_its_room_back() {
         assert_eq!(crate::own::request_for_tests(req.clone()), Err(crate::home::OLD.to_string()), "{req}");
         assert_eq!(of(), before, "{req}");
     }
+    // A record that says a later layout is refused as early, and is not
+    // listed as an earlier one.
+    area.write_record(&crate::record::Record { folder_layout: 4, ..old.clone() }).unwrap();
+    assert_eq!(crate::own::sign_in_for_tests("fc", "correct horse battery").unwrap_err(), crate::home::NEWER);
+    assert_eq!(of(), before);
+    let list = crate::own::request_for_tests(serde_json::json!({"op": "list"})).unwrap();
+    assert_eq!(list["users"][0]["old_layout"], false, "{list}");
+    // No record, and a change that was cut which writes an earlier one: asked
+    // again after the recovery.
+    area.remove_record("fc").unwrap();
+    area.write_intent("fc", &crate::store::Intent::Update { record: old.clone(), sweep: vec![], entry: None }).unwrap();
+    assert_eq!(crate::own::sign_in_for_tests("fc", "correct horse battery").unwrap_err(), crate::home::OLD);
+    assert!(!folder::is_open("fc").unwrap() && !mounts::is_mounted(&folder::home_of("fc")));
     // Removing it is as for any account (not an administrator's here: it is
     // the only account).
     area.write_record(&crate::record::Record { admin: false, ..old }).unwrap();
