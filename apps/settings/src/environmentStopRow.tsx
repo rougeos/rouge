@@ -69,7 +69,11 @@ export const EnvironmentStopRow: FC<EnvironmentStopRowProps> = (props) => {
         onPress={onStop}
       >
         {state === "failed" ? (
-          <Tr>Try Again</Tr>
+          isAsked ? (
+            <Tr>Try Again…</Tr>
+          ) : (
+            <Tr>Try Again</Tr>
+          )
         ) : isAsked ? (
           <Tr>Stop…</Tr>
         ) : (

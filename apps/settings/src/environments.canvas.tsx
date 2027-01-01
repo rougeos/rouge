@@ -56,11 +56,12 @@ const LIST = [
 ];
 
 // A download moves on a little each second, and a press of Retry or Download Anyway starts one.
-// Stopping takes two seconds and works.
+// Stopping works, after two seconds or after as long as an entry asks for.
 const sample = (
   start: readonly SettingsEnvironment[],
   apps: typeof APPS,
   startRequest: EnvironmentStopRequest | undefined,
+  stopTime: number,
 ): readonly Fake[] => [
   fake(useEnvironments, function useSampleEnvironments() {
     const [environments, setEnvironments] = useState(start);
@@ -74,7 +75,7 @@ const sample = (
         setEnvironments(list => list.map(one => one.id === id
           ? { ...one, state: "stopped", sessions: [], isRestartNeeded: false } : one));
         setStopRequest({ environment: id, state: "stopped" });
-      }, 2000);
+      }, stopTime);
       return () => clearTimeout(timer);
     }, [stopRequest]);
     useEffect(() => {
@@ -129,6 +130,7 @@ interface SampleProps {
   readonly apps?: typeof APPS;
   readonly stopRequest?: EnvironmentStopRequest;
   readonly isInitiallyAsking?: boolean;
+  readonly stopTime?: number;
 }
 
 //
@@ -142,10 +144,10 @@ interface SampleProps {
 //
 
 const Sample: FC<SampleProps> = props => {
-  const { environments, selected, apps = APPS, stopRequest, isInitiallyAsking } = props;
+  const { environments, selected, apps = APPS, stopRequest, isInitiallyAsking, stopTime = 2000 } = props;
   return (
     <Preview>
-      <Fakes fakes={sample(environments, apps, stopRequest)}>
+      <Fakes fakes={sample(environments, apps, stopRequest, stopTime)}>
         <WindowFrame title="Settings" width={720} height={560}>
           <WindowContent>
             <EnvironmentPage environmentsService={ENVIRONMENTS} linksService={LINKS} defaultSelected={selected}
@@ -196,7 +198,7 @@ export const StopQuestion = entry("Question before stopping", () => (
 
 export const Stopping = entry("Stopping", () => (
   <Sample environments={[CHANGED]} selected="website" apps={OPEN_APPS}
-    stopRequest={{ environment: "website", state: "stopping" }} />
+    stopRequest={{ environment: "website", state: "stopping" }} stopTime={10_000} />
 ), moving);
 
 export const Stopped = entry("Environment stopped", () => (
