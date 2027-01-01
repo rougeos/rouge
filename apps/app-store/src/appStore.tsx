@@ -366,13 +366,15 @@ export const AppStore: FC<AppStoreProps> = props => {
   // renewed. Dismiss the sheet if the original installed copy went away.
   // What was pressed during a reread opens with the answer's offer. An app that the answer no
   // longer has opens nothing, and neither does a row of a page that the person has left.
+  const isRereading = !!live && !live.store.failure &&
+    (live.store.isStale || live.actions.catalogs.isStale || live.isReading);
   useLayoutEffect(() => {
     if (!pressed) return;
     const app = pressed.page === page ? matches.find(app => app.id === pressed.id) : undefined;
     const selection = app && live?.selectionFor(app);
     if (selection) visit({ ...current, item: pressed.id, selection, top: 0 });
-    if (selection || pressed.page !== page || !live?.isHeld) setPressed(undefined);
-  }, [pressed, page, matches, live]);
+    if (selection || pressed.page !== page || !isRereading) setPressed(undefined);
+  }, [pressed, page, matches, live, isRereading]);
   useLayoutEffect(() => {
     if (live && confirmation && (confirmation.copy !== live.store.page?.installed || !live.actions.remove)) {
       setConfirmation(undefined);
