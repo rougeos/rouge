@@ -33,7 +33,7 @@ interface Sign {
   readonly small: string;
 }
 
-type Direction = readonly [number, number];
+export type Direction = readonly [number, number];
 
 //
 // Constants.
@@ -63,7 +63,7 @@ const SIGNS: Record<FolderKind, Sign> = {
   projects: { regular: "M-58 -98L-152 0L-58 98M58 -98L152 0L58 98", small: "M-78 -104L-182 0L-78 104M78 -104L182 0L78 104" },
 };
 
-const N: Direction = [0, -1], E: Direction = [1, 0], S: Direction = [0, 1], W: Direction = [-1, 0];
+export const N: Direction = [0, -1], E: Direction = [1, 0], S: Direction = [0, 1], W: Direction = [-1, 0];
 
 const SIDE_LENGTH = (END - START) * PICTURE, CORNER = MIDDLE - SIDE_LENGTH / 2;
 export const WHOLE = `x="${CORNER}" y="${CORNER}" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}"`;
@@ -72,9 +72,10 @@ export const WHOLE = `x="${CORNER}" y="${CORNER}" width="${SIDE_LENGTH}" height=
 // Functions.
 //
 
-/** A continuous corner of `r` at (x, y), between its two edges' directions. */
-function corner(x: number, y: number, r: number, u: Direction, v: Direction): string {
-  const at = (a: number, b: number) => `${+(x + r * (a * u[0] + b * v[0])).toFixed(2)} ${+(y + r * (a * u[1] + b * v[1])).toFixed(2)}`;
+/** A continuous corner of `r` at (x, y), between its two edges' directions; `ry` where it is less high
+ *  than it is wide, as on something lying down. */
+export function corner(x: number, y: number, r: number, u: Direction, v: Direction, ry = r): string {
+  const at = (a: number, b: number) => `${+(x + r * (a * u[0] + b * v[0])).toFixed(2)} ${+(y + ry * (a * u[1] + b * v[1])).toFixed(2)}`;
   return `C${at(0.62, 0)} ${at(0.384, 0.016)} ${at(0.2, 0.2)}C${at(0.016, 0.384)} ${at(0, 0.62)} ${at(0, 1)}`;
 }
 

@@ -2,7 +2,7 @@
 // system's to make (T783) and Files has its part (T2885), so it is told of none and the dock draws none.
 // The canvas gives it a made-up one. The dock learns whether the Trash has something in it, and at most
 // how many items: never a name, nor where a file came from.
-import type { TrashIdea } from "@rouge-kit/components";
+import type { TrashFront } from "@rouge-kit/components";
 import { controller } from "@rouge-kit/react";
 
 //
@@ -10,8 +10,8 @@ import { controller } from "@rouge-kit/react";
 //
 
 export interface DockTrash {
-  /** Which drawing, until one is chosen with the owner. */
-  readonly idea: TrashIdea;
+  /** Which of the two versions, until the owner has chosen. */
+  readonly front: TrashFront;
   readonly isFull: boolean;
   /** How many items are in it, where that is told. */
   readonly count: number | undefined;

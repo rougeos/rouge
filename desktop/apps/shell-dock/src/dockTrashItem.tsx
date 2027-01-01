@@ -1,6 +1,6 @@
 // The Trash at the dock's end (T2884): always there, after the folders and the minimized windows, and
 // neither removed nor moved. A press opens it in Files; its menu opens it or empties it. While a file
-// is held over it, it opens and has a plate round it.
+// is held over it, its mouth is wider and it has a plate round it.
 import type { FC } from "react";
 import { TrashIcon } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
@@ -50,7 +50,7 @@ const Picture = tiwi.view`
 //
 
 export const DockTrashItem: FC<DockTrashItemProps> = props => {
-  const { trash: { idea, isFull, count, isTarget }, start, metrics, testID, onOpen, onEmpty } = props;
+  const { trash: { front, isFull, count, isTarget }, start, metrics, testID, onOpen, onEmpty } = props;
   const { tile, inset, radius } = metrics;
   const drawn = tile * DRAWN, margin = (tile - drawn) / 2;
   const description = !isFull ? t`Empty` : count === undefined ? t`Not Empty` : itemCount(count);
@@ -73,7 +73,7 @@ export const DockTrashItem: FC<DockTrashItemProps> = props => {
       }}
     >
       {isTarget ? <Plate role="none" style={{ abs: [-PLATE, -PLATE], w: tile + 2 * PLATE, h: tile + 2 * PLATE, radius: radius - inset + PLATE }} /> : undefined}
-      <Picture role="none" style={{ abs: [margin, margin] }}><TrashIcon idea={idea} size={drawn} isFull={isFull} isOpen={isTarget} testID={`${testID}-icon`} /></Picture>
+      <Picture role="none" style={{ abs: [margin, margin] }}><TrashIcon front={front} size={drawn} isFull={isFull} isOpen={isTarget} testID={`${testID}-icon`} /></Picture>
     </DockItem>
   );
 };

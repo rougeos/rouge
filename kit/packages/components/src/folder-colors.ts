@@ -55,7 +55,7 @@ function toRgb([lightness, chroma, hue]: Lch): readonly number[] {
 }
 
 /** The nearest color of that lightness and hue that a display has: only the chroma gives way. */
-function toHex([lightness, chroma, hue]: Lch): string {
+export function toHex([lightness, chroma, hue]: Lch): string {
   let c = chroma, rgb = toRgb([lightness, c, hue]);
   while (c > 0 && rgb.some(v => v < -1e-4 || v > 1 + 1e-4)) {
     c = Math.max(0, c - 0.002);

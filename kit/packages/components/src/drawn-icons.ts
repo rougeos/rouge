@@ -3,7 +3,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { fileSvg, type FileKind } from "./file-drawing.ts";
 import { folderSvg, type FolderKind } from "./folder-drawing.ts";
-import { trashSvg, type TrashIdea } from "./trash-drawing.ts";
+import { trashSvg, type TrashFront } from "./trash-drawing.ts";
 
 //
 // Types.
@@ -62,22 +62,21 @@ export const foldersWithBar: Readonly<Record<"folder" | FolderKind, DrawnIcon>> 
   projects: folder("projects", true),
 };
 
-const trash = (idea: TrashIdea, isFull: boolean, isOpen: boolean): DrawnIcon => ({
-  svg: ({ accent, isSmall }) => trashSvg({ idea, isFull, isOpen, isSmall }, accent),
+const trash = (front: TrashFront, isFull: boolean, isOpen: boolean): DrawnIcon => ({
+  svg: ({ isSmall }) => trashSvg({ front, isFull, isOpen, isSmall }),
 });
 
-const trashOf = (idea: TrashIdea) => ({
-  empty: trash(idea, false, false),
-  emptyOpen: trash(idea, false, true),
-  full: trash(idea, true, false),
-  fullOpen: trash(idea, true, true),
+const trashOf = (front: TrashFront) => ({
+  empty: trash(front, false, false),
+  emptyOpen: trash(front, false, true),
+  full: trash(front, true, false),
+  fullOpen: trash(front, true, true),
 });
 
 /** The Trash in each state, for `TrashIcon`. */
-export const trashIcons: Readonly<Record<TrashIdea, ReturnType<typeof trashOf>>> = {
-  bin: trashOf("bin"),
-  basket: trashOf("basket"),
-  swing: trashOf("swing"),
+export const trashIcons: Readonly<Record<TrashFront, ReturnType<typeof trashOf>>> = {
+  frosted: trashOf("frosted"),
+  grooved: trashOf("grooved"),
 };
 
 //

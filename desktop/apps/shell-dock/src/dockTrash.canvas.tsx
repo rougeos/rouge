@@ -3,9 +3,12 @@
 // it (T2885).
 import { useState, type FC, type ReactNode } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
-import { AppIcon, Button, Column, Dialog, Draggable, FileIcon, FolderIcon, Preview, Row, TrashIcon, type FileIconProps, type TrashIdea } from "@rouge-kit/components";
-import { fake, Fakes, within, type DragEvent } from "@rouge-kit/react";
+import { AppIcon, Button, Column, Dialog, Draggable, FileIcon, FolderIcon, Preview, Row, TrashIcon, type FileIconProps, type TrashFront } from "@rouge-kit/components";
+import { fake, Fakes, Image, within, type DragEvent } from "@rouge-kit/react";
+import { drawOwnSvg } from "@rouge-kit/react/own-svg";
 import { tiwi } from "@rouge-kit/style";
+import photosDrawing from "../../../../kit/design/app-icons/com.rougeos.Photos.svg?raw";
+import settingsDrawing from "../../../../kit/design/app-icons/com.rougeos.Settings.svg?raw";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "../../../../kit/packages/components/canvas/approvedIcons.ts";
 import { WallpaperField } from "../../../../kit/apps/prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS, type WallpaperId } from "../../../../kit/apps/prototypes/materials/wallpaper-tint.ts";
@@ -42,7 +45,10 @@ const PLACES: readonly (readonly [number, number])[] = [[56, 96], [186, 96], [31
 
 const FILES: readonly MadeUpFile[] = [{ name: "Old notes.txt", kind: "text" }, { name: "Poster draft.png", kind: "image" }, { name: "Invoice.pdf", kind: "pdf" }];
 
-const IDEAS: readonly (readonly [TrashIdea, string])[] = [["bin", "A: Bin"], ["basket", "B: Basket"], ["swing", "C: Swing Lid"]];
+/** The pick first. */
+const VERSIONS: readonly (readonly [TrashFront, string])[] = [["frosted", "1: Frosted (our pick)"], ["grooved", "2: With grooves"]];
+
+const GROUNDS: readonly WallpaperId[] = ["bright", "warm", "vivid", "night"];
 
 const app = (name: ApprovedApp): DockApp => ({
   id: `com.rougeos.${name}`, name, icon: approvedIconFile(name), condition: "closed", isKept: true, isSystem: true, isInFront: false, state: undefined, windows: [],
@@ -63,8 +69,14 @@ const downloads: DockFolder = {
   contents: { now: () => NOTHING_IN_IT, subscribe: () => () => {}, setSide: () => {}, setIsOpen: () => {}, end: () => {} },
 };
 
-/** Of the sheet of ideas, wide enough for five pictures at the dock's size. */
-const SHEET_BOX = 320;
+/** Of the page with the large ones: a large tile, and the space between two. */
+const LARGE = 192, LARGE_GAP = 40;
+/** The made-up pictures of apps are too small for it, so here they are drawn from their own files. */
+const largeApp = (drawing: string) => ({ pixels: drawOwnSvg(drawing, Math.round(LARGE * DRAWN * 2)) });
+/** One wallpaper of the page with every size, and the sizes of a tile: the two that a person chooses, and
+ *  those of a dock that holds more than fits. */
+const SPOT = 368;
+const SIZES: readonly number[] = [48, 40, 32, 24, 16];
 
 const nothing = () => {};
 
@@ -73,16 +85,22 @@ const nothing = () => {};
 //
 
 interface TryItProps {
-  readonly idea: TrashIdea;
+  readonly front: TrashFront;
   readonly isInitiallyFull: boolean;
   readonly size: DockSize;
   readonly amount: Amount;
   readonly wallpaper: WallpaperId;
 }
 
-interface SheetRowProps {
+interface LargeRowProps {
+  readonly front: TrashFront;
+}
+
+interface SmallDockProps {
+  readonly front: TrashFront;
+  readonly isFull: boolean;
   readonly wallpaper: WallpaperId;
-  readonly size: number;
+  readonly tile: number;
 }
 
 //
@@ -124,7 +142,7 @@ const Held = tiwi(Draggable)`
 `;
 
 // While it is dragged it is drawn as a drag's picture: small, seen through, without its name, and up
-// and to the left of the pointer, so that the lid that lifts is seen.
+// and to the left of the pointer, so that the Trash under it is seen.
 const Sheaf = tiwi(Column)`
   size-full
   items-center
@@ -164,13 +182,13 @@ const Words = tiwi.text`
 `;
 
 const Sheet = tiwi(Column)`
-  bg-chrome
-  p-6
-  gap-5
+  bg-surface-1
+  p-8
+  gap-6
 `;
 
-const Titles = tiwi(Row)`
-  gap-4
+const Line = tiwi(Row)`
+  items-center
 `;
 
 const Title = tiwi.text`
@@ -179,15 +197,9 @@ const Title = tiwi.text`
   text-primary
 `;
 
-const Plank = tiwi(Row)`
-  absolute
+const Tile = tiwi(Row)`
   items-center
   justify-center
-  gap-1
-  rounded-[20px]
-  corner-continuous
-  bg-chrome
-  shadow-menu
 `;
 
 //
@@ -199,8 +211,14 @@ const Around: FC<{ readonly children: ReactNode }> = props => {
   return <Fakes fakes={[...approvedIconFakes()]}>{children}</Fakes>;
 };
 
+/** What the dock is told of its apps and folders, which here do nothing. */
+const dockFakes = (apps: readonly DockApp[], minimized: readonly DockWindow[]) => [
+  fake(useDockApps, () => ({ apps, minimized, movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
+  fake(useDockFolders, () => ({ folders: [downloads], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
+];
+
 const TryIt: FC<TryItProps> = props => {
-  const { idea, isInitiallyFull, size, amount, wallpaper } = props;
+  const { front, isInitiallyFull, size, amount, wallpaper } = props;
   const [count, setCount] = useState(isInitiallyFull ? 3 : 0);
   const [gone, setGone] = useState<readonly string[]>([]);
   const [held, setHeld] = useState<{ readonly name: string; readonly place: readonly [number, number] }>();
@@ -253,11 +271,10 @@ const TryIt: FC<TryItProps> = props => {
   return (
     <Fakes
       fakes={[
-        fake(useDockApps, () => ({ apps, minimized, movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
-        fake(useDockFolders, () => ({ folders: [downloads], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
+        ...dockFakes(apps, minimized),
         fake(useDockKeys, () => ({ times })),
         fake(useDockTrash, () => ({
-          trash: { idea, isFull: count > 0, count, isTarget },
+          trash: { front, isFull: count > 0, count, isTarget },
           onOpenTrash: () => setNote("Files would open here, showing what is in the Trash."),
           onEmptyTrash: () => setIsAsking(true),
         })),
@@ -292,7 +309,7 @@ const TryIt: FC<TryItProps> = props => {
                 title="Empty the Trash?"
                 description={`${count} ${count === 1 ? "item" : "items"} will be deleted. (A stand-in: Files asks this.)`}
                 confirmLabel="Empty Trash"
-                isDestructive
+                loss="chosen"
                 testID="empty-question"
                 onConfirm={() => {
                   setCount(0);
@@ -309,27 +326,42 @@ const TryIt: FC<TryItProps> = props => {
   );
 };
 
-/** One wallpaper, one tile size: each idea, empty, full and held over, beside the folder and two apps. */
-const SheetRow: FC<SheetRowProps> = props => {
-  const { wallpaper, size } = props;
-  const drawn = size * DRAWN;
-  const w = SHEET_BOX, h = size + 40;
+/** An app, a folder, a file, the Trash empty and full, and another app, each in a large tile. */
+const LargeRow: FC<LargeRowProps> = props => {
+  const { front } = props;
+  const size = LARGE * DRAWN;
+  const icons: readonly (readonly [string, ReactNode])[] = [
+    ["photos", <Image source={largeApp(photosDrawing)} isDecorative style={{ w: size, h: size }} />],
+    ["folder", <FolderIcon size={size} />],
+    ["empty", <TrashIcon front={front} size={size} isFull={false} />],
+    ["full", <TrashIcon front={front} size={size} isFull />],
+    ["file", <FileIcon kind="text" size={size} />],
+    ["settings", <Image source={largeApp(settingsDrawing)} isDecorative style={{ w: size, h: size }} />],
+  ];
+
+  return <Line role="none" style={{ gap: LARGE_GAP }}>{icons.map(([key, icon]) => <Tile key={key} role="none" style={{ w: LARGE, h: LARGE }}>{icon}</Tile>)}</Line>;
+};
+
+/** The real dock over one wallpaper, in a room so wide that its tiles are `tile` large. */
+const SmallDock: FC<SmallDockProps> = props => {
+  const { front, isFull, wallpaper, tile } = props;
+  const keys = ["launcher", "separator", ...FEW.map(({ id }) => id), "end-separator", "folder", "trash"];
+  const size: DockSize = tile === 40 ? "small" : "regular";
+  let w = SPOT;
+  while (metricsFor(size, keys, w).tile > tile) {
+    w -= 1;
+  }
+  const surface = surfaceHeight(size), h = tile + 2 * Math.round(tile / 4) + 2 * EDGE;
 
   return (
-    <Titles role="none">
-      {IDEAS.map(([idea]) => (
-        <Screen key={idea} role="none" style={{ w, h, radius: 10 }}>
-          <Fill role="none" style={{ abs: [0, 0] }}><WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={w} h={h} /></Fill>
-          <Plank role="none" style={{ abs: [4, 8], w: w - 8, h: h - 16 }}>
-            <AppIcon icon={approvedIconFile("Photos")} size={drawn} />
-            <FolderIcon kind="downloads" size={drawn} />
-            <TrashIcon idea={idea} size={drawn} isFull={false} />
-            <TrashIcon idea={idea} size={drawn} isFull />
-            <TrashIcon idea={idea} size={drawn} isFull={false} isOpen />
-          </Plank>
-        </Screen>
-      ))}
-    </Titles>
+    <Fakes fakes={[...dockFakes(FEW, []), fake(useDockKeys, () => ({ times: undefined })), fake(useDockTrash, () => ({ trash: { front, isFull, count: isFull ? 3 : 0, isTarget: false }, onOpenTrash: nothing, onEmptyTrash: nothing }))]}>
+      <Screen role="none" style={{ w: SPOT, h, radius: 10 }}>
+        <Fill role="none" style={{ abs: [0, 0] }}><WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={SPOT} h={h} /></Fill>
+        <Bottom role="none" style={{ abs: [Math.floor((SPOT - w) / 2), h - surface], w, h: surface }}>
+          <DockBar size={size} isHiding={false} testID={`dock-${wallpaper}-${tile}-${isFull ? "full" : "empty"}`} onHide={nothing} />
+        </Bottom>
+      </Screen>
+    </Fakes>
   );
 };
 
@@ -338,29 +370,45 @@ const SheetRow: FC<SheetRowProps> = props => {
 //
 
 export const Try = entry("Trash in the dock (T2884): try it", () => {
-  const { idea, trash, size, items, wallpaper } = useKnobs({
-    idea: knob<TrashIdea>("bin", ["bin", "basket", "swing"]),
+  const { version, trash, size, items, wallpaper } = useKnobs({
+    version: knob<TrashFront>("frosted", ["frosted", "grooved"]),
     trash: knob<"empty" | "full">("empty", ["empty", "full"]),
     size: knob<DockSize>("regular", ["regular", "small"]),
     items: knob<Amount>("many", ["few", "many"]),
-    wallpaper: knob<WallpaperId>("warm", ["warm", "bright", "night"]),
+    wallpaper: knob<WallpaperId>("warm", ["warm", "bright", "vivid", "night"]),
   });
   return (
     <Around>
-      <TryIt key={`${trash}-${items}`} idea={idea} isInitiallyFull={trash === "full"} size={size} amount={items} wallpaper={wallpaper} />
+      <TryIt key={`${trash}-${items}`} front={version} isInitiallyFull={trash === "full"} size={size} amount={items} wallpaper={wallpaper} />
     </Around>
   );
 }, { group: GROUP, size: "content" });
 
-export const Ideas = entry("Trash in the dock (T2884): the three ideas", () => (
+export const Large = entry("Trash in the dock (T2884): large", () => (
   <Around>
     <Sheet role="none">
-      <Titles role="none">
-        {IDEAS.map(([idea, title]) => <Title key={idea} role="heading" style={{ w: SHEET_BOX }}>{title}</Title>)}
-      </Titles>
-      <Words role="none">In each box: an app, the Downloads folder, then the Trash empty, full, and with a file held over it.</Words>
-      {[48, 40, 24, 16].map(size => <SheetRow key={`bright-${size}`} wallpaper="bright" size={size} />)}
-      {[48, 40].map(size => <SheetRow key={`night-${size}`} wallpaper="night" size={size} />)}
+      {VERSIONS.map(([front, title]) => (
+        <Column key={front} role="none" className="gap-5">
+          <Title role="heading">{title}</Title>
+          <LargeRow front={front} />
+        </Column>
+      ))}
     </Sheet>
   </Around>
 ), { group: GROUP, size: "content" });
+
+export const Sizes = entry("Trash in the dock (T2884): every size", () => {
+  const { version } = useKnobs({ version: knob<TrashFront>("frosted", ["frosted", "grooved"]) });
+  return (
+    <Around>
+      <Sheet role="none">
+        <Title role="heading">The dock at 48, 40, 32, 24 and 16 points: the Trash empty, then full</Title>
+        {SIZES.map(tile => (
+          <Column key={tile} role="none" className="gap-2">
+            {[false, true].map(isFull => <Line key={String(isFull)} role="none" className="gap-2">{GROUNDS.map(wallpaper => <SmallDock key={wallpaper} front={version} isFull={isFull} wallpaper={wallpaper} tile={tile} />)}</Line>)}
+          </Column>
+        ))}
+      </Sheet>
+    </Around>
+  );
+}, { group: GROUP, size: "content" });
