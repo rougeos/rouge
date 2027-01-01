@@ -203,7 +203,7 @@
         "src/files.tsx:91",
         "src/filesBrowser.tsx:40",
         "src/filesBrowser.tsx:423",
-        "src/filesNeighbor.tsx:39",
+        "src/filesNeighbor.tsx:41",
         "src/main.tsx:35",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:466"
@@ -298,7 +298,7 @@
       "where": [
         "src/fileDialog.tsx:258",
         "src/fileDialog.tsx:477",
-        "src/filesNeighbor.tsx:41"
+        "src/filesNeighbor.tsx:43"
       ],
       "state": "draft",
       "translation": "Dieser Ordner kann nicht geöffnet werden"
@@ -432,7 +432,7 @@
       "source": "Opening folder…",
       "where": [
         "src/fileDialog.tsx:477",
-        "src/filesNeighbor.tsx:41"
+        "src/filesNeighbor.tsx:43"
       ],
       "state": "draft",
       "translation": "Ordner wird geöffnet …"
@@ -457,7 +457,7 @@
       "source": "This folder is empty",
       "where": [
         "src/fileDialog.tsx:479",
-        "src/filesNeighbor.tsx:41"
+        "src/filesNeighbor.tsx:43"
       ],
       "state": "draft",
       "translation": "Dieser Ordner ist leer"

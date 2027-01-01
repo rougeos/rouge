@@ -152,6 +152,17 @@ def columns(app, home, log):
     double(app, "files-columns-0-" + PICTURE)
     got = after(log, count)
     check("files-open.columns-left-column", got == [["Viewer", str(home / PICTURE), "picture"]], got)
+    # The usual way: one press shows a folder's column, and a file there is opened from it.
+    time.sleep(0.6)
+    point(app, "files-columns-0-Music")
+    wait_for(lambda: node(app, "files-columns-1-" + PICTURE))
+    count = len(received(log))
+    double(app, "files-columns-1-" + PICTURE)
+    got = after(log, count)
+    check("files-open.columns-shown-folder", got == [["Viewer", str(home / "Music" / PICTURE), "the other picture"]], got)
+    check("files-open.columns-takes-over", wait_for(lambda: selected(app, "files-columns-1", PICTURE)), focused(app))
+    key("Left")
+    wait_for(lambda: focused(app) == ["files-columns-0"])
     # Deep enough for the strip to scroll as the preview comes in.
     double(app, "files-columns-0-Music")
     wait_for(lambda: node(app, "files-columns-1-Albums"))
