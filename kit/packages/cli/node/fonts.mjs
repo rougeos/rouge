@@ -20,7 +20,8 @@ export const FONT_FILES = {
   KIT_FONT_INTERFACE: ["InterVariable.ttf", "InterVariable-Italic.ttf"],
   // Preview only (T2870): the candidates. The first is the monospace slot.
   KIT_FONT_CODE: ["FiraCode-VF.ttf", "JetBrainsMono-VF.ttf", "GeistMono-VF.ttf", "IBMPlexMono-VF.ttf", "CommitMono-VF.ttf", "MonaspaceNeon-VF.ttf",
-    "NotoSansMono-Regular.ttf", "NotoSansMono-Medium.ttf", "NotoSansMono-SemiBold.ttf", "NotoSansMono-Bold.ttf", "DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf"],
+    "NotoSansMono-Regular.ttf", "NotoSansMono-Medium.ttf", "NotoSansMono-SemiBold.ttf", "NotoSansMono-Bold.ttf", "DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf",
+    "OpenMono-Regular.ttf", "OpenMono-Medium.ttf", "OpenMono-SemiBold.ttf", "OpenMono-Bold.ttf", "OpenMono-Italic.ttf", "OpenMono-BoldItalic.ttf"],
   KIT_FONT_SCRIPTS: ["Thai=RougeSystemThai.ttf", "Hang=RougeSystemKorean.ttf"],
 };
 /** What the renderer draws with where a role has no file. */

@@ -1,7 +1,8 @@
-// Seven monospace fonts in the places the system uses one, for the owner to pick (T2870). Preview only:
+// Eight monospace fonts in the places the system uses one, for the owner to pick (T2870). Preview only:
 // `style={{ face }}` names the family of the monospace text below it, a change of this branch alone.
 // The second pair of entries picks what draws the characters Commit Mono lacks: a face is then a
-// list of families, Commit Mono first.
+// list of families, Commit Mono first. The first pair of entries puts Commit Mono beside Open
+// Mono (T3022), each with its fallbacks.
 import { useEffect, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -39,11 +40,24 @@ const FONTS: Font[] = [
   { value: "commit", label: "Commit Mono", face: "CommitMonoV143" },
   { value: "monaspace", label: "Monaspace Neon", face: "Monaspace Neon Var" },
   { value: "noto", label: "Noto Sans Mono", face: "Noto Sans Mono" },
+  { value: "open", label: "Open Mono", face: "OpenMono" },
 ];
 
 /** Behind each candidate, DejaVu Sans Mono: what the image has for a character that neither Commit
  *  Mono nor the candidate has (it is on the image whatever is picked). */
 const behind = (family: string) => `CommitMonoV143, ${family}${family === "DejaVu Sans Mono" ? "" : ", DejaVu Sans Mono"}`;
+
+interface Paired extends Font {
+  /** Measured from the files (T3022). */
+  readonly facts: string;
+  readonly note: string;
+}
+
+/** The two being compared, each with the fonts that draw what it lacks. */
+const PAIR: Paired[] = [
+  { value: "commit", label: "Commit Mono", face: behind("Noto Sans Mono"), facts: "1,175 characters, no Cyrillic (Noto draws it) · small letters 99% of Inter's, capitals 96% · italic is the upright, slanted · one file, 281 KB", note: "This chain has no ⎿ ⏺ ⏵ ⏸ ✨ ⧉ ☰: here macOS draws them." },
+  { value: "open", label: "Open Mono", face: "OpenMono, Noto Sans Mono, DejaVu Sans Mono", facts: "3,527 characters, Cyrillic included · small letters 95% of Inter's, capitals 95% · italic has its own a, b, e, g · eight files, 10.1 MB", note: "✓ ✔ ✗ ✘ ✕ ★ here are DejaVu's. This chain has no braille (⠋ ⣾) and no ✨ ⧉ ⎇: here macOS draws them." },
+];
 
 interface Fallback extends Font {
   /** Measured from the files (T2870). */
@@ -62,6 +76,28 @@ const FALLBACKS: Fallback[] = [
 const NOBODY = "No candidate has ⏺ ⎿: here macOS draws them; the image uses one of its own fonts. ⚡ is drawn by the emoji font. Powerline and braille signs are Commit Mono's own (Noto and DejaVu have neither). A normal line grows in web, GTK and Qt, not in our apps, which set line heights.";
 
 const MIXED = "Съешь ещё булок ❯ ✘ Ґє ἄνθρωπος Tiếng Việt";
+
+/** Characters that one of the two has and the other lacks, or that the two draw differently. */
+const DIFFERS = ["✓ ✔ ✗ ✘ ✕ ❯ ❮ ➜ ⌘ ⌥ ⚡ ★ ⎇", "⠋⠙⠹⠸⠼⠴ ⣾⣽⣻ ∀ ∂ ∈ ∑ ⊂ ⏎ ⌫ ⟨⟩", "Привет Ґєї Tiếng Việt ƒ ə ﬁ", "abefg 0O 1lI| 6 9 @ & % { } ~ * $"];
+
+/** This branch is older than the terminal's own lines (T2933). */
+const PAIR_NOTE = "This preview's terminal takes table lines from the font; the system's Terminal now draws them itself.";
+
+const PAIR_SCRIPT = [
+  "s fg=4", "p ~/проекты/kit", "s", "p  on main ", "s bold fg=5", "p ❯ ", "s", "p cargo test", "n",
+  "p ⠋ ⠙ ⠹ building  ⣾ ⣽ ⣻", "n",
+  "s fg=2", "p ✓ ✔ ", "s", "p parses empty input", "n",
+  "s fg=1", "p ✗ ✘ ", "s", "p keeps order: 3 != 2 -> retry => <= >= === ~=", "n",
+  "p ⏺ Read(src/paint.rs)  ➜ ⚡ ⚠ ★ ⎇ ⌘", "n",
+  "s italic", "p italic: a b e f g k Привет 0123", "s", "n",
+  "s bold italic", "p bold italic: a b e f g k 0123", "s", "n",
+  "s bold", "p bold: Съешь ещё булок ❯ ✘ Έψιλον", "s", "n",
+  "p 0O 1lI| 5S 8B {}[]() != -> =>", "n",
+  "p ┌──────────┬────────┐", "n",
+  "p │ paint.rs │  1,084 │", "n",
+  "p └──────────┴────────┘ ▁▄█ ░▒▓", "n",
+  "s bold fg=2", "p dev@rouge", "s", "p $ ",
+].join("\n");
 
 const APPEARANCES: readonly Appearance[] = ["light", "dark"];
 
@@ -170,6 +206,15 @@ interface FallbackProps {
 }
 
 interface MixedProps {
+  readonly points: Points;
+}
+
+interface PairProps {
+  readonly appearance: Appearance;
+  readonly font: Paired;
+}
+
+interface PairSessionProps {
   readonly points: Points;
 }
 
@@ -405,6 +450,50 @@ const MixedScreen = tiwi.view`
   }}
 `;
 
+const PairSheet = tiwi(Column)`
+  gap-3
+  w-[540px]
+  p-5
+  rounded-xl
+  corner-continuous
+  bg-surface-1
+  ring-[0.5px]
+  ring-line-2
+`;
+
+const Italic = tiwi.text`
+  h-[19px]
+  font-mono
+  text-[13px]
+  leading-[19px]
+  italic
+  text-primary
+
+  ${{
+    weight: {
+      regular: "font-normal",
+      bold: "font-bold",
+    },
+  }}
+`;
+
+const PairScreen = tiwi.view`
+  overflow-hidden
+  rounded-lg
+  corner-continuous
+  border-hairline
+  border-line-1
+
+  ${{
+    size: {
+      "11": "h-[240px]",
+      "12": "h-[256px]",
+      "13": "h-[278px]",
+      "14": "h-[300px]",
+    },
+  }}
+`;
+
 //
 // Component.
 //
@@ -598,8 +687,87 @@ const FallbackSideBySide: FC = () => (
 // Entries.
 //
 
+const PairSession: FC<PairSessionProps> = props => {
+  const { points } = props;
+  const terminal = useTerminal({ onInput: async () => "written", onTitleChange: () => {}, onBell: () => {} });
+
+  useEffect(() => {
+    terminal.setSize({ columns: 50, rows: 15 });
+    void terminal.write(new TextEncoder().encode(PAIR_SCRIPT));
+    terminal.goLive();
+  }, [terminal]);
+
+  return (
+    <PairScreen $size={`${points}` as "11" | "12" | "13" | "14"}>
+      <TerminalView terminal={terminal} label={`Terminal, ${points} pt`} textSize={points} onResize={async () => "written"} onInputRefused={() => {}} onOpenLink={() => {}} />
+    </PairScreen>
+  );
+};
+
+const Pair: FC<PairProps> = props => {
+  const { appearance, font } = props;
+
+  return (
+    <PairSheet appearance={appearance} style={{ face: font.face }} role="none">
+      <Name>{font.label}</Name>
+      <Facts>{font.facts}</Facts>
+      <Heading>Where they differ</Heading>
+      {DIFFERS.map(line => <Mixed key={line} $weight="regular">{line}</Mixed>)}
+      <Italic $weight="regular">Italic: a b e f g k 0123 Привет</Italic>
+      <Italic $weight="bold">Bold italic: a b e f g k 0123</Italic>
+      <Weighted />
+      <Heading>Terminal, 11 pt</Heading>
+      <PairSession points={11} />
+      <Heading>Terminal, 12 pt</Heading>
+      <PairSession points={12} />
+      <Heading>Terminal, 13 pt</Heading>
+      <PairSession points={13} />
+      <Heading>Terminal, 14 pt</Heading>
+      <PairSession points={14} />
+      <Heading>Inside a sentence, 11, 13 and 14 pt</Heading>
+      <Inline points={11} />
+      <Inline points={13} />
+      <Inline points={14} />
+      <Heading>Rust and TypeScript, 12 pt</Heading>
+      <Code code={RUST} language="rust" points={12} />
+      <Code code={TYPESCRIPT} language="tsx" points={12} />
+      <Heading>Rust and TypeScript, 13 pt</Heading>
+      <Code code={RUST} language="rust" points={13} />
+      <Code code={TYPESCRIPT} language="tsx" points={13} />
+      <Note>{font.note}</Note>
+      <Note>{PAIR_NOTE}</Note>
+    </PairSheet>
+  );
+};
+
+const PairSwitched: FC = () => {
+  const [value, setValue] = useState("commit");
+  const font = PAIR.find(f => f.value === value)!;
+
+  return (
+    <Page role="none">
+      <SegmentedControl label="Font" options={PAIR} value={value} onChange={setValue} testID="mono-pair" />
+      <Sheets role="none">
+        {APPEARANCES.map(appearance => <Pair key={appearance} appearance={appearance} font={font} />)}
+      </Sheets>
+    </Page>
+  );
+};
+
+const PairSideBySide: FC = () => (
+  <Page role="none">
+    {APPEARANCES.map(appearance => (
+      <Sheets key={appearance} role="none">
+        {PAIR.map(font => <Pair key={font.value} appearance={appearance} font={font} />)}
+      </Sheets>
+    ))}
+  </Page>
+);
+
 const OPTIONS = { group: "Foundations/Type", size: "content", padding: 0, keywords: ["preview", "font", "mono"] } as const;
 
+export const Pairing = entry("Commit Mono and Open Mono", () => <Preview><PairSwitched /></Preview>, OPTIONS);
+export const PairCards = entry("Commit Mono and Open Mono side by side", () => <Preview><PairSideBySide /></Preview>, OPTIONS);
 export const Switching = entry("Monospace fonts", () => <Preview><Switched /></Preview>, OPTIONS);
 export const Cards = entry("Monospace fonts side by side", () => <Preview><SideBySide /></Preview>, OPTIONS);
 export const Fallbacks = entry("Monospace fallback fonts", () => <Preview><FallbackSwitched /></Preview>, OPTIONS);
