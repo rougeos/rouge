@@ -3,8 +3,9 @@
 // one mount of the account, so that a move between files and trash stays one rename.
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { FILES_FOLDER } from "@rouge-kit/system";
 
 export const accountFolder = () => homedir();
 
 /** The person's own files, which the interface calls Files. */
-export const filesFolder = () => join(accountFolder(), "files");
+export const filesFolder = () => join(accountFolder(), FILES_FOLDER);
