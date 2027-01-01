@@ -9,7 +9,8 @@ with the session's real pointer and keyboard.
 - `.handed`: once the program asked for the mouse, a right press is the program's: it gets the press
   and the release, and no menu opens.
 - `.shift`: with Shift the menu opens and the program hears nothing.
-- `.menu-key`, `.shift-f10`: both open it, and the program hears nothing.
+- `.menu-key`: the menu key opens it, and the program hears nothing. (Shift-F10 is a key of the
+  program's, as F10 is: the terminal takes it.)
 - `.over`: after the app answered that its input is over, a right press opens the menu.
 - `.arrow`, `.press`: a tab's `onSelect` says `"arrow"` for the arrow keys, Home and End, and
   `"press"` for the pointer, Space and an assistive press.
@@ -141,9 +142,8 @@ def main():
         check("terminal-menu.shift", is_open and is_closed and not sent, [is_open, is_closed, sent])
         a.action("term", "focus")
         settle(a)
-        for name, chord in (("menu-key", "Menu"), ("shift-f10", "shift+F10")):
-            is_open, is_closed, sent = asked_by(a, lambda: key(chord))
-            check(f"terminal-menu.{name}", is_open and is_closed and not sent, [is_open, is_closed, sent])
+        is_open, is_closed, sent = asked_by(a, lambda: key("Menu"))
+        check("terminal-menu.menu-key", is_open and is_closed and not sent, [is_open, is_closed, sent])
 
         a.action("end")
         settle(a)
@@ -155,7 +155,16 @@ def main():
 
         a.action("tabs-one", "focus")
         settle(a)
-        arrows = [chosen(a, lambda: key(name)) for name in ("Right", "Left", "End", "Home")]
+        def held(code):
+            # A key where it sits on the keyboard (vinput, evdev's code): wtype's own keymap puts
+            # its keys anywhere, and an arrow is known by where it is.
+            pointer("key", code, "down")
+            pointer("key", code, "up")
+            time.sleep(0.25)
+
+        # evdev's KEY_RIGHT, KEY_LEFT, KEY_END and KEY_HOME.
+        arrows = [chosen(a, lambda: held(code)) for code in (106, 105, 107, 102)]
+        pointer("key-stop")
         check("terminal-menu.arrow", arrows == [[("two", "arrow")], [("one", "arrow")], [("two", "arrow")], [("one", "arrow")]], arrows)
         presses = [chosen(a, lambda: key("space"))]
 
