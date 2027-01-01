@@ -64,38 +64,53 @@ function id(value: unknown) {
   return key;
 }
 
-const list: ServiceMethod<Record<string, never>, readonly Environment[]> = {
+/** What a List answers with, and whether the person has Developer Mode on. Left out where that is not
+ *  known, which is not "off". */
+export type Listing = ServiceResult<readonly Environment[]> & { readonly isDeveloperModeOn?: boolean };
+
+const list: ServiceMethod<Record<string, never>, {
+  readonly environments: readonly Environment[];
+  readonly isDeveloperModeOn?: boolean;
+}> = {
   service,
   method: "List",
-  read: reply => items(record(reply).environments).map(item => {
-    const environment = record(item);
-    const { state } = environment;
-    if (state !== "running" && state !== "stopped") throw new Error("Unknown environment state");
-    const environmentId = id(environment.id);
-    const setup = environment.setup == null ? undefined : text(record(environment.setup).state);
-    return {
-      id: environmentId,
-      name: text(environment.name),
-      state,
-      ...(setup && setup !== "ready" && { needsDownload: true }),
-      folders: items(environment.folders).map(text),
-      sessions: items(environment.sessions).map(row => {
-        const { environment, id: key, name, windows, folder } = record(row);
-        if (environment !== environmentId || typeof windows !== "number" || !Number.isSafeInteger(windows) || windows < 0) {
-          throw new Error("Invalid session");
-        }
-        return { id: id(key), name: text(name), windows, folder: folder == null ? undefined : text(folder) };
-      }),
-      ended: items(environment.ended).map(row => {
-        const entry = record(row);
-        return { id: id(entry.id), name: text(entry.name), cause: text(entry.cause) };
-      }),
-    };
-  }),
+  read: reply => {
+    const { environments, dev_mode } = record(reply);
+    if (dev_mode != null && typeof dev_mode !== "boolean") throw new Error("Invalid Developer Mode");
+    const read = items(environments).map((item): Environment => {
+      const environment = record(item);
+      const { state } = environment;
+      if (state !== "running" && state !== "stopped") throw new Error("Unknown environment state");
+      const environmentId = id(environment.id);
+      const setup = environment.setup == null ? undefined : text(record(environment.setup).state);
+      return {
+        id: environmentId,
+        name: text(environment.name),
+        state,
+        ...(setup && setup !== "ready" && { needsDownload: true }),
+        folders: items(environment.folders).map(text),
+        sessions: items(environment.sessions).map(row => {
+          const { environment, id: key, name, windows, folder } = record(row);
+          if (environment !== environmentId || typeof windows !== "number" || !Number.isSafeInteger(windows) || windows < 0) {
+            throw new Error("Invalid session");
+          }
+          return { id: id(key), name: text(name), windows, folder: folder == null ? undefined : text(folder) };
+        }),
+        ended: items(environment.ended).map(row => {
+          const entry = record(row);
+          return { id: id(entry.id), name: text(entry.name), cause: text(entry.cause) };
+        }),
+      };
+    });
+    return { environments: read, ...(typeof dev_mode === "boolean" && { isDeveloperModeOn: dev_mode }) };
+  },
 };
 
-export function listEnvironments(signal?: AbortSignal) {
-  return callService(list, {}, { signal });
+export async function listEnvironments(signal?: AbortSignal): Promise<Listing> {
+  const result = await callService(list, {}, { signal });
+  if (result.kind !== "done") return result;
+  const { environments, isDeveloperModeOn } = result.value;
+  return { kind: "done", value: environments, ...(isDeveloperModeOn !== undefined && { isDeveloperModeOn }) };
 }
 
 const create: ServiceMethod<TerminalSize & { readonly environment: string; readonly name?: string }, string> = {
