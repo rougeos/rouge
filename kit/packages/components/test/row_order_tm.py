@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from atspi import Client  # noqa: E402
-from kitapp import App  # noqa: E402
+from kitapp import App, centre, pointer  # noqa: E402
 from driving import click, key  # noqa: E402
 
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results")
@@ -68,32 +68,48 @@ try:
     a.wait_sockets()
     time.sleep(1.0)
     c = Client(a.p.pid) if os.environ.get("READER") == "1" else None
-    watch(a, c, "plain", 6)
     import random
-    random.seed(7)
-    asked = 0
-    for round_ in range(45):
+    random.seed(int(os.environ.get("SEED", "1")))
+    other = App(bundle=os.environ["OTHER"], size="700x400", n=1)
+    other.wait_first_frame()
+    time.sleep(1.0)
+    front = lambda app: subprocess.run(["swaymsg", f"[pid={app.p.pid}]", "focus"], capture_output=True)
+    front(a)
+    end, done, steps = time.time() + 330, [], 0
+    bad_rounds = 0
+    while time.time() < end and bad_rounds < 2:
+        steps += 1
+        act = random.choice(["row", "row", "force", "escape", "away", "back", "hover", "leave", "wait", "quit"])
         try:
-            click(a, "taskManager-table-notes")
-        except Exception:  # noqa: BLE001
-            time.sleep(0.6)
-            continue
-        try:
-            click(a, "taskManager-force")
-        except Exception as e:  # noqa: BLE001
-            print("no force", str(e)[:120])
-            continue
-        time.sleep(random.uniform(0.2, 5.0))
-        asked += 1
-        if round_ % 2:
-            key("Escape")
-        else:
-            try:
-                click(a, "taskManager-confirm-cancel")
-            except Exception:  # noqa: BLE001
+            if act == "row":
+                click(a, "taskManager-table-" + random.choice(["notes", "files", "tm"]))
+            elif act in ("force", "quit"):
+                click(a, "taskManager-" + act)
+            elif act == "escape":
                 key("Escape")
-        watch(a, c, f"asked{round_}", 1.5)
-    print("asked", asked)
+            elif act == "away":
+                front(other)
+            elif act == "back":
+                front(a)
+            elif act == "hover":
+                x, y = centre(a, "taskManager-table-" + random.choice(["notes", "files"]))
+                pointer("move", int(x), int(y))
+            elif act == "leave":
+                pointer("move", 5, 5)
+        except Exception:  # noqa: BLE001
+            continue
+        done.append(act)
+        time.sleep(random.choice([0.05, 0.3, 0.7, 1.4, 2.8]))
+        first = rows(a.tree(), [])
+        if first and first == rows(a.tree(), []) and wrong(first):
+            time.sleep(0.4)
+            again = rows(a.tree(), [])
+            if again and wrong(again):
+                bad_rounds += 1
+                print(f"FAIL taskmanager.fuzz step {steps}: {json.dumps(again)} after {done[-14:]}", flush=True)
+                a.inspect.snapshot(os.path.join(OUT, f"tm-fuzz-{bad_rounds}.png"))
+    print(f"steps {steps}, wrong rounds {bad_rounds}", flush=True)
+    other.stop()
 finally:
     print(open(a.err_path).read()[-1500:])
     a.stop()
