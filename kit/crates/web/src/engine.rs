@@ -1044,15 +1044,15 @@ impl Slot {
         }
     }
 
-    /// Its page is gone, and with it its hold on the surface, what the engine counts and whatever could be
-    /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
-    /// the web.
     /// Nothing of the page's pointer picture is to come any more.
     fn forget_pointer(&mut self) {
         self.cursor_parts = CursorParts::default();
         self.cursor_pace.forget();
     }
 
+    /// Its page is gone, and with it its hold on the surface, what the engine counts and whatever could be
+    /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
+    /// the web.
     fn leave(&mut self, after: &mut After) {
         (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
         self.forget_pointer();

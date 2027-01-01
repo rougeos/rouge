@@ -1779,7 +1779,6 @@ mod tests {
         }
     }
 
-    /// What a producer puts on a surface.
     #[test]
     fn a_pointers_picture_goes_with_the_page_that_had_it() {
         let s = get("pointing");
@@ -1819,6 +1818,7 @@ mod tests {
         assert!(!is_of("kit-7-list-3-web", "web") && !is_of("kit-7-box-3-other", "web") && !is_of("web", "web"));
     }
 
+    /// What a producer puts on a surface.
     fn shown(s: &RuneSurface) -> (u64, Option<[f32; 4]>, ks::Cursor, Option<Caret>) {
         let st = s.state.lock().unwrap();
         (st.frames, st.popup, st.cursor, st.caret)
