@@ -260,7 +260,8 @@ test("neighbor visits reject changed listings and preserve distinct byte names",
   await ui.select(1, raw.label);
   cache.replace("Work", { entries: work.entries });
   await ui.select(1, raw.name);
-  cache.replace("Work", work);
+  // Announced, as the cache does: any redraw may have read the listing that stood in between.
+  await cache.publish("Work", work);
   cache.replace("", undefined);
   await ui.select(1, raw.name);
   await ui.arrow(0, "ArrowRight");

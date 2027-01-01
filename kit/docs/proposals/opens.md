@@ -140,7 +140,7 @@ What follows from it:
   makes everything Files, and whoever starts the app sets its `HOME`; who can do either can start
   any program as that person.
 
-**The Trash.** `~/trash`, beside Files, is opened too: that folder itself, by its own name, so that the dock and others open it as any folder and Files shows its Trash view. Nothing in it is opened by this rule, and no link in Files leads to it (T2984).
+**The Trash.** `~/trash` is refused like any other folder beside Files, while Files has no view that shows it: an open is never taken with nothing to show (T3059). The view (T2885) is to bring the exception back, for that folder itself by its own name, with Files opening the view for it.
 
 **What a caller learns.** Less than before of a path written outside Files: nothing of it is read, so
 the answer is the same for a folder, a file and nothing at all. Of one written in Files, what it

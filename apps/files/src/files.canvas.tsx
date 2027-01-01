@@ -18,6 +18,7 @@ import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
+import { useStandardFolders } from "./useStandardFolders.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
@@ -299,6 +300,12 @@ const SampleFiles: FC<SampleFilesProps> = props => {
     locations ?? fake(useExternalDisks, () => undefined),
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
+    })),
+    fake(useStandardFolders, () => ({
+      destinations: (["documents", "downloads", "projects"] as const)
+        .map(kind => ({ kind, path: STANDARD[kind], displayPath: STANDARD[kind] })),
+      isPending: false,
+      hints: undefined,
     })),
     fake(useSidebar, function usePreviewSidebar() {
       const [width, resize] = useState(200);
