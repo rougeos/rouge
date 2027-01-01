@@ -2,7 +2,7 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 1, 23:30 UTC).** Desktop 95 is on main at `238692235e`. Image 43, with desktop 93, is released and is being checked in virtual machines; image 44, with desktop 94, is in its full run. Image 42 is on the M1 Air. The owner has paused all testing on the test PC, so nothing runs there until the owner resumes it.
+**Now (January 1, 23:30 UTC).** Desktop 95 is on main at `238692235e`. Image 43, with desktop 93, is released and is being checked in virtual machines; image 44, with desktop 94, is in its full run. Image 42 is on the M1 Air. The owner resumed testing on the test PC at 23:29 UTC, after a pause.
 
 **In place, and seen on an installed image:**
 
