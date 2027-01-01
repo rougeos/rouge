@@ -1366,8 +1366,6 @@ export const App: FC = () => {
 **Bringing one forward.** `bringForward(id)` puts an open window in front, with the keyboard, and shows it
 again if it is minimized. It is false when none has that `id`, and the app then renders it, which opens it in
 front:
-Several windows asked for one after the other end in that order, the last one in front: the way to put a
-whole stack back.
 
 ```tsx
 const showFolder = (path: string) => {
@@ -1379,6 +1377,9 @@ const showFolder = (path: string) => {
 
 Call it for what the person just did. While they are in your app it works whether they pressed something or
 not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
+
+Several windows asked for one after the other end in that order, the last one in front: the way to put a
+whole stack back.
 
 **Knowing that one has shown a change.** `presentedIn(id)` tells whether the person can see it (T1713):
 
