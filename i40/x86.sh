@@ -1,6 +1,6 @@
 # A hosted job of os/tools/hosted with --setup vm --image 53138396869:  bash i40/x86.sh SCENARIO...
 set -euo pipefail
-echo "image 41 x86_64, $(cat "$OS_JOB_IMAGE"/*.digest 2>/dev/null || true)"
+echo "image 42 x86_64, $(cat "$OS_JOB_IMAGE"/*.digest 2>/dev/null || true)"
 w=$(mktemp -d /var/tmp/i40.XXXXXX)
 trap 'sudo rm -rf "$w"' EXIT
 RUNNER_TEMP="$w" GITHUB_ENV="$w/env" GITHUB_PATH="$w/path" os/tools/ci-prepare-vm 45 fsverity e2fsprogs >"$w/prepare.log" 2>&1

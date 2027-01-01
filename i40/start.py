@@ -13,7 +13,7 @@ def start(d, size="1G"):
     f = d.call("facts")
     m = d.call("mounts")
     disk = d.disk()
-    verdict("setup: image 41, desktop 91", f["pin"].startswith("cf15b0683c"), **f)
+    verdict("setup: image 42, desktop 92", f["pin"].startswith("466f14c760"), **f)
     good = not payload(disk) and not records(disk) and set(disk["trash"]) >= {"files", "info"}
     if not verdict("setup: a new account with ~/files, ~/apps, ~/config, ~/trash and an empty Trash", good
                    and set(m["top"]) >= {"files", "apps", "config", "trash"}, home=m, files=sorted(disk["home"]), trash=sorted(disk["trash"])):

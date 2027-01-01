@@ -61,7 +61,7 @@ try:
     D = Desk(guest, q, str(out))
     D.size = (1280, 1000)
     D.password = password
-    D.pin = "cf15b0683c"
+    D.pin = "466f14c760"
     runpy.run_path(f"{HERE}/{scenario}", init_globals={"D": D, "OUT": str(out)}, run_name="scenario")
 except Exception:  # noqa: BLE001
     traceback.print_exc()
