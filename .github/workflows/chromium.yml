@@ -88,6 +88,14 @@ jobs:
         m fetch -- python3 -I tools/chromium/fetch.py "$WORK"
         m unpack -- python3 -I tools/chromium/unpack.py "$WORK" --remove-downloads
         for t in x64 arm64; do m "configure $t" -- tools/chromium/box "$WORK" /scripts/configure.sh "$t"; done
+    # configure.sh asks the loader; this builds one of the programs that the
+    # build runs, linked with glib, and starts it.
+    - name: A program the build runs, built and started
+      run: |
+        TARGETS=character_data_generator python3 -I tools/chromium/measure.py "$WORK" "one program" -- tools/chromium/box "$WORK" /scripts/build.sh x64
+        code=0; tools/chromium/box "$WORK" out/x64/character_data_generator > "$WORK/started.txt" 2>&1 || code=$?
+        head -5 "$WORK/started.txt"; echo "ended with $code"
+        [ "$code" != 127 ] && ! grep -q "error while loading shared libraries" "$WORK/started.txt"
     - name: What it took
       if: always()
       run: python3 -I tools/chromium/table.py "$WORK" 0 | tee -a "$GITHUB_STEP_SUMMARY"

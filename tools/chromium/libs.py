@@ -127,6 +127,12 @@ def main(out, *goals):
         used = {os.path.normpath(line.strip()) for line in f}
     used.update(goals)
     looked, missing = judge(out, used)
+    declared = programs(out)  # TEMPORARY: why some programs are left out.
+    raw = [line.strip() for line in open(os.path.join(out, "inputs.txt"))]
+    for n in ("torque", "mksnapshot", "nasm", "v8_context_snapshot_generator"):
+        print(f"DEBUG {n}: declared={[k for k in declared if os.path.basename(k) == n]} "
+              f"inputs={[r for r in raw if os.path.basename(r) == n][:4]} "
+              f"ldflags={declared.get(n, {}).get('ldflags', '')[:600]!r} libs={declared.get(n, {}).get('libs')!r}")
     if not looked:
         sys.exit("no program found in the ninja files: nothing was checked")
     print(f"{out}: {len(looked)} programs of the build machine: {' '.join(looked)}")
