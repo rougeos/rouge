@@ -6,7 +6,9 @@
 //! No message can be printed outside a test (there is no `Debug`): addresses, titles and typed text
 //! are the person's.
 
-use kit_core::surface::{Cursor, Input, Key, SurfaceSize, WheelPhase};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use kit_core::surface::{Cursor, CursorPicture, Input, Key, SurfaceSize, WheelPhase};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +30,9 @@ pub const CLIPPED: usize = 1_000_000;
 pub const WORDS: usize = 1024;
 /// The longest name of a file, in bytes as they are: what a file system takes.
 pub const NAME: usize = 255;
+/// The most bytes of a pointer picture in one message: the largest is sent in six ([`ToApp::CursorPicture`]). In the
+/// line's words they are four for each three.
+pub const CURSOR_PART: usize = 45_000;
 /// The most things that a side says it can do, or that a question asks for.
 pub const LIST: usize = 64;
 /// The farthest that anything lies from a page's corner, in points.
@@ -238,6 +243,10 @@ pub enum ToApp {
     /// Where the page's own list lies, in points: left, top, width, height.
     Popup { page: u32, place: Option<[f32; 4]> },
     Cursor { page: u32, cursor: Cursor },
+    /// A page's own pointer picture ([`CursorPicture`]), in parts of [`CURSOR_PART`] bytes: `from` is the first
+    /// byte of `pixels` (base64) in the picture. Until the last one has come, what is shown stays. One with `from`
+    /// 0 begins anew; a [`ToApp::Cursor`] of the page ends it.
+    CursorPicture { page: u32, width: u32, height: u32, hot: [i32; 2], scale: f32, from: u32, pixels: String },
     /// What the page had selected, for the copy or cut of this ticket, in parts: `more` says that another
     /// follows. `too_long`: it is more than [`CLIPPED`], and none of it comes.
     Copied {
@@ -284,6 +293,7 @@ impl ToApp {
     pub fn page(&self) -> Option<u32> {
         match self {
             ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } | ToApp::Cursor { page, .. } => Some(*page),
+            ToApp::CursorPicture { page, .. } => Some(*page),
             ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } | ToApp::Question { page, .. } => Some(*page),
             ToApp::Copied { page, .. } => Some(*page),
             ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => Some(*page),
@@ -302,6 +312,54 @@ impl ToApp {
     /// Something that happened: the app hears each one, in order, when it gets to it.
     pub fn is_event(&self) -> bool {
         matches!(self, ToApp::LoadFailed { .. } | ToApp::Question { .. } | ToApp::Offered { .. } | ToApp::Visit { .. } | ToApp::Download { .. })
+    }
+}
+
+/// The messages that say one picture.
+pub fn cursor_parts(page: u32, picture: &CursorPicture) -> impl Iterator<Item = ToApp> {
+    let (width, height, scale) = (picture.width(), picture.height(), picture.scale());
+    let hot = picture.hot().map(|at| at as i32);
+    picture.bgra().chunks(CURSOR_PART).enumerate().map(move |(n, part)| ToApp::CursorPicture { page, width, height, hot, scale, from: (n * CURSOR_PART) as u32, pixels: BASE64.encode(part) })
+}
+
+/// A picture as its parts come. The app makes it: nothing of a part is believed that the ones before did not say.
+#[derive(Default)]
+pub struct CursorParts(Option<Gathering>);
+
+struct Gathering {
+    width: u32,
+    height: u32,
+    hot: [i32; 2],
+    scale: f32,
+    bytes: Vec<u8>,
+}
+
+impl CursorParts {
+    /// The picture, when this message was its last part. One that does not go on from what came before, or is none,
+    /// is dropped with all of that picture.
+    pub fn take(&mut self, part: &ToApp) -> Option<CursorPicture> {
+        let ToApp::CursorPicture { width, height, hot, scale, from, pixels, .. } = part else {
+            self.0 = None;
+            return None;
+        };
+        let (width, height, hot, scale) = (*width, *height, *hot, *scale);
+        // A new one: what there was of another is given up, whatever this one turns out to be.
+        if *from == 0 {
+            self.0 = None;
+        }
+        let all = CursorPicture::bytes(width, height, scale)?;
+        if *from == 0 {
+            self.0 = Some(Gathering { width, height, hot, scale, bytes: Vec::with_capacity(all) });
+        }
+        let mut gathering = self.0.take()?;
+        let is_next = (gathering.width, gathering.height, gathering.hot, gathering.scale) == (width, height, hot, scale) && gathering.bytes.len() == *from as usize;
+        let bytes = BASE64.decode(pixels).ok().filter(|bytes| is_next && bytes.len() == CURSOR_PART.min(all - gathering.bytes.len()))?;
+        gathering.bytes.extend_from_slice(&bytes);
+        if gathering.bytes.len() < all {
+            self.0 = Some(gathering);
+            return None;
+        }
+        CursorPicture::new(width, height, hot.map(i64::from), scale, gathering.bytes)
     }
 }
 
@@ -565,6 +623,13 @@ impl Message for ToApp {
             ToApp::LoadFailed { address, reason, .. } => text(address, ADDRESS).and(text(reason, WORDS)),
             ToApp::Picture(p) => p.check(),
             ToApp::Popup { place: p, .. } | ToApp::Caret { place: p, .. } => place(p),
+            // Before a byte of it is read, and before room is made for the picture.
+            ToApp::CursorPicture { width, height, scale, from, pixels, .. } => {
+                // Each part is exactly the one that its place makes it, so that no room is made for one that is none.
+                let from = *from as usize;
+                let part = CursorPicture::bytes(*width, *height, *scale).filter(|all| from < *all && from.is_multiple_of(CURSOR_PART)).map(|all| CURSOR_PART.min(all - from));
+                if part.is_some_and(|part| pixels.len() == part.div_ceil(3) * 4) { Ok(()) } else { Err(End::Broken("a pointer's picture out of range")) }
+            }
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
             ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),
             ToApp::Download { address, name, .. } => text(address, ADDRESS).and(file_name(name)),
@@ -587,7 +652,9 @@ impl Message for ToApp {
         match (self, older) {
             (ToApp::State { page: a, .. }, ToApp::State { page: b, .. }) => a == b,
             (ToApp::Popup { page: a, .. }, ToApp::Popup { page: b, .. }) => a == b,
-            (ToApp::Cursor { page: a, .. }, ToApp::Cursor { page: b, .. }) => a == b,
+            (ToApp::Cursor { page: a, .. }, ToApp::Cursor { page: b, .. } | ToApp::CursorPicture { page: b, .. }) => a == b,
+            // A picture's first part takes the place of all that waits of the pointer; its other parts of nothing.
+            (ToApp::CursorPicture { page: a, from: 0, .. }, ToApp::Cursor { page: b, .. } | ToApp::CursorPicture { page: b, .. }) => a == b,
             (ToApp::Caret { page: a, .. }, ToApp::Caret { page: b, .. }) => a == b,
             (ToApp::FocusLeaves { page: a, .. }, ToApp::FocusLeaves { page: b, .. }) => a == b,
             _ => false,

@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T14:03Z
+updated: 2027-01-01T17:23Z
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
 priority: high
@@ -306,6 +306,8 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2027-01-01T11:42Z checked: Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
 - 2027-01-01T11:42Z done
 - 2027-01-01T14:03Z Seen on the M1 Air with image 40: an environment’s page has the section of linked editors. A linked editor that runs there was not part of this batch.
+- 2027-01-01T17:23Z After an app was unlinked, Settings says that it “can still use the folders in Alpha until it quits”. A folder that the person gave the app through the Open dialog stays with the app after that too (image 41, 53169426590). The sentence is to be made true, with the next wording that goes to the owner.
+- 2027-01-01T17:23Z The system’s side confirms it: ending a link takes away the commands at once and the environment’s folders at the app’s next start, nothing else. Proposed by the OS coordinator: “VS Code can use the folders of Alpha until it quits. Folders you opened in it yourself stay open to it.”
 
 ## Result
 

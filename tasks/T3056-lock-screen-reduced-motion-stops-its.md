@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T19:06Z
 parent: T2837
 ---
 
@@ -31,3 +31,6 @@ The background follows what the compositor says. The sign-in screen has no perso
 - 2027-01-01T12:19Z started
 - 2027-01-01T12:19Z checked: With reduced motion on for the person, the locked screen's background stands still, in a check that is red before
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42
+- 2027-01-01T18:01Z Image 42, x86_64 hosted (run 53175569636): cannot be judged in a VM. The lock's background does not move there even without Reduce Motion (12 pictures in the first 8 s identical), and neither does the sign-in screen's. It needs a laptop.
+- 2027-01-01T18:10Z A virtual machine cannot show it, as the lock's background never moves there. It is looked at on the M1 Air with image 42, today
+- 2027-01-01T19:06Z Image 42 runs on the M1 Air. The Mac coordinator measures this there, right after the apps' own checks

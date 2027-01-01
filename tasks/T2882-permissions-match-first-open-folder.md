@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2027-01-01T05:42Z
+updated: 2027-01-01T19:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
@@ -118,3 +118,4 @@ Lean: 1
 - 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
 - 2027-01-01T02:53Z Kit: the readers of the folders, and the words for them, are in the 89th desktop build (kit/joint-89). The dialog at an app's first start keeps its words for all folders until the owner has answered here.
 - 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).
+- 2027-01-01T19:28Z Flatpak audit (2027-01-01): 9 Flatport apps currently request xdg-videos/music/pictures (OBS Studio, Isocast, Shutter Encoder, Shortwave, Meld, Metrolist, Sonora, gThumb, LightCraft). Also caught a separate 0012 vs 0023 user-dirs.dirs mismatch (apps granted ~/files/Videos still get XDG_VIDEOS_DIR="$HOME/files" which is read-only tmpfs) — filed as a child OS bug task.

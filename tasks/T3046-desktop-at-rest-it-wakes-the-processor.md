@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T19:06Z
 parent: T2274
 ---
 
@@ -39,3 +39,10 @@ Found in the source so far: the system menu in the bar watches the list of unfin
 - 2027-01-01T14:02Z Done on my side, head aac0c04fea on kit/t3046-at-rest, not landed: session helper 251 to 0 wakes a minute at rest and bus 121 to 0; the power helper asks nothing after a change of voltage; new behaviour part at-rest. Open: what is left per program (the engine, the renderer, the watchdog) and a new measure on the laptop and the PC.
 - 2027-01-01T14:05Z Read by the coordinator and joined into desktop 92 (f2c1c47141). At rest the session helper and the bus wake the processor 0 times a minute, before 251 and 121. Left: measured again on the M1 Air and the test PC with the image that has 92
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42
+- 2027-01-01T17:26Z Measured before the repair on the M1 Air, image 41 (desktop 91), more than 10 minutes after the sign-in, wakes a minute with the display on and off:
+  - session helper 251 and 248, power helper 52 and 48, and 26 behind the sign-in screen
+  - the desktop's program 55 and 44, the lock 20 and 20, Tasks with its window open 91 and 98
+  - The same is measured again with image 42, which has the repair. What it does not touch: a thread of the renderer that looks for a screen reader (16 a minute in each program), our own watchdog (8), and Tasks' own threads
+- 2027-01-01T17:31Z Measured on image 41, the one before these repairs, nobody at the computer, wakes a minute: session helper 247 on the test PC and 251 on the M1 Air; the desktop's program 55 on the M1 Air, and 8,407 on the test PC, where 8,311 are a thread of Nvidia's driver (T3081). The same readings follow with image 42.
+- 2027-01-01T17:31Z Before, on the test PC with image 41, no window open, 17 minutes after the sign-in, wakes a minute: the desktop's program 8,407, of these 8,311 by Nvidia's own thread (T3081), so about 96 are ours; the signed-in person's lock 288, of these 240 Nvidia's; the sign-in screen's program behind the session 290; session helper 247
+- 2027-01-01T19:06Z Image 42 runs on the M1 Air. The Mac coordinator measures this there, right after the apps' own checks

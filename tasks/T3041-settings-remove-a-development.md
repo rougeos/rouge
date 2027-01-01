@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:05Z
+updated: 2027-01-01T18:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2726
@@ -61,3 +61,6 @@ Lean: 1
 - 2027-01-01T12:05Z Title back to the fixed 'Remove Environment?' (T286), name in the first sentence. kit/t3041-remove at 6d270d6b42; tests 174 of 174; Mac module current.
 - 2027-01-01T12:05Z preview: canvas kit/t3041-remove: Apps/Settings/Remove and Stop on one page; Apps/Settings/Removing one in use; Apps/Settings/Removing an idle environment; Apps/Settings/Removing the last environment; Apps/Settings/Removal fails; Apps/Settings/No environments left
 - 2027-01-01T12:05Z asked: May removing a development environment look and work like this? In Open Preview, press Remove… in “Remove and Stop on one page”, and compare the question in “Removing one in use”. Your folders always stay; what was installed inside is deleted for good. (1: Yes, as shown; 2: Yes, but ask for more care, such as typing the name; 3: Something should change (say what))
+- 2027-01-01T17:28Z Made ready, nothing landed: kit/t3041-remove-on93 (0638317c3c) is removal alone on desktop 93; joins with T3016 and T2987 are prepared on kit/t3016-t3041-on93 and kit/env-all-on93.
+- 2027-01-01T18:21Z kit/t3041-remove-on93 is now e02aa520ac: removal alone did not compile (a missing import and an old type name), fixed; types and 169 tests pass on both processors (53178816896, 53178836986). Joins with T3016 (73dcbd8bc8) and with all three (29f7879464) have the same trees as checked (53173154467, 53173176918). With T3016 in, stills match the preview but for spinner positions. Without T3016 the page has no Stop row and keeps the old hint under Folders. Nothing landed.
+- 2027-01-01T18:23Z Ready on desktop 93. What the preview shows is this together with Stop and Restart (T3016), so the two land together (kit/t3016-t3041-on93). If only this one is answered, it waits for T3016, or the owner is shown how it looks alone.

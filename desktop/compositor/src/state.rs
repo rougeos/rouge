@@ -138,6 +138,9 @@ pub struct WinData {
     /// fresh start would put it.
     pub placed_size: Option<Size<i32, Logical>>,
     pub touched: bool,
+    /// Its content's size as last committed, and whether it was in `Normal`
+    /// then; none before the first commit on the screen (dialogs.rs, rule 7).
+    pub size_seen: Option<(Size<i32, Logical>, bool)>,
     /// Where it goes back to after a change of scale fitted it (scale.rs,
     /// T361): kept until the person moves or resizes it or its client takes
     /// a size of its own.
@@ -3899,7 +3902,7 @@ impl CompositorHandler for Comp {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
                     size_left(&window);
-                    self.dialog_sized(&window, was_asked);
+                    self.window_sized(&window, was_asked);
                     self.session_commit(&window, true);
                 } else {
                     self.session_commit(&window, false);
@@ -4106,7 +4109,7 @@ impl Comp {
             // its next first place is judged again.
             let mut d = d.borrow_mut();
             d.frame.stuck_ended(false);
-            (d.fit, d.drawing) = (None, None);
+            (d.fit, d.drawing, d.size_seen) = (None, None, None);
             (d.home, d.minimized_from) = (None, None);
             (d.session.is_returned, d.is_aside) = (false, false);
         }
@@ -4737,7 +4740,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, says_own_frame, waiting: Some(crate::apps::now()), step: None, is_aside: false, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, says_own_frame, waiting: Some(crate::apps::now()), step: None, is_aside: false, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, size_seen: None, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 

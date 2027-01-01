@@ -2,10 +2,13 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 1, 15:00 UTC).** Image 40, with desktop 90, runs on the M1 Air and the test PC. Image 41, with desktop 91, is being built. Desktop 92 is on main at `466f14c760` and comes with image 42. The Air is a test machine: nothing waits for a word from the owner before an image goes on it.
+**Now (January 1, 19:15 UTC).** Image 42, with desktop 92, runs on the M1 Air, where its checks are going; image 41 runs on the test PC. Desktop 93 is on main at `7ee7867797` and comes with image 43, which is being built. The Air is a test machine: nothing waits for a word from the owner before an image goes on it.
 
 **In place, and seen on an installed image:**
 
+- **Image 41 on both machines (T3028).** 120 of 122 checks on the M1 Air with a deep sleep in the middle, 95 of 98 on the test PC, no crash. The one failure, Return on Open Folder in the dock, is repaired in desktop 92.
+- An editor from Flatport, installed in Software and linked to an environment, works: its terminal, its tasks and its files (T2980, x86_64).
+- Files’ windows come back after Quit (T3033). Software has its menus and keys (T3035), and keeps its pages while a source loads (T3037). Settings says that an environment needs a restart (T3040).
 - **On the M1 Air, image 40 (T3028).** 112 of 118 checks passed in one run through every app, with a deep sleep in the middle. After a sleep made by the login service the screen was locked, and everything was as before. On the test PC 90 of 97 passed. No crash on either.
 - The personal folder is `~/files`, called Files, and Home is the account folder above it (T2985).
 - Files moves a whole selection to Trash with one Undo, and goes on when an item is gone from Trash (T2885). Each window comes back at its own size after signing out (T2769). A folder opens from the dock by pointer (T2760).
@@ -16,42 +19,44 @@
 - Settings makes, names, colors and removes environments, sets their folders and links editors, on both processors (T2726). Back takes one press (T3013). Developer Mode makes the first environment, and its download starts by itself.
 - Setup goes from the first panel to the desktop by keyboard alone (T2999), but for the search field of the time zone.
 
-**In desktop 91, to be seen on image 41:**
-
-- Files: its windows come back after Quit (T3033), with the front one behind until desktop 92 (T3057, Kit). Undo selects what came back (T3017).
-- Software: menus and the usual keys (T3035). A source that still loads is not called unavailable, and pictures stay (T3037).
-- Settings: the note that an environment needs a restart (T3040), which the system then says itself (T3015).
-- From Kit: the first press on Link works (T3023).
-
-**In desktop 92, to be seen on image 42:**
+**In desktop 92, seen right on image 42 in virtual machines (x86_64) but for one, the M1 Air is next:**
 
 - Files opens documents (T2992), with its messages as they are. The lead coordinator approved this; the owner’s look at the messages stays open. Projects stands in the sidebar (T3060). The order of its windows after Quit is right when the person quits, and not always when the desktop does (T3057).
-- Software: Install after Remove (T3051), a press that is never lost in a list (T3063).
+- Software: Install after Remove (T3051) is right from Library and **not** on a page reached by search; repaired for desktop 94. A press that is never lost in a list (T3063).
 - Terminal with no environment says how to add one (T3044).
 - Command-F in every app with a search field (T3055). Command-Q in Preview (T3061).
 - From Kit: an open dialog holds the commands of its window (T3058), the keyboard in the dock’s card (T3048), a full battery says 100% (T3050).
 
-**For desktop 93, joined and in its runs:**
+**In desktop 93, to be seen on image 43:**
 
-- An app picked just after its start stays picked in Task Manager (T3067). Files reads all its places ahead (T3065). The page of linked editors stays as it is read again (T3064). Setup’s time zone panel has the keyboard (T2999).
-- From Kit: a Save dialog that grows stays on the screen (T3070), the order of Files’ windows after the desktop’s Quit (T3057).
+- An app picked just after its start stays picked in Task Manager (T3067). Files reads all its places ahead (T3065). The page of linked editors stays as it is read again (T3064). A second press on Install no longer cancels it (T3074).
+- Return in a dialog goes to its default button while nothing is picked in its list (T3071, Kit’s rule for every list).
+- From Kit: a Save dialog that grows stays on the screen (T3070), the order of Files’ windows after the desktop’s Quit (T3057), a web page’s own pointer (T3006).
 
-**For desktop 94, in work, in this order:**
+**For desktop 94, in this order:**
 
-1. **Copy and Paste in Files (T3072).** The installed Files cannot copy or move anything yet. The window for transfers that the owner approved (T797) was built and never landed; it is brought over with Copy and Paste for files, over the system’s clipboard (T3076, Kit). Folders come right after, as no folder copy is written. Then the notice after an interruption (T1689, the owner), Copy To and Move To, other apps, drags (D563) and other disks (D548).
-2. A second press on Install no longer cancels it (T3074).
-3. Return in a Save dialog with its list open saves (T3071), by a rule for every list of Kit’s.
+1. **A failed install is seen, and can be tried again (T3094).** The owner met it on the M1 Air: Blender from Flatport was refused within a second, and Software showed one grey line, no button and nothing in Library. Install comes back after every failure, together with T3051. How progress in percent and a failure look is shown to the owner first. The refusal itself is OS’s (T3093).
+2. Return in the setup’s search for a time zone never goes on with the zone from before (T3089, with Kit).
+3. **Copy and Paste in Files (T3072).** Files and folders copy, with the window for transfers that the owner approved (T797). A reader who tried to make it lose data found that nothing existing is ever replaced; what is repaired before it lands: a folder cut off by a crash says so, Finished comes only when all is on the disk, and thousands of files go faster. It is expected in desktop 95: Kit’s T3079 is in, and it still needs the system’s clipboard (T3076), the owner’s word on the preview and a second reading. Then the notice after an interruption (T1689, the owner), Copy To and Move To, drags (D563) and other disks (D548).
 4. A long destination is shown whole in the small Save dialog (T948), drawn for the owner first.
 
-**Being checked:** image 41 in virtual machines and on the M1 Air; an editor from Software linked to an environment (T2980). The sweep of older tasks on image 40 is done; what it left needs arm64, and goes into the Air’s next batch: Preview, Cosmos, Developer Mode turned off (T3028).
+**For desktop 95: Notes writes after a pause in typing and not at every key (T3099).** A reader proved a rare loss of text before it landed. It is repaired and is being read again.
+
+**For desktop 95 or later: settings of our own apps inside Settings ([D578](../decisions/D578-settings-of-our-apps-inside-settings.md), T3098).** The [spec](18-settings.md#settings-of-our-own-apps) is agreed with Kit and OS, and the lead coordinator approved it on January 1. No app of ours builds a window for its settings. In this order:
+
+1. The Apps section of Settings and a page for one app, drawn for the owner, with Terminal’s text size as the first row (Apps).
+2. A small database that two processes may open and a full disk does not break (Kit, T3106). The call that opens an app’s own page, with Command-comma (Kit, T3107). The program that starts a page in its sandbox, with the reader of descriptions (OS).
+3. Terminal’s page on all three, tried on an installed image on both processors. Then the other apps, one at a time.
+
+**Being checked:** image 42 on the M1 Air, with new parts for Preview, Cosmos and Developer Mode turned off (T3028). After it: an editor linked to an environment on arm64, and a real install from Flatport in every batch.
 
 **Ready, each waiting for the owner’s answer.** They land in this order:
 
-1. What Terminal and Settings say while an environment downloads, also with no network (T2987, `kit/t2987-offline`). It needs Kit’s T3011 and OS’s T3010.
-2. The Trash view with Put Back (T2885, from `kit/t2885-t2992-join`).
-3. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
-4. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`), with removing one (T3041, `kit/t3041-remove`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
-5. Open in Software, looking for updates, and a page that stays while it is read again (T3034, T3039, `kit/t3034-t3039-join`). OS then allows Software to start an app (T3036).
+1. What Terminal and Settings say while an environment downloads, also with no network (T2987, `kit/t2987-offline-on93`).
+2. The Trash view with Put Back (T2885), after Copy and Paste, as both change the same parts of Files.
+3. Folder access in Settings and Software (T2891, `kit/t2891-on93`).
+4. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart-on93`), together with removing one (T3041, `kit/t3016-t3041-on93`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
+5. Open in Software, looking for updates, and a page that stays while it is read again (T3034, T3039, `kit/t3034-only93`). OS then allows Software to start an app (T3036).
 
 The icon of Preview (T3062) waits for a choice, and so does what an installed app may use, on its page in Software (T3053). Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
 
