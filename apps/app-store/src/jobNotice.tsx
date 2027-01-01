@@ -35,6 +35,7 @@ export const JobNotice: FC<JobNoticeProps> = props => {
   const message = job?.step === "failed"
     ? job.error === "BadSignature" ? t`Software couldn’t verify a package signature.`
     : job.error === "Offline" ? t`You’re offline. Try again when you’re connected.`
+    : job.error === "NoRoom" ? t`There isn’t enough space on the disk. Free up space, then try again.`
     : t`Software couldn’t finish the operation.`
     : job?.step === "cancelled" ? t`Canceled.`
     : job?.step === "done" ? job.kind === "remove" ? t`App removed.` : undefined

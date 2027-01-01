@@ -241,7 +241,12 @@ export const useStoreActions = controller(function useStoreActions(
     const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
     if (shouldRead && request?.isPending && job && finished(job)) {
       requests.revise(request, { isPending: false });
-      reconcile();
+      // Nothing changed where there was no room: the offer still fits, and
+      // the person may try again once they have made some.
+      if (job.step === "failed" && job.error === "NoRoom") {
+        affected.current = new Set();
+        recheckLocal();
+      } else reconcile();
     } else if ((didReconnect && !id) || (shouldRead && !request?.isPending)) {
       reconcile();
     } else if (pending instanceof Set && pending.size > (inventory?.apps.length ?? jobs.length)) {
@@ -249,7 +254,7 @@ export const useStoreActions = controller(function useStoreActions(
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, requests]);
+  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, recheckLocal, requests]);
 
   // Watch samples the whole account. A short start and exit may show
   // up only in List, so compare both readings, even on an unchanged Watch.
