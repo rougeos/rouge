@@ -82,7 +82,8 @@ Which window comes forward (ours; `a` and `b`, with another app's window in fron
 An app that ends with its last window (`plain`):
 
 - `.plain.bring-then-close` (ours): its first window is asked forward after a press and taken away in
-  the same turn: it does not come back.
+  the same turn: it does not come back. The desktop stands still for that, so that its answer comes
+  after the window is gone.
 - `.plain.first-closed`: its first window closes, told, while another stays: no `closing`.
 - `.plain.taken-away`: the app renders none: the window used last stays, empty, and the next one is
   drawn in it. `.plain.last`: the person's close of the last ends it, told `closed`, with 0.
