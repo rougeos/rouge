@@ -1,8 +1,8 @@
 // A page that gives way to another on a button's press, whose button of the same testID is switched
 // off from the start (test/kept_focus.py, T3089): the one before had the keyboard, this one never
-// had. The app answers with a second change before a frame is drawn, as a panel that takes the
-// focus does. And on the first page a button that switches itself off by its press while the app
-// moves the keyboard elsewhere: it had it and does not have it.
+// had. And on the first page a button that switches itself off by its press, after which the app
+// moves the keyboard elsewhere: it had it and does not have it. In both the app's next change
+// follows before a frame is drawn: a change of a microtask is a batch of its own.
 import { useLayoutEffect, useRef, useState, type FC } from "react";
 import { native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -33,7 +33,7 @@ const Second: FC = () => {
   const [isReady, setReady] = useState(false);
   useLayoutEffect(() => {
     void native.focusFirst(actions);
-    setReady(true);
+    queueMicrotask(() => setReady(true));
   }, []);
   return (
     <Page key="second">
@@ -52,13 +52,15 @@ const First: FC<{ readonly onNext: () => void }> = props => {
   const aside = useRef<HostNode>(null);
   const [isOff, setOff] = useState(false);
   useLayoutEffect(() => {
-    if (isOff && aside.current) native.focus(aside.current);
+    if (isOff) queueMicrotask(() => void native.focusFirst(aside));
   }, [isOff]);
   return (
     <Page key="first">
       <Button testID="next" onPress={onNext}>Continue</Button>
       <Button testID="stay" isDisabled={isOff} onPress={() => setOff(true)}>Stay</Button>
-      <Column ref={aside} focusable testID="aside" role="button" aria-label="Aside" />
+      <Column ref={aside}>
+        <Button testID="aside">Aside</Button>
+      </Column>
       <Readout testID="out-off" role="status" aria-label={`out-off=${isOff ? "yes" : "no"}`}>Stay</Readout>
     </Page>
   );
