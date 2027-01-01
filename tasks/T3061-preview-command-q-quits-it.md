@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:36Z
+updated: 2027-01-01T18:09Z
 parent: T103
 ---
 
@@ -32,3 +32,5 @@ Read in the code: Preview’s table names Quit with its key, and nothing in Prev
 - 2027-01-01T15:07Z checked: The cause is named, by comparing with an app where the key works
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.
 - 2027-01-01T15:36Z Seen on image 41, x86_64 hosted (run 53157634097), real keys: Control-Q quits Preview with one and with two document windows, and so does Quit Preview under its name. Notes, Settings, Task Manager, Software and Files quit too; Terminal keeps Control-Q for the shell and is being checked by Control-Shift-Q. arm64 not seen.
+- 2027-01-01T17:34Z Image 42, x86_64 hosted (run 53171655252): Control-Q and Quit Preview quit Preview with one and two document windows open. Right.
+- 2027-01-01T18:09Z Image 42, x86_64: Control-Q quits Preview with one and two windows, and with a document open. The M1 Air does the same with the next batch, then this can be closed.
