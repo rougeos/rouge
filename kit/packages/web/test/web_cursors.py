@@ -11,6 +11,8 @@ A page's own picture (`cursor: url(…)`) is on the screen, its pixels and its h
 whole of it lies over the web view: not past an edge, not over something of ours, not where the view is
 clipped, not while something of ours is open, not after the view changed size under a still pointer.
 
+No kit run holds this check: it is run as a hosted job (web_cursors.sh).
+
 The cases are the CSS values and say nothing of the engine: another engine's program, named by
 KIT_WEB_ENGINE, runs the same check.
 
