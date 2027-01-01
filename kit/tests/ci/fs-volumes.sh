@@ -18,7 +18,7 @@ trap '[ -z "$hang" ] || { sudo umount -l "$dir/hangs"; sudo kill "$hang"; } || t
   [ -z "$puller" ] || kill "$puller" 2>/dev/null || true
   unmount pull || true; [ ! -e /dev/mapper/kit-pull ] || sudo dmsetup remove --force kit-pull || true
   [ -z "${loop:-}" ] || sudo losetup -d "$loop" || true
-  for v in btrfs ext4 exfat vfat ntfs small disk; do unmount $v || true; done; rm -rf "$dir"' EXIT
+  for v in btrfs ext4 exfat vfat ntfs small disk plain; do unmount $v || true; done; rm -rf "$dir"' EXIT
 
 check() { # check NAME yes|no SEEN
   if [ "$2" = yes ]; then echo "PASS fs-volumes.$1: $3"; else echo "FAIL fs-volumes.$1: $3"; failed=$((failed + 1)); fi
@@ -84,6 +84,9 @@ else
   echo "UNJUDGED fs-volumes.ntfs.unavailable: this runner does not mount it: $why"
 fi
 
+# One that keeps modes and no attributes, so no access lists: what a copy does there.
+mkdir "$dir/plain"; sudo mount -t ramfs plain "$dir/plain"; sudo chown "$(id -u):$(id -g)" "$dir/plain"
+
 # A volume that a copy fills.
 mkdir "$dir/small"; truncate -s 16M "$dir/small.img"; mkfs.ext4 -q "$dir/small.img"; mount_ small
 sudo chown "$(id -u):$(id -g)" "$dir/small"
@@ -117,10 +120,10 @@ done; echo "no test program of kit-core"; exit 1'
 # Every file operation's own checks, and that of a new name chosen in a dialog, with btrfs (a person's
 # home) and then ext4 as the temporary folder they work in.
 for fs in btrfs ext4; do
-  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" \
+  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_PLAIN=/v/plain KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" \
     KIT_FS_SUBVOLUME=/v/btrfs:snapshot \
     bash -c "$program" test fs:: file_requests::choice::tests::on_any_disk --nocapture 2>&1) && ok=yes || ok=no
-  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount|subvolume)|^held [0-9]|^a new name in|skipped" <<<"$out" || true
+  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount|subvolume)|: a value of |^held [0-9]|^a new name in|skipped" <<<"$out" || true
   [ $ok = yes ] || { grep -A3 'panicked at' <<<"$out" || true; tail -60 <<<"$out"; }
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done

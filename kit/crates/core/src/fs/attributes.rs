@@ -1,17 +1,123 @@
-//! What a file has beside its content, mode and times, as far as its copy takes it
-//! (packages/fs/README.md, "What comes with a copy"). Read from the file that is open.
+//! What a file has beside its content, mode and times, carried to its copy
+//! (packages/fs/README.md, "What comes with a copy"): the attributes that people and apps attach,
+//! and the access list.
+//!
+//! Read from the file that is open and set on the file that is open, names and values as bytes. What
+//! the copy cannot take is told, never an error that loses the copy.
+//!
+//! On Linux the attributes named `user.*`: where a download came from, tags, a comment. `security.*`
+//! and `trusted.*` are the system's own, and hold rights and labels that a copy must not be given.
+//! The document portal's say where the file that it shows is, which is not true of a copy. macOS has
+//! no such kinds of names, and every one is carried: the mark of a download among them.
 
+use std::ffi::CStr;
 use std::fs::File;
+use std::io;
+use std::os::fd::AsRawFd;
 
-/// The permissions of a copy of `file`, whose own are `mode`. With an access list, the group bits of
-/// a mode are the list's mask and not what the owning group has: the copy's come from the list.
-pub(super) fn permissions(file: &File, mode: u32) -> u32 {
+/// The kernel's own limit for the list of names and for one value.
+const LARGEST: usize = 64 << 10;
+
+/// The most that all values of one file may take. macOS allows a value of any size.
+const MOST: usize = 1 << 20;
+
+/// The access list's name; macOS keeps its lists apart from the attributes and the mode.
+const ACCESS_LIST: &CStr = c"system.posix_acl_access";
+
+/// What did not come with a copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct NotKept {
+    /// An attribute that was attached to the file is not attached to the copy.
+    pub attributes: bool,
+    /// The copy has no access list like the file's: it is open to nobody more than the file was, and
+    /// can be to fewer.
+    pub access_list: bool,
+}
+
+/// Sets on `to`, which is still writable for its owner, the attributes and the access list of `from`,
+/// whose mode is `mode`: what did not come, and the permissions that the copy is to have. A file
+/// that has neither costs one call.
+pub(super) fn carry(from: &File, to: &File, mode: u32) -> (NotKept, u32) {
+    let mut not_kept = NotKept::default();
     let mode = mode & 0o777;
-    match sys::access_list(file) {
+    let mut short = [0; 1024];
+    let mut long = Vec::new();
+    let listed = match sys::list(from, &mut short) {
+        // More than fits in a short one.
+        Err(e) if e.raw_os_error() == Some(libc::ERANGE) => {
+            long.resize(LARGEST, 0);
+            sys::list(from, &mut long).map(|n| &long[..n])
+        }
+        answer => answer.map(|n| &short[..n]),
+    };
+    // Whether the file may have an access list: asked for if the names could not be read.
+    let has_list = match listed {
+        Ok(names) => {
+            let mut value = Vec::new();
+            let mut left = MOST;
+            let mut has_list = false;
+            // Before the list, which can take the owner's own right to write.
+            for name in names.split_inclusive(|&b| b == 0).filter_map(|n| CStr::from_bytes_with_nul(n).ok()) {
+                if name == ACCESS_LIST {
+                    has_list = true;
+                    continue;
+                }
+                if !is_carried(name.to_bytes()) {
+                    continue;
+                }
+                value.resize(LARGEST, 0);
+                match sys::get(from, name, &mut value) {
+                    Ok(n) if n <= left => {
+                        left -= n;
+                        not_kept.attributes |= sys::set(to, name, &value[..n]).is_err();
+                    }
+                    // Removed since the names were read: the file no longer has it.
+                    Err(e) if e.raw_os_error() == Some(sys::GONE) => {}
+                    _ => not_kept.attributes = true,
+                }
+            }
+            has_list
+        }
+        // A file system that has neither.
+        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOTSUP | libc::ENOSYS)) => false,
+        Err(_) => {
+            not_kept.attributes = true;
+            true
+        }
+    };
+    if !has_list {
+        return (not_kept, mode);
+    }
+    let permissions = match access_list(from) {
         Ok(None) => mode,
-        Ok(Some(list)) => without_list(&list, mode),
+        Ok(Some(list)) => {
+            if sys::set(to, ACCESS_LIST, &list).is_ok() {
+                // The mode says the same as the list, so setting it changes nothing of it.
+                mode
+            } else {
+                not_kept.access_list = true;
+                without_list(&list, mode)
+            }
+        }
         // A list that cannot be read: for the owner alone.
-        Err(_) => mode & 0o700,
+        Err(_) => {
+            not_kept.access_list = true;
+            mode & 0o700
+        }
+    };
+    (not_kept, permissions)
+}
+
+/// The access list of `file`; None where it has none, or its file system keeps none.
+fn access_list(file: &File) -> io::Result<Option<Vec<u8>>> {
+    let mut list = vec![0; LARGEST];
+    match sys::get(file, ACCESS_LIST, &mut list) {
+        Ok(n) => {
+            list.truncate(n);
+            Ok(Some(list))
+        }
+        Err(e) if matches!(e.raw_os_error(), Some(code) if code == sys::GONE || code == libc::ENOTSUP || code == libc::ENOSYS) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
@@ -43,37 +149,82 @@ fn without_list(list: &[u8], mode: u32) -> u32 {
 }
 
 #[cfg(target_os = "linux")]
-mod sys {
-    use std::fs::File;
-    use std::io;
-    use std::os::fd::AsRawFd;
+fn is_carried(name: &[u8]) -> bool {
+    name.starts_with(b"user.") && !name.starts_with(b"user.document-portal.")
+}
 
-    /// The access list of `file`; None where it has none, or its file system keeps none.
-    pub fn access_list(file: &File) -> io::Result<Option<Vec<u8>>> {
-        let mut list = vec![0; 64 << 10];
-        // SAFETY: the name is NUL-terminated, the buffer has the length given, and the descriptor is
-        // open and borrowed.
-        let n = unsafe { libc::fgetxattr(file.as_raw_fd(), c"system.posix_acl_access".as_ptr(), list.as_mut_ptr().cast(), list.len()) };
-        if n >= 0 {
-            list.truncate(n as usize);
-            return Ok(Some(list));
-        }
-        let e = io::Error::last_os_error();
-        match e.raw_os_error() {
-            Some(libc::ENODATA | libc::ENOTSUP | libc::ENOSYS) => Ok(None),
-            _ => Err(e),
-        }
+#[cfg(not(target_os = "linux"))]
+fn is_carried(_name: &[u8]) -> bool {
+    true
+}
+
+/// The length the system answered, or its error.
+fn answered(n: isize) -> io::Result<usize> {
+    if n < 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) }
+}
+
+#[cfg(target_os = "linux")]
+mod sys {
+    use super::*;
+
+    pub const GONE: i32 = libc::ENODATA;
+
+    pub fn list(file: &File, into: &mut [u8]) -> io::Result<usize> {
+        // SAFETY: the buffer has the length given, and the descriptor is open and borrowed.
+        answered(unsafe { libc::flistxattr(file.as_raw_fd(), into.as_mut_ptr().cast(), into.len()) })
+    }
+
+    pub fn get(file: &File, name: &CStr, into: &mut [u8]) -> io::Result<usize> {
+        // SAFETY: as for `list`, and the name is NUL-terminated and lives through the call.
+        answered(unsafe { libc::fgetxattr(file.as_raw_fd(), name.as_ptr(), into.as_mut_ptr().cast(), into.len()) })
+    }
+
+    pub fn set(file: &File, name: &CStr, value: &[u8]) -> io::Result<()> {
+        // SAFETY: as for `get`.
+        let r = unsafe { libc::fsetxattr(file.as_raw_fd(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0) };
+        answered(r as isize).map(drop)
     }
 }
 
-/// macOS keeps its access lists apart from the mode.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_vendor = "apple")]
 mod sys {
-    use std::fs::File;
-    use std::io;
+    use super::*;
 
-    pub fn access_list(_file: &File) -> io::Result<Option<Vec<u8>>> {
-        Ok(None)
+    pub const GONE: i32 = libc::ENOATTR;
+
+    pub fn list(file: &File, into: &mut [u8]) -> io::Result<usize> {
+        // SAFETY: the buffer has the length given, and the descriptor is open and borrowed.
+        answered(unsafe { libc::flistxattr(file.as_raw_fd(), into.as_mut_ptr().cast(), into.len(), 0) })
+    }
+
+    pub fn get(file: &File, name: &CStr, into: &mut [u8]) -> io::Result<usize> {
+        // SAFETY: as for `list`, and the name is NUL-terminated and lives through the call.
+        answered(unsafe { libc::fgetxattr(file.as_raw_fd(), name.as_ptr(), into.as_mut_ptr().cast(), into.len(), 0, 0) })
+    }
+
+    pub fn set(file: &File, name: &CStr, value: &[u8]) -> io::Result<()> {
+        // SAFETY: as for `get`.
+        let r = unsafe { libc::fsetxattr(file.as_raw_fd(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0, 0) };
+        answered(r as isize).map(drop)
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+mod sys {
+    use super::*;
+
+    pub const GONE: i32 = libc::ENOENT;
+
+    pub fn list(_file: &File, _into: &mut [u8]) -> io::Result<usize> {
+        Ok(0)
+    }
+
+    pub fn get(_file: &File, _name: &CStr, _into: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::from_raw_os_error(libc::ENOSYS))
+    }
+
+    pub fn set(_file: &File, _name: &CStr, _value: &[u8]) -> io::Result<()> {
+        Err(io::Error::from_raw_os_error(libc::ENOSYS))
     }
 }
 

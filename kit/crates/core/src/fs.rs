@@ -63,6 +63,7 @@ mod open;
 mod remove;
 mod trash;
 
+pub use attributes::NotKept;
 pub use below::{OpenFolderError, open_folder_below};
 pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_open_without_replacing, copy_without_replacing};
 pub use folder::{CreateFolderError, Unproven, create_folder};
