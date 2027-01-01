@@ -51,6 +51,7 @@ const Card = tiwi(Pressable)`
 const Name = tiwi.text`
   max-w-[60px]
   text-[11px]
+  leading-[14px]
   text-primary
   truncate
 `;

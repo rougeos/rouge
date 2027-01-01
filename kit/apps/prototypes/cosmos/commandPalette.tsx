@@ -93,6 +93,7 @@ const Title = tiwi.text`
   flex-1
   min-w-0
   text-sm
+  leading-5
   font-medium
   truncate
 `;
@@ -100,6 +101,7 @@ const Title = tiwi.text`
 const Detail = tiwi.text`
   max-w-[220px]
   text-xs
+  leading-4
   text-secondary
   truncate
 `;

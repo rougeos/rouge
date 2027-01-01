@@ -41,6 +41,7 @@ const Site = tiwi.text`
   flex-1
   min-w-0
   text-sm
+  leading-5
   text-primary
   truncate
 
