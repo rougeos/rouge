@@ -55,7 +55,7 @@ for app in org.example.Writer org.example.Intruder; do
   mkdir -p "$dir/files" "$dir/export"
   printf '[Application]\nname=%s\nruntime=org.freedesktop.Platform/%s/25.08\nsdk=org.freedesktop.Platform/%s/25.08\ncommand=true\n\n[Context]\nsockets=wayland;\ndevices=dri;\n%s' \
     "$app" "$(uname -m)" "$(uname -m)" "$right" > "$dir/metadata"
-  flatpak build-export -q "$repo/build/menus-real/repo" "$dir" master
+  flatpak build-export "$repo/build/menus-real/repo" "$dir" master >/dev/null
 done
 flatpak remote-add --user --if-not-exists --no-gpg-verify menus-real "$repo/build/menus-real/repo"
 flatpak install --user --noninteractive menus-real org.example.Writer org.example.Intruder >/dev/null
