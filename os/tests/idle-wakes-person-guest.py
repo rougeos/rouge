@@ -105,14 +105,16 @@ def count():
     time.sleep(90)
     units = [(unit.format(uid=uid), person, most, required, why)
              for person, table in ((False, SYSTEM), (True, PERSON)) for unit, most, required, why in table]
-    before = {}
-    for unit, person, *_ in units:
-        pid = main_pid(unit, person)
-        before[unit] = (pid, switches(pid) if pid else {})
+    # To ask for a person's unit opens a session of theirs for a moment, which wakes the account
+    # service, the login service's listeners and others: no question is asked while it is counted.
+    pids = {unit: main_pid(unit, person) for unit, person, *_ in units}
+    time.sleep(15)
+    before = {unit: switches(pid) for unit, pid in pids.items() if pid}
     time.sleep(60)
+    after = {unit: switches(pid) if os.path.isdir(f"/proc/{pid}") else {} for unit, pid in pids.items() if pid}
     for unit, person, most, required, why in units:
         name = unit.split("@")[0]
-        pid, was = before[unit]
+        pid, was = pids[unit], before.get(unit)
         if not pid:
             print(f"{unit}: not running")
             if required:
@@ -122,7 +124,7 @@ def count():
             print(f"{unit}: ended or started again during the minute")
             print(f"result {name} no")
             continue
-        threads = [(n, now - was.get(t, (n, 0))[1]) for t, (n, now) in switches(pid).items()]
+        threads = [(n, now - was.get(t, (n, 0))[1]) for t, (n, now) in after[unit].items()]
         woke = sum(w for _, w in threads)
         print(f"{unit}: woke {woke} times in 60 s, at most {most} ({why}); threads that woke: "
               + (", ".join(f"{n} {w}" for n, w in threads if w) or "none"))

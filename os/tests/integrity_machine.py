@@ -430,7 +430,7 @@ def t_idle_wakes_person():
     """IW2: our own services with a person signed in and nobody doing anything
     (os/tests/idle-wakes-person-guest.py, task T2279)."""
     crit = ("A person is signed in, and a program of theirs holds rouge-permissions as the desktop and the microphone rule "
-            "do. 90 s later, over 60 s, the threads of each of our services' main process wake at most as often as "
+            "do. 105 s later, over 60 s, the threads of each of our services' main process wake at most as often as "
             "os/tests/idle-wakes-person-guest.py says for it, with the reason beside each limit; rouge-accounts, "
             "rouge-memory, rouge-idle-guard, rouge-network, rouge-permissions and rouge-person-net run")
     d = overlay("IW2")
