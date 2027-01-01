@@ -19,10 +19,11 @@ export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/
 export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
 cd "$T/desktop/compositor"   # then: cargo build --release, or its checks (with `--features test-hooks`)
 cargo build --locked --profile checked --features test-hooks --bin rouge-compositor --example probe-client 2>&1 | tail -3
+set +e
 export KIT_COMPOSITOR=$T/desktop/compositor/target/checked/rouge-compositor
 cd "$T/kit"
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { tail -30 /tmp/addon.log; exit 1; }
 packages/components/test/behaviour.sh link-question > /tmp/b.log 2>&1 || true
-grep -E "^(PASS|FAIL|UNJUDGED)" /tmp/b.log; tail -5 /tmp/b.log
+grep -E "^(PASS|FAIL|UNJUDGED)" /tmp/b.log; tail -25 /tmp/b.log
 eval "$(tests/lib/session.sh start 1)"
 python3 ../desktop/apps/shell-questions/test/repro_3023.py
