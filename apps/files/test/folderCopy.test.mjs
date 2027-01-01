@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, test as check } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
@@ -20,6 +20,10 @@ import { folderCopier, MAX_DEPTH } from "../src/folderCopy.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { numberedName } from "../src/transferQueue.ts";
 import { TransferRequests } from "../src/transferRequests.ts";
+
+// Run again as the process that gets killed: it registers no test.
+const isChild = process.argv[2] === "child";
+const test = isChild ? () => {} : check;
 
 const self = fileURLToPath(import.meta.url);
 const app = fileURLToPath(new URL("..", import.meta.url));
@@ -524,6 +528,8 @@ test("a tree of 150 levels is copied, two at once, with a bounded number of open
   assert.deepEqual(results.map(result => result.kind), ["copied", "copied"]);
   assert.equal(descriptors(), before);
   execFileSync("diff", ["-r", join(s.from, "A"), join(s.to, "A")]);
+  const limit = (await readFile("/proc/self/limits", "utf8")).match(/Max open files +(\d+) +(\d+)/);
+  t.diagnostic(`open files allowed to this process: ${limit[1]}, hard ${limit[2]}`);
   t.diagnostic(`two copies of 150 levels: ${watch.most() - before} descriptors at most above the ${before} before`);
   assert.ok(watch.most() - before < 2 * (2 * MAX_DEPTH + 16));
 });
@@ -709,7 +715,7 @@ test("Stop through the queue keeps the count", { skip }, async t => {
   assert.ok(arrived > 0 && arrived < 3000);
 });
 
-if (process.argv[2] === "child") {
+if (isChild) {
   const s = await session(process.argv[3], process.argv[4]);
   await enqueue({ ...s, from: join(process.argv[3], "From"), to: join(process.argv[3], "To") }, "A");
   s.queue.subscribe(() => {
