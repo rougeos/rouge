@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T20:01Z
+updated: 2027-01-01T08:00Z
 blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
@@ -277,3 +277,8 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - In VS Code use Ctrl+K followed by Ctrl+O. Try the Dock icon while the folder dialog is covered, then check the question after changing a setting. After linking, check that Start Again brings the editor forward. Record how long the editor takes to close because the focus request expires after ten seconds.
 - 2026-12-31T20:01Z I checked Kit run 53018120466 and desktop run 53018124087. Both succeeded for 538424b461 on both processors. Apps, Kit, desktop and the lock file match the landing 8c1d063d72. Settings matches e98c1e27b6, including the environment colors and the standard folder chooser.
 - 2026-12-31T20:01Z blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
+- 2027-01-01T07:00Z OS tried VS Code and Zed from Flathub on the test PC with image 37, both linked and with no setting changed (T2970). Commands that an editor sends and its own terminal both run in the environment. So the sentence “Commands will run there.” holds without an exception and stays as it is.
+- 2027-01-01T07:00Z started: Image 38 is on main. The installed check begins: folders, two links, unlinking one, Start Again.
+- 2027-01-01T07:05Z i38-settings: started the installed check of image 38 (base run 53094795839) on x86_64: two hosted trials from kit/i38-settings, runs 53104511912 (Settings, folders, outside changes, remove) and 53104515319 (VS Code and Zed linked to two environments). No result yet.
+- 2027-01-01T07:43Z i38-settings, x86_64 so far (runs 53105851878, 53107224314, 53107228475): Developer Mode on, Add with a chosen image and two folders through the folder dialog, and only those folders inside: pass. The Back button of an environment's page did nothing when pressed by the pointer; checking it on its own now. Links and unlink: not checked yet (the script stopped at Back). Reruns going.
+- 2027-01-01T08:00Z i38-settings run 53108562163 (x86_64), 28 pass, 2 fail. Fail: the Back button of an environment's page ignores the pointer at five points, and a drag on it moves the window (Tab then Space works). Fail: the note to restart the environment is gone after looking at another area, while it still has the old folders. Passed: folders inside, folder changes after a stop, outside changes, rename and remove with files unchanged.

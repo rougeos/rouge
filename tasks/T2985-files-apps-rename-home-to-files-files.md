@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T06:18Z
+updated: 2027-01-01T08:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2983
@@ -108,3 +108,4 @@ Lean: 1
 - 2027-01-01T06:18Z Step 1 is green with Kit's real half, on both processors: 53098387879 (x86_64) and 53098397256 (arm64), at 0b44733022. 209 window checks each, none failed, the ten of restoring windows included. All tests of the seven apps pass.
   - The head for desktop 90 is kit/apps-90 at 7c06c93ecd. Since those runs it has one check and comments of Kit, and Setup's keyboard (T2999), which has its own green runs.
   - Left for step 1: an installed image with the real account service.
+- 2027-01-01T08:06Z kit/apps-90 at 0936f92142 is green on our side on both processors: the tests of all seven apps and 209 window checks each (53109326370, 53109336364). Kit’s whole runs of the same head are going.

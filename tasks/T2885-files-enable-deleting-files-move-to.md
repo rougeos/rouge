@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T03:04Z
+updated: 2027-01-01T08:06Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -245,3 +245,29 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.
 - 2027-01-01T02:47Z Desktop 88 is on main at ab0611d25c, and its Files sources match 8dec5e1668: several items go to Trash with one Undo. First installed check on image 38. The Trash view stays on kit/t2885-view until the owner answers.
 - 2027-01-01T03:04Z Image 38 with desktop 88 is in its first full run (53078466078). It is the first image with several items to Trash.
+- 2027-01-01T06:42Z Image 38 is on main (dc24ddc4fa). The check of several items at once on the installed system has begun, on both processors.
+- 2027-01-01T06:43Z i38-files: starting the installed check of several items to the Trash on TEST image 38 (run 53094795839), both processors.
+- 2027-01-01T07:10Z i38-files: on TEST image 38 x86_64 several items move and one Undo restores them in List, Icons, Columns. Found: if one moved item is later removed from Trash, Undo stops at it every time, says it is still in Trash, and the items moved before it stay there (run 53102508313). arm64 and reruns still going.
+- 2027-01-01T07:16Z The built version is brought onto desktop 90 (kit/apps-90) tonight, on a branch of its own, so that it can land soon after the owner's answer. The preview stays as it is and nothing lands before that.
+- 2027-01-01T07:32Z i38-files: x86_64 done. One item and 2, 5, 50 items go to Trash and one Undo restores contents, inode, mode, time and owner in List, Icons and Columns by Delete, Ctrl+Backspace, File menu and row menu; taken names, unmovable items and Undo during a 50-item move behaved, nothing lost or overwritten (runs 53102504975, 53102508313, 53105091738, 53105095243). arm64 several and fault steps agree so far.
+- 2027-01-01T07:43Z carry-90: kit/t2885-on90 is ready for review at 5df215b317, not to land before the owner's answer.
+  - The view and Put Back use the account's own ~/trash, the same one place as Move to Trash.
+  - Where the view said Home it says Files: Original Folder and the Keep Both question.
+  - The window checks now use a generated account instead of a stand-in for the Trash's place.
+  - Files 991 tests passed, 1 skipped, and the window checks passed on arm64 (53107067246) and x86_64 (53107076619). Translations check clean.
+  - Not in it: opening ~/trash from elsewhere (a dock or Show in Files) does not show the view yet.
+  - Not checked: an installed image.
+- 2027-01-01T07:45Z The Trash view with Put Back is ready on desktop 90 for the owner's answer: kit/t2885-on90 at 5df215b317. I read the code that restores files. It deletes nothing, refuses a taken name and never repeats a move after an unclear answer.
+  - Where it said Home it now says Files.
+  - Files 991 tests pass, 1 skipped, and its window checks, on both processors (53107067246, 53107076619).
+  - Delete Immediately and Empty Trash are in the preview only. They wait for T2889.
+  - It meets T2992 (opening documents) in filesBrowser.tsx and two translations. Whichever lands second joins them: opening must stay off in Trash.
+- 2027-01-01T07:50Z Found on image 38, on both processors: several items go to the Trash and come back with one Undo. But if one of them has left the Trash in the meantime, each Undo stops at it. The items moved before it then stay in the Trash, and Files on desktop 88 has no way to bring them back. No file is lost. The repair is being worked on.
+- 2027-01-01T07:50Z i38-files: installed check of TEST image 38 finished on x86_64; arm64 done except scrolled Columns, dock sizes and the unreadable folder (VM room given to OS). Several items to Trash and one Undo work, nothing lost or overwritten. One fault: when one moved item is gone from Trash, Undo stops there for good and the items moved before it stay in Trash (x86_64 run 53102508313, same on arm64).
+- 2027-01-01T07:51Z Repaired on kit/apps-90 at 0936f92142, for desktop 90. An item that is gone from the Trash, or whose place there another item took, is named once and no longer stands in the way. The next Undo brings back the others.
+  - The dialog also said that such an item was still in Trash. It no longer does. No new words.
+  - Three new tests failed before the repair and pass now. 860 Files tests pass on the Mac; both Linux processors are running.
+- 2027-01-01T07:51Z Image 38, installed: 2, 5 and 50 items go to the Trash in all three views, in each of the four ways, and one Undo brings them back unchanged, on both processors. Nothing was lost or overwritten (report: build/apps/image38-files.md).
+  - Smaller: after Undo nothing is selected and a long list does not return to its place. Undo pressed while items are still moving does nothing and says nothing.
+  - Open on arm64: 50 items in a scrolled Columns list.
+- 2027-01-01T08:06Z The Undo repair is green on both Linux processors: 964 Files tests, 1 skipped, and 209 window checks each, at 0936f92142 (53109326370, 53109336364). It lands with desktop 90.

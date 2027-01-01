@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T06:17Z
+updated: 2027-01-01T06:42Z
 parent: T2944
 ---
 
@@ -34,3 +34,4 @@ The field already asks for the keyboard as it appears, so the cause is not known
 - 2027-01-01T06:16Z checked: After Continue on the privacy panel, by key and by press, typing goes into Full name. Going back and forward again gives the same.
 - 2027-01-01T06:17Z I read the repair and the two runs (53098340115, 53098349802: 33 checks each, none failed). The new test fails without the repair. It is joined into kit/apps-90 at 7c06c93ecd, for desktop 90. The cause in the library is T3002.
   - Left: OS's hard check on an image. Not tried: Try Again, Checking Account, a successful Wi-Fi join, and where the keyboard is after a failed save.
+- 2027-01-01T06:42Z On image 38 the keyboard was at Accessibility in both of OS's walks, as we found. The repair comes with desktop 90.

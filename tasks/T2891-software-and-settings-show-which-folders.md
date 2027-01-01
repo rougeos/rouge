@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T03:04Z
+updated: 2027-01-01T07:45Z
 blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
 waiting: the owner
 parent: T2882
@@ -93,3 +93,13 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - An app that was not opened yet has no switch, so an older yes to all folders cannot be narrowed before its first start.
   - Not tried with a real service. The installed check needs image 37 or later with this on it: narrow an older yes, no access, a folder that is only read, a missing folder, an app for disks only, and two Settings windows.
   - With desktop 90 the two test files take the new words for folders.
+- 2027-01-01T07:16Z The built version is brought onto desktop 90 (kit/apps-90) tonight, on a branch of its own, so that it can land soon after the owner's answer. The preview stays as it is and nothing lands before that.
+- 2027-01-01T07:32Z carry-90: kit/t2891-on90 stands on desktop 90 at e31de6d6ff (kit/apps-90 plus our two commits). Only test data changed, to the new folder names. Settings 177 and Software 297 tests pass on the Mac. Hosted runs on both processors are going. Nothing lands.
+- 2027-01-01T07:40Z carry-90: kit/t2891-on90 is ready for review at e31de6d6ff, not to land before the owner's answer.
+  - Settings 177 and Software 297 tests and the Settings window check passed on arm64 (53106608169) and x86_64 (53106618850), none skipped.
+  - The eight preview pictures drawn on this branch are identical to the preview's. The edge-case picture looks the same as the earlier one.
+  - No sentence changed. Only test data took the new folder names.
+  - Not checked: a real service or an installed image.
+- 2027-01-01T07:45Z Ready on desktop 90 for the owner's answer: kit/t2891-on90 at e31de6d6ff. Only test data changed, to the new folder names.
+  - Settings 177 and Software 297 tests pass, and Settings' window checks, on both processors (53106608169, 53106618850).
+  - Not seen on an installed image.

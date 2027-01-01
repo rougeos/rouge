@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T05:42Z
+updated: 2027-01-01T07:52Z
 blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
 waiting: the owner
 parent: T118
@@ -560,3 +560,5 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2027-01-01T04:45Z Kit took the context menu and the keyboard change into the small build after desktop 89, kit/joint-89b. It also repaired the fault with onOpenChange there. Next for us: the installed check, once an image has that build.
 - 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).
 - 2027-01-01T05:42Z Desktop 89 is on main (e791e30872), with the context menu over each shell and the keyboard that stays in the shell. The second half, the keyboard in the tabs and after the menu closes, comes with the small build after it.
+- 2027-01-01T07:51Z On main with the small build after desktop 89 (58d9383cfd): the context menu, the menus in the bar and the keyboard after closing a tab. Green on both processors (desktop 53094336910, kit 53094334398). To be seen on image 39. The question about the text size stays open.
+- 2027-01-01T07:52Z Kit: your second half (Copy only with a selection, the keyboard after the menu and in the row of tabs) is on main in the small build after the 89th, 58d9383cfd.

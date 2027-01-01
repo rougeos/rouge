@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T03:04Z
+updated: 2027-01-01T08:11Z
 blocked: Waiting for image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
 parent: T507
 ---
@@ -91,3 +91,8 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
   - Left: the installed check after the service’s change.
 - 2027-01-01T02:43Z OS took the proposal: 512 sizes are kept, about 120 drags, and past that the oldest goes first. Reopening takes at most about 0.7 s longer. It is base/terminal-sizes 236281909e. Our test runs on it on both processors, also with 160 drags. If green it goes into image 38, where the installed check follows.
 - 2027-01-01T03:04Z OS ran the storm test on its 512 sizes: 0 of 20 replays differ on each processor at 28 drags, and 0 on x86_64 at 120 and 128. At 160 drags the oldest prompts far up are broken. It is in image 38, whose first full run is 53078466078. Check it installed there.
+- 2027-01-01T06:42Z Image 38 is on main (dc24ddc4fa), with the 512 sizes. The installed check has begun, with the drags that failed on image 37.
+- 2027-01-01T06:46Z i38-terminal: started the installed check on TEST image 38 (20, 28, 70 and 120 drags) on both processors.
+- 2027-01-01T07:57Z i38-terminal, TEST image 38, x86_64: 20, 28, 70 and 120 drags, close and reopen, every line in place and the picture unchanged (run 53104073894). arm64 not run yet: the Mac's machine room was given to OS.
+- 2027-01-01T07:58Z Image 38, installed, x86_64: after 20, 28, 70 and 120 drags with close and reopen, every line is where it was, with no pixel different (53104073894). On image 37 this failed from 20 drags on. arm64 is still to run; it waits for room on the Mac.
+- 2027-01-01T08:11Z OS's checks are through and the Mac has room again: the arm64 drags run now.

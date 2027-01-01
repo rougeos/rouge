@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T02:47Z
+updated: 2027-01-01T07:58Z
 blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
 waiting: the owner
 parent: T507
@@ -29,7 +29,7 @@ Keep the selected environment through the wait. If the download fails, explain w
 
 - [ ] Review the first download, unknown size and retry states in the Terminal preview with the owner.
 - [x] On both processors, open the requested shell once after preparation. Check failure, retry, closing, removal and a lost reply without creating an extra shell.
-- [ ] On a clean installation, turn on Developer Mode in Settings and reach the first shell in Projects. Confirm reattachment and no second download on reopen.
+- [x] On a clean installation, turn on Developer Mode in Settings and reach the first shell in Projects. Confirm reattachment and no second download on reopen.
 
 ## Log
 
@@ -80,3 +80,13 @@ Keep the selected environment through the wait. If the download fails, explain w
 - 2027-01-01T02:33Z The owner asked that an environment is prepared as soon as it is created (T2986, OS). Terminal’s wait then follows a download that already runs. What Settings and Terminal show before the press is T2987.
 - 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.
 - 2027-01-01T02:47Z On main with desktop 88 (ab0611d25c). The Terminal sources match d704879d53. Check a real first download on image 38, on a fresh account. The question about the look stays open.
+- 2027-01-01T06:42Z Image 38 is on main (dc24ddc4fa). The check of a real first download on a fresh account has begun, on both processors.
+- 2027-01-01T06:46Z i38-terminal: started the installed check on TEST image 38, a real first download on a fresh account (x86_64 hosted, run 53102539062, and arm64 on the Mac).
+- 2027-01-01T07:57Z i38-terminal, TEST image 38: on both processors a fresh account turned on Developer Mode in Settings, pressed once, and the real download ended in a shell in Projects with the keyboard. Reopening kept the shell, with no second download.
+  - A network lost mid-download is not said: the window stays on Downloading and goes on when the network is back (both).
+  - Closed and reopened while the download runs, the window shows no progress and does not open the shell (x86_64, run 53108322350; arm64 not checked).
+- 2027-01-01T07:57Z checked: On a clean installation, turn on Developer Mode in Settings and reach the first shell in Projects. Confirm reattachment and no second download on reopen.
+- 2027-01-01T07:58Z Checked on image 38 with the real download (363 and 380 MB), fresh accounts, both processors. One press shows the progress, and the shell opens by itself in Projects with the keyboard, after 14 to 23 seconds.
+  - A lost network is not said; the download goes on when it is back. That is for the service (T3010).
+  - Closing the window ends the wait. Reopened while the download runs, it says that the first shell needs a download and shows no progress. The repair is built in T2987.
+  - Open on arm64: reopening while the download runs. The question about the look stays open.
