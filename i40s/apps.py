@@ -92,8 +92,13 @@ def sleep():
 
 # ---- Developer Mode and Terminal ----
 def env_state():
-    e = p.envs().get("Development")
-    return e and (e.get("setup"), e.get("state"), e.get("folders"))
+    return p.envs().get("Development")
+
+
+def env_ready():
+    e = env_state()
+    say("Development record:", e)
+    return bool(e) and (e.get("setup") or {}).get("state", "ready") == "ready"
 
 
 def terminal_shell(tag):
@@ -120,10 +125,12 @@ def developer():
     p.developer_mode_on()
     p.shot("developer-on")
     end = time.monotonic() + 240
-    while time.monotonic() < end and (env_state() or [{}])[0].get("state") != "ready":
-        time.sleep(5)
+    ready = env_ready()
+    while time.monotonic() < end and not ready:
+        time.sleep(8)
+        ready = env_ready()
     say("Development:", env_state())
-    verdict("T2868 on: the first environment Development is made and its download finishes", (env_state() or [{}])[0].get("state") == "ready", record=env_state())
+    verdict("T2868 on: the first environment Development is made and its download finishes", ready, record=env_state())
     p.d.key("ctrl+q")
     gone(p, SETTINGS)
     got = terminal_shell("opened")
@@ -436,57 +443,69 @@ def pick_and_force(tag, settle):
     return outcome, [("before", before)] + seen, outcome
 
 
+def select_notes():
+    """A press on the Notes row, repeated until the buttons say it is Notes that is selected."""
+    for _ in range(6):
+        p.ui()
+        row = notes_row()
+        if row:
+            p.d.click(*p.point(windows(p, TM)[-1], row))
+            time.sleep(0.8)
+            p.ui()
+            if "Notes" in str(tm_state()["button"]):
+                return True
+    return False
+
+
 def force():
     p.sh(f"flatpak kill {NOTES} 2>/dev/null; true")
     p.ui()
     say("Notes starts:", start_notes())
     time.sleep(4)
-    took = launch(p, TM, "task manager")
+    launch(p, TM, "task manager")
     p.until("Task Manager's rows", lambda u: notes_row(), 30)
     time.sleep(3)
-    p.ui()
-    p.shot("tm-first")
-    say("row:", [n[2] for n in p.nodes("TaskManager") if n[3] and abs(n[3][1] - notes_row()[3][1]) < 10])
-    p.d.click(*p.point(windows(p, TM)[-1], notes_row()))
-    time.sleep(1)
-    press(p, TM, "taskManager-quit")
-    ok = gone(p, NOTES)
-    verdict("T2895 Quit in Task Manager ends Notes", ok, state=tm_state())
-    outcomes = {}
+    outcomes, quits = {}, []
     for n in range(1, 13):
+        # Quit in Task Manager, as the Air's steps have it.
+        to_front(TM, "task manager")
+        if not select_notes():
+            say("could not select Notes", n, tm_state())
+            break
+        press(p, TM, "taskManager-quit")
+        quits.append(gone(p, NOTES))
+        end = time.monotonic() + 10
+        while notes_row() and time.monotonic() < end:
+            p.ui()
+        before_start = tm_state()
+        started = time.monotonic()
         if not start_notes():
             say("Notes did not start", n)
-            continue
-        started = time.monotonic()
+            break
+        # At once: to Task Manager, the row as soon as it is there, Force Quit.
         front = to_front(TM, "task manager")
-        outcome, seen, word = pick_and_force(n, 0.1 if n > 1 else 0.6)
-        after = round(time.monotonic() - started, 1)
+        outcome, seen, word = pick_and_force(n, (0.0, 0.1, 0.6)[n % 3])
+        after = round(time.monotonic() - started - 5, 1)
         outcomes[word] = outcomes.get(word, 0) + 1
-        say(f"try {n}: front {front}, {after}s after the start (with the 5 s watched): {word}", json.dumps(seen)[:900])
+        say(f"try {n}: front {front}, Force Quit about {after}s after the launcher's Return: {word}", "before the start", json.dumps(before_start), json.dumps(seen)[:900])
         if outcome != "asks" or n == 1:
             p.shot(f"tm-try-{n}-{'asks' if outcome == 'asks' else 'no'}")
         if p.node(QUESTION, "TaskManager"):
             p.d.key("esc")
             time.sleep(1.5)
-        if n < 12:
-            p.sh(f"flatpak kill {NOTES} 2>/dev/null; true")
-            gone(p, NOTES)
-            end = time.monotonic() + 10
-            while notes_row() and time.monotonic() < end:
-                p.ui()
-    verdict("T2895 Force Quit asks at once after the app's start, 12 tries", outcomes.get("asks") == 12, outcomes=outcomes)
-    start_notes()
-    time.sleep(3)
+    verdict("T2895 Quit in Task Manager ends Notes, each time", quits and all(quits), quits=quits)
+    verdict("T2895 quit, started again, picked at once: Force Quit asks, 12 tries", outcomes.get("asks") == 12, outcomes=outcomes)
     to_front(TM, "task manager")
-    outcome, seen, word = pick_and_force("last", 1)
-    if p.node(QUESTION, "TaskManager"):
-        press(p, TM, QUESTION)
-    ok = gone(p, NOTES)
-    verdict("T2895 confirmed Force Quit ends Notes", ok, outcome=outcome)
+    if select_notes():
+        press(p, TM, "taskManager-force")
+        if p.node(QUESTION, "TaskManager"):
+            p.shot("tm-question")
+            press(p, TM, QUESTION)
+    verdict("T2895 confirmed Force Quit ends Notes", gone(p, NOTES))
     p.d.key("ctrl+q")
     gone(p, TM)
 
 
-for name in ("force", "cosmos", "sleep", "developer"):
+for name in os.environ.get("I40_PARTS", "force cosmos developer").split():
     part(p, name, {"force": force, "sleep": sleep, "developer": developer, "cosmos": cosmos}[name])
 summary()

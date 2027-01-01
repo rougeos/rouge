@@ -80,7 +80,7 @@ class Desk:
         self.events(groups, gap)
 
     def type(self, text):
-        names = {" ": "spc", ".": "dot", "-": "minus", "\n": "ret", ">": "shift+dot"}
+        names = {":": "shift+semicolon", "/": "slash", " ": "spc", ".": "dot", "-": "minus", "\n": "ret", ">": "shift+dot"}
         for ch in text:
             self.key(("shift+" + ch.lower()) if ch.isupper() else names.get(ch, ch), 0.03)
 
