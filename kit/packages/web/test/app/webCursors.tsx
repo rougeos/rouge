@@ -50,16 +50,18 @@ const Words = tiwi.view`
   cursor-text
 `;
 
-const Place = tiwi(Column)<{ $isShorter: boolean }>`
+const Place = tiwi.view`
   w-180
-  ${{ $isShorter: { true: "h-130", false: "h-140" } }}
+  h-140
+  ${{ isShorter: "h-130" }}
 `;
 
 // Cuts the page off at 400 points, without changing its size.
-const Clip = tiwi.view<{ $isClipped: boolean }>`
+const Clip = tiwi.view`
   relative
   overflow-hidden
-  ${{ $isClipped: { true: "w-100", false: "w-180" } }}
+  w-180
+  ${{ isClipped: "w-100" }}
 `;
 
 // Drawn over the page, at (500, 500) of it.
