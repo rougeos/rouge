@@ -84,7 +84,8 @@ def ui():
                           for w in ask(control, {"cmd": "windows"})["windows"] if w.get("mapped")]
     except Exception as e:  # noqa: BLE001
         out["errors"].append(f"windows: {e!r}")
-    for name, path in (("shell", f"{run}/g38.sock"), ("Settings", f"{run}/observe-Settings.sock"), ("Files", f"{run}/observe-Files.sock")):
+    for name, path in (("shell", f"{run}/g38.sock"), ("Settings", f"{run}/observe-Settings.sock"), ("Files", f"{run}/observe-Files.sock"),
+                       ("Terminal", f"{run}/app/com.rougeos.Terminal/inspect.sock"), ("Store", f"{run}/app/com.rougeos.Store/inspect.sock")):
         if not os.path.exists(path):
             continue
         try:
@@ -93,7 +94,7 @@ def ui():
                 out["errors"].append(f"{name}: {str(reply)[:300]}")
                 continue
             tree = reply["ok"]
-            got = [x for top in (tree if isinstance(tree, list) else [tree]) for x in flat(top)]
+            got = [x + [i] for i, top in enumerate(tree if isinstance(tree, list) else [tree]) for x in flat(top)]
             if name == "shell":
                 out["shell"] = got
             else:

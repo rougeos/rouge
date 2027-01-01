@@ -1,6 +1,6 @@
-# A hosted job of os/tools/hosted with --setup vm --image 53119802786:  bash i40s/x86.sh SCENARIO
+# A hosted job of os/tools/hosted with --setup vm --image 53138396869:  bash i40s/x86.sh SCENARIO
 set -euo pipefail
-echo "TEST image 40 x86_64, $(cat "$OS_JOB_IMAGE"/*.digest 2>/dev/null || true)"
+echo "TEST image 41 x86_64, $(cat "$OS_JOB_IMAGE"/*.digest 2>/dev/null || true)"
 w=$(mktemp -d /var/tmp/i40.XXXXXX)
 trap 'sudo rm -rf "$w"' EXIT
 mkdir -p "$OS_JOB_FILES" "$w/tools" "$w/guest"
