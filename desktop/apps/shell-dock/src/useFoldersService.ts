@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { controller, log } from "@rouge-kit/react";
 import { DOCK_INTERFACE, serveFolders, type FoldersService } from "./foldersService.ts";
-import { home } from "./openFolderItem.ts";
+import { filesFolder } from "./openFolderItem.ts";
 import type { KeepOutcome, KeptFolder } from "./tables.ts";
 
 //
@@ -50,7 +50,7 @@ export const useFoldersService = controller(function useFoldersService({ folders
       try {
         service.current = serveFolders({
           socket: `${runtime}/${DOCK_INTERFACE}`,
-          home: home(),
+          home: filesFolder(),
           folders: () => latest.current.foldersNow(),
           // It is not known where the folders are from the drawing on, and the service ends a moment later.
           onKeep: (path, isKept) => (latest.current.isKnown ? latest.current.onKeep(path, isKept) : undefined),

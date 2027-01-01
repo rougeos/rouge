@@ -41,6 +41,11 @@ export interface TrashSelectionController {
   readonly clearAnswer: () => void;
 }
 
+// Answers after which Undo can do no more for an item: it went back, it is no longer in
+// Trash, another item has its name there, or its record cannot say where it belongs.
+const SPENT: ReadonlySet<Cause["kind"]> = new Set(
+  ["restoreChanged", "restoreUnverified", "missing", "otherItem", "noRecord"]);
+
 // A later watch event from our own rename can retire the listing again.
 const ATTEMPTS = 3;
 
@@ -196,6 +201,7 @@ export const useTrashSelection = controller(function useTrashSelection(
       }
       try {
         // Last moved, first back. The first that cannot go back stops the rest.
+        // Undo lets go of one that is gone for good, so that the next reaches the others.
         let isRecordLeft = false;
         for (let index = previous.length - 1; index >= 0; index--) {
           if (!isOpen()) {
@@ -205,9 +211,9 @@ export const useTrashSelection = controller(function useTrashSelection(
           const result = await cache.putBack(trash, previous[index], isOpen);
           inFlight = undefined;
           if (result.kind !== "restored") {
-            const hasLeftTrash = result.kind === "restoreChanged" || result.kind === "restoreUnverified";
-            undo = previous.slice(0, hasLeftTrash ? index : index + 1);
-            stop(result, total - 1 - index, shownName(previous[index]), !hasLeftTrash);
+            const isSpent = SPENT.has(result.kind);
+            undo = previous.slice(0, isSpent ? index : index + 1);
+            stop(result, total - 1 - index, shownName(previous[index]), !isSpent);
             return;
           }
           undo = previous.slice(0, index);

@@ -138,7 +138,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Choose a folder (T2943, T659, T1701).** The preview uses Files with sample folders. Show each folder’s path beside its name. In Settings, enable Add under Folders only when the standard chooser is available. Cancel keeps the draft. Check that Return chooses the same folder as Choose. Verify that Settings receives the real path and that picking a folder gives no editor access.
 
-   The environment service accepts directories at or under `~/user` with no symbolic links, colons or line breaks in the path. If it refuses a folder, show the name it returns and preserve the other edits. If the chooser returns a path that cannot be represented as text, explain that the folder cannot be used. Never substitute a different spelling.
+   The environment service accepts directories at or under `~/files` with no symbolic links, colons or line breaks in the path. If it refuses a folder, show the name it returns and preserve the other edits. If the chooser returns a path that cannot be represented as text, explain that the folder cannot be used. Never substitute a different spelling.
 
    Use the system’s list of images and eligible apps (OS T2937, Kit T2940). Show the images in the order supplied and preselect the one marked as the default. For an existing environment, match its recorded image to the list. Show the recorded name in full if the image is no longer offered. Image 36 uses Debian for testing. OS is evaluating Ubuntu with Homebrew and Podman in T2939. The default remains open.
 

@@ -278,6 +278,14 @@ if (process.argv[2] === "program") {
   /** What is told for each of these states, each written by itself. */
   const greeter = async (...states) => run([line({ lock: 1 }), ...states.map((change, i) => line({ ...GREETER, n: i + 1, ...change }))]);
 
+  test("of a person's row that an earlier version made their account; a row that says nothing of it did not", async () => {
+    const people = [{ ...ANN, old_layout: true }, { ...TOM, old_layout: "yes" }, { ...ANN, user: "eve" }];
+    const { saw } = await greeter({ people }, { people, chosen: "tom" });
+    assert.deepEqual(saw[0].signIn.people.map(p => p.isFromEarlierVersion), [true, false, false]);
+    // Nothing is typed for such an account, whether or not the line says that there is a field.
+    assert.deepEqual(saw.map(s => s.signIn.hasField), [false, true]);
+  });
+
   test("the sign-in screen's people, who is chosen and the step are told, and a person can be asked for", async () => {
     const closing = [ANN, TOM].map(p => ({ ...p, state: "closing" }));
     const { saw, said } = await greeter(
@@ -286,8 +294,8 @@ if (process.argv[2] === "program") {
     );
     assert.deepEqual(saw[0].signIn, {
       people: [
-        { user: "ann", name: "Ann Example", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false },
-        { user: "tom", name: "tom", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: true },
+        { user: "ann", name: "Ann Example", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false },
+        { user: "tom", name: "tom", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: true, isFromEarlierVersion: false },
       ],
       isNobodyIn: false, chosen: "ann", hasField: true, canContinue: false, isStarting: false, isBusy: false,
     });

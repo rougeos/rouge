@@ -157,14 +157,14 @@ fn own_value(text: &str, key: &str) -> Option<String> {
     own(text).find(|(found, value)| *found == key && !value.is_empty()).map(|(_, value)| value.to_owned())
 }
 
-/// The first entry found is the app's. `home` is the folder that the person sees as Home. Flatpak is
+/// The first entry found is the app's. `files` is the folder that the person sees as Files. Flatpak is
 /// waited for `until` then.
-pub fn read(app: &str, folders: &[PathBuf], home: &Path, until: Instant) -> Entry {
+pub fn read(app: &str, folders: &[PathBuf], files: &Path, until: Instant) -> Entry {
     for folder in folders {
         match text(&folder.join("applications").join(format!("{app}.desktop"))) {
             Ok(text) if opens_read_only(&text) => return Entry::Shows,
             Ok(text) if has(&text, FLATPAK, |value| !value.is_empty()) => {
-                return match has_folder(app, &text, home, until) {
+                return match has_folder(app, &text, files, until) {
                     Some(true) => Entry::Free,
                     Some(false) => Entry::Sandboxed,
                     None => Entry::Unreadable,

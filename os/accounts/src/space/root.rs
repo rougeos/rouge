@@ -164,7 +164,7 @@ fn sign_in(user: &str, vk: &VolumeKey) -> Res<Plan> {
         let a = s.and_then(|_| folder::attach(user, None));
         folder::unmount_top(user)?;
         a?;
-        let path = format!("{}/user", folder::home_of(user));
+        let path = folder::home_of(user);
         register(user, reopen(dev.image()).unwrap(), File::open(&path).unwrap());
         if let Some(e) = &plan.failed {
             mark_failed(user, e);
@@ -432,7 +432,7 @@ fn a_folder_full_of_tiny_files_is_not_told_as_free() {
     let _torn = Torn(setup("tiny", "4G"));
     let vk = create("ty", 768 << 20);
     sign_in("ty", &vk).unwrap();
-    let at = format!("{}/ty/user", folder::HOMES);
+    let at = format!("{}/ty/files", folder::HOMES);
     let told = || match inside("ty", Duration::from_secs(5)).unwrap() {
         Inside::Read { free, .. } => free,
         other => panic!("{other:?}"),
@@ -489,7 +489,7 @@ fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
     }
     // Each to its share.
     rebalance();
-    let at = |u: &str| format!("{}/{u}/user", folder::HOMES);
+    let at = |u: &str| format!("{}/{u}/files", folder::HOMES);
     let free = |u: &str| statfs_path(&at(u)).unwrap().1;
     let size = || size_of("ty");
     let told = || match inside("ty", Duration::from_secs(5)).unwrap() {
@@ -580,12 +580,12 @@ fn a_full_partition_cannot_reach_an_open_folder() {
     let (psize, _) = partition().unwrap();
     assert!(pfree <= reserve(psize) + band(psize) + 64 * M, "the free space above the reserve was not given: {} MiB free", pfree >> 20);
     let home = folder::home_of("pa");
-    std::fs::write(format!("{home}/user/known"), b"known").unwrap();
+    std::fs::write(format!("{home}/files/known"), b"known").unwrap();
     fill_partition();
-    let (n, err) = write_until_full(&format!("{home}/user/big"), 8 << 30);
+    let (n, err) = write_until_full(&format!("{home}/files/big"), 8 << 30);
     rouge_peer::log!("wrote {} MiB, stopped by {err:?}", n >> 20);
     assert_eq!(err, Some(libc::ENOSPC), "the write did not stop with ENOSPC");
-    let d = File::open(format!("{home}/user")).unwrap();
+    let d = File::open(format!("{home}/files")).unwrap();
     crate::sys::syncfs(d.as_raw_fd()).expect("syncfs after the folder filled");
     assert_eq!(statfs(&d).map(|_| ()), Ok(()));
     drop(d);
@@ -594,8 +594,8 @@ fn a_full_partition_cannot_reach_an_open_folder() {
     assert!(!c.data_may_be_lost && c.flush_error.is_none(), "{c:?}");
     unfill();
     sign_in("pa", &vk).unwrap();
-    assert_eq!(std::fs::read(format!("{home}/user/known")).unwrap(), b"known");
-    assert!(same_content(&format!("{home}/user/big"), n), "the accepted write was not kept");
+    assert_eq!(std::fs::read(format!("{home}/files/known")).unwrap(), b"known");
+    assert!(same_content(&format!("{home}/files/big"), n), "the accepted write was not kept");
     sign_out("pa");
     assert!(kernel_errors() <= k0, "the kernel logged loop or btrfs errors: {}", out("dmesg | tail -20"));
 }
@@ -628,27 +628,27 @@ fn two_folders_share_and_hand_back() {
     rouge_peer::log!("a: {} -> {} MiB; free a {} MiB, b {} MiB", a0 >> 20, a1 >> 20, fa >> 20, fb >> 20);
     assert!(fa.abs_diff(fb) <= 3 * band(4 << 30), "not shared equally: a {} MiB free, b {} MiB", fa >> 20, fb >> 20);
     fill_partition();
-    let (na, ea) = write_until_full(&format!("{}/user/a", folder::home_of("ta")), 8 << 30);
-    let (nb, eb) = write_until_full(&format!("{}/user/b", folder::home_of("tb")), 8 << 30);
+    let (na, ea) = write_until_full(&format!("{}/files/a", folder::home_of("ta")), 8 << 30);
+    let (nb, eb) = write_until_full(&format!("{}/files/b", folder::home_of("tb")), 8 << 30);
     rouge_peer::log!("a wrote {} MiB ({ea:?}), b {} MiB ({eb:?})", na >> 20, nb >> 20);
     assert_eq!((ea, eb), (Some(libc::ENOSPC), Some(libc::ENOSPC)));
     assert!(nb > 64 * M && na > 64 * M);
     unfill();
     // a deletes what it wrote and signs out: what it held goes to b.
-    assert!(same_content(&format!("{}/user/a", folder::home_of("ta")), na));
-    std::fs::remove_file(format!("{}/user/a", folder::home_of("ta"))).unwrap();
+    assert!(same_content(&format!("{}/files/a", folder::home_of("ta")), na));
+    std::fs::remove_file(format!("{}/files/a", folder::home_of("ta"))).unwrap();
     let c = sign_out("ta");
     assert!(!c.data_may_be_lost, "{c:?}");
     // b now gets what a gave back (the rebalance after the sign-out).
     let (_, freeb) = statfs(&opened("tb").dir).unwrap();
     assert!(freeb > 512 * M, "b was not given the space a gave back: {} MiB free", freeb >> 20);
-    let (nb2, eb2) = write_until_full(&format!("{}/user/b2", folder::home_of("tb")), 512 * M);
+    let (nb2, eb2) = write_until_full(&format!("{}/files/b2", folder::home_of("tb")), 512 * M);
     assert_eq!((nb2, eb2), (512 * M, None));
     rule_holds("tb");
     sign_out("tb");
     sign_in("tb", &vb).unwrap();
-    assert!(same_content(&format!("{}/user/b", folder::home_of("tb")), nb));
-    assert!(same_content(&format!("{}/user/b2", folder::home_of("tb")), nb2));
+    assert!(same_content(&format!("{}/files/b", folder::home_of("tb")), nb));
+    assert!(same_content(&format!("{}/files/b2", folder::home_of("tb")), nb2));
     sign_out("tb");
     assert!(kernel_errors() <= k0, "{}", out("dmesg | tail -20")); // the ring buffer may drop old lines
 }
@@ -666,12 +666,12 @@ fn an_old_sparse_image_is_brought_under_the_rule() {
     let home = folder::home_of("oa");
     let (s0, _) = {
         let o = opened("oa");
-        assert!(sh(&format!("btrfs filesystem resize max {}/user", folder::home_of("oa"))));
+        assert!(sh(&format!("btrfs filesystem resize max {}/files", folder::home_of("oa"))));
         dev_info(&o.dir).unwrap()
     };
     // Data that does not compress, scattered over the file system.
     let known: Vec<u8> = (0..300u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
-    std::fs::write(format!("{home}/user/known"), &known).unwrap();
+    std::fs::write(format!("{home}/files/known"), &known).unwrap();
     // Close it as an old sparse image: no shrink, and holes wherever its
     // file system has no chunk (the old trim's effect; the mapping
     // passes no discards since review 6, so they are punched here).
@@ -691,7 +691,7 @@ fn an_old_sparse_image_is_brought_under_the_rule() {
     rouge_peer::log!("upgraded in {:.2} s: {p:?}", t0.elapsed().as_secs_f64());
     assert!(p.shrink_to.is_some());
     rule_holds("oa");
-    assert!(std::fs::read(format!("{home}/user/known")).unwrap() == known, "the known file changed");
+    assert!(std::fs::read(format!("{home}/files/known")).unwrap() == known, "the known file changed");
     sign_out("oa");
     unfill();
     sign_in("oa", &vk).unwrap();
@@ -713,7 +713,7 @@ fn a_sign_out_does_not_wait_for_the_space_lock() {
     let vk = create("la", 3 << 30);
     sign_in("la", &vk).unwrap();
     let home = folder::home_of("la");
-    std::fs::write(format!("{home}/user/known"), b"known").unwrap();
+    std::fs::write(format!("{home}/files/known"), b"known").unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     let holder = std::thread::spawn(move || {
         let _g = lock();
@@ -731,7 +731,7 @@ fn a_sign_out_does_not_wait_for_the_space_lock() {
     holder.join().unwrap();
     sign_in("la", &vk).unwrap();
     rule_holds("la");
-    assert_eq!(std::fs::read(format!("{home}/user/known")).unwrap(), b"known");
+    assert_eq!(std::fs::read(format!("{home}/files/known")).unwrap(), b"known");
     sign_out("la");
 }
 
@@ -750,7 +750,7 @@ fn a_sign_out_never_overlaps_a_resize_of_its_folder() {
     sign_in("ra", &vk).unwrap();
     let home = folder::home_of("ra");
     let known: Vec<u8> = (0..64u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
-    std::fs::write(format!("{home}/user/known"), &known).unwrap();
+    std::fs::write(format!("{home}/files/known"), &known).unwrap();
     // A resize of the folder in progress (as the space manager makes
     // one): a real shrink under the folder lock, held 4 s more.
     let size0 = dev_info(&opened("ra").dir).unwrap().0;
@@ -778,7 +778,7 @@ fn a_sign_out_never_overlaps_a_resize_of_its_folder() {
     plain(&c.unwrap());
     sign_in("ra", &vk).unwrap();
     rule_holds("ra");
-    assert!(std::fs::read(format!("{home}/user/known")).unwrap() == known, "the known file changed");
+    assert!(std::fs::read(format!("{home}/files/known")).unwrap() == known, "the known file changed");
     sign_out("ra");
 }
 
@@ -799,7 +799,7 @@ fn a_slow_shrink_at_sign_out_ends_in_a_plain_unmount() {
     sign_in("sa", &vk).unwrap();
     let home = folder::home_of("sa");
     let known: Vec<u8> = (0..32u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
-    std::fs::write(format!("{home}/user/known"), &known).unwrap();
+    std::fs::write(format!("{home}/files/known"), &known).unwrap();
     let flag = slow_resize(&base, "hang 40");
     std::fs::write(&flag, b"").unwrap();
     let t0 = Instant::now();
@@ -813,7 +813,7 @@ fn a_slow_shrink_at_sign_out_ends_in_a_plain_unmount() {
     plain(&c.unwrap());
     sign_in("sa", &vk).unwrap();
     rule_holds("sa");
-    assert!(std::fs::read(format!("{home}/user/known")).unwrap() == known, "the known file changed");
+    assert!(std::fs::read(format!("{home}/files/known")).unwrap() == known, "the known file changed");
     sign_out("sa");
 }
 
@@ -831,7 +831,7 @@ fn a_rebalance_elsewhere_does_not_hold_a_folder_signing_out() {
     sign_in("ka", &va).unwrap();
     let vb = create("kb", 4 << 30);
     sign_in("kb", &vb).unwrap();
-    std::fs::write(format!("{}/user/known", folder::home_of("kb")), b"known").unwrap();
+    std::fs::write(format!("{}/files/known", folder::home_of("kb")), b"known").unwrap();
     let flag = slow_resize(&base, "hang 40");
     std::fs::write(&flag, b"").unwrap();
     // Room for something as large as the partition: both folders are
@@ -853,7 +853,7 @@ fn a_rebalance_elsewhere_does_not_hold_a_folder_signing_out() {
     let done = pass.join().unwrap();
     rouge_peer::log!("the pass: {done:?}");
     sign_in("kb", &vb).unwrap();
-    assert_eq!(std::fs::read(format!("{}/user/known", folder::home_of("kb"))).unwrap(), b"known");
+    assert_eq!(std::fs::read(format!("{}/files/known", folder::home_of("kb"))).unwrap(), b"known");
     sign_out("kb");
     sign_out("ka");
 }
@@ -947,7 +947,7 @@ fn a_sign_out_during_a_real_step_ends_in_a_plain_unmount() {
     sign_in("ga", &vk).unwrap();
     let home = folder::home_of("ga");
     let known: Vec<u8> = (0..32u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
-    std::fs::write(format!("{home}/user/known"), &known).unwrap();
+    std::fs::write(format!("{home}/files/known"), &known).unwrap();
     assert!(sh(&format!("rm -rf {}/.fill; sync", folder::IMAGES)));
     partition().unwrap();
     // A growth told to stop goes on, as the resizer's does.
@@ -974,7 +974,7 @@ fn a_sign_out_during_a_real_step_ends_in_a_plain_unmount() {
     assert!(took < Duration::from_secs(30), "the sign-out waited {:.1} s for the step", took.as_secs_f64());
     sign_in("ga", &vk).unwrap();
     rule_holds("ga");
-    assert!(std::fs::read(format!("{home}/user/known")).unwrap() == known, "the known file changed");
+    assert!(std::fs::read(format!("{home}/files/known")).unwrap() == known, "the known file changed");
     sign_out("ga");
 }
 
@@ -993,7 +993,7 @@ fn a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly() {
     let home = folder::home_of("wa");
     let chunks: Vec<Vec<u8>> = (0..64u64).map(|i| (0..M).map(|j| ((i * 7919 + j).wrapping_mul(2654435761) >> 11) as u8).collect()).collect();
     {
-        let mut f = File::create(format!("{home}/user/big")).unwrap();
+        let mut f = File::create(format!("{home}/files/big")).unwrap();
         for i in 0..3072 {
             f.write_all(&chunks[i % 64]).unwrap();
         }
@@ -1017,7 +1017,7 @@ fn a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly() {
     assert_eq!(c.flushed, None);
     sign_in("wa", &vk).unwrap();
     rule_holds("wa");
-    let got = std::fs::read(format!("{home}/user/big")).unwrap();
+    let got = std::fs::read(format!("{home}/files/big")).unwrap();
     assert!(got.len() == 3072 * M as usize && got.chunks(M as usize).enumerate().all(|(i, c)| c == &chunks[i % 64][..]), "the big file changed");
     sign_out("wa");
 }
@@ -1076,7 +1076,7 @@ fn a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path() {
     let home = folder::home_of("na");
     {
         let chunk: Vec<u8> = (0..M).map(|j| (j.wrapping_mul(2654435761) >> 11) as u8).collect();
-        let mut f = File::create(format!("{home}/user/big")).unwrap();
+        let mut f = File::create(format!("{home}/files/big")).unwrap();
         for i in 0..3072u64 {
             let mut c = chunk.clone();
             c[..8].copy_from_slice(&i.to_le_bytes());
@@ -1132,10 +1132,10 @@ fn no_trim_reaches_an_open_folder() {
     let home = folder::home_of("ta");
     assert_eq!(passes_discards("ta"), Ok(false));
     let data: Vec<u8> = (0..256u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 7) as u8).collect();
-    std::fs::write(format!("{home}/user/gone"), &data).unwrap();
-    assert!(sh(&format!("sync -f {home}/user && rm {home}/user/gone && sync -f {home}/user && btrfs filesystem sync {home}/user")));
+    std::fs::write(format!("{home}/files/gone"), &data).unwrap();
+    assert!(sh(&format!("sync -f {home}/files && rm {home}/files/gone && sync -f {home}/files && btrfs filesystem sync {home}/files")));
     let before = allocated_bytes(&opened("ta").image);
-    let out = std::process::Command::new("fstrim").args(["-v", &format!("{home}/user")]).output().unwrap();
+    let out = std::process::Command::new("fstrim").args(["-v", &format!("{home}/files")]).output().unwrap();
     rouge_peer::log!("fstrim: {:?} {} {}", out.status, String::from_utf8_lossy(&out.stdout).trim(), String::from_utf8_lossy(&out.stderr).trim());
     rule_holds("ta");
     assert_eq!(allocated_bytes(&opened("ta").image), before, "a trim reached the image");
@@ -1222,7 +1222,7 @@ fn an_open_folder_never_has_holes() {
     let vk = create("fa", 3 << 30);
     sign_in("fa", &vk).unwrap();
     let home = folder::home_of("fa");
-    let path = format!("{home}/user");
+    let path = format!("{home}/files");
     std::fs::write(format!("{path}/gone"), vec![7u8; 200 << 20]).unwrap();
     std::fs::write(format!("{path}/known"), b"known").unwrap();
     assert!(sh(&format!("sync; rm {path}/gone; sync")));
@@ -1266,7 +1266,7 @@ fn no_space_leaks_over_cycles() {
     for i in 0..30 {
         sign_in("ca", &vk).unwrap();
         rule_holds("ca");
-        std::fs::write(format!("{}/user/f{}", folder::home_of("ca"), i % 5), vec![i as u8; 8 << 20]).unwrap();
+        std::fs::write(format!("{}/files/f{}", folder::home_of("ca"), i % 5), vec![i as u8; 8 << 20]).unwrap();
         sign_out("ca");
         let img = allocated_bytes(&disk().image("ca").unwrap());
         let u = used();
@@ -1298,7 +1298,7 @@ fn a_close_never_runs_under_our_own_step() {
     let vk = create("la", 3 << 30);
     sign_in("la", &vk).unwrap();
     let home = folder::home_of("la");
-    std::fs::write(format!("{home}/user/known"), b"known").unwrap();
+    std::fs::write(format!("{home}/files/known"), b"known").unwrap();
     folder::set_flush_ceiling(Duration::from_secs(1));
     for which in ["sign-out", "close"] {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1323,7 +1323,7 @@ fn a_close_never_runs_under_our_own_step() {
     folder::set_flush_ceiling(folder::FLUSH_CEILING);
     plain(&sign_out("la"));
     sign_in("la", &vk).unwrap();
-    assert_eq!(std::fs::read(format!("{home}/user/known")).unwrap(), b"known");
+    assert_eq!(std::fs::read(format!("{home}/files/known")).unwrap(), b"known");
     sign_out("la");
 }
 
@@ -1401,7 +1401,7 @@ fn an_operation_under_way_stops_resizes_punches_and_adoption() {
     let vk = create("ea", 6 << 30);
     sign_in("ea", &vk).unwrap();
     let home = folder::home_of("ea");
-    let path = format!("{home}/user");
+    let path = format!("{home}/files");
     // Data spread over the file system, so a shrink has chunks to move.
     let o = opened("ea");
     let (size, _) = dev_info(&o.dir).unwrap();
@@ -1485,7 +1485,7 @@ fn a_write_told_as_done_has_reached_the_disk() {
     let before = sectors();
     let home = folder::home_of("da");
     let random = crate::store::random(M as usize).unwrap();
-    write_and_hand_on(&format!("{home}/user/told"), N, &random);
+    write_and_hand_on(&format!("{home}/files/told"), N, &random);
     let arrived = (sectors() - before) * 512;
     rouge_peer::log!("MEASURE told: {} MiB of {} on the disk", arrived >> 20, N >> 20);
     assert!(arrived >= N, "told as written, {} MiB of {} on the disk", arrived >> 20, N >> 20);
@@ -1495,7 +1495,7 @@ fn a_write_told_as_done_has_reached_the_disk() {
     half.chunks_mut(4096).for_each(|c| c[2048..].fill(0));
     assert!(sh("sync"));
     let before = sectors();
-    write_and_hand_on(&format!("{home}/user/packed"), N, &half);
+    write_and_hand_on(&format!("{home}/files/packed"), N, &half);
     let arrived = (sectors() - before) * 512;
     assert!(sh("sync"));
     let all = (sectors() - before) * 512;
@@ -1516,7 +1516,7 @@ fn a_folder_made_before_direct_io_opens_and_holds_its_files() {
     let vk = create("db", 2 << 30);
     sign_in("db", &vk).unwrap();
     assert_eq!(folder_loop("db"), ("0".to_string(), "512".to_string()));
-    let d = format!("{}/user", folder::home_of("db"));
+    let d = format!("{}/files", folder::home_of("db"));
     assert!(sh(&format!("head -c 4M /dev/urandom > {d}/f0 && head -c 5000 /dev/urandom > {d}/f1")));
     let before = sums("db");
     sign_out("db");
@@ -1701,7 +1701,7 @@ fn a_large_partition_signs_in_and_out_quickly() {
         // compressed): 8 MiB in the first round, 32 MiB in the second.
         let mut x = 0x9E37_79B9_7F4A_7C15u64 ^ round as u64;
         let data: Vec<u8> = (0..(8u64 << 20) << (2 * round)).map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x as u8 }).collect();
-        std::fs::write(format!("{}/user/f{round}", folder::home_of("lg")), data).unwrap();
+        std::fs::write(format!("{}/files/f{round}", folder::home_of("lg")), data).unwrap();
         assert!(sh("sync"));
         let used = {
             let o = opened("lg");
@@ -1742,14 +1742,14 @@ fn measure_trim_cost() {
         let home = folder::home_of("mt");
         let chunks: Vec<Vec<u8>> = (0..16u64).map(|i| (0..M).map(|j| ((i * 7919 + j + round).wrapping_mul(2654435761) >> 11) as u8).collect()).collect();
         for k in 0..4 {
-            let mut f = File::create(format!("{home}/user/f{k}")).unwrap();
+            let mut f = File::create(format!("{home}/files/f{k}")).unwrap();
             for i in 0..1024 {
                 f.write_all(&chunks[i % 16]).unwrap();
             }
             f.sync_all().unwrap();
         }
         for k in 1..4 {
-            std::fs::remove_file(format!("{home}/user/f{k}")).unwrap();
+            std::fs::remove_file(format!("{home}/files/f{k}")).unwrap();
         }
         assert!(sh("sync"));
         let img = disk().image("mt").unwrap();
@@ -1925,7 +1925,7 @@ fn a_busy_folder_keeps_its_share_from_the_others() {
     let seen = |u: &str| opened(u).seen.lock().unwrap().expect("never measured").size;
     let was = (seen("pa"), seen("pb"));
     assert_eq!(was, (have("pa").size, have("pb").size));
-    assert!(sh(&format!("cd {}/user && head -c 2G /dev/urandom > big && sync -f .", folder::home_of("pa"))));
+    assert!(sh(&format!("cd {}/files && head -c 2G /dev/urandom > big && sync -f .", folder::home_of("pa"))));
     unfill();
     let (psize, pfree) = partition().unwrap();
     let both = [have("pa"), have("pb")];
@@ -1994,9 +1994,9 @@ fn a_sign_in_that_fails_gives_back_the_room_it_set_aside() {
     let _torn = Torn(base.clone());
     let vk = create("fa", 6 << 30);
     let img = format!("{}/fa.home", folder::IMAGES);
-    let sums = || out(&format!("cd {}/user && sha256sum t178-*", folder::home_of("fa")));
+    let sums = || out(&format!("cd {}/files && sha256sum t178-*", folder::home_of("fa")));
     sign_in("fa", &vk).unwrap();
-    assert!(sh(&format!("cd {}/user && head -c 40M /dev/urandom > t178-a && head -c 1M /dev/urandom > t178-b && sync -f .",
+    assert!(sh(&format!("cd {}/files && head -c 40M /dev/urandom > t178-a && head -c 1M /dev/urandom > t178-b && sync -f .",
                         folder::home_of("fa"))));
     let whole = sums();
     assert!(whole.contains("t178-b"), "{whole}");
@@ -2033,7 +2033,7 @@ fn a_sign_in_gives_the_minimum_in_real_free_room() {
     let vk = create("ma", 4 << 30);
     fill_nearly_all();
     sign_in("ma", &vk).unwrap();
-    sh(&format!("cd {}/user && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("ma")));
+    sh(&format!("cd {}/files && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("ma")));
     let free = || statfs(&opened("ma").dir).unwrap().1;
     rouge_peer::log!("MEASURE filled: {} MiB free", free() >> 20);
     folder::close("ma").unwrap();
@@ -2054,7 +2054,7 @@ fn a_sign_in_whose_top_up_fails_opens_the_folder() {
     let vk = create("mb", 4 << 30);
     fill_nearly_all();
     sign_in("mb", &vk).unwrap();
-    sh(&format!("cd {}/user && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("mb")));
+    sh(&format!("cd {}/files && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("mb")));
     folder::close("mb").unwrap();
     // The plan's own growth runs; the top-up's, the second, fails.
     let (first, failed) = (base.join("first"), base.join("failed"));
@@ -2077,7 +2077,7 @@ fn full_folder(user: &str) -> VolumeKey {
     let vk = create(user, 4 << 30);
     fill_nearly_all();
     sign_in(user, &vk).unwrap();
-    sh(&format!("cd {}/user && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of(user)));
+    sh(&format!("cd {}/files && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of(user)));
     folder::close(user).unwrap();
     vk
 }
@@ -2193,7 +2193,7 @@ fn a_sign_in_whose_need_pass_cannot_read_the_partition_fails() {
     // A folder smaller than it may be, full, and left uncut.
     fill_nearly_all();
     sign_in("fc", &vk).unwrap();
-    sh(&format!("cd {}/user && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("fc")));
+    sh(&format!("cd {}/files && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("fc")));
     folder::close("fc").unwrap();
     unfill();
     leave_free(reserve(partition().unwrap().0) / 2 + 64 * M);
@@ -2275,6 +2275,41 @@ fn the_services_sign_in_that_fails_gives_its_room_back() {
                 "writing the records", "letting a loop device go", "writing the lists of accounts"];
     assert_eq!(long.iter().filter(|s| !names.contains(*s)).collect::<Vec<_>>(), Vec::<&&str>::new(), "without a name; there are {names:?}");
     sign_out("fc");
+    // An account of an earlier layout, whose record says none (T2983): refused
+    // before its image is opened, which stays as it was, byte for byte.
+    let old = crate::record::Record { folder_layout: 0, ..area.read_record("fc").unwrap().unwrap() };
+    area.write_record(&old).unwrap();
+    let image = format!("{}/fc.home", folder::IMAGES);
+    let of = || (out(&format!("sha256sum {image}")), std::fs::metadata(&image).unwrap().modified().unwrap());
+    let before = of();
+    let e = crate::own::sign_in_for_tests("fc", "correct horse battery").unwrap_err();
+    assert_eq!(e, crate::home::OLD);
+    assert_eq!(of(), before);
+    assert!(!folder::is_open("fc").unwrap() && !mounts::is_mounted(&folder::home_of("fc")));
+    // So are a password change and a repair, before a key slot is tried.
+    for req in [serde_json::json!({"op": "passwd", "user": "fc", "password": "correct horse battery", "new_password": "another horse battery"}),
+                serde_json::json!({"op": "repair", "user": "fc", "recovery_key": "no key", "new_password": "another horse battery"})] {
+        assert_eq!(crate::own::request_for_tests(req.clone()), Err(crate::home::OLD.to_string()), "{req}");
+        assert_eq!(of(), before, "{req}");
+    }
+    // A record that says a later layout is refused as early, and is not
+    // listed as an earlier one.
+    area.write_record(&crate::record::Record { folder_layout: 4, ..old.clone() }).unwrap();
+    assert_eq!(crate::own::sign_in_for_tests("fc", "correct horse battery").unwrap_err(), crate::home::NEWER);
+    assert_eq!(of(), before);
+    let list = crate::own::request_for_tests(serde_json::json!({"op": "list"})).unwrap();
+    assert_eq!(list["users"][0]["old_layout"], false, "{list}");
+    // No record, and a change that was cut which writes an earlier one: asked
+    // again after the recovery.
+    area.remove_record("fc").unwrap();
+    area.write_intent("fc", &crate::store::Intent::Update { record: old.clone(), sweep: vec![], entry: None }).unwrap();
+    assert_eq!(crate::own::sign_in_for_tests("fc", "correct horse battery").unwrap_err(), crate::home::OLD);
+    assert!(!folder::is_open("fc").unwrap() && !mounts::is_mounted(&folder::home_of("fc")));
+    // Removing it is as for any account (not an administrator's here: it is
+    // the only account).
+    area.write_record(&crate::record::Record { admin: false, ..old }).unwrap();
+    crate::own::wipe_for_tests("fc").unwrap();
+    assert!(!std::path::Path::new(&image).exists() && area.read_record("fc").unwrap().is_none());
 }
 
 /// A growth that a request stops while its room is being set aside grows
@@ -2506,7 +2541,7 @@ fn a_cancelled_shrink_leaves_the_folder_writable() {
     let vk = create("ce", 6 << 30);
     sign_in("ce", &vk).unwrap();
     let home = folder::home_of("ce");
-    assert!(sh(&format!("cd {home}/user && for i in $(seq 1 32); do head -c 128M /dev/urandom > f$i; sync -f .; done && \
+    assert!(sh(&format!("cd {home}/files && for i in $(seq 1 32); do head -c 128M /dev/urandom > f$i; sync -f .; done && \
                          rm $(seq -f f%g 1 16) && sync -f . && btrfs filesystem sync . >/dev/null")));
     let whole = sums("ce");
     let o = opened("ce");
@@ -2527,7 +2562,7 @@ fn a_cancelled_shrink_leaves_the_folder_writable() {
                             break;
                         }
                         let at = (k % 32) as usize;
-                        let mut f = File::create(format!("{home}/user/w{at}")).unwrap();
+                        let mut f = File::create(format!("{home}/files/w{at}")).unwrap();
                         f.write_all(&vec![k as u8; 4 << 20]).unwrap();
                         f.sync_data().unwrap();
                         wrote[at] = Some(k as u8);
@@ -2566,7 +2601,7 @@ fn a_cancelled_shrink_leaves_the_folder_writable() {
                         assert_eq!(dev_info(&o.dir).unwrap().0, size, "after {e}");
                     }
                 }
-                assert!(sh(&format!("head -c 4M /dev/urandom > {home}/user/still && sync -f {home}/user")), "not writable after try {i}");
+                assert!(sh(&format!("head -c 4M /dev/urandom > {home}/files/still && sync -f {home}/files")), "not writable after try {i}");
                 assert_eq!(strays("ce"), 0);
             }
             over.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -2582,10 +2617,10 @@ fn a_cancelled_shrink_leaves_the_folder_writable() {
             assert!(cancelled >= 8, "{cancelled} cancelled of 24: the test proves little");
         }
         assert!(sh("sync; echo 3 > /proc/sys/vm/drop_caches"));
-        assert_eq!(out(&format!("cd {home}/user && sha256sum f*")), whole, "a file changed");
+        assert_eq!(out(&format!("cd {home}/files && sha256sum f*")), whole, "a file changed");
         for (at, k) in wrote.into_iter().flatten().enumerate() {
             if let Some(k) = k {
-                assert!(std::fs::read(format!("{home}/user/w{at}")).unwrap() == vec![k; 4 << 20], "w{at} changed");
+                assert!(std::fs::read(format!("{home}/files/w{at}")).unwrap() == vec![k; 4 << 20], "w{at} changed");
             }
         }
     }
@@ -2653,7 +2688,7 @@ fn a_sign_in_stopped_by_the_sign_out_of_everyone_is_busy() {
     let vk = create("ao", 3 << 30);
     sign_in("ao", &vk).unwrap();
     let (size, _) = dev_info(&opened("ao").dir).unwrap();
-    let path = format!("{}/user", folder::home_of("ao"));
+    let path = format!("{}/files", folder::home_of("ao"));
     let image = disk().image("ao").unwrap();
     let mut plan = Plan { found: size, shrink_to: Some(size - (512 << 20)), grow_to: size, taken_back: Vec::new(), allocated: 0, seconds: 0.0, failed: None };
     let began = base.join("began");
@@ -2705,7 +2740,7 @@ fn a_new_account_on_a_full_partition_gets_its_min_free_at_its_first_sign_in() {
     // What it lacks is read from its superblock, which says more free than
     // the mounted file system does (as in g3): a usable folder is asked.
     assert!(plan.grow_to > plan.found && free >= settings().min_free / 2, "{plan:?}, {} MiB free", free >> 20);
-    assert_eq!(write_random(&format!("{}/user/f", folder::home_of("fb")), 128), (128, None));
+    assert_eq!(write_random(&format!("{}/files/f", folder::home_of("fb")), 128), (128, None));
     rule_holds("fa");
     rule_holds("fb");
     sign_out("fb");
@@ -2779,7 +2814,7 @@ fn a_full_folder_gets_the_room_that_is_under_the_band() {
                         free - reserve(p) - (4 << 30))));
     sign_in("ba", &vk).unwrap();
     rebalance();
-    let home = format!("{}/user", folder::home_of("ba"));
+    let home = format!("{}/files", folder::home_of("ba"));
     assert!(sh(&format!("i=0; while fallocate -l 64M {home}/f$i 2>/dev/null; do i=$((i+1)); done; \
                          while fallocate -l 1M {home}/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {home}")));
     let above = |what: &str| {
@@ -2848,7 +2883,7 @@ fn what_is_set_aside_past_the_end_goes_into_one_growth() {
     allocate(&o.image, end(), punch_from(end())).unwrap();
     let past = || past_end(&o, dev_info(&o.dir).unwrap().0).unwrap();
     assert_eq!(past(), 63 * M);
-    let home = format!("{}/user", folder::home_of("bb"));
+    let home = format!("{}/files", folder::home_of("bb"));
     write_until_full(&format!("{home}/f"), 8 * G);
     leave_free(reserve(p) + 20 * M);
     let left = partition().unwrap().1 as i64 - reserve(p) as i64;
@@ -2875,7 +2910,7 @@ fn full_beside_room(user: &str) -> VolumeKey {
     leave_free(reserve(p) + (1 << 30));
     sign_in(user, &vk).unwrap();
     rebalance();
-    write_until_full(&format!("{}/user/f", folder::home_of(user)), 8 * G);
+    write_until_full(&format!("{}/files/f", folder::home_of(user)), 8 * G);
     leave_free(reserve(p) + 900 * M);
     assert!(statfs_free(user) < 32 * M, "the case is not set up");
     vk
@@ -2960,7 +2995,7 @@ fn a_size_that_comes_back_takes_nothing_of_the_reserve() {
     // 1 MiB past a multiple of 64 MiB, the rest of that piece set aside.
     grow_open("bd", &o, punch_from(end()) + M - end()).unwrap();
     allocate(&o.image, end(), punch_from(end())).unwrap();
-    write_until_full(&format!("{}/user/g", folder::home_of("bd")), G);
+    write_until_full(&format!("{}/files/g", folder::home_of("bd")), G);
     leave_free(reserve(p) + 64 * M);
     let full = punch_from(end()) - DATA_OFFSET;
     let dir = o.dir.try_clone().unwrap();
@@ -3309,7 +3344,7 @@ fn write_random(path: &str, mib: u64) -> (u64, Option<String>) {
 
 /// The MiB of the folder's file system that no chunk holds.
 fn in_no_chunk(user: &str) -> u64 {
-    out(&format!("btrfs filesystem usage -b {}/user | sed -n 's/.*Device unallocated:[^0-9]*//p'", folder::home_of(user)))
+    out(&format!("btrfs filesystem usage -b {}/files | sed -n 's/.*Device unallocated:[^0-9]*//p'", folder::home_of(user)))
         .trim().parse::<u64>().unwrap() >> 20
 }
 
@@ -3317,7 +3352,7 @@ fn in_no_chunk(user: &str) -> u64 {
 fn emptied_in_part(user: &str) -> Arc<Open> {
     let vk = create(user, 8 << 30);
     sign_in(user, &vk).unwrap();
-    let d = format!("{}/user", folder::home_of(user));
+    let d = format!("{}/files", folder::home_of(user));
     for i in 0..44 {
         assert_eq!(write_random(&format!("{d}/f{i}"), 64), (64, None));
     }
@@ -3338,7 +3373,7 @@ fn emptied_in_part(user: &str) -> Arc<Open> {
 /// and that is much.
 fn all_of_its_room_can_be_written(user: &str) {
     let (room, free) = (in_no_chunk(user), statfs_free(user) >> 20);
-    let p = format!("{}/user/new", folder::home_of(user));
+    let p = format!("{}/files/new", folder::home_of(user));
     let (n, e) = write_random(&p, free + 256);
     rouge_peer::log!("{user}: {room} MiB in no chunk, {n} MiB written until {e:?}, {} MiB in no chunk then", in_no_chunk(user));
     assert!(room >= 1024, "only {room} MiB in no chunk: the test proves nothing");
@@ -3419,7 +3454,7 @@ fn a_sign_out_taken_back_leaves_the_folder_writable() {
         assert!(c.is_err() && mounts::is_mounted(&folder::home_of("mb")));
         // Refused at every try, or cut short at the end of its time on a
         // slow machine: the folder may be marked either way.
-        let now = dev_info(&File::open(format!("{}/user", folder::home_of("mb"))).unwrap()).unwrap().0;
+        let now = dev_info(&File::open(format!("{}/files", folder::home_of("mb"))).unwrap()).unwrap().0;
         assert!(n > before && now == size, "not refused: the test proves nothing");
         assert_eq!(rewatch("mb", disk().image("mb").unwrap(), FOLDER_WAIT), Ok(()));
         let done = rebalance();
@@ -3565,7 +3600,7 @@ fn a_growth_that_was_not_seen_is_tried_again_and_said_once() {
 /// of them removed again but those `keep` says, and the chunks they leave
 /// empty gone. Returns the checksums of what is left.
 fn fill_and_empty(user: &str, n: usize, keep: impl Fn(usize) -> bool) -> String {
-    let d = format!("{}/user", folder::home_of(user));
+    let d = format!("{}/files", folder::home_of(user));
     assert!(sh(&format!("i=0; while [ $i -lt {n} ]; do head -c 64M /dev/urandom > {d}/f$i || exit 1; i=$((i+1)); done; sync")));
     for i in (0..n).filter(|i| !keep(*i)) {
         std::fs::remove_file(format!("{d}/f{i}")).unwrap();
@@ -3577,7 +3612,7 @@ fn fill_and_empty(user: &str, n: usize, keep: impl Fn(usize) -> bool) -> String 
 
 fn sums(user: &str) -> String {
     assert!(sh("sync; echo 3 > /proc/sys/vm/drop_caches"));
-    let s = out(&format!("cd {}/user && sha256sum f*", folder::home_of(user)));
+    let s = out(&format!("cd {}/files && sha256sum f*", folder::home_of(user)));
     assert!(!s.is_empty());
     s
 }
@@ -3737,7 +3772,7 @@ fn sign_out_across_a_gap(killed: bool, far: u64, attempt: usize) -> bool {
     let image = disk().image("sb").unwrap();
     let (mut size, mut holes) = (0, u64::MAX);
     let (v, c) = super::sign_out("sb", Duration::from_secs(if killed { 10 } else { 60 }), || {
-        size = dev_info(&File::open(format!("{}/user", folder::home_of("sb"))).unwrap()).unwrap().0;
+        size = dev_info(&File::open(format!("{}/files", folder::home_of("sb"))).unwrap()).unwrap().0;
         holes = decided_gap(&image, DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes();
         Ok(())
     });
@@ -3925,7 +3960,7 @@ fn a_folder_stays_writable_when_the_disks_bookkeeping_is_full() {
     let _torn = Torn(setup("books", "2G"));
     let vk = create("bk", 768 * M);
     sign_in("bk", &vk).unwrap();
-    let inside_at = format!("{}/bk/user/disk", folder::HOMES);
+    let inside_at = format!("{}/bk/files/disk", folder::HOMES);
     // Set aside inside the folder, never written.
     const WRITES: u64 = 40_000;
     assert!(sh(&format!("touch {inside_at} && chattr +C {inside_at} && fallocate -l {} {inside_at} && sync", WRITES * 8192)));
@@ -3999,7 +4034,7 @@ fn a_folder_stays_writable_when_the_disks_bookkeeping_is_full() {
     }
     f.sync_all().unwrap();
     drop(f);
-    assert!(std::fs::write(format!("{}/bk/user/after", folder::HOMES), b"x").is_ok() && sh(&format!("sync -f {}/bk/user", folder::HOMES)));
+    assert!(std::fs::write(format!("{}/bk/files/after", folder::HOMES), b"x").is_ok() && sh(&format!("sync -f {}/bk/files", folder::HOMES)));
 
     // The disk has room again: it is made again.
     std::fs::remove_dir_all(&fill).unwrap();

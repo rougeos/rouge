@@ -42,7 +42,7 @@ export const usePerson = controller(function usePerson(signIn: SignIn | undefine
 
   const user = own.current?.signInName ?? process.env.USER ?? "";
   const person = signIn ? signIn.people.find(p => p.user === signIn.chosen)
-    : { user, name: nameOf(own.current?.displayName, user), isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false };
+    : { user, name: nameOf(own.current?.displayName, user), isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false };
 
   return { person: person && { ...person, color: personColor(person.user) }, hasOtherAccount: hasOther.current };
 });

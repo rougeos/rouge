@@ -27,7 +27,7 @@ export const useDockFolders = controller(function useDockFolders(): DockFoldersC
       if (!write || kept.kind !== "value" || standard.kind !== "value" || home.get(parent) !== listing) {
         return;
       }
-      // The same Home-relative bytes as a Put Back, including byte names
+      // The same Files-relative bytes as a Put Back, including byte names
       // in the parent. Kit accepts up to 2,900 bytes and 32 places.
       const bytes = originalPath(parent, name);
       if (!bytes || bytes.length > 2900) {

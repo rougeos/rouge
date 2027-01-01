@@ -330,7 +330,7 @@ echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
 # database (apps/files/src/windowState.ts at the pin: the table open_windows,
-# one row a window, its folder `path` relative to Files' Home, $HOME/user)
+# one row a window, its folder `path` relative to Files' Home, $HOME/files)
 # with Node's SQLite, as the user. A running app keeps the file for itself
 # (T1694), so a copy is read: the log first, so that what goes from it into
 # the database meanwhile is in one of the two. One JSON line: {"ok": true,
@@ -1391,6 +1391,9 @@ def t_play():
             "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
+            "Preview (T2995) is the default for JPEG, PNG and PDF; a picture and a PDF made for the test, opened as Files opens "
+            "them, are drawn, and from Preview's sandbox neither can be changed (G7-preview-*.png); pressed, each comes to the front, and the "
+            "desktop's menu bar has Preview's name, File and View, each as something that opens, and after its end no longer its name. "
             "Then Settings (T2387), typed in the launcher and later called by its name on the session bus, opens one window "
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
@@ -1430,8 +1433,8 @@ def t_play():
              "glib's gio-tool-mime.c does, 'Default application for “inode/directory”: com.rougeos.Files.desktop', then "
              "'Registered applications:' with com.rougeos.Files.desktop among its tab-indented lines, then the "
              "recommended applications' heading (any other text fails); and `gio open /usr`, a folder outside Files' "
-             "Home ($HOME/user), is refused by the framework (kit.opensWithin, T630): gio prints that "
-             "this app opens only what is in Home and exits 2; read every 2 s for 10 s, "
+             "Home ($HOME/files), is refused by the framework (kit.opensWithin, T630): gio prints that "
+             "this app opens only what is in Files and exits 2; read every 2 s for 10 s, "
              "no window of com.rougeos.Files is listed (each a checked reading that lists another window) while the "
              "same single process keeps the unit and the name. "
              "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. Its window is pressed, so that it has the "
@@ -1439,7 +1442,7 @@ def t_play():
              "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
              "name (within 60 s): the window that was open at the first session's end is back within 60 s (T426), the only one of "
              "com.rougeos.Files, with the same row in Files' database and the keyboard; a press on its close button "
-             "closes it, its row goes, and the same process goes on. Then a new folder $HOME/user/g8-open-<hex> made as the user; a checked reading lists no "
+             "closes it, its row goes, and the same process goes on. Then a new folder $HOME/files/g8-open-<hex> made as the user; a checked reading lists no "
              "window of com.rougeos.Files; `gio open` of that folder exits 0, and within 30 s one window of "
              "com.rougeos.Files is listed, "
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
@@ -2799,8 +2802,8 @@ def t_play():
         checks8["gio names Files the default for folders, and among the registered"] = (
             rc_m == 0 and m_default == "com.rougeos.Files.desktop" and "com.rougeos.Files.desktop" in (m_registered or []))
         ev8.append(f"--- gio mime inode/directory (rc {rc_m}): default {m_default}, registered {m_registered}\n{o_m}")
-        # A folder outside Files' Home ($HOME/user), with no window open:
-        # Files declares that it opens only what is in Home (kit.opensWithin,
+        # A folder outside Files' Home ($HOME/files), with no window open:
+        # Files declares that it opens only what is in Files (kit.opensWithin,
         # T630), so the framework refuses the call before any of the app's
         # code runs and says why (com.rougeos.Launch.NotInHome), and gio
         # prints that and ends with 2 (T631). No window in 10 s, the same
@@ -2812,7 +2815,7 @@ def t_play():
             seen_o1.append(files_no_window(f_o1))
             time.sleep(2)
         checks8["gio open /usr, outside Files' Home: refused with the reason, no window, the same process"] = (
-            rc_o1 == 2 and "this app opens only what is in Home" in o_o1 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
+            rc_o1 == 2 and "this app opens only what is in Files" in o_o1 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
         ev8.append(f"--- gio open /usr (rc {rc_o1})\n{o_o1}\n--- then, every 2 s for 10 s, no Files window: {seen_o1}; "
                    f"last: {f_o1}")
         activate = (f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
@@ -3023,7 +3026,7 @@ def t_play():
 
         # G8, an open that reaches Files (apps T557, T576), in this second
         # session, once the window that came back is closed. A
-        # folder made for it under Files' Home ($HOME/user), so that the path
+        # folder made for it under Files' Home ($HOME/files), so that the path
         # shows it reached Files: a plain Activate opens Home itself. The
         # window's folder is read from Files' own database, the row the open
         # made; the compositor's listing gives a window's id, app id and
@@ -3153,7 +3156,7 @@ def t_play():
         g21_offered(v, u, checks21, ev21)
 
         child = f"g8-open-{os.urandom(4).hex()}"
-        rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
+        rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/files/{child}", timeout=60, lines=3)
         # The name can be owned before Files has made its table: a reading
         # that fails is tried again for 20 s, and its error kept if it stays.
         rows_before, end_rb = rows(), time.time() + 20
@@ -3162,7 +3165,7 @@ def t_play():
             rows_before = rows()
         f_2b = files_state()
         no_window_2 = f_2b.get("windows_ok") is True and f_2b["windows"] == []
-        rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/user/{child}", timeout=60, lines=4)
+        rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/files/{child}", timeout=60, lines=4)
         end, f_o2 = time.time() + 30, {}
         while time.time() < end:
             f_o2 = files_state()
@@ -3186,7 +3189,7 @@ def t_play():
             and new_rows is not None and [r.get("path") for r in new_rows] == [child])
         titles = [w.get("title") for w in windows() if w.get("app_id") == "com.rougeos.Files"]
         ev8.append(f"--- the next session: Files at sign-in {f_2}\n--- mkdir {child} (rc {rc_d})\n{o_d}\n"
-                   f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
+                   f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/files/{child} "
                    f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
                    f"the window's title (recorded) {titles}")
 
@@ -3194,7 +3197,7 @@ def t_play():
         # window is there, is refused as a whole; then a valid folder alone is
         # taken, by the same window. gdbus waits, and names the error.
         child2 = f"g8-open-{os.urandom(4).hex()}"
-        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/user/{child2}", timeout=60, lines=3)
+        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/files/{child2}", timeout=60, lines=3)
 
         def open_call(*paths):
             uris = ",".join(f"'file://{p}'" for p in paths)
@@ -3202,14 +3205,14 @@ def t_play():
                          f"--object-path /com/rougeos/Files --method org.freedesktop.Application.Open "
                          f"\"[{uris}]\" '@a{{sv}} {{}}'", timeout=60, lines=4)
         was, f_was = rows(), files_state()
-        rc_o3, o_o3 = open_call(f"/home/{u}/user/{child2}", "/usr")
+        rc_o3, o_o3 = open_call(f"/home/{u}/files/{child2}", "/usr")
         time.sleep(10)
         still, f_still = rows(), files_state()
         checks8["one Open of a folder in Home and one outside: NotInHome, the same window, folder and selection"] = (
             rc_d2 == 0 and rc_o3 != 0 and "com.rougeos.Launch.NotInHome" in o_o3
             and was.get("ok") is True and still == was and f_was["windows_ok"] and f_still["windows_ok"]
             and len(f_was["windows"]) == 1 and f_still["windows"] == f_was["windows"] and same_2(f_still))
-        rc_o4, o_o4 = open_call(f"/home/{u}/user/{child2}")
+        rc_o4, o_o4 = open_call(f"/home/{u}/files/{child2}")
         end, now, f_now = time.time() + 30, {}, {}
         while time.time() < end:
             now, f_now = rows(), files_state()
@@ -3604,7 +3607,7 @@ def t_play():
         checks["a sandboxed app is given our emoji font for emoji"] = (
             rc_e == 0 and f"emoji=/run/host/fonts/noto-emoji/NotoColorEmoji.ttf|{EMOJI_VERSION}" in o_e)
         ev.append(f"--- the sandbox's emoji font (rc {rc_e})\n{o_e}")
-        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/user/Emoji", timeout=120, lines=3)
+        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/files/Emoji", timeout=120, lines=3)
 
         def is_gtk(w):
             return "zenity" in str(w.get("app_id", "")).lower() and w.get("mapped")
@@ -3656,9 +3659,11 @@ def t_play():
                           "python3 -I /run/g7/software-guest.py named", timeout=120, lines=3)
         said = re.search(r"^\{.*\}", o_m, re.M)
         names = json.loads(said.group(0)) if said else {}
-        checks34["the apps service names Cosmos \"Cosmos\", the store \"Software\", Notes \"Notes\" and Terminal \"Terminal\""] = (
+        checks34["the apps service names Cosmos \"Cosmos\", the store \"Software\", Notes \"Notes\", Terminal \"Terminal\" "
+                 "and Preview \"Preview\""] = (
             rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software"
-            and names.get("com.rougeos.Notes") == "Notes" and names.get("com.rougeos.Terminal") == "Terminal")
+            and names.get("com.rougeos.Notes") == "Notes" and names.get("com.rougeos.Terminal") == "Terminal"
+            and names.get("com.rougeos.Preview") == "Preview")
         ev34.append(f"--- the image's apps by name (rc {rc_m})\n{o_m}")
         # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
         # the architecture and branch from the entry's line. The sample's rights open no folder
@@ -3667,9 +3672,9 @@ def t_play():
         words = o_e.split()
         arch = [w for w in words if w.startswith("--arch=")][:1]
         branch = [w.removeprefix("--branch=") for w in words if w.startswith("--branch=")][:1]
-        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/user/Ordinary", timeout=60, lines=3)
+        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/files/Ordinary", timeout=60, lines=3)
         rows_asked = []
-        for folder in (f"/home/{u}/user", f"/home/{u}/user/Ordinary"):
+        for folder in (f"/home/{u}/files", f"/home/{u}/files/Ordinary"):
             question = " ".join(["flatpak info", f"--file-access={folder}", *arch, "--", sample, *branch])
             rc_q, o_q = rcrun(f"{mgr} {question}", timeout=60, lines=3)
             rows_asked.append((question, rc_q, o_q))
@@ -4181,6 +4186,8 @@ def t_play():
         rc_x, o_x = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'ls -l "$HOME/apps/{notes}/data"; rm -rf "$HOME/apps/{notes}" "$HOME/.var/app/{notes}"'""", timeout=60, lines=10)
         ev.append(f"--- Notes's data folder, then removed (rc {rc_x})\n{o_x}\n--- Notes took {round(time.time() - t_notes)} s")
 
+        g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks, ev)
+
         g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,
                     rcrun, checks, ev)
 
@@ -4370,7 +4377,7 @@ def t_play():
             screendump(qsock, "G7-password-done")
         set_close()
 
-        kept, text = f"/home/{u}/user/before-the-new-password", f"kept-{random.getrandbits(32):08x}"
+        kept, text = f"/home/{u}/files/before-the-new-password", f"kept-{random.getrandbits(32):08x}"
         rc_m, _ = rcrun(f"{mgr} sh -c 'echo {text} > {kept}'", timeout=60, lines=3)
 
         def pass_signin(secret):
@@ -4494,6 +4501,84 @@ G7_SHELL_KEYS = {" ": ("spc",), "'": ("apostrophe",), '"': ("shift", "apostrophe
                  "=": ("equal",), ">": ("shift", "dot")}
 # The shell's two answers, as colours that the typed lines do not have (Apps' trial of T507).
 G7_ANSWERED, G7_RESUMED = (183, 55, 155), (46, 167, 109)
+
+
+def g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks, ev):
+    """T2995: Preview, a Flatpak of the image's own installation, the default for pictures and PDFs.
+    A picture and a PDF made here are opened as Files opens them, seen on the screen by their
+    colour, and tried from Preview's own sandbox (os/tests/preview-guest.py). Its menus are looked
+    for in the desktop's bar, where a sandboxed app's are since T2981."""
+    t0 = time.time()
+    app = "com.rougeos.Preview"
+    folder = f"/home/{u}/files/g7-preview"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview-guest.py"), "/run/g7/preview-guest.py")
+    v.run("chmod 644 /run/g7/preview-guest.py")
+    units = []
+
+    def guest(*what):
+        # The opener is an app's code: it runs in a unit with an app's name, as in G12.
+        units.append(what)
+        _, o = v.run(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no --slice=app.slice "
+                     f"--unit=app-org.example.opener@preview{len(units)}.service "
+                     f"python3 -I /run/g7/preview-guest.py {' '.join(what)} 2>&1 | tail -1 | cut -c1-4000", timeout=180)
+        try:
+            return json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"error": o.strip()[-600:]}
+
+    def shown():
+        return [w for w in windows() if (w.get("sandbox") or {}).get("app") == app and w.get("mapped")]
+
+    def cells(name, rgb):
+        _, _, data = screendump(qsock, name)
+        return data.count(bytes(rgb) * 4)
+
+    made, reader = guest("make", folder), {"was": True}
+    try:
+        said = guest("defaults")
+        _, tags = v.run(f"grep ^X-Flatpak-Tags= /usr/share/rouge/flatpak/core/exports/share/applications/{app}.desktop", timeout=60)
+        checks["Preview is the default for JPEG, PNG and PDF, and its installed entry says that it only shows files"] = (
+            said == {k: f"{app}.desktop" for k in ("image/jpeg", "image/png", "application/pdf")}
+            and "X-Flatpak-Tags=opens-read-only;" in tags)
+        reader = guest("reads", "yes")
+        ev.append(f"--- Preview: made {made}; defaults {said}; {tags.strip()!r}; a screen reader is said to be there {reader}")
+        for kind, name, rgb in (("PNG picture", "picture.png", (0, 255, 255)), ("PDF document", "page.pdf", (255, 0, 255))):
+            path, shot = f"{folder}/{name}", f"G7-preview-{name.split('.')[0]}"
+            clear = app_gone(app) and cells(f"{shot}-before", rgb) < 25
+            answer = guest("open", path)
+            drawn = (clear and '"delivered"' in str(answer.get("answer"))
+                     and wait_for(lambda: shown() and cells(shot, rgb) >= 100, 90))
+            checks[f"a {kind} opened as Files opens it is drawn in a window of Preview's ({shot}.png)"] = drawn
+            # The bar has the menus of the window in front. This one was opened with no press of a
+            # person's, so it stands behind the window in use: pressed near its foot, it comes forward.
+            for w in shown()[:1]:
+                press(qsock, w["x"] + w["width"] // 2, w["y"] + w["height"] - 40)
+            in_front = wait_for(lambda: any(w.get("focused") for w in shown()), 15)
+            there = guest("bar", "Preview", "File", "View").get("titles") or []
+            checks[f"with the {kind} in front, the desktop's menu bar has Preview's name and then its menus File and View"] = (
+                in_front and "Preview" in there and there[there.index("Preview"):][:3] == ["Preview", "File", "View"])
+            tried = guest("probe", path)
+            can = tried.get("said", {})
+            checks[f"Preview is given the {kind} for reading only: its sandbox cannot write, shorten, replace or remove it, "
+                   "nor read the file beside it, and the file is as it was"] = (
+                tried.get("permissions") == "read" and tried.get("same") is True
+                and can == {"tools": "yes", "read": "yes", "write": "no", "truncate": "no", "replace": "no",
+                            "remove": "no", "beside": "no"})
+            ev.append(f"--- Preview, {name}: opened {answer}; windows {json.dumps(shown())[:600]}; in its sandbox {tried}")
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+            wait_for(lambda: app_gone(app), 30)
+            after = guest("bar")
+            checks[f"and not Preview's name once the {kind}'s window is gone"] = (
+                isinstance(after.get("titles"), list) and "Preview" not in after["titles"])
+            ev.append(f"--- Preview, {name}: the bar had {there}, and after the end {after}")
+    finally:
+        # Only what this made: the word of a screen reader, the window, the three files and the app's folders.
+        if not reader.get("was"):
+            guest("reads", "no")
+        if not app_gone(app):
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+        rc, _ = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'rm -rf "{folder}" "$HOME/apps/{app}" "$HOME/.var/app/{app}"'""", timeout=60, lines=3)
+        ev.append(f"--- Preview's files removed (rc {rc})\n--- Preview took {round(time.time() - t0)} s")
 
 
 def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,

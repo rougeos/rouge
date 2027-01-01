@@ -760,7 +760,7 @@ def repair(user):
     u.sign_in_unit()
     checks["and the next sign-in adds it"] = is_checked(u.source())
 
-    d = f"{u.home}/user/dl-remotes"
+    d = f"{u.home}/files/dl-remotes"
     rc, out = u(f"mkdir -p {d} && printf '[Flatpak Repo]\\nUrl={URL}\\n' > {d}/nokey.flatpakrepo; {SCRIPT} {d} /nonexistent; echo rc=$?; "
                 f"flatpak remotes --user --show-disabled --columns=name; rm -rf {d}")
     note("a .flatpakrepo with no key", out)
@@ -800,7 +800,7 @@ def lets_folder(*apps):
     os.makedirs(GRANTS, exist_ok=True)
     for app in apps:
         with open(f"{GRANTS}/{app}", "w") as f:
-            f.write("rouge-flatpak-grant 1\nfilesystem ~/user\n")
+            f.write("rouge-flatpak-grant 1\nfilesystem ~/files\n")
         os.chmod(f"{GRANTS}/{app}", 0o644)
 
 
@@ -811,7 +811,7 @@ def folder(user):
     u = User(user)
     dies_at_start(user)
     u(f"flatpak kill {APP}")
-    d = f"{u.home}/user/dl-folder"
+    d = f"{u.home}/files/dl-folder"
     u(f"mkdir -p {d} && echo the-chosen-one > {d}/chosen.txt && echo the-neighbour > {d}/neighbour.txt")
     checks["the image carries an override of its own for our app"] = (
         os.path.realpath(f"/var/lib/flatpak/overrides/{APP}") == f"{OVERRIDES}/{APP}"
@@ -828,7 +828,7 @@ def folder(user):
     os.chmod(f"{WORK}/look.sh", 0o644)
     seen, own = {}, {}
     for app in (APP, ORDINARY):
-        _, seen[app] = u(f"flatpak run --user --command=sh {app} -c \"$(cat {WORK}/look.sh)\" x {u.home}/user {d} 2>&1")
+        _, seen[app] = u(f"flatpak run --user --command=sh {app} -c \"$(cat {WORK}/look.sh)\" x {u.home}/files {d} 2>&1")
         note(f"the person's folder and its own, seen from {app}", seen[app])
         top = f"{u.home}/apps/{app}"
         own[app] = [k for k in OWN if os.path.isfile(f"{top}/{k}/dl4-own")]
@@ -958,7 +958,7 @@ def beside(user, step):
     session's first windows are closed for that; then the image's is in front,
     and the trial's under it until the image's is closed."""
     u = User(user)
-    home, report = f"{u.home}/user", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
+    home, report = f"{u.home}/files", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
 
     def places(app):
         """Where its windows are; None when the windows could not be read, or

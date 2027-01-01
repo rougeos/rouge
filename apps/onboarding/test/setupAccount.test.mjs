@@ -4,7 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { act, createElement as h } from "react";
 import { fakeFirstAccount } from "@rouge-kit/system/first-account/testing";
 import {
-  ComputerSetup, computerDraft, currentLanguage, fake, Fakes, ids, nodes, render, send, setLanguage, ShellSurface, useComputerSetup, useSystemValue,
+  ComputerSetup, computerDraft, currentLanguage, fake, Fakes, focused, ids, nodes, render, send, setLanguage, ShellSurface, under,
+  useComputerSetup, useSystemValue,
 } from "./setupHost.mjs";
 
 const node = name => nodes.get(ids.get("setup-" + name));
@@ -102,6 +103,26 @@ async function key() {
   await press("kept");
   assert.ok(!node("next").disabled);
 }
+
+test("each panel takes the keyboard once as it comes, and not again as it is drawn again", async t => {
+  await start(t, {});
+  await until(() => node("page-privacy"), "privacy");
+  // The host says where the app put the keyboard; walk.py (test/focus) says what has it under a compositor.
+  const takes = control => under(ids.get("setup-" + control), focused.at(-1));
+  assert.ok(takes("location"));
+  const before = focused.length;
+  await press("usage");
+  assert.equal(focused.length, before);
+  await press("next");
+  assert.equal(focused.length, before + 1);
+  assert.ok(takes("full-name"));
+  await type("full-name", "Setup Example");
+  assert.equal(focused.length, before + 1);
+  await press("back");
+  assert.ok(takes("location"));
+  await press("next");
+  assert.ok(takes("full-name"));
+});
 
 test("password confirmation stays quiet while typing, but reports a mismatch on completion or Return", async t => {
   const page = await open(t);

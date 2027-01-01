@@ -25,19 +25,19 @@ pub fn parse(word: &str) -> Option<(&str, bool)> {
     };
     // No empty part, nothing hidden, no "." and no "..".
     let are_parts = |p: &str| p.split('/').all(|p| !p.is_empty() && !p.starts_with('.'));
-    let is_one = match name.strip_prefix("~/user/") {
+    let is_one = match name.strip_prefix("~/files/") {
         // A folder of the person's own, which has no word of Flatpak's.
         Some(own) => are_parts(own) && !ON_DISK.contains(&own.split('/').next().unwrap_or(own)),
-        None => name.split_once('/').map_or_else(|| name == "user" || BASES.contains(&name), |(base, below)| BASES.contains(&base) && are_parts(below)),
+        None => name.split_once('/').map_or_else(|| name == "files" || BASES.contains(&name), |(base, below)| BASES.contains(&base) && are_parts(below)),
     };
     // All of the person's folders to change them is the word `files` alone.
     let is_one = is_one && !MODES.iter().any(|m| name.ends_with(m));
-    (is_one && word != "folder:rw:user" && name.chars().count() <= NAME_MAX && !name.chars().any(is_refused)).then_some((name, is_write))
+    (is_one && word != "folder:rw:files" && name.chars().count() <= NAME_MAX && !name.chars().any(is_refused)).then_some((name, is_write))
 }
 
 /// Whether the folder of one name holds that of another: itself, or one below.
 pub fn holds(outer: &str, inner: &str) -> bool {
-    outer == "user" || inner.strip_prefix(outer).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    outer == "files" || inner.strip_prefix(outer).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// Control characters, and those that change which way a line is read.
@@ -54,23 +54,23 @@ mod tests {
     fn a_folder_word_has_one_form() {
         let long = "x".repeat(NAME_MAX - "xdg-download/".len());
         let longest = format!("xdg-download/{long}");
-        assert_eq!(parse("folder:ro:user"), Some(("user", false)));
-        for name in ["~/user/Projects", "~/user/Projects/a", "xdg-download", "xdg-documents/Zoom", "xdg-documents/a:ro/b", "xdg-documents/a:row", "~/user/Downloads2", r"xdg-documents/a\b", r"xdg-documents/a\:b", "xdg-pictures/Vivaldi Captures", &longest] {
+        assert_eq!(parse("folder:ro:files"), Some(("files", false)));
+        for name in ["~/files/Projects", "~/files/Projects/a", "xdg-download", "xdg-documents/Zoom", "xdg-documents/a:ro/b", "xdg-documents/a:row", "~/files/Downloads2", r"xdg-documents/a\b", r"xdg-documents/a\:b", "xdg-pictures/Vivaldi Captures", &longest] {
             assert_eq!(parse(&format!("folder:rw:{name}")), Some((name, true)), "{name}");
             assert_eq!(parse(&format!("folder:ro:{name}")), Some((name, false)), "{name}");
         }
         let longer = format!("{longest}x");
-        for name in ["", "home", "host", "~/x", "~/user", "~/user/", "~/user/.x", "~/user/a/..", "user/Projects", "xdg-templates", "xdg-config/x", "Downloads", "/media", "xdg-download/", "xdg-download//x", "xdg-download/..", "xdg-download/../x", "xdg-download/.", "xdg-download/.x", "xdg-download/a\nb", "xdg-download/a\u{202e}b", "xdg-download/a\u{2066}b", "xdg-documents/a:ro", "xdg-documents/a:rw", "~/user/a:create", "~/user/Downloads", "~/user/Documents/Work", "~/user/Desktop", "~/user/Music", "~/user/Pictures", "~/user/Videos", &longer] {
+        for name in ["", "home", "host", "~/x", "~/files", "~/files/", "~/files/.x", "~/files/a/..", "files/Projects", "user", "~/trash", "~/trash/files", "~/config", "~/apps", "~", "/home", "xdg-templates", "xdg-config/x", "Downloads", "/media", "xdg-download/", "xdg-download//x", "xdg-download/..", "xdg-download/../x", "xdg-download/.", "xdg-download/.x", "xdg-download/a\nb", "xdg-download/a\u{202e}b", "xdg-download/a\u{2066}b", "xdg-documents/a:ro", "xdg-documents/a:rw", "~/files/a:create", "~/files/Downloads", "~/files/Documents/Work", "~/files/Desktop", "~/files/Music", "~/files/Pictures", "~/files/Videos", &longer] {
             assert_eq!(parse(&format!("folder:rw:{name}")), None, "{name:?}");
         }
-        for word in ["folder:xdg-download", "folder:create:xdg-download", "folder::xdg-download", "folder:rw:user", "files", "folder:rw"] {
+        for word in ["folder:xdg-download", "folder:create:xdg-download", "folder::xdg-download", "folder:rw:files", "folder:ro:user", "folder:rw:~/user/Projects", "files", "folder:rw"] {
             assert_eq!(parse(word), None, "{word}");
         }
     }
 
     #[test]
     fn one_folder_holds_another() {
-        assert!(holds("user", "xdg-download") && holds("xdg-documents", "xdg-documents") && holds("xdg-documents", "xdg-documents/Zoom"));
-        assert!(!holds("xdg-documents/Zoom", "xdg-documents") && !holds("xdg-documents", "xdg-documents2") && !holds("xdg-download", "user"));
+        assert!(holds("files", "xdg-download") && holds("xdg-documents", "xdg-documents") && holds("xdg-documents", "xdg-documents/Zoom"));
+        assert!(!holds("xdg-documents/Zoom", "xdg-documents") && !holds("xdg-documents", "xdg-documents2") && !holds("xdg-download", "files"));
     }
 }

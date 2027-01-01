@@ -374,7 +374,7 @@ def ct5(u1, ids, root_before, built):
     checks["storage in config/xdg/data"] = len(parts) == 2 and parts[0] == f"/home/{u1}/config/xdg/data/containers/storage"
     checks["run root in the account's runtime folder"] = len(parts) == 2 and parts[1].startswith(f"/run/user/{uid}/")
     ev["root before"], ev["root after"] = root_before, sorted(os.listdir(f"/home/{u1}"))
-    checks["the folder's root unchanged"] = root_before == ev["root after"] == ["apps", "config", "user"]
+    checks["the folder's root unchanged"] = root_before == ev["root after"] == ["apps", "config", "files", "trash"]
     # Every file system that survives a restart, outside /home.
     rc, mnts = sh("findmnt -rn -o TARGET,FSTYPE")
     keep = {"btrfs", "ext4", "xfs", "vfat", "erofs", "overlay", "squashfs"}

@@ -88,7 +88,7 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 | `rename ID NAME` | Another name |
 | `folders ID --folder DIR...` | Other folders, from the next use; says so where the engine runs for somebody, and then from its next start ([below](#dev-environments-rouge-env), "Other folders") |
 
-`create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
+`create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/files`, with no symbolic link, colon or line break in its path.
 
 Starting, changing and removing one environment wait for each other. A command does not stop an engine that was running before it and does not answer it; `stop` does.
 
@@ -164,9 +164,9 @@ The list, with what was tried of each image (arm64, real containers through the 
 
 ## The first environment
 
-Turning on development mode makes one, `Development`, of the folder `~/user/Projects`, once. `rouge-environments-first.service` (`rouge-env first`) starts at each sign-in, watches the account's file until the mark is there, and ends; where the first one was made before, it ends at once. (A `.path` unit misses a change that comes while its service runs, seen with systemd 259.) `List` does the same first, so that whoever lists right after the switch has it. Making it needs no network; its image is downloaded [from then on](#the-images).
+Turning on development mode makes one, `Development`, of the folder `~/files/Projects`, once. `rouge-environments-first.service` (`rouge-env first`) starts at each sign-in, watches the account's file until the mark is there, and ends; where the first one was made before, it ends at once. (A `.path` unit misses a change that comes while its service runs, seen with systemd 259.) `List` does the same first, so that whoever lists right after the switch has it. Making it needs no network; its image is downloaded [from then on](#the-images).
 
-The mark that it was made is `~/config/environments/first-made`: beside the records, so it lasts as long as they do, per person, and removing an environment or turning the mode off does not touch it. A person who has environments already, or who made one themselves, is given none. Where `~/user/Projects` is a file or a link, none is made and it is tried again another time.
+The mark that it was made is `~/config/environments/first-made`: beside the records, so it lasts as long as they do, per person, and removing an environment or turning the mode off does not touch it. A person who has environments already, or who made one themselves, is given none. Where `~/files/Projects` is a file or a link, none is made and it is tried again another time.
 
 ## Settings' calls
 

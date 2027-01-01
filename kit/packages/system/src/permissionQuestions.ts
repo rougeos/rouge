@@ -11,7 +11,7 @@ import { fieldsOf, foldersOf, listOf, oneOf, textOf, truthOf } from "./serviceRe
 /** A folder that `files` asks for (T2882). */
 export interface AskedFolder {
   /** Flatpak's name: `xdg-download`, one inside it (`xdg-documents/Zoom`), a folder of the person's
-   *  (`~/user/Projects`), or `user` for all. */
+   *  (`~/files/Projects`), or `files` for all. */
   readonly name: string;
   readonly level: "read" | "write";
 }

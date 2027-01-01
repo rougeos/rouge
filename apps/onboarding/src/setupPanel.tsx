@@ -1,8 +1,9 @@
-import type { FC, ReactNode } from "react";
+import { useLayoutEffect, useRef, type FC, type ReactNode } from "react";
 import { Button, Column, Icon, Row } from "@rouge-kit/components";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { Tr, type Text } from "@rouge-kit/intl";
 import { Avatar, personColor } from "@rouge-kit/lock-look";
+import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -128,11 +129,21 @@ const Actions = tiwi(Row)`
 export const SetupPanel: FC<SetupPanelProps> = props => {
   const { page, icon, title, description, isLarge, isStrong, isBusy, hidesActions, notice, action, children, onBack, onContinue } = props;
   const isWelcome = page === "welcome";
+  const content = useRef<HostNode>(null);
+  const actions = useRef<HostNode>(null);
+  // A new panel takes the keyboard, once: its first control, or with none in it, its first button. Without
+  // this the control that was pressed goes away and the keyboard moves on to the bar, where no field's
+  // shouldAutoFocus takes it back (T2999). Personal setup has no panel before it.
+  useLayoutEffect(() => {
+    if (page !== "personal") {
+      void native.focusFirst(content).then(isFound => isFound || native.focusFirst(actions));
+    }
+  }, [page]);
 
   return (
     <Panel role="main" testID={`setup-page-${page}`}>
       <Scroll key={page} scrollBar>
-        <Body>
+        <Body ref={content}>
           <Heading>
             {"signInName" in icon ? (
               <Avatar name={icon.name} color={personColor(icon.signInName)} size={{ d: 56, text: 21, line: 25 }} />
@@ -147,7 +158,7 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
           {children}
         </Body>
       </Scroll>
-      {!hidesActions && <Actions>
+      {!hidesActions && <Actions ref={actions}>
         {onBack ? (
           <Button size="large" isCancel isDisabled={isBusy} testID="setup-back" onPress={onBack}>
             <Tr>Back</Tr>

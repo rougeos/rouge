@@ -33,7 +33,7 @@ export interface FilesNeighborProps {
 export const FilesNeighbor: FC<FilesNeighborProps> = props => {
   const { path, parent, child, sort, testID, ref, onVisit } = props;
   const { snapshot, byteTitle, rows, byName, select } = useFolderColumn(path, sort.direction, onVisit, parent);
-  const title = byteTitle || path.split("/").at(-1) || t`Home`;
+  const title = byteTitle || path.split("/").at(-1) || t`Files`;
   const selected = child && byName.get(child)?.kind === "directory" ? [child] : [];
   const emptyText = !snapshot ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder` : t`This folder is empty`;
 

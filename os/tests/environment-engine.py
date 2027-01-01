@@ -45,7 +45,7 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 USER, UID = "t2353env", 52353
 HOME = f"/home/{USER}"
-USERDIR, WORK, SECOND, PRIVATE = f"{HOME}/user", f"{HOME}/user/work", f"{HOME}/user/second", f"{HOME}/user/private"
+USERDIR, WORK, SECOND, PRIVATE = f"{HOME}/files", f"{HOME}/files/work", f"{HOME}/files/second", f"{HOME}/files/private"
 RUNTIME = f"/run/user/{UID}"
 ENV_PROG = "/usr/libexec/rouge-environments/rouge-env"
 NET_PROG = "/usr/libexec/rouge-person-net/rouge-person-net"

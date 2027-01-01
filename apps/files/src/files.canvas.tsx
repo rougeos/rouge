@@ -255,7 +255,7 @@ const WindowOverlay = tiwi.view`
 // Component.
 //
 
-// Each preview owns a tree shared by Home and the current folder. All
+// Each preview owns a tree shared by the Files folder and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
 const SampleFiles: FC<SampleFilesProps> = props => {
   const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations } = props;
@@ -577,7 +577,7 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
 // Entries.
 //
 
-export const Home = entry("Browse Home", () => <SampleFiles initial={HOME} />, WINDOW);
+export const BrowseFiles = entry("Browse Files", () => <SampleFiles initial={HOME} />, WINDOW);
 
 // Both menus share just this sample list. Downloads starts in the dock.
 const STANDARD = { documents: "Documents", downloads: "Downloads", projects: "Projects" };

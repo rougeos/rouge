@@ -462,7 +462,7 @@ export async function startFiles(
       if (origin) {
         pin.signal.addEventListener("abort", folders.subscribe(requested, () => {}), { once: true });
       }
-      const folder = requested ? destinationName(requested.split("/").at(-1)!) : location?.name ?? t`Home`;
+      const folder = requested ? destinationName(requested.split("/").at(-1)!) : location?.name ?? t`Files`;
       const id = randomUUID();
       const cancelled = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
       let retry: "ready" | "failed" = "ready";
