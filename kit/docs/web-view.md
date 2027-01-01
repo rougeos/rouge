@@ -95,7 +95,7 @@ scrolls itself. Tab is the page's while it has focus; when the page gives focus 
 cursor is shown over the element, as our own cursor of that kind: the engine says which kind, and
 its picture is never taken (`view.rs`, `fn cursor`; the names that share one of ours are in
 `desktop/compositor/docs/cursors.md`). When the pointer leaves the page with no button held, the
-page's cursor is forgotten, so that it does not show on the way back over something else. A page's own picture (`cursor: url(…)`) shows our arrow for
+page's cursor is forgotten, so that it does not show on the way back over something else. With a button held, the shape stays while the pointer is beside the page, as over our own elements. A page's own picture (`cursor: url(…)`) shows our arrow for
 now. `packages/web/test/web_cursors.py` checks every CSS value over a real page
 (`packages/web/test/web_cursors.sh`, in a hosted job).
 
