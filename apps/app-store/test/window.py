@@ -1,5 +1,6 @@
 """Software's keys in a window, pressed for real (T3035): Find puts the keyboard in the search field,
-Back goes back with the field in use and without, and Close Window and Quit end the app from both. Then the same on our desktop, under our
+Back goes back with the field in use and without, and Close Window and Quit end the app from both.
+Open and Check for Updates are pressed by the keyboard (T3034). Then the same on our desktop, under our
 compositor, where the key is Command (T1796): UNJUDGED without its binary (KIT_COMPOSITOR)."""
 import os
 from pathlib import Path
@@ -82,6 +83,34 @@ def keys(app):
     check("software.keys.back-in-field", wait_for(lambda: page(app) == before), page(app))
 
 
+def says(app, words):
+    app.inspect.idle(3)
+    return any(words in str(n.get("label", "")) for n in nodes(app.tree()))
+
+
+def tab_to(app, label):
+    """Tab until the button of this name has the keyboard."""
+    for _ in range(40):
+        if any(seen == label for _, _, seen in focused(app)):
+            return True
+        key("Tab")
+    return False
+
+
+def presses(app):
+    """Open and Check for Updates by the keyboard (T3034), from the Library and from Updates."""
+    check("software.keys.open.library", library(app), page(app))
+    check("software.keys.open.focus", tab_to(app, "Open"), focused(app))
+    key("Return")
+    check("software.keys.open", wait_for(lambda: says(app, "Couldn’t open")), focused(app))
+    item = next(n for n in nodes(app.tree()) if n.get("label") == "Updates" and n.get("id"))
+    click(app, item["id"])
+    check("software.keys.updates", wait_for(lambda: page(app) == "Updates"), page(app))
+    check("software.keys.check.focus", tab_to(app, "Check for Updates"), focused(app))
+    key("space")
+    check("software.keys.check", wait_for(lambda: says(app, "You’re offline")), focused(app))
+
+
 def ends(n, name, stroke, isSearching):
     app = start(n)
     try:
@@ -151,6 +180,11 @@ def main():
     app = start(70)
     try:
         keys(app)
+    finally:
+        app.stop()
+    app = start(79)
+    try:
+        presses(app)
     finally:
         app.stop()
     for n, (name, stroke, isSearching) in enumerate([
