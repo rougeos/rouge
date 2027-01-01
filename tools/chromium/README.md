@@ -95,6 +95,7 @@ No build had a network. All 600 picked compiles of each target succeeded. The wh
 | 53070578835 | x86_64, build and rebuilds, 2027-01-01 | 67 min, $10.85 | Passed |
 | 53078572047 | arm64 (cross), build and rebuilds, 2027-01-01 | 64 min, $10.37 | Passed |
 | 53085448354 | x86_64, second build from nothing, 2027-01-01 | 52 min, $8.42 | Passed |
+| 53091175155 | arm64 (cross), second build from nothing, 2027-01-01 | 49 min, $7.94 | Passed |
 
 The machine: 64 processors, 251 GB of memory, 1.9 TB free. Build machine, fetch, unpack and configure took 2.3 minutes. The build stopped after 33.3 minutes at step 47,513 of 57,873, the browser not linked, with 54.5 GB of memory at most and 98 GB of disk in use (56 GB of it before the job).
 
@@ -123,6 +124,12 @@ The package: 4,867 files, 777 MB unpacked, 209 MB compressed. The link of `chrom
 | Rebuild after one line in `web_contents.h`, 3,538 steps | 7.2 | 1.17 | 62.1 | 109 |
 
 The package: 4,867 files, 757 MB unpacked, 212 MB compressed. The link of `chrome` took 164 s in the build from nothing and 89 and 103 s in the rebuilds. The estimate below for a build from nothing was 1.3 h.
+
+**Two arm64 builds are the same bit for bit:** all 4,867 files of run 53078572047 and of run 53091175155 (46.0 minutes of building, 53.1 GB of memory at most) are equal (comparison run 53096224368).
+
+**The archives** of those four runs differ between two builds of a target in the files' times only: the same 5,202 entries, order, owners, modes and sizes. Packed again with `--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner` they have one SHA-256 for each target (runs 53091472416 and 53096224368). The workflow packs so since; no paid build has run with it.
+
+**Step 4 in all:** $43.41 for five paid runs, one of them failed ($5.83). The four that passed cost $37.58.
 
 ### Estimate for the whole browser, not measured
 

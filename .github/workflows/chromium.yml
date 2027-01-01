@@ -145,7 +145,10 @@ jobs:
       run: |
         m() { python3 -I tools/chromium/measure.py "$WORK" "$@"; }
         m package -- tools/chromium/box "$WORK" python3 -I /scripts/package.py "$TARGET"
-        m compress -- tar -C "$WORK/result" -I 'zstd -T0 -6' -cf "$WORK/result-$TARGET.tar.zst" "$TARGET"
+        # No time, owner or order of the machine's own: two builds with the same
+        # files give the same archive.
+        m compress -- tar -C "$WORK/result" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+          -I 'zstd -T0 -6' -cf "$WORK/result-$TARGET.tar.zst" "$TARGET"
         ls -l "$WORK/result-$TARGET.tar.zst"
     - name: Keep the result, before anything else can fail
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -210,31 +213,10 @@ jobs:
         path: second
         run-id: ${{ inputs.second }}
         github-token: ${{ github.token }}
-    # The archives themselves, beside the files in them: what a list of each shows.
     - name: The two archives
       env:
         TARGET: ${{ inputs.target }}
-      run: |
-        for d in first second; do
-          a="$d/result-$TARGET.tar.zst"
-          echo "$d: $(stat -c %s "$a") bytes, $(zstd -dcq "$a" | wc -c) unpacked tar"
-          tar -I zstd --full-time --numeric-owner -tvf "$a" > "$d.list"
-          awk '{print $NF}' "$d.list" > "$d.names"
-          awk '{print $1, $2, $3, $NF}' "$d.list" | sort -k4 > "$d.plain"
-          echo "$d: $(wc -l < "$d.list") entries, owners $(awk '{print $2}' "$d.list" | sort -u | tr '\n' ' ')"
-          echo "$d: times from $(awk '{print $4" "$5}' "$d.list" | sort | sed -n '1p;$p' | tr '\n' ' ')"
-          head -5 "$d.list"
-        done
-        echo "names in another order: $(diff first.names second.names | grep -c '^<') lines"
-        echo "without times, sorted (mode, owner, size, name): $(diff first.plain second.plain | grep -c '^<') lines differ"
-        diff first.plain second.plain | head -10 || true
-        # Packed again with no time, owner or order of the machine's own.
-        for d in first second; do
-          tar -C "$d" -I zstd -xf "$d/result-$TARGET.tar.zst" --one-top-level=again
-          tar -C "$d/again" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -I 'zstd -T0 -6' -cf "$d.tar.zst" "$TARGET"
-          echo "$d, packed again: $(sha256sum < "$d.tar.zst" | cut -d' ' -f1) $(stat -c %s "$d.tar.zst") bytes"
-          rm -r "$d/again"
-        done
+      run: sha256sum "first/result-$TARGET.tar.zst" "second/result-$TARGET.tar.zst" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Bit for bit
       env:
         TARGET: ${{ inputs.target }}
