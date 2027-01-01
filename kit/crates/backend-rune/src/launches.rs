@@ -773,9 +773,9 @@ pub(crate) fn give_token(req: u64, can_open_nothing: bool) {
 }
 
 /// Asks the compositor for a token for a program the app starts now, for the person's last press or
-/// key. `app`: the one that the token is for, which our compositor then shows as opening. On any thread: the press and the request go through the
-/// app's handle. `answer` is called on the drawing thread, or as the app ends on whichever drops the
-/// request.
+/// key. `app`: the one that the token is for, which our compositor then shows as opening. On any
+/// thread: the press and the request go through the app's handle. `answer` is called on the drawing
+/// thread, or as the app ends on whichever drops the request.
 pub(crate) fn ask_token(app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
     ask_for(taken(), app, answer);
 }
