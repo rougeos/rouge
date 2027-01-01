@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T16:54Z
+updated: 2027-01-01T19:14Z
 parent: T506
 ---
 
@@ -32,3 +32,6 @@ The selection is held against the processes that the row had when it was pressed
 - 2027-01-01T14:36Z Read and accepted by the coordinator for desktop 93: kit/t3067-picked, 2aed69dfe0. Nothing is said when the whole app has left the list; that is right, there is nothing to pick again.
   - The check task-manager.unavailable is red in the single hosted job, on desktop 92 without this change too, and green in Kit’s whole runs. Kit’s run of 93 decides.
 - 2027-01-01T16:54Z On the M1 Air with image 41, which does not have the repair, the pick was kept: pressed 2.5 s after the window, with no CPU figure yet, and in ten quick tries after it. So the fault of image 40 (3 of 3) comes only at times, and a green try on desktop 93 alone will not prove the repair; the six tests do.
+- 2027-01-01T17:54Z Seen once more, this time in a virtual machine with image 42 (x86_64, 53173267963): the first pick after the start was let go silently, and the second stayed. So it is no matter of the M1 Air, and desktop 93 can be tried against it there.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed

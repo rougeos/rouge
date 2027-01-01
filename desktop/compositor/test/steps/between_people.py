@@ -24,6 +24,7 @@ def step(hc, renderer, target, work):
     os.mkdir(rt, 0o700)
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2315)")
     person(hc, renderer, target, rt, say)
+    shift(hc, renderer, target, rt, say)
     program(hc, renderer, target, rt, say)
     request(hc, renderer, target, rt, say)
     cover(hc, renderer, target, rt, say)
@@ -80,6 +81,41 @@ class Line:
         """The service has it on a connection, from which it has heard `people`."""
         n = len([w for w in self.words() if w[0] == "people"])
         return lambda: bool(self.hc.wait_for(lambda: len([w for w in self.words() if w[0] == "people"]) > n, within, 0.02))
+
+
+def shift(hc, renderer, target, rt, say):
+    """Shift held as the person signs in keeps the apps closed (T3096; restore.rs), by the service's word
+    as by the permission file. Sessions that start behind the sign-in screen, as one does with the change
+    between people: a compositor says that Shift sets all aside in its log."""
+    held = "Shift is held at the sign-in"
+    for name, what, permit, steps, want in (
+        ("word", "the word `open`, and it comes to the front for the first time", None, ("open", "front"), True),
+        ("file", "the permission file, and it comes to the front for the first time", 30, ("front",), True),
+        ("neither", "neither, and it comes to the front locked", None, ("front",), False),
+        ("again", "the word `open` for one that has been in front, locked: it is no sign-in", None, ("front", "away", "open", "front"), False),
+        ("lapsed", "the word `open`, and `lock` before it comes to the front", None, ("open", "lock", "front"), False),
+    ):
+        env = {"ROUGE_COMPOSITOR_TEST_BEHIND": "1"}
+        with hc.lock_with(renderer, target, rt, "wayland-shift-" + name, "vexqjypzwkbm", env, permit) as c:
+            a = c.accounts
+            l = Line(hc, c.ctl, a)
+            assert hc.wait_for(c.can_lock, 5), "the service is not found"
+            a.stop()
+            a.knows = 1
+            known = l.is_known()
+            a.start()
+            assert known(), f"it does not say `people`: {l.words()}"
+            for step in steps:
+                if step == "open":
+                    assert l.says([("will_open", 1 + steps.index(step))], l.word("open", 1 + steps.index(step))), f"{name}: `open` is not taken: {l.got}"
+                elif step == "lock":
+                    assert l.says([("locked", 2)], l.word("lock", 2)), f"{name}: `lock`: {l.got}"
+                else:
+                    l.event(step)()
+            stage = c.stage()
+            hc.ask(c.ctl, {"cmd": "test_front", "shift": True})
+            is_held = bool(hc.wait_for(lambda: held in c.logged(), 1))
+            say(is_held == want, f"Shift held, {what}: {'the apps are set aside' if want else 'Shift does nothing'}: {is_held}, the screen {stage}")
 
 
 def person(hc, renderer, target, rt, say):

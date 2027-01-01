@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:16Z
 parent: T851
 ---
 
@@ -31,3 +31,7 @@ The page is to offer Install as soon as the app is gone and a source still has i
 - 2027-01-01T14:07Z Kit has read it and joined it into desktop 92 (kit/joint-92, fbb27e418f).
 - 2027-01-01T14:39Z Confirmed on x86_64 too, on the joined head (53148838178).
 - 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.
+- 2027-01-01T18:09Z Image 42, x86_64 hosted (runs 53173105239, 53176366923), NOT right from Discover: search 'calculator', open the page, Install, Remove…, Remove: the page says 'App removed.' and 'Reload this page to check the package's permissions online.' with no Install until Reload is pressed, 2 of 2. From Library Install is back at once.
+- 2027-01-01T18:09Z Not right on image 42 (x86_64, 2 of 2, 53173105239, 53176366923): an app found by search, installed and removed on the same page, leaves “App removed.” and a hint to reload, and no Install. From Library it is right. So the tests’ stand-in for the service differs from the real one. Being looked into; the repair goes into desktop 93 or 94.
+- 2027-01-01T18:13Z Cause: on a page reached by search the source is chosen before Install, so after Remove nothing it was chosen by changes and no Look is sent. The tests passed because they only removed an app that was installed when its page was opened, never one installed on that page. Repair and a test that fails without it are on kit/t3051-again (ec2742c09e, from joint-93); 345 Software tests and types pass, and 366 with kit/t3034-only93 merged in, no conflict. A run on image 42 with the repaired bundle over the image's is going (53178734531).
+- 2027-01-01T18:16Z Desktop 93 closes without it; it is the first for desktop 94, with a proof against the real service.

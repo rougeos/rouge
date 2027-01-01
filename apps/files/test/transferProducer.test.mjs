@@ -14,7 +14,7 @@ import { TransferQueue } from "../src/transferQueue.ts";
 
 const request = { operation: "copy", source: "Work", destination: "Archive", name: "note" };
 const move = { ...request, operation: "move" };
-const copied = { kind: "copied", completedBytes: 4, isShared: false };
+const copied = { kind: "copied", completedBytes: 4, isShared: false, notKept: [] };
 const canceled = { kind: "canceled" };
 const row = (queue, index = 0) => queue.snapshot().transfers[index];
 
@@ -283,7 +283,7 @@ for (const change of ["renamed", "replaced", "unreadable"]) {
 
     // Stop came too late, even when the disk shared all the data.
     queue.cancel(row(queue));
-    const answer = change === "renamed" ? { kind: "copied", completedBytes: 0, isShared: true } : copied;
+    const answer = change === "renamed" ? { kind: "copied", completedBytes: 0, isShared: true, notKept: [] } : copied;
     call.finish(answer);
     const result = await until(() => row(queue).result);
     assert.equal(row(queue).phase, "completed");
@@ -306,7 +306,7 @@ test("a refresh error does not turn a completed copy into a failure", async t =>
   Object.freeze(changed);
   queue.enqueue(request, binding);
   const call = await until(() => calls[0]);
-  const shared = { kind: "copied", completedBytes: 0, isShared: true };
+  const shared = { kind: "copied", completedBytes: 0, isShared: true, notKept: [] };
   call.finish(shared);
   assert.deepEqual(await until(() => row(queue).result), shared);
   queue.retry(row(queue));

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:04Z
+updated: 2027-01-01T18:21Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T103
@@ -50,3 +50,4 @@ Lean: 2
 - 2027-01-01T13:03Z t3062-icon: head f1f26e7918 on kit/t3062-preview-icon. Canvas entry Apps/Preview, Preview icon: A a loupe over a photograph, B a picture and a page, C a page with a picture; stills taken off screen, light and dark, and looked at. The Mac module for Open Preview is kept (run 53141566951). apps/preview/icon.svg is unchanged. My ranking: B, C, A. Waiting for the coordinator's look.
 - 2027-01-01T13:04Z preview: canvas kit/t3062-preview-icon: Preview icon
 - 2027-01-01T13:04Z asked: Which icon should Preview have? Open Preview shows all three, large, small and in the dock. I recommend B, as it alone says pictures and documents. (1: A, the loupe; 2: B, the picture and the page; 3: C, the page with a picture; 4: None of these, draw others)
+- 2027-01-01T18:21Z Merges cleanly into desktop 93; Preview's types and tests pass; all stills identical, each icon draws. The branch holds the three drawings and their canvas entry only: the chosen one still has to be made the app's icon. Nothing landed.

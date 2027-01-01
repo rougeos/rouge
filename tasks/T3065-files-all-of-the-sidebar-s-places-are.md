@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T14:25Z
+updated: 2027-01-01T19:14Z
 ---
 
 ## Goal
@@ -30,3 +30,5 @@ Seen by Kit, 2027-01-01, in a test on the Mac, 5 times of 40 on main: standardFo
 - 2027-01-01T14:25Z checked: The cause is known, and the test passes 200 times of 200 on the Mac and on Linux, without a longer wait in it
 - 2027-01-01T14:25Z checked: If a person can meet it, a test shows that case too
 - 2027-01-01T14:25Z Read and accepted by the coordinator for desktop 93: kit/t3065-read-ahead, 2fe8ca7f8e.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
+- 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed

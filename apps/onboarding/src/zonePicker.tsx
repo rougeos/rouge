@@ -1,4 +1,4 @@
-import { useState, type FC } from "react";
+import { useLayoutEffect, useState, type FC } from "react";
 import { Column, List, SearchField } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -28,6 +28,8 @@ interface ZonePickerProps {
   readonly zones: readonly string[];
   readonly isDisabled: boolean;
   readonly onChange: (choice: ZoneChoice) => void;
+  /** The search holds words and none of its results is the choice: nothing may go on with another. */
+  readonly onAwaitingPickChange: (isAwaitingPick: boolean) => void;
 }
 
 //
@@ -65,7 +67,7 @@ const regionAndCountry = (city: City) =>
   city.region ? t.string`${city.region}, ${city.countryName}` : city.countryName;
 
 export const ZonePicker: FC<ZonePickerProps> = (props) => {
-  const { value, suggestion, zones, isDisabled, onChange } = props;
+  const { value, suggestion, zones, isDisabled, onChange, onAwaitingPickChange } = props;
   const [query, setQuery] = useState("");
   const { search, saved } = useZonePicker(query, value?.number);
   const selected = value?.number === undefined ? value?.zone : `city-${value.number}`;
@@ -124,6 +126,12 @@ export const ZonePicker: FC<ZonePickerProps> = (props) => {
       });
     }
   }
+
+  const isAwaitingPick = query.trim() !== "" && !items.some((row) => row.id === selected && !row.isDisabled);
+  useLayoutEffect(() => {
+    onAwaitingPickChange(isAwaitingPick);
+    return () => onAwaitingPickChange(false);
+  }, [isAwaitingPick, onAwaitingPickChange]);
 
   const choose = (id: string) => {
     const row = items.find((item) => item.id === id);

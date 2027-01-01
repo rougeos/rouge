@@ -2147,11 +2147,26 @@ shares no build with the renderer.
     has read its first state, nor once it has left its feed unread for 5 s, until it has read all of
     it. A request of the shell's own pieces needs no such piece.
   - Which app it is, is never the app's own word. In a sandbox it is the id the sandbox gave. A program
-    outside one is the app its unit is named after, if the image has a desktop entry of that id: the
+    outside one is the app its unit is named after, if the image has such an app (below): the
     unit it ran in when it connected (`app-ID.service`, `app-ID@….service`, `app-ID-….scope` or, for
     all that is in it, `app-ID.slice`, each with or without a launcher's name before the id). So what is
     started in a terminal is the terminal. Anyone else is not counted, and the log says so once for a
     connection.
+  - **Which unit names give an app** (`app_by_unit`, T3083). The image has the app if it has a desktop
+    entry of that id in `/usr/share/applications`, or declares it: `kit.id` in a
+    `/usr/lib/rouge/apps/*/package.json` that says `kit.hasWindow: true`. The declarations are read once,
+    the first time one is needed; a broken one is logged and skipped. A piece of the desktop says
+    `hasWindow: false`, so it is no app by this. A person's own folders do not count.
+    - What the id gives, besides being counted here: a row in the apps' list (the dock, Force Quit),
+      Quit from the dock and the bar's menu, Hide by app, a longer wait for its first window
+      (activation.rs), its windows' places and their coming back at the next sign-in, and an End of that
+      one copy where it hangs (questions.rs). All of it is what an app with an entry has; none of it is
+      asked of the person. Game mode and a web link's press go by the sandbox's word alone, and where a
+      file dialog goes by the sandbox's word or the process: this id changes none of them.
+    - A program with neither has no id: the menu under its name has no Quit, for an order names apps
+      by their ids. It quits as the program itself has it, and Force Quit ends it.
+    - An app that is only declared cannot be started by its id (that takes an entry), so one that the
+      last session had open comes back only if something else starts it, as the dev image's session does.
   - The piece's state line carries `"awake":[{"id":"org.example.Video","stopped":false}]`: each app whose
     request holds now, or would if it were not stopped. It is the whole list at each change.
   - The piece says back, one line each, `{"awake":"stop","id":"…"}` or `{"awake":"allow","id":"…"}`. There is

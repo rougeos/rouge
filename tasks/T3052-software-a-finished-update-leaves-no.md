@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T15:07Z
+updated: 2027-01-01T18:56Z
 parent: T851
 ---
 
@@ -30,6 +30,8 @@ The words are also those of a program. A person wants to know whether the app is
 - 2027-01-01T14:07Z Kit has read it and joined it into desktop 92 (kit/joint-92, fbb27e418f).
 - 2027-01-01T14:39Z Confirmed on x86_64 too, on the joined head (53148838178).
 - 2027-01-01T15:07Z done
+- 2027-01-01T18:56Z Image 42, x86_64 hosted (run 53181695451): an app taken back one commit, Update All: 'No updates available.' and 'Recently Updated', no line about a job. A plain update, not one joined while already at work.
+- 2027-01-01T18:56Z Image 42, x86_64 hosted (run 53181695451): an app taken back one commit, Update All: 'No updates available.' and 'Recently Updated', no line about a job. A plain update, not one joined while already at work.
 
 ## Result
 

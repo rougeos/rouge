@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { closeSync, constants, mkdirSync, openSync, readSync, renameSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { copyWithoutReplacing, identifyEntries, openRegularFile } from "../src/index.ts";
+import { copyAttributes, copyWithoutReplacing, identifyEntries, openRegularFile } from "../src/index.ts";
 import { folder, hex, provingPlace } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
@@ -34,7 +34,7 @@ test("a file is copied whole, with its permissions and time", { skip }, async (t
   utimesSync(join(work.path, "Film é.mov"), 1_000_000_000, 1_000_000_000);
   const result = await copy("Film é.mov", Buffer.from("Film copy.mov"));
   t.diagnostic(JSON.stringify(result));
-  assert.deepEqual(result, { kind: "copied", completedBytes: result.isShared ? 0 : bytes.length, isShared: result.isShared });
+  assert.deepEqual(result, { kind: "copied", completedBytes: result.isShared ? 0 : bytes.length, isShared: result.isShared, notKept: [] });
   assert.ok(bytes.equals(await readFile(join(archive.path, "Film copy.mov"))));
   const facts = statSync(join(archive.path, "Film copy.mov"));
   assert.deepEqual([facts.mode & 0o777, facts.mtimeMs], [0o640, 1_000_000_000_000]);
@@ -61,7 +61,7 @@ test("an empty file", { skip }, async (t) => {
   const { work, copy } = await folders(t);
   work.write("a", "");
   const seen = [];
-  assert.deepEqual(await copy("a", "b", { onProgress: (p) => seen.push(p) }), { kind: "copied", completedBytes: 0, isShared: false });
+  assert.deepEqual(await copy("a", "b", { onProgress: (p) => seen.push(p) }), { kind: "copied", completedBytes: 0, isShared: false, notKept: [] });
   assert.deepEqual(seen, ["copying", "finalizing"].map((phase) => ({ phase, completedBytes: 0, totalBytes: 0 })));
 });
 
@@ -176,7 +176,7 @@ test("what is open is copied, whatever has its name by then", { skip: open_.skip
     }
     const result = await copyOpen("b");
     t.diagnostic(`name ${change}: ${JSON.stringify(result)}`);
-    assert.deepEqual(result, { kind: "copied", completedBytes: result.isShared ? 0 : bytes.length, isShared: result.isShared });
+    assert.deepEqual(result, { kind: "copied", completedBytes: result.isShared ? 0 : bytes.length, isShared: result.isShared, notKept: [] });
     assert.ok(bytes.equals(await readFile(join(archive.path, "b"))), change);
     assert.deepEqual(archive.names(), hex("b"));
   }
@@ -262,4 +262,16 @@ test("a mistake in the code rejects", async (t) => {
   await assert.rejects(copyWithoutReplacing(entry, { directory: NaN, name: "a" }), TypeError);
   await assert.rejects(copyWithoutReplacing(entry, { directory: d.handle, name: 1 }), TypeError);
   await assert.rejects(copyWithoutReplacing(entry, { directory: d.handle, name: "b" }, { item: "text" }), TypeError);
+});
+
+test("a folder is given the first one's permissions", { skip: needsNative("copyAttributes").skip }, async (t) => {
+  const { work, archive } = await folders(t);
+  mkdirSync(join(work.path, "Trips"), { mode: 0o750 });
+  mkdirSync(join(archive.path, "Trips"), { mode: 0o700 });
+  work.write("a", "");
+  const [from, to, file] = await Promise.all([open(join(work.path, "Trips")), open(join(archive.path, "Trips")), open(join(work.path, "a"))]);
+  t.after(() => Promise.all([from.close(), to.close(), file.close()]));
+  assert.deepEqual(await copyAttributes(from, to), { kind: "copied", notKept: [] });
+  assert.equal(statSync(join(archive.path, "Trips")).mode & 0o777, 0o750);
+  assert.deepEqual(await copyAttributes(file, to), { kind: "failed", code: "ENOTDIR", side: "from" });
 });

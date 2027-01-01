@@ -13,7 +13,7 @@ const note = (event: object) => appendFileSync(join(root, "events"), JSON.string
 
 await startFiles(join(root, "files"), await openFilesDb(), undefined, undefined, undefined, undefined, server => {
   const ask = async () => {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       note({ asked: i });
       const result = await server.choose({ app: { name: "Mail" }, filters: [], isModal: false, kind: "save", id: `save-${i}`, name: "note.txt" }, {
         signal: new AbortController().signal,

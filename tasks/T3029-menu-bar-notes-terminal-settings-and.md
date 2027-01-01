@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T10:40Z
+updated: 2027-01-01T18:56Z
 parent: T2981
 ---
 
@@ -19,10 +19,13 @@ Take the menu out of the four apps. Command-Q and Quit in the desktop’s menu g
 
 ## Done when
 
-- [ ] The bar shows each app’s name once, for all four
+- [x] The bar shows each app’s name once, for all four
 - [ ] Command-Q and Quit under the app’s name quit each of them; on a Mac the app menu is as before
-- [ ] Seen on an installed image
+- [x] Seen on an installed image
 
 ## Log
 
 - 2027-01-01T10:40Z Not by taking the menus out of the apps: an app with a window answers Command-Q only where its menus have Quit. Kit leaves such a menu out of the bar instead (T3030). This task stays for the look at the four apps on an installed image.
+- 2027-01-01T18:56Z Image 42, x86_64 hosted (runs 53171655252, 53174051692): the bar shows Notes, Terminal, Settings and Task Manager once each. Control-Q and Quit quit Notes, Settings and Task Manager; Terminal quits by Control-Shift-Q and Quit Terminal. The Mac's app menu was not looked at.
+- 2027-01-01T18:56Z checked: The bar shows each app’s name once, for all four
+- 2027-01-01T18:56Z checked: Seen on an installed image
