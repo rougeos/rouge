@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T19:04Z
+updated: 2027-01-01T20:17Z
 ---
 
 ## Goal
@@ -41,3 +41,6 @@ Flatport now publishes self-hosted Freedesktop 26.08, GNOME 51, KDE 6.10, and GL
 - 2027-01-01T19:04Z The owner decided: Flatport is the default before Flathub, also for the parts that apps share, with no list of allowed parts: "What do you mean explicitely allowlisting runtimes? We want flatport to be the default, before flathub. Did we allowlist runtimes for flathub?" (2027-01-01, through lead-coordinator).
   - The word apps-only goes. A part that apps share comes from Flatport first, for apps of Flathub too, and from Flathub when Flatport lacks it. What is installed stays with its source.
   - On the test PC Blender installs from Flatport with today's image once the graphics part is there from Flathub. So nothing else stands in its way.
+- 2027-01-01T19:38Z Pushed base/shared-parts (d3af2e0566 and ba246dc980). The service's tests pass (226 and 3), and the new ones fail without the change. Flatport is now asked first for every runtime; 'apps only' is gone. Waiting for the run with the accounts tests on a built image.
+- 2027-01-01T19:42Z Read by the coordinator, nothing to change: a shared part comes from the first source in the image's order that has it, Flatport before Flathub; Flathub is asked when Flatport has not the part or has not answered after five seconds. Its tests on a built image are running (run 53188979303). It is in image 44.
+- 2027-01-01T20:17Z The owner's decision is recorded: D579, shared parts come from Flatport first.

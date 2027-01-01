@@ -22,9 +22,9 @@ Summary of decisions, operational calls, and milestones handled overnight (2026-
 - **Dev environment container architecture (T2939):** Created OS research task T2939 (with a Sonnet subagent trialing in a real VM) covering Ubuntu LTS + Homebrew + Podman default image, existing distro toolbox images, --userns=keep-id + D198 subuid slicing, nested rootless Podman with bind-mounted store, and parent-scoped container networking.
 - **Overnight M1 Air update discipline:** Coordinated OS + Mac so Image 36 only deploys to the M1 Air after (1) 74/74 CI green, (2) plain arm64 + 16 KiB arm64 T783 account-Trash migration tests pass, (3) Apps T1451 Trash replay passes, and (4) rollback to Image 34 + remote recovery are verified.
 - **Quota & session hygiene:**
-  - Proactively hot-swapped os-coordinator from claude-support (96% 5h) to claude-hello (0% 5h) with zero downtime, keeping OS and Kit on separate Claude accounts.
+  - Proactively hot-swapped os-coordinator from a near-limit account (96% 5h) to a fresh account (0% 5h) with zero downtime, keeping OS and Kit on separate Claude accounts.
   - Rotated kit-coordinator (at 109 MB log after Image 36 pin landed) and apps-coordinator (after >65s Codex compactions) cleanly onto fresh sessions.
-  - Put Apps and Branding on Codex Pro pacing at 75–79% 7d (offloading reviews to AGY claude-sonnet-5-5-high, 92% weekly bonus pool remaining), holding Codex burn to ~1%/hr until switching Apps to Claude Code on fresh claude-min (0% 7d).
+  - Paced Apps and Branding at 75–79% 7d (offloading reviews to an alternate review harness, 92% weekly bonus pool remaining), holding burn to ~1%/hr until switching Apps onto a fresh Claude account (0% 7d).
 
 ## Overnight Landings on main
 

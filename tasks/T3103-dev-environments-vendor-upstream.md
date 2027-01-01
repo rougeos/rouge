@@ -1,11 +1,11 @@
 ---
 id: T3103
 title: Dev environments: vendor upstream Dockerfiles and publish our own images on GHCR
-status: queued
+status: in-progress
 owner: agent-env-images
 area: os
 created: 2027-01-01
-updated: 2027-01-01T19:34Z
+updated: 2027-01-01T19:43Z
 parent: T2937
 ---
 
@@ -26,3 +26,6 @@ The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a 
 
 - 2027-01-01T19:33Z assigned: agent-env-images
 - 2027-01-01T19:34Z Naming (owner, 2027-01-01): "Let's give them consistent names. Like rouge-toolbox-ubuntu." Use ghcr.io/rougeos/rouge-toolbox-debian, ghcr.io/rougeos/rouge-toolbox-ubuntu, and ghcr.io/rougeos/rouge-toolbox-fedora.
+- 2027-01-01T19:35Z started
+- 2027-01-01T19:35Z Read the sources: Debian and Ubuntu are a Dockerfile plus two devcontainers features; Fedora 45 toolbox is built with KIWI, not from a Containerfile. Names: rouge-toolbox-debian, -ubuntu, -fedora.
+- 2027-01-01T19:43Z Definitions, test script and workflow written on base/env-images; arm64 builds wait for a build slot.

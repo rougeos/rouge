@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T18:53Z
+updated: 2027-01-01T20:08Z
 parent: T2621
 ---
 
@@ -38,3 +38,7 @@ Context:
   - A list of repairs goes to the kernel before other people get an image with it.
   - Left: sleep and wake and a forced error on the M1 Air, and the Mac image's build (branch base/neural-engine).
 - 2027-01-01T18:53Z Sleep and wake on the M1 Air pass with the driver loaded: once idle, and once right after a job. The next job gave the same result as before, with no error. Left: the forced error, last, when no work is open there.
+- 2027-01-01T19:37Z The repairs of the driver for the next kernel are read by the coordinator; two small changes are asked before they are pushed.
+- 2027-01-01T19:47Z The driver's repairs are read in their last form and released for the public kernel branch (2c2eb3a54c). Image 44 takes them.
+- 2027-01-01T19:50Z The repaired driver is published in the kernel rev11 and pinned; its image is being built (run 53190524253). The last test on the M1 Air waits for it.
+- 2027-01-01T20:08Z The Mac image with the driver loading by itself is built and its checks pass (run 53183099007). The image to try on the M1 Air is the next one, with the repaired driver in it.

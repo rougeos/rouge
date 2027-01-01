@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2027-01-01T19:29Z
+updated: 2027-01-01T19:50Z
 parent: T2071
 ---
 
@@ -192,3 +192,6 @@ Whoever writes it has not read the source of the existing one, and does not read
   - The decoder driver's repairs go into our kernel (the next revision). A bug report is written for the owner to read and send.
   - Then damaged films and load are tried on the M1 Air. When that is green, the library may go into every image; until then the dev image alone has it.
 - 2027-01-01T19:29Z Pushed 64e3fcf29b to base/video-driver: the driver is built, installed in the image and for sandboxed apps, and named in the product guard. The generic image's keys are unchanged. Run 53188011064 (the Mac image alone) is going.
+- 2027-01-01T19:37Z The decoder's repairs for the next kernel are read by the coordinator; they are pushed after two small changes in the other half. The report for the driver's own project is ready for the owner to read.
+- 2027-01-01T19:40Z The driver is packaged for the dev image for Macs (base/video-driver, 64e3fcf29b): for the image's own players and for apps in a sandbox, with no new right for an app. The build refuses a product image that holds it. Its image is being built (run 53188011064); then it is tried on the M1 Air.
+- 2027-01-01T19:50Z The kernel with the decoder's repairs is published (rev11) and pinned. One image for Macs with it, the video driver and the Neural Engine is being built (run 53190524253); films are tried on the M1 Air with that one.

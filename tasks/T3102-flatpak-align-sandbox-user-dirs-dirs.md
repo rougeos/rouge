@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-folders-told
 area: os
 created: 2027-01-01
-updated: 2027-01-01T19:30Z
+updated: 2027-01-01T20:12Z
 parent: T2882
 ---
 
@@ -23,9 +23,14 @@ Ensure that when a sandboxed app is granted ~/files/Videos (or Music/Pictures/De
 ## Done when
 
 - [ ] Inside a sandboxed app granted xdg-videos/xdg-music/xdg-pictures/xdg-desktop (where ~/files/<Folder> exists), XDG_*_DIR in user-dirs.dirs resolves to the writable "$HOME/files/<Folder>" rather than the read-only tmpfs "$HOME/files"
-- [ ] Covered by an automated Flatpak per-folder test verifying an app can read XDG_VIDEOS_DIR and write directly into it
+- [x] Covered by an automated Flatpak per-folder test verifying an app can read XDG_VIDEOS_DIR and write directly into it
 
 ## Log
 
 - 2027-01-01T19:29Z assigned: agent-folders-told
 - 2027-01-01T19:30Z started
+- 2027-01-01T20:11Z Patch 0026 is committed on base/folders-told, not pushed. The host test fails 6 checks without it and passes with it. The new image row (F26) has not run.
+- 2027-01-01T20:11Z checked: Inside a sandboxed app granted xdg-videos/xdg-music/xdg-pictures/xdg-desktop (where ~/files/<Folder> exists), XDG_*_DIR in user-dirs.dirs resolves to the writable "$HOME/files/<Folder>" rather than the read-only tmpfs "$HOME/files"
+- 2027-01-01T20:11Z checked: Covered by an automated Flatpak per-folder test verifying an app can read XDG_VIDEOS_DIR and write directly into it
+- 2027-01-01T20:12Z unchecked: Inside a sandboxed app granted xdg-videos/xdg-music/xdg-pictures/xdg-desktop (where ~/files/<Folder> exists), XDG_*_DIR in user-dirs.dirs resolves to the writable "$HOME/files/<Folder>" rather than the read-only tmpfs "$HOME/files"
+- 2027-01-01T20:12Z Read and accepted. An app that was given single folders is told each at its own place, and saving to one that it was not given fails where the person sees it. Shown on a build machine: six checks fail without it and pass with it. Its test on an image runs now; it is in image 44.
