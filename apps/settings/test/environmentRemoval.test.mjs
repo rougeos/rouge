@@ -54,7 +54,7 @@ async function asked(t, removal) {
   const plain = (text) => String(text).replaceAll(/[\u2066-\u2069]/g, "");
   return [plain(title), ...plain(description).split("\n\n")];
 }
-const GOES = "Software and files saved only inside it will be deleted.";
+const GOES = "Software and files saved only inside Website will be deleted.";
 
 test("every app linked to it is unlinked, and no other", () => {
   const removal = whatRemoves(environment(["/u/Projects", "/u/Downloads"]), "ready", [
@@ -76,7 +76,7 @@ test("two folders of one name are said by their paths, and unread links are not 
 test("an idle environment's question is one paragraph", async (t) => {
   const removal = whatRemoves(environment(["/u/Projects"]), "ready", []);
   assert.deepEqual(await asked(t, removal), [
-    "Remove “Website”?",
+    "Remove Environment?",
     `${GOES} Your Projects folder will stay.`,
   ]);
 });
@@ -88,7 +88,7 @@ test("one in use has a second paragraph: what ends and who is unlinked", async (
     [linked("Zed", ["a", "b"]), linked("Code", ["a"])],
   );
   assert.deepEqual(await asked(t, removal), [
-    "Remove “Website”?",
+    "Remove Environment?",
     `${GOES} Your folders Projects and Downloads will stay.`,
     "1 shell will end. Zed and Code will be unlinked.",
   ]);
@@ -97,7 +97,7 @@ test("one in use has a second paragraph: what ends and who is unlinked", async (
 test("programs with no shell are said to stop, and many folders are not listed", async (t) => {
   const removal = whatRemoves(environment(["/u/A", "/u/B", "/u/C", "/u/D"], 0, "running"), "ready", []);
   assert.deepEqual(await asked(t, removal), [
-    "Remove “Website”?",
+    "Remove Environment?",
     `${GOES} Your folders will stay.`,
     "What runs in it will stop.",
   ]);

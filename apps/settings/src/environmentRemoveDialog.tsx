@@ -54,10 +54,10 @@ export const EnvironmentRemoveDialog: FC<EnvironmentRemoveDialogProps> = (props)
 
   return (
     <Dialog
-      title={t`Remove “${name}”?`}
+      title={t`Remove Environment?`}
       // Two paragraphs of whole sentences: what goes and stays, then what is in use.
       description={[
-        `${t.string`Software and files saved only inside it will be deleted.`} ${kept}`,
+        `${t.string`Software and files saved only inside ${name} will be deleted.`} ${kept}`,
         lost,
       ]
         .filter(Boolean)
