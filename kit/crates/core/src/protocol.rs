@@ -1379,7 +1379,7 @@ impl Request {
                     None => Vec::new(),
                     Some(files) => serde_json::from_value(files.clone()).map_err(|_| "copy: `files` must be a list of paths")?,
                 };
-                if files.is_empty() && v.contains_key("files") {
+                if files.is_empty() && v.get("files").is_some() {
                     return Err("copy: `files` is empty".into());
                 }
                 let text = match files.is_empty() {
