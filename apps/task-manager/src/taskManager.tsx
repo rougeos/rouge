@@ -354,8 +354,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
               label={t`Search apps`}
               placeholder={t`Find`}
               variant="light"
-              findCommand={isAppWindow ? Find : undefined}
-              isFindDisabled={!!confirmation && confirmation === target}
+              findCommand={isAppWindow && !(confirmation && confirmation === target) ? Find : undefined}
               isDisabled={activity.kind !== "value"}
               testID={`${testID}-search`}
               onChange={text => {

@@ -9,7 +9,6 @@ import { isolated, layoutName, type Accounts, type AddedMethod, type keyboard, t
 import { AddLayoutDialog } from "./addLayoutDialog.tsx";
 import { MAX_METHODS, TYPING_METHODS, useKeyboard } from "./useKeyboard.ts";
 import { useKeyboardLayouts } from "./useKeyboardLayouts.ts";
-import { useSettingsDialog } from "./useSettingsDialog.ts";
 
 //
 // Constants.
@@ -67,7 +66,6 @@ const Actions = tiwi(Row)`
 export const KeyboardPage: FC<KeyboardPageProps> = props => {
   const { accounts, keyboardSettings } = props;
   const { value, refusal, forgetRefusal, forgetting, hasFirst, changes, onCancelForget, onConfirmForget } = useKeyboard(keyboardSettings);
-  useSettingsDialog(!!onConfirmForget);
   const { own, layouts, available } = useKeyboardLayouts(accounts, value.kind === "value" ? value.value.methods : undefined);
   const [isAddingLayout, setIsAddingLayout] = useState(false);
 

@@ -410,7 +410,7 @@ export const AppStore: FC<AppStoreProps> = props => {
             isDisabled={live.store.isLoading} onPress={live.store.reload} />}
           <SearchBox>
             <CommandPlaceContext value={place}>
-              <SearchField findCommand={FindApps} isFindDisabled={isCovered} isDisabled={isEmpty} value={query}
+              <SearchField findCommand={isCovered ? undefined : FindApps} isDisabled={isEmpty} value={query}
                 label={t`Search apps`} variant="light" testID={`${testID}-search`} onChange={search} />
             </CommandPlaceContext>
           </SearchBox>

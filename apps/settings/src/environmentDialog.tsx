@@ -4,7 +4,6 @@ import { t, type Text } from "@rouge-kit/intl";
 import { mayConfirm } from "@rouge-kit/react";
 import type { DevelopmentEnvironment, EnvironmentImage } from "@rouge-kit/system/environments";
 import { EnvironmentFolders } from "./environmentFolders.tsx";
-import { useSettingsDialog } from "./useSettingsDialog.ts";
 
 //
 // Props.
@@ -47,7 +46,6 @@ export const EnvironmentDialog: FC<EnvironmentDialogProps> = (props) => {
     onCancel,
   } = props;
   const [name, setName] = useState(environment?.name ?? "");
-  useSettingsDialog(true);
   const [image, setImage] = useState(() => images.find((item) => item.isDefault)?.id ?? "");
   const [draft, setDraft] = useState<readonly string[]>(() => (projects ? [projects] : []));
   const trimmed = name.trim();

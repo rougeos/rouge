@@ -5,7 +5,6 @@ import { t, Tr } from "@rouge-kit/intl";
 import { isolated, type Network } from "@rouge-kit/system";
 import { AreaTile } from "./areaTile.tsx";
 import { useWifi, type WifiRow } from "./useWifi.ts";
-import { useSettingsDialog } from "./useSettingsDialog.ts";
 
 //
 // Constants.
@@ -64,7 +63,6 @@ export const WifiPage: FC<WifiPageProps> = props => {
     }
   }, [invalid, password]);
 
-  useSettingsDialog(!!prompt);
   return (
     <>
       <Section note={note} isStatus testID="settings-wifi">

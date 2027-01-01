@@ -3,7 +3,6 @@ import { Column, Dialog, List, SearchField } from "@rouge-kit/components";
 import { languageTag, t, useLocale } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { KeyboardLayout } from "@rouge-kit/system";
-import { useSettingsDialog } from "./useSettingsDialog.ts";
 
 //
 // Functions.
@@ -45,7 +44,6 @@ const Found = tiwi(Column)`
 
 export const AddLayoutDialog: FC<AddLayoutDialogProps> = props => {
   const { layouts, onCancel, onAdd } = props;
-  useSettingsDialog(true);
   const { language } = useLocale();
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string>();

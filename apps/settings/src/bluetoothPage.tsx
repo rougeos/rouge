@@ -4,7 +4,6 @@ import { t, Tr } from "@rouge-kit/intl";
 import { deviceName, quotedDeviceName, type Bluetooth } from "@rouge-kit/system/bluetooth";
 import { AreaTile } from "./areaTile.tsx";
 import { linkAction, useBluetoothPage } from "./useBluetoothPage.ts";
-import { useSettingsDialog } from "./useSettingsDialog.ts";
 
 //
 // Props.
@@ -21,7 +20,6 @@ export interface BluetoothPageProps {
 export const BluetoothPage: FC<BluetoothPageProps> = props => {
   const { bluetooth } = props;
   const { value, isOn, pending, failure, warning, onPower, onDevice, onConfirm, onCancel } = useBluetoothPage(bluetooth);
-  useSettingsDialog(!!warning);
   const details = value.kind === "value" ? value.value : undefined;
   const picture = <AreaTile area="bluetooth" hasNoBattery={false} isLarge />;
   const note = pending?.kind === "power" ? (pending.isOn ? t`Turning Bluetooth on…` : t`Turning Bluetooth off…`)

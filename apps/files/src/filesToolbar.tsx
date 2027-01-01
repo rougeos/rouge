@@ -110,7 +110,7 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
       {onQuickLook && <CommandIconButton command={ShowQuickLook} icon={eye} testID={`${testID}-quick-look`} />}
       {onSimplify && <IconButton icon={minimize2} label={t`Show Simple Dialog`} testID={`${testID}-simplify`} onPress={onSimplify} />}
       <SearchBox>
-        <SearchField findCommand={Find} isFindDisabled={!canFind} variant="light" value={search} testID={`${testID}-search`} onChange={onSearch} />
+        <SearchField findCommand={canFind ? Find : undefined} variant="light" value={search} testID={`${testID}-search`} onChange={onSearch} />
       </SearchBox>
     </Toolbar>
   );
