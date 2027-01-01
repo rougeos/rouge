@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T14:28Z
+updated: 2027-01-01T15:37Z
 ---
 
 ## Goal
@@ -40,3 +40,8 @@ Find which ways of opening use it on our image, and have them keep to D239.
 - 2027-01-01T14:27Z checked: Each way a document is opened on the image is listed, with the right the app gets
 - 2027-01-01T14:28Z Read and accepted: Flatpak now forwards a document for reading alone to an app that only shows files. Its rows run on an image next; it goes into image 42.
   - Two other ways stay as they are and get a task of their own: a file dragged or pasted into such an app, and an app that is started over the bus. Neither concerns Preview as it is today.
+- 2027-01-01T15:37Z checked: Each way a document is opened on the image is listed, with the right the app gets
+- 2027-01-01T15:37Z checked: An app that only shows files gets reading only by every one of them, shown on an image
+- 2027-01-01T15:37Z Shown on an image: opened by its desktop entry, as gio open does, an app that only shows files reads the file and cannot change, replace or remove it, also when it could write to it before. An editor still saves. Two ways are left to T3068.
+  - It goes into image 42, whose full run is under way; the task closes when 42 is on main.
+- 2027-01-01T15:37Z unchecked: An app that only shows files gets reading only by every one of them, shown on an image

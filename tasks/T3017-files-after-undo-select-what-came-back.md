@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:10Z
+updated: 2027-01-01T15:33Z
 parent: T2885
 ---
 
@@ -50,3 +50,4 @@ Select what Undo brought back where the folder is still shown, and bring it into
   - Left: an installed image.
 - 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.
+- 2027-01-01T15:33Z Seen on image 41, x86_64 hosted (run 53157703254): from a folder of 90 files scrolled down, after Delete and Control-Z the three files are selected and the list is where it was, in list, icons and columns. Undo from the top of the list brings them into view. Not seen on arm64.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T20:16Z
+updated: 2027-01-01T15:39Z
 blocked: Waiting for OS T2944 and the installed desktop 87 build on both processors. Check setup and sign-in on a fresh TEST installation, spoken feedback with the screen reader, first visible frame, saved choices and restart.
 parent: T118
 preview: canvas kit/t497-round5: Apps/Onboarding/Privacy; Apps/Onboarding/Your first account; Apps/Onboarding/Personal setup; Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Wi-Fi; Apps/Onboarding/Choose a time zone
@@ -705,3 +705,4 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - I asked OS to check the guest exit status and complete results. A partial set of passing results can currently count as a complete run. Keep personal setup separate and both entry points off.
 - 2026-12-31T20:16Z I verified OS’s G52 correction at 03f2efe55f on the image 38 branch. The host keeps the sign-in and restart results separate and requires a successful exit and a completion line for each.
   - I exercised the result reader directly. It accepted the complete report and rejected all six incomplete or failed reports, including an early exit with status zero. This checks the reader only. The installed trials on both processors are still pending.
+- 2027-01-01T15:39Z Image 40, x86_64: Setup was walked by keyboard from a clean installation to a signed-in desktop, with and without a network (runs 53135906803, and G52 of the full run 53133603452). The image still does not start it by itself and has no personal setup; screen reader speech and arm64 not seen.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T14:26Z
+updated: 2027-01-01T16:11Z
 blocked: Is Task Manager’s warning clear without covering the last CPU reading? Open the “Quit failure” preview. The banner below Journal says Waveform is not responding. Click Dismiss, select Waveform and click Quit. Check Journal’s CPU reading when the banner returns. Only sample apps are shown.
 waiting: the owner
 parent: T506
@@ -75,3 +75,5 @@ Keep Quit / Force Quit quiet on success (no brief bottom status strip while the 
 - 2027-01-01T14:03Z Seen on the M1 Air with image 40: Quit ends Notes. Force Quit brought no question once, right after the app’s start; being repeated (T3028).
 - 2027-01-01T14:07Z A fault on the M1 Air with image 40, 2 of 2: Notes is quit, started again, picked at once and Force Quit pressed; no question comes. The same steps work on the test PC and in the virtual machine. The next run on the Air notes what the window says at that moment.
 - 2027-01-01T14:26Z Explained: on an app just started the selection in Task Manager is let go silently, so Force Quit is gray and asks nothing. Ten other tries on the M1 Air, after the first readings had come, asked each time. The repair has its own task.
+- 2027-01-01T15:39Z Image 40 in an x86_64 virtual machine (runs 53151714433, 53154104640, 53157294567): quit in Task Manager, start Notes, pick it at once, Force Quit — the question came every time, 38 tries in all. Nothing seen that matches the Air.
+- 2027-01-01T16:11Z Run 53160155989: 30 more tries, the question came every time (68 in all). But after a re-sort Task Manager's accessibility tree kept the old row places: screen showed Notes second, the tree said third, and a press at the tree's place selected Files (pictures tm-missed-0-*). A script that aims by the tree, as the Air batch does, can press another row than it names: compare with a picture there.

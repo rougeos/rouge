@@ -31,11 +31,19 @@
 - Command-F in every app with a search field (T3055). Command-Q in Preview (T3061).
 - From Kit: an open dialog holds the commands of its window (T3058), the keyboard in the dock’s card (T3048), a full battery says 100% (T3050).
 
-**For desktop 93, in work:**
+**For desktop 93, joined and in its runs:**
 
-- Joined: an app picked just after its start stays picked in Task Manager (T3067); Files reads all its places ahead (T3065).
-- In their last runs: an editor installed while Settings is open (T3064), the keyboard in Setup’s time zone panel (T2999).
-- A sweep on image 40 through the older tasks that only wait to be seen installed, Files and the other apps.
+- An app picked just after its start stays picked in Task Manager (T3067). Files reads all its places ahead (T3065). The page of linked editors stays as it is read again (T3064). Setup’s time zone panel has the keyboard (T2999).
+- From Kit: a Save dialog that grows stays on the screen (T3070), the order of Files’ windows after the desktop’s Quit (T3057).
+
+**For desktop 94, in work, in this order:**
+
+1. **Copy and Paste in Files (T3072).** The installed Files cannot copy or move anything yet. The window for transfers that the owner approved (T797) was built and never landed; it is brought over with Copy and Paste for files, over the system’s clipboard (T3076, Kit). Folders come right after, as no folder copy is written. Then the notice after an interruption (T1689, the owner), Copy To and Move To, other apps, drags (D563) and other disks (D548).
+2. A second press on Install no longer cancels it (T3074).
+3. Return in a Save dialog with its list open saves (T3071), by a rule for every list of Kit’s.
+4. A long destination is shown whole in the small Save dialog (T948), drawn for the owner first.
+
+**Being checked:** image 41 in virtual machines and on the M1 Air; an editor from Software linked to an environment (T2980). The sweep of older tasks on image 40 is done; what it left needs arm64, and goes into the Air’s next batch: Preview, Cosmos, Developer Mode turned off (T3028).
 
 **Ready, each waiting for the owner’s answer.** They land in this order:
 

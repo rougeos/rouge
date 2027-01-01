@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T14:50Z
+updated: 2027-01-01T16:17Z
 ---
 
 ## Goal
@@ -108,3 +108,4 @@ It never touches the account or the files of the person whose computer it is, pl
 - 2027-01-01T14:26Z Third turn on the M1 Air, image 40, Task Manager alone: the missing question is explained. An app picked in its first 2 to 3 seconds does not stay picked. 10 of 10 later tries asked, and Force Quit ends the app.
 - 2027-01-01T14:49Z Head 26e8ad3723 rehearsed (run 53151753693): part f and the sleep halves with --sleep-by login pass; the dropped selection is named as T3067. The batch's work is done until the Air runs again.
 - 2027-01-01T14:50Z The batch’s last head for now, 26e8ad3723, rehearsed for the parts that changed (53151753693). Next on the Air with image 41, then with the first image that has desktop 93.
+- 2027-01-01T16:17Z Part h written on kit/t3028-air-42 (a079317d07; 26e8ad3723 untouched): Preview, Cosmos, ten quick picks, Developer Mode off and on again; part f presses Notes' row and judges by what is selected (T3075). Rehearsal gh-53164657494 on the x86_64 TEST image of run 53138396869 (image 41's content).

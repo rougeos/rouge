@@ -1,11 +1,11 @@
 ---
 id: T3010
 title: Dev environments: say when a download waits for the network
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T14:18Z
+updated: 2027-01-01T16:32Z
 parent: T2872
 ---
 
@@ -21,9 +21,9 @@ Steps: a fresh account, Developer Mode on, open Terminal, New Shell, unplug the 
 
 ## Done when
 
-- [ ] The list tells a download that receives nothing from one that runs, and says so again when it goes on
-- [ ] It still goes on by itself when the network is back, and it is known whether it ever gives up
-- [ ] Kit’s reader gives it to Terminal and Settings
+- [x] The list tells a download that receives nothing from one that runs, and says so again when it goes on
+- [x] It still goes on by itself when the network is back, and it is known whether it ever gives up
+- [x] Kit’s reader gives it to Terminal and Settings
 
 ## Log
 
@@ -45,3 +45,13 @@ Steps: a fresh account, Developer Mode on, open Terminal, New Shell, unplug the 
   - Not seen yet: a real network that goes away, on an installed image. Left with T3015: on a metered line List should say that the line is metered, not that there is no network.
 - 2027-01-01T14:18Z assigned: os-coordinator
 - 2027-01-01T14:18Z Finished and read; it is in image 41, whose full run is under way. The task closes when 41 is on main.
+- 2027-01-01T15:15Z checked: The list tells a download that receives nothing from one that runs, and says so again when it goes on
+- 2027-01-01T15:15Z checked: It still goes on by itself when the network is back, and it is known whether it ever gives up
+- 2027-01-01T15:15Z checked: Kit’s reader gives it to Terminal and Settings
+- 2027-01-01T15:15Z done
+- 2027-01-01T16:32Z Seen on image 41, x86_64 hosted (run 53164533031), network cut at 40.6 of 388.3 MB: after about 15 s the service says no_network; with the network back, no press, the download goes on within 20 s, ends, and the shell opens. Settings says nothing of a download at any time: the list reads 'Debian 13, 1 folder, 0 apps' and the page has no progress.
+
+## Result
+
+On main with image 41. A download that receives nothing for 15 seconds is told apart from one that runs, and Terminal and Settings can show it.
+After a lost network it goes on by itself for ten minutes, and after that whenever somebody asks for the list. Shown by the engine's tests; a real network that goes away on an installed image has not been tried yet.

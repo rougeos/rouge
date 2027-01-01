@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T15:02Z
+updated: 2027-01-01T16:21Z
 blocked: Waiting for review of the interrupted transfer notice in T1689. Apply the approved layout to real transfers and repeat both Linux checks before landing.
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
@@ -478,3 +478,4 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T23:25Z Desktop 82 is on main at 3fe5ae3bbe. Kit confirmed the Apps group is clear to land once the T1689 issue is resolved. The green run at 219fab65c9 still has the old notice.
 - 2026-12-30T23:25Z blocked: Waiting for review of the interrupted transfer notice in T1689. Apply the approved layout to real transfers and repeat both Linux checks before landing.
 - 2027-01-01T15:02Z Image 40 (desktop 90): no person can start a transfer in the installed Files (no menu item, shortcut or drag; useTransferSelection has no caller). The installed check of the accepted design waits for that piece.
+- 2027-01-01T16:21Z Comes to main with Copy and Paste in Files (T3072): the approved window, the summary in the sidebar, a taken name and the question at Quit. The notice after an interruption (T1689) no longer holds it back.

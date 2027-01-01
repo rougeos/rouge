@@ -1571,8 +1571,9 @@ def t_play():
               "Podman, and then from an ordinary unit. Then, from a second such unit (os/tests/open-read-only-guest.py), the "
               "framework's opener, as Files calls it, gives a fresh file each to two tests' apps that ask for no folder and "
               "differ only in the tag opens-read-only (D239): the one with the tag reads its file and cannot write, shorten, "
-              "replace or remove it, the one without saves it, and neither reads the file beside it; judged from the apps' "
-              "words and from the files in the person's folder")
+              "replace or remove it, the one without saves it, and neither reads the file beside it. The same holds when "
+              "`gio launch` runs the desktop entry that Flatpak exports, as `gio open` does, and for a file that the "
+              "tagged app was let write before; judged from the apps' words and from the files in the person's folder")
     checks11, ev11 = {}, []
     # G13, recorded from the same machine and session (task T896).
     title13 = "The keyboard's light has one writer: UPower's own setter is refused, and the login service's works"

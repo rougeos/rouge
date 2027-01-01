@@ -531,6 +531,7 @@ impl Device {
             (l.activate_by_passphrase)(self.cd, n.as_ptr(), CRYPT_ANY_SLOT, secret.as_ptr().cast(), secret.len(),
                                        ACTIVATE_FLAGS)
         });
+        crate::changed::ring();
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
         }
@@ -548,6 +549,7 @@ impl Device {
         let r = timed("opening the volume", || unsafe {
             (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), ACTIVATE_FLAGS)
         });
+        crate::changed::ring();
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
@@ -780,6 +782,7 @@ pub fn deactivate(name: &str) -> Res<()> {
     let n = cstr(name)?;
     // SAFETY: no context needed to close by name.
     let r = unsafe { (l.deactivate_by_name)(std::ptr::null_mut(), n.as_ptr(), 0) };
+    crate::changed::ring();
     if r < 0 {
         return Err(err(&format!("close {name}"), r));
     }
