@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T12:19Z
+updated: 2027-01-01T15:07Z
 parent: T2837
 ---
 
@@ -30,3 +30,4 @@ The background follows what the compositor says. The sign-in screen has no perso
   - Left: on a laptop, next to nothing drawn while locked with reduced motion on
 - 2027-01-01T12:19Z started
 - 2027-01-01T12:19Z checked: With reduced motion on for the person, the locked screen's background stands still, in a check that is red before
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42

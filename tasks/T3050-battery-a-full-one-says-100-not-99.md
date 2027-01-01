@@ -5,7 +5,7 @@ status: queued
 owner: T3046 agent
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T12:14Z
+updated: 2027-01-01T15:07Z
 parent: T2223
 ---
 
@@ -24,3 +24,6 @@ Where the service says that the battery is full and it is within a few percent o
 
 - 2027-01-01T12:14Z assigned: T3046 agent
 - 2027-01-01T12:14Z T3049 (Apps) was the same and is closed. Goes with T3046's agent, as its own commit, for desktop 92: full and 95% or more is told as 100%; a battery held lower keeps its number.
+- 2027-01-01T13:39Z Done on branch kit/t3046-at-rest (commit 62b616ba58): a battery that says full at 95 or more is told as 100, with unit tests (99.06 full, 80 full, 99.06 discharging). For review and landing by the coordinator.
+- 2027-01-01T14:05Z Read by the coordinator and joined into desktop 92 (f2c1c47141). Left: seen on the M1 Air
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42

@@ -2,10 +2,10 @@
 id: T3030
 title: Menu bar: an app's own menu that holds only Quit is not shown beside the app's name
 status: in-progress
-owner: t3030-name-once
+owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T13:10Z
+updated: 2027-01-01T14:50Z
 parent: T2981
 ---
 
@@ -54,3 +54,5 @@ One question: Files and Preview have no such menu. Does Command-Q quit them on o
   - Nothing tried on an installed image. Ready for review; not landed.
 - 2027-01-01T13:10Z checked: A check reads the bar of an app in a sandbox
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41
+- 2027-01-01T14:50Z On main since desktop 91. Nobody works on it now: it waits for image 41, to be seen once there, and is then closed
+- 2027-01-01T14:50Z assigned: kit-coordinator
