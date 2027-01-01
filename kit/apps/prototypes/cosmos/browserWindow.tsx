@@ -165,6 +165,14 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
       ...profile.pinned.map(item => ({ item, kind: t.string`Pinned Tab`, run: () => openPinned(item.id) })),
       ...bookmarksOf(profile.bookmarks).map(item => ({ item, kind: t.string`Bookmark`, run: () => openBookmark(item.id) })),
     ];
+    // A page that a tab, a pinned tab or a bookmark already offers is not listed a second time.
+    const offered = new Set([
+      ...openTabs.filter(tab => tab !== current).map(tab => tab.history[tab.index]?.address),
+      ...items.filter(({ item }) => item !== owner).map(({ item }) => {
+        const tab = tabOf(item.id);
+        return (tab?.history[tab.index] ?? item.page).address;
+      }),
+    ]);
     const actions: Action[] = [
       // Opened on a page, the first row is that page: Return on the untouched address stays.
       ...(page && !isForNewTab
@@ -202,7 +210,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
         id: `profile:${item.id}`, icon: item.icon, title: t.string`Switch to ${item.name}`, detail: t.string`Profile`,
         run: () => selectProfile(item.id),
       })),
-      ...pages.filter(item => item !== page).map(item => ({
+      ...pages.filter(item => item !== page && !offered.has(item.address)).map(item => ({
         id: `page:${item.address}`, icon: item.icon, title: item.title, detail: item.address, run: () => open(item),
       })),
     ];
