@@ -162,6 +162,7 @@ def two_copies(d, manager):
     time.sleep(1.2)
     named = SENTENCE.format("Film") in d.words()
     d.key(TAB)
+    d.key(TAB)
     d.key(SPACE)
     heard = manager.hears(COPIES[0])
     # (Whatever else it is asked in the same breath.)
