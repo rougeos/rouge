@@ -423,6 +423,8 @@ class Rules(unittest.TestCase):
     def note_of_a_change(self):
         """The note of a change, locked as the account service holds it, and the
         real flock for the rules."""
+        if not shutil.which("flock"):
+            self.skipTest("needs flock, which a Mac has not")
         os.unlink(os.path.join(self.t, "bin/flock"))
         self.put("run/rouge/accounts/changing", "")
         note = open(os.path.join(self.t, "run/rouge/accounts/changing"))

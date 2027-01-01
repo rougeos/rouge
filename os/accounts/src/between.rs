@@ -69,7 +69,7 @@ use crate::sleep::{self, Mark, Sleeps};
 use crate::turns::hung_up;
 use crate::util;
 use serde_json::json;
-use std::io::{self, Write};
+use std::io;
 use std::net::Shutdown;
 use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
@@ -1261,7 +1261,7 @@ pub(crate) mod tests {
     // --- the change ------------------------------------------------------------
 
     use serde_json::Value;
-    use std::io::{BufRead, BufReader};
+    use std::io::{BufRead, BufReader, Write};
 
     /// A seat like the login service's: who is in front ("" nobody, "?" the
     /// question has no answer, whoever is asked for), and who was asked for. A
