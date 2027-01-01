@@ -36,7 +36,7 @@ from assistive import assistive  # noqa: E402
 from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
-from shell import window  # noqa: E402
+from sway import window  # noqa: E402
 from launcher import BUNDLE, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
 
 ENTER, ESC, TAB, SPACE = 28, 1, 15, 57

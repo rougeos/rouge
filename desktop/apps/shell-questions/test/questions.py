@@ -42,7 +42,7 @@ from atspi import Announced, Client, said  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import pixel  # noqa: E402
-from shell import window  # noqa: E402
+from sway import window  # noqa: E402
 import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 from switcher import Window  # noqa: E402

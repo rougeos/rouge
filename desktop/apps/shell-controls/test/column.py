@@ -41,7 +41,7 @@ from checks import check, failures  # noqa: E402
 from upower import UPower  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
-from shell import window  # noqa: E402
+from sway import window  # noqa: E402
 from launcher import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
 from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402
 

@@ -69,7 +69,7 @@ from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
-from shell import window  # noqa: E402
+from sway import window  # noqa: E402
 
 BUNDLE = os.path.join(SHELL, "dist", "app.mjs")
 FAULTS = os.path.join(SHELL, "test", "app", "dist", "faults.mjs")

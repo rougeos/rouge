@@ -44,7 +44,7 @@ from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
-from shell import window  # noqa: E402
+from sway import window  # noqa: E402
 from launcher import BUNDLE, OPAQUE, Desktop, ask_ok  # noqa: E402
 sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-menubar", "test"))
 from menubar import settings_stand_in  # noqa: E402

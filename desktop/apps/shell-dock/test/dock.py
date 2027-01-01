@@ -69,7 +69,7 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel  # noqa: E402
 from launcher import BUNDLE, SCREEN, Desktop  # noqa: E402
-from shell import BUNDLE as WINDOW  # noqa: E402
+from sway import BUNDLE as WINDOW  # noqa: E402
 from switcher import Window  # noqa: E402
 
 FILES, MAIL, NOTES, SETTINGS = (f"com.rougeos.{name}" for name in ("Files", "Mail", "Notes", "Settings"))

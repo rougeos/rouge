@@ -45,7 +45,7 @@ from checks import check, failures  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from uses import FakeUses  # noqa: E402
-from shell import log_tail, shown_surface, sway, window, window_y_once_moved  # noqa: E402
+from sway import log_tail, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 BUNDLE = os.path.join(SHELL, "dist", "app.mjs")
 FAULTS = os.path.join(HERE, "app", "dist", "faults.mjs")

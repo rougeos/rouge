@@ -102,7 +102,7 @@ sys.path.insert(0, COMPONENTS_TEST)
 from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer, results_folder  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
-from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
+from sway import colour_at, log_tail, near_on_screen as near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
 from uses import FakeUses  # noqa: E402
 
