@@ -8,7 +8,7 @@ import environments as envs
 import measure
 from report import check, fact, say, skip
 from session import App, Stop, until
-from shell import Shell, said
+from shell import Shell, said as shell_names
 
 APP = "com.rougeos.Terminal"
 
@@ -186,7 +186,7 @@ def bar_menus(box, app):
         skip("B.menu bar: File, New Tab", str(e))
         return
     got = bar(shell, box.desk)
-    if not check("B.menu bar: Terminal's menus are in the bar", "File" in got and "Edit" in got, said(got)):
+    if not check("B.menu bar: Terminal's menus are in the bar", "File" in got and "Edit" in got, shell_names(got)):
         box.desk.shot("B-bar")
         return
     had = app.screens()
