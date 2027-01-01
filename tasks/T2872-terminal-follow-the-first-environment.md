@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T07:58Z
+updated: 2027-01-01T08:32Z
 blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
 waiting: the owner
 parent: T507
@@ -90,3 +90,5 @@ Keep the selected environment through the wait. If the download fails, explain w
   - A lost network is not said; the download goes on when it is back. That is for the service (T3010).
   - Closing the window ends the wait. Reopened while the download runs, it says that the first shell needs a download and shows no progress. The repair is built in T2987.
   - Open on arm64: reopening while the download runs. The question about the look stays open.
+- 2027-01-01T08:32Z i38-terminal, TEST image 38, arm64: closed and reopened while the download runs, the row says The first shell needs a download and New Shell, also after the download ended; a press then opens the shell. The same as x86_64 (T2987).
+- 2027-01-01T08:32Z The last arm64 steps are in: reopening during the download shows the old sentence there too, and T2987 repairs it. The rest passes on both processors as logged.

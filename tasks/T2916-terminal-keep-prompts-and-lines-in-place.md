@@ -1,12 +1,11 @@
 ---
 id: T2916
 title: Terminal — Keep prompts and lines in place after resizing and reopening a shell
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T08:11Z
-blocked: Waiting for image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
+updated: 2027-01-01T08:32Z
 parent: T507
 ---
 
@@ -22,7 +21,7 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 
 - [x] Reproduce the misplaced output with generated text. Separate a live resize from replay of the same session. Identify where the first difference enters.
 - [x] Keep prior prompts, line breaks and new input in the expected positions after reopening wider or narrower. Preserve session identity and avoid replaying input.
-- [ ] Check both Linux targets and compare the installed pictures and session behavior after the fix.
+- [x] Check both Linux targets and compare the installed pictures and session behavior after the fix.
 
 ## Log
 
@@ -96,3 +95,12 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
 - 2027-01-01T07:57Z i38-terminal, TEST image 38, x86_64: 20, 28, 70 and 120 drags, close and reopen, every line in place and the picture unchanged (run 53104073894). arm64 not run yet: the Mac's machine room was given to OS.
 - 2027-01-01T07:58Z Image 38, installed, x86_64: after 20, 28, 70 and 120 drags with close and reopen, every line is where it was, with no pixel different (53104073894). On image 37 this failed from 20 drags on. arm64 is still to run; it waits for room on the Mac.
 - 2027-01-01T08:11Z OS's checks are through and the Mac has room again: the arm64 drags run now.
+- 2027-01-01T08:32Z i38-terminal, TEST image 38, arm64: 20, 28, 70 and 120 drags, close and reopen, every line in place and the picture unchanged. With x86_64 (run 53104073894) both processors pass on the installed system up to 120 drags. The third Done-when item is met; closing is the coordinator's. Past 160 drags the oldest prompts are known to break.
+- 2027-01-01T08:32Z checked: Check both Linux targets and compare the installed pictures and session behavior after the fix.
+- 2027-01-01T08:32Z done
+
+## Result
+
+Lines and prompts stay where they are after a window is resized, closed and opened again, on an installed system and on both processors. On image 38, 20, 28, 70 and 120 drags with a command every 4 left no pixel different. On image 37 this failed from 20 drags on.
+  - The session service keeps 512 sizes. From about 160 drags in one session the oldest prompts, far up, can still break.
+  - Not tried on the M1 Air’s 16 KiB pages.
