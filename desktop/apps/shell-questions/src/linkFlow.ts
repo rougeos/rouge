@@ -132,6 +132,7 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
   const restartWait = () => {
     stopWaiting();
     drawing += 1;
+    log(`[links] TRACE restart ${drawing} ${new Error().stack?.split("\n").slice(2,4).join(" < ")}`);
     isDrawn = false;
     isWaited = false;
   };
@@ -337,6 +338,7 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
     }
     const mine = sending;
     mine.stop?.();
+    log(`[links] TRACE judged ${isCounted}`);
     if (!isCounted) {
       sending = undefined;
       restartWait();
@@ -351,8 +353,10 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
 
   const send = (input: InputBegan | undefined, choice: Choice) => {
     if (!isArmed(input)) {
+      log(`[links] TRACE dropped: seen ${isSeen()} drawn ${isDrawn} waited ${isWaited} sending ${!!sending} at ${input?.at} armedAt ${armedAt} drawing ${drawing}`);
       return;
     }
+    log(`[links] TRACE sent ${choice} at ${input?.at}`);
     const mine = { choice, press: ++presses, isSent: false, stop: undefined as (() => void) | undefined };
     sending = mine;
     item = { ...item!, failure: undefined };
@@ -411,13 +415,16 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
       return () => listeners.delete(listener);
     },
     drawn: (of) => {
+      log(`[links] TRACE drawn() ${of} now ${drawing} isDrawn ${isDrawn} seen ${isSeen()}`);
       if (of !== drawing || isDrawn || !isSeen()) {
         return;
       }
       isDrawn = true;
+      log(`[links] TRACE drawn ${of}`);
       stopWaiting = after(IN_SIGHT, () => {
         isWaited = true;
         armedAt = now();
+        log(`[links] TRACE armed ${of} ${armedAt}`);
       });
     },
     choose: (environment, input) => {
