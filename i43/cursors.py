@@ -27,17 +27,22 @@ part_ = lambda n, b: struct.pack(">I", len(b)) + n + b + struct.pack(">I", zlib.
 RED = (b"\x89PNG\r\n\x1a\n" + part_(b"IHDR", struct.pack(">IIBBBBB", 32, 32, 8, 2, 0, 0, 0))
        + part_(b"IDAT", zlib.compress((b"\0" + bytes((230, 0, 0)) * 32) * 32)) + part_(b"IEND", b""))
 HTML = HTML.replace("url(/red.png)", "url(data:image/png;base64," + base64.b64encode(RED).decode() + ")")
-URL = "data:text/html;base64," + base64.b64encode(HTML.encode()).decode()
-p.sh("systemd-run --user --quiet --collect --unit=i43-cosmos flatpak run --env=COSMOS_START_URL='" + URL + "' " + COSMOS)
+p.sh("mkdir -p web && echo " + base64.b64encode(HTML.encode()).decode() + " | base64 -d > web/c.html")
+p.sh("systemd-run --user --quiet --collect --unit=i43-web --working-directory=$HOME/files/web python3 -m http.server 8000 --bind 0.0.0.0")
+time.sleep(2)
+ip = p.sh("ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -1").strip()
+say("page served at", ip, p.sh(f"curl -s -o /dev/null -w '%{{http_code}}' http://{ip}:8000/c.html; true", check=False))
+p.sh(f"systemd-run --user --quiet --collect --unit=i43-cosmos flatpak run --env=COSMOS_START_URL=http://{ip}:8000/c.html " + COSMOS)
 p.until("cosmos", lambda u: wins(p, COSMOS, read=False), 90)
 time.sleep(12)
 p.ui()
 w = wins(p, COSMOS)[-1]
 p.shot("cosmos-open")
+say("server log:", p.sh("journalctl --user -u i43-web -o cat | tail -5", check=False))
 say("window", w, "tree", [(n[0], n[1], n[2], n[3]) for n in p.nodes("Cosmos") if n[0]][:30])
 # The page's own place in the window: below the browser's toolbar; set by I43_TOP if the picture shows otherwise.
 toolbar = next((n for n in p.nodes("Cosmos") if str(n[0]).endswith("-toolbar")), None)
-top = (toolbar[3][1] + toolbar[3][3]) if toolbar else 52
+top = (toolbar[3][1] + toolbar[3][3]) if toolbar else 44
 say("page top taken as", top)
 x0, y0 = w["x"], w["y"] + top
 for i, k in enumerate(KINDS):
