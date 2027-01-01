@@ -2,7 +2,7 @@
 // Then: "On light mode, the grey blends too much into the background at the top. We need a stronger
 // border or stronger top highlight. For the colorful pills, the top highlights is very visible in dark
 // mode (good!) but not at all in light mode." So: A and B, and Rich, each with today's edge beside two
-// others. Only light changes; dark is today's. Drawn here only: the frames are the library's, with
+// others, a soft and a clear one. Only light changes; dark is today's. Drawn here only: the frames are the library's, with
 // these buttons put in the header's place, Peek's panel is a copy of the one on its branch (T650), and
 // nothing in the library changes.
 import { useState, type FC, type ReactNode } from "react";
@@ -22,7 +22,7 @@ import { WallpaperField } from "./wallpaperField.tsx";
 //
 
 type Strength = "faint" | "middle";
-type Edge = "today" | "rim" | "shine";
+type Edge = "today" | "soft" | "clear";
 type Kind = "close" | "minimize" | "zoom";
 type State = "rest" | "signs" | "pressed";
 type Ground = "plain" | "material" | "sidebar" | "peek";
@@ -41,9 +41,16 @@ const STRENGTHS: readonly { readonly strength: Strength; readonly short: string 
 
 const EDGES: readonly { readonly edge: Edge; readonly name: string }[] = [
   { edge: "today", name: "Today's top edge" },
-  { edge: "rim", name: "1 · Darker rim at the top (my pick)" },
-  { edge: "shine", name: "2 · Stronger highlight" },
+  { edge: "soft", name: "Soft" },
+  { edge: "clear", name: "Clear (my pick)" },
 ];
+
+// The two strengths, light only: how much darker the rim and how much lighter the line under it than
+// a colored button's face, and on a gray one the black and white of the same two lines.
+const LINES = {
+  soft: { rim: -0.09, line: 0.2, grayRim: "#0000001f", grayLine: "#ffffffa6" },
+  clear: { rim: -0.14, line: 0.3, grayRim: "#00000030", grayLine: "#ffffffe6" },
+} as const;
 
 // The default yellow first, then the five others the accent's rule is held to (kit/design/accent.md).
 const ACCENTS: readonly Accent[] = [
@@ -334,7 +341,7 @@ const Face = tiwi.view`
 `;
 
 // Lies over the disc: its light from above, its inner edges, and what a press adds. "Today" is the
-// last sheet's; "rim" and "shine" change light only, and keep today's dark.
+// last sheet's; the two strengths that change light only are made from the button's color, below.
 const Coat = tiwi.view`
   absolute
   inset-0
@@ -349,35 +356,12 @@ const Coat = tiwi.view`
         dark:from-[rgb(255_255_255/0.1)]
         dark:to-[rgb(0_0_0/0.08)]
       `,
-      even: `
-        bg-linear-to-b
-        from-[rgb(0_0_0/0.14)]
-        to-[rgb(255_255_255/0.2)]
-        dark:from-[rgb(255_255_255/0.1)]
-        dark:to-[rgb(0_0_0/0.08)]
-      `,
       richToday: `
         shadow-[inset_0_0.5px_0_rgb(255_255_255/0.18),inset_0_-0.5px_0.5px_rgb(0_0_0/0.24),inset_0_0_0_0.5px_rgb(0_0_0/0.08)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.24),inset_0_-0.5px_0.5px_rgb(0_0_0/0.3)]
       `,
-      richRim: `
-        shadow-[inset_0_1.5px_0_rgb(255_255_255/0.65),inset_0_0.75px_0_rgb(0_0_0/0.24),inset_0_-0.5px_0.5px_rgb(0_0_0/0.24),inset_0_0_0_0.5px_rgb(0_0_0/0.08)]
-        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.24),inset_0_-0.5px_0.5px_rgb(0_0_0/0.3)]
-      `,
-      richShine: `
-        shadow-[inset_0_1px_0_rgb(255_255_255/0.7),inset_0_2px_1px_rgb(255_255_255/0.25),inset_0_-0.5px_0.5px_rgb(0_0_0/0.24),inset_0_0_0_0.5px_rgb(0_0_0/0.08)]
-        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.24),inset_0_-0.5px_0.5px_rgb(0_0_0/0.3)]
-      `,
       grayToday: `
         shadow-[inset_0_0.5px_0_rgb(255_255_255/0.35),inset_0_-0.5px_0.5px_rgb(0_0_0/0.14)]
-        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),inset_0_-0.5px_0.5px_rgb(0_0_0/0.2)]
-      `,
-      grayRim: `
-        shadow-[inset_0_1.5px_0_rgb(255_255_255/0.85),inset_0_0.75px_0_rgb(0_0_0/0.28),inset_0_-0.5px_0.5px_rgb(0_0_0/0.14)]
-        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),inset_0_-0.5px_0.5px_rgb(0_0_0/0.2)]
-      `,
-      grayShine: `
-        shadow-[inset_0_1px_0_rgb(255_255_255),inset_0_1.5px_0.5px_rgb(255_255_255/0.4),inset_0_-0.5px_0.5px_rgb(0_0_0/0.14)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),inset_0_-0.5px_0.5px_rgb(0_0_0/0.2)]
       `,
       held: "bg-fill-3",
@@ -531,17 +515,22 @@ const Disc: FC<DiscProps> = props => {
   const { edge, accent, strength, kind, isGray, hasSign, isHeld } = props;
   const index = KINDS.indexOf(kind);
   const face = { l: richShade(accent.l, index), d: richShade(accent.d, index) };
-  // The highlight of "shine" stands on the button's own color, not on a lighter top.
-  const top = { l: edge === "shine" ? face.l : lighten(face.l, 0.055), d: lighten(face.d, 0.055) };
+  const top = { l: lighten(face.l, 0.055), d: lighten(face.d, 0.055) };
   const bottom = { l: lighten(face.l, -0.035), d: lighten(face.d, -0.035) };
-  const edgeCoat = isGray
-    ? ({ today: "grayToday", rim: "grayRim", shine: "grayShine" } as const)[edge]
-    : ({ today: "richToday", rim: "richRim", shine: "richShine" } as const)[edge];
+  // Half a point each, and gone by the sides: the line first, the rim over it. Dark is today's.
+  const lines = edge === "today" ? undefined : LINES[edge];
+  const shadow = lines === undefined ? undefined : [
+    [0, 1, 0, 0, { l: isGray ? lines.grayLine : lighten(face.l, lines.line), d: "#00000000" }, true],
+    [0, 0.5, 0, 0, { l: isGray ? lines.grayRim : lighten(face.l, lines.rim), d: isGray ? "#ffffff33" : "#ffffff3d" }, true],
+    [0, -0.5, 0.5, 0, { l: isGray ? "#00000024" : "#0000003d", d: isGray ? "#00000033" : "#0000004d" }, true],
+    ...(isGray ? [] : [[0, 0, 0, 0.5, { l: "#00000014", d: "#00000000" }, true]]),
+  ];
   return (
     <Face $gray={isGray ? strength : undefined} $drop={!isHeld} style={{ fill: isGray ? undefined : face }}>
       {!isGray && !isHeld ? <Coat style={{ grad: { a: 180, s: [[0, top], [1, bottom]] } }} /> : undefined}
-      {isGray && !isHeld ? <Coat $coat={edge === "shine" ? "even" : "glow"} /> : undefined}
-      {!isHeld ? <Coat $coat={edgeCoat} /> : undefined}
+      {isGray && !isHeld ? <Coat $coat="glow" /> : undefined}
+      {!isHeld && shadow === undefined ? <Coat $coat={isGray ? "grayToday" : "richToday"} /> : undefined}
+      {!isHeld && shadow !== undefined ? <Coat style={{ shadow }} /> : undefined}
       {isHeld ? <Coat $coat={isGray ? "held" : "heldRich"} /> : undefined}
       {hasSign ? (
         <Ink $on={isGray ? "gray" : "accent"}>
@@ -775,15 +764,15 @@ const Board: FC = () => {
       <Block>
         <Heading>Rest, signs, middle one pressed, on each window ground</Heading>
         <Row>
-          <Name style={{ w: 40 }}> </Name>
-          {GROUNDS.map(({ ground, name }) => <Caption key={ground} style={{ w: 218 }}>{name}</Caption>)}
+          <Name style={{ w: 60 }}> </Name>
+          {GROUNDS.map(({ ground, name }) => <Caption key={ground} style={{ w: 214 }}>{name}</Caption>)}
         </Row>
-        {EDGES.map(({ edge, name }) => STRENGTHS.map(({ strength, short }) => (
+        {EDGES.map(({ edge }) => STRENGTHS.map(({ strength, short }) => (
           <Across key={edge + strength}>
-            <Name style={{ w: 40 }}>{short + " " + (edge === "today" ? "now" : name[0]!)}</Name>
+            <Name style={{ w: 60 }}>{short + " " + (edge === "today" ? "now" : edge)}</Name>
             {GROUNDS.map(({ ground }) => (
-              <Row key={ground} style={{ w: 218 }}>
-                <Patch ground={ground} wallpaper={wallpaper} w={214} h={32}>
+              <Row key={ground} style={{ w: 214 }}>
+                <Patch ground={ground} wallpaper={wallpaper} w={210} h={32}>
                   <Across style={{ gap: 6 }}>
                     {(["rest", "signs", "pressed"] as const).map(state => (
                       <Strip key={state} edge={edge} accent={ACCENTS[0]!} strength={strength} isGray state={state} />
