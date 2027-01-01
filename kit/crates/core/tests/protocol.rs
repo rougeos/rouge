@@ -199,7 +199,7 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
-    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None, popup: false };
+    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None, popup: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
     assert_eq!(v(Event::MenuItem { number: 12, root: None }), json!({"t": "menuitem", "number": 12}));

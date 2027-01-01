@@ -1153,12 +1153,17 @@ export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: 
 }
 
 /** A key that nothing took, asked of the element of `surface` that has the keyboard, before the
- *  window's listeners (`onUnusedKey`). Returns whether it used it. */
-function askFocused(e: KeyPress, surface: Surface | undefined): boolean {
+ *  window's listeners (`onUnusedKey`). From a popup's surface, only of one inside the popup's node:
+ *  what is behind it may not have been told of losing the keyboard. Returns whether it was used. */
+function askFocused(e: KeyPress, surface: Surface | undefined, popup: number | undefined): boolean {
   for (const node of focused) {
     let top = node;
-    while (top.parent) top = top.parent;
-    if (surfaceOf(top.id) === surface && node.props.onUnusedKey?.(e)) return true;
+    let isInPopup = node.id === popup;
+    while (top.parent) {
+      top = top.parent;
+      isInPopup ||= top.id === popup;
+    }
+    if (surfaceOf(top.id) === surface && (popup === undefined || isInPopup) && node.props.onUnusedKey?.(e)) return true;
   }
   return false;
 }
@@ -1485,7 +1490,7 @@ function handle(m: any, traced = false) {
         const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
         const surface = surfaceOf(m.root);
         // From a popup's surface only the focused element hears it (popups.rs).
-        if (!askFocused(e, surface) && !m.popup) hearKey(e, surface);
+        if (!askFocused(e, surface, m.popup) && m.popup === undefined) hearKey(e, surface);
       } else if (m.t === "navigate") {
         const surface = surfaceOf(m.root);
         for (const l of [...navigateListeners]) if (isFor(l.surface, surface)) l.hear(m.to);

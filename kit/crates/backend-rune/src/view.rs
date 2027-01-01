@@ -195,6 +195,13 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
     }
 }
 
+/// Whether node `id` is a default button, and whether Return can press it now: it takes a press and
+/// is not switched off or inert. What the renderer is told and what a popup asks (popups.rs), so
+/// that the two cannot differ.
+pub(crate) fn default_button(h: &Host, id: NodeId, p: &Props) -> Option<bool> {
+    p.default_action.then(|| p.listens(listen::PRESS) && !p.inert && matches!(h.off(id), Off::No))
+}
+
 /// `row_root`: the element is the root of a list's row (rows::row_root).
 fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>, row_root: bool) -> El {
     h.built.set(h.built.get() + 1);
@@ -742,7 +749,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.default_action {
+    if default_button(h, id, p).is_some() {
         e = e.default_button()
     }
     if let Some(seconds) = p.press_hold {

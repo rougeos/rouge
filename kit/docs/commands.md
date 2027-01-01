@@ -354,7 +354,7 @@ How a key reaches the registry:
    the two), is the window's `key` event. The element that has the focus is asked of it first
    (`onUnusedKey`): so a list, a table or a sidebar with no row chosen takes Return only where there
    is no default button to press (T3071). From a popup's surface, which has no window-level keys, only a
-   Return with no default button in the popup is told, to that element and no further.
+   Return with no default button in the popup is told, to the element inside the popup that has the focus and no further.
    Otherwise `CommandWindow` gives the key to the registry:
    every binding whose stroke matches and whose command has a handler is collected; one is run and
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key

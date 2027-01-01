@@ -926,23 +926,26 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
     // where the popup has no button to take it.
     let root = el().key("kit-popup-root").w_full().h_full().on_key(move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
         if k.key == rune::Key::Enter && !has_default_button(h, id) {
-            crate::keys::on_popup_return(h, k, tx);
+            crate::keys::on_popup_return(h, id, k, tx);
         }
         false
     });
     crate::signals::notes_presses(root, false).child(fit.child(sized)).child(crate::overlay::layer())
 }
 
-/// Whether node `id` holds a default button that can be pressed.
+/// Whether popup `id` holds a default button that Return can press: not one behind an inert or a
+/// switched-off element, nor one in what opens over the popup.
 fn has_default_button(h: &Host, id: NodeId) -> bool {
     let tree = h.tree();
     let mut left = vec![id];
     while let Some(next) = left.pop() {
-        let Some(n) = tree.nodes.get(&next) else { continue };
-        if n.props.default_action && n.props.listens(listen::PRESS) && !n.props.disabled {
+        let Some(n) = tree.nodes.get(&next).filter(|n| next == id || n.props.overlay.is_none()) else { continue };
+        if crate::view::default_button(h, next, &n.props) == Some(true) {
             return true;
         }
-        left.extend(n.children.iter().copied());
+        if !n.props.inert && !n.props.disabled {
+            left.extend(n.children.iter().copied());
+        }
     }
     false
 }
