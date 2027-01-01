@@ -1,6 +1,6 @@
 import { createContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { Text } from "@rouge-kit/intl";
-import { useViewSize, Window, type HostNode, type WindowSize } from "@rouge-kit/react";
+import { useViewSize, Window, type ClosingReason, type HostNode, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -23,7 +23,7 @@ interface FilesWindowProps {
   readonly dialog?: ReactNode;
   readonly children: ReactNode;
   readonly onResizeEnd: (size: WindowSize) => void;
-  readonly onClose: () => void;
+  readonly onClose: (reason?: Exclude<ClosingReason, "ended">) => void;
 }
 
 //
