@@ -40,54 +40,54 @@ def fill(files):
     (files / "Photos" / "in").write_bytes(b"in")
 
 
-def keys(app, files):
-    held = lambda: sorted(p.name for p in files.iterdir())
-    wait_for(lambda: node(app, "files-trash-A.txt"))
-
-    # Return is down from before the question, and repeats.
-    click(app, "files-trash-A.txt")
-    down = subprocess.Popen(["wtype", "-P", "Return", "-s", "2500", "-p", "Return"])
-    time.sleep(0.2)
-    key("ctrl+alt+BackSpace")
-    asked = wait_for(lambda: words(app))
-    down.wait(timeout=10)
-    time.sleep(0.5)
-    say("Return held from before", {"asked": bool(asked), "stillAsking": bool(node(app, QUESTION)), "held": held()})
-    key("Escape")
-    time.sleep(0.5)
-
-    # The same from the row's menu, chosen with a Return that stays down.
-    x, y = centre(app, "files-trash-A.txt")
+def menu(app, name):
+    x, y = centre(app, "files-trash-" + name)
     pointer("move", int(x), int(y))
     pointer("rclick")
-    wait_for(lambda: node(app, "files-trash-context-menu-delete"))
-    key("Up")
-    lit = focused(app)
-    down = subprocess.Popen(["wtype", "-P", "Return", "-s", "2500", "-p", "Return"])
-    down.wait(timeout=10)
-    time.sleep(0.5)
-    say("menu chosen with a held Return", {"lit": lit, "stillAsking": bool(node(app, QUESTION)), "held": held()})
-    key("Escape")
-    time.sleep(0.5)
+    return wait_for(lambda: node(app, "files-trash-context-menu-delete"))
 
-    # The command and a new Return at once, before anybody can have read the question.
+
+def keys(app, files):
+    held = lambda: sorted(p.name[:12] for p in files.iterdir())
+    wait_for(lambda: node(app, "files-trash-A.txt"))
     click(app, "files-trash-A.txt")
-    subprocess.run(["wtype", "-M", "ctrl", "-M", "alt", "-k", "BackSpace", "-m", "alt", "-m", "ctrl", "-k", "Return"], check=True, timeout=10)
-    time.sleep(1.5)
-    say("a new Return right after the command", {"stillAsking": bool(node(app, QUESTION)), "held": held()})
+    say("row pressed", {"focus": focused(app), "states": node(app, "files-trash-A.txt").get("states", [])})
+    for stroke in ("ctrl+alt+BackSpace", "alt+ctrl+BackSpace"):
+        key(stroke)
+        time.sleep(0.6)
+        say("the shortcut " + stroke, {"asking": bool(node(app, QUESTION)), "focus": focused(app)})
+        key("Escape")
+        time.sleep(0.3)
+
+    # Return is down from before the question, and repeats.
+    menu(app, "A.txt")
+    x, y = centre(app, "files-trash-context-menu-delete")
+    pointer("move", int(x), int(y))
+    down = subprocess.Popen(["wtype", "-P", "Shift_L", "-P", "Return", "-s", "2500", "-p", "Return", "-p", "Shift_L"])
+    down.wait(timeout=10)
     key("Escape")
     time.sleep(0.5)
+    say("nothing lost by the set-up", held())
 
-    # The command's own key held down.
+    # The question and a new Return at once, before anybody can have read it.
+    if "A.txt" in held() and not node(app, QUESTION):
+        menu(app, "A.txt")
+        click_then_return(app)
+        time.sleep(1.5)
+        say("a new Return right after the press", {"stillAsking": bool(node(app, QUESTION)), "held": held()})
+        key("Escape")
+        time.sleep(0.5)
+
+    # Space as the question comes up: the focus is on Cancel.
     wait_for(lambda: node(app, "files-trash-B.txt"))
-    click(app, "files-trash-B.txt")
-    subprocess.run(["wtype", "-M", "ctrl", "-M", "alt", "-P", "BackSpace", "-s", "1500", "-p", "BackSpace", "-m", "alt", "-m", "ctrl"], check=True, timeout=10)
-    time.sleep(0.5)
-    say("the command held", {"stillAsking": bool(node(app, QUESTION)), "held": held()})
-    key("Escape")
-    time.sleep(0.4)
+    menu(app, "B.txt")
+    click(app, "files-trash-context-menu-delete")
+    on = wait_for(lambda: words(app)) and focused(app)
+    key("space")
+    time.sleep(0.8)
+    say("Space on the question", {"focus": on, "stillAsking": bool(node(app, QUESTION)), "held": held()})
 
-    # From the search field and from the sidebar.
+    # Return in the search field, with the question up.
     key("ctrl+f")
     time.sleep(0.4)
     on = focused(app)
@@ -95,6 +95,14 @@ def keys(app, files):
     time.sleep(0.6)
     say("with the search field focused", {"focus": on, "asking": bool(node(app, QUESTION))})
     key("Escape")
+    time.sleep(0.4)
+
+
+def click_then_return(app):
+    x, y = centre(app, "files-trash-context-menu-delete")
+    pointer("move", int(x), int(y))
+    pointer("click")
+    subprocess.run(["wtype", "-k", "Return"], check=True, timeout=10)
 
 
 def main(bundle):
@@ -111,15 +119,15 @@ def main(bundle):
                 try:
                     if language == "en":
                         keys(app, files)
-                        click(app, "files-trash-" + long[:250])
-                        key("ctrl+alt+BackSpace")
+                        menu(app, long[:250])
+                        click(app, "files-trash-context-menu-delete")
                         say("long name", wait_for(lambda: words(app)))
                         capture(app, "trash-review-long")
                         key("Escape")
                         continue
                     wait_for(lambda: node(app, "files-trash-Photos"))
-                    click(app, "files-trash-B.txt")
-                    key("ctrl+alt+BackSpace")
+                    menu(app, "B.txt")
+                    click(app, "files-trash-context-menu-delete")
                     say(f"{language} one", wait_for(lambda: words(app)))
                     (files / "other").write_bytes(b"another")
                     (files / "other").rename(files / "B.txt")

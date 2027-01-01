@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { chmod, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { after, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
@@ -359,7 +360,7 @@ test("1: a folder gains a file before the press, and one while it is removed", {
   say("1 folder gains files", { during, left: await readdir(join(a.trash, "Folder")).catch(e => e.code), said: said(ui) });
   if (ui.dialogs().length) { await act(() => ui.dialog().onConfirm()); }
   await pause(500);
-  await ui.select("Folder").catch(() => {});
+  await ui.select("Folder");
   say("1 folder gains files, then", { note: ui.texts().includes("may be missing") });
 });
 test("1: Empty Trash, a later folder gains a file after the press", { skip }, async t => {
@@ -507,6 +508,25 @@ test("3: closed or quit in the middle, and the next start", { skip }, async t =>
   }
 });
 
+test("3: what the other window shows while one removes, and after", { skip }, async t => {
+  const a = await real(t);
+  await a.throwAway("Big", Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`f${i}`, "x"])));
+  for (const name of ["One", "Two"]) await a.throwAway(name, name);
+  await writeFile(join(a.files, "Here"), "h");
+  const cache = a.openCache();
+  const windows = new FilesWindows(await database(t));
+  const first = await shownTrash(t, cache, 3, windows), second = await shownTrash(t, cache, 3, windows);
+  const third = await screen(t, cache, windows);
+  await until(() => third.hasTrash() && third.table().rows.some(r => r.name === "Here"));
+  await question(first, () => first.toolbar().trashActions.onEmpty());
+  await act(() => { first.dialog().onConfirm(); });
+  await act(() => new Promise(r => setTimeout(r, 30)));
+  const now = ui => ({ subtitle: String(ui.toolbar().subtitle), rows: ui.table().rows.length, empty: !!ui.toolbar().trashActions?.onEmpty, undo: !!ui.toolbar().actions.onUndo });
+  say("3 while one removes", { running: cache.isRemovingFromTrash(), first: now(first), second: now(second), elsewhere: now(third) });
+  await pause(2500);
+  say("3 after", { first: now(first), second: now(second), elsewhere: now(third), said: said(first) });
+});
+
 // 4. Undo after a removal.
 test("4: Undo in this window and in another", { skip }, async t => {
   const a = await real(t);
@@ -648,15 +668,17 @@ test("9: 5,000 items", { skip, timeout: 120000 }, async t => {
 test("9: a deep folder, and a stop in it", { skip, timeout: 120000 }, async t => {
   const a = await real(t);
   const make = async (name, levels) => {
-    let handle = await open(a.trash);
-    await mkdir(join(a.trash, name)); let at = `/proc/self/fd/${handle.fd}/${name}`;
-    for (let i = 0; i < levels; i++) {
-      const next = await open(at); await handle.close(); handle = next;
-      at = `/proc/self/fd/${handle.fd}/d`; await mkdir(at);
-    }
-    await handle.close();
+    execFileSync("python3", ["-c", `
+import os, sys
+fd = os.open(sys.argv[1], os.O_RDONLY)
+os.mkdir(sys.argv[2], dir_fd=fd)
+name = sys.argv[2]
+for i in range(int(sys.argv[3])):
+    down = os.open(name, os.O_RDONLY, dir_fd=fd); os.close(fd); fd = down
+    os.mkdir("d", dir_fd=fd); name = "d"
+`, a.trash, name, String(levels)]);
   };
-  for (const levels of [1000, 5000]) {
+  for (const levels of [1000, 3000, 8000]) {
     await make("Deep", levels);
     const cache = a.openCache();
     const items = await cache.confirmTrash((await a.rows(cache)).filter(r => r.id === "Deep"));
