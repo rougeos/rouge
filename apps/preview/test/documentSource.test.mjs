@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { documentSource } from "../src/documentSource.ts";
+import { documentSource, sameDocument } from "../src/documentSource.ts";
 
 let native = !!process.env.CI;
 if (!native) {
@@ -14,6 +14,12 @@ if (!native) {
     // Hostless development checkout.
   }
 }
+
+test("one file is the same document whether its inode number is read signed or not", () => {
+  const facts = { dev: 185n, ino: 16675754222660605905n, size: 1366n, mtimeNs: 1n, ctimeNs: 2n };
+  assert.equal(sameDocument(facts, { ...facts, ino: BigInt.asIntN(64, facts.ino) }), true);
+  assert.equal(sameDocument(facts, { ...facts, ino: facts.ino - 1n }), false);
+});
 
 test("Kit opens the selected document and refuses a replacement or a directory", {
   skip: native ? false : "needs Kit openRegularFile",
