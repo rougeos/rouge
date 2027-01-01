@@ -19,6 +19,15 @@
       "state": "draft",
       "translation": "파일"
     },
+    "WFDXjqF4": {
+      "source": "Edit",
+      "context": "menu title",
+      "where": [
+        "src/taskManager.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "편집"
+    },
     "LMUw1UeG": {
       "source": "App",
       "where": [
