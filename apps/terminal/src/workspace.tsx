@@ -10,13 +10,12 @@ import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
-import { Connection } from "./connection.tsx";
+import { Connection, type OpenShell } from "./connection.tsx";
 import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
 import type { Session } from "./sessions.ts";
 import { Shell } from "./shell.tsx";
 import { useSessions, type Service } from "./useSessions.ts";
-import type { ShellData } from "./useShell.ts";
 import type { WindowState } from "./windowState.ts";
 
 //
@@ -134,12 +133,16 @@ export const Workspace: FC<WorkspaceProps> = props => {
   // Another shell was chosen since the press. The ref is for the wait's end, long after that render.
   const [isAway, setAway] = useState(false);
   const latestAway = useRef(false);
-  const [shells, setShells] = useState(new Map<string, ShellData>());
+  const [shells, setShells] = useState(new Map<string, OpenShell>());
   const [attempts, setAttempts] = useState(new Map<string, number>());
   const latest = useRef(saved?.layout ?? layout);
   const [focusRequest, setFocusRequest] = useState(0);
+  // The arrow keys are walking the row of tabs: the shells they show leave the keyboard there.
+  const [isInTabs, setInTabs] = useState(false);
   const keyboardAt = useRef<"shell" | "menuButton">("shell");
   const isMenuFromShell = useRef(false);
+  // The shell whose context menu is open.
+  const menuPane = useRef<string | undefined>(undefined);
   const metrics = useMetrics("large");
   const { environments, download, problem, isBusy, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
     const previous = latest.current;
@@ -173,7 +176,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
   // Attach only after visiting a workspace. Continue reading all of its panes while other
   // tabs or sessions are in front. Closing a tab removes these keys and detaches its shells.
   const [open, setOpen] = useState(() => new Set(session ? panesOf(session).map(keyOf) : []));
-  const register = useCallback((pair: Session, data: ShellData | undefined) => {
+  const register = useCallback((pair: Session, data: OpenShell | undefined) => {
     setShells(current => {
       const next = new Map(current);
       if (data) {
@@ -220,11 +223,13 @@ export const Workspace: FC<WorkspaceProps> = props => {
     }
     const next = keepPanes({ ...session, activeTab: nextTab ?? session.activeTab }, pair => !closed.includes(pair));
     if (next) {
+      setInTabs(false);
       update(next, closed);
     }
   }
 
   function focusShell() {
+    setInTabs(false);
     setFocusRequest(request => request + 1);
   }
 
@@ -251,6 +256,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
       change({ ...latest.current, sessions });
     } else {
       setMissing(false);
+      setInTabs(false);
       change({ sessions, selected: created.id });
     }
   }
@@ -289,6 +295,9 @@ export const Workspace: FC<WorkspaceProps> = props => {
       const activeTab = isBehind ? target.activeTab : kind === "tab" ? pair.session : tab.id;
       const next = { ...target, tabs, activeTab };
       const added = sessions.map(item => item === target ? next : item);
+      if (!isBehind) {
+        setInTabs(false);
+      }
       change(isBehind ? { ...latest.current, sessions: added } : { selected: next.id, sessions: added });
     });
   }
@@ -298,7 +307,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
   useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });
   // While the history is still arriving, the terminal does none of these.
   const hasScreen = !!active && (active.isLive || !!active.status);
-  useCommandHandler(Copy, () => active?.terminal.copy(), { isEnabled: hasScreen });
+  useCommandHandler(Copy, () => active?.terminal.copy(), { isEnabled: hasScreen && active.hasSelection });
   useCommandHandler(Paste, () => active?.terminal.paste(), { isEnabled: !!active?.isLive });
   useCommandHandler(SelectAll, () => active?.terminal.selectAll(), { isEnabled: hasScreen });
   useCommandHandler(ClearHistory, () => active?.terminal.clearHistory(), { isEnabled: hasScreen });
@@ -334,6 +343,9 @@ export const Workspace: FC<WorkspaceProps> = props => {
     } else if (environment) {
       start(environment.id);
     } else if (sessions.some(item => item.id === id)) {
+      if (id !== selected) {
+        setInTabs(false);
+      }
       setMissing(false);
       lookAway(true);
       acknowledge();
@@ -373,9 +385,13 @@ export const Workspace: FC<WorkspaceProps> = props => {
                 updateTab({ ...tab, activePane: pair.session });
               }
             };
-            // CommandContextMenu asks for its items as a right press opens it, and says nothing
-            // else of the opening. The pane that was pressed is the one its commands act on.
+            // CommandContextMenu asks for its items as a right press opens it. The pane that was
+            // pressed is made the one in use here, before the menu takes the keyboard: after that,
+            // closing it would give the keyboard, and with it the use, back to the other pane.
             const menuItems = () => {
+              if (isInTabs) {
+                setInTabs(false);
+              }
               activate();
               return EDIT_ITEMS;
             };
@@ -384,15 +400,23 @@ export const Workspace: FC<WorkspaceProps> = props => {
                 onFocusWithin={hasFocus => {
                   if (hasFocus) {
                     keyboardAt.current = "shell";
-                  }
-                  if (hasFocus) {
+                    setInTabs(false);
                     activate();
                   }
                 }}>
                 {shell && (
-                  <CommandContextMenu label={EDIT_TITLE} items={menuItems} shouldFill testID={`terminal-menu-${pair.session}`}>
+                  <CommandContextMenu label={EDIT_TITLE} items={menuItems} shouldFill testID={`terminal-menu-${pair.session}`}
+                    // A block: ContextMenu takes what this returns for an effect's cleanup.
+                    onOpenChange={isOpen => {
+                      if (isOpen) {
+                        menuPane.current = pair.session;
+                      } else if (menuPane.current === pair.session) {
+                        menuPane.current = undefined;
+                        focusShell();
+                      }
+                    }}>
                     <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
-                      textSize={11} focusRequest={focusRequest} isInactive={!isSelected} onRefresh={refresh} />
+                      textSize={11} focusRequest={focusRequest} isInactive={!isSelected} isKeyboardElsewhere={isInTabs} onRefresh={refresh} />
                   </CommandContextMenu>
                 )}
               </Pane>
@@ -444,11 +468,13 @@ export const Workspace: FC<WorkspaceProps> = props => {
                   })}
                   selected={tab.id}
                   testID="terminal-tabs"
-                  onSelect={id => {
-                    // A press of the selected tab goes into it: the keyboard returns to its shell.
-                    if (id === session.activeTab) {
+                  onSelect={(id, by) => {
+                    // A press goes into the tab, the selected one too. The arrows stay in the row.
+                    if (by === "press") {
                       focusShell();
-                    } else if (!isBusy) {
+                    }
+                    if (id !== session.activeTab && !isBusy) {
+                      setInTabs(by === "arrow");
                       update({ ...session, activeTab: id });
                     }
                   }}
