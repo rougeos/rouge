@@ -796,6 +796,7 @@ fn gone(h: &mut Host) {
     let slot = h.slot;
     table().windows.retain(|w| w.slot != slot);
     crate::front::set(slot, false);
+    crate::activation::forget(slot);
     // What a batch left it since it last took its share.
     let share = h.program.shares.borrow_mut().remove(&slot);
     unanswered(share.map(|s| s.effects).unwrap_or_default());
@@ -869,6 +870,11 @@ impl<T: Default> PerWindow<T> {
 thread_local! {
     /// The renderer's own window for each of ours, from its making to its release.
     static MADE: RefCell<Vec<(Slot, WindowHandle)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The renderer's own window, once it is made.
+pub(crate) fn made_window(slot: Slot) -> Option<WindowHandle> {
+    MADE.with(|m| m.borrow().iter().find(|(s, _)| *s == slot).map(|(_, w)| w.clone()))
 }
 
 /// Every window goes from the screen, for a process that is ending and has something left to

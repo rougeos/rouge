@@ -601,18 +601,28 @@ pub(crate) fn heard_behind(slot: Slot) {
 /// last, asks for that one while it still has the keyboard as far as anyone knows. So a window that
 /// is "in use" is asked for all the same once another was (T3057). macOS gives no such word, has no
 /// press to keep, and is always asked.
+///
+/// On the drawing thread, and in the turn of the request: what is said to one window's own queue
+/// (`update_if`, `AppHandle::open`) is carried out in the order the windows were made, not in the
+/// order it was said (T3057). The renderer's own window takes its orders in one line with the others'.
 fn bring_slot(slot: Slot) {
-    if let Some(app) = windows::of_slot(slot) {
-        let again = app.clone();
-        app.update_if(move |h: &mut Host, _| {
-            crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{}"#, h.window_in_use));
-            let is_other_asked = ASKED_FORWARD.lock().unwrap().is_other_than(slot);
-            if cfg!(target_os = "macos") || !h.window_in_use || is_other_asked {
-                asked_forward(slot);
-                show(&again);
+    let Some(app) = windows::of_slot(slot) else { return };
+    let is_in_use = crate::activation::is_in_use(slot);
+    crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{is_in_use}"#));
+    let is_other_asked = ASKED_FORWARD.lock().unwrap().is_other_than(slot);
+    if cfg!(target_os = "macos") || !is_in_use || is_other_asked {
+        asked_forward(slot);
+        match windows::made_window(slot) {
+            Some(window) => {
+                crate::trace_window("show-window", "");
+                match take_token() {
+                    Some(t) => window.activate(t),
+                    None => window.open(),
+                }
             }
-            false
-        });
+            // Not made yet: it comes on screen after this turn.
+            None => show(&app),
+        }
     }
 }
 
