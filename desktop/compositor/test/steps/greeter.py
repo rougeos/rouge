@@ -167,6 +167,8 @@ def step(hc, renderer, target, work):
         say(shows((0, None)), f"and another person has theirs (T2984): {seen()}")
         keys(LEFT)
         say(shows(None), f"and it is still so of the first (T2984): {seen()}")
+        heard = are([someone(ann)])
+        say(heard and shows((0, None)), f"until the list says otherwise (T2984): {seen()}")
         a.stop()
         say(shows((0, "cannot")), f"the service gone: the field stays, with its sign: {seen()}")
         a.people, a.last = everyone, tom
@@ -616,8 +618,11 @@ def program(hc, renderer, target, rt, say, right, everyone):
         a.takes, a.says = 0.4, b'{"answer":"unavailable","reason":"old_layout"}\n'
         types("c", hc.ENTER)
         checking = until(lambda t: t["check"] == "checking")
-        over = until(lambda t: (t["check"], t["step"], t["field"], t["typed"], t["people"][0].get("old_layout")) == ("ready", None, False, 0, True))
-        say(checking and over, f"refused as made by an earlier version: out of the check, and no field: {checking}, {of(d.told())}")
+        over = until(lambda t: (t["check"], t["step"], t["typed"], t["people"][0].get("old_layout")) == ("ready", None, 0, True))
+        say(checking and over, f"refused as made by an earlier version: out of the check, and it is told whose account that is: {checking}, {of(d.told())}")
+        types("x")
+        time.sleep(0.3)
+        say(d.answers()["typed"] == 0, f"and nothing is typed for them: {d.told()['typed']}")
         a.takes, a.says = 0, "its answer"
         text = json.dumps(d.lines()) + open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
         say(right not in text and right[:6] not in text, "and never what is typed")

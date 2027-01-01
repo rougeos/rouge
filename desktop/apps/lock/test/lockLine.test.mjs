@@ -280,8 +280,10 @@ if (process.argv[2] === "program") {
 
   test("of a person's row that an earlier version made their account; a row that says nothing of it did not", async () => {
     const people = [{ ...ANN, old_layout: true }, { ...TOM, old_layout: "yes" }, { ...ANN, user: "eve" }];
-    const { saw } = await greeter({ people });
+    const { saw } = await greeter({ people }, { people, chosen: "tom" });
     assert.deepEqual(saw[0].signIn.people.map(p => p.isFromEarlierVersion), [true, false, false]);
+    // Nothing is typed for such an account, whether or not the line says that there is a field.
+    assert.deepEqual(saw.map(s => s.signIn.hasField), [false, true]);
   });
 
   test("the sign-in screen's people, who is chosen and the step are told, and a person can be asked for", async () => {

@@ -344,7 +344,9 @@ function signInOf({ people: all, chosen, step, why, check, field, change }: Reco
     isNobodyIn: people.length > 0 && (all as { state: string }[]).every(p => p.state === "inactive"),
     chosen: chosen ?? undefined,
     // As the compositor counts it for its own field (greet.rs, `has_field`), which a `field` of false takes away.
-    hasField: field !== false && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
+    // No line says `field` where the account service has no words between people, so an account that cannot be
+    // opened is known here too.
+    hasField: field !== false && !person?.isFromEarlierVersion && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
     canContinue: field === false && change !== true && person?.isSignedIn === true,
     isStarting: step === "starting" || step === "showing",
     isBusy: check === "checking" || change === true,
