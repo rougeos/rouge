@@ -106,7 +106,9 @@ export const barFakes = (desktop: CurrentDesktopController): readonly Fake[] => 
       personName: "Alex Morgan", offered: ["about", "settings", "sleep", "restart", "shutDown", "lock", "signOut"],
       asked: [], choose: NOTHING, isReady: true, follow: NOTHING,
     })),
-    fake(useSessionEnd, () => ({ question: undefined, waiting: undefined, begun: undefined, answer: NOTHING, stopWaiting: NOTHING })),
+    fake(useSessionEnd, () => ({
+      question: undefined, waiting: undefined, begun: undefined, reopening: undefined, confirm: NOTHING, cancel: NOTHING, stopWaiting: NOTHING, endAnyway: NOTHING,
+    })),
     fake(useDesktopEdge, () => ({
       isAvailable: true, isWanted: isColumnOpen, isIn: isColumnOpen, row: undefined,
       toggle: () => setColumnOpen(!isColumnOpen), close: () => setColumnOpen(false),
