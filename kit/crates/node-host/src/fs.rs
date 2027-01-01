@@ -1230,7 +1230,8 @@ fn start_copy<'a>(
 fn words(not_kept: NotKept) -> Vec<String> {
     [(not_kept.attributes, "attributes"), (not_kept.access_list, "accessList")]
         .into_iter()
-        .filter_map(|(is_lost, word)| is_lost.then(|| word.to_string()))
+        .filter(|&(is_lost, _)| is_lost)
+        .map(|(_, word)| word.to_string())
         .collect()
 }
 
