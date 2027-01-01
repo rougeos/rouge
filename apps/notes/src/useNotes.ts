@@ -1,22 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DocumentPlace } from "@rouge-kit/components";
 import { plural, t } from "@rouge-kit/intl";
 import { getDb, useLiveQuery, type LiveDb } from "@rouge-kit/live-query";
-import { controller, onClosing, type ClosingReason } from "@rouge-kit/react";
+import {
+  addWindowSignalListener, controller, onClosing, quit as quitApp, SurfaceContext, type ClosingReason,
+} from "@rouge-kit/react";
+import {
+  dropHeld, heldEdit, holdEdit, subscribeHeld, update, writeHeld, writtenAs, type Note, type Writer,
+} from "./heldEdits.ts";
 
 export const EXCERPT_LENGTH = 120;
 
 interface NoteSummary {
   readonly noteId: string;
   readonly document: string;
-}
-
-interface Note {
-  readonly libraryId: number;
-  readonly noteId: string;
-  readonly document: string;
-  readonly revision: number;
 }
 
 interface RejectedEdit {
@@ -38,6 +36,8 @@ export interface NotesController {
   readonly select: (noteId: string) => void;
   readonly change: (document: string) => void;
   readonly keepPlace: (place: DocumentPlace) => void;
+  /** Writes what is typed and waits to be written. */
+  readonly flush: () => void;
   readonly retry: () => void;
 }
 
@@ -55,17 +55,6 @@ function isPlace(value: DocumentPlace) {
   const top = value?.top;
   return isOffset(selection?.start) && isOffset(selection.end) && selection.start <= selection.end
     && (top === undefined || (isOffset(top?.at) && typeof top.into === "number" && Number.isFinite(Math.fround(top.into))));
-}
-
-function update(db: LiveDb, edit: Note, original: Note) {
-  // A replacement can reuse both key and revision. A checkbox can change
-  // without changing a single word, so compare the whole editor value.
-  return db.run(
-    `UPDATE notes SET document = ?, revision = revision + 1
-     WHERE library_id = ? AND note_id = ? AND revision = ? AND document = ?
-     AND note_id = (SELECT note_id FROM selections WHERE library_id = ?)`,
-    [edit.document, edit.libraryId, edit.noteId, original.revision, original.document, edit.libraryId], ["notes"],
-  );
 }
 
 function saveAtEnd(editors: Set<Editor>) {
@@ -98,11 +87,26 @@ function saveAtEnd(editors: Set<Editor>) {
 export function trackDrafts(
   setUnfinishedWork: (work: { readonly summary: string; readonly onQuitRequest: () => void } | undefined) => boolean,
   setQuestion: (question: QuitQuestion | undefined) => void,
+  quit: () => void = quitApp,
 ) {
   const drafts = new Set<Editor>();
   let hasEnded = false;
   let announced: number | undefined = 0;
   let question: QuitQuestion | undefined;
+
+  // Text that only waits to be written is no question: it is written, and the app
+  // ends. One whose write fails is a draft, and that is asked about.
+  function request() {
+    if (hasEnded) {
+      return;
+    }
+    const count = drafts.size;
+    writeHeld(getDb());
+    if (count && !drafts.size) {
+      return quit();
+    }
+    ask();
+  }
 
   function ask() {
     if (hasEnded) {
@@ -139,7 +143,7 @@ export function trackDrafts(
     try {
       const allowed = setUnfinishedWork(count ? {
         summary: t.string`${plural(count, { one: "# unsaved draft", other: "# unsaved drafts" })}`,
-        onQuitRequest: ask,
+        onQuitRequest: request,
       } : undefined);
       if (allowed === false) {
         return false;
@@ -192,12 +196,23 @@ const SELECTED = `SELECT library_id AS libraryId, note_id AS noteId, document, r
   FROM notes JOIN selections USING (library_id, note_id) WHERE library_id = ?`;
 const SELECTED_TABLES = ["notes", "selections"];
 
+/** What the list reads of a note: its title line, then a short excerpt and one
+ *  lookahead character for a line cut in the middle. SQLite counts code points. */
+export function excerptOf(document: string) {
+  const end = document.indexOf("\n");
+  if (end < 0) {
+    return document;
+  }
+  const rest = document.slice(end + 1, end + 1 + 2 * (EXCERPT_LENGTH + 1));
+  return document.slice(0, end + 1) + Array.from(rest).slice(0, EXCERPT_LENGTH + 1).join("");
+}
+
 export const useNotes = controller(function useNotes(
   libraryId: number, needsFullText = false, report?: ReturnType<typeof trackDrafts>, listen: typeof onClosing = onClosing,
+  hearWindow: typeof addWindowSignalListener = addWindowSignalListener,
 ): NotesController {
   const db = getDb();
-  // Search needs every line. Otherwise take the full title, then a short
-  // excerpt and one lookahead character for a line cut in the middle.
+  // Search needs every line. Otherwise take the excerpt (`excerptOf`).
   const excerpt = `CASE WHEN instr(document, char(10)) = 0 THEN document
     ELSE substr(document, 1, instr(document, char(10)) + ${EXCERPT_LENGTH + 1}) END`;
   const notes = useLiveQuery<NoteSummary>(
@@ -214,29 +229,66 @@ export const useNotes = controller(function useNotes(
   // callback must not copy it twice or clear a more recent edit.
   const shown = failure && "draft" in failure && failure.draft.libraryId === libraryId ? failure : undefined;
   const pending = useRef<Failure | "closed" | undefined>(shown);
+  // A refused write's draft, until it is drawn: keys that come first belong to it.
+  const late = useRef<RejectedEdit>(undefined);
+  // First, so that its cleanup still finds the editor open.
+  useLayoutEffect(() => () => writeHeld(db, libraryId), []);
   useLayoutEffect(() => {
     pending.current = shown;
+    late.current = undefined;
+    if (shown && heldEdit(db, libraryId)?.writer === writer) {
+      dropHeld(db, libraryId);
+    }
     return () => { pending.current = "closed"; };
   }, [shown]);
 
   // The ref identifies an editor even before its next render. Only the
   // count goes to Kit. The first end handler covers all retained editors.
   useLayoutEffect(() => {
-    if (!report) {
-      return;
-    }
     if (pending.current && pending.current !== "closed") {
-      report(pending, "retained");
+      report?.(pending, "retained");
     }
-    const off = listen(reason => { report(pending, reason); });
+    const off = listen(reason => {
+      writeHeld(db);
+      report?.(pending, reason);
+    });
     return () => {
       off();
-      report(pending, "clear");
+      report?.(pending, "clear");
     };
   }, [listen, report]);
 
+  // A window that loses the keyboard (another one, a minimize) writes at once.
+  const surface = useContext(SurfaceContext);
+  useLayoutEffect(() => {
+    if (surface) {
+      return hearWindow(({ kind }) => {
+        if (kind === "blur") {
+          writeHeld(db);
+        }
+      }, surface);
+    }
+  }, [surface, hearWindow]);
+
+  // How this editor hears of the text it typed last. One object for its life.
+  const [writer] = useState<Writer>(() => ({
+    written: () => {
+      report?.(pending, "clear");
+    },
+    refused: (kind, draft, original) => {
+      if (pending.current === "closed") {
+        return;
+      }
+      const edit = { kind, draft, original, db };
+      pending.current = late.current = edit;
+      report?.(pending, "retained");
+      setFailure(edit);
+    },
+  }));
+  const typed = useSyncExternalStore(subscribeHeld, () => heldEdit(db, libraryId)?.note);
+
   let recovery = shown;
-  let note: Note | undefined = shown?.draft ?? saved;
+  let note: Note | undefined = shown?.draft ?? typed ?? saved;
 
   // The editor reads its place only when it opens. A move in another
   // window should neither move this editor nor refresh its document.
@@ -277,11 +329,11 @@ export const useNotes = controller(function useNotes(
     }
   };
 
-  const keep = (kind: "save" | "conflict", draft: Note) => {
-    if (!note) {
+  const keep = (kind: "save" | "conflict", draft: Note, original = note) => {
+    if (!original) {
       return;
     }
-    recovery = { kind, draft, original: recovery?.original ?? note, db: recovery?.db ?? db };
+    recovery = { kind, draft, original: recovery?.original ?? original, db: recovery?.db ?? db };
     note = draft;
     pending.current = recovery;
     report?.(pending, "retained");
@@ -312,6 +364,11 @@ export const useNotes = controller(function useNotes(
     if (recovery || pending.current) {
       return;
     }
+    writeHeld(db);
+    // The text that could not be saved stays in front.
+    if (pending.current) {
+      return;
+    }
     try {
       const noteId = insert("");
       setFailure(undefined);
@@ -325,6 +382,10 @@ export const useNotes = controller(function useNotes(
     if (recovery || pending.current || noteId === saved?.noteId) {
       return;
     }
+    writeHeld(db);
+    if (pending.current) {
+      return;
+    }
     try {
       remember(noteId);
       setFailure(undefined);
@@ -333,17 +394,57 @@ export const useNotes = controller(function useNotes(
     }
   };
 
+  // A keystroke of an editor with nothing refused: held, not written.
+  const hold = (edit: Note) => {
+    if (!note) {
+      return;
+    }
+    const now = heldEdit(db, libraryId);
+    const held = now && !now.isRefused && now.note.noteId === edit.noteId ? now : undefined;
+    const row = selected();
+    // Ignore late ordinary input after another note was chosen.
+    if (!held && row?.noteId !== edit.noteId) {
+      return;
+    }
+    // Native Quit can arrive at any time: the text counts as work from here on.
+    if (held?.writer !== writer && report?.(pending, "saving") === false) {
+      return;
+    }
+    const base = held?.base ?? writtenAs(note) ?? note;
+    // Changed or taken away meanwhile: nothing is written over it.
+    if (row?.noteId !== edit.noteId || row.revision !== base.revision || row.document !== base.document) {
+      if (held) {
+        dropHeld(db, libraryId);
+      }
+      keep("conflict", edit, base);
+    } else {
+      holdEdit(db, base, edit, writer);
+      // Several keys can use this render's handlers: the next one goes on from here.
+      note = edit;
+    }
+    if (held && held.writer !== writer) {
+      held.writer.written();
+    }
+  };
+
+  // A draft is written at once, as each key comes.
   const save = (edit: Note) => {
+    if (late.current && late.current === pending.current) {
+      recovery = late.current;
+      note = recovery.draft;
+    }
     if (!note || pending.current !== recovery) {
       return;
     }
+    if (!recovery) {
+      return hold(edit);
+    }
+    // Another editor's text goes first.
+    writeHeld(db, libraryId);
     // A peer can change the selection while a rejected draft is still
-    // visible here. Keep edits to that draft, but ignore late ordinary input.
-    if (recovery?.kind === "conflict" || selected()?.noteId !== edit.noteId) {
-      if (recovery) {
-        keep("conflict", edit);
-      }
-      return;
+    // visible here. Keep edits to that draft.
+    if (recovery.kind === "conflict" || selected()?.noteId !== edit.noteId) {
+      return keep("conflict", edit);
     }
     // Native Quit can arrive while SQLite holds this thread. Keep the same
     // reservation if the write fails and the edit becomes a draft.
@@ -352,7 +453,7 @@ export const useNotes = controller(function useNotes(
     }
     let changes: number;
     try {
-      ({ changes } = update(db, edit, recovery?.original ?? note));
+      ({ changes } = update(db, edit, recovery.original));
     } catch {
       keep("save", edit);
       return;
@@ -363,7 +464,7 @@ export const useNotes = controller(function useNotes(
       return keep("conflict", edit);
     }
     report?.(pending, "clear");
-    pending.current = recovery = undefined;
+    pending.current = late.current = recovery = undefined;
     note = selected();
     setFailure(undefined);
   };
@@ -373,6 +474,7 @@ export const useNotes = controller(function useNotes(
       return;
     }
     const { kind, draft } = shown;
+    writeHeld(db, libraryId);
     if (kind === "conflict") {
       if (report?.(pending, "saving") === false) {
         return;
@@ -400,5 +502,6 @@ export const useNotes = controller(function useNotes(
       }
     },
     keepPlace, retry,
+    flush: () => writeHeld(db, libraryId),
   };
 });
