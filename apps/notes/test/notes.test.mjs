@@ -291,6 +291,51 @@ test("switching notes flushes the outgoing selection and scroll, before opening 
   assert.equal(input().initialScroll, "start");
 });
 
+test("the app's window starts in the note it resumes, once, and nowhere else takes the keyboard", async t => {
+  const db = await openFixture(join(dir, "resume"));
+  setDb(db);
+  db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'a', 'Walk'), (1, 'b', 'Other')", [], ["notes"]);
+  db.run("INSERT INTO selections VALUES (1, 'a')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  const focus = t.mock.method(native, "focus", () => {});
+  const trees = [];
+  t.after(() => {
+    trees.forEach(tree => act(() => tree.unmount()));
+    db.raw.close();
+  });
+  const open = props => {
+    act(() => {
+      trees.push(create(createElement(Notes, { testID: "notes", ...props }), {
+        createNodeMock: element => element.type === "input" && element.props.document ? element.props.value : null,
+      }));
+    });
+    return trees.at(-1);
+  };
+  const focused = () => focus.mock.calls.map(call => call.arguments[0]);
+  const writes = () => db.raw.all("SELECT total_changes() AS count")[0].count;
+
+  open({});
+  assert.deepEqual(focused(), []);
+
+  const before = writes();
+  const app = open({ isAppWindow: true });
+  assert.deepEqual(focused(), ["Walk"]);
+  assert.equal(writes(), before);
+  // Choosing in the list, searching and a change from elsewhere leave the keyboard where it is.
+  const select = id => act(() => app.root.findByType(List).props.onSelectionChange([id]));
+  select("b");
+  select("a");
+  act(() => app.root.findByType(SearchField).props.onChange("Walk"));
+  act(() => db.run("UPDATE notes SET document = 'Changed' WHERE note_id = 'a'", [], ["notes"]));
+  assert.deepEqual(focused(), ["Walk"]);
+
+  // A window with no note to resume takes nothing, and none that appears later.
+  act(() => db.run("DELETE FROM selections", [], ["selections"]));
+  const empty = open({ isAppWindow: true });
+  act(() => empty.root.findByType(List).props.onSelectionChange(["b"]));
+  assert.deepEqual(focused(), ["Walk"]);
+});
+
 test("the last window to report a move wins without rereading, revising or reviving a note", async t => {
   const db = await openFixture(join(dir, "windows"));
   const [one, two] = observe(t, db, [1, 1]);
