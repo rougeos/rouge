@@ -96,6 +96,7 @@ export type TransferProducer = (request: TransferAttempt, options: {
     readonly completedBytes: number;
     readonly totalBytes?: number;
     readonly items?: FolderCopyProgress["items"];
+    readonly item?: string;
   }) => void;
 }) => Promise<AttemptResult>;
 
@@ -261,17 +262,27 @@ export class TransferQueue {
     return () => { this.listeners.delete(listener); };
   }
 
-  /** The names these pastes arrived under, once all have ended; none unless all of them arrived. */
+  /** The names these pastes arrived under, once all have ended; none unless all of them arrived.
+   *  A taken name has not ended: Keep Both or Skip answers it. */
   whenCopied(ids: readonly string[]): Promise<readonly string[]> {
     return new Promise(resolve => {
       let stop: (() => void) | undefined;
+      // Kept as they end: a finished row is cleared while another still asks.
+      const arrived = new Map<string, string>();
       const check = () => {
-        const jobs = ids.map(id => this.jobs.get(id));
-        if (jobs.some(job => job && !job.result)) {
+        let isWaiting = false;
+        for (const id of ids) {
+          const job = this.jobs.get(id);
+          if (job && isWhole(job.result)) {
+            arrived.set(id, job.request.targetName);
+          }
+          isWaiting ||= !!job && isUnfinished(job);
+        }
+        if (isWaiting) {
           return false;
         }
         stop?.();
-        resolve(jobs.every(job => isWhole(job?.result)) ? jobs.map(job => job!.request.targetName) : []);
+        resolve(ids.every(id => arrived.has(id)) ? ids.map(id => arrived.get(id)!) : []);
         return true;
       };
       if (!check()) {
@@ -833,7 +844,7 @@ export class TransferQueue {
       result = await this.produce({ ...job.request }, {
         binding: copyBinding(job.binding!),
         signal: controller.signal,
-        onProgress: ({ phase, completedBytes, totalBytes, items }) => {
+        onProgress: ({ phase, completedBytes, totalBytes, items, item }) => {
           if (job.controller !== controller || controller.signal.aborted || operation !== "copy") {
             return;
           }
@@ -843,7 +854,7 @@ export class TransferQueue {
           if (this.requests) {
             this.isSavingSample = true;
             try {
-              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes, items })) return;
+              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes, items, item })) return;
             } catch {
               // Skip a missed sample without interrupting the copy. The next
               // committed count is cumulative and will catch up the meter.

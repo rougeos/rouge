@@ -6,14 +6,16 @@ function isToBeSaid({ phase, result }: QueuedTransfer) {
   return phase === "failed" || phase === "conflict" || !!result && result.kind !== "canceled" && !isConfirmed(result);
 }
 
-/** Whether the rows are to be shown: at once when `delay` is 0 or something must be said, otherwise
- *  once work has lasted that long. Once shown it stays while there are rows. */
+/** Whether the rows are to be shown: at once when `delay` is 0, something must be said or no window
+ *  of Files is open, otherwise once work has lasted that long. Once shown it stays while there are rows. */
 export function useIsTransferWindowDue(
-  transfers: readonly QueuedTransfer[], isAsking: boolean, delay: number,
+  transfers: readonly QueuedTransfer[], hasBrowser: boolean, isAsking: boolean, delay: number,
 ): boolean {
   const hasRows = transfers.length > 0;
   const isWorking = transfers.some(row => !row.result);
-  const isNow = !delay || isAsking || transfers.some(isToBeSaid);
+  // With no window left there is no list to see the new items in, and a failure that came before
+  // its window would go with the app.
+  const isNow = !delay || !hasBrowser && hasRows || isAsking || transfers.some(isToBeSaid);
   const [isDue, setDue] = useState(false);
   useEffect(() => {
     if (!hasRows) {

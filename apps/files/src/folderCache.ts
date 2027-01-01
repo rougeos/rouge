@@ -1088,13 +1088,16 @@ export class FolderCache extends FolderListings {
   // is looked at now, and what is found now is what is copied. `files` are paths inside Files.
   /** What Show in Files asks for: the item of this name in this folder, with what proves which it
    *  is now. Nothing if it is not there. */
-  async shownItem(folder: string, name: string): Promise<ShownItem | undefined> {
+  async shownItem(folder: string, name: string, identity: string | undefined): Promise<ShownItem | undefined> {
     const parent = await this.pinFolder(folder).catch(() => undefined);
     if (!parent) { return undefined; }
     try {
       const bytes = (key: string) => key.startsWith("\0") ? nameBytes(key) : Buffer.from(key);
       const { directory, entries: [item] } = await identifyEntries(parent, [bytes(name)]);
       if (directory.kind !== "identified" || item?.kind !== "identified") { return undefined; }
+      // Only that very item: another one under the name is not it, and one whose identity was
+      // never saved is not found (D549).
+      if (!identity || Buffer.from(item.identity).toString("hex") !== identity) { return undefined; }
       const parts = folder ? folder.split("/").map(part => bytes(part).toString("latin1")) : [];
       return {
         folder: Buffer.from(parts.join("/"), "latin1"), name: bytes(name),

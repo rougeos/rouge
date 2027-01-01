@@ -158,6 +158,7 @@ const Pasted: FC<{ readonly height?: number }> = props => {
               transfer={transfer}
               isNew={false}
               canRetry={transfer.phase === "failed"}
+              isLost={false}
               onAction={() => {}}
               onDismissNotice={() => {}}
               onShow={() => {}}

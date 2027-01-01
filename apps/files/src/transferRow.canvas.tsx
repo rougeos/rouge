@@ -83,6 +83,7 @@ const Sample: FC = () => {
               transfer={transfer}
               isNew={false}
               canRetry={false}
+              isLost={false}
               onAction={() => {}}
               onDismissNotice={() => {}}
               onShow={() => {}}

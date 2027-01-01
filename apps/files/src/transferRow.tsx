@@ -18,9 +18,11 @@ interface TransferRowProps {
   readonly transfer: QueuedTransfer | TransferEvidence;
   readonly isNew: boolean;
   readonly canRetry: boolean;
+  /** Show in Files was pressed and the folder this copy made was not found. */
+  readonly isLost: boolean;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
-  readonly onShow: (destination: string, name: string) => void;
+  readonly onShow: (transfer: QueuedTransfer | TransferEvidence) => void;
 }
 
 //
@@ -157,7 +159,7 @@ function conflictText(row: QueuedTransfer, file: string, alternative: string | u
 //
 
 export const TransferRow: FC<TransferRowProps> = props => {
-  const { transfer, isNew, canRetry, onAction, onDismissNotice, onShow } = props;
+  const { transfer, isNew, canRetry, isLost, onAction, onDismissNotice, onShow } = props;
   const notice = "request" in transfer ? transfer : undefined;
   const row = "request" in transfer ? undefined : transfer;
   const { id, name, source, operation } = "request" in transfer ? transfer.request : transfer;
@@ -228,10 +230,10 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </Name>
               </Line>
               <Below role="none">
-                <Amount $proposal={!!alternative}>
+                <Amount $proposal={!!alternative} role={isLost ? "status" : undefined}>
                   {alternative ? keepBothLabel(alternative)
-                    : missing ?? (!isStopped ? t`From ${original}/${file}`
-                      : unchanged)}
+                    : isLost ? t`The copied folder couldn’t be located.`
+                      : missing ?? (!isStopped ? t`From ${original}/${file}` : unchanged)}
                 </Amount>
               </Below>
             </Texts>
@@ -262,7 +264,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
                       size="regular"
                       isRound
                       testID={`show-${id}`}
-                      onPress={() => onShow(shown.destination, shown.targetName)}
+                      onPress={() => onShow(transfer)}
                     />
                   )}
                   {/* A folder that was made stays: it is not copied over again. */}

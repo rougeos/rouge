@@ -107,7 +107,7 @@ async function transferHost(t, identify) {
   await session.open();
   await until(() => browser() && created("files-sidebar"));
   return { home, destination, session, queue, calls, start, until, created, removed, windows, group, browser, property,
-    frame, text, close, press, ops, send, requests };
+    frame, text, close, press, ops, send, requests, db };
 }
 
 test("one Files transfer window follows the queue and keeps results when its last browser closes", { timeout: 60000 }, async t => {
@@ -292,4 +292,31 @@ test("Keep Both updates the other offer without accepting it or reusing a stale 
   await until(() => text("Work/Same 3.txt already exists") && text("Keep both as Same 4.txt"));
   press(group(), "skip-" + south);
   await until(() => text("Skipped"));
+});
+
+test("a cut-off folder copy offers Show in Files only where a folder was made, and says when it is not there", { timeout: 60000 }, async t => {
+  const { db, until, created, text, group, press } = await transferHost(t);
+  const items = { copied: 1, total: 2 };
+  // As an earlier run left them.
+  for (const [id, progress] of [
+    ["counting", { phase: "discovering", completedBytes: 0, items: { copied: 0, total: 2 } }],
+    // The folder now under the name is not the one the record names.
+    ["replaced", { phase: "copying", completedBytes: 1, items, item: "00" }],
+    // A record from before the identity was saved is never a match.
+    ["old", { phase: "copying", completedBytes: 1, items }],
+  ]) {
+    const request = { operation: "copy", source: "", destination: "Work", name: "Archive", targetName: "Archive", id, attempt: 1, isFolder: true };
+    db.run("INSERT INTO transfer_requests (id, session, batch, request, state, progress) VALUES (?, 'earlier', 'b', ?, 'claimed', ?)",
+      [id, JSON.stringify(request), JSON.stringify(progress)], ["transfer_requests"]);
+  }
+  await until(() => group() && created("show-old") && created("show-replaced"));
+  assert.ok(text("Nothing was copied."));
+  assert.equal(created("show-counting"), undefined);
+  const missing = "The copied folder couldn’t be located.";
+  assert.equal(text(missing), false);
+  press(group(), "show-replaced");
+  await until(() => text(missing));
+  press(group(), "show-old");
+  await delay(50);
+  assert.ok(text(missing));
 });

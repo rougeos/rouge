@@ -40,10 +40,7 @@ export function isPartial(result: TransferResult | undefined) {
 
 // D549's form of words: why it ended, and how much of the folder is there.
 function partialOutcome(result: TransferResult) {
-  const { copied, total, isUncounted } = result.folder!;
-  if (isUncounted) {
-    return t`Stopped`;
-  }
+  const { copied, total } = result.folder!;
   if (result.kind === "canceled") {
     return total === undefined ? t`Stopped · ${copied} copied` : t`Stopped · ${copied} of ${total} copied`;
   }

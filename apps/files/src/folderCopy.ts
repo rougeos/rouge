@@ -26,8 +26,6 @@ import { copyAttributes, type NotKept } from "./copyAttributes.ts";
 export interface FolderCounts {
   /** Files and links that arrived. */
   readonly copied: number;
-  /** An earlier run was cut off before it could count: `copied` says nothing. */
-  readonly isUncounted?: true;
   /** Files, links and special files there were. Omitted where not all could be counted. */
   readonly total?: number;
   /** Sockets, pipes and devices, which are not copied. Among the failures. */
@@ -59,6 +57,9 @@ export interface FolderCopyProgress {
   readonly totalBytes?: number;
   /** Files and links. While discovering, the total grows. */
   readonly items: { readonly copied: number; readonly total?: number };
+  /** The identity of the folder made, in hex, as soon as there is one: a copy that is cut off
+   *  leaves nothing else to find it by. */
+  readonly item?: string;
 }
 
 export interface FolderCopyOptions {
@@ -176,6 +177,7 @@ export function folderCopier(ops: typeof kit = kit) {
           copied,
           total: isCountUnknown ? undefined : phase === "discovering" ? totalItems : Math.max(totalItems, copied),
         },
+        ...(topIdentity && { item: hex(topIdentity) }),
       });
     }
 

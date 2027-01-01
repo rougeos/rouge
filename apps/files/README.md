@@ -294,7 +294,10 @@ A folder copy that an earlier run was cut off in the middle of (a crash, a sign-
 name and is not whole: Files says so at the next start, as a stopped folder with the count last
 saved, until it is dismissed (T3072). Nothing is replayed. Not done yet: the rest of what an earlier
 run left unfinished stays recorded here and is not shown, until its notice is approved (T1689).
-A folder that stopped or is incomplete has Show in Files on its row (D549).
+A folder that stopped or is incomplete has Show in Files on its row (D549). The record holds the
+made folder's identity from the moment it exists, and only that folder is shown: where it is gone,
+another has its name or the record has no identity, the row says it couldn't be located. A copy
+cut off before its folder was made has no button.
 
 ## Session activation
 

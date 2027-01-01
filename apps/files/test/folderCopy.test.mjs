@@ -671,6 +671,22 @@ async function queued(t) {
   return { ...s, ...q, database };
 }
 
+// D549. Show in Files leads to the folder the record names, and to no other under its name.
+async function findsOnlyThatFolder(s, item) {
+  const show = identity => s.cache.shownItem("To", "A", identity);
+  const found = await show(item);
+  assert.equal(Buffer.from(found.was.item.identity).toString("hex"), item);
+  // A record from before the identity was saved.
+  assert.equal(await show(undefined), undefined);
+  await rename(join(s.to, "A"), join(s.to, "Renamed"));
+  assert.equal(await show(item), undefined);
+  await mkdir(join(s.to, "A"));
+  assert.equal(await show(item), undefined);
+  await rm(join(s.to, "A"), { recursive: true });
+  await rm(join(s.to, "Renamed"), { recursive: true });
+  assert.equal(await show(item), undefined);
+}
+
 /** What Paste will do once it takes folders. */
 async function enqueue(s, name, targetName = name) {
   const from = await open(s.from, "r");
@@ -752,6 +768,17 @@ test("Stop through the queue keeps the count", { skip }, async t => {
   const arrived = (await readdir(join(s.to, "A"))).length;
   assert.equal(row.result.folder.copied, arrived);
   assert.ok(arrived > 0 && arrived < 3000);
+  await findsOnlyThatFolder(s, row.result.folder.item);
+});
+
+test("a copy stopped before its folder was made has none to show", { skip }, async t => {
+  const s = await queued(t);
+  await tree(s.from, { "A/1": "one" });
+  await enqueue(s, "A");
+  s.queue.cancel(s.queue.snapshot().transfers[0]);
+  const [row] = await settle(s.queue);
+  assert.deepEqual(row.result, { kind: "canceled" });
+  assert.equal(s.requests.read()[0].progress, undefined);
 });
 
 if (isChild) {
@@ -793,7 +820,8 @@ if (isChild) {
     assert.deepEqual(others, []);
     assert.equal(record.isCutFolder, true);
     assert.equal(record.result.kind, "canceled");
-    assert.ok(record.result.folder.isUncounted || record.result.folder.copied <= left, JSON.stringify(record.result));
+    assert.ok(record.result.folder.copied <= left, JSON.stringify(record.result));
+    await findsOnlyThatFolder({ to: s.to, cache: next.cache }, record.result.folder.item);
     next.queue.forget(record.request);
     assert.deepEqual(next.requests.read(), []);
   });

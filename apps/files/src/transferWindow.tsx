@@ -32,6 +32,8 @@ const DRAWN_ROWS = 50;
 interface TransferWindowProps {
   readonly transfers: readonly QueuedTransfer[];
   readonly notices: readonly TransferEvidence[];
+  /** Rows whose folder Show in Files did not find. */
+  readonly lost: ReadonlySet<string>;
   readonly bytesPerSecond: number | undefined;
   readonly quit: QueueSnapshot["quit"];
   readonly canClose: boolean;
@@ -39,7 +41,7 @@ interface TransferWindowProps {
   readonly testID: string;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
-  readonly onShow: (destination: string, name: string) => void;
+  readonly onShow: (transfer: QueuedTransfer | TransferEvidence) => void;
   readonly onAnswerQuit: (shown: NonNullable<QueueSnapshot["quit"]>, choice: QuitChoice) => void;
   readonly onClose: () => void;
 }
@@ -89,7 +91,7 @@ const rowID = (row: QueuedTransfer | TransferEvidence) => "request" in row ? row
 //
 
 export const TransferWindow: FC<TransferWindowProps> = props => {
-  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onShow, onAnswerQuit, onClose } = props;
+  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onShow, onAnswerQuit, onClose, lost } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const wasMinimizable = useRef(canMinimize);
   useLayoutEffect(() => {
@@ -115,6 +117,7 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
       transfer={transfer}
       isNew={isNew}
       canRetry={!quit}
+      isLost={lost.has(rowID(transfer))}
       onAction={onAction}
       onDismissNotice={onDismissNotice}
       onShow={onShow}

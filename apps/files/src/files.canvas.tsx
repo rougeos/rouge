@@ -526,7 +526,7 @@ const SampleFiles: FC<SampleFilesProps> = props => {
 const NO_CUT: readonly TransferEvidence[] = [];
 
 // A folder copy that a sign-out cut off, as the next start says it: once with the count that was
-// saved, once from a run that ended before it had one.
+// saved, once from a run that ended before it had made its folder.
 const cutCopy = (name: string, count?: readonly [number, number]): TransferEvidence => ({
   request: { operation: "copy", source: "", destination: "Backups", name, targetName: name, id: name, attempt: 1, isFolder: true },
   status: "uncertain",
@@ -534,10 +534,7 @@ const cutCopy = (name: string, count?: readonly [number, number]): TransferEvide
   progress: undefined,
   result: {
     kind: "canceled",
-    folder: {
-      copied: count?.[0] ?? 0, total: count?.[1], special: 0, failures: 0, missing: [],
-      ...(!count && { isUncounted: true as const }),
-    },
+    ...(count && { folder: { copied: count[0], total: count[1], special: 0, failures: 0, missing: [] } }),
   },
 });
 
@@ -549,7 +546,7 @@ const TryTransfers: FC<TryTransfersProps> = props => {
   const [notices, setNotices] = useState(cut);
   const { transfers } = useTransfers(queue);
   const { act, clearFinished } = useTransferWindow(queue, false);
-  const isDue = useIsTransferWindowDue(transfers, notices.length > 0, delay);
+  const isDue = useIsTransferWindowDue(transfers, true, notices.length > 0, delay);
   useEffect(() => {
     transfers.filter(row => row.conflict && !row.conflict.proposal).forEach(row => act(row, "suggest"));
     const done = transfers.filter(row => isConfirmed(row.result));
@@ -583,6 +580,7 @@ const TryTransfers: FC<TryTransfersProps> = props => {
                 transfer={transfer}
                 isNew={false}
                 canRetry
+                isLost={false}
                 onAction={act}
                 onDismissNotice={notice => setNotices(shown => shown.filter(other => other !== notice))}
                 onShow={() => {}}
