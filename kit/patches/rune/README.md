@@ -4046,3 +4046,31 @@ of them has a check of its own here. The renderer's tests that came with them ar
 - **Status**: on the fork and in the pin since 2027-01-01: `d92bb6bf` (tag `pin-2027-01-01b`, the fork's branch
   `patched-2027-01-01b`). Only the accessibility tree's code differs from the pin before it, `a9c91521`.
 
+## children-new-order-is-told.patch
+
+- **What**: the Linux accessibility bridge (`rune-a11y/src/linux/wrapper.rs`,
+  `notify_children_changes`) tells of the same children in another order. Each child that changes
+  its place is removed and added at once, with the index that holds at that word. The longest run
+  already in order stays, so a rotation tells of one row. The run holds the child with the focus,
+  or else a chosen one. A chosen child that has to move is only added, so that no reader is told
+  that it went. Above 64 moves, one addition with the index -1 has the reader ask for the list anew.
+- **Why**: only children added and removed were told. A reader that keeps a list's rows kept the
+  old order and the old index of each row (T3087). A fresh question was answered right.
+- **Who keeps them**: Orca 50.3 runs libatspi's main loop, so libatspi keeps each object's
+  children. libatspi moves a child on an addition and drops its list on an index out of range
+  (`cache_process_children_changed`, at-spi2-core 2.60.8). Orca's default script answers both
+  words by clearing its cache of the parent, and says nothing. Read in their sources; Orca itself
+  was not run.
+- **Cost**: none when the session says that no reader is there: nothing is compared (counted with
+  a trial build: 0 comparisons against 200 with a reader, over eight changes). With a reader, the
+  work is done only for an object whose children changed their order.
+- **Not covered**: children put in another order inside a box that the tree leaves out, where the
+  object that a reader sees did not change itself. A table's and a list's rows are not such a case.
+  The Windows bridge tells of it; this one still does not.
+- **macOS**, by reading: the bridge answers with the children as they are each time it is asked,
+  and posts nothing for a new order. Whether VoiceOver keeps the old one was not tried.
+- **Status**: on the fork and in the pin since 2027-01-01: `2318bb0f` (tag `pin-2027-01-01c`, the fork's branch
+  `patched-2027-01-01c`). Only the accessibility tree's code differs from the pin before it, `d92bb6bf`.
+- **Check**: part `row-order` (packages/components/test/row_order.py), with libatspi's cache on.
+  Without the patch 32 of its checks fail; with it all 52 pass (hosted arm64 and x86_64,
+  2027-01-01).

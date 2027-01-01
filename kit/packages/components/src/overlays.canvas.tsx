@@ -188,10 +188,6 @@ interface BarTitleButtonProps {
   readonly label: string;
 }
 
-interface DialogDemoProps {
-  readonly isDestructive?: boolean;
-}
-
 interface ExportFieldsProps {
   /** Prefixes the test ids. */
   readonly id: string;
@@ -321,6 +317,10 @@ const BarRow = tiwi.view`
 
 // The Dropdowns page (T337): the open menus in two lines, each in a column wide enough for its
 // menu.
+const Judged = tiwi(Column)`
+  gap-2
+`;
+
 const Caption = tiwi.text`
   text-xs
   text-secondary
@@ -454,20 +454,15 @@ const PopoverDemo: FC = () => {
   );
 };
 
-const DialogDemo: FC<DialogDemoProps> = props => {
-  const { isDestructive } = props;
+const DialogDemo: FC = () => {
   const [open, setOpen] = useState(true);
   return (
     <Preview><DialogStage>
       <Button onPress={() => setOpen(true)}>Open</Button>
       {open ? (
-        isDestructive ? (
-          <Dialog title="Move to Trash?" description="“Quarterly report” will be moved to the Trash. You can restore it until the Trash is emptied." confirmLabel="Move to Trash" isDestructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
-        ) : (
-          <Dialog title="Rename" description="Names may use any character but a slash." confirmLabel="Rename" onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog">
-            <TextInput label="Name" defaultValue="Quarterly report" />
-          </Dialog>
-        )
+        <Dialog title="Rename" description="Names may use any character but a slash." confirmLabel="Rename" onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog">
+          <TextInput label="Name" defaultValue="Quarterly report" />
+        </Dialog>
       ) : null}
     </DialogStage></Preview>
   );
@@ -697,7 +692,33 @@ export const TooltipOpen = entry("Tooltip", () => (
 export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Components/Popover", size: [480, 280], moving: ["pop"] });
 
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
-export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
+export const DialogLoss = entry("Dialog: what the main button loses", () => (
+  <Preview>
+    <Stage>
+      <Note>Cancel is no dialog’s main button (the owner, 2027-01-01). Where the person asked for the loss by name (loss="chosen"), the button stays the main one. Where they did not (loss="warned"), no button is the default, Return does nothing and the button is red. The third picture is not what is built: it is the other answer to how a warning looks (T2938).</Note>
+      <JudgeRow>
+        <Judged>
+          <Caption>Chosen by name</Caption>
+          <JudgeDialogStage>
+            <Dialog title="Empty the Trash?" description="42 items will be deleted. You can’t undo this." confirmLabel="Empty Trash" loss="chosen" onConfirm={() => {}} onCancel={() => {}} testID="loss-chosen" />
+          </JudgeDialogStage>
+        </Judged>
+        <Judged>
+          <Caption>Warned of</Caption>
+          <JudgeDialogStage>
+            <Dialog title="Replace File?" description="“Report.pdf” already exists. Replacing it will erase its current contents." confirmLabel="Replace" loss="warned" onConfirm={() => {}} onCancel={() => {}} testID="loss-warned" />
+          </JudgeDialogStage>
+        </Judged>
+        <Judged>
+          <Caption>The other answer to T2938, not built</Caption>
+          <JudgeDialogStage>
+            <Dialog title="Replace File?" description="“Report.pdf” already exists. Replacing it will erase its current contents." confirmLabel="Replace" loss="chosen" onConfirm={() => {}} onCancel={() => {}} testID="loss-other" />
+          </JudgeDialogStage>
+        </Judged>
+      </JudgeRow>
+    </Stage>
+  </Preview>
+), { group: "Components/Dialog", size: [1420, 520] });
 
 export const DialogRegular = entry("Dialog: regular controls", () => (
   <Preview><DialogStage>
@@ -716,7 +737,7 @@ export const DialogGuidelines = entry("Dialog: large controls, a fixed title", (
     <Note>The owner, 2026-12-21: “in dialogs (not small popovers), let's use the large controls. Also, let's have the title stay on one line (fixed), and let's have the variable part (e.g. file name) be in the description.” A control in a dialog that is given no size is large (28 pt, 13 pt text), the dialog's own buttons too; the same form in a popover keeps the regular size (24 pt). The title is a short fixed phrase on one line, cut at its end if an app passes one too long; the file's name is in the description.</Note>
     <JudgeRow>
       <JudgeDialogStage>
-        <Dialog title="Delete File?" description="“Quarterly Report, Final Version, Reviewed by Finance and Legal.pdf” will be deleted. You can't undo this." confirmLabel="Delete" isDestructive onConfirm={() => {}} onCancel={() => {}} testID="guide-delete" />
+        <Dialog title="Delete File?" description="“Quarterly Report, Final Version, Reviewed by Finance and Legal.pdf” will be deleted. You can't undo this." confirmLabel="Delete" loss="chosen" onConfirm={() => {}} onCancel={() => {}} testID="guide-delete" />
       </JudgeDialogStage>
       <JudgeDialogStage>
         <Dialog title="Export" description="“Quarterly Report” will be saved as a copy." confirmLabel="Export" onConfirm={() => {}} onCancel={() => {}} testID="guide-export">

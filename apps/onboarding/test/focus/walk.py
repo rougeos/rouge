@@ -396,6 +396,8 @@ def late_zones(host):
                 s.keys.key("Tab")
                 time.sleep(0.5)
             before = s.at()
+            # Seen once: Continue had the keyboard here, with no zones to go on with (T3089).
+            button = s.node("setup-next") or {}
             s.tell({"kind": "listed", "zones": ZONES})
             if not wait(lambda: s.node("setup-city"), 8):
                 raise RuntimeError("no search field")
@@ -403,7 +405,7 @@ def late_zones(host):
             s.say(f"{name}: the zones came")
             want = before if moved else ["setup-city"]
             check(f"setup-focus.{host.name}.{name}", bool(want) and s.at() == want,
-                  {"before": before, "keyboard": s.focused()})
+                  {"before": before, "continue": [button.get("label"), button.get("states")], "keyboard": s.focused()})
             if not moved:
                 s.picture("zone-late")
         finally:
@@ -442,6 +444,99 @@ def wifi_password(host):
         s.stop()
 
 
+def picked(s):
+    """The names of the rows that are shown as chosen."""
+    return [n.get("label") or n.get("name") for n in s.nodes() if "selected" in (n.get("states") or [])]
+
+
+def to_zone(s):
+    s.page("welcome")
+    s.tab_to("setup-start")
+    s.keys.key("Return")
+    s.page("language")
+    s.tab_to("setup-next")
+    s.keys.key("Return")
+    s.page("network")
+    s.tab_to("setup-next")
+    s.keys.key("Return")
+    s.page("zone")
+
+
+def choose_utc(s):
+    """A zone that is chosen before the search, as the one that is in force is."""
+    s.tab_to("setup-city")
+    s.keys.text("utc")
+    time.sleep(0.6)
+    s.keys.key("Return")
+    time.sleep(0.4)
+    s.keys.key("Escape")
+    time.sleep(0.4)
+    s.say("UTC chosen, the search cleared")
+
+
+def on(s, page):
+    time.sleep(1.2)
+    return s.node(f"setup-page-{page}") is not None
+
+
+def zone_search(host):
+    """Return in the time zone's search with nothing of its results chosen goes on with no other zone
+    than the one searched for (T3089): from the field, and from the list."""
+    name = f"setup-focus.{host.name}.zone-search"
+    s = Setup(host)
+    try:
+        to_zone(s)
+        choose_utc(s)
+        s.keys.text("new")
+        time.sleep(1)
+        s.say("two results, none chosen")
+        s.keys.key("Return")
+        stayed = on(s, "zone")
+        check(f"{name}.field", stayed and not picked(s), {"on the zone panel": stayed, "chosen": picked(s)})
+        if not stayed:
+            return
+        s.tab_to("setup-zone")
+        s.keys.key("Return")
+        stayed = on(s, "zone")
+        check(f"{name}.list-first", stayed and len(picked(s)) == 1, {"on the zone panel": stayed, "chosen": picked(s)})
+        if not stayed:
+            return
+        s.keys.key("Return")
+        check(f"{name}.list-second", on(s, "privacy"), {"keyboard": s.focused()})
+    finally:
+        s.stop()
+
+
+def place_search(host):
+    """The same in Privacy, where Continue is off while a name is typed and no place is chosen."""
+    name = f"setup-focus.{host.name}.place-search"
+    s = Setup(host)
+    try:
+        to_zone(s)
+        choose_utc(s)
+        wait(lambda: "disabled" not in ((s.node("setup-next") or {}).get("states") or []), 5)
+        s.tab_to("setup-next")
+        s.keys.key("space")
+        s.page("privacy")
+        s.tab_to("setup-location")
+        s.keys.key("space")
+        s.tab_to("setup-place")
+        s.keys.text("new")
+        time.sleep(1)
+        s.keys.key("Return")
+        stayed = on(s, "privacy")
+        check(f"{name}.field", stayed and s.node("setup-place-matches") is not None, {"on Privacy": stayed})
+        if not stayed:
+            return
+        s.tab_to("setup-place-matches")
+        s.keys.key("Return")
+        stayed = on(s, "privacy")
+        check(f"{name}.list", stayed and str(s.value("setup-place")).startswith("New York"),
+              {"on Privacy": stayed, "the field holds": s.value("setup-place")})
+    finally:
+        s.stop()
+
+
 def personal(host):
     s = Setup(host, "personal")
     try:
@@ -459,7 +554,7 @@ def main():
     else:
         print("UNJUDGED setup-focus.ours: no compositor binary", flush=True)
     for make in hosts:
-        for walk in (computer, late_zones, wifi_password, *((personal,) if make is host_of.Sway else ())):
+        for walk in (computer, late_zones, wifi_password, zone_search, place_search, *((personal,) if make is host_of.Sway else ())):
             host = make()
             try:
                 walk(host)
