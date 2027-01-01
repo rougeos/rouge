@@ -9,6 +9,7 @@ import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
 import { useDockFolders } from "./useDockFolders.ts";
+import { useFileOpening, type OpenProblem } from "./useFileOpening.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
@@ -96,6 +97,24 @@ function readings(snapshot: FolderSnapshot | undefined) {
     });
   });
   return result;
+}
+
+// What is opened is made up, and so is each answer: nothing is started and no file is read.
+const OPENABLE = new Map(FOLDERS);
+OPENABLE.set("", [...(FOLDERS.get("") ?? []), ...entries(["Field recorder.AppImage"])]);
+
+function openingFake(
+  initial: OpenProblem | undefined, onOpen: (name: string) => void,
+): Fake {
+  return fake(useFileOpening, function usePreviewOpening(_view, _snapshot, byName) {
+    const [problem, setProblem] = useState(initial);
+    return {
+      hasFileOpening: true, canOpenSelection: false, problem,
+      open: keys => onOpen(byName.get(keys[0])?.label ?? keys[0]),
+      openSelection: () => {},
+      dismiss: () => setProblem(undefined),
+    };
+  });
 }
 
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
@@ -226,6 +245,12 @@ interface DiskPreviewProps {
 interface WindowPreviewProps {
   readonly folder: string;
   readonly reason: "noRoom" | "inUse";
+}
+
+interface OpenPreviewProps {
+  /** The answer that is on screen. None: the folder, where a double press "opens" a file. */
+  readonly problem?: OpenProblem;
+  readonly selected: string;
 }
 
 interface EjectPreviewProps {
@@ -573,6 +598,35 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
   );
 };
 
+const OpenPreview: FC<OpenPreviewProps> = props => {
+  const { problem, selected } = props;
+  const [opened, setOpened] = useState<string>();
+  const [fakes] = useState(() => [openingFake(problem, setOpened)]);
+  const files = (
+    <Fakes fakes={fakes}>
+      <SampleFiles initial={{ ...HOME, selected: [selected] }} folders={OPENABLE} />
+    </Fakes>
+  );
+
+  return (
+    <Scene role="none">
+      {problem ? <Preview>{files}</Preview> : files}
+      {opened !== undefined ? (
+        <WindowOverlay role="none">
+          <Preview>
+            <Dialog
+              title={t`Sample`}
+              description={t`Preview would open “${opened}” here. This sample opens nothing.`}
+              testID="sample-opened"
+              onConfirm={() => setOpened(undefined)}
+            />
+          </Preview>
+        </WindowOverlay>
+      ) : undefined}
+    </Scene>
+  );
+};
+
 //
 // Entries.
 //
@@ -683,3 +737,56 @@ export const EjectFails = entry("Eject fails", () => <EjectPreview isFailing />,
 export const Browse = entry("Browse and eject", () => <DiskPreview initial="ready" />, DISK_STAGE);
 export const Busy = entry("Disk in use", () => <DiskPreview initial="busy" />, DISK_STAGE);
 export const Matching = entry("Matching disks", () => <DiskPreview initial="matching" />, DISK_STAGE);
+
+const OPENING = { ...WINDOW, group: "Apps/Files/Opening documents" } as const;
+const SAMPLE_APP = { id: "sample.preview", name: "Preview" } as const;
+
+export const OpenPicture = entry("Open a picture", () => <OpenPreview selected="Lake at dusk.jpg" />, OPENING);
+
+export const OpenNoApp = entry("Open: no app for this kind", () => (
+  <OpenPreview
+    selected="Recordings.zip"
+    problem={{ kind: "file", name: "Recordings.zip", failure: { kind: "noApp", fileKind: "application/zip", reason: "noDefault" } }}
+  />
+), OPENING);
+
+export const OpenProgram = entry("Open: a program", () => (
+  <OpenPreview
+    selected="Field recorder.AppImage"
+    problem={{
+      kind: "file", name: "Field recorder.AppImage",
+      failure: { kind: "noApp", fileKind: "application/vnd.appimage", reason: "noDefault" },
+    }}
+  />
+), OPENING);
+
+export const OpenNoDefault = entry("Open: no default app", () => (
+  <OpenPreview
+    selected="Lake at dusk.jpg"
+    problem={{
+      kind: "file", name: "Lake at dusk.jpg",
+      failure: { kind: "needsChoice", fileKind: "image/jpeg", apps: [SAMPLE_APP], reason: "noDefault" },
+    }}
+  />
+), OPENING);
+
+export const OpenNoAnswer = entry("Open: the app does not answer", () => (
+  <OpenPreview
+    selected="Garden plan.pdf"
+    problem={{ kind: "file", name: "Garden plan.pdf", failure: { kind: "noAnswer", app: SAMPLE_APP } }}
+  />
+), OPENING);
+
+export const OpenGone = entry("Open: the file is gone", () => (
+  <OpenPreview
+    selected="Book list.txt"
+    problem={{ kind: "file", name: "Book list.txt", failure: { kind: "fileMissing" } }}
+  />
+), OPENING);
+
+export const OpenDenied = entry("Open: no permission to read", () => (
+  <OpenPreview
+    selected="Weekend notes.md"
+    problem={{ kind: "file", name: "Weekend notes.md", failure: { kind: "fileUnreadable", code: "EACCES" } }}
+  />
+), OPENING);
