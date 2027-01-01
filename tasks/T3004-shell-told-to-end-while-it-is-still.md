@@ -5,7 +5,7 @@ status: in-progress
 owner: t3004-early-end
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T09:49Z
+updated: 2027-01-01T11:09Z
 ---
 
 ## Goal
@@ -34,3 +34,16 @@ Seen once; the same test was green in the runs before and after. The stack could
   - Before it joins build 91 the repair is made narrower: while it leaves, the compositor answers the programs that are there and takes no keys, no pointer and no new windows.
 - 2027-01-01T09:46Z Second piece started: while it leaves, the compositor is to answer the programs that are there and do nothing else. First a check of what it does now (hosted runs 53121296303 arm64, 53121302173 x86_64).
 - 2027-01-01T09:49Z Repair written on the branch (3182938b0a): while leaving, only the display is read and answered; no window keeps the keyboard. The shell part steps by 100 ms now. Compositor checks and early_end.py started as hosted jobs: 53121597437, 53121601904 (arm64), 53121607519, 53121613487 (x86_64).
+- 2027-01-01T10:05Z Answering requests alone was not enough: 2 of 102 starts told to end before their first frame were then killed after 1.5 s, on both processors (runs 53121601904, 53121613487). The pieces' frames are now answered too, with nothing drawn; being measured.
+- 2027-01-01T10:14Z Seen on the compositor as it was (runs 53123169313 arm64, 53123178871 x86_64), while it leaves:
+  - a key typed reaches the window that has the keyboard;
+  - a new program that connects is answered;
+  - a window that maps is shown.
+  - With the screen locked the window stays unseen and gets no key, but a new program is still answered.
+- 2027-01-01T10:31Z Why 2 of 102 were still killed: a starting piece opens a second connection (in its GPU adapter's look), and a leaving compositor that takes no new program left it waiting (trace of run 53125059862). The compositor now closes its socket as it leaves, so it is refused at once. Being measured.
+- 2027-01-01T10:31Z The check is red with the lock opened on purpose (compositor as it was, runs 53125105840 arm64, 53125116565 x86_64): the window under the lock is seen and typed keys reach it. With the repair it passes on both (53125100249, 53125111518).
+- 2027-01-01T10:42Z Head c066cdda5c. The whole runs are started: desktop 53127085805 (both processors) and a kit run with x86_64. Before that, at 0d09a53b7a the compositor's steps passed (run 53125964962, 1234 checks, arm64).
+- 2027-01-01T10:53Z early_end.py at 0d09a53b7a passes on both processors (runs 53126972686 arm64, 53126978466 x86_64), 612 tries each.
+  - Compositor leaving: the shell ends within 0.29 s, none killed (before the first piece's repair: 1.5 s, killed).
+  - The compositor's steps for leaving, lock and pieces passed too (53125964962, 53125976214).
+- 2027-01-01T11:09Z Desktop run 53127085805 on c066cdda5c: all jobs green on both processors, no FAIL line; the only UNJUDGED lines are the two portal dialog halves that job never runs. The kit run 53127166569 is still going.

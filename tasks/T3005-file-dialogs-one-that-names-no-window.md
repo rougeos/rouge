@@ -2,10 +2,10 @@
 id: T3005
 title: File dialogs: one that names no window opens behind the window in use, without the keyboard
 status: in-progress
-owner: t3005-dialog-front
+owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:00Z
+updated: 2027-01-01T10:58Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ How to see it: call OpenFile of the FileChooser portal with an empty parent wind
 - 2027-01-01T10:00Z Whole desktop run 53120645397 on c91eb7a9eb: every job green on arm64 and x86_64, no FAIL line. Ready for the coordinator. Not landed.
 - 2027-01-01T10:00Z Read by the coordinator: c91eb7a9eb on kit/t3005-dialog-front is good and joins build 91. The desktop run 53120645397 is green in every job on both processors.
   - What is left is a look on an image that has it: a program that names no window opens a file dialog, and it comes in front of that program's window. With the landing, OS moves one version number in its table of what the compositor offers.
+- 2027-01-01T10:58Z assigned: kit-coordinator
