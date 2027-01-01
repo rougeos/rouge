@@ -1137,6 +1137,8 @@ share no bus, path or process name with another.
   than are read; 500 apps, timed. `tests/calls.py` sees each call the helper makes about a file
   before the kernel does it, and can leave one unanswered. The reading of one entry has its own tests
   (`helper/src/entry.rs`), 200,000 entries made of hostile pieces among them.
+- `tests/menus-real.sh` runs the menus of an app of ours from a real Flatpak sandbox, behind its bus
+  filter, by hand on a hosted runner, which it installs Flatpak on (`os/tools/hosted`; T2981).
 - `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
   lock and this file, with no network (the unit job); with it, it also compares each licence with
   the one cargo reads from the crate itself.
