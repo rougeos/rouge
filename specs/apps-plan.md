@@ -2,7 +2,7 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 1, 23:30 UTC).** Desktop 95 is on main at `238692235e`. Image 43, with desktop 93, is released and is being checked in virtual machines; image 44, with desktop 94, is in its full run. Image 42 is on the M1 Air. The owner resumed testing on the test PC at 23:29 UTC, after a pause.
+**Now (January 1, 23:30 UTC).** Desktop 95 is on main at `238692235e`. Image 43, with desktop 93, is released and is being checked in virtual machines; image 44, with desktops 94 and 95, is in its second full run and is expected after 02:00 UTC. Image 42 is on the M1 Air. The owner resumed testing on the test PC at 23:29 UTC, after a pause.
 
 **In place, and seen on an installed image:**
 
@@ -37,7 +37,7 @@
 
 - A failed install is seen and can be tried again, and Install is right after Remove (T3094, T3051). Return in the setup’s search for a time zone waits for a pick (T3089).
 
-**In desktop 95, to be seen on the image after 44:**
+**In desktop 95, to be seen on image 44 too:**
 
 - **Copy and Paste inside Files (T3072).** Nothing existing is ever replaced, and Finished comes only when all is on the disk. Notes writes after a pause in typing (T3099).
 - Notes, Task Manager and the dock follow a change of language at once (T3130). A quick reopen of Settings or Task Manager keeps the window, and search finds accents in either form (T3123).
@@ -58,7 +58,7 @@ After these: how far Empty Trash is, with Stop (T3134, drawn for the owner first
 
 **Being drawn:** Software’s page for an app, anew (T3124). The question at an app’s first start and its page in Settings, second round (T2891).
 
-**Being checked:** image 43 in virtual machines, with Blender and Stremio from Flatport, which were published again in a form that should install (T3093). The same runs on image 44. Then the M1 Air (T3028).
+**Being checked:** image 43 in virtual machines, where Blender and Stremio from Flatport install, open and are removed (T3093). The same runs on image 44, then on the test PC with its real graphics card. Then the M1 Air (T3028).
 
 **Ready, each waiting for the owner’s answer.** They land in this order:
 

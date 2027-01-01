@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T23:39Z
+updated: 2027-01-01T23:40Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ It is done after T3094, which changes the same part of Software.
 - [ ] The cause is known: where the press is lost, and whether Install and Update lose one the same way
 - [ ] A press on Remove always asks its question, or the button says why it cannot be pressed now, with a test that is red without the change
 - [ ] Seen on an installed image while an update of all apps runs
+
+## Log
+
+- 2027-01-01T23:40Z OS asks for the journal of those seconds if it comes again: a job that runs must not swallow a press.
