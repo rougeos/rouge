@@ -451,14 +451,14 @@ export const AppStore: FC<AppStoreProps> = props => {
                         <Heading role="heading">{title}</Heading>
                         {!showsChart && <Subhead>{intro}</Subhead>}
                       </Title>
-                      {section === "updates" && group?.updateNow && (
-                        <Button variant="primary" onPress={group.updateNow}><Tr>Update All</Tr></Button>
+                      {section === "updates" && group && (group.updateNow || live?.held?.updateNow) && (
+                        <Button variant="primary" isDisabled={!!live?.held} onPress={group.updateNow}><Tr>Update All</Tr></Button>
                       )}
-                      {section === "updates" && group?.cancel && (
-                        <Button onPress={group.cancel}><Tr>Cancel</Tr></Button>
+                      {section === "updates" && group && (group.cancel || live?.held?.cancelAll) && (
+                        <Button isDisabled={!!live?.held} onPress={group.cancel}><Tr>Cancel</Tr></Button>
                       )}
-                      {live && !group && available && live.updates.updateAll && (
-                        <Button variant="primary" onPress={live.updates.updateAll}><Tr>Update All</Tr></Button>
+                      {live && !group && available && (live.updates.updateAll || live.held?.updateAll) && (
+                        <Button variant="primary" isDisabled={!!live.held} onPress={live.updates.updateAll}><Tr>Update All</Tr></Button>
                       )}
                       {!live && !group && available && !isUpdating && (
                         <Button variant="primary" onPress={() => request(available, "start")}><Tr>Update All</Tr></Button>

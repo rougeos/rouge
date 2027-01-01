@@ -66,10 +66,24 @@ const Meta = tiwi.text`
   whitespace-normal
 `;
 
+// A live page's header keeps one height, and Remove one place under the slot, whatever the
+// answer offers: a list read again must not bring Remove to where Install or Update was.
 const Action = tiwi(Column)`
   items-end
   gap-1
   shrink-0
+  ${{
+    keeps: {
+      place: "min-h-[84px]",
+      none: "",
+    },
+  }}
+`;
+
+const Primary = tiwi(Column)`
+  items-end
+  gap-1
+  min-h-[52px]
 `;
 
 const Controls = tiwi(Row)`
@@ -150,6 +164,8 @@ export const Product: FC<ProductProps> = props => {
   const isInstalled = state === "installed" || state === "ready" || state === "new";
   const { name, publisher } = app;
   const page = live?.store.page;
+  const held = live?.held;
+  const isHeld = !!held;
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
   const actions = live?.actions;
   const choices = page?.installed || actions?.reservation ? undefined : page?.choices;
@@ -173,7 +189,7 @@ export const Product: FC<ProductProps> = props => {
             <Controls role="group" aria-label={t`App source`}>
               <Meta><Tr>Source</Tr></Meta>
               <Select label={t`App source`} value={chosen ?? ""} testID="software-source"
-                isDisabled={!!stage || !!actions?.request?.isPending}
+                isDisabled={isHeld || !!stage || !!actions?.request?.isPending}
                 options={[
                   ...(!chosen ? [{ value: "", label: t`Choose a Source`, isDisabled: true }] : []),
                   ...choices.available.map(row => ({ value: row.source, label: row.origin.title || row.source })),
@@ -191,19 +207,21 @@ export const Product: FC<ProductProps> = props => {
             </Meta>
           )}
         </Identity>
-        <Action>
+        <Action $keeps={actions && !app.isSystem ? "place" : "none"}>
           {actions ? (
             <>
               {app.isSystem && <Meta><Tr>System App</Tr></Meta>}
-              {stage && <Tagline role="status">{stage === "removing" ? t`Removing…`
-                : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
-                : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
-              {actions.install && <Button variant="primary" size="large" isPill onPress={actions.install}><Tr>Install</Tr></Button>}
-              {actions.cancel && <Button onPress={actions.cancel}><Tr>Cancel</Tr></Button>}
-              {(actions.remove || actions.update) && (
+              <Primary>
+                {stage && <Tagline role="status">{stage === "removing" ? t`Removing…`
+                  : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
+                  : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
+                {(actions.install || held?.install) && <Button variant="primary" size="large" isPill isDisabled={isHeld} onPress={actions.install}><Tr>Install</Tr></Button>}
+                {(actions.update || held?.update) && <Button variant="primary" size="large" isDisabled={isHeld} onPress={actions.update}><Tr>Update</Tr></Button>}
+                {(actions.cancel || held?.cancel) && <Button isDisabled={isHeld} onPress={actions.cancel}><Tr>Cancel</Tr></Button>}
+              </Primary>
+              {(actions.remove || held?.remove) && (
                 <Controls role="group" aria-label={t`Manage ${name}`}>
-                  {actions.remove && <Button size="large" onPress={() => onChange("remove")}><Tr>Remove…</Tr></Button>}
-                  {actions.update && <Button variant="primary" size="large" onPress={actions.update}><Tr>Update</Tr></Button>}
+                  <Button size="large" isDisabled={isHeld} onPress={() => onChange("remove")}><Tr>Remove…</Tr></Button>
                 </Controls>
               )}
             </>
