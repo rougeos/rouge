@@ -418,9 +418,14 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   a role.
 - **Quit and Close Window** do what the platform does (T858): `role("quit")` asks the app to quit and
   `role("close")` closes its window, from a menu, and by their keys where the window's menu bar has the
-  role. So an app that should have no Quit leaves the role out, and has no key for it. In an app that
-  runs without a window, `role("quit")` closes its windows and the app stays, and Command-Q does so though
-  the shortcut table has no Quit (T2754). In the canvas
+  role. In an app that runs without a window, `role("quit")` closes its windows and the app stays.
+- **Command-Q** asks an app to quit from every ordinary window on our desktop, as on a Mac (T3030), also
+  where no menu has the role and with no `<CommandWindow>`; in an app without a window it closes the
+  windows (T2754). An app keeps the key for itself by binding it to a command of its own, by giving Quit
+  other keys or `"none"`, by handling Quit itself, or with a key listener that says it took it. Never in a
+  piece of the desktop, nor in a dialog over another program's window.
+- **A menu of the bar that holds only Quit** is not given to the desktop's bar (T3030), which has Quit
+  under the app's name. The app declares its menus as before; with one item more the menu is there. In the canvas
   they stay disabled: the window there is the canvas's.
 
 ## The platforms

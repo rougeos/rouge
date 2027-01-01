@@ -7,8 +7,9 @@ kernel's numbers. With the command key at Control and at the logo key:
 - `quit`: the Quit chord runs the app's Quit once, and the page hears neither the press nor the release of
   the letter, whichever key is let go first, and held until it repeats; from a field as well;
 - `held`: a letter that the page has, and that Control joins while it is held, stays the page's;
-- `disabled`, `undeclared`: the chord is the page's;
-- `ends`: with no handler of the app's own, the chord ends the app;
+- `disabled`: the chord is the page's;
+- `ends`, `undeclared`: with no handler of the app's own, and with no Quit in its table at all (T3030), the chord
+  ends the app;
 - `place`: every key of the keyboard is told by its place, and `french` that the letter is the layout's.
 
 The engine is the stand-in (crates/web/src/bin/kit-web-stand-in.rs), which says what reached it. With
@@ -230,8 +231,8 @@ def pages_own(shortcut, mode, label):
         run.stop()
 
 
-def ends(shortcut):
-    run = Run("standard", shortcut)
+def ends(shortcut, mode="standard", label="ends"):
+    run = Run(mode, shortcut)
     try:
         before = len(run.heard())
         run.press(run.mod)
@@ -244,7 +245,7 @@ def ends(shortcut):
         run.release(run.mod)
         # (The app is gone: what the stand-in heard went with its window.)
         got = run.heard()[before:] if IS_REAL else []
-        check(f"web-keys.{shortcut}.ends", status == 0 and not of(got, "KeyQ"), (status, got))
+        check(f"web-keys.{shortcut}.{label}", status == 0 and not of(got, "KeyQ"), (status, got))
     finally:
         run.stop()
 
@@ -278,7 +279,7 @@ def main():
         return
     for shortcut in ("control", "command"):
         for case in (lambda: counted(shortcut), lambda: pages_own(shortcut, "disabled", "disabled"),
-                     lambda: pages_own(shortcut, "none", "undeclared"), lambda: ends(shortcut)):
+                     lambda: ends(shortcut, "none", "undeclared"), lambda: ends(shortcut)):
             judged(case)
     judged(places)
     judged(french)

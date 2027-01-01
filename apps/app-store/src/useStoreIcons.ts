@@ -77,7 +77,7 @@ export interface StoreIconsController {
 
 type Key = Listing | string;
 interface Job {
-  readonly listing: Listing;
+  listing: Listing;
   readonly offer: NonNullable<StoreInventoryController["page"]>["offered"];
   readonly read: ReadIcon;
   readonly request: AbortController;
@@ -148,10 +148,11 @@ export const useStoreIcons = controller(function useStoreIcons(
       return old === row && job.offer === store.page?.offered;
     }
     // The index gives each view fresh press targets. Only a completed
-    // result image can follow its catalog and bundle into the next view.
+    // result image can follow its catalog and bundle into the next view. The answer after
+    // held rows has new sources too, for the same catalogues.
     return old === row || (job.image !== undefined &&
-      (isNextAnswer ? isSameCatalogue(old.origin, row.origin) : old.origin === row.origin) && old.bundle === row.bundle &&
-      old.branch === row.branch && old.artwork.length === row.artwork.length &&
+      (isNextAnswer ? isSameCatalogue(old.origin, row.origin) : old.origin === row.origin) &&
+      old.bundle === row.bundle && old.branch === row.branch && old.artwork.length === row.artwork.length &&
       old.artwork.every((icon, i) => icon.size === row.artwork[i].size && icon.name === row.artwork[i].name));
   };
 

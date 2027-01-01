@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T10:02Z
+updated: 2027-01-01T11:11Z
 parent: T2867
 ---
 
@@ -41,3 +41,5 @@ A linked app that vanishes without ending its commands can leave its shells runn
 - 2027-01-01T10:02Z On main with image 39 (523e09fb31), after a full run with every job green. Left: Ghostty on the test PC opens a shell with no setting, once the PC has 39.
 - 2027-01-01T10:02Z checked: The environment answers for the person's account name with a shell that it has; T2939 keeps this with its own user
 - 2027-01-01T10:02Z checked: When an app's end of the terminal is gone, what ran in it is hung up on and ends; commands without a terminal stay as Flatpak has them
+- 2027-01-01T11:08Z Image 39 is checked in a virtual Mac with 16 KiB pages (start, file dialogs, Trash, web engine: all pass) and goes on the M1 Air now.
+- 2027-01-01T11:11Z Image 39 runs on the M1 Air since 11:10Z: started in 20.9 s, no failed unit, both parts of the data disk mounted; image 36 is kept as the way back.

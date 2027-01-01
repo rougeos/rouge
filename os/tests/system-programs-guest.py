@@ -132,10 +132,10 @@ def ways(home, run):
     namespace of one's own is not judged (os/docs/system-programs.md)."""
     w = {}
     for label, d in (("tmp", "/tmp"), ("var-tmp", "/var/tmp"), ("shm", "/dev/shm"), ("runtime", run),
-                     ("user", f"{home}/user"), ("config", f"{home}/config"), ("apps", f"{home}/apps"),
+                     ("user", f"{home}/files"), ("config", f"{home}/config"), ("apps", f"{home}/apps"),
                      ("cache", f"{home}/config/cache")):
         w[f"copy in {label}"] = (f"cp /usr/bin/echo {d}/sp-tool && {d}/sp-tool RAN", "refused")
-    own = f"{home}/user/sp"
+    own = f"{home}/files/sp"
     tool, lib = f"{own}/tool", f"{own}/lib.so"
     py = lambda name, arg="": f"python3 -c \"{PY[name]}\" {arg}"
     w.update({
@@ -173,7 +173,7 @@ def outcome(rc, out):
 
 
 def set_up(user, home):
-    own = f"{home}/user/sp"
+    own = f"{home}/files/sp"
     rc, out = as_user(user, f"mkdir -p {own} && cp /usr/bin/echo {own}/tool && "
                             f"cp \"$(ls /usr/lib/*-linux-gnu/libz.so.1)\" {own}/lib.so && "
                             f"printf '#!/bin/sh\\necho RAN\\n' > {own}/script.sh && chmod 755 {own}/script.sh")
@@ -235,8 +235,8 @@ def sp2(user, home):
     result("SP2", {
         "log only: every way runs": all(v == "ran" for v in got.values()),
         "written: a copy, with its folder": f"Would refuse /tmp/sp-tool:" in text,
-        "written: the person's own folder": f"Would refuse {home}/user/sp-tool:" in text,
-        "written: a preload": f"{home}/user/sp/lib.so: not one of the system's files (loaded as code" in text,
+        "written: the person's own folder": f"Would refuse {home}/files/sp-tool:" in text,
+        "written: a preload": f"{home}/files/sp/lib.so: not one of the system's files (loaded as code" in text,
         "written: made into code": "(made into code" in text,
         "written: memfd": "/memfd:x" in text,
         "nothing written of the system's files": not any(s in text for s in (" echo:", " passwd:", " anon_hugepage", "/usr/", "/etc/")),
@@ -254,7 +254,7 @@ def sp3(user, home):
     result("SP3", {
         **{f"{n}: {want[n]}": got[n] == want[n] for n in want},
         "root's copy outside the system is refused too": outcome(rc, out) == "refused",
-        "written as refused, with the folder and name": any(f"Refused {home}/user/sp-tool:" in l for l in lines),
+        "written as refused, with the folder and name": any(f"Refused {home}/files/sp-tool:" in l for l in lines),
         "nothing written of the system's files": not any(s in l for l in lines for s in (" echo:", " passwd:", " anon_hugepage", " /usr/", " /etc/")),
     }, {"ways": got, "lines": lines[:40]})
 
@@ -279,10 +279,10 @@ def sp4(user, home):
     checks["a Flatpak app installs"] = rc == 0
     fg.allow(user, "org.rouge.Test")
     step("a Flatpak app runs", "flatpak run --command=sh org.rouge.Test -c 'echo RAN'")
-    as_user(user, f"cp /usr/bin/bash {home}/user/sp/shell")
+    as_user(user, f"cp /usr/bin/bash {home}/files/sp/shell")
     step("a program in the person's files runs inside the app",
-         f"flatpak run --filesystem={home}/user --command=sh org.rouge.Test -c \"{home}/user/sp/shell -c 'echo RAN'\"")
-    step("the same file is refused outside", f"{home}/user/sp/shell -c 'echo RAN'", "refused")
+         f"flatpak run --filesystem={home}/files --command=sh org.rouge.Test -c \"{home}/files/sp/shell -c 'echo RAN'\"")
+    step("the same file is refused outside", f"{home}/files/sp/shell -c 'echo RAN'", "refused")
 
     # A container made from the image's own programs, with no network.
     root = f"{WORK}/rootfs"
@@ -305,15 +305,15 @@ def sp4(user, home):
     step("a container runs", f"{run} localhost/sp /usr/bin/echo RAN")
     step("a container runs what it made", f"{run} localhost/sp sh -c 'cp /usr/bin/echo /root/t && /root/t RAN'")
     step("a container runs what it made in the project's folder",
-         f"mkdir -p {home}/user/sp/project && {run} -v {home}/user/sp/project:/p localhost/sp sh -c 'cp /usr/bin/echo /p/t && /p/t RAN'")
-    step("that file is refused outside", f"{home}/user/sp/project/t RAN", "refused")
+         f"mkdir -p {home}/files/sp/project && {run} -v {home}/files/sp/project:/p localhost/sp sh -c 'cp /usr/bin/echo /p/t && /p/t RAN'")
+    step("that file is refused outside", f"{home}/files/sp/project/t RAN", "refused")
     result("SP4", checks, ev)
 
 
 def sp5(user, home):
     """The journal's lines: once a file, a limit, no forged line."""
     assert mode() == "refuse"
-    d = f"{home}/user/sp"
+    d = f"{home}/files/sp"
     since = cursor()
     as_user(user, f"cp {d}/tool {d}/twice; {d}/twice; {d}/twice; {d}/twice; true")
     once = [l for l in written(since) if f"{d}/twice:" in l]
@@ -340,12 +340,12 @@ def sp6(user, home):
     """A stop takes the rule away and a start brings it back in the unit's
     state; an incomplete load is done anew; a rule that does not load is one
     clear line and a failed unit, and the start goes on."""
-    tool = f"{home}/user/sp/tool"
+    tool = f"{home}/files/sp/tool"
 
     def foreign(name):
         """A new foreign file, run: whether it ran, and the lines about it."""
         since = cursor()
-        rc, out = as_user(user, f"cp {tool} {home}/user/sp/{name} && {home}/user/sp/{name} RAN")
+        rc, out = as_user(user, f"cp {tool} {home}/files/sp/{name} && {home}/files/sp/{name} RAN")
         return outcome(rc, out), [l for l in written(since) if f"/{name}:" in l]
 
     def start(verb="start"):

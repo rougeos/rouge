@@ -10,10 +10,12 @@
 // - "Wait" and Escape close it; "Force Quit" ends that app the way the dock does, once the compositor
 //   says that the press counts. Neither counts until the message has been in sight for half a second.
 //   Where the compositor tells which copy of the app the window is of, that copy is ended and no other.
-import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
+import { IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { AppState } from "@rouge-kit/shell-app-states/watch";
 import type { QuestionFeed, QuestionLine, StuckPress } from "@rouge-kit/shell-feed";
+import { nextPress } from "./pressNumber.ts";
+import { pressRefusal } from "./pressRefusal.ts";
 
 //
 // Types.
@@ -80,7 +82,6 @@ export function stuckFlow(around: StuckSurroundings): StuckFlow {
   /** When the half second was over. */
   let armedAt = 0;
   let stopWaiting = () => {};
-  let presses = 0;
   /** The press on Force Quit that the compositor is asked about. */
   let sending: { readonly press: number; readonly stop: () => void } | undefined;
   let view: StuckView | undefined;
@@ -164,7 +165,7 @@ export function stuckFlow(around: StuckSurroundings): StuckFlow {
   };
 
   /** The compositor's word on the press that is under way. */
-  const judged = (of: object, isCounted: boolean) => {
+  const judged = (of: object, isCounted: boolean, why = "the compositor says that it does not count") => {
     if (sending !== of) {
       return;
     }
@@ -173,11 +174,18 @@ export function stuckFlow(around: StuckSurroundings): StuckFlow {
     if (isCounted) {
       return answer(true);
     }
+    log(`[stuck] a press did not count: ${why}`);
     restartWait();
     publish();
   };
 
-  const isArmed = (input: InputBegan | undefined) => isSeen() && isDrawn && isWaited && !sending && countsFrom(input, armedAt);
+  const isArmed = (input: InputBegan | undefined) => {
+    const why = pressRefusal({ isSeen: isSeen(), isDrawn, isWaited, isSending: sending !== undefined }, input, armedAt);
+    if (why) {
+      log(`[stuck] a press was not taken: ${why}`);
+    }
+    return why === undefined;
+  };
 
   feed = watchFeed((told) => {
     const was = isSeen();
@@ -234,14 +242,14 @@ export function stuckFlow(around: StuckSurroundings): StuckFlow {
       if (!isArmed(input)) {
         return;
       }
-      const press = ++presses;
+      const press = nextPress();
       let stopJudging = () => {};
       const mine = { press, stop: () => stopJudging() };
       sending = mine;
-      stopJudging = after(JUDGE_WAIT, () => judged(mine, false));
+      stopJudging = after(JUDGE_WAIT, () => judged(mine, false, "no word of the compositor on it in time"));
       publish();
       if (!say({ question: "answered", number: item!.number, press })) {
-        judged(mine, false);
+        judged(mine, false, "the compositor could not be asked");
       }
     },
   };

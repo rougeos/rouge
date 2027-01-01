@@ -2,8 +2,8 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { byteLabel, nameBytes } from "./byteNames.ts";
 import type { FolderCache, FolderEntry, FolderSnapshot, TrashProof } from "./folderCache.ts";
-import { folderIndex } from "./folderRows.ts";
-import type { TrashItem } from "./homeTrash.ts";
+import { folderIndex, searchMatch } from "./folderRows.ts";
+import type { HomeTrash, TrashItem } from "./homeTrash.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -28,6 +28,10 @@ interface Operation {
   readonly undo: readonly TrashItem[];
   readonly isPending: boolean;
   readonly answer: Answer | undefined;
+  // What was selected when those items went. Undo replaces only that, or what it selected itself.
+  readonly chosen: ReadonlySet<string>;
+  // The items Undo selected, and the state of the window it left with them selected.
+  readonly returned?: { readonly names: ReadonlySet<string>; readonly state: WindowState };
 }
 
 export interface TrashSelectionController {
@@ -35,6 +39,8 @@ export interface TrashSelectionController {
   readonly canUndo: boolean;
   readonly isPending: boolean;
   readonly answer: Answer | undefined;
+  /** What Undo has just selected, until the window shows anything else. */
+  readonly returned: ReadonlySet<string> | undefined;
   readonly canMoveItems: (keys: readonly string[]) => boolean;
   readonly move: (keys?: readonly string[]) => Promise<void>;
   readonly undo: () => Promise<void>;
@@ -70,7 +76,7 @@ async function afterMove(cache: TrashWriter, path: string, rest: readonly Folder
 // Undo belongs to the browser, even after the listing has changed.
 export const useTrashSelection = controller(function useTrashSelection(
   state: WindowState, snapshot: FolderSnapshot | undefined, byName: ReadonlyMap<string, FolderEntry>,
-  cache: TrashWriter | undefined, isDisabled = false,
+  cache: TrashWriter | undefined, isDisabled = false, search = "",
 ): TrashSelectionController {
   const window = useContext(FilesWindowContext);
   const { path, selected } = state;
@@ -84,6 +90,9 @@ export const useTrashSelection = controller(function useTrashSelection(
 
   const [last, setLast] = useState<Operation>();
   const latest = useRef<Operation>(undefined);
+  // A search typed while Undo runs still decides what can be selected.
+  const filter = useRef(search);
+  useLayoutEffect(() => { filter.current = search; }, [search]);
   const operation = last?.owner === owner ? last : undefined;
   const isPending = !!operation?.isPending;
   const canAct = !isDisabled && !isPending && !!cache && !!window?.isOpen;
@@ -92,8 +101,8 @@ export const useTrashSelection = controller(function useTrashSelection(
     && new Set(keys).size === keys.length
     && keys.every(key => !!byName.get(key) && folderIndex(snapshot).get(key) === byName.get(key));
 
-  const publish = (undo: readonly TrashItem[], isPending: boolean, answer?: Answer) => {
-    latest.current = { owner, undo, isPending, answer };
+  const publish = (next: Omit<Operation, "owner">) => {
+    latest.current = { ...next, owner };
     setLast(latest.current);
   };
   const run = async (keys?: readonly string[]) => {
@@ -109,6 +118,8 @@ export const useTrashSelection = controller(function useTrashSelection(
     const isUnchanged = () => isOpen()
       && (!names || (active.current === visit && window.get() === state && cache.get(path) === snapshot));
     const previous = operation?.undo ?? [];
+    const chosen = names ? new Set(state.selected) : operation!.chosen;
+    let returned = names ? undefined : operation!.returned;
     let undo = previous;
     // Set while a rename may have happened without an answer.
     let inFlight: number | undefined;
@@ -193,12 +204,58 @@ export const useTrashSelection = controller(function useTrashSelection(
         await trash.directory.close().catch(() => {});
       }
     };
+    // Selects what Undo put back, where its folder is still the one shown and nothing else has
+    // been selected. An item counts only if the same one is still at that place (D517).
+    const select = async (trash: HomeTrash, arrived: readonly TrashItem[]) => {
+      if (!arrived.length) {
+        return;
+      }
+      const folder = arrived[0].path;
+      const pressed = new Set(state.selected);
+      const ours = new Set([...chosen, ...returned?.names ?? []]);
+      const isWanted = () => isOpen() && !hasLeft && window.get().path === folder
+        && window.get().selected.every(name => pressed.has(name) && ours.has(name));
+      const keys = arrived.map(item => item.name);
+      for (let attempt = 1; isWanted(); attempt++) {
+        try {
+          await cache.prepareForOpen(folder);
+          const listing = cache.get(folder);
+          if (!listing || listing.error) {
+            return;
+          }
+          const proofs = await cache.identifyForTrash(trash, folder, listing, keys);
+          const rows = folderIndex(listing);
+          const matches = searchMatch(filter.current);
+          const confirmed = arrived.filter(({ name, item, parent }, index) => {
+            const proof = proofs[index];
+            const row = rows.get(name);
+            return row && matches(row.label ?? name) && proof?.kind === "identified"
+              && Buffer.from(proof.item).equals(item) && Buffer.from(proof.parent).equals(parent);
+          });
+          if (confirmed.length && isWanted()) {
+            const selected = new Set([
+              ...window.get().selected.filter(name => returned?.names.has(name)),
+              ...confirmed.map(entry => entry.name),
+            ]);
+            window.update({ selected: [...selected] });
+            returned = { names: selected, state: window.get()! };
+          }
+          return;
+        } catch (error) {
+          if (!isStaleError(error) || attempt === ATTEMPTS) {
+            // The items are back. Only the highlight is given up.
+            return;
+          }
+        }
+      }
+    };
     const restore = async () => {
       const trash = await cache.openHomeTrash();
       if (!trash) {
         answer = { kind: "noTrash" };
         return;
       }
+      const arrived: TrashItem[] = [];
       try {
         // Last moved, first back. The first that cannot go back stops the rest.
         // Undo lets go of one that is gone for good, so that the next reaches the others.
@@ -216,16 +273,18 @@ export const useTrashSelection = controller(function useTrashSelection(
             stop(result, total - 1 - index, shownName(previous[index]), !isSpent);
             return;
           }
+          arrived.push(previous[index]);
           undo = previous.slice(0, index);
           isRecordLeft ||= result.isRecordLeft;
         }
         answer = { kind: "restored", isRecordLeft };
       } finally {
+        await select(trash, arrived);
         await trash.directory.close().catch(() => {});
       }
     };
 
-    publish(undo, true);
+    publish({ undo, isPending: true, answer: undefined, chosen, returned });
     try {
       if (!isUnchanged()) {
         return;
@@ -249,17 +308,18 @@ export const useTrashSelection = controller(function useTrashSelection(
     } finally {
       unsubscribe();
       if (isOpen()) {
-        publish(undo, false, answer);
+        publish({ undo, isPending: false, answer, chosen, returned });
       }
     }
   };
   return {
     canMove: canMoveItems(selected), canUndo, isPending, answer: operation?.answer, canMoveItems,
+    returned: operation?.returned?.state === state ? operation.returned.names : undefined,
     move: (keys = selected) => run(keys),
     undo: () => run(),
     clearAnswer: () => {
       if (operation?.answer && latest.current === operation && active.current?.owner === owner) {
-        publish(operation.undo, false);
+        publish({ ...operation, isPending: false, answer: undefined });
       }
     },
   };

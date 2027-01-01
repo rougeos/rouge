@@ -885,6 +885,7 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             uid: a.uid,
             gid: a.uid,
             real_name: a.real_name.to_string(),
+            folder_layout: crate::record::FOLDER_LAYOUT,
             admin: a.admin,
             app_data_changes: false,
             dev_mode: false,

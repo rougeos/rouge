@@ -30,7 +30,7 @@ const offline = { ...source, name: "second", title: "Second", catalogue: undefin
   catalogue_missing: "never-fetched", catalogue_fetch: "offline" };
 const LINE = "You’re offline. Connect to a network to get all apps.";
 
-async function open(t, name, entries = 12, readIcon, extra = []) {
+async function open(t, name, { entries = 12, readIcon, read, fakes: extra = [] } = {}) {
   const db = await LiveDb.open(join(folder, name));
   createStoreIndex(db);
   setDb(db);
@@ -40,9 +40,10 @@ async function open(t, name, entries = 12, readIcon, extra = []) {
     calls.push({ method, signal, onProgress, resolve });
     return promise;
   }
-  const services = marketSession("manage", call, call, async (_, arch) => Array.from({ length: entries }, (_, n) =>
+  const maps = async (_, arch) => Array.from({ length: entries }, (_, n) =>
     ({ bundle: `app/org.example.Map${n}/${arch}/stable`, name: "Map " + n,
-      ...readIcon && { artwork: [{ type: "cached", name: `map${n}.png`, width: 64, height: 64 }] } })), readIcon);
+      ...readIcon && { artwork: [{ type: "cached", name: `map${n}.png`, width: 64, height: 64 }] } }));
+  const services = marketSession("manage", call, call, read ?? maps, readIcon);
   const surface = {};
   function listen(hear, of) {
     of.hear = hear;
@@ -189,7 +190,7 @@ const press = found => act(() => found.props.onPress?.());
 
 /** The page of an app, opened from Discover or Library, with its reports answered. */
 async function app(t, name, { installed, sources = [source], jobs = [], fakes } = {}) {
-  const s = await open(t, name, 1, undefined, fakes);
+  const s = await open(t, name, { entries: 1, fakes });
   await s.watch("v1", jobs);
   await s.list(sources, "v1", installed ? [installed] : []);
   await act(() => s.screen.root.findAllByType(AppTile)[0].props.onPress());
@@ -316,7 +317,7 @@ test("T3039 an installed app's Install leaves its place to nothing, never to Rem
 });
 
 const updates = async (t, name, jobs = []) => {
-  const s = await open(t, name, 1);
+  const s = await open(t, name, { entries: 1 });
   await s.watch("v1", jobs);
   await s.list([source], "v1", [{ ...copy, update: true }]);
   const sidebar = () => s.screen.root.find(n => typeof n.type === "string" && n.props.role === "tree");
@@ -341,7 +342,7 @@ test("T3039 the automatic group's Update All is held", async t => {
 });
 
 test("T3039 the line of an up to date Updates page does not change for a reread", async t => {
-  const s = await open(t, "line", 1);
+  const s = await open(t, "line", { entries: 1 });
   await s.watch("v1");
   await s.list([source], "v1", [copy]);
   const sidebar = () => s.screen.root.find(n => typeof n.type === "string" && n.props.role === "tree");
@@ -354,30 +355,9 @@ test("T3039 the line of an up to date Updates page does not change for a reread"
   assert.equal(words(s), shown);
 });
 
-test("T3039 the pictures of a page are kept through a reread, and into its answer", async t => {
-  const images = [];
-  const readIcon = async () => {
-    const image = { releases: 0, release() { this.releases++; } };
-    images.push(image);
-    return image;
-  };
-  const s = await open(t, "pictures", 2, readIcon);
-  await s.watch("v1");
-  await s.list([source], "v1");
-  const icons = () => s.screen.root.findAllByType(AppTile).map(tile => tile.props.app.icon);
-  const before = icons();
-  assert.ok(before.every(Boolean));
-  await s.watch("v2");
-  assert.deepEqual(icons(), before);
-  await s.list([source], "v2");
-  assert.deepEqual(icons(), before);
-  assert.deepEqual(images.map(image => image.releases), [0, 0]);
-  assert.equal(images.length, 2);
-});
-
 test("T3039 the picture of an app's page is kept through a reread", async t => {
   const readIcon = async () => ({ releases: 0, release() { this.releases++; } });
-  const s = await open(t, "picture", 1, readIcon);
+  const s = await open(t, "picture", { entries: 1, readIcon });
   await s.watch("v1");
   await s.list([source], "v1");
   await act(() => s.screen.root.findAllByType(AppTile)[0].props.onPress());
@@ -405,4 +385,48 @@ test("T3039 Open is off while the page is held", async t => {
   assert.ok(!button(s, "Open").props.isDisabled);
   await press(button(s, "Open"));
   assert.deepEqual(opened, [ID]);
+});
+
+/** Two apps with a picture each, and the pictures that were read for them. */
+async function pictured(t, name) {
+  const images = [];
+  const readIcon = async (row) => {
+    const image = { bundle: row.bundle, releases: 0, release() { this.releases++; } };
+    images.push(image);
+    return image;
+  };
+  // Another edition of the catalogue has the second app under another bundle.
+  const read = async (from, arch) => [0, 1].map(n => ({
+    bundle: `app/org.example.Map${n}/${arch}/${n && from.catalogue.mark !== "edition" ? "next" : "stable"}`,
+    name: "Map " + n, artwork: [{ type: "cached", name: `map${n}.png`, width: 64, height: 64 }],
+  }));
+  const s = await open(t, name, { readIcon, read });
+  await s.watch("v1");
+  await s.list([source], "v1");
+  const icons = () => s.screen.root.findAllByType(AppTile).map(tile => tile.props.app.icon);
+  const before = icons();
+  assert.equal(before.filter(Boolean).length, 2);
+  await s.watch("v2");
+  const kept = () => {
+    assert.ok(icons().every((icon, i) => icon === before[i]), "the same pictures");
+    assert.deepEqual(before.map(image => image.releases), [0, 0]);
+  };
+  kept();
+  return { s, images, icons, before, kept };
+}
+
+test("T3037 a picture stays through a reread, and into its answer", async t => {
+  const { s, images, kept } = await pictured(t, "pictures");
+  await s.list([source], "v2");
+  kept();
+  assert.equal(images.length, 2);
+});
+
+test("T3037 a picture of another catalogue or another bundle replaces the held one", async t => {
+  const { s, images, icons, before } = await pictured(t, "edition");
+  await s.list([{ ...source, catalogue: { ...source.catalogue, mark: "next" } }], "v2");
+  assert.deepEqual(before.map(image => image.releases), [1, 1]);
+  assert.equal(images.length, 4);
+  assert.ok(icons().every((icon, i) => icon === images[i + 2]));
+  assert.match(images[3].bundle, /Map1\/.*\/next$/);
 });

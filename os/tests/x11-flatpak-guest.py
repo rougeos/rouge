@@ -548,7 +548,7 @@ def setup():
             f.write(f"[Application]\nname={app}\nruntime=org.rouge.Test.Platform/{arch}/1\n"
                     f"sdk=org.rouge.Test.Platform/{arch}/1\ncommand=start\n\n[Context]\nsockets={sockets}\n"
                     + ("devices=dri;\n" if app in [APPS[c][0] for c in CARD] else "")
-                    + "filesystems=~/user;\n")
+                    + "filesystems=~/files;\n")
         must(f"chmod -R a+rX {d}; flatpak build-export --gpg-sign={key} --gpg-homedir={repo}/gnupg {repo}/repo {d} stable")
     must(f"flatpak build-update-repo --gpg-sign={key} --gpg-homedir={repo}/gnupg {repo}/repo && chmod -R a+rX {repo}/repo {repo}/key.gpg")
     person.must(f"flatpak remote-add --user --gpg-import={repo}/key.gpg x11-test file://{repo}/repo")

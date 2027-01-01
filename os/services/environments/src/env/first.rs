@@ -1,5 +1,5 @@
 //! The first environment (spec 43 section 1): turning on development mode
-//! makes one, with the folder `~/user/Projects`, once.
+//! makes one, with the folder `~/files/Projects`, once.
 //!
 //! The mark that it was made is `~/config/environments/first-made`: beside the
 //! records, so it lasts as long as they do, is the person's and of this
@@ -27,7 +27,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 pub const NAME: &str = "Development";
-pub const FOLDER: &str = "user/Projects";
+pub const FOLDER: &str = "files/Projects";
 const MARK: &str = "first-made";
 
 /// Makes it where dev mode is on and it was never made. A person who has
@@ -157,7 +157,7 @@ mod tests {
     #[test]
     fn it_is_made_once_and_not_again_after_it_is_removed() {
         let top = std::env::temp_dir().join(format!("rouge-env-first-{}", new_id().unwrap()));
-        std::fs::create_dir_all(top.join("user")).unwrap();
+        std::fs::create_dir_all(top.join("files")).unwrap();
         let home = top.canonicalize().unwrap();
         let person = Person { uid: 0, home: home.clone(), runtime: home.join("run") };
         // Off by the time the lock is had: nothing.
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn a_link_in_its_place_is_left_alone_and_one_who_has_others_gets_none() {
         let top = std::env::temp_dir().join(format!("rouge-env-first-{}", new_id().unwrap()));
-        std::fs::create_dir_all(top.join("user")).unwrap();
+        std::fs::create_dir_all(top.join("files")).unwrap();
         std::fs::create_dir_all(top.join("other")).unwrap();
         let home = top.canonicalize().unwrap();
         let person = Person { uid: 0, home: home.clone(), runtime: home.join("run") };

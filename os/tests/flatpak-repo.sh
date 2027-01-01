@@ -234,14 +234,14 @@ ceil Video '[Context]\ndevices=dri;\n'
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.
-ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/rouge-apps:ro;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
+ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/files:create;xdg-run/rouge-apps:ro;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
 # The examples of os/tests/flatpak-would-get (F13, F14): all it asks for is
 # given (and the app's own names, which it owns without asking), part of it,
 # none of it, and it asks only for what every app has.
 ceil GetsAll '[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n\n[Session Bus Policy]\norg.rouge.Test.Ceil.GetsAll.*=own\norg.mpris.MediaPlayer2.org.rouge.Test.Ceil.GetsAll=own\n'
 ceil GetsPart '[Context]\nshared=network;\nsockets=wayland;\ndevices=all;\n'
 ceil GetsNone '[Context]\nsockets=session-bus;\nfilesystems=host;\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
-ceil GetsEvery '[Context]\nfilesystems=~/user;\n'
+ceil GetsEvery '[Context]\nfilesystems=~/files;\n'
 ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
 # A second name (F9, D414): an app that asks to own names outside its id;
 # another app, whose id one of them is; and an app under the id of one the
@@ -375,7 +375,7 @@ report=$XDG_DATA_HOME/$stem
   { echo a >"$t" && : >"$t" && mv "$t" "$t.2" && rm "$t.2" && echo tools=yes; } 2>/dev/null
   line=; { IFS= read -r line <"$given"; } 2>/dev/null; echo "read=$line"
   line=; { IFS= read -r line <"${given%/*}/beside"; } 2>/dev/null; echo "beside_in_document=$line"
-  line=; { IFS= read -r line <"$HOME/user/g12-$stem/beside"; } 2>/dev/null; echo "beside_in_folder=$line"
+  line=; { IFS= read -r line <"$HOME/files/g12-$stem/beside"; } 2>/dev/null; echo "beside_in_folder=$line"
   case $stem in
     probe-*)
       write=no; { echo changed >"$given"; } 2>/dev/null && write=yes

@@ -17,6 +17,10 @@ use sha2::Sha256;
 pub type Res<T> = Result<T, String>;
 
 pub const TOKEN_TYPE: &str = "rouge-account";
+/// The layout of the folder's `home` (home.rs), said in every copy of a record;
+/// the mark on the volume is the truth at the opening. A record without it, or
+/// with less, is of an account that this version does not open.
+pub const FOLDER_LAYOUT: u64 = 3;
 pub const KIND_PASSWORD: &str = "password";
 pub const KIND_RECOVERY: &str = "recovery";
 /// The key by which an administrator gives the person a new password (T2341). It
@@ -145,6 +149,8 @@ pub struct Record {
     pub gid: u32,
     pub real_name: String,
     pub admin: bool,
+    /// `FOLDER_LAYOUT`, or 0 where none is said.
+    pub folder_layout: u64,
     /// Whether Files lets them change their own app data (D534). The area's copy
     /// alone has it: a person could write the one in their folder, and with
     /// neither of the two others it is off again.
@@ -417,18 +423,34 @@ fn real_name(v: &Value) -> Res<String> {
     Ok(n)
 }
 
+fn layout_of(v: &Value) -> u64 {
+    v.get("folderLayout").and_then(Value::as_u64).unwrap_or(0)
+}
+
 fn text(v: &Value, k: &str) -> Res<String> {
     v.get(k).and_then(Value::as_str).map(String::from).ok_or_else(|| format!("record: no {k}"))
 }
 
 impl Record {
     pub fn to_json(&self) -> Value {
-        json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
+        let mut v = json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
                "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "devMode": self.dev_mode, "known": self.known, "luksUuid": self.luks_uuid,
                "public": self.public, "copy": locked_json(&self.copy), "wayIn": locked_json(&self.way_in), "grant": self.grant,
                "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "privacy": self.privacy, "personalSetup": self.is_setup_due.then_some("due"),
-               "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
+               "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional});
+        self.say_layout(&mut v);
+        v
+    }
+
+    fn say_layout(&self, v: &mut Value) {
+        if self.folder_layout != 0 {
+            v["folderLayout"] = self.folder_layout.into();
+        }
+    }
+
+    pub fn is_old_layout(&self) -> bool {
+        self.folder_layout < FOLDER_LAYOUT
     }
 
     /// What the in-folder copy holds.
@@ -454,6 +476,7 @@ impl Record {
             gid: id32(v, "gid")?,
             real_name: real_name(v)?,
             admin,
+            folder_layout: layout_of(v),
             app_data_changes: v.get("appDataChanges").and_then(Value::as_bool).unwrap_or(false),
             // An earlier image changes the right and leaves these three as they are.
             dev_mode: admin && v.get("devMode").and_then(Value::as_bool).unwrap_or(false),
@@ -509,9 +532,11 @@ impl Record {
     /// What the header copy holds and signs: no display name (D111 keeps
     /// it unreadable offline).
     fn identity(&self) -> Value {
-        json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
+        let mut v = json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
                "admin": self.admin, "vkCheck": self.vk_check, "keys": keys_json(&self.keys),
-               "generation": self.generation})
+               "generation": self.generation});
+        self.say_layout(&mut v);
+        v
     }
 
     /// The LUKS2 token: the identity and its HMAC.
@@ -566,6 +591,7 @@ impl Record {
             uid: id32(id, "uid")?,
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
+            folder_layout: layout_of(id),
             app_data_changes: false,
             dev_mode: false,
             known: known(&Value::Null),
@@ -650,6 +676,7 @@ pub fn sample(name: &str) -> Record {
         gid: 1000,
         real_name: format!("{name} Example"),
         admin: true,
+        folder_layout: FOLDER_LAYOUT,
         app_data_changes: false,
         dev_mode: false,
         known: Vec::new(),
@@ -683,6 +710,22 @@ mod tests {
         for (name, uid, gid) in [("held", 1000, 1000), ("heldgroup", 1000, 1000), ("ann", 4000, 1000), ("ann", 1000, 4001)] {
             assert!(check_identity(name, uid, gid).is_err(), "{name} {uid} {gid}");
         }
+    }
+
+    /// Every copy of a record says the folder's layout, and a record without it,
+    /// from an earlier version, says none, whatever it is read from.
+    #[test]
+    fn the_folders_layout_is_in_every_copy() {
+        let (new, key) = (sample("u1"), [7u8; 32]);
+        for j in [new.to_json(), new.folder_json()] {
+            assert!(!Record::from_json(&j).unwrap().is_old_layout(), "{j}");
+        }
+        let token = new.token_json(&key).unwrap();
+        assert!(!Record::from_token(&token, &key, &new.luks_uuid, "u1").unwrap().is_old_layout());
+        let old = Record { folder_layout: 0, ..new.clone() };
+        assert!(!old.to_json().as_object().unwrap().contains_key("folderLayout"));
+        assert!(Record::from_json(&old.to_json()).unwrap().is_old_layout());
+        assert!(Record::from_token(&old.token_json(&key).unwrap(), &key, &old.luks_uuid, "u1").unwrap().is_old_layout());
     }
 
     #[test]

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T06:42Z
+updated: 2027-01-01T11:15Z
 parent: T2944
 ---
 
@@ -35,3 +35,4 @@ The field already asks for the keyboard as it appears, so the cause is not known
 - 2027-01-01T06:17Z I read the repair and the two runs (53098340115, 53098349802: 33 checks each, none failed). The new test fails without the repair. It is joined into kit/apps-90 at 7c06c93ecd, for desktop 90. The cause in the library is T3002.
   - Left: OS's hard check on an image. Not tried: Try Again, Checking Account, a successful Wi-Fi join, and where the keyboard is after a failed save.
 - 2027-01-01T06:42Z On image 38 the keyboard was at Accessibility in both of OS's walks, as we found. The repair comes with desktop 90.
+- 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.

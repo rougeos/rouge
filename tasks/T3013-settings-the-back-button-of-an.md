@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T09:21Z
+updated: 2027-01-01T11:15Z
 parent: T2726
 ---
 
@@ -36,3 +36,5 @@ Repair in Settings: its header is the part of the bar that a person sees, so it 
   - Given to Kit for desktop 90. The part that puts the check in Kit's suite is outside apps/settings, so Kit decides whether it comes with 90 or after.
   - Open: seen on an installed image.
 - 2027-01-01T09:21Z Kit has taken 57ff80bd50 whole, with the part that runs the check, into desktop 90's last tree. It lands with 90. Then it is looked at on an installed image.
+- 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
+- 2027-01-01T11:15Z On main with desktop 90 (411d25c039). What is left is to see it on an installed image, which is image 40.

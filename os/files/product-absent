@@ -72,6 +72,7 @@ delivery/core-files.bst # what that element runs and reads: in no image
 /etc/flatpak/installations.d/rouge.conf      # and what names it
 delivery/notes.bst      # Notes (T2853): in the image's own app installation, TEST/dev image only, as long as the framework is
 delivery/terminal.bst   # Terminal (T2866): the same
+delivery/preview.bst    # Preview (T2995): the same
 delivery/cef-ready-made.bst  # a ready-made Chromium (T1662): not our build; TEST/dev image only (D570)
 delivery/web-engine.bst      # the web engine's extension over it (T1662): TEST/dev image only (D570)
 delivery/cosmos.bst          # Cosmos (T2731), on that engine: TEST/dev image only (D570)

@@ -273,11 +273,11 @@ def password_slots(dump):
 def standard_folders_ok(sf):
     """O30: what the guest read of a new account (u1) and an older one (u2)."""
     new, old = sf.get("new", {}), sf.get("old", {})
-    home = "/home/u1/user"
+    home = "/home/u1/files"
     glib = {"documents": f"{home}/Documents", "download": f"{home}/Downloads", "public": "/home/u1", "templates": "/home/u1",
             **{k: home for k in ("desktop", "music", "pictures", "videos")}}
-    keys = {"DOCUMENTS": "user/Documents", "DOWNLOAD": "user/Downloads", "PROJECTS": "user/Projects",
-            "PUBLICSHARE": "", "TEMPLATES": "", **{k: "user" for k in ("DESKTOP", "MUSIC", "PICTURES", "VIDEOS")}}
+    keys = {"DOCUMENTS": "files/Documents", "DOWNLOAD": "files/Downloads", "PROJECTS": "files/Projects",
+            "PUBLICSHARE": "", "TEMPLATES": "", **{k: "files" for k in ("DESKTOP", "MUSIC", "PICTURES", "VIDEOS")}}
     lines = sorted(f'XDG_{k}_DIR="$HOME/{v}"' for k, v in keys.items())
     return (new.get("home") == {d: f"40700 {new.get('ids')}" for d in ("Documents", "Downloads", "Projects")}
             and new.get("file") == f"100600 {new.get('ids')}"
@@ -358,7 +358,7 @@ def part_o():
            ok and size_ok, out)
 
     res = b.ag("setup", "u1:admin", "u2")["result"]
-    allowed = ["apps", "config", "user"]
+    allowed = ["apps", "config", "files", "trash"]
     ok = all(r.get("root") == allowed for r in res.values())
     rc, out = b.run("d=/var/lib/rouge/homes; [ -d $d ] || d=/home; "
                     "for u in u1 u2; do echo \"$u: $(ls -la $d/$u.home | awk '{print $1, $5}') "
@@ -388,7 +388,7 @@ def part_o():
     b.ag("prep", "u1", "in")
     sf = b.ag("standardfolders", "u1", "u2")["result"]
     record("O30", "A new account has Documents, Downloads and Projects, and an existing one is not changed (D407)",
-           "at u1's first sign-in Home (user/) holds exactly Documents, Downloads and Projects, directories of the "
+           "at u1's first sign-in Home (files/) holds exactly Documents, Downloads and Projects, directories of the "
            "user's, 0700; ~/config/xdg/config/user-dirs.dirs, the user's, 0600, names the three, Home for desktop, "
            "music, pictures and videos, and $HOME/ (disabled) for public and templates; from the session GLib answers "
            "the same (the folder's root for the disabled two; it knows no projects folder). u2, made to look like an older account (the three folders and the file removed, a folder "
@@ -400,11 +400,12 @@ def part_o():
                     "btrfs subvolume list /home/u1; blkid -o value -s TYPE /dev/mapper/home-u1; "
                     "ls -la /home/u1")
     r = rw.get("res", {})
-    ok = rw.get("ok") and all(r.get(k) in ("EROFS", "EACCES", "EPERM") for k in ("file", "dir", "rename", "symlink")) \
-        and r.get("user/") == "ok" and "btrfs" in out and "crypto_LUKS" not in out
-    record("O3", "A user cannot write in their folder's root",
-           "signed in, the user's attempts to create a file, a directory, a symlink and to rename user/ in "
-           "the root all fail; writing in user/ works",
+    ok = rw.get("ok") and all(w.get(k) in ("EACCES", "EPERM") for w in (r, r.get("root", {}))
+                           for k in ("file", "dir", "rename", "symlink", "remove", "trash add", "trash rename", "trash remove")) \
+        and r.get("files/") == "ok" and "btrfs" in out and "crypto_LUKS" not in out
+    record("O3", "Nobody, root included, can add, rename or remove in Home or in the Trash's own folder",
+           "signed in, the user's and root's attempts to create a file, a directory and a symlink in Home, to rename files/, "
+           "to remove trash/, and to add, rename or remove in ~/trash itself all fail; writing in files/ works",
            ok, json.dumps(rw) + "\n" + out)
 
     for u in ("u1", "u2"):
@@ -1555,7 +1556,7 @@ CT_TITLES = {
             "maps in podman unshare are the same; the image built before still runs and its files keep their IDs, "
             "inside and from the host"),
     "CT5": ("Storage inside the account's folder only", "Podman's storage is config/xdg/data/containers/storage, its "
-            "run root in /run/user/UID; the folder's root is still apps, config, user; no file of the account's ID or "
+            "run root in /run/user/UID; Home still holds apps, config, files and trash; no file of the account's ID or "
             "range on any disk outside /home (what is in /tmp, /var/tmp and /dev/shm is recorded)"),
     "CT6": ("Sign-out with containers running leaves none behind", "two containers up (one whose process 1 runs as a "
             "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
@@ -1665,7 +1666,7 @@ def gb_told_ok(r):
 def gb_wipe_ok(r):
     s = r.get("shrink") or {}
     return r.get("open") is True and len(r.get("accounts", [])) > 1 and r.get("ok") is True \
-        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s and r.get("second mount") == [True, False]
+        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s and r.get("mount") == [True, False]
 
 
 def part_gb():
@@ -1759,7 +1760,7 @@ def part_gb():
     r = b.ag("gb-wipe", "g2", timeout=300)["result"]
     record("GB7", "A wipe of a signed-in person gives nothing back first",
            "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
-           "the folder's second mount, with its Trash, is gone with it",
+           "the folder's mount is gone with it",
            gb_wipe_ok(r), json.dumps(r, indent=1))
     r = b.ag("gb-waits", "g1", "g3", "g4", timeout=900)["result"]
     record("GB9", "A sign-in, a sign-out and a creation do not wait for a resize that nobody waits for",
@@ -1955,25 +1956,24 @@ def part_ct():
 
 TRG = os.path.join(HERE, "trash-guest.py")
 TR_TITLES = {
-    "TR1": ("A new account has its Trash", "~/user is `files` with the standard folders, the person's, 0700; the volume "
-            "with its Trash at /home/.volume/<uid>; a file goes there in one rename; closed at sign-out"),
-    "TR2": ("A folder of the second layout opens with its Trash", "~/user is `files`; the whole volume is at "
-            "/home/.volume/<uid>, root's, 0750, which another person cannot enter and a unit with ProtectHome= does not see; one rename without replacing moves a "
-            "file to the Trash and back; kept through a killed service and a repair; closed at sign-out with a program in "
-            "the Trash, at an orderly restart and by a wipe"),
-    "TR3": ("A folder of the second layout that is not whole", "a missing Trash is made again, with a line in the journal; a "
-            "mark this version does not know, and a missing `files`, refuse in words and leave nothing open"),
-    "F21": ("A sandboxed app sees no Trash", "with ~/user and every grant the ceiling gives, nothing of the Trash is in its "
-            "view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
-    "TR4": ("An account from before the Trash is moved at a sign-in", "once; names, contents, dates, modes, attributes, "
-            "hard links, subvolumes and sparse files compare equal; a move that fails signs in the old way, with a line in "
-            "the journal, and is tried again"),
+    "TR1": ("A new account has its Trash", "one mount, Home; ~/files with the standard folders and ~/trash beside it; Home "
+            "and trash/ root's, 0750, immutable; a file goes to the Trash in one rename; closed at sign-out"),
+    "TR2": ("Home is one mount and nothing in it changes", "nobody, root included, adds, renames or removes in Home or in "
+            "~/trash itself; another person cannot enter and a unit with ProtectHome= does not see; a move to the Trash and back "
+            "is one rename, never onto another, and to ~/config a copy; kept through a killed service; closed at sign-out with a "
+            "program in the Trash, at an orderly restart and by a wipe"),
+    "TR3": ("A new account's folder that is not whole", "a missing Trash is made again, with a line in the journal; a mark "
+            "this version does not know, and a missing `files`, refuse in words and leave nothing open"),
+    "F21": ("A sandboxed app sees no Trash", "with ~/files and every grant the ceiling gives, nothing of the Trash or the "
+            "settings is in its view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
+    "TR4": ("An account of an earlier version is refused and left alone", "its record says no layout: listed with "
+            "old_layout, the sign-in says so, record and image unchanged byte for byte"),
 }
 
 
 def part_tr():
-    """TR1 to TR5 and F21 (task T783): the two layouts of the `user` volume,
-    in one machine; os/tests/trash-guest.py does the checks."""
+    """TR1 to TR4 and F21 (task T783, D577): a person's Home and the Trash in
+    it, in one machine; os/tests/trash-guest.py does the checks."""
     b = Box("TR")
     b.netdev = ",restrict=on"
 
@@ -2000,24 +2000,6 @@ def part_tr():
         bad = [k for k, v in t["checks"].items() if not v]
         record(tid, title, criterion, bool(t["checks"]) and not bad,
                f"failed: {bad}\n" + json.dumps(t, indent=1)[:5000])
-    # The power cut after each step of the move, a boot each.
-    failed, seen = [], {}
-    for step in range(1, 6):
-        try:
-            _, out = b.run(f"python3 /run/tr/trash-guest.py cut {step} 2>/run/tr/err", timeout=900)
-            assert last_json(out)["paused"], "the sign-in did not stop there: " + out[-2000:]
-            b.power_cut()
-            start()
-            _, out = b.run(f"python3 /run/tr/trash-guest.py after {step} 2>/run/tr/err", timeout=900)
-            t = last_json(out)
-            failed += [f"step {step}: {k}" for k, v in t["checks"].items() if not v]
-            seen[step] = t["seen"].get("differences")
-        except Exception:  # noqa: BLE001 - this row's own
-            _, err = b.run("tail -c 2000 /run/tr/err", timeout=60)
-            failed.append(f"step {step}: {traceback.format_exc()[-1500:]} {err}")
-            break
-    record("TR5", "A power cut at each step of the move", "at the next sign-in the account is moved, once, everything "
-           "compares equal and no copy is left", not failed, f"failed: {failed}\n" + json.dumps(seen, indent=1)[:3000])
     b.poweroff()
 
 
@@ -2148,9 +2130,9 @@ TABLE = [
     # Only the system's programs outside a sandbox (T276), one start; not
     # measured on a runner yet.
     Part("SP", part_sp, "short-7", "O2", ids=numbered("SP", 6)),
-    # The two layouts of a folder (370 s), and the services, by the skeleton
+    # A person's Home and the Trash in it, and the services, by the skeleton
     # rouge-example (190 s).
-    Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 5) + ("F21",)),
+    Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 4) + ("F21",)),
     Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14) + ("SV17", "SV18")),
     # Part F (350 s), the account service restarted during requests (150 s),
     # and what each person said an app may do.
