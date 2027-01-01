@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IN_SIGHT, JUDGE_WAIT, TELL_AGAIN, TOKEN_WAIT, webLinkFlow } from "../src/webLinkFlow.ts";
+import { nextPress } from "../src/pressNumber.ts";
 
 const app = (id, canOpen = true) => ({ id, name: id, source: "flathub", canOpen });
 const ONE = { number: "weblink-a-1", browser: "org.example.Browser", scheme: "example", token: "press-token", apps: [app("org.example.Chat"), app("org.example.Other", false)] };
@@ -12,7 +13,7 @@ const TWO = { ...ONE, number: "weblink-a-2", token: "second-press", apps: [app("
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 function desktop({ isLocked = false, isHeld = false, result = { kind: "done" }, isScreenHeld = false, closes = [], token } = {}) {
-  const d = { calls: [], said: [], screens: [], replies: [], waits: [], clock: 1000, isHeld, tokens: 0 };
+  const d = { calls: [], said: [], screens: [], replies: [], waits: [], clock: 1000, isHeld, tokens: 0, logged: [] };
   let tell;
   let feed;
   let lock;
@@ -35,8 +36,7 @@ function desktop({ isLocked = false, isHeld = false, result = { kind: "done" }, 
     token: () => (d.tokens++, token ? token() : Promise.resolve("answer-token")),
     after: (ms, then) => (d.waits.push({ ms, then }), () => {}),
     now: () => d.clock,
-    firstPress: 100,
-    log: () => {},
+    log: (text) => d.logged.push(text),
   });
   d.reply = async (kind = "done") => (d.replies.shift()({ kind }), await settled());
   /** What waited this long is over. */
@@ -337,4 +337,22 @@ test("a lock between the counted press and the token answers nothing", async () 
   give("answer-token");
   await settled();
   assert.deepEqual(d.calls, [["close", ONE.number]]);
+});
+
+test("the press is asked about by a number of the count that all the questions share", async () => {
+  const d = await asked();
+  d.flow.cancel(d.press());
+  assert.equal(d.number(), nextPress() - 1);
+});
+
+test("a press that is not taken, and one that does not count, each write a line with the reason", async () => {
+  const d = desktop();
+  await d.tell(ONE);
+  await d.shows();
+  d.flow.cancel(d.press());
+  assert.deepEqual(d.logged, ["[links] a press was not taken: the card is not drawn yet"]);
+  d.arm();
+  d.flow.cancel(d.press());
+  await d.judge(false);
+  assert.equal(d.logged.at(-1), "[links] a press did not count: the compositor says that it does not count");
 });

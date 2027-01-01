@@ -531,6 +531,43 @@ export class FilesWindows {
       .map(row => row.window_key);
   }
 
+  // The desktop forgets an app's windows at a Quit, so Files remembers which
+  // rows to bring back itself, front first. The table stands beside the
+  // versioned schema: an older Files passes over it and still opens the rows.
+  keepForQuit(key: string, position: number): void {
+    writeFilesDb(this.db, () => {
+      this.db.raw.exec(`CREATE TABLE IF NOT EXISTS quit_windows (
+        window_key TEXT PRIMARY KEY, position INTEGER NOT NULL) STRICT`);
+      this.db.run("INSERT OR REPLACE INTO quit_windows (window_key, position) VALUES (?, ?)",
+        [key, position], ["quit_windows"]);
+    });
+  }
+
+  // One reopening takes them all, as one desktop offer does. A later Quit
+  // keeps again whatever is still open or on its way. They join this run:
+  // the person's Quit closed them, whatever became of the run that kept them.
+  takeKept(): SavedWindow[] {
+    if (!this.db.get("SELECT 1 FROM sqlite_master WHERE name = 'quit_windows'")) return [];
+    const read = () => this.restoreKeys(this.db.raw.all<{ id: string }>(`
+      SELECT COALESCE(placement_id, window_key) AS id FROM quit_windows
+      JOIN open_windows USING (window_key) ORDER BY position, quit_windows.rowid
+    `).map(row => row.id));
+    try {
+      return writeFilesDb(this.db, () => {
+        if (this.run) {
+          this.db.run("UPDATE open_windows SET run_id = ? WHERE window_key IN (SELECT window_key FROM quit_windows)",
+            [this.run], TABLES);
+        }
+        const rows = read();
+        this.db.run("DELETE FROM quit_windows", [], ["quit_windows"]);
+        return rows;
+      });
+    } catch {
+      // They open all the same.
+      return read();
+    }
+  }
+
   // Until a placement is reused, it is the original window key, including
   // for rows saved by older versions. Writes always use the lifetime key.
   placement(key: string): string | undefined {

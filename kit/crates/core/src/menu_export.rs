@@ -39,7 +39,8 @@ impl Item {
     pub fn read(doc: &Value) -> Item {
         // (Whose keys the app takes: docs/commands.md, `Mod`.)
         let of_mod = if doc["platform"] == "mac" { "Super" } else { "Control" };
-        Item { id: BAR, says: menu_says(None), items: items(&doc["menus"], of_mod) }
+        let menus = doc["menus"].as_array().into_iter().flatten().filter(|menu| !is_quit_alone(menu));
+        Item { id: BAR, says: menu_says(None), items: menus.filter_map(|of| item(of, of_mod)).collect() }
     }
 
     /// Whether it is an item that can be chosen, now or at another time.
@@ -57,6 +58,14 @@ impl Item {
     pub fn find(&self, id: i32) -> Option<&Item> {
         if self.id == id { Some(self) } else { self.items.iter().find_map(|item| item.find(id)) }
     }
+}
+
+/// A menu of the bar whose only rows are Quit (lines beside it do not count): the desktop has its own Quit under the
+/// app's name, and an app of one name would show it twice (T3030). By what is in it, never by its title. Quit itself
+/// stays in the app's commands, so that its key does what it did.
+fn is_quit_alone(menu: &Value) -> bool {
+    let mut rows = menu["items"].as_array().into_iter().flatten().filter(|row| row["kind"] != "separator").peekable();
+    rows.peek().is_some() && rows.all(|row| row["kind"] == "command" && row["id"] == "app.quit")
 }
 
 fn items(of: &Value, of_mod: &str) -> Vec<Item> {

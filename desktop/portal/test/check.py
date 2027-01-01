@@ -95,7 +95,8 @@ class Bus:
         # given this bus, which has none, and never the machine's.
         environment = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/run/bus", "PATH": f"{work}/bin:/usr/bin:/bin", "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(work / "run"),
                        "XDG_CURRENT_DESKTOP": "Rouge", "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory", **more}
-        self.daemon = subprocess.Popen(["dbus-daemon", f"--config-file={work}/bus.conf", "--nofork", "--print-address"],
+        # (Found by this check's own PATH, which may name a newer bus than the system's.)
+        self.daemon = subprocess.Popen([shutil.which("dbus-daemon"), f"--config-file={work}/bus.conf", "--nofork", "--print-address"],
                                        env=environment, stdout=subprocess.PIPE, stderr=open(self.log, "a"), text=True, start_new_session=True)
         self.address = self.daemon.stdout.readline().strip()
         self.connection = self.connect()

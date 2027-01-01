@@ -50,7 +50,13 @@ Use **Edit → Undo** in the same window to put back everything from the
 most recent move, last moved first. If another file has taken a name,
 both items are kept and the rest stays in Trash. Rename the new file and
 try Undo again. Closing the window or switching to an external
-drive clears Undo. Browsing Trash and emptying it are still unavailable.
+drive clears Undo.
+
+Undo selects what it put back and scrolls to the first of them, when
+their folder is still shown and you haven’t selected something else
+since the move. Undo is off while items are still moving.
+
+Browsing Trash and emptying it are still unavailable.
 An account without a private Trash gets an explanation. Files never
 deletes an item in place as a fallback.
 
@@ -145,6 +151,24 @@ The desktop entry, user unit and manual start all read those defaults.
 - Closing a browser retires its key. The other windows, shared folder
   cache and transfers continue running.
   Quitting or ending the session keeps the saved rows for open browsers.
+
+### Quit
+
+Files runs without a window, so Quit closes its windows and the process
+stays. Kit tells each window why it closes. After a Quit the rows stay,
+with their folders, views, sizes and places, and Files keeps their order
+from front to back in `quit_windows`, since the desktop forgets an app's
+windows at a Quit. The next opening with no window brings them back:
+
+- The dock or the launcher brings back exactly the kept windows.
+- A folder asked for (the dock's Open Folder, another app) or Show in
+  Files opens in its own window first, with the kept windows beside it.
+- Another app's file dialog opens alone. The windows wait.
+
+A window the person closed, and a temporary window, do not come back.
+A crash and the end of the session follow the rules under Restoring a
+window. `quit_windows` is made at the first Quit and is outside the
+schema version: an older Files ignores it.
 
 ## External disks
 

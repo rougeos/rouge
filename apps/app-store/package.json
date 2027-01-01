@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@rouge-kit/canvas": "workspace:*",
+    "@rouge-kit/commands": "workspace:*",
     "@rouge-kit/components": "workspace:*",
     "@rouge-kit/icons": "workspace:*",
     "@rouge-kit/intl": "workspace:*",

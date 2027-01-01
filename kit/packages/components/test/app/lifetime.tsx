@@ -228,9 +228,9 @@ const App: FC = () => {
       isClosable={!stays}
       isMinimizable={!stays}
       isShown={isShown}
-      onClose={() => {
+      onClose={(reason) => {
         closes++;
-        note({ event: "window-closed" });
+        note({ event: "window-closed", reason });
         if (HANDOFF === "ignore") return;
         retireWindow();
         setOpen(false);

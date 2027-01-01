@@ -2,7 +2,7 @@
 <protocol name="rouge_window_shape_v1">
   <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
-  <interface name="rouge_window_shape_manager_v1" version="4">
+  <interface name="rouge_window_shape_manager_v1" version="5">
     <description summary="a window's shape, for the frame the compositor keeps around it">
       Offered to every client. It describes only the client's own window: how round
       its corners are, where a press moves it, where the compositor puts its own
@@ -72,7 +72,7 @@
     </enum>
   </interface>
 
-  <interface name="rouge_window_shape_v1" version="4">
+  <interface name="rouge_window_shape_v1" version="5">
     <enum name="error">
       <entry name="bad_radius" value="0" summary="a radius above 32 points"/>
       <entry name="too_complex" value="1" summary="a drag region of more than 64 rectangles"/>
@@ -203,5 +203,19 @@
       </description>
       <arg name="mark" type="uint" enum="own_mark"/>
     </request>
+
+    <!-- Version 5. -->
+
+    <event name="closes_for_quit" since="5">
+      <description summary="the close that comes next is for a quit, or for the session's end">
+        Sent just before an xdg_toplevel.close that the person did not ask of this
+        window: they quit the app (from the dock, the menu bar, a disk's or a
+        link's question, Task Manager), or the session is ending. So an app that
+        keeps something for each window it had can tell this from a close of the
+        window by itself. It goes with that one close alone: a window that stays
+        and is closed later gets a close with no word. It gives nothing but the
+        reason, and only to the window's own client.
+      </description>
+    </event>
   </interface>
 </protocol>

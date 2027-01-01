@@ -681,6 +681,181 @@ async function trashPreview(t) {
   return { ui, browser, initial, show, trash, item, key };
 }
 
+// A folder whose items really leave and come back, each with an identity of its
+// own, so that what Undo confirms can differ from what has the name afterwards.
+async function returnPreview(t, view, count = 4) {
+  const names = Array.from({ length: count }, (_, i) => `Note ${String(i + 1).padStart(3, "0")}.txt`);
+  const identities = new Map(names.map(name => [name, Buffer.from(name)]));
+  const present = new Set(names);
+  const entriesNow = () => ({ entries: names.filter(name => present.has(name)).map(name => ({ name, kind: "file" })) });
+  let listing = entriesNow();
+  const other = { entries: [{ name: "Elsewhere.txt", kind: "file" }] };
+  const home = { entries: [{ name: "Other", kind: "directory" }, { name: "Work", kind: "directory" }] };
+  const listeners = new Set();
+  const show = () => {
+    listing = entriesNow();
+    for (const notify of listeners) notify();
+  };
+  const get = path => path === "Work" ? listing : path ? other : home;
+  const trash = {
+    get,
+    openHomeTrash: async () => ({ directory: { close: async () => {} } }),
+    moveToTrash: t.mock.fn(async (_, path, snapshot, name) => {
+      present.delete(name);
+      show();
+      return { kind: "trashed", undo: { key: name, path, name, item: Buffer.from(name), parent: Buffer.of(2) } };
+    }),
+    identifyForTrash: t.mock.fn(async (_, path, snapshot, wanted) => wanted.map(name => present.has(name)
+      ? { kind: "identified", item: identities.get(name), parent: Buffer.of(2) }
+      : { kind: "missing" })),
+    prepareForOpen: async () => {},
+    putBack: t.mock.fn(async (_, { name }) => {
+      present.add(name);
+      show();
+      return { kind: "restored", isRecordLeft: false };
+    }),
+  };
+  const { ui, browser } = await browserPreview(t, {
+    get, trash, preload: async () => {},
+    subscribe(path, notify) {
+      if (path === "Work") listeners.add(notify);
+      return () => listeners.delete(notify);
+    },
+    edits: { prepareRename: async () => assert.fail, prepareCreateFolder: async () => assert.fail },
+  }, "Work", undefined, true);
+  if (view !== "list") await ui.switchTo(view);
+  const shown = () => view === "list" ? ui.table() : view === "icons" ? ui.icons() : ui.column(1);
+  const focus = async () => {
+    await act(() => ui.host("files-table-pane").onFocusWithin(true));
+    if (view === "columns") await act(() => ui.host("files-columns-1-pane").onFocusWithin(true));
+  };
+  const select = (...keys) => act(() => shown().onSelectionChange(keys));
+  const undoItem = () => ui.registry.snapshot().menus.find(menu => menu.title === "Edit").items
+    .find(entry => entry.id === "edit.undo");
+  const move = async (...keys) => {
+    await focus();
+    await select(...keys);
+    await act(async () => { ui.menu().onAction("moveToTrash", keys); });
+  };
+  const undo = () => act(async () => { assert.equal(ui.registry.runMenuItem(undoItem().number), true); });
+  return { names, identities, present, ui, browser, trash, shown, select, focus, undoItem, move, undo };
+}
+
+for (const view of ["list", "icons", "columns"]) {
+  test(`Undo selects the one item it put back and brings it into view (${view})`, async t => {
+    const { names, shown, move, undo } = await returnPreview(t, view);
+    await move(names[2]);
+    assert.deepEqual(shown().selected, []);
+    await undo();
+    assert.deepEqual(shown().selected, [names[2]]);
+    assert.equal(shown().reveal, names[2]);
+  });
+
+  test(`Undo selects several items it put back and brings the first into view (${view})`, async t => {
+    const { names, shown, select, move, undo } = await returnPreview(t, view);
+    await move(names[3], names[1]);
+    await undo();
+    assert.deepEqual([...shown().selected].sort(), [names[1], names[3]]);
+    assert.equal(shown().reveal, names[1]);
+    // The next choice is the person's, and the list stays where it is.
+    await select(names[0], names[2]);
+    assert.equal(shown().reveal, undefined);
+  });
+
+  test(`Undo in a list of hundreds brings what came back into view (${view})`, async t => {
+    const { names, shown, move, undo } = await returnPreview(t, view, 400);
+    await move(names[380], names[390]);
+    await undo();
+    assert.deepEqual([...shown().selected].sort(), [names[380], names[390]]);
+    assert.equal(shown().reveal, names[380]);
+  });
+
+  test(`a partial Undo selects only what came back, and the next Undo adds the rest (${view})`, async t => {
+    const { names, shown, trash, move, undo, ui } = await returnPreview(t, view);
+    await move(names[0], names[1], names[2]);
+    const put = trash.putBack;
+    trash.putBack = async (...args) => args[1].name === names[1] ? { kind: "missing" } : put(...args);
+    await undo();
+    assert.deepEqual(shown().selected, [names[2]]);
+    await act(() => ui.dialog().onConfirm());
+    await undo();
+    assert.deepEqual([...shown().selected].sort(), [names[0], names[2]]);
+    assert.equal(shown().reveal, names[0]);
+  });
+
+  test(`Undo does not select a different item that now has the name (${view})`, async t => {
+    const { names, identities, shown, trash, move, undo } = await returnPreview(t, view);
+    await move(names[0], names[1]);
+    const put = trash.putBack;
+    trash.putBack = async (...args) => {
+      const result = await put(...args);
+      identities.set(names[1], Buffer.from("a replacement"));
+      return result;
+    };
+    await undo();
+    assert.deepEqual(shown().selected, [names[0]]);
+  });
+
+  test(`Undo leaves another folder and its selection alone (${view})`, async t => {
+    const { names, browser, move, undo, trash } = await returnPreview(t, view);
+    await move(names[0]);
+    await act(() => browser.update({ path: "Other", selected: ["Elsewhere.txt"] }));
+    await undo();
+    assert.equal(trash.putBack.mock.callCount(), 1);
+    assert.equal(browser.get().path, "Other");
+    assert.deepEqual(browser.get().selected, ["Elsewhere.txt"]);
+  });
+
+  test(`Undo leaves a selection made after the move alone (${view})`, async t => {
+    const { names, shown, select, move, undo } = await returnPreview(t, view);
+    await move(names[0]);
+    await select(names[3]);
+    await undo();
+    assert.deepEqual(shown().selected, [names[3]]);
+  });
+
+  test(`Undo leaves a selection made while it runs alone (${view})`, async t => {
+    // The rows take no press while Undo runs. What can still change the choice
+    // comes from outside the list, such as another app asking to show an item.
+    const { names, shown, browser, trash, move, undoItem, ui } = await returnPreview(t, view);
+    await move(names[0]);
+    const reply = Promise.withResolvers();
+    const put = trash.putBack;
+    trash.putBack = async (...args) => { await reply.promise; return put(...args); };
+    await act(async () => { ui.registry.runMenuItem(undoItem().number); });
+    await act(() => browser.update({ selected: [names[3]] }));
+    await act(async () => reply.resolve());
+    assert.deepEqual(shown().selected, [names[3]]);
+  });
+
+  test(`Undo during a search selects only what the search shows (${view})`, async t => {
+    const { names, shown, browser, ui, move, undo } = await returnPreview(t, view);
+    await move(names[0], names[1]);
+    await act(() => ui.toolbar().onSearch("002"));
+    await undo();
+    assert.deepEqual(browser.get().selected, [names[1]]);
+    assert.deepEqual(shown().selected, [names[1]]);
+    assert.equal(shown().reveal, names[1]);
+  });
+}
+
+test("Undo is off while items are still moving, and for an earlier move too", async t => {
+  const { names, trash, move, undoItem, focus, select, ui } = await returnPreview(t, "list");
+  await move(names[0]);
+  assert.equal(undoItem().isEnabled, true);
+  const reply = Promise.withResolvers();
+  const first = trash.moveToTrash;
+  trash.moveToTrash = async (...args) => { await reply.promise; return first(...args); };
+  await focus();
+  await select(names[1]);
+  await act(async () => { ui.menu().onAction("moveToTrash", [names[1]]); });
+  assert.equal(undoItem().isEnabled, false);
+  assert.equal(ui.registry.runMenuItem(undoItem().number), false);
+  await act(async () => reply.resolve());
+  assert.equal(undoItem().isEnabled, true);
+  assert.equal(trash.putBack.mock.callCount(), 0);
+});
+
 test("File moves the selected item and Undo restores that exact move after a refresh and a new selection", async t => {
   const { ui, initial, trash, item, key } = await trashPreview(t);
   const move = item("file.moveToTrash");

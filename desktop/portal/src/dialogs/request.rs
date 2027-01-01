@@ -46,6 +46,9 @@ struct Options {
     current_file: Option<Vec<u8>>,
 }
 
+/// Where the front end's paths for requests begin.
+const CALLERS: &str = "/org/freedesktop/portal/desktop/request/";
+
 /// One request that can be put to Files.
 pub struct Request {
     pub kind: Kind,
@@ -120,9 +123,28 @@ impl Request {
         Ok(Self { kind, handle: handle.to_string(), app, allows_several, filters, menus, details })
     }
 
-    /// Whether the app named no window of its own for the dialog.
+    /// Whether the app named no window of its own for the dialog, and there is something to find one
+    /// by: its id, or who asked.
     pub fn needs_parent(&self) -> bool {
-        !self.app.is_empty() && !self.details.contains_key("parent")
+        !self.details.contains_key("parent") && (!self.app.is_empty() || self.caller().is_some())
+    }
+
+    /// The bus name of the connection that asked the front end, which wrote it into the request's
+    /// path (`.../request/SENDER/TOKEN`, with the colon gone and each dot an underscore). The app
+    /// chooses the token only, and nobody but the front end is heard here (dialogs.rs).
+    pub fn caller(&self) -> Option<String> {
+        let (sender, _token) = self.handle.strip_prefix(CALLERS)?.split_once('/')?;
+        let is_number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        (sender.split('_').count() == 2 && sender.split('_').all(is_number)).then(|| format!(":{}", sender.replace('_', ".")))
+    }
+
+    /// What its requests are counted by, as to how often it asks: the app's id; for a program
+    /// without one, its connection to the bus. No id holds a slash.
+    pub fn asker(&self) -> String {
+        match self.caller() {
+            Some(caller) if self.app.is_empty() => format!("/{caller}"),
+            _ => self.app.clone(),
+        }
     }
 
     /// The window that the compositor names for it, by its handle.
@@ -279,7 +301,10 @@ pub mod tests {
     fn only_a_request_that_names_no_window_is_given_one() {
         let read = |app, parent| Request::read(Kind::OpenFiles, &with((app, parent, "", HashMap::new()))).expect("a request");
         assert!(!read("org.example.App", "wayland:abc").needs_parent(), "it names its own");
-        assert!(!read("", "").needs_parent(), "no app to ask about");
+        assert!(read("", "").needs_parent(), "no id, but who asked is known");
+        let mut nobody = read("", "");
+        nobody.handle = "/a".to_string();
+        assert!(!nobody.needs_parent(), "no app and nobody who asked");
         assert!(read("org.example.App", "wayland:").needs_parent(), "an empty handle is none");
         let mut request = read("org.example.App", "x11:12");
         assert!(request.needs_parent());
@@ -287,6 +312,36 @@ pub mod tests {
         assert!(request.needs_parent(), "an empty handle is none");
         request.set_parent("abc");
         assert_eq!(text(&request, "parent").as_deref(), Some("wayland:abc"));
+    }
+
+    #[test]
+    fn who_asked_is_read_from_the_path_that_the_front_end_wrote() {
+        let mut request = Request::read(Kind::OpenFiles, &with(("", "", "", HashMap::new()))).expect("a request");
+        for (path, caller) in [
+            ("/org/freedesktop/portal/desktop/request/1_42/t1", Some(":1.42")),
+            ("/org/freedesktop/portal/desktop/request/1_42", None),
+            ("/org/freedesktop/portal/desktop/request/142/t1", None),
+            ("/org/freedesktop/portal/desktop/request/1_4_2/t1", None),
+            ("/org/freedesktop/portal/desktop/request/1_a/t1", None),
+            ("/org/example/request/1_42/t1", None),
+        ] {
+            request.handle = path.to_string();
+            assert_eq!(request.caller().as_deref(), caller, "{path}");
+            assert_eq!(request.needs_parent(), caller.is_some(), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_program_with_no_id_is_counted_by_its_connection() {
+        let asker = |app, path: &str| {
+            let mut request = Request::read(Kind::OpenFiles, &with((app, "", "", HashMap::new()))).expect("a request");
+            request.handle = path.to_string();
+            request.asker()
+        };
+        assert_eq!(asker("org.example.App", "/org/freedesktop/portal/desktop/request/1_42/t"), "org.example.App");
+        assert_eq!(asker("", "/org/freedesktop/portal/desktop/request/1_42/t"), "/:1.42");
+        assert_eq!(asker("", "/org/freedesktop/portal/desktop/request/1_43/t"), "/:1.43");
+        assert_eq!(asker("", "/a"), "");
     }
 
     #[test]

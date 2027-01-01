@@ -47,7 +47,7 @@ const listed = (fake) => fake.calls.filter((method) => method === "List").length
 
 test("the list says the setup of each state, and a failure's reason", async (t) => {
   const { fake, service } = await started(t);
-  assert.deepEqual(await only(service), { ...ONE, color: "red", image: "registry.example/development:1", state: "stopped", sessions: [], ended: [], setup: { kind: "ready" } });
+  assert.deepEqual(await only(service), { ...ONE, color: "red", image: "registry.example/development:1", state: "stopped", isRestartNeeded: false, sessions: [], ended: [], setup: { kind: "ready" } });
   const states = [{ kind: "waiting" }, { kind: "fetching" }, { kind: "fetching", received: 5, total: 9 }, ...FAILURES.map((reason) => ({ kind: "failed", reason }))];
   for (const setup of states) {
     fake.setSetup(ID, setup);
@@ -58,7 +58,9 @@ test("the list says the setup of each state, and a failure's reason", async (t) 
 test("a service from before the download says no setup, and that reads as ready", async (t) => {
   const { state, service } = await started(t);
   state.end = (call) => call.answer({ environments: [{ id: ID, name: "work", folders: [], state: "stopped", apps: [], sessions: [], ended: [] }] });
-  assert.deepEqual((await only(service)).setup, { kind: "ready" });
+  const read = await only(service);
+  assert.deepEqual(read.setup, { kind: "ready" });
+  assert.ok(!("isRestartNeeded" in read), "nor whether a restart is needed: that is left out, not said to be false");
 });
 
 test("a reason or a cause not known yet is read, and a state not known is not", async (t) => {
@@ -83,6 +85,28 @@ test("a download that waits for a connection that is not metered is told, and no
   }
   state.end = answer({ state: "ready", reason: "metered" });
   assert.deepEqual((await only(service)).setup, { kind: "ready" });
+});
+
+test("a download without a network is told as one that goes on, and no other reason is", async (t) => {
+  const { fake, state, service } = await started(t);
+  const told = [];
+  fake.setSetup(ID, { kind: "fetching", received: 5, total: 9, isWaitingForNetwork: true });
+  const wait = service.waitForSetup(ID, { onSetup: (setup) => told.push(setup) });
+  await until(() => told.length === 1, "no network");
+  fake.setSetup(ID, { kind: "fetching", received: 5, total: 9 });
+  await until(() => told.length === 2, "the network is back");
+  fake.setSetup(ID, { kind: "ready" });
+  assert.deepEqual(await wait, { kind: "ready" });
+  assert.deepEqual(told, [
+    { kind: "fetching", received: 5, total: 9, isWaitingForNetwork: true },
+    { kind: "fetching", received: 5, total: 9 },
+    { kind: "ready" },
+  ]);
+  const answer = (setup) => (call) => call.answer({ environments: [{ ...ONE, state: "stopped", sessions: [], ended: [], setup }] });
+  for (const reason of [undefined, null, "a_word_to_come", "metered"]) {
+    state.end = answer({ state: "fetching", received: 5, total: 9, reason });
+    assert.deepEqual((await only(service)).setup, { kind: "fetching", received: 5, total: 9 });
+  }
 });
 
 // As in the Terminal's sandbox too, which does not see the service's file.
@@ -300,9 +324,9 @@ test("an environment is made, renamed, given folders, fetched, stopped and remov
   assert.deepEqual(await service.setFolders(id, ["/home/ada/files/A"]), { kind: "done", isRestartNeeded: false });
   await service.newSession(id, SIZE);
   assert.deepEqual(await service.setFolders(id, ["/home/ada/files/B"]), { kind: "done", isRestartNeeded: true });
-  assert.deepEqual(now()[0].folders, ["/home/ada/files/B"]);
+  assert.deepEqual([now()[0].folders, now()[0].isRestartNeeded], [["/home/ada/files/B"], true]);
   assert.deepEqual(await service.stop(id), { kind: "done" });
-  assert.deepEqual([now()[0].state, now()[0].sessions], ["stopped", []]);
+  assert.deepEqual([now()[0].state, now()[0].sessions, now()[0].isRestartNeeded], ["stopped", [], false]);
   assert.deepEqual(await service.remove(id), { kind: "done" });
   assert.deepEqual(now(), []);
 });
