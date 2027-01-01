@@ -173,8 +173,10 @@ The asking app is told the same for all that end it. The log says which one it w
 
 An app may send an empty `parent_window`, or one of another system's form. The dialog would then be a window of
 Files' alone, which opens behind the window in front (`desktop/compositor/docs/activation.md`). So the service asks
-the compositor which of the app's windows it goes over (`rouge_parent_v1`, `src/dialogs/parent.rs`), by the app id
-that the front end gave, and passes the handle on as the request's `parent`. To Files it is a parent like any other.
+the compositor which window it goes over (`rouge_parent_v1`, `src/dialogs/parent.rs`), by the app id that the front
+end gave and by the process that asked, and passes the handle on as the request's `parent`. To Files it is a parent
+like any other. The process is the one that the bus names for the connection that asked the front end, whose name the
+front end writes into the request's path; a program outside a sandbox is found by it (T3005).
 
 - **When:** at once as the request comes, while the person is still where they asked from. Files is asked once
   the answer is there.

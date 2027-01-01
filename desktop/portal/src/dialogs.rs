@@ -498,9 +498,9 @@ impl Dialogs {
         let old_files = self.files.owner.clone();
         // At once: the person is still where they asked from.
         let over = if request.needs_parent() {
-            let (bus, turns, tell, app) = (self.connection.clone(), self.lookups.clone(), self.tell.clone(), request.app.clone());
+            let (bus, turns, tell, app, caller) = (self.connection.clone(), self.lookups.clone(), self.tell.clone(), request.app.clone(), request.caller());
             let lookup = tokio::spawn(async move {
-                let parent = parent::ask(&bus, &turns, &app).await;
+                let parent = parent::ask(&bus, &turns, &app, caller.as_deref()).await;
                 let _ = tell.send(Event::Over(id, parent)).await;
             });
             Over::Asking { until: after(now, parent::ASK_WITHIN), _lookup: Lookup(lookup.abort_handle()) }

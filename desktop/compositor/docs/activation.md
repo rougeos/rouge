@@ -266,8 +266,17 @@ name none. The portal service then asks which window that is, by `rouge_parent_v
 answered with a handle of it, as an app gives one out (`proposals/foreign-dialogs.md`), or with "none". It is offered
 to the portal service's unit alone, by the same rule as `rouge_press_v1`.
 
-The app's windows are those of Flatpak's sandbox with its id: no unit's name and nothing a window says counts. Of
-them it is:
+The app's windows are those of Flatpak's sandbox with its id: no unit's name and nothing a window says counts.
+
+**A program outside a sandbox** has no id that counts, so the service also says which process asked (T3005). It
+reads the asking connection's bus name from the request's path, which the front end writes, and asks the bus for
+that connection's process. That process's own windows count too, if their client is in no sandbox: the kernel's
+word on both sides, and nothing that the program says of itself. Its parents and children are other processes: a
+command typed in a terminal is not the terminal. A program can so have a dialog come in front only when a window of
+its own has the keyboard, which it could do already by opening a window itself. A sandboxed app's requests reach
+the bus through a proxy that has no window.
+
+Of those windows it is:
 
 1. the one with the keyboard, or that the dialog with the keyboard belongs to;
 2. else the topmost on a desktop in sight;
@@ -284,8 +293,8 @@ What follows is the table above, as for any dialog with a parent:
   behind.
 - **The window was not the one meant** (an app with several, where the person went to another before the request
   came): the dialog is over that one. Closing or moving it frees it.
-- **No window to name** (minimized, hidden, no window, a program outside Flatpak's sandbox): the dialog opens as
-  one that nobody asked for. Going to the app later brings its window alone, not the dialog.
+- **No window to name** (minimized, hidden, no window, or windows that a relay or another process shows): the
+  dialog opens as one that nobody asked for. Going to the app later brings its window alone, not the dialog.
 
 ## The values
 

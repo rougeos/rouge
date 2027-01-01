@@ -1308,7 +1308,11 @@ def through(desk):
         desk.until(lambda: handle in responses)
         return responses.get(handle, (None, {}))
 
+    compositor = fake_compositor(desk)
     handle, dialog = ask()
+    # What the front end really writes into the path is what the program reads the caller from.
+    check("the compositor is told that this process asked", compositor.callers[-1:] == [os.getpid()] and dialog.details.get("parent") == "wayland:h1",
+          (compositor.callers, dialog.details.get("parent"), handle))
     check("an app's request reaches Files", (dialog.kind, dialog.details["title"], dialog.details["several"]) == ("open", "A title", False), dialog.details)
     dialog.choose(desk.folder, "one.txt")
     seen = answered(handle)
@@ -1509,6 +1513,7 @@ class Parents:
 
     def __init__(self, path, offers=True):
         self.says, self.offers, self.asked, self.open, self.most = "h1", offers, [], set(), 0
+        self.callers = []
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(path))
         self.listener.listen()
@@ -1547,12 +1552,13 @@ class Parents:
                     id, = struct.unpack("=I", body)
                     objects[id] = "registry"
                     if self.offers:
-                        tell(id, 0, struct.pack("=I", 7) + text(b"rouge_parent_manager_v1") + struct.pack("=I", 1))
+                        tell(id, 0, struct.pack("=I", 7) + text(b"rouge_parent_manager_v1") + struct.pack("=I", 2))
                 elif (kind, request) == ("registry", 0):
                     objects[struct.unpack("=I", body[-4:])[0]] = "manager"
-                elif (kind, request) == ("manager", 1):
+                elif (kind, request) == ("manager", 2):
                     id, size = struct.unpack("=II", body[:8])
                     self.asked.append(body[8:8 + size - 1].decode())
+                    self.callers.append(struct.unpack("=I", body[-4:])[0])
                     objects[id] = "answer"
                     self.open.add(connection)
                     self.most = max(self.most, len(self.open))
@@ -1565,13 +1571,20 @@ class Parents:
         self.open.discard(connection)
 
 
-def parents(desk):
-    """A request that names no window is given the one that the compositor names, for as long as it lasts."""
+def fake_compositor(desk):
+    """`Parents`, and what tells the program where it is."""
     node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.systemd1.Manager"><property name="Environment" type="as" access="read"/></interface></node>')
     manager, environment = desk.bus.connect(), ["WAYLAND_DISPLAY=wayland-p"]
     manager.register_object("/org/freedesktop/systemd1", node.interfaces[0], None, lambda *_: GLib.Variant("as", environment), None)
     manager.call_sync(*BUS, "RequestName", GLib.Variant("(su)", ("org.freedesktop.systemd1", 4)), None, 0, 5000, None)
-    compositor = Parents(desk.work / "run/wayland-p")
+    # (The connection is kept: the name goes with it.)
+    desk.manager = manager
+    return Parents(desk.work / "run/wayland-p")
+
+
+def parents(desk):
+    """A request that names no window is given the one that the compositor names, for as long as it lasts."""
+    compositor = fake_compositor(desk)
     # An app of its own for each request: one app is slowed down.
     ids = (f"org.example.Mail{number}" for number in itertools.count())
     given = lambda dialog: dialog.details.get("parent")
@@ -1595,11 +1608,29 @@ def parents(desk):
     desk.front.close_sync(None)
     check("withdrawn when the front end is gone", over(0), len(compositor.open))
     desk.front = desk.front_end()
-    before = len(compositor.asked)
-    asked, dialog = desk.show(app="", parent="")
-    check("an app with no id: nothing is asked", given(dialog) is None and len(compositor.asked) == before, given(dialog))
+    # The front end writes who asked it into the request's path: a connection of this process here.
+    def of(connection, number):
+        sender = connection.get_unique_name()[1:].replace(".", "_")
+        return f"/org/freedesktop/portal/desktop/request/{sender}/p{number}"
+    asker = desk.bus.connect()
+    asked, dialog = desk.show(app="", parent="", handle=of(asker, 1))
+    check("a program with no id: the compositor is told which process asked, and Files gets its window",
+          given(dialog) == "wayland:h1" and (compositor.asked[-1], compositor.callers[-1]) == ("", os.getpid()), (given(dialog), compositor.asked[-1:], compositor.callers[-1:]))
     dialog.end("canceled")
     desk.ended(asked)
+    asked, dialog = desk.show(app=next(ids), parent="", handle=of(asker, 2))
+    check("one with an id: the process is told beside it", compositor.callers[-1] == os.getpid(), compositor.callers[-1:])
+    dialog.end("canceled")
+    desk.ended(asked)
+    asker.close_sync(None)
+    before = len(compositor.asked)
+    for number, handle in enumerate(("/org/freedesktop/portal/desktop/request/9_9999/p3", "/org/freedesktop/portal/desktop/request/x_1/p4",
+                                     "/org/freedesktop/portal/desktop/request/1_1_1/p5", "/org/example/request/1_1/p6")):
+        asked, dialog = desk.show(app="", parent="", handle=handle)
+        check(f"a program with no id, and no caller to be known ({handle.rsplit('/', 2)[-2]}): nothing is asked",
+              given(dialog) is None and len(compositor.asked) == before, (given(dialog), compositor.asked[before:]))
+        dialog.end("canceled")
+        desk.ended(asked)
     compositor.says = None
     asked, dialog = desk.show(app=next(ids), parent="")
     check("no such window: the dialog has no parent, and nothing is kept", given(dialog) is None and over(0), (given(dialog), len(compositor.open)))

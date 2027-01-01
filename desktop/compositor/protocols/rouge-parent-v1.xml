@@ -2,7 +2,7 @@
 <protocol name="rouge_parent_v1">
   <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
-  <interface name="rouge_parent_manager_v1" version="1">
+  <interface name="rouge_parent_manager_v1" version="2">
     <description summary="the window that another program's dialog for an app goes over">
       For the portal service, where an app asks for a file dialog and names no
       window of its own: the compositor knows which of the app's windows the
@@ -25,9 +25,21 @@
       <arg name="id" type="new_id" interface="rouge_parent_v1"/>
       <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>
     </request>
+    <request name="ask_caller" since="2">
+      <description summary="the same, for the program that asked">
+        As ask, with the number of the process that made the request, as the
+        session bus names it for the connection that made it. Its windows count
+        too, if they are of a client in no sandbox: a program outside a sandbox
+        has no id that the compositor can go by. A process is this one alone:
+        not its parents, nor its children.
+      </description>
+      <arg name="id" type="new_id" interface="rouge_parent_v1"/>
+      <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it; may be empty"/>
+      <arg name="process" type="uint" summary="the asking process; 0: not known"/>
+    </request>
   </interface>
 
-  <interface name="rouge_parent_v1" version="1">
+  <interface name="rouge_parent_v1" version="2">
     <description summary="one answer, and its handle">
       The handle of a parent event opens something for as long as this object
       is there, and its window. Destroying the object, or ending the connection,
