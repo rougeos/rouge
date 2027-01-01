@@ -339,8 +339,9 @@ fn copy(
         let mut chunk = vec![0; CHUNK];
         let file = &unfinished.file;
         let can_wait = sys::can_wait(file);
-        // A file that takes less room than its size has holes: the copy is given them too.
-        let has_holes = before.blocks() * 512 < before.len();
+        // A file that takes less room than its size has holes: the copy is given them too, where the
+        // destination has them. Elsewhere what is skipped is filled at once, uncounted (FAT, exFAT).
+        let has_holes = before.blocks() * 512 < before.len() && sys::keeps_holes(to_directory);
         // Up to where the system was told to write, and up to where that is done and counted.
         let (mut begun, mut done) = (0, 0);
         let mut count = |end: u64| {
@@ -553,6 +554,13 @@ mod sys {
     use std::io;
     use std::os::fd::{AsRawFd, BorrowedFd};
 
+    /// Whether the file system of `directory` leaves what is not written without room: btrfs, ext4,
+    /// XFS, the memory file system, and a container's layers over one of them.
+    pub fn keeps_holes(directory: BorrowedFd<'_>) -> bool {
+        let found = super::super::sys::file_system(directory.as_raw_fd());
+        matches!(found, Ok(0x9123_683E | 0xEF53 | 0x5846_5342 | 0x0102_1994 | 0x794C_7630))
+    }
+
     /// `FICLONE`, from `<linux/fs.h>`: `_IOW(0x94, 9, int)`, one number on both architectures.
     const FICLONE: libc::c_ulong = 0x4004_9409;
 
@@ -646,6 +654,11 @@ mod sys {
         false
     }
 
+    /// A gap that a write leaves is filled here.
+    pub fn keeps_holes(_directory: BorrowedFd<'_>) -> bool {
+        false
+    }
+
     pub fn unnamed(_directory: BorrowedFd<'_>) -> io::Result<Option<File>> {
         Ok(None)
     }
@@ -682,6 +695,11 @@ mod sys {
     }
 
     pub fn share(_source: &File, _to: &File) -> bool {
+        false
+    }
+
+    /// A gap that a write leaves is filled here.
+    pub fn keeps_holes(_directory: BorrowedFd<'_>) -> bool {
         false
     }
 
@@ -1120,6 +1138,26 @@ mod tests {
             let has = room(archive.path(b"b"));
             println!("holes: {had} bytes for the file, {has} for the copy");
             assert!(has <= had + (1 << 20), "{has} for the copy, {had} for the file");
+        }
+    }
+
+    /// To a stick, a file with holes goes as every file does: counted, and canceled between steps.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_with_holes_goes_to_a_stick_step_by_step() {
+        for volume in super::super::tests::sticks() {
+            let (work, to) = (Scratch::new("holes-work"), Scratch::within(&volume, "holes"));
+            File::create(work.path(b"a")).unwrap().set_len(8 << 20).unwrap();
+            let control = CopyControl::new();
+            let result = copy(any(&work.dir(), OsStr::new("a")), to.dir().as_fd(), OsStr::new("b"), &control, Way::default(), |phase| {
+                if phase == CopyPhase::Copying && control.progress().1 > 0 {
+                    control.cancel();
+                }
+            });
+            assert!(matches!(result, Err(CopyError::Canceled)), "{result:?}");
+            let copied = go(&work, b"a", &to, b"b", Way::default(), |_| ()).unwrap();
+            assert_eq!((copied.bytes, fs::metadata(to.path(b"b")).unwrap().len()), (8 << 20, 8 << 20));
+            println!("on a stick or a plain volume: a file with holes step by step");
         }
     }
 
