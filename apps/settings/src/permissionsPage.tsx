@@ -2,6 +2,7 @@ import type { FC } from "react";
 import { Button, Section, SectionRow, Select, Switch } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import type { AnswersService } from "@rouge-kit/system";
+import { FilePermissionRow } from "./filePermissionRow.tsx";
 import { useAppPermissions } from "./useAppPermissions.ts";
 
 //
@@ -16,7 +17,7 @@ interface PermissionsPageProps {
 // Style.
 //
 
-// Both permissions use the standard Settings sections and controls.
+// Permissions use the standard Settings sections and controls.
 
 //
 // Component.
@@ -24,7 +25,7 @@ interface PermissionsPageProps {
 
 export const PermissionsPage: FC<PermissionsPageProps> = props => {
   const { answersService } = props;
-  const { status, identity, microphone, saving, problem, isIncomplete, set, refresh } = useAppPermissions(answersService);
+  const { status, files, identity, microphone, saving, problem, isIncomplete, set, refresh } = useAppPermissions(answersService);
   const isSaving = saving !== undefined;
   const needsRefresh = status === "unavailable" || !!problem || isIncomplete;
   const warning = problem === "changed" ? t`App permissions changed. Check the current setting and try again.`
@@ -33,10 +34,19 @@ export const PermissionsPage: FC<PermissionsPageProps> = props => {
     : status === "unavailable" ? t`App permissions are unavailable.`
     : t`Some app permissions couldn’t be checked.`;
 
-  const isEmpty = !identity.length && !microphone.length;
+  const isEmpty = !files.apps.length && !identity.length && !microphone.length;
 
   return (
     <>
+      {files.apps.length > 0 && (
+        <Section title={t`Files`} note={t`Changes take effect the next time you open the app.`} testID="settings-files">
+          {files.apps.map(app => (
+            <FilePermissionRow key={app.id} app={app} isDisabled={isSaving}
+              isSaving={saving?.id === app.id && saving.word === "files"}
+              onChange={choice => files.set(app.id, choice)} />
+          ))}
+        </Section>
+      )}
       {microphone.length > 0 && (
         <Section title={t`Microphone`} testID="settings-microphone"
           note={t`Turning off access stops microphone input immediately. Some apps may need to restart before they can use the microphone again.`}>

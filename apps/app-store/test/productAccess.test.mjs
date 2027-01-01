@@ -139,6 +139,47 @@ test("pending questions belong to their build and preserve partial grants and an
   assert.doesNotMatch(current, /you’ll be asked/);
 });
 
+// The service's words for folders, as Look gives them.
+const downloads = { name: "xdg-download", level: "write" };
+const documents = { name: "xdg-documents", level: "read" };
+const refusedHome = { gets: [], refused: [{ what: { kind: "folder", name: "home", level: "write" }, part: [] }] };
+const decide = /You decide whether to allow this when you first open the app\./;
+
+test("T2891 a product page names the folders that the offered build asks for", async t => {
+  const one = await render(t, { look: { asks: ["files"], folders: [downloads], permissions: refusedHome } });
+  assert.match(one.text(), /See and change files in Downloads\nYou decide whether to allow this/);
+  assert.doesNotMatch(one.text(), /your folders|you’ll be asked|No access without asking|Package from/);
+
+  const mixed = await render(t, { look: { asks: ["notifications", "files"], folders: [downloads, documents], permissions: refusedHome } });
+  assert.match(mixed.text(), /See and change files in Downloads\nOnly see files in Documents/);
+  assert.match(mixed.text(), /you’ll be asked about notifications\./);
+
+  const many = await render(t, { look: { asks: ["files"], permissions: refusedHome, folders: [
+    downloads, documents, { name: "xdg-pictures", level: "read" }, { name: "~/user/Projects", level: "read" },
+  ] } });
+  assert.match(many.text(), /Use files in 4 of your folders.*See and change: Downloads.*Only see: Documents, Pictures, and Projects/s);
+  await many.toggle();
+  assert.match(many.text(), /Package from store · beta/);
+});
+
+test("T2891 folders that Look can’t name, or doesn’t list, are all folders", async t => {
+  for (const folders of [undefined, [{ name: downloads.name, level: "append" }]]) {
+    const card = await render(t, { look: { asks: ["files"], ...(folders && { folders }), permissions: refusedHome } });
+    assert.match(card.text(), /you’ll be asked about seeing and changing files in your folders\./);
+    assert.doesNotMatch(card.text(), /Downloads/);
+    assert.doesNotMatch(card.text(), decide);
+  }
+});
+
+test("T2891 an app that asks about no folder gets no folder words, and an installed copy’s grant is no request", async t => {
+  const disks = await render(t, { look: { asks: [], permissions: { gets: [], refused: [
+    { what: { kind: "folder", name: "/run/media", level: "write" }, part: [] },
+  ] } } });
+  assert.doesNotMatch(disks.text(), /You decide|in your folders|See and change/);
+  const installed = await render(t, { installed: { asks: ["files"], folders: [downloads], first_start: false, access: empty } });
+  assert.doesNotMatch(installed.text(), /Downloads|You decide/);
+});
+
 test("an empty or unavailable Look question list leaves refusals in place", async t => {
   const { permissions } = lookReplies[0].parameters;
   for (const fields of [{ asks: [] }, {}, { asks_missing: "not-readable" }, { asks_missing: "not-given" }]) {
