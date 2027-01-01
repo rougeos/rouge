@@ -2,9 +2,11 @@
 // the transfer window after a paste. No file is read or written.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, CutTextTooltip, List, Preview, WindowFrame } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { FILES_KEYMAP } from "./commands.ts";
 import { FilesMenu } from "./filesMenu.tsx";
 import type { FolderEntry } from "./folderCache.ts";
 import { TransferQueue, type QueuedTransfer } from "./transferQueue.ts";
@@ -71,24 +73,27 @@ const Body = tiwi(Column)`
 
 const Sample: FC<{ readonly rows: readonly string[] }> = props => {
   const { rows } = props;
+  const registry = useCommandRegistry(FILES_KEYMAP);
   return (
     <Preview>
-      <FilesMenu
-        byName={FILES}
-        clipboard={{ selection: rows, canPaste: true, canCopy: keys => keys.length > 0, onCopy: () => {}, onPaste: () => {} }}
-        hasListFocus
-        dock={undefined}
-        open={undefined}
-        testID="sample-menu"
-        onRename={undefined}
-        onRenameSelection={undefined}
-        defaultAt={rows.length ? [150, 60] : [150, 150]}
-        defaultRows={rows}
-      >
-        <Listing role="none">
-          <List label="Documents" items={ITEMS} selected={[...rows]} testID="sample-list" />
-        </Listing>
-      </FilesMenu>
+      <CommandWindow registry={registry} isActive={false}>
+        <FilesMenu
+          byName={FILES}
+          clipboard={{ selection: rows, canPaste: true, canCopy: keys => keys.length > 0, onCopy: () => {}, onPaste: () => {} }}
+          hasListFocus
+          dock={undefined}
+          open={undefined}
+          testID="sample-menu"
+          onRename={undefined}
+          onRenameSelection={undefined}
+          defaultAt={rows.length ? [150, 60] : [150, 150]}
+          defaultRows={rows}
+        >
+          <Listing role="none">
+            <List label="Documents" items={ITEMS} selected={[...rows]} testID="sample-list" />
+          </Listing>
+        </FilesMenu>
+      </CommandWindow>
     </Preview>
   );
 };
