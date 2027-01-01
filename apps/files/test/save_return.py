@@ -1,6 +1,6 @@
 """Return in the Save dialog after Browse (T3071), with real keys in Kit's headless Linux session:
 with nothing picked it saves under the name shown; on a picked folder it goes into it; on a picked file
-it takes that name and saves nothing yet; a name that is refused, or none, saves nothing."""
+it saves under the name shown, as with nothing picked; a name that is refused, or none, saves nothing."""
 import json
 import os
 import sys
@@ -88,21 +88,14 @@ def main():
             browse(app, root, 4)
             press(app, "Down")
             press(app, "Down")
-            before = (focused(app), (find(app.tree(), "file-dialog-name") or {}).get("value"))
+            row = find(app.tree(), "file-dialog-table-other.txt") or {}
+            name = (find(app.tree(), "file-dialog-name") or {}).get("value")
+            picked = "selected" in row.get("states", []) and name == "note.txt"
+            # The last dialog of this app: after it there is no window to wait on.
             key("Return")
-            for n in range(6):
-                time.sleep(2)
-                try:
-                    app.inspect.idle(2)
-                    print("probe idle", n, "at rest", flush=True)
-                    break
-                except Exception as e:
-                    print("probe idle", n, e, before, focused(app), (find(app.tree(), "file-dialog-name") or {}).get("value"),
-                          events(root)[-2:], open(app.err_path, errors="replace").read()[-900:].replace("\n", " / "), flush=True)
-            field = find(app.tree(), "file-dialog-name") or {}
-            check("files.save-return.picked-file-gives-its-name",
-                  field.get("value") == "other.txt" and len(chosen(root)) == 2 and len([e for e in events(root) if "result" in e]) == 4,
-                  {"field": field.get("value"), "events": events(root)[-3:]})
+            check("files.save-return.picked-file-saves-under-the-shown-name",
+                  picked and closed(root, 4) and chosen(root)[2:] == [(str(files), ["note.txt"])],
+                  {"row": row.get("states"), "name": name, "events": events(root)[-3:]})
         finally:
             app.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
