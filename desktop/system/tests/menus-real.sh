@@ -58,9 +58,12 @@ meson install -C build/menus-real/dbus/_build >/dev/null
 export PATH=$repo/build/menus-real/bus/bin:$PATH
 dbus-daemon --version
 
-# The probe client, the other app's window, links the seat's library, which the platform has not.
+# The probe client, the other app's window, links the seat's and the input's libraries, which the platform has not
+# on every processor.
 mkdir -p build/menus-real/lib
-cp -L "/usr/lib/$(uname -m)-linux-gnu/libseat.so.1" build/menus-real/lib/
+for lib in libseat.so.1 libinput.so.10 libmtdev.so.1 libevdev.so.2 libwacom.so.9 libgudev-1.0.so.0; do
+  [ ! -e "/usr/lib/$(uname -m)-linux-gnu/$lib" ] || cp -L "/usr/lib/$(uname -m)-linux-gnu/$lib" build/menus-real/lib/
+done
 
 # Two apps of the check's own, with the rights of one of ours: a window, the graphics card and, for the app
 # whose menus are read, what its package asks for of the bus (kit/packages/cli/node/package.mjs).
