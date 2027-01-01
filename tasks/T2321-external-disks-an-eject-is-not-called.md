@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T09:04Z
+updated: 2026-12-31T07:03Z
 parent: T2034
 ---
 
@@ -79,3 +79,4 @@ It never errs the other way: a drive is not called ejected when something is mis
   - On a virtual machine, a question right after the opening or right before the eject ended the eject as failed 5 times of 5 before, and 0 of 5 now. A lost write still ends as failed, 3 of 3.
   - Decided by the coordinator: where a question and a lost write cannot be told apart, it stays failed. That is on a disk with a write cache, and in the middle of a writing. Ejecting it again settles it.
   - Left: the disks' test on image 26, and that firmware updates of drives inside the computer still work.
+- 2026-12-31T07:03Z Test PC, image 34: the firmware updater lists the built-in NVMe drive, as one that can be updated, with no error in its journal. No firmware was written: a real update of a drive was not tried.

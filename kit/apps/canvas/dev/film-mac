@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# A movement as pictures on this Mac, with no window shown: `kit-canvas film` with the macOS
+# build's environment (snapshot-mac; docs/pictures.md, "A movement").
+#
+#   kit/apps/canvas/dev/film-mac [folder...] --only PATTERN --every 16.7ms --for 600ms [--press ID] [--measure ID] [--out DIR] [--build]
+exec env KIT_CANVAS_COMMAND=film "$(dirname "$0")/snapshot-mac" "$@"

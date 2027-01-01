@@ -525,8 +525,8 @@ fn popup_of(h: &Host, id: NodeId) -> Option<NodeId> {
 pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
     let find = |key: &str| h.tree().find_key_in(h.root, key);
     let node = match &fx {
-        Effect::Focus(key) | Effect::Reveal(key) | Effect::Fling(key, _) => find(key),
-        Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, _) | Effect::Follow(_, id) => Some(*id),
+        Effect::Focus(key) | Effect::Reveal(key, _) | Effect::Fling(key, _) => find(key),
+        Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, ..) | Effect::Follow(_, id) => Some(*id),
         Effect::InsertText(id, _) | Effect::Edit(id, _) => Some(*id),
         // Not `FocusPlace` or `PresentedIn`: they ask and move nothing, and a choice waits for the
         // window's own answer to the first as its sign that a frame is drawn (`afterDrawn`): from
@@ -922,7 +922,32 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
         }
         tx.live_only();
     });
-    crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit.child(sized)).child(crate::overlay::layer())
+    // An element's handler comes before the renderer's default button, so a Return is told only
+    // where the popup has no button to take it.
+    let root = el().key("kit-popup-root").w_full().h_full().on_key(move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+        if k.key == rune::Key::Enter && !has_default_button(h, id) {
+            crate::keys::on_popup_return(h, id, k, tx);
+        }
+        false
+    });
+    crate::signals::notes_presses(root, false).child(fit.child(sized)).child(crate::overlay::layer())
+}
+
+/// Whether popup `id` holds a default button that Return can press: not one behind an inert or a
+/// switched-off element, nor one in what opens over the popup.
+fn has_default_button(h: &Host, id: NodeId) -> bool {
+    let tree = h.tree();
+    let mut left = vec![id];
+    while let Some(next) = left.pop() {
+        let Some(n) = tree.nodes.get(&next).filter(|n| next == id || n.props.overlay.is_none()) else { continue };
+        if crate::view::default_button(h, next, &n.props) == Some(true) {
+            return true;
+        }
+        if !n.props.inert && !n.props.disabled {
+            left.extend(n.children.iter().copied());
+        }
+    }
+    false
 }
 
 /// Whether a change of focus of node `id` (of what is within it, when `is_within`) is the app's to

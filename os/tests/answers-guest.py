@@ -324,7 +324,7 @@ def an5():
     note("AN5", "opened", r == ("no", False, 5), r)
     # Root's, so that the sign-out does not end it: it holds the folder, and this
     # sign-out is slow on purpose (10 s; RT-AN counts it only without the cut).
-    p = subprocess.Popen(["sleep", "300"], cwd="/home/an1/user")
+    p = subprocess.Popen(["sleep", "300"], cwd="/home/an1/files")
     rc, out = sh("rouge-accounts signout an1")
     sign_in("an1")
     # Both at once: the first opening, retired and still held, and the live one,

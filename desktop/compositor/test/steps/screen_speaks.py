@@ -270,6 +270,9 @@ def person(hc, renderer, target, work, say):
             s.until(lambda t: t.get("field") is True)
             since = s.mark()
             s.types(PASSWORD[:5])
+            # (The first mark is waited for: a sentence that has not left is replaced by the next order, and the
+            # keys that turn the reader off would take it with them.)
+            s.marked(since, ["tick"])
             s.reader(False)
             s.types(PASSWORD[5:])
             s.reader(True)
@@ -356,8 +359,12 @@ def person(hc, renderer, target, work, say):
             # The service gone: the keys work, with one line a press.
             keeper.stop()
             time.sleep(0.3)
+            # (A thread of its own writes it, and of two words that wait it says the last alone. So each press has its
+            # line before the next.)
             before = logged().count("is not kept")
-            say(s.reader(False) and s.reader(True) and logged().count("is not kept") == before + 2, f"with no service the keys work, with one line each: {logged().count('is not kept') - before}")
+            lines = lambda: logged().count("is not kept") - before
+            works = [s.reader(is_on) and bool(hc.wait_for(lambda: lines() == n, 5, 0.02)) for n, is_on in ((1, False), (2, True))]
+            say(works == [True, True] and lines() == 2, f"with no service the keys work, with one line each: {works}, {lines()}")
         say(keeper.words()[-1:] == [True], f"a session that ends tells the service nothing: {keeper.words()[-3:]}")
     finally:
         keeper.stop()

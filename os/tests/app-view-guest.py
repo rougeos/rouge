@@ -28,7 +28,7 @@ PORT = 42427
 APP = "org.rouge.Test.Ask.None"
 CEILING = "/usr/share/rouge/flatpak/ceiling"
 # What an ordinary app is given, and the right to use the network.
-ORDINARY = "'--filesystem=~/user' --socket=wayland --socket=pulseaudio --device=dri"
+ORDINARY = "'--filesystem=~/files' --socket=wayland --socket=pulseaudio --device=dri"
 NETWORK = "--share=network"
 
 # What each view may show of the other person's programs and of the system's

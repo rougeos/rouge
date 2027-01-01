@@ -841,9 +841,17 @@ class TestMatrixProbes(unittest.TestCase):
             self.assertEqual(rouge_hil.MATRIX_PROBES["boot"](env).state, "pass")
             self.assertEqual(rouge_hil.MATRIX_PROBES["device_security"](env).state, "pass")
 
-            # Direct-boot nvmem/mtd NVRAM, UDC gadget USB, and jack input headphones -> pass
+            # Direct-boot nvmem/mtd NVRAM, idle dwc3-apple USB, UDC gadget USB, and jack input headphones -> pass
             (root / "sys/bus/nvmem/devices/mtd0").mkdir(parents=True, exist_ok=True)
             self.assertEqual(rouge_hil.MATRIX_PROBES["nvram"](env).state, "pass")
+            # Control files alone under dwc3-apple must NOT count as a bound USB controller
+            _write_file(root, "/sys/bus/platform/drivers/dwc3-apple/bind", "")
+            _write_file(root, "/sys/bus/platform/drivers/dwc3-apple/uevent", "")
+            self.assertEqual(rouge_hil.MATRIX_PROBES["usb"](env).state, "fail")
+            (root / "sys/bus/platform/drivers/dwc3-apple/382280000.usb").mkdir(parents=True, exist_ok=True)
+            usb_idle = rouge_hil.MATRIX_PROBES["usb"](env)
+            self.assertEqual(usb_idle.state, "pass")
+            self.assertIn("dwc3-apple", usb_idle.evidence.lower().replace("apple dwc3", "dwc3-apple"))
             (root / "sys/class/udc/382280000.usb").mkdir(parents=True, exist_ok=True)
             self.assertEqual(rouge_hil.MATRIX_PROBES["usb"](env).state, "pass")
             _write_file(

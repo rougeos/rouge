@@ -85,7 +85,9 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 
 use crate::start::{self, NotStarted, Program};
 
+pub(crate) mod chooser;
 mod dialogs;
+mod documents;
 pub(crate) mod menus;
 mod show;
 
@@ -2072,6 +2074,10 @@ impl Deliver for Apps {
             Err(Unreached::GivenUp) => Shown::NoAnswer,
             Err(Unreached::Failed(why) | Unreached::Unseen(why)) => not_shown(&why),
         }
+    }
+
+    fn give_to_read(&self, app: &str, files: Vec<(std::fs::File, bool)>, handing: &Handing) -> Vec<Option<PathBuf>> {
+        documents::give_to_read(app, files, handing)
     }
 
     /// By the person's service manager, as a service of its own: a process of the manager's, with the

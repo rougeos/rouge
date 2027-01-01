@@ -32,6 +32,8 @@ struct Fake {
     /// No swap to spare.
     full: Cell<bool>,
     step_takes: u64,
+    /// So many of each unit's first writes do not compress.
+    bad_first: usize,
 }
 
 impl Machine for Fake {
@@ -62,7 +64,8 @@ impl Machine for Fake {
         let have = self.current(u).unwrap();
         let moved = bytes.min(have);
         self.resident.borrow_mut().insert(u.id, have - moved);
-        self.zram.set(self.zram.get() + if u.id >= 100 { moved } else { moved / 4 });
+        let bad = u.id >= 100 || self.pushed.borrow().iter().filter(|id| **id == u.id).count() <= self.bad_first;
+        self.zram.set(self.zram.get() + if bad { moved } else { moved / 4 });
         true
     }
     fn front_stalled(&self) -> bool {
@@ -91,15 +94,26 @@ fn those_behind_go_first_and_the_largest_of_each() {
     assert_eq!(units.iter().map(|u| u.id).collect::<Vec<_>>(), [3, 1, 4, 2]);
 }
 
+/// The first write of a unit is no sample of it: MG1 on a hosted runner, where
+/// the first 16 MiB of each of two paused apps compressed badly, the walk left
+/// both there and said nothing more could be had, with 3 GiB still to push.
 #[test]
-fn a_unit_that_gives_nothing_back_is_left_at_once() {
+fn a_unit_is_not_judged_by_one_write() {
+    let m = Fake { bad_first: 1, ..machine() };
+    assert_eq!(walk(&[unit(1000, 1, 512), unit(1000, 2, 256)], &m, &|| false), End::Done);
+    assert!(m.resident.borrow().values().all(|left| *left == 0));
+}
+
+#[test]
+fn a_unit_that_gives_nothing_back_is_left_after_its_sample() {
     let m = machine();
     // Others take memory while it goes: available tells nothing.
     assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 1, 32)], &m, &|| false), End::Done);
-    assert_eq!(*m.pushed.borrow(), [100, 1, 1]);
+    assert_eq!(*m.pushed.borrow(), [100, 100, 100, 100, 100, 100, 100, 100, 1, 1]);
     let m = machine();
     assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, 101, 512)], &m, &|| false), End::Useless);
-    assert_eq!(*m.pushed.borrow(), [100, 101]);
+    assert_eq!(visited(&m), [100, 101]);
+    assert_eq!(m.pushed.borrow().len(), 16);
     // One that cannot be looked at is not known to give nothing.
     let m = machine();
     assert_eq!(walk(&[unit(1000, 100, 512), unit(1000, GONE, 9), unit(1000, 101, 512)], &m, &|| false), End::Done);

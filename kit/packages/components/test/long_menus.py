@@ -33,6 +33,11 @@ ESC, ENTER, HOME, UP, END, DOWN, RIGHT, KEY_Z = 1, 28, 102, 103, 107, 108, 106, 
 ROW, PAD = 24, 5
 # The room an arrow has at an end of a menu's list, and so how high its mask is (`end_strips`).
 STRIP = 28
+# The pointer leaves an arrow: how often it is tried in a popup, and by when the row under it has to
+# be lit. The list takes 0.2 s to come to rest and the renderer 0.1 s more to light a row there; a
+# hosted runner's slowest of 600 tries was 0.53 s, and a row left unlit came 1.3 s after or later,
+# one try in seven on x86_64 (T2975).
+LEAVES, LEAVE_LIMIT = 40, 0.9
 
 
 def held_rect(rect, surfaces):
@@ -286,6 +291,37 @@ def wheel(r, path):
     check(f"long.{path}.wheel-end", last == "v60", f"the last row's place after the wheel to the end: {last}")
 
 
+def text(img, rect):
+    """Where the list's text is, lit or not: what is much darker than the ground at the end of its
+    own line."""
+    x, y, w, h = (int(v) for v in rect)
+    px = img.convert("L").load()
+    return bytes(px[x + w - 14, j] - px[i, j] > 90 for j in range(y + PAD, y + h - PAD) for i in range(x + 8, x + int(w) // 2 - 10))
+
+
+def leaves(r, path):
+    """A renderer's popup that asks for no frame for what its own last frame told it keeps a row's
+    hover until something else draws it (T2975): only some tries, so there are many."""
+    r.open("long", "long-menu")
+    # Off the top first: from here on each rest and leave is in mid-list.
+    r.move(*r.strip("bottom"))
+    time.sleep(1.5)
+    unlit = []
+    for n in range(LEAVES):
+        x, y = r.strip("bottom" if n % 2 else "top")
+        r.move(x, y - 1)
+        r.move(x, y)
+        time.sleep(0.6)
+        x, y = r.middle()
+        r.move(x, y)
+        time.sleep(LEAVE_LIMIT)
+        band = r.band()
+        if not (band and band[0] <= y < band[1]):
+            unlit.append(n)
+    check(f"long.{path}.left-lit", not unlit, f"{len(unlit)} of {LEAVES} left the row under the pointer unlit after {LEAVE_LIMIT} s, tries {unlit}")
+    r.shut("long-menu")
+
+
 def strips(r, path):
     # Read with the menu closed: an open one is modal, and the page behind it is not in the tree.
     before = r.picked()
@@ -323,14 +359,27 @@ def strips(r, path):
     moving = r.mark("top")[0] and r.mark("bottom")[0]
     r.move(*r.middle())
     # The scroll comes to rest on a row's start; one still going would take seconds to the end.
+    # The rows alone are judged here: when the row under the pointer lights is `leaves`'.
     time.sleep(0.8)
     a = r.picture()
     time.sleep(0.5)
-    still = a.tobytes() == r.picture().tobytes()
-    check(f"long.{path}.rest-top-and-leave", moving and still, f"between the ends while resting={moving}, still once left={still}")
+    b = r.picture()
+    still = text(a, r.rect) == text(b, r.rect)
+    # Two pictures whose rows differ are kept, with where they do.
+    differ = None if still else ImageChops.difference(a, b).getbbox()
+    if not still:
+        # In a workflow run only the log folder is uploaded.
+        logs = os.path.join(o.KIT, "..", "build", "ci-logs")
+        kept = logs if os.path.isdir(logs) else FILES
+        os.makedirs(kept, exist_ok=True)
+        for when, img in (("first", a), ("second", b)):
+            img.save(os.path.join(kept, f"{'surface' if r.surfaces else 'window'}-{o.PAINTER}-left-{when}.png"))
+    check(f"long.{path}.rest-top-and-leave", moving and still,
+          f"between the ends while resting={moving}, still once left={still}" + ("" if still else f", differing in {differ} of a list at {r.rect}"))
     r.shut("long-menu")
 
     if r.surfaces:
+        leaves(r, path)
         return
     # A press held from the trigger.
     at = r.trigger("long")

@@ -1,0 +1,11 @@
+# The images that were published to everybody who follows `rouge-dev:latest`,
+# oldest first, one line each (task T2919). A person may go back from the newest
+# to any of these, so the checks that ask "can the version before still read
+# this?" (kit/docs/proposals/databases-going-back.md) read their code here.
+#
+# The OS coordinator adds a line once the full run of `main` for an image is
+# green. Nothing is ever taken out.
+#
+# image  date        commit on main                            the kit, the desktop and the apps
+34       2026-12-31  7ce0fed8bb2f8c297566d8ebb9e960a83d1acd8f  c7b8a5e27302282206c1a4ee814bbc354c0f55c0
+35       2026-12-31  72b3552de5db7890c70b744700225f83b8c7d6f7  c21330eeac00bb90cf1cebeceead90506e62b5cd

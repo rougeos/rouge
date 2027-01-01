@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T07:44Z
+updated: 2027-01-01T10:00Z
 ---
 
 ## Goal
@@ -87,3 +87,4 @@ Beside it: an app's window that comes back after a relaunch (T423), and the user
 - 2026-12-29T04:30Z Read by the coordinator and joined into the desktop's 69th build. x86_64 is green too: the placement step, and 11 neighboring steps in OpenGL with 629 lines.
 - 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
 - 2026-12-29T07:44Z assigned: kit-coordinator
+- 2027-01-01T10:00Z The owner, 2027-01-01: "Possible reference for tiling later https://anoma.ly/spaceman/"

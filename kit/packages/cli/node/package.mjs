@@ -106,7 +106,7 @@ function permissionsGroup(app, catalogs) {
       .map((language) => `${word}[${KEY_LANGUAGES[language]}]=${keyValue(plainText(catalogs[language][reasonId(word)]))}`)
       .sort(byName),
   ]);
-  return lines.length ? `[X-Rouge-Permissions]\n${lines.join("\n")}\n\n` : "";
+  return lines.length ? `[X-Sandbox-Permissions]\n${lines.join("\n")}\n\n` : "";
 }
 
 /** What the base system's framework.json says of the framework's extension, checked. */
@@ -223,16 +223,24 @@ autodelete=false
 // reads it before a download, against the framework that will be there (docs/interface-number.md).
 // Every app built with the framework follows the person's key for shortcuts itself (D257): the
 // compositor tells such an app what is held, and translates nothing for it.
+// An app that only shows files (`kit.opensReadOnly`, D239) has a tag that says so: Flatpak drops the
+// line of ours from the entry that it installs, and writes these tags into it (`X-Flatpak-Tags`,
+// read by kit_core::entries::opens_read_only).
+// Every app may see the desktop's reader of menus, so that it knows who may ask for its own (D489;
+// docs/proposals/app-commands-on-the-desktop.md, "Who may ask an app"). It may see it only: no call.
 const metadata = (app, framework, arch, needs, catalogs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
 sdk=org.freedesktop.Sdk/${arch}/${framework.platform}
 command=start
-
+${app.opensReadOnly ? "tags=opens-read-only;\n" : ""}
 [Context]${app.usesNetwork ? "\nshared=network;" : ""}
 sockets=wayland;${app.playsSound ? "pulseaudio;" : ""}
 devices=dri;
 ${filesystems(app) ? `filesystems=${filesystems(app)}\n` : ""}
+[Session Bus Policy]
+com.rougeos.Menus=see
+
 ${extensions(app, framework).map(extensionGroup).join("\n")}
 [X-Rouge]
 follows-shortcut-key=true

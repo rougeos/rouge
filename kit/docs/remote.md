@@ -47,6 +47,9 @@ kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wa
   same: a run of the branch, of `main`, or one of the hundred newest of other branches. The start
   says which run, or that none fits. When it found one, leave `crates/node-host/build-addon.sh` out
   of the command; `KIT_BUILT` is `yes` inside the job then.
+- **`yarn test` needs the native module with the checks' hooks**: without them `openFile` and `matchFilters`
+  in `packages/apps` fail. Run `eval "$(tests/lib/session.sh start 2)"` and
+  `KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh` first (a `--rust` job).
 - **A job that runs behaviour parts ends red on any `UNJUDGED` line** of a part it was run for, by
   a test of its own: a part that finds no compositor is skipped and `behaviour.sh` still exits 0.
 - **The job's container is not the workflow's machine.** The desktop's workflow runs on the bare

@@ -30,7 +30,7 @@ KEYBOARD = "com.rougeos.desktop.keyboard"
 YELLOW = (0xF0 / 255, 0xB1 / 255, 0.0)
 DEFAULTS = {
     APPEARANCE: {"color-scheme": 0, "accent-color": YELLOW, "contrast": 0, "reduced-motion": 0},
-    INTERFACE: {"enable-animations": True, "font-name": "Inter Variable 9.75", "document-font-name": "Inter Variable 9.75", "monospace-font-name": "Fira Code 9",
+    INTERFACE: {"enable-animations": True, "font-name": "Inter Variable 9.75", "document-font-name": "Inter Variable 9.75", "monospace-font-name": "CommitMonoV143 9",
                 "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-rendering": "manual", "font-hinting": "none", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
     WINDOWS: {"button-layout": "close,minimize,maximize:"},
     KEYBOARD: {"shortcut-key": "command"},
@@ -63,7 +63,7 @@ def check(what, passed, seen=""):
 class Bus:
     """A private session bus that starts the program, and the front end, as the session's would."""
 
-    def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}):
+    def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}, more={}):
         self.work, self.config = work, work / "home/config"
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
         # Of the external disks: the base system makes the first folder, rouge-disks the person's in it.
@@ -94,8 +94,9 @@ class Bus:
         # The front end asks the system bus for services too, and waits for them as it starts: it is
         # given this bus, which has none, and never the machine's.
         environment = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/run/bus", "PATH": f"{work}/bin:/usr/bin:/bin", "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(work / "run"),
-                       "XDG_CURRENT_DESKTOP": "Rouge", "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory"}
-        self.daemon = subprocess.Popen(["dbus-daemon", f"--config-file={work}/bus.conf", "--nofork", "--print-address"],
+                       "XDG_CURRENT_DESKTOP": "Rouge", "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory", **more}
+        # (Found by this check's own PATH, which may name a newer bus than the system's.)
+        self.daemon = subprocess.Popen([shutil.which("dbus-daemon"), f"--config-file={work}/bus.conf", "--nofork", "--print-address"],
                                        env=environment, stdout=subprocess.PIPE, stderr=open(self.log, "a"), text=True, start_new_session=True)
         self.address = self.daemon.stdout.readline().strip()
         self.connection = self.connect()
@@ -764,7 +765,7 @@ def disks(bus):
     """An external disk is to be taken out: the grants for its files are given again as they are."""
     volume, other = "/run/media/ann/3f9a1c2b-41-p1-417", "/run/media/ann/3f9a1c2b-42-p1-418"
     bus.documents.update({"a1": (f"{volume}/report.txt", {"org.example.One": ["read"], "org.example.Two": ["read", "write"]}), "b2": (f"{volume}/in/deep", {"org.example.One": ["read"]}),
-                          "c3": (f"{other}/report.txt", {"org.example.One": ["read"]}), "d4": ("/home/ann/user/x", {"org.example.One": ["read"]})})
+                          "c3": (f"{other}/report.txt", {"org.example.One": ["read"]}), "d4": ("/home/ann/files/x", {"org.example.One": ["read"]})})
     ours = sorted([("a1", "org.example.One", []), ("a1", "org.example.Two", []), ("b2", "org.example.One", [])])
 
     def write(eject=None, state="open", folder=volume):
@@ -795,7 +796,7 @@ def disks(bus):
     bus.read_all()
     check("the program started again while a disk is closing: once more", (seen := granted(len(ours))) == ours, seen)
     few = dict(bus.documents)
-    bus.documents.update({f"n{i}": (f"/home/ann/user/{i:040}", {"org.example.One": ["read"]}) for i in range(30_000)})
+    bus.documents.update({f"n{i}": (f"/home/ann/files/{i:040}", {"org.example.One": ["read"]}) for i in range(30_000)})
     seconds = timed(lambda: (write(10, "closing"), until(lambda: len(bus.granted) == len(ours))))
     check("with 30,000 documents, a list of 2 MB: the same", (seen := granted(len(ours))) == ours, (seen, f"{seconds * 1000:.0f} ms"))
     print(f"      after {seconds * 1000:.0f} ms, most of it to make the list", flush=True)

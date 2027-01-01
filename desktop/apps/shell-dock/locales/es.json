@@ -28,9 +28,9 @@
     "N4OXxEV3": {
       "source": "Open Folder",
       "where": [
-        "src/dockFolderCard.tsx:138",
+        "src/dockFolderCard.tsx:144",
         "src/dockMenus.ts:83",
-        "src/dockMenus.ts:98"
+        "src/dockMenus.ts:100"
       ],
       "state": "draft",
       "translation": "Abrir carpeta"
@@ -38,7 +38,7 @@
     "xNaxC4to": {
       "source": "Newest items",
       "where": [
-        "src/dockFolderCard.tsx:143"
+        "src/dockFolderCard.tsx:149"
       ],
       "state": "draft",
       "translation": "Elementos más recientes"
@@ -189,6 +189,14 @@
       "state": "draft",
       "translation": "Mostrar como lista"
     },
+    "uiZ1--d-": {
+      "source": "Remove from Dock",
+      "where": [
+        "src/dockMenus.ts:88"
+      ],
+      "state": "draft",
+      "translation": "Eliminar del Dock"
+    },
     "TQ-bAXky": {
       "source": {
         "match": [
@@ -198,7 +206,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:102"
+        "src/dockMenus.ts:104"
       ],
       "state": "draft",
       "translation": {
@@ -213,7 +221,7 @@
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:108"
+        "src/dockMenus.ts:110"
       ],
       "state": "draft",
       "translation": "Falta esta carpeta"
@@ -221,7 +229,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:110"
+        "src/dockMenus.ts:112"
       ],
       "state": "draft",
       "translation": "No se puede leer esta carpeta"
@@ -229,7 +237,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:112"
+        "src/dockMenus.ts:114"
       ],
       "state": "draft",
       "translation": "Esta carpeta está vacía"
@@ -237,7 +245,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:133"
+        "src/dockMenus.ts:135"
       ],
       "state": "draft",
       "translation": "En ejecución"
@@ -245,7 +253,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:139"
+        "src/dockMenus.ts:141"
       ],
       "state": "draft",
       "translation": "{$name} se está abriendo"
@@ -253,7 +261,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:141"
+        "src/dockMenus.ts:143"
       ],
       "state": "draft",
       "translation": "{$name} está tardando en abrirse"
@@ -261,7 +269,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:143"
+        "src/dockMenus.ts:145"
       ],
       "state": "draft",
       "translation": "{$name} no responde"
@@ -269,7 +277,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:145"
+        "src/dockMenus.ts:147"
       ],
       "state": "draft",
       "translation": "{$name} se cerró de forma inesperada"
@@ -277,7 +285,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:147"
+        "src/dockMenus.ts:149"
       ],
       "state": "draft",
       "translation": "No se pudo abrir {$name}"
@@ -285,7 +293,7 @@
     "eYxSSCA6": {
       "source": "{$name} could not ask what it may do",
       "where": [
-        "src/dockMenus.ts:149"
+        "src/dockMenus.ts:151"
       ],
       "state": "draft",
       "translation": "{$name} no pudo preguntar qué puede hacer"
@@ -293,7 +301,7 @@
     "gDo2rqVZ": {
       "source": "{$name} changed while you were asked about it",
       "where": [
-        "src/dockMenus.ts:151"
+        "src/dockMenus.ts:153"
       ],
       "state": "draft",
       "translation": "{$name} cambió mientras se te preguntaba por la app"
@@ -301,7 +309,7 @@
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:111"
+        "src/dockRow.ts:112"
       ],
       "state": "draft",
       "translation": "Ventana"

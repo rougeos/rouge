@@ -1,10 +1,10 @@
-import { serveShowRequests } from "@rouge-kit/apps";
+import { serveFileRequests, serveShowRequests } from "@rouge-kit/apps";
 import { Button, EmptyState, WindowFrame } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { onClosing, onLaunch, quit, render, Window } from "@rouge-kit/react";
+import { keepInDock } from "@rouge-kit/system/dock-folders";
 import { disks } from "@rouge-kit/system/disks";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { filesFolder } from "../../accountFolders.ts";
 import { NoRoomForFilesBackup, openFilesDb } from "./openFilesDb.ts";
 import { noAnswer } from "./showItem.ts";
 import { thumbnailStore } from "./thumbnailStore.ts";
@@ -17,9 +17,9 @@ if (process.platform !== "linux") {
   throw new Error("Use the Files canvas entry on this platform.");
 }
 
-// The launcher can also start Files without a window to warm Home.
+// The launcher can also start Files without a window to warm its folder.
 try {
-  await startFiles(join(homedir(), "user"), await openFilesDb(), undefined, undefined, serveShowRequests, thumbnailStore(), undefined, disks);
+  await startFiles(filesFolder(), await openFilesDb(), undefined, undefined, serveShowRequests, thumbnailStore(), serveFileRequests, disks, keepInDock);
 } catch (error) {
   const needsSpace = error instanceof NoRoomForFilesBackup;
   if (!needsSpace && !(error instanceof NewerFilesDatabase)) throw error;

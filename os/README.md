@@ -63,6 +63,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [flatpak-ceiling.md](docs/flatpak-ceiling.md) | The Flatpak permission ceiling (T277). |
 | [fonts.md](docs/fonts.md) | The fonts each image carries, where their preferences live, and how to check them (T373). |
 | [hardware-variant.md](docs/hardware-variant.md) | Adding a hardware variant: a family's own kernel, modules, firmware and boot pieces. |
+| [idle-apps.md](docs/idle-apps.md) | Swap with many idle apps: how the measurement is run, what it changes and how to read it. |
 | [install.md](docs/install.md) | Installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it (T214). |
 | [mac-vm.md](docs/mac-vm.md) | `os/tools/mac-vm`: the aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (T209). |
 | [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
@@ -72,6 +73,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, what each mode writes, and who may change them (T899, T1620). |
 | [bluetooth-service.md](docs/bluetooth-service.md) | The Bluetooth service, proposed: who may call it, how a pairing goes, what it asks of BlueZ and its tests; the interface is in [services/bluetooth](services/bluetooth/com.rougeos.Bluetooth.varlink) (T2252). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
+| [key-kinds.md](docs/key-kinds.md) | Every place where the system signs, checks a signature or agrees on a key, with the kind of key, who chose it, and whether an update can change it (T3084). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
 | [dev-keys.md](docs/dev-keys.md) | The development image's keys: what the owner does, once. |
 | [perf-review/](docs/perf-review/) | The weekly performance reviews, one page each. |
@@ -110,6 +112,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `flatpak-ceiling-lint` | The lint of an image's Flatpak ceiling, for a TEST or a product image, with a `self-test` ([docs/flatpak-ceiling.md](docs/flatpak-ceiling.md), task T277). |
 | `app-publish` | Signs built apps into the published repository and copies it to a folder in the order clients need ([docs/app-delivery.md](docs/app-delivery.md), task T245). |
 | `gh-cache` | Housekeeping of GitHub's Actions cache: `usage`; `check` that a save was not refused; `prune` the older entries of a family; `sweep` the entries of merged and deleted branches (task T084). |
+| `idle-apps` | Measures, on a TEST computer, how many apps stay open with most of them idle and what going back to one takes, with compressed memory alone and with a swap file behind it; puts everything back ([docs/idle-apps.md](docs/idle-apps.md), task T2780). |
 | `initramfs-check` | Reports the size of each part of a UKI or an initramfs, and checks that it holds the storage drivers (with `--modules-dep`, also their dependencies). |
 | `inspect-disk` | Prints an installed disk's partitions, filesystems, btrfs subvolumes and what is on the EFI system partition (needs root). |
 | `kargs.py` | Kernel arguments: what bootc puts on an image's command line, and whether systemd's PID 1 imports system credentials with it (task T218). Its unit tests are `os/tests/test_kargs.py`. |

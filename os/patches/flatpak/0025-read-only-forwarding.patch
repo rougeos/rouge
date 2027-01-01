@@ -1,0 +1,83 @@
+Subject: A forwarded document is read only for an app that only shows files
+
+An app whose package carries the tag opens-read-only gets a document for
+reading only (D239). Files and the Open dialog keep to that; file forwarding
+(the `@@ %F @@` of an exported desktop file, as `gio open` and xdg-open run
+it) asked the document portal for read and write whatever the app. For a
+tagged app it now asks for read alone. The portal sets, and does not add to,
+what the app holds on the document, so one that the same forwarding gave
+writing on before is lowered too. The tag is
+read in the metadata of the app's own deployed commit, where the exported
+entry's X-Flatpak-Tags comes from; no override changes it. Every other app
+keeps what it had (T3003). Against Flatpak 1.18.6, after 0024.
+
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 86e600e..d33d05b 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -3107,9 +3107,28 @@ flatpak_run_setup_base_argv (FlatpakBwrap   *bwrap,
+   return TRUE;
+ }
+ 
++/* Whether the package of the app says that it only shows files (D239). Only
++ * the metadata of the deployed commit is asked: no override has a say. */
++static gboolean
++app_opens_read_only (GKeyFile *metakey)
++{
++  g_auto(GStrv) tags = NULL;
++
++  if (metakey == NULL)
++    return FALSE;
++
++  tags = g_key_file_get_string_list (metakey,
++                                     FLATPAK_METADATA_GROUP_APPLICATION,
++                                     FLATPAK_METADATA_KEY_TAGS,
++                                     NULL, NULL);
++
++  return tags != NULL && g_strv_contains ((const char * const *) tags, "opens-read-only");
++}
++
+ static gboolean
+ forward_file (XdpDbusDocuments *documents,
+               const char       *app_id,
++              gboolean          read_only,
+               const char       *file,
+               char            **out_doc_id,
+               GError          **error)
+@@ -3120,7 +3139,7 @@ forward_file (XdpDbusDocuments *documents,
+   gboolean is_dir = FALSE;
+   g_autofree char *doc_id = NULL;
+   g_autoptr(GUnixFDList) fd_list = NULL;
+-  const char *perms[] = { "read", "write", NULL };
++  const char *perms[] = { "read", read_only ? NULL : "write", NULL };
+ 
+   fd = open (file, O_PATH | O_CLOEXEC);
+   if (fd == -1)
+@@ -3206,6 +3225,7 @@ forward_file (XdpDbusDocuments *documents,
+ static gboolean
+ add_rest_args (FlatpakBwrap   *bwrap,
+                const char     *app_id,
++               gboolean        read_only,
+                FlatpakExports *exports,
+                gboolean        file_forwarding,
+                const char     *doc_mount_path,
+@@ -3275,8 +3295,8 @@ add_rest_args (FlatpakBwrap   *bwrap,
+           g_autofree char *doc_id = NULL;
+           g_autofree char *basename = NULL;
+           g_autofree char *doc_path = NULL;
+-          if (!forward_file (documents, app_id, flatpak_file_get_path_cached (file),
+-                             &doc_id, error))
++          if (!forward_file (documents, app_id, read_only,
++                             flatpak_file_get_path_cached (file), &doc_id, error))
+             return FALSE;
+ 
+           basename = g_file_get_basename (file);
+@@ -4738,7 +4758,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+ 
+   flatpak_bwrap_add_args (bwrap, "--", command, NULL);
+ 
+-  if (!add_rest_args (bwrap, app_id,
++  if (!add_rest_args (bwrap, app_id, app_opens_read_only (metakey),
+                       exports, (flags & FLATPAK_RUN_FLAG_FILE_FORWARDING) != 0,
+                       doc_mount_path,
+                       args, n_args, error))

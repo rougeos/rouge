@@ -458,6 +458,39 @@ momentum, stopping dead at the ends). The inspect request that switched them
 (`{op: "scrolling"}`), `KIT_PLATFORM_SCROLLING` and the classic physics were removed with the
 choice (T080). The measurements made with them stay above and below, marked.
 
+## A swipe along a control
+
+Two fingers swiped sideways over a slider move its value (T2900; the owner, 2026-12-30: "let me
+swipe with two fingers on the brightness/volume sliders to move their values"). An element asks
+with `onSwipe` (`crates/backend-rune/src/swipe.rs`); of the library's controls, `Slider` with
+`isSwipeable` (a menu's level row is one) and the Control Center's level bars do.
+
+- The stroke's first movement decides. More sideways than up or down, it is the control's until the
+  fingers lift: nothing scrolls, at the control's end or when the stroke turns. Otherwise it is
+  what is around's, for all of it. A stroke that began elsewhere never becomes the control's, so
+  one that scrolls a page goes on when a slider comes under the pointer.
+- The value moves by the fingers' travel over the knob's travel, from where it was, as a drag of
+  the knob. Past an end it stays at the end, and turning back moves it at once: nothing shows how
+  far past the fingers are.
+- Nothing coasts: the lift settles the value (`onChangeEnd`), and the page does not glide.
+- Another stroke's glide goes on over a control. Ours, a list's own, sends no events: a control that
+  comes under the pointer hears nothing of it. macOS's momentum events are dropped by the window
+  before any element (below). An element that does get momentum keeps it only after a stroke that
+  was its own.
+- A mouse's wheel is no swipe: over a slider it scrolls what is around, as before.
+- Not every slider: a long form's sliders do not take strokes unless it asks.
+- **Natural scrolling.** What we get is how the content is to move, which is the fingers' way only
+  with natural scrolling. On macOS the event says whether it is on, and the travel is turned back
+  when not. On Linux it is taken to be on, our compositor's default: a client is not told (the
+  renderer does not read `wl_pointer.axis_relative_direction`, and the compositor sends none), so
+  with `natural_scrolling` off a knob goes against the fingers.
+- **Right to left.** `dx` is rightward, as the slider is drawn (it is not mirrored yet, Q86).
+
+macOS, for comparison: Apple documents dragging these sliders and says nothing about swiping them.
+That the volume and brightness sliders of its menu bar and Control Center take a two-finger scroll
+is from memory and forum posts, and AppKit's `NSSlider` does not on its own. Up and down over them
+is not settled; here up and down stay what is around's.
+
 ## The system's momentum on macOS
 
 After a flick on a trackpad, macOS sends its own momentum: a begin a few milliseconds after the
@@ -482,6 +515,59 @@ Replayed through a real window in the macOS test VM, the owner's strokes of 2026
 to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without the patch. A replay
 is not an exact copy: the system merges and re-times posted events, which changes the speed a
 stroke is measured at, so a few replayed lifts went much further than the recording's.
+
+A web view and any other surface has no scrolling of ours: on macOS it is given the system's momentum, and on
+Linux the kit makes one for it from the same tracker and glide (docs/web-view.md, "The momentum after a flick").
+
+## Bringing into view
+
+What a program brings into view slides there; what answers the person is there at once. The owner,
+2026-12-31, on T102: "let's make it a standard feature of scrollviews to bring an item into view
+animated when done programmatically. When after a click, it should remain instant". Every
+scrolling part does it, and an app writes nothing.
+
+**What moves:**
+
+- `native.reveal(node)`: an element of a scroll area;
+- `native.show(list, { row })` and `{ visible }`, so also the `reveal` prop of `List`, `Table` and
+  `IconGrid`;
+- the strip of thumbnails, to the page that comes to be marked (`PageThumbnails`);
+- `native.show(node, place, true)` with `"start"`, `"end"` or `{ offset }`, which otherwise jump.
+
+**What is at once**, each told apart where the backend can see it:
+
+| Case | How it is known |
+| --- | --- |
+| After a press or a key: a row cut off that was pressed, the arrows, a typed name, a command | a press's, key's or typed text's event was sent to the app less than a second ago, and no wheel since (`ANSWERS`, `crates/backend-rune/src/moves.rs`: the one place to change) |
+| An area or a list that is new, or gets its first rows: a window, a menu, a folder's listing | it had nothing in it before this batch (`Tree::note_standing`, core) |
+| Other content in the same list (`contentKey`), another document in the strip | the component says so (`isAnimated` false) |
+| The app's first frame, a hot reload, `instantly` | the change lands at once |
+| Under Reduce Motion | the renderer's own rule ("Under Reduce Motion", below) |
+| A place restored or kept: `{ offset }`, `"start"`, `"end"`, `{ top }`, `native.scrollTo`, a list following its end | places, not items: they jump unless asked to move; `top` and `scrollTo` always |
+| What the renderer brings in itself: Tab, the arrows in a group | it only jumps |
+
+So a press anywhere counts, not only one on the item: a button that says "go to" is at once. A
+program that answers a press more than a second later moves.
+
+**The move.** A spring with no bounce: the standard's Resize, 0.3 s, for an offset; a row or an
+element takes the renderer's own scroll spring, 0.32 s (0.3 s with our patch below). A second
+request while it moves turns from where the view is and keeps its speed; one for a row already in
+view stops it there. The wheel and the fingers take over, as at any time, and a button of the
+pointer going down stops it where it is.
+
+**Far away.** The view does not run through the rows between: it cuts to two views from the target
+and travels those, the renderer's rule for every programmatic glide. AppKit's animated scroll
+(`animator()` on the clip view) runs the whole distance in its fixed time, so thousands of rows
+pass as a blur and are all laid out on the way; this is from AppKit's interface, not measured here.
+
+**Sideways areas jump**, until the renderer carries
+`patches/rune/proposed/sideways-reveal-glides.patch`: its reveal glides only up and down. Both
+ways by offset (`native.show` with `isAnimated`) moves already.
+
+The sidebar has no way for a program to name a row to bring into view (no `reveal` prop), so
+nothing of it moves; its rows under the arrows and a typed name are at once.
+
+**Checks.** `scroll-into-view` part, `reveal-moves.*` (`packages/components/test/reveal_moves.py`).
 
 ## Under Reduce Motion
 

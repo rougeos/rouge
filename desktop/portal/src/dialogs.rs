@@ -4,7 +4,7 @@
 //!
 //! Everything about the requests is in one place, changed by one task, in the order the bus has it.
 //! That task waits for nothing but the next event: what a disk is asked is on threads of its own.
-mod entry;
+pub(crate) mod entry;
 mod failed;
 mod look;
 mod parent;
@@ -352,7 +352,7 @@ pub struct Dialogs {
     /// One more for each that is being read.
     entries_read: Arc<()>,
     /// What the person sees as Home: one folder in the account's own (D25).
-    home: PathBuf,
+    files_folder: PathBuf,
     /// What was said a moment ago, and of which app.
     said: HashMap<(&'static str, String), Instant>,
     /// The turns of the lookups of windows (parent.rs).
@@ -387,7 +387,7 @@ impl Dialogs {
             looks: HashMap::new(),
             entries: entry::folders(),
             entries_read: Arc::new(()),
-            home: entry::account().join("user"),
+            files_folder: entry::account().join(kit_core::opens::FILES_FOLDER),
             said: HashMap::new(),
             lookups: Arc::new(Semaphore::new(parent::LOOKUPS)),
             disks,
@@ -472,7 +472,7 @@ impl Dialogs {
         };
         match Request::read(kind, call) {
             Err(reason) => self.turn_away(call, "", reason, now),
-            Ok(request) if !self.apps.may_ask(&request.app, now) => self.turn_away(call, &request.app, "it asks too often", now),
+            Ok(request) if !self.apps.may_ask(&request.asker(), now) => self.turn_away(call, &request.app, "it asks too often", now),
             Ok(request) if self.is_full(&request) => self.turn_away(call, &request.app, "too many dialogs at the same time", now),
             Ok(request) => {
                 self.begin(request, Message::method_return(&header)?, now);
@@ -498,9 +498,9 @@ impl Dialogs {
         let old_files = self.files.owner.clone();
         // At once: the person is still where they asked from.
         let over = if request.needs_parent() {
-            let (bus, turns, tell, app) = (self.connection.clone(), self.lookups.clone(), self.tell.clone(), request.app.clone());
+            let (bus, turns, tell, app, caller) = (self.connection.clone(), self.lookups.clone(), self.tell.clone(), request.app.clone(), request.caller());
             let lookup = tokio::spawn(async move {
-                let parent = parent::ask(&bus, &turns, &app).await;
+                let parent = parent::ask(&bus, &turns, &app, caller.as_deref()).await;
                 let _ = tell.send(Event::Over(id, parent)).await;
             });
             Over::Asking { until: after(now, parent::ASK_WITHIN), _lookup: Lookup(lookup.abort_handle()) }
@@ -525,10 +525,10 @@ impl Dialogs {
                 continue;
             }
             open.about = About::BeingRead;
-            let (tell, folders, home, under_way, app) = (self.tell.clone(), self.entries.clone(), self.home.clone(), self.entries_read.clone(), open.request.app.clone());
+            let (tell, folders, files, under_way, app) = (self.tell.clone(), self.entries.clone(), self.files_folder.clone(), self.entries_read.clone(), open.request.app.clone());
             let until = after(open.started, UNTIL_ENTRY);
             let begun = thread("entry").spawn(move || {
-                let entry = entry::read(&app, &folders, &home, until);
+                let entry = entry::read(&app, &folders, &files, until);
                 drop(under_way);
                 let _ = tell.blocking_send(Event::Entry(id, entry));
             });
@@ -823,7 +823,7 @@ impl Dialogs {
             let Some(Open { stage: Stage::Looking { choice: slot, .. }, .. }) = self.requests.get_mut(&id) else { continue };
             let Some(choice) = slot.take_if(|choice| self.looks.len() < MAX_LOOKS && !self.looks.values().any(|look| look.mount == choice.mount)) else { continue };
             let look = Look { mount: choice.mount, progress: Arc::default(), done: 0, since: now };
-            match look_at(id, choice, look.progress.clone(), self.home.clone(), self.tell.clone()) {
+            match look_at(id, choice, look.progress.clone(), self.files_folder.clone(), self.tell.clone()) {
                 Ok(()) => drop(self.looks.insert(id, look)),
                 Err(_) => self.drop_with(id, "there is no thread for the look", now)?,
             }
@@ -1091,9 +1091,9 @@ fn thread(name: &str) -> std::thread::Builder {
     std::thread::Builder::new().name(name.into()).stack_size(256 * 1024)
 }
 
-fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, home: PathBuf, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
+fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, files: PathBuf, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
     thread("look").spawn(move || {
-        let found = choice.look(&progress, &home);
+        let found = choice.look(&progress, &files);
         let _ = tell.blocking_send(Event::Looked(id, found));
     })?;
     Ok(())
@@ -1111,7 +1111,8 @@ fn after(start: Instant, time: Duration) -> Instant {
     start.checked_add(time).unwrap_or(start)
 }
 
-/// How often each app has asked. All apps without an id are one.
+/// How often each app has asked. A program without an id is counted by its connection to the bus
+/// (`Request::asker`).
 #[derive(Debug, Default)]
 struct Apps(HashMap<String, Instant>);
 
@@ -1119,8 +1120,9 @@ impl Apps {
     /// Each request moves an app's time on by one step. It may be some steps ahead, and no more.
     fn may_ask(&mut self, app: &str, now: Instant) -> bool {
         self.0.retain(|_, time| *time > now);
-        // Only a program outside a sandbox can make up ids. When it has made up this many, all new
-        // ones count as one, under what is no app's id, and those that were there keep their own.
+        // Only a program outside a sandbox can make up ids, or connect again and again. When so many
+        // are counted, all new ones count as one, under what is no app's id, and those that were there
+        // keep their own.
         let app = if self.0.contains_key(app) || self.0.len() < MAX_APPS { app } else { "/" };
         let time = self.0.get(app).copied().unwrap_or(now);
         if time > after(now, ONE_IN.saturating_mul(AT_A_STROKE.saturating_sub(1))) {

@@ -1,0 +1,241 @@
+{
+  "language": "de",
+  "messages": {
+    "38_UVd9-": {
+      "source": "Your default",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "Dein Standard"
+    },
+    "aTKNGUGa": {
+      "source": "Used now",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "Derzeit genutzt"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/openWithDialog.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "Von {$source}"
+    },
+    "QIif0z7M": {
+      "source": "Its ID is {$appId}.",
+      "where": [
+        "src/openWithDialog.tsx:117"
+      ],
+      "state": "draft",
+      "translation": "Ihre ID ist {$appId}."
+    },
+    "fRykXTwz": {
+      "source": "Can’t be opened from a link.",
+      "where": [
+        "src/openWithDialog.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "Kann nicht über einen Link geöffnet werden."
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/openWithDialog.tsx:124"
+      ],
+      "state": "draft",
+      "translation": "Vorgeschlagen"
+    },
+    "E4m8eDd7": {
+      "source": "Other Apps",
+      "where": [
+        "src/openWithDialog.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "Andere Apps"
+    },
+    "LQ_fP_5l": {
+      "source": "File type not listed",
+      "where": [
+        "src/openWithDialog.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "Dateityp nicht aufgeführt"
+    },
+    "-Mrk1Fk3": {
+      "source": {
+        "match": [
+          "fileCount"
+        ],
+        "one": "Choose an app for {$fileCount} file.",
+        "other": "Choose an app for {$fileCount} files."
+      },
+      "where": [
+        "src/openWithDialog.tsx:133"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "fileCount"
+        ],
+        "one": "Wähle eine App für {$fileCount} Datei.",
+        "other": "Wähle eine App für {$fileCount} Dateien."
+      }
+    },
+    "l0O2F_U9": {
+      "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "Deine Standard-App ist nicht verfügbar. Wähle eine andere App für „{$fileName}“."
+    },
+    "5M9VlQmu": {
+      "source": "Choose an app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "Wähle eine App für „{$fileName}“."
+    },
+    "Ggnv1xR6": {
+      "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
+      "where": [
+        "src/openWithDialog.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Deine Standard-App für „{$fileName}“ ist nicht verfügbar. Keine andere App führt diesen Dateityp auf."
+    },
+    "8mYrNLb8": {
+      "source": "No installed app lists this file type. One may still open “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "Keine installierte App führt diesen Dateityp auf. Vielleicht kann eine „{$fileName}“ dennoch öffnen."
+    },
+    "-VZmmw7K": {
+      "source": "Can’t read your default app settings, so Always Open is off.",
+      "where": [
+        "src/openWithDialog.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "Deine Standard-App-Einstellungen können nicht gelesen werden, daher ist „Immer öffnen“ deaktiviert."
+    },
+    "skdJl5hw": {
+      "source": "This is already your default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "Dies ist bereits deine Standard-App für diesen Dateityp."
+    },
+    "ygSwffEj": {
+      "source": "This app may not open this file type.",
+      "where": [
+        "src/openWithDialog.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "Diese App kann diesen Dateityp möglicherweise nicht öffnen."
+    },
+    "jPQACEUg": {
+      "source": "Always Open sets the default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:142"
+      ],
+      "state": "draft",
+      "translation": "„Immer öffnen“ legt die Standard-App für diesen Dateityp fest."
+    },
+    "N-YfO6ol": {
+      "source": "{$browser} wants to open this app.",
+      "where": [
+        "src/openWithDialog.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "{$browser} möchte diese App öffnen."
+    },
+    "z9CiH_in": {
+      "source": "{$browser} wants to open an app. Choose which one.",
+      "where": [
+        "src/openWithDialog.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "{$browser} möchte eine App öffnen. Wähle aus, welche."
+    },
+    "wvVhkwOq": {
+      "source": "From now on, this type of link opens in the chosen app without asking.",
+      "where": [
+        "src/openWithDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "Ab jetzt öffnet sich diese Art von Link ohne Nachfrage in der ausgewählten App."
+    },
+    "6-d-oOyz": {
+      "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
+      "where": [
+        "src/openWithDialog.tsx:148"
+      ],
+      "state": "draft",
+      "translation": "„Immer öffnen“ verwendet die ausgewählte App ab jetzt ohne Nachfrage für diese Art von Link."
+    },
+    "j9TOKbjA": {
+      "source": "Open With",
+      "where": [
+        "src/openWithDialog.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "Öffnen mit"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/openWithDialog.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "Öffnen"
+    },
+    "woZnDjJ7": {
+      "source": "Open Once",
+      "where": [
+        "src/openWithDialog.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "Einmal öffnen"
+    },
+    "8cZ2tZgX": {
+      "source": "Always Open",
+      "where": [
+        "src/openWithDialog.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "Immer öffnen"
+    },
+    "t58FcjlD": {
+      "source": "File type",
+      "where": [
+        "src/openWithDialog.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "Dateityp"
+    },
+    "Yu2q-Kpp": {
+      "source": "Link type",
+      "where": [
+        "src/openWithDialog.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "Linktyp"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/openWithDialog.tsx:173"
+      ],
+      "state": "draft",
+      "translation": "Apps"
+    }
+  }
+}

@@ -137,6 +137,20 @@ try:
     tell(fake, fake_out, {"display": {"Percentage": 58}})
     report(out.next(1.0) is None, "no-line-without-a-change")
 
+    # What the service says of things that are not told (a voltage, at every reading): nothing is asked of it.
+    def reads():
+        fake.stdin.write(b'{"reads":true}\n'); fake.stdin.flush()
+        return int(fake_out.next().rsplit(" ", 1)[1])
+
+    before = reads()
+    for n in range(20):
+        tell(fake, fake_out, {"voltage": 12 + n / 10})
+    silent, asked = out.next(1.5), reads() - before
+    report(silent is None and asked == 0, "no-read-for-what-is-not-told", f"{asked} reads after 20 changes of voltage, {silent}")
+    # A time that moves by seconds is the same minute: no line.
+    tell(fake, fake_out, {"display": {"TimeToFull": 1830}})
+    report(out.next(1.0) is None, "a-time-in-whole-minutes")
+
     # The battery goes: what only a battery says is not known.
     tell(fake, fake_out, {"battery": None})
     v = value(out.json())

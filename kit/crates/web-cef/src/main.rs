@@ -39,14 +39,14 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
-use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
-use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine};
+use kit_core::surface::{Caret, Cursor, CursorPicture, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
+use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine, cursor_parts};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, OPEN, OPEN_PAGES, Served, serve, shorten};
+use kit_web::serve::{Lender, MOMENTUM_ENDS, OPEN, OPEN_PAGES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -132,7 +132,11 @@ fn main() {
         std::process::exit(1);
     }
     if let Some(served) = SERVED.get() {
-        served.hello(if is_open { vec![OPEN_PAGES.into()] } else { vec![] });
+        let mut can = vec![MOMENTUM_ENDS.into()];
+        if is_open {
+            can.push(OPEN_PAGES.into());
+        }
+        served.hello(can);
     }
     // What came before there was a thread to hear it.
     IS_POSTED.store(false, Ordering::Release);
@@ -161,10 +165,13 @@ wrap_app! {
             // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
             // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
             let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
+            // Scroll bars that lie over the page and take no room, as ours do (docs/web-view.md, "Scroll bars"). On
+            // Linux the engine's own are classic ones; on macOS it follows the system's setting by itself.
+            let bars = cfg!(target_os = "linux").then_some("enable-features=OverlayScrollbar:mode/overlay");
             let extra = trial_flags();
             // Set for a program that takes the place of one that ended by itself.
             let card = SERVED.get().filter(|served| served.is_again()).map(|_| "disable-gpu");
-            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(card).chain(extra.split_whitespace()) {
+            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(bars).chain(card).chain(extra.split_whitespace()) {
                 let s = s.trim_start_matches('-');
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
@@ -190,6 +197,11 @@ wrap_task! {
 /// Whether it will run: not before Chromium has started.
 fn on_ui(task: UiTask) -> bool {
     post_task(ThreadId::UI, Some(&mut Run::new(Arc::new(Mutex::new(Some(task)))))) == 1
+}
+
+/// On Chromium's thread, no sooner than `wait` from now. Only there.
+fn on_ui_later(wait: std::time::Duration, task: UiTask) {
+    post_delayed_task(ThreadId::UI, Some(&mut Run::new(Arc::new(Mutex::new(Some(task))))), wait.as_millis().max(1) as i64);
 }
 
 /// Something came over the line. Any thread.
@@ -219,7 +231,6 @@ fn hear() {
 }
 
 fn take(message: ToEngine) {
-    let on = |page: u32| PAGES.with(|p| p.borrow().get(&page).cloned());
     match message {
         ToEngine::NewPage { page, address, transparent, rate, size, profile } => open(page, size, ViewOptions { url: address, profile, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
@@ -241,6 +252,11 @@ fn take(message: ToEngine) {
         // It asks no questions yet.
         ToEngine::Hello { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }
+}
+
+/// The view of this page, while there is one. On Chromium's thread only.
+fn on(page: u32) -> Option<Arc<CefView>> {
+    PAGES.with(|p| p.borrow().get(&page).cloned())
 }
 
 fn view(page: u32, size: SurfaceSize, options: ViewOptions) -> CefView {
@@ -452,6 +468,12 @@ impl Sent {
     fn cursor(&self, cursor: Cursor) {
         if !self.is_held() {
             say(ToApp::Cursor { page: self.page, cursor });
+        }
+    }
+
+    fn cursor_picture(&self, picture: &CursorPicture) {
+        if !self.is_held() {
+            cursor_parts(self.page, picture).for_each(say);
         }
     }
 

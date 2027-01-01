@@ -2,10 +2,11 @@
 // apps/prototypes/desktop/desktop.tsx, `TopBar` with the `black` look): 28 pt of black, the
 // system menu's mark, the focused app's name and its menus at the start, how the person types (for one who has
 // several ways), Bluetooth, Wi-Fi, sound, the battery and the clock at the end, in the dark appearance's primary
-// ink (white at 90%). Its first and last ink stand 16 pt from the screen's edges: the band's 8 pt of padding and each end item's own 8.
+// ink (white at 90%). Its first and last ink stand 16 pt from the screen's edges: 8 pt of each end item's press
+// target beside its shape and the shape's own 8. The band has no padding: the two end items reach the screen's edges.
 // Between two pressed shapes there is bar, 4 pt in the status and 2 pt between the titles (T2745), and
 // each item takes its share of it and the bar's whole height as its press target (barItem.tsx, T2768):
-// targets stand against each other in a row, and the status reaches out of the band's padding by its half. Before the status, a
+// targets stand against each other in a row, and the status reaches back by its half. Before the status, a
 // dot for each desktop while there are several (T629). An app that does not answer has its icon at the
 // start of those, and in front its name and menus are gray (T662).
 //
@@ -17,7 +18,7 @@
 // system menu; over an app in full screen it opens the menu under the app's name, and before
 // that menu's title is the button that leaves full screen (T1639).
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { Icon, MenuRow, Row } from "@rouge-kit/components";
+import { Icon, MenuGroup, MenuRow, Row } from "@rouge-kit/components";
 import { minimize2 } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
@@ -77,7 +78,6 @@ interface TopBarProps {
 
 const Band = tiwi(Row)`
   items-center
-  px-2
   bg-black
 `;
 
@@ -97,7 +97,7 @@ const Spacer = tiwi.view`
 const End = tiwi(Row)`
   items-center
   shrink-0
-  -mx-0.5
+  -ms-0.5
   text-white/90
 `;
 
@@ -134,13 +134,16 @@ export const TopBar: FC<TopBarProps> = props => {
       <BarHeightContext.Provider value={shape.height}>
         <MenuRow>
           <Start role="none">
-            <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? systemKeys} />
-            {isFullScreen ? (
-              <BarItem look="title" label={t`Leave Full Screen`} testID="menu-bar-leave" onPress={onLeaveFullScreen}>
-                <Icon icon={minimize2} size={16} stroke={1.75} />
-              </BarItem>
-            ) : undefined}
-            <AppMenus initiallyOpen={openAppMenu} openRequest={appKeys} />
+            {/* One group: with a menu of one of these open, the pointer on another opens that one (T3007). */}
+            <MenuGroup>
+              <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? systemKeys} />
+              {isFullScreen ? (
+                <BarItem look="title" label={t`Leave Full Screen`} testID="menu-bar-leave" onPress={onLeaveFullScreen}>
+                  <Icon icon={minimize2} size={16} stroke={1.75} />
+                </BarItem>
+              ) : undefined}
+              <AppMenus initiallyOpen={openAppMenu} openRequest={appKeys} />
+            </MenuGroup>
           </Start>
           <Spacer role="none" />
           {/* First of what stands at the end: as it comes and goes, nothing else moves. */}

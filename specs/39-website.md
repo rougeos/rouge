@@ -27,7 +27,7 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 
 - **Feature showcase inspiration — Apple 2022–2023 WWDC OS preview pages (Ventura / Sonoma era):**
   - The owner, 2026-12-26: "I think because of our OS design, we'll take inspiration from the pages Apple uses to list new OS features when they announce the betas at WWDC" and "(I like the Apple's web design from 3-4 years ago more than the latest crop, to be clear)."
-  - Calm, airy editorial pacing; strong high-contrast typography (`Inter` and `Fira Code`); neutral light and dark surfaces and hairlines sourced directly from [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css); bento highlight cards with generous continuous corners and real app/OS screenshots; scannable multi-column "All features" breakdowns linked to real decision records and guide pages.
+  - Calm, airy editorial pacing; strong high-contrast typography (`Inter` and `Commit Mono`); neutral light and dark surfaces and hairlines sourced directly from [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css); bento highlight cards with generous continuous corners and real app/OS screenshots; scannable multi-column "All features" breakdowns linked to real decision records and guide pages.
   - Matches [D63](../decisions/D063-the-classic-macos-guidelines-are-the-ux-reference.md): classic clarity and usability before visual effect — no Liquid Glass gimmicks.
 - **Motion and interaction — modern and futuristic, never heavy:**
   - The owner, 2026-12-26: "modern, futuristic, but not too heavy: I don't want full scroll hacking with 3D visuals. I prefer a straightforward scrolling page with delightful touches everywhere (except maybe for the user guide)."
@@ -119,7 +119,7 @@ The owner, 2026-12-26: "Also: we'll publish some apps standalone. One will be th
   - **Tether:** Cross-device sharing and continuity. Review the standalone package name and compatibility wording before public launch.
   - **Future standalone apps:** Designed as a reusable sub-site pattern so additional standalone first-party apps (`D92`, such as Mail/Calendar) plug in cleanly.
 - **Shared family identity, distinct product accent:**
-  - Inherits the full Rouge foundation (`Inter`, `Fira Code`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
+  - Inherits the full Rouge foundation (`Inter`, `Commit Mono`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
   - Scopes each standalone product's own accent palette (`--color-accent`, `--color-accent-hover`, `--color-accent-active`, `--color-accent-tint`, `--color-focus-ring`, `--color-selection`, `--color-accent-ink`, `--color-on-accent`) via `data-product="<id>"` so each product has its own unmistakable visual character without breaking visual harmony with the OS site.
 - **Easy discovery of the main OS page:**
   - Quiet family header linking back to the main OS site (`Rouge / Cosmos`) and consistent cross-links in the hero and footer ("Built by Rouge — also included in Rouge OS").
@@ -154,7 +154,9 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
   - Google OAuth verification (`T1951` under `T405`, `specs/19-adapters.md`, `D500`/`D503`): once `Q79` settles the permanent domain, `web/` publishes the verified domain, live public homepage, Privacy Policy (including Google API Services User Data Policy / Limited Use wording), and Terms of Service early so Apps can submit free Google OAuth verification ahead of launch.
-  - Cosmos video DRM / Google Widevine outreach (`T1959`, `D69`/`D145`/`D159`, `T503`/`T1658`): trigger-gated on settled domain + live `/cosmos` page (`Q79`, `T1663`) and the first runnable signed Cosmos Chromium preview build so the founder can submit the Widevine browser agreement (WMLA) and parallel 3PL/CWIP VMP certification scoping for macOS/Windows 4–6 months ahead of Cosmos launch; zero public DRM/streaming claims on `/cosmos` until verified.
+  - **Protected video in Cosmos** (T1959, D69, D145). Under [D159](../decisions/D159-drm-launch-bar-and-first-steps.md), the owner applies to Google for a Widevine browser agreement once there is a public browser build. A copy running inside a signed development image alone does not meet that condition.
+    - Branding confirms that `/cosmos` is live on the chosen domain (T1663). Apps confirms that a runnable signed preview using Kit’s Chromium engine is available to the public (T503, T1658).
+    - Tell the owner when both are ready, aiming for four to six months before public beta. The owner can then apply and ask about certification for macOS and Windows. Keep playback claims off the page until the agreement is in place and the features have been tested.
 - **Mac (`mac-coordinator`):**
   - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
 

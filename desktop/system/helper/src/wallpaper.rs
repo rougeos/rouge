@@ -8,7 +8,8 @@
 //!
 //! - The copy is made first, and the picture helper draws it once, as large as a screen. What cannot
 //!   be drawn never becomes the choice, and the wallpaper there was stays.
-//! - Then the file names it.
+//! - Then the file names it, and keeps the picture's color beside its name, which the accent takes
+//!   where it follows the wallpaper (accent.rs).
 //! - A copy is locked by its writer until the file names it. One that is neither named nor locked
 //!   was left, by a choice before this one or by a writer that was ended, and is removed.
 //!
@@ -32,9 +33,10 @@ use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
 use rustix::io::Errno;
 use serde_json::{Map, Value as Json};
 
+use crate::accent::{self, Sampler};
 use crate::settings_file::{self, Failure, Found, WALLPAPER, refused, unavailable};
 
-const KEY: &str = "picture";
+pub const KEY: &str = "picture";
 /// The copies' folder, beside the file.
 const FOLDER: &str = "wallpapers";
 /// The picture helper takes no larger file.
@@ -46,7 +48,7 @@ const PART: u64 = 8 * 1024 * 1024;
 const TRIED: (usize, usize) = (3840, 2160);
 /// The kinds of pictures taken; the compositor asks for the same (desktop/compositor, chosen.rs).
 /// Not a PDF, which is a document, nor an SVG, which is a drawing by a much larger decoder.
-const KINDS: [&str; 2] = ["--kinds", "jpeg,png,webp,avif,jxl,tiff,bmp,gif"];
+pub const KINDS: [&str; 2] = ["--kinds", "jpeg,png,webp,avif,jxl,tiff,bmp,gif"];
 
 /// The file has the name of a copy.
 pub fn takes(key: &str, value: &Json) -> Option<bool> {
@@ -54,14 +56,26 @@ pub fn takes(key: &str, value: &Json) -> Option<bool> {
 }
 
 /// The names given here (`begin`): nothing with a dot or a slash in it.
-fn is_name(name: &str) -> bool {
+pub fn is_name(name: &str) -> bool {
     name.len() == 16 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// An app is told where the copy is, to show it.
-pub fn told(folder: &Path, set: &Map<String, Json>) -> Map<String, Json> {
-    let copy = set.get(KEY).and_then(Json::as_str).map(|name| folder.join(FOLDER).join(name));
-    copy.and_then(|copy| Some((KEY.into(), copy.to_str()?.into()))).into_iter().collect()
+/// Where the copy of this name is.
+pub fn copy_at(folder: &Path, name: &str) -> PathBuf {
+    folder.join(FOLDER).join(name)
+}
+
+/// An app is told what was chosen, and where the copy is, to show it. Nobody has chosen with no
+/// file; a file that names no picture is the gradient, chosen.
+pub fn told(folder: &Path, set: &Map<String, Json>, file: Option<&Map<String, Json>>) -> Map<String, Json> {
+    let copy = set.get(KEY).and_then(Json::as_str).map(|name| copy_at(folder, name));
+    let mut told: Map<String, Json> = copy.and_then(|copy| Some((KEY.into(), copy.to_str()?.into()))).into_iter().collect();
+    if !told.is_empty() {
+        told.insert("choice".into(), "picture".into());
+    } else if file.is_some_and(|file| !file.contains_key(KEY)) {
+        told.insert("choice".into(), "gradient".into());
+    }
+    told
 }
 
 /// A write that is understood.
@@ -75,6 +89,9 @@ struct Write {
 }
 
 pub fn run(decoder: PathBuf) -> ExitCode {
+    if let Some(folder) = settings_file::folder() {
+        accent::settle(&folder);
+    }
     let newest = Arc::new(AtomicU64::new(0));
     let (give, take) = channel::<Option<Write>>();
     let latest = newest.clone();
@@ -121,7 +138,7 @@ fn set(folder: &Path, picture: Option<&Path>, decoder: &Path, is_over: &dyn Fn()
     match picture {
         _ if is_over() => Err(superseded()),
         Some(path) => choose(folder, path, decoder, is_over),
-        None => name_copy(folder, &Json::Null),
+        None => accent::take_wallpaper(folder, None),
     }
 }
 
@@ -144,22 +161,19 @@ fn choose(folder: &Path, path: &Path, decoder: &Path, is_over: &dyn Fn() -> bool
     settings_file::make_folder(&copies)?;
     let (name, copy) = begin(folder, &copies)?;
     let at = copies.join(&name);
-    let end = fill(&from, &copy, is_over)
-        .and_then(|()| try_out(&copy, decoder, is_over))
-        .and_then(|()| if is_over() { Err(superseded()) } else { Ok(()) })
+    let end = fill(&from, &copy, is_over).and_then(|()| try_out(&copy, decoder, is_over)).and_then(|main| {
+        if is_over() {
+            return Err(superseded());
+        }
         // Its name is on the disk before the file has it.
-        .and_then(|()| File::open(&copies).and_then(|copies| copies.sync_all()).map_err(unavailable))
-        .and_then(|()| name_copy(folder, &name.into()));
+        File::open(&copies).and_then(|copies| copies.sync_all()).map_err(unavailable)?;
+        // What the picture says of itself in a file beside it, else what it looks like.
+        accent::take_wallpaper(folder, Some((&name, accent::beside(path).or(main))))
+    });
     if end.is_err() {
         let _ = fs::remove_file(&at);
     }
     end
-}
-
-/// Has the file name this copy, or none. A refusal is a word about the picture (README.md), which this
-/// is not: the file could not be written.
-fn name_copy(folder: &Path, copy: &Json) -> Result<(), Failure> {
-    settings_file::write(&WALLPAPER, folder, KEY, copy).map_err(|(_, detail)| unavailable(detail))
 }
 
 fn superseded() -> Failure {
@@ -230,12 +244,14 @@ fn not_written(e: io::Error, other: fn(io::Error) -> Failure) -> Failure {
     }
 }
 
-/// Has the copy drawn once, for nobody to see. Its own fault is `refused`; the helper's is `unavailable`.
-fn try_out(copy: &File, decoder: &Path, is_over: &dyn Fn() -> bool) -> Result<(), Failure> {
+/// Has the copy drawn once, for nobody to see, and takes its main color from that, where one is
+/// clear. Its own fault is `refused`; the helper's is `unavailable`.
+fn try_out(copy: &File, decoder: &Path, is_over: &dyn Fn() -> bool) -> Result<Option<String>, Failure> {
     // What was written, whatever has its name by now, and open for reading only: the helper takes no other.
     let copy = File::open(format!("/proc/self/fd/{}", copy.as_raw_fd())).map_err(unavailable)?;
-    match decode(decoder, copy, TRIED, &KINDS, is_over, &mut io::sink()) {
-        Ok(()) => Ok(()),
+    let mut sampler = Sampler::new(TRIED.0, 8);
+    match decode(decoder, copy, TRIED, &KINDS, is_over, &mut sampler) {
+        Ok(()) => Ok(sampler.accent()),
         Err(_) if is_over() => Err(superseded()),
         Err(word) if ["unsupported", "damaged", "tooLarge", "outOfTime"].contains(&word.as_str()) => Err(refused(word)),
         Err(word) => Err(unavailable(format!("the picture helper: {word}"))),
@@ -320,14 +336,19 @@ mod tests {
         let end = try_out(&copy, &decoder, &|| false);
         let other = try_out(&File::options().write(true).open(&name).unwrap(), &decoder, &|| false);
         fs::remove_dir_all(&at).unwrap();
-        assert_eq!(end, Ok(()));
+        assert_eq!(end, Ok(None));
         assert!(other.is_err());
     }
 
     #[test]
     fn an_app_is_told_where_the_copy_is() {
         let set = |value: Json| value.as_object().unwrap().clone();
-        assert_eq!(told(Path::new("/h/desktop"), &set(json!({ "picture": "18a5" }))), set(json!({ "picture": "/h/desktop/wallpapers/18a5" })));
-        assert_eq!(told(Path::new("/h/desktop"), &Map::new()), Map::new());
+        let told = |set_to: Json, file: Option<Json>| told(Path::new("/h/desktop"), &set(set_to), file.map(set).as_ref());
+        let picture = json!({ "picture": "18a5" });
+        assert_eq!(Json::from(told(picture.clone(), Some(picture))), json!({ "choice": "picture", "picture": "/h/desktop/wallpapers/18a5" }));
+        assert_eq!(Json::from(told(json!({}), None)), json!({}));
+        assert_eq!(Json::from(told(json!({}), Some(json!({})))), json!({ "choice": "gradient" }));
+        // A name that is not one of ours: nothing is said of what was chosen.
+        assert_eq!(Json::from(told(json!({}), Some(json!({ "picture": ".." })))), json!({}));
     }
 }

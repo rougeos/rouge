@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T07:07Z
-blocked: Waiting for desktop 85 to combine the Files actions and the dock’s removal command, run both architectures and land on main. Then check two folders with the same name across sign-in on the installed system.
+updated: 2027-01-01T15:30Z
+blocked: Needs installed desktop 85 or later on both processors. Pin two folders with the same name, sign out and back in and remove one shortcut. Verify the other and both folders and Favorites remain.
 parent: T774
-preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
+preview: canvas kit/t2417-focus: Apps/Files/Keep a folder in the dock
 ---
 
 ## Goal
@@ -32,6 +32,7 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 - 2026-12-31T04:51Z owner: Yes that's good. Ship it. One detail: clicking on a menu item unfocuses the row for just a few frames. We need to get kit coordinator on the case to get it fixed.
 - 2026-12-31T04:54Z agent, state: I’ll connect the approved actions to the dock and ask Kit to fix the brief loss of row focus.
 - 2026-12-31T04:54Z agent: Kit has T2863 for the brief loss of row focus. I’ll keep this preview available while I check the live dock actions.
+- 2026-12-31T09:07Z agent: Open Preview now includes Kit’s fix for the brief gray flash. If the preview was already open, close and reopen it to pick up the fix. The example still leaves your real dock alone. Your approval stands.
 
 ## Done when
 
@@ -109,3 +110,13 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 - 2026-12-31T05:32Z The dock's half (3c69e28ded) is read by Kit's coordinator and right: Remove from Dock in a folder's own menu, checked in the menu, in the dock, in the kept list and after a restart. It joins the 85th build together with Files' half, 77521e4d12.
   - At the join its change note is corrected: the row in Files is called Add to Dock, not Keep in Dock.
 - 2026-12-31T07:07Z I checked the desktop 85 group at 8c8774d9c4. All twelve changed Files paths match 77521e4d12 and the three PDF chooser paths still match desktop 84. The combined run with Preview is pending.
+- 2026-12-31T07:56Z Kit reproduced the gray frame on the in-window menu. In T2863 the corrected version showed no unfocused frame in the first hosted macOS 15 and 27 comparisons. Repeats and the desktop 85 landing remain open.
+- 2026-12-31T09:04Z unblocked: Kit joined the Mac focus fix in desktop 85 at 99f7a6f095. Preparing the same approved folder menu with that fix in a local preview. The live branch stays unchanged.
+- 2026-12-31T09:06Z Kit joined the Mac menu fix in desktop 85 at 99f7a6f095. Its hosted test found no gray frame in ten rounds with the in-window menu. When focus moves to a dialog, the highlight can take about a tenth of a second to change.
+  - The review branch combines the Files paths from e14bca9fd7 and the Kit row menu from 99f7a6f095 with the desktop 84 canvas. I checked the type build and the light and dark offscreen examples. Downloads shows Remove from Dock in the sidebar and list. Desktop shows Add to Dock. Documents stays selected. These were preset menus, so they do not measure the dismissal frame.
+- 2026-12-31T09:07Z preview: canvas kit/t2417-focus: Apps/Files/Keep a folder in the dock
+- 2026-12-31T09:07Z The local preview is aa61939a1c. The Files suite on macOS passed 813 tests with 100 skipped. The original review branch and the live change are unchanged. I have not driven the menu in a real Mac window.
+- 2026-12-31T09:07Z blocked: Wait for the desktop 85 combined run and landing, then test two folders with the same name across sign-in on the installed desktop. The owner already approved the actions.
+- 2026-12-31T10:39Z I checked the combined Files tree at 68952adf92 against 53c8513d77. They match. The dock actions landed in a74b588579 alongside Kit’s dock support in desktop 85. Both processors passed the desktop run 52937036850. Kit is repeating a separate menu check.
+- 2026-12-31T10:39Z blocked: Needs installed desktop 85 or later on both processors. Pin two folders with the same name, sign out and back in and remove one shortcut. Verify the other and both folders and Favorites remain.
+- 2027-01-01T15:30Z Image 40, x86_64 (run 53157735866, 13 of 13): two folders named Same stay two tiles, each shows its own files, and both come back after sign-in. Removing one, from Files or from the tile's menu, leaves the other, the folders and Favorites, also after another sign-in. Only arm64 is left.

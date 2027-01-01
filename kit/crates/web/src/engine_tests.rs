@@ -14,6 +14,8 @@ use kit_core::surface::{Cursor, Lent, Mods, Part, WheelPhase};
 
 use super::*;
 use crate::line::closing::let_go;
+use crate::line::message::cursor_parts;
+use crate::pace::PICTURE_EVERY;
 use crate::line::message::{Cause, Ended, Want};
 use crate::line::{Way, pair};
 use crate::line::message::tests::{Chance, alone};
@@ -52,13 +54,15 @@ struct Noted {
     client: Mutex<Option<Arc<dyn SurfaceClient>>>,
     /// Run once, when a list is about to be put up.
     at_popup: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// How often it was told that its producer shows another document.
+    moves: AtomicU32,
 }
 
 struct NotedHold(Arc<Noted>, u32);
 
 impl Noted {
     fn new(app: &Engine) -> Arc<Noted> {
-        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default(), at_popup: Mutex::default() })
+        Arc::new(Noted { engine: app.0.clone(), said: Mutex::default(), holds: AtomicU32::new(0), client: Mutex::default(), at_popup: Mutex::default(), moves: AtomicU32::new(0) })
     }
 
     fn note(&self, hold: u32, what: &str) {
@@ -90,6 +94,9 @@ impl SurfaceHost for Noted {
 }
 
 impl SurfaceHold for NotedHold {
+    fn moved_on(&self) {
+        self.0.moves.fetch_add(1, SeqCst);
+    }
     fn present(&self, _layer: Layer, _frame: Frame<'_>, _lent: Option<Lent>) {
         self.0.note(self.1, "present");
     }
@@ -100,6 +107,9 @@ impl SurfaceHold for NotedHold {
             run();
         }
         self.0.note(self.1, if rect.is_none() { "no popup" } else { "popup" });
+    }
+    fn cursor_picture(&self, picture: CursorPicture) {
+        self.0.note(self.1, &format!("picture {}", picture.bgra()[0]));
     }
     fn cursor(&self, cursor: Cursor) {
         self.0.note(self.1, if cursor == Cursor::Default { "no cursor" } else { "cursor" });
@@ -148,7 +158,12 @@ struct Both {
 
 impl Both {
     fn new() -> Both {
-        let app = Engine::new(PathBuf::new(), Box::new(|| None));
+        Both::with_program(PathBuf::new())
+    }
+
+    /// With this as the engine's program, for a check that lets it be started.
+    fn with_program(program: PathBuf) -> Both {
+        let app = Engine::new(program, Box::new(|| None));
         let mut both = Both { app, engine: Served::new(Line::new(Way::new(pair().unwrap().0).unwrap())), pages: BTreeSet::new(), on_offer: BTreeSet::new(), questions: 0, offered: 0, done: vec![] };
         both.starts();
         both
@@ -156,6 +171,11 @@ impl Both {
 
     /// A new engine, with numbers that begin again.
     fn starts(&mut self) {
+        self.starts_as(vec![]);
+    }
+
+    /// A new engine that says in its hello that it `can`.
+    fn starts_as(&mut self, can: Vec<String>) {
         let (ours, theirs) = pair().unwrap();
         self.engine = Served::new(Line::new(Way::new(theirs).unwrap()));
         (self.pages, self.on_offer, self.questions, self.offered) = (BTreeSet::new(), BTreeSet::new(), 0, 0);
@@ -163,7 +183,7 @@ impl Both {
         s.runs += 1;
         s.run = Some(Run::new(s.runs, Arc::new(Line::new(Way::new(ours).unwrap()))));
         drop(s);
-        self.engine.line.send(ToApp::Hello { number: NUMBER, can: vec![] }, vec![]).unwrap();
+        self.engine.line.send(ToApp::Hello { number: NUMBER, can }, vec![]).unwrap();
         self.app_reads().unwrap();
     }
 
@@ -247,7 +267,7 @@ fn each_page_has_a_hold_of_its_own() {
     both.engine_reads();
     view.go("a:2");
     view.reload();
-    assert!(surface.said().is_empty(), "a page that is there does these by itself");
+    assert_eq!(surface.said(), ["1 no cursor"; 2], "a page that is there does these by itself, and keeps no pointer of the last");
     both.stops();
     assert_eq!(surface.said(), ["1 stop", "1 gone"], "with its engine");
     both.starts();
@@ -272,7 +292,7 @@ fn each_page_has_a_hold_of_its_own() {
     both.app.0.take(2, state, vec![], &mut Room::default()).unwrap();
     assert_eq!(surface.said(), ["4 no popup", "4 no cursor", "4 no caret"]);
     view.reload();
-    assert!(surface.said().is_empty() && page_of(&both, &view) == Some(page));
+    assert!(surface.said() == ["4 no cursor"] && page_of(&both, &view) == Some(page));
     view.close();
     assert_eq!(surface.said(), ["4 gone", "4 left"]);
     view.go("a:3");
@@ -1319,6 +1339,65 @@ fn a_hidden_page_is_told_so_and_has_no_keyboard() {
     assert!(both.done == [ToEngine::Show { page, on: true }]);
 }
 
+/// What was on its way to a page stops when the page shows another document or is shown to nobody, and not when
+/// it only rewrites its address.
+#[test]
+fn a_surface_is_told_when_its_page_moves_on() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let moved = || surface.moves.swap(0, SeqCst);
+    moved();
+    view.go("a:");
+    assert_eq!(moved(), 1, "asked by the app");
+    view.back();
+    assert_eq!(moved(), 1, "back");
+    view.stop();
+    assert_eq!(moved(), 0);
+    let says = |both: &Both, address: &str, loading| {
+        let state = ToApp::State { page, life: Life::Live, address: Some(address.into()), title: String::new(), loading, can_back: false, can_forward: false, ended: None, shows_error: false };
+        both.engine.line.send(state, vec![]).unwrap();
+        both.app_reads().unwrap();
+    };
+    says(&both, "b:", true);
+    assert_eq!(moved(), 1, "another document");
+    says(&both, "b:", false);
+    says(&both, "b:#further", false);
+    assert_eq!(moved(), 0, "the same one");
+    view.show(false);
+    assert_eq!(moved(), 1, "hidden");
+}
+
+/// Where the system's momentum begins and ends are new values of the line: an engine is given them only when
+/// its hello said that it takes them. No movement is lost to one that did not.
+#[test]
+fn only_an_engine_that_takes_the_ends_of_momentum_is_given_them() {
+    use WheelPhase::{Momentum, MomentumBegan, MomentumEnded};
+    for (can, given) in [
+        (vec![], vec![(Momentum, -20.0), (Momentum, -10.0)]),
+        (vec![crate::serve::MOMENTUM_ENDS.to_string()], vec![(MomentumBegan, -20.0), (Momentum, -10.0), (MomentumEnded, 0.0)]),
+    ] {
+        let mut both = Both::new();
+        both.stops();
+        both.starts_as(can);
+        let surface = Noted::new(&both.app);
+        let _view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+        both.engine_reads();
+        let client = surface.client.lock().unwrap().clone().unwrap();
+        both.done.clear();
+        let mut heard = vec![];
+        for (phase, dy) in [(MomentumBegan, -20.0), (Momentum, -10.0), (MomentumEnded, 0.0)] {
+            client.input(Input::Wheel { x: 1.0, y: 1.0, dx: 0.0, dy, precise: true, phase, mods: Mods::default() });
+            // Read one at a time: what waits on the line may be joined.
+            both.engine_reads();
+            heard.extend(both.done.drain(..).filter_map(|m| if let ToEngine::Input { input: Input::Wheel { dy, phase, .. }, .. } = m { Some((phase, dy)) } else { None }));
+        }
+        assert_eq!(heard, given);
+    }
+}
+
 /// A view that wants to know of strokes, on a page that the engine has, and its surface's side of it.
 fn watched(both: &mut Both) -> (View, Arc<Client>, u32) {
     let view = both.open();
@@ -1423,6 +1502,156 @@ fn a_page_that_comes_back_is_watched_again() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     assert!(both.done.drain(..).any(|m| m == ToEngine::Watch { page }));
+}
+
+/// An engine that says pictures of the pointer as fast as it likes. The app takes the first, then the newest
+/// once the time between two is over, which the thread that minds the program sees to. The check holds that
+/// time, so that how long its own threads stand still changes nothing.
+#[test]
+fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
+    // A program that says nothing and is over at once: the thread that minds it goes on until its run is gone.
+    let mut both = Both::with_program(PathBuf::from("/bin/true"));
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions { url: "a:1".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    surface.said();
+    let app = both.app.0.clone();
+    let mut time = Instant::now();
+    *app.clock.lock().unwrap() = Some(time);
+    let mut pass = || {
+        time += PICTURE_EVERY;
+        *app.clock.lock().unwrap() = Some(time);
+    };
+    let waits = || app.lock().views.values().any(|slot| slot.cursor_pace.deadline().is_some());
+    let say = |shade: u8| {
+        for part in cursor_parts(page, &CursorPicture::new(1, 1, [0, 0], 1.0, vec![shade; 4]).unwrap()) {
+            assert!(both.engine.say(part, vec![]));
+        }
+        both.app_reads().unwrap();
+    };
+    say(1);
+    say(2);
+    say(3);
+    assert_eq!(surface.said(), ["1 picture 1"]);
+    let (number, line) = app.lock().run.as_ref().map(|run| (run.number, run.line.clone())).unwrap();
+    let (_way, theirs) = way().unwrap();
+    let minder = {
+        let app = app.clone();
+        std::thread::spawn(move || app.mind(number, &line, theirs, None))
+    };
+    std::thread::sleep(PICTURE_EVERY * 3);
+    assert_eq!(surface.said(), [""; 0], "its time has not come");
+    pass();
+    let mut said = vec![];
+    until("the one that waited", || {
+        said.extend(surface.said());
+        !said.is_empty()
+    });
+    assert_eq!(said, ["1 picture 3"], "the newest, and never the one before it");
+    // One that waits is dropped by a cursor of ours that comes after it.
+    say(4);
+    assert!(waits() && surface.said().is_empty(), "it waits");
+    assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
+    both.app_reads().unwrap();
+    assert!(!waits());
+    pass();
+    std::thread::sleep(PICTURE_EVERY * 3);
+    assert_eq!(surface.said(), ["1 cursor"], "and it never comes");
+    app.lock().run = None;
+    app.minder.notify_all();
+    minder.join().unwrap();
+}
+
+/// A view on a page whose surface notes what it is told, and the engine's word of a picture of the pointer.
+fn pointed() -> (Both, Arc<Noted>, View, u32) {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions { url: "a:1".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    surface.said();
+    (both, surface, view, page)
+}
+
+fn says_picture(both: &Both, page: u32, shade: u8) {
+    for part in cursor_parts(page, &CursorPicture::new(1, 1, [0, 0], 1.0, vec![shade; 4]).unwrap()) {
+        assert!(both.engine.say(part, vec![]));
+    }
+    both.app_reads().unwrap();
+}
+
+/// A page that shows another document, or none, keeps no picture of the pointer: neither shown nor waiting.
+#[test]
+fn a_page_that_moves_on_or_stops_keeps_no_picture_of_the_pointer() {
+    let (both, surface, view, page) = pointed();
+    let app = both.app.0.clone();
+    let mut time = Instant::now();
+    *app.clock.lock().unwrap() = Some(time);
+    let mut pass = || {
+        time += PICTURE_EVERY;
+        *app.clock.lock().unwrap() = Some(time);
+    };
+    let waits = || app.lock().views.values().any(|slot| slot.cursor_pace.deadline().is_some());
+    let says = |life, address: Option<&str>| {
+        let state = ToApp::State { page, life, address: address.map(String::from), title: String::new(), loading: address.is_some(), can_back: false, can_forward: false, ended: None, shows_error: false };
+        assert!(both.engine.say(state, vec![]));
+        both.app_reads().unwrap();
+    };
+    says_picture(&both, page, 1);
+    says_picture(&both, page, 2);
+    assert!(waits() && surface.said() == ["1 picture 1"]);
+    // Another document, by the page's own doing.
+    says(Life::Live, Some("b:"));
+    assert_eq!(surface.said(), ["1 no cursor"]);
+    assert!(!waits());
+    // By the app's.
+    pass();
+    says_picture(&both, page, 3);
+    says_picture(&both, page, 4);
+    assert!(waits() && surface.said() == ["1 picture 3"]);
+    // Whoever clears the pointer waits for whoever is telling of it.
+    let telling = app.pointer.lock().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| view.back());
+        std::thread::sleep(PICTURE_EVERY);
+        assert_eq!(surface.said(), [""; 0], "not in the middle of another's word");
+        drop(telling);
+    });
+    assert_eq!(surface.said(), ["1 no cursor"]);
+    assert!(!waits());
+    // A page that stopped: none is taken of what it still says.
+    says(Life::Crashed, Some("b:"));
+    assert_eq!(surface.said(), ["1 no popup", "1 no cursor", "1 no caret"]);
+    pass();
+    says_picture(&both, page, 5);
+    assert!(surface.said().is_empty() && !waits());
+}
+
+/// A picture that was taken for a surface before its pointer was cleared does not come after.
+#[test]
+fn a_surface_that_is_cleared_gets_no_picture_that_was_on_its_way() {
+    let (both, surface, view, page) = pointed();
+    let app = both.app.0.clone();
+    let picture = CursorPicture::new(1, 1, [0, 0], 1.0, vec![7; 4]).unwrap();
+    let (number, newest, hold) = {
+        let s = app.lock();
+        let slot = s.views.values().next().unwrap();
+        (s.run.as_ref().unwrap().number, slot.pointer_number, slot.hold.clone().unwrap())
+    };
+    let telling = app.pointer.lock().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| view.show(false));
+        std::thread::sleep(PICTURE_EVERY);
+        assert_eq!(surface.said(), [""; 0], "cleared only once the other word is told");
+        drop(telling);
+    });
+    assert_eq!(surface.said(), ["1 no popup", "1 no cursor", "1 no caret"]);
+    view.show(true);
+    let telling = app.pointer.lock().unwrap();
+    app.give_picture(number, page, &*hold, &picture, newest);
+    drop(telling);
+    assert_eq!(surface.said(), [""; 0]);
 }
 
 /// What an engine says of a page's list, cursor, caret and picture.

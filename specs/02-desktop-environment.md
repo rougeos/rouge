@@ -1584,14 +1584,14 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 
 **Folder layout (D25)**
 
-- A user's folder holds exactly `apps`, `config` and `user`. Nothing writes to the folder's root.
-- The file manager presents `user` as Home.
+- A user's Home holds exactly `files`, `apps`, `config` and `trash` (D577). Nothing adds, renames or removes anything in Home itself.
+- The file manager presents `files` as Files, and Home, one level up, is in the Go menu.
 - The session's XDG locations live under `~/config/xdg/`. The shell and first-party apps keep their own state under `config` or `apps`, never elsewhere.
 
 **Apps and agents (D21, D23, D24, D26)**
 
-- Apps are Flatpaks with read-write access to `~/user`, and no access to other apps or to settings.
-- Agents get `~/user` only, not `config` or `apps`, unless granted. The agent manager's interface must make those grants visible and revocable.
+- Apps are Flatpaks with read-write access to `~/files`, and no access to other apps or to settings.
+- Agents get `~/files` only, not `config` or `apps`, unless granted. The agent manager's interface must make those grants visible and revocable.
 
 **Settings (D30, D31)**
 
@@ -1643,7 +1643,7 @@ pixman is its default on a software device, because this stage only copies buffe
 
 **Decided (2026-12-28, D268): Bluetooth's menu.** It has a switch first and the paired devices below, where a press connects or disconnects. No row adds a device: pairing is only in Settings. Before the only keyboard stops working, the menu asks. The record: [D268](../decisions/D268-bluetooths-menu-connects-what-is-paired.md).
 
-**Decided (2026-12-28, D270): the look of the dock.** Icons of 48 points with 12 between them and on every side; it can hide by itself; the name over an icon is always the app's; a pinned folder opens as a card as wide as its files, two to four, or as a standard menu. A prototype, not built (T780). The record: [D270](../decisions/D270-the-docks-look.md).
+**Decided (2026-12-28, D270): the look of the dock.** Icons of 48 points with 12 between them and on every side; it can hide by itself; the name over an icon is always the app's; a pinned folder opens as a card as wide as its files, two to four, or as a standard menu. A prototype, not built (T780). The record: [D270](../decisions/D270-the-docks-look.md). A maximized window ends on the dock's drawn edge, one point over it, where a dragged window lines up too, and not over the room of its shadow (the owner, 2026-12-30, T2892).
 
 **The dock by keyboard (T2613).** Control-F3 brings the keyboard to the dock; on a keyboard whose F3 sends its picture's key without Fn, Control with that key. Left and Right go along it, Home and End to its ends, a letter to the next item of that name; Return and Space open, Up and the menu key open the item's menu. Escape, the key again or a press elsewhere gives the keyboard back. No window is ever sent the key, and an app's declared menus cannot take it. It does nothing where the dock cannot be seen (over a fullscreen window), behind the lock and under a question for an administrator.
 

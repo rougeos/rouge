@@ -5,7 +5,7 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Back, CloseWindow, Copy, Forward, Quit, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
+import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, SelectAll, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
 const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
@@ -139,6 +139,111 @@ test("a modal scope: while it is active, only handlers inside it are reachable",
   r.updateScope(two, { isDisabled: false, isModal: true });
   r.invoke(Back);
   assert.deepEqual(ran.at(-1), "two");
+});
+
+/** A registry with a dialog's modal scope over its window, whose menu has the roles and which can close and quit. */
+function behindDialog(platform = "mac") {
+  const errors = [];
+  const ran = [];
+  const menus = [{ title: "File", items: [item(NewFile), role("close"), role("quit")] }];
+  const r = new CommandRegistry({ keymap: KEYMAP, menus, platform, onError: (e) => errors.push(e) });
+  r.setWindowActions({ quit: () => ran.push("quit"), close: () => ran.push("close"), isQuitByClose: false, isQuitByKey: true });
+  const dialog = r.createScope(r.root, "dialog");
+  const open = () => r.updateScope(dialog, { isDisabled: false, isModal: true });
+  return { r, ran, dialog, open };
+}
+
+test("behind a modal scope the window is not closed, by its key or its menu", () => {
+  const { r, ran, dialog, open } = behindDialog();
+  open();
+  assert.equal(r.key(cmd("w")), false);
+  assert.equal(r.stateOf(CloseWindow, undefined, true).isEnabled, false, "its item is off");
+  assert.equal(r.stateOf(CloseWindow, dialog, true).isEnabled, false);
+  assert.deepEqual(ran, []);
+  r.detach(dialog);
+  assert.equal(r.key(cmd("w")), true);
+  assert.deepEqual(ran, ["close"]);
+});
+
+test("quitting, hiding, minimizing and zooming are not the window's: a modal scope leaves them", () => {
+  for (const c of [Quit, Hide, Minimize, Zoom]) {
+    const { r, ran, dialog, open } = behindDialog();
+    r.register(r.root, c, () => ran.push(c.id), on);
+    open();
+    assert.equal(r.stateOf(c).isEnabled, true, c.id);
+    assert.equal(r.invoke(c), true, c.id);
+    assert.equal(r.invoke(c, undefined, dialog), true, `${c.id} from a control in the dialog`);
+    assert.deepEqual(ran, [c.id, c.id]);
+  }
+  // Command-Q: by the app's own Quit, by the menu's role, and with neither.
+  const own = behindDialog();
+  own.r.register(own.r.root, Quit, () => own.ran.push("own"), on);
+  own.open();
+  assert.equal(own.r.key(cmd("q")), true);
+  assert.deepEqual(own.ran, ["own"]);
+  const menu = behindDialog();
+  menu.open();
+  assert.equal(menu.r.key(cmd("q")), true);
+  assert.deepEqual(menu.ran, ["quit"]);
+  const bare = make();
+  let quits = 0;
+  bare.r.setWindowActions({ quit: () => quits++, close: () => {}, isQuitByClose: false, isQuitByKey: true });
+  const over = bare.r.createScope(bare.r.root, "dialog");
+  bare.r.updateScope(over, { isDisabled: false, isModal: true });
+  assert.equal(bare.r.key(cmd("q")), true);
+  assert.equal(quits, 1);
+});
+
+test("an app's own Quit runs behind a modal scope by its key and its menu item, and its own Close Window by neither", () => {
+  const { r, ran, open } = behindDialog();
+  r.register(r.root, Quit, () => ran.push("own quit"), on);
+  r.register(r.root, CloseWindow, () => ran.push("own close"), on);
+  open();
+  // The menu bar's numbers, as the desktop's bar sends them back.
+  const number = (id) => r.snapshot().menus[0].items.find((i) => i.id === id).number;
+  assert.equal(r.key(cmd("q")), true);
+  assert.equal(r.runMenuItem(number("app.quit")), true);
+  assert.equal(r.key(cmd("w")), false);
+  assert.equal(r.runMenuItem(number("window.close")), false);
+  assert.deepEqual(ran, ["own quit", "own quit"], "the platform's quit and close never ran");
+});
+
+test("from a control inside a modal scope the walk up stops at it", () => {
+  const { r, ran, dialog, open } = behindDialog();
+  r.register(r.root, NewFile, () => ran.push("window"), on);
+  open();
+  const part = r.createScope(dialog, "part");
+  assert.equal(r.stateOf(NewFile, part).isEnabled, false);
+  assert.equal(r.invoke(NewFile, undefined, part), false);
+  assert.equal(r.invoke(NewFile, undefined, dialog, true), false, "from a menu too");
+  assert.deepEqual(ran, []);
+  r.register(dialog, NewFile, () => ran.push("dialog"), on);
+  assert.equal(r.invoke(NewFile, undefined, part), true);
+  assert.deepEqual(ran, ["dialog"]);
+});
+
+test("the field with the focus in a modal scope does its edits, from the menu bar and a menu in it", () => {
+  const { r, ran, dialog, open } = behindDialog();
+  r.register(r.root, SelectAll, () => ran.push("list"), on);
+  open();
+  r.setField({ can: ["selectAll"], edit: (e) => ran.push(e) });
+  assert.equal(r.invoke(SelectAll), true);
+  assert.equal(r.invoke(SelectAll, undefined, dialog, true), true);
+  assert.deepEqual(ran, ["selectAll", "selectAll"]);
+  r.setField(undefined);
+  assert.equal(r.invoke(SelectAll), false, "with no field the window's own is out of reach");
+});
+
+test("a modal scope in a panel that is not the current one is in play all the same", () => {
+  const { r } = make();
+  const { left, right } = panels(r);
+  r.focusWithin(left, true);
+  const dialog = r.createScope(right, "dialog");
+  r.updateScope(dialog, { isDisabled: false, isModal: true });
+  const ran = [];
+  r.register(dialog, Back, () => ran.push("dialog"), on);
+  assert.equal(r.key(cmd("[")), true);
+  assert.deepEqual(ran, ["dialog"]);
 });
 
 test("a key: the matching strokes whose command can run here are collected; one runs and the key is consumed", () => {
@@ -558,6 +663,41 @@ test("Command-Q in an app that runs without a window: its Quit, though the table
   used.register(used.root, Queue, () => ran.push("queue"), on);
   assert.equal(used.key(quit), true);
   assert.deepEqual(ran, ["quit", "queue"]);
+});
+
+test("in an ordinary window on our desktop Command-Q quits though no menu has the role (T3030)", () => {
+  const ran = [];
+  const press = { key: "q", cmd: true, shift: false, alt: false, ctrl: false };
+  const actions = { quit: () => ran.push("quit"), close: () => {}, isQuitByClose: false, isQuitByKey: true };
+  const make = (commands, keys, platform = "mac") => {
+    const r = new CommandRegistry({ keymap: defineShortcuts(commands, keys), platform, onError: (e) => assert.fail(e.message) });
+    r.setWindowActions(actions);
+    return r;
+  };
+  const without = make([NewFile], { "file.new": "Mod+N" });
+  assert.equal(without.key(press), true, "no Quit anywhere");
+  assert.deepEqual(without.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }], "an element that takes every key leaves it");
+  assert.equal(without.key({ ...press, repeat: true }), false, "a key held down does not go on to quit the next app");
+  assert.equal(make([Quit], { "app.quit": "Mod+Q" }).key(press), true, "the table names it, no menu has the role");
+  assert.equal(ran.length, 2);
+  // Not where the app has said something else about the key, or about Quit.
+  assert.equal(make([Quit], { "app.quit": "none" }).key(press), false);
+  const elsewhere = make([Quit], { "app.quit": { default: "Mod+Shift+Q", mac: "Mod+Q" } }, "other");
+  assert.equal(elsewhere.key({ ...press, ctrl: true }), false, "Terminal's Control-Q is the shell's");
+  assert.equal(elsewhere.snapshot().quit, undefined);
+  const Queue = command("file.queue", { title: "Queue" });
+  assert.equal(make([Queue], { "file.queue": "Mod+Q" }).key(press), false, "bound to a command that cannot run now");
+  // The app's own Quit runs; one that cannot run now keeps the key.
+  const own = make([Quit], { "app.quit": "Mod+Q" });
+  const handler = own.register(own.root, Quit, () => ran.push("own"), on);
+  assert.equal(own.key(press), true);
+  handler.update(() => ran.push("own"), { isEnabled: false });
+  assert.equal(own.key(press), false);
+  assert.deepEqual(ran, ["quit", "quit", "own"]);
+  // Nowhere else: a piece of the desktop, or another system.
+  without.setWindowActions({ ...actions, isQuitByKey: false });
+  assert.equal(without.key(press), false);
+  assert.equal(without.snapshot().quit, undefined);
 });
 
 /** The text field with the focus, as the window tells it: what is done in it goes to `ran`. */

@@ -24,7 +24,7 @@ export interface ExternalDisk {
 }
 
 // Only a live New Window command carries this. The saved window row
-// always describes a location in Home.
+// always describes a location in the Files folder.
 export interface VolumeLocation {
   readonly volume: string;
   readonly path: string;
@@ -35,11 +35,10 @@ export interface VolumeLocation {
 export interface ExternalDisksController {
   readonly disks: readonly ExternalDisk[];
   readonly opening?: string;
-  readonly active: {
-    readonly volume: string;
-    readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>;
-    readonly initial?: VolumeLocation;
-  } | undefined;
+  readonly active:
+    | { readonly volume: string; readonly folders: VolumeFolders; readonly initial: VolumeLocation }
+    | { readonly volume: string; readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>; readonly initial?: undefined }
+    | undefined;
   readonly problem?: { readonly id: string; readonly kind: "open" | "eject" | "busy" | "unknown" | "write" };
   readonly open: (volume: string) => void;
   readonly leave: () => void;

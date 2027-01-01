@@ -2,6 +2,8 @@
 // preferred size and background. The snapshot command drives it through the inspect interface
 // only: it reads `snap-info`, takes a picture of `canvas-frame` in light and dark, and presses
 // `snap-next`. An entry may draw pictures of its own (`renderPicture`): `snap-info` says whether any are due.
+// `kit-canvas film` drives it the same way, and holds the entry back until it presses `snap-start`, so that
+// what an entry does as it appears can be filmed from its first frame.
 import { followPictures, picturesAsked } from "@rouge-kit/react/pictures-asked";
 import { useCallback, useEffect, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -28,6 +30,10 @@ interface SnapshotCanvasProps {
   readonly only?: string;
   /** Only the first matching entry of each file (`--one-per-file`): every file still loads. */
   readonly isOnePerFile: boolean;
+  /** Nothing is shown until `snap-start` is pressed. */
+  readonly isHeld: boolean;
+  /** The size every entry is shown at, instead of its own (`film --size`). */
+  readonly size: [number, number] | undefined;
 }
 
 //
@@ -58,7 +64,7 @@ const Stage = tiwi.view`
 //
 
 export const SnapshotCanvas: FC<SnapshotCanvasProps> = props => {
-  const { files, only, isOnePerFile } = props;
+  const { files, only, isOnePerFile, isHeld, size: asked } = props;
   const { loaded, version } = useEntries(files);
   const matching = loaded.items.filter((i) => matchesOnly(only, i));
   const items = isOnePerFile ? matching.filter((i, n) => matching.findIndex((j) => j.rel === i.rel) === n) : matching;
@@ -79,13 +85,15 @@ export const SnapshotCanvas: FC<SnapshotCanvasProps> = props => {
     setAt((a) => a + 1);
     setPictures((was) => ({ ...was, failure: "" }));
   }, []);
+  const [isStarted, setIsStarted] = useState(!isHeld);
+  const onStart = useCallback(() => setIsStarted(true), []);
   const item = items[at];
   const onError = useCallback((e: Error | null) => {
     if (item) setErrors((x) => ({ ...x, [item.id]: e ? `${e.message}\n${(e.stack ?? "").split("\n").slice(1, 6).join("\n")}` : "" }));
   }, [item?.id]);
   const onReady = useCallback((r: boolean) => { if (item) setReady((x) => ({ ...x, [item.id]: r })); }, [item?.id]);
   const loadedYet = version > 0;
-  const size = item ? frameSize(item, DEFAULTS) ?? FREE : FREE;
+  const size = asked ?? (item ? frameSize(item, DEFAULTS) ?? FREE : FREE);
   const info = {
     loaded: loadedYet,
     done: loadedYet && at >= items.length,
@@ -95,15 +103,16 @@ export const SnapshotCanvas: FC<SnapshotCanvasProps> = props => {
     ...(item ? { id: item.id, title: item.title, group: item.group, file: item.rel, size, ready: !!ready[item.id], picturesAsked: pictures.asked, picturesDue: pictures.isDue, error: errors[item.id] || (pictures.failure ? `a picture of its own was not drawn: ${pictures.failure}` : null) } : {}),
   };
   // A `content` entry is pictured at its own size: the frame is not given one.
-  const content = item?.entry.size === "content";
+  const content = !asked && item?.entry.size === "content";
   const settings = { ...DEFAULTS, size: content || frameSize(item ?? ({ entry: {} } as any), DEFAULTS) ? "preferred" as const : "800x600" as const };
   return (
     <Shell>
       <Marks style={{ h: 4 }}>
         <view testID="snap-info" role="status" aria-label={JSON.stringify(info)} style={{ w: 4, h: 4 }} />
         <view testID="snap-next" role="button" aria-label="Next entry" onPress={onNext} style={{ w: 4, h: 4 }} />
+        <view testID="snap-start" role="button" aria-label="Show the entry" onPress={onStart} style={{ w: 4, h: 4 }} />
       </Marks>
-      {item ? (
+      {item && isStarted ? (
         // An entry is a preview: its fields do not take the focus at start (T353).
         <Stage ignoresAutoFocus style={content ? undefined : { w: size[0], h: size[1] }}>
           <Frame key={item.id} item={item} settings={settings} version={version} onError={onError} onReady={onReady} />

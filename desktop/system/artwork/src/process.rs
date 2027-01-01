@@ -59,13 +59,30 @@ impl Process {
     /// The sandboxed app this process is, by its id and its running instance, if that is certain: it
     /// is in the scope of that instance, whose own facts, out of the app's reach, say the same.
     pub fn sandbox(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String)> {
+        self.sandbox_and_facts(group_of).map(|(app, instance, _)| (app, instance))
+    }
+
+    /// Whether its control group is one of a sandbox's instance, whether or not that is confirmed: one that is
+    /// and is not known by `sandbox` is nobody's, and never a program in no sandbox.
+    pub fn is_in_a_sandboxs_group(&self, group_of: fn(i32) -> Option<String>) -> bool {
+        self.known_by(group_of, |group| Some(names_a_sandbox(group))).unwrap_or(false)
+    }
+
+    /// `sandbox`, with the instance's facts as they were read to know it: they are read once.
+    fn sandbox_and_facts(&self, group_of: fn(i32) -> Option<String>) -> Option<(String, String, String)> {
         self.known_by(group_of, |group| {
             let (app, instance) = scope(group)?;
             let facts = folder::instance(&instance)?;
-            let is_same_app = name_in(&small(facts.info)?).is_some_and(|name| name == app);
+            let info = small(facts.info)?;
+            let is_same_app = name_in(&info).is_some_and(|name| name == app);
             let other: i32 = small(facts.pid)?.trim().parse().ok()?;
-            (is_same_app && group_of(other).as_deref() == Some(group)).then_some((app, instance))
+            (is_same_app && group_of(other).as_deref() == Some(group)).then_some((app, instance, info))
         })
+    }
+
+    /// Whether this is certainly a sandboxed app whose running instance has the network.
+    pub fn has_network(&self, group_of: fn(i32) -> Option<String>) -> bool {
+        self.sandbox_and_facts(group_of).is_some_and(|(_, _, info)| has_network(&info))
     }
 
     /// The process's number, if it is the account's and still there.
@@ -127,6 +144,10 @@ pub fn app_files(app: &str, instance: &str) -> Option<PathBuf> {
     (name_in(&info)? == app).then(|| said(&info, "[Instance]", "app-path").map(PathBuf::from))?
 }
 
+fn names_a_sandbox(group: &str) -> bool {
+    group.split('/').any(|name| name.starts_with("app-flatpak-"))
+}
+
 /// `…/app-flatpak-<app id>-<instance>.scope`, the last of the group's names: the app and the number
 /// of its running instance. A dash of the id is escaped in it (`\x2d`), as a unit's name has it.
 fn scope(group: &str) -> Option<(String, String)> {
@@ -162,6 +183,11 @@ fn unescaped(name: &str) -> Option<String> {
 pub fn is_app_id(id: &str) -> bool {
     let is_part = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     id.len() <= 255 && id.contains('.') && id.split('.').all(is_part)
+}
+
+/// Whether an instance's facts say that it shares the network.
+fn has_network(info: &str) -> bool {
+    said(info, "[Context]", "shared").is_some_and(|shared| shared.split(';').any(|what| what == "network"))
 }
 
 /// `name` in the `[Application]` part of an instance's facts.
@@ -218,6 +244,16 @@ mod tests {
     }
 
     #[test]
+    fn a_group_of_a_sandbox_confirmed_or_not() {
+        for yes in ["/app.slice/app-flatpak-org.a.b-7.scope", "/app-flatpak-org.a.b-7.scope/inner", "/app-flatpak-org.a.b.scope"] {
+            assert!(names_a_sandbox(yes), "{yes}");
+        }
+        for no in ["", "/user.slice/user-1000.slice/session-2.scope", "/app.slice/app-org.a.b.service", "/flatpak-org.a.b-7.scope"] {
+            assert!(!names_a_sandbox(no), "{no}");
+        }
+    }
+
+    #[test]
     fn the_app_of_a_unit() {
         let slice = "/user.slice/user-1000.slice/user@1000.service/app.slice";
         for (name, app) in [("com.rougeos.Files", "com.rougeos.Files"), ("org.a.b\\x2dc", "org.a.b-c")] {
@@ -245,6 +281,14 @@ mod tests {
         assert_eq!(name_in("[Instance]\nname=org.a.b\n"), None);
         assert_eq!(name_in("name=org.a.b\n[Application]\n[Context]\nname=org.c.d\n"), None);
         assert_eq!(name_in(""), None);
+    }
+
+    #[test]
+    fn the_network_only_as_the_facts_say() {
+        assert!(has_network("[Application]\nname=a.b\n\n[Context]\nshared=network;ipc;\n"));
+        for no in ["", "[Context]\nshared=ipc;\n", "[Context]\nshared=!network;\n", "[Context]\nshared=networkx;\n", "[Instance]\nshared=network;\n", "shared=network;\n"] {
+            assert!(!has_network(no), "{no:?}");
+        }
     }
 
     #[test]

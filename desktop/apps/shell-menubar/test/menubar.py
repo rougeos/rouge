@@ -66,6 +66,9 @@ window, test/app/shell.tsx in the components' tests):
   says the computer has no battery, nor where there is no service;
 - what is lit of a pressed item leaves bar between it and its neighbors, and over and under (T2745);
 - every item takes a press on the top row and the lowest one, with no point between two of a row (T2768);
+- the system menu and the clock take a press as far as the screen's left and right edges, corner pixels
+  included, with the pointer pushed into the corner, at scales 1, 1.75 and 2; with another screen on
+  either side, its columns next to the bar's screen open nothing (T2768);
 - the desktops' dots fade as they come and go (T2756), read and pictured with the motions' clock slowed;
 - the sign that the microphone is in use (T110), over a stand-in of the permissions service
   (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
@@ -136,6 +139,8 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 STANDIN = os.path.join(SYSTEM, "tests", "standin")
+sys.path.insert(0, STANDIN)
+from curve import figure  # noqa: E402  (what a position is to the stand-in tool)
 CLOCK_SET_ON = os.path.join(HERE, "app", "clockSetOn.cjs")
 
 
@@ -581,7 +586,9 @@ def full_height(bar, ours):
             # What is lit is the shape alone (T2745): the bar between two of them, and over and under, stays black.
             # (A title and the system menu's mark have all of the bar between them and the next on that side.)
             left = [] if id.startswith(("menu-bar-system", "menu-bar-app-menu")) else [(int(x), HEIGHT // 2)]
-            points = [*left, (math.ceil(x + w) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
+            # (Rounded: words are parts of a point wide, and the clock's place and width can add up to a hair
+            # past the screen's edge, as with an hour of two figures.)
+            points = [*left, (math.ceil(round(x + w, 2)) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
             colours = [colour_at(*point) for point in points]
             if not all(near(colour, (0, 0, 0), 8) for colour in colours):
                 spilled.append((id, colours))
@@ -590,8 +597,104 @@ def full_height(bar, ours):
             if not until(lambda: not is_open(id)):
                 missed.append((id, y, "stayed open"))
     check("menubar.full-height", len(found) >= 6 and not short and not holes and not missed,
-          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed})
+          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed,
+           "the last one ends at": found and found[-1][0] + found[-1][2]})
     check("menubar.pressed-shapes-apart", not spilled, {"lit past the shape": spilled})
+
+
+def corners(bar):
+    """The first item and the last take a press as far as the screen's edges, corner pixels included,
+    and no screen beside this one does (T2768). The pointer is moved by the compositor, so that a
+    push into a corner ends where a person's would, at any scale."""
+    def screen():
+        return next(o for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] == "HEADLESS-1")
+
+    def told(*words):
+        # (After "--": swaymsg takes a number below zero for an option of its own.)
+        said = sway("--", *words)
+        if '"success": false' in said:
+            raise RuntimeError(f"sway refused {words}: {said.strip()}")
+
+    def is_open(id):
+        return "expanded" in ((find(bar.tree(), id) or {}).get("states") or [])
+
+    def until(want):
+        end = time.monotonic() + 5
+        while not want() and time.monotonic() < end:
+            time.sleep(0.05)
+        return bool(want())
+
+    def put(x, y, dx=0, dy=0):
+        # (`cursor set` counts from the left end of all the screens together.)
+        left = min(o["rect"]["x"] for o in json.loads(sway("-t", "get_outputs", "-r")) if o["active"])
+        told("seat", "seat0", "cursor", "set", str(x - left), str(y))
+        if dx or dy:
+            told("seat", "seat0", "cursor", "move", str(dx), str(dy))
+        time.sleep(0.2)
+
+    def press():
+        pointer("click")
+        time.sleep(0.4)
+
+    def ends():
+        """How far the two items stay from the left edge and the right one."""
+        first, last = (find(bar.tree(), f"menu-bar-{id}")["bounds"] for id in ("system", "clock"))
+        return round(first[0]), round(screen()["rect"]["width"] - last[0] - last[2])
+
+    first_scale = screen()["scale"]
+    try:
+        for scale in (1, 1.75, 2):
+            told("output", "HEADLESS-1", "scale", str(scale))
+            width = screen()["rect"]["width"]
+            # The bar is laid out anew at the new width.
+            until(lambda: ends() == (0, 0))
+            at = ends()
+            missed = []
+            for name, id, move in (("top left", "menu-bar-system", (100, 10, -9999, -9999)),
+                                   ("bottom left", "menu-bar-system", (100, HEIGHT - 1, -9999, 0)),
+                                   ("top right", "menu-bar-clock", (width - 100, 10, 9999, -9999)),
+                                   ("bottom right", "menu-bar-clock", (width - 100, HEIGHT - 1, 9999, 0))):
+                put(*move)
+                press()
+                if not until(lambda: is_open(id)):
+                    missed.append(name)
+                    continue
+                press()
+                if not until(lambda: not is_open(id)):
+                    missed.append(name + " stayed open")
+            check(f"menubar.corners@{scale}", not missed, {"missed": missed, "items from the edges": at, "width": width})
+
+        # A screen on each side in turn: the last column of the one on the left and the first of the one on
+        # the right are not this bar's.
+        told("output", "HEADLESS-1", "scale", str(first_scale))
+        until(lambda: ends() == (0, 0))
+        width = screen()["rect"]["width"]
+        # (The bar's screen is held in its place: sway would move one with none as another is put beside it.)
+        told("output", "HEADLESS-1", "pos", "0", "0")
+        told("create_output")
+        other = next(o["name"] for o in json.loads(sway("-t", "get_outputs", "-r")) if o["name"] != "HEADLESS-1")
+        told("output", other, "resolution", "800x600", "scale", "1")
+        for side, place, beyond, move, id in (("left", -800, -1, (0, 0), "menu-bar-system"),
+                                              ("right", width, width, (width - 1, 0), "menu-bar-clock")):
+            told("output", other, "pos", str(place), "0")
+            time.sleep(0.5)
+            put(beyond, 0)
+            press()
+            reached = is_open("menu-bar-system") or is_open("menu-bar-clock")
+            put(*move)
+            press()
+            own = until(lambda: is_open(id))
+            press()
+            closed = until(lambda: not is_open(id))
+            check(f"menubar.corner-beside-a-screen-on-the-{side}", not reached and own and closed,
+                  {"the other screen reached an item": reached, "this screen's corner opened": own, "and closed": closed})
+    finally:
+        for o in json.loads(sway("-t", "get_outputs", "-r")):
+            if o["name"] != "HEADLESS-1":
+                told("output", o["name"], "unplug")
+        told("output", "HEADLESS-1", "scale", str(first_scale))
+        put(screen()["rect"]["width"] // 2, 200)
+        until(lambda: ends() == (0, 0))
 
 
 def row(numbers, shown):
@@ -740,6 +843,7 @@ def main():
         send(ours, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
         label_once(bar, "menu-bar-app-menu-name", "Tasks")
         full_height(bar, ours)
+        corners(bar)
         send(ours, {"focus": None})
         label_once(bar, "menu-bar-app-menu-name", None)
         # The Control Center's surface goes with the area. A tree read just then still names it, and fails.
@@ -1032,18 +1136,18 @@ def volume_checks(bar, ours, sound, lights):
 
     held, is_down_only, seen, held_writes = held_key("Volume, 50%")
     check("menubar.volume-held-key",
-          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 0.500"],
+          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 " + figure(8 / 16)],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
     open(os.path.join(sound, "slow"), "w").close()
     held, is_down_only, seen, held_writes = held_key("Volume, 6%")
     os.remove(os.path.join(sound, "slow"))
     check("menubar.volume-held-key-slow-writes",
-          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 0.438", "set-volume 29 0.062"],
+          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 " + figure(7 / 16), "set-volume 29 " + figure(1 / 16)],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
 
     # From elsewhere: another app sets a quarter; the pill says it, then goes 1.5 s after.
     gone_before = label_once(bar, "bar-overlay-change", None, 5)
-    told = sound_control(sound, "volume 0.25")
+    told = sound_control(sound, "volume " + figure(0.25))
     changed = time.time()
     elsewhere = label_once(bar, "bar-overlay-change", "Volume, 25%")
     gone = label_once(bar, "bar-overlay-change", None, 5)

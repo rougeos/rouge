@@ -56,11 +56,12 @@ export function storeRefreshes(jobs: StoreJobsSource, follow: typeof followServi
     if (needsCheck()) readers.forEach(reader => reader.check());
   }
 
-  // List owns unmetered fetches. A missing fetch state can also mean
-  // a metered source is still in its five-minute cooldown. Keep the
-  // spent timer until the unresolved sources change to avoid polling.
+  // List owns unmetered fetches, so one that went wrong is tried again
+  // by another List. A missing fetch state can also mean a metered source
+  // is still in its five-minute cooldown. Keep the spent timer until the
+  // unresolved sources change to avoid polling.
   function schedule(sources: readonly AppSource[], watch: object) {
-    const missing = sources.filter(row => row.isOn && !row.catalogueFetch && needsSupplier(row));
+    const missing = sources.filter(row => row.isOn && row.catalogueFetch !== "metered" && needsSupplier(row));
     const key = missing.length ? JSON.stringify(missing.map(row => [row.name, row.mark]).sort()) : undefined;
     if (key === recheck?.key) {
       if (recheck && recheck.watch !== watch) recheck.watch = undefined;
@@ -207,12 +208,16 @@ export const useStoreRefresh = controller(function useStoreRefresh(
   listen: typeof addWindowSignalListener = addWindowSignalListener,
 ): StoreInventoryController {
   const [report, show] = useState<Report>();
-  const { inventory, listOrder, rereadLocal, isCurrent } = store;
+  const { inventory, listOrder, recheckLocal, isCurrent } = store;
   const surface = useContext(SurfaceContext);
+  // An app's page is empty while List is read, so it is not read again there only because a
+  // source could not be fetched.
   const check = useEffectEvent(() => {
-    if (isCurrent() && catalogs.isCurrent()) rereadLocal();
+    const isWaiting = !!store.selectedId && !!inventory?.sources.some(row =>
+      row.catalogueFetch === "offline" || row.catalogueFetch === "failed");
+    if (!isWaiting && isCurrent() && catalogs.isCurrent()) recheckLocal();
   });
-  useLayoutEffect(() => shared.join({ show, reread: rereadLocal, check }), [shared, rereadLocal]);
+  useLayoutEffect(() => shared.join({ show, reread: recheckLocal, check }), [shared, recheckLocal]);
   useLayoutEffect(() => {
     if (!surface) return;
     let wasBlurred = false;

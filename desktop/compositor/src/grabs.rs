@@ -179,7 +179,7 @@ impl Comp {
         let mut outputs = Vec::new();
         for s in self.screens.ids() {
             let (output, mut usable) = (self.output_rect(s), self.usable_rect(s));
-            // The dock's strip ends some points past what is seen of it:
+            // The dock's strip ends past what is seen of it, a point or more:
             // windows line up with its own edge, as with a window over them.
             if let Some((drawn, edge, amount)) = self.dock_drawn(s) {
                 usable = crate::align::without_strip(output, usable, edge, amount);
@@ -298,6 +298,13 @@ impl PointerGrab<Comp> for MoveGrab {
         // dock, and a press that ends it does not come here: dock_move.rs.)
         if data.dock_move.is_none() && !handle.current_pressed().contains(&self.start_data.button) {
             handle.unset_grab(self, data, event.serial, event.time, true);
+            // Let go where it was made: a click in a window that does not answer (T2857).
+            if data.stuck_pressed.take().is_some_and(|w| w == self.window) && self.before_first {
+                data.soon({
+                    let window = self.window.clone();
+                    move |state| state.stuck_clicked(&window)
+                });
+            }
         }
     }
 

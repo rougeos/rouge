@@ -7,6 +7,7 @@
     "description",
     "dockSurface",
     "drawsLock",
+    "drawsPersonalSetup",
     "endsWhenHung",
     "hasSurfaces",
     "hasWindow",
@@ -125,6 +126,10 @@
       "cancel": "cancel(): void",
       "progress": "progress(): {phase: \"preparing\" | \"copying\" | \"finalizing\"; completedBytes: number; totalBytes: number}"
     },
+    "NativeRemoveControl": {
+      "cancel": "cancel(): void",
+      "progress": "progress(): {removed: number; listed: number}"
+    },
     "PasswordFieldName": {
       "id": "readonly id: number",
       "key": "readonly key: number"
@@ -176,6 +181,9 @@
     "listFileRequests": "listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void",
     "settleFileRequest": "settleFileRequest?(id: string, outcome: \"chosen\" | \"canceled\" | \"failed\", attempt?: number, filter?: number, access?: string): string | null",
     "releaseChoice": "releaseChoice?(id: string): void",
+    "FolderRequest": "FolderRequest?: new () => {giveUp(): void}",
+    "chooseFolder": "chooseFolder?(title: string, folder: Uint8Array | undefined, request: {giveUp(): void}): Promise<{readonly kind: string; readonly folder?: Uint8Array}>",
+    "followFolderChooser": "followFolderChooser?(onValue: (isAvailable: boolean) => void): {stop(): void}",
     "showInFiles": "showInFiles?(folder: Uint8Array, name: Uint8Array, folderIdentity: Uint8Array, itemIdentity: Uint8Array, request: NativeOpenRequest): Promise<{readonly kind: string; readonly reason: string}>",
     "serveShowRequests": "serveShowRequests?(onEvent: (event: string) => void): number | null",
     "stopShowRequests": "stopShowRequests?(number: number): void",
@@ -195,10 +203,13 @@
     "NativeCancel": "NativeCancel?: new () => NativeCancel",
     "moveToTrash": "moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string, hold?: NativeHold, index?: number): Promise<| {kind: \"trashed\"; trashName: Uint8Array} | {kind: \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
     "putBack": "putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, hold?: NativeHold, index?: number): Promise<| {kind: \"restored\"; isRecordLeft: boolean} | {kind: \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\" | \"noTrash\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; errno: number}>",
-    "copyWithoutReplacing": "copyWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
-    "copyOpenFileWithoutReplacing": "copyOpenFileWithoutReplacing?(file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
+    "copyWithoutReplacing": "copyWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean; notKept: (\"attributes\" | \"accessList\")[]} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
+    "copyOpenFileWithoutReplacing": "copyOpenFileWithoutReplacing?(file: number, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl, hold?: NativeHold, index?: number): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean; notKept: (\"attributes\" | \"accessList\")[]} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"; reason?: \"fileSystem\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
     "NativeCopyControl": "NativeCopyControl?: new () => NativeCopyControl",
-    "readTrashRecord": "readTrashRecord?(trash: number, name: Uint8Array): Promise<| {kind: \"read\"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array} | {kind: \"missing\" | \"unreadable\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
+    "copyAttributes": "copyAttributes?(from: number, to: number): Promise<| {kind: \"copied\"; notKept: (\"attributes\" | \"accessList\")[]} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
+    "readTrashRecord": "readTrashRecord?(trash: number, name: Uint8Array): Promise<| {kind: \"read\"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array; isPartial?: boolean} | {kind: \"missing\" | \"unreadable\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
+    "removeFromTrash": "removeFromTrash?(trash: number, name: Uint8Array, item: Uint8Array, record: Uint8Array | undefined, control: NativeRemoveControl): Promise<| {kind: \"removed\"; entries: number; isRecordLeft: boolean} | {kind: \"missing\"} | {kind: \"changed\"} | {kind: \"partial\"; removed: number; listed: number; isMarked: boolean; reason: \"kept\" | \"otherVolume\"} | {kind: \"partial\"; removed: number; listed: number; isMarked: boolean; reason: \"failed\"; errno: number} | {kind: \"stopped\"; removed: number; listed: number; isMarked: boolean} | {kind: \"failed\"; reason: \"noTrash\" | \"invalidName\" | \"otherVolume\" | \"unsupported\" | \"tooMany\"} | {kind: \"failed\"; reason: \"system\"; errno: number}>",
+    "NativeRemoveControl": "NativeRemoveControl?: new () => NativeRemoveControl",
     "callWithPasswords": "callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>, wait: number): Promise<PasswordCallAnswer>",
     "cancelPasswordCall": "cancelPasswordCall?(wait: number): void",
     "recoveryKeyDrawn": "recoveryKeyDrawn?(key: number): boolean",
@@ -211,8 +222,10 @@
     "__kitShellDisplay",
     "__kitShellFeed",
     "__kitShellLock",
+    "__kitShellSetup",
     "workerData.shellFeed",
-    "workerData.shellLock"
+    "workerData.shellLock",
+    "workerData.shellSetup"
   ],
   "launchFolder": "launch-1",
   "node": 26,

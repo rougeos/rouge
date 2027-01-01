@@ -10,7 +10,7 @@ import { dismissAppState, watchAppStates, type AppStates } from "@rouge-kit/shel
 import { sayOfQuestion, watchQuestionFeed } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps, current, useSystemValue, watch } from "@rouge-kit/system";
-import { asker } from "./plainText.ts";
+import { asker } from "@rouge-kit/open-with/plain-text";
 import { startFailFlow, type Failed, type StartFailFlow } from "./startFailFlow.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { linkStands, watchLink } from "./useLinkQuestion.ts";
@@ -81,8 +81,13 @@ function theFlow(): StartFailFlow {
       return () => clearTimeout(timer);
     },
     now: Date.now,
+    log,
   }));
 }
+
+/** For what waits while this dialog stands (useStuckQuestion.ts). */
+export const startFailStands = (): boolean => theFlow().view() !== undefined;
+export const watchStartFail = (listener: () => void): void => void theFlow().subscribe(listener);
 
 //
 // Controller.

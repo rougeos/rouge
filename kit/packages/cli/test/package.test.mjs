@@ -73,6 +73,9 @@ command=start
 sockets=wayland;
 devices=dri;
 
+[Session Bus Policy]
+com.rougeos.Menus=see
+
 [Extension com.example.Platform.Kit]
 directory=lib/kit
 version=0123456789ab-26.08
@@ -129,10 +132,13 @@ test("a viewer's entry says that it only shows files, under its own id and a tri
       const [says, without] = await Promise.all([viewer, editor].map(async (dir) => {
         const out = fresh("out");
         await packageApp({ dir, out, framework: FRAMEWORK, arch, id });
-        return read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`);
+        return [read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`), read(out, "metadata")];
       }));
-      assert.match(says, /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
-      assert.equal(says.replace("X-Rouge-OpensReadOnly=true\n", ""), without);
+      assert.match(says[0], /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
+      assert.equal(says[0].replace("X-Rouge-OpensReadOnly=true\n", ""), without[0]);
+      // The tag, which an installed Flatpak's entry keeps: it drops the line.
+      assert.match(says[1], /^command=start\ntags=opens-read-only;\n\n\[Context\]$/m);
+      assert.equal(says[1].replace("tags=opens-read-only;\n", ""), without[1]);
     }
   }
 });
@@ -415,6 +421,7 @@ test("the check refuses a package that is not what the declaration gives, each b
     ["another id in the metainfo", swap(info, "<id>com.rougeos.Sample<", "<id>com.rougeos.Other<"), /metainfo\.xml names the app com\.rougeos\.Other/],
     ["another id in package.json", swap("files/lib/app/package.json", '"com.rougeos.Sample"', '"com.rougeos.Other"'), /package\.json names the app com\.rougeos\.Other/],
     ["one more permission", swap("metadata", "sockets=wayland;", "sockets=wayland;session-bus;"), /metadata is not what the declaration gives/],
+    ["a call to the desktop's reader of menus", swap("metadata", "com.rougeos.Menus=see", "com.rougeos.Menus=talk"), /metadata is not what the declaration gives/],
     ["a later interface than the bundle's", swap("metadata", `needs=${INTERFACE}`, "needs=9.9"), new RegExp(`needs the interface 9\\.9, and its bundle was built for ${INTERFACE.replace(".", "\\.")}`)],
     ["no word of the interface", swap("metadata", `needs=${INTERFACE}\n`, ""), /metadata does not say which interface the app needs/],
     ["a bundle of another interface", swap("files/lib/app/dist/app.mjs", `// kit-interface ${INTERFACE}\n`, "// kit-interface 9.9\n"), /and its bundle was built for 9\.9/],
@@ -654,8 +661,8 @@ test("a permission's reason is in the package's metadata, in every language the 
   const metadata = read(out, "metadata");
   const keys = ["", "[de]", "[es]", "[fr]", "[it]", "[ko]", "[pt_BR]", "[zh_CN]"];
   // The words in one order whatever the declaration's, English first, then the languages by key.
-  assert.deepEqual(Object.keys(group(metadata, "X-Rouge-Permissions")), ["microphone", "camera", "location"].flatMap((w) => keys.map((k) => w + k)));
-  const values = group(metadata, "X-Rouge-Permissions");
+  assert.deepEqual(Object.keys(group(metadata, "X-Sandbox-Permissions")), ["microphone", "camera", "location"].flatMap((w) => keys.map((k) => w + k)));
+  const values = group(metadata, "X-Sandbox-Permissions");
   assert.equal(values.microphone, " To record a \\ voice; a=b");
   assert.equal(values["microphone[de]"], " Für Sprachnachrichten: \\ und {so}");
   assert.equal(values["microphone[pt_BR]"], "microphone in pt-BR");
@@ -669,7 +676,7 @@ test("a permission's reason is in the package's metadata, in every language the 
   assert.match(metadata, /^microphone\[de\]=\\sFür Sprachnachrichten: \\\\ und \{so\}$/m);
   // Nothing of Flatpak's own is added: a reason grants nothing (D184).
   assert.match(metadata, /\[Context\]\nsockets=wayland;\ndevices=dri;\n\n/);
-  assert.match(metadata, /\n\n\[X-Rouge-Permissions\]\n[^[]*(\[[a-z]+(_[A-Z]+)?\]=.*\n[^[]*)*\n\[Rouge Framework\]\n/);
+  assert.match(metadata, /\n\n\[X-Sandbox-Permissions\]\n[^[]*(\[[a-z]+(_[A-Z]+)?\]=.*\n[^[]*)*\n\[Rouge Framework\]\n/);
 
   // The check reads the section back against the declaration and the catalogs carried.
   const check = () => checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
@@ -701,5 +708,5 @@ test("a reason that a shipped language lacks, or says too long or in two lines, 
   writeFileSync(file, readFileSync(file, "utf8").replace("To record voice messages", "To call your friends"));
   await assert.rejects(packaged(dir), /de {2}stale {2}kit\.permissions\.microphone\.reason/);
   // Without permissions, no group.
-  assert.equal(read(PACKAGE, "metadata").includes("X-Rouge-Permissions"), false);
+  assert.equal(read(PACKAGE, "metadata").includes("X-Sandbox-Permissions"), false);
 });

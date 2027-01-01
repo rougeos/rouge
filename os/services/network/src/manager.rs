@@ -232,8 +232,8 @@ pub enum Heard {
     Ended(String),
     /// The settings of one were written.
     Profile(String),
-    /// The computer goes to sleep, or has woken: the login service's word.
-    Slept,
+    /// The computer goes to sleep (true), or has woken: the login service's word.
+    Sleeps(bool),
 }
 
 /// What is tried.
@@ -546,7 +546,8 @@ impl Manager {
                 } else if sender.is_some() && sender == whose.lock().unwrap_or_else(PoisonError::into_inner).as_deref() {
                     heard(&message)
                 } else if sender.is_some() && sender == logins.lock().unwrap_or_else(PoisonError::into_inner).as_deref() {
-                    header.member().is_some_and(|m| m == SLEEP).then_some(Heard::Slept)
+                    let is_sleep = header.member().is_some_and(|m| m == SLEEP);
+                    is_sleep.then(|| message.body().deserialize().ok()).flatten().map(Heard::Sleeps)
                 } else {
                     None
                 };

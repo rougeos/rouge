@@ -24,10 +24,11 @@ clipboard.write(t.string`Copied from ${source}`);
   of your own, a context that tells two equal English texts apart (part of the id), a note for
   the translator (not part of the id).
 - `useLocale()` gives the language and the direction. The language is chosen when the app
-  starts ("Translations", below): `KIT_LANG=pseudo-long` shows every message accented, lengthened and bracketed,
+  starts ("Translations", below), and `setLanguage` changes it while it runs ("Changing the
+  language", below): `KIT_LANG=pseudo-long` shows every message accented, lengthened and bracketed,
   `⟦Šåvé····⟧`, so that text that was never wrapped is the text without brackets.
 - The text engine is told a language too: the renderer sends it before the first commit and again
-  on each change (`onLanguageChange`; the protocol's `language` request). It shapes and falls back
+  with each change (`onLanguageChange`; the protocol's `language` request). It shapes and falls back
   in it: Han takes the forms of that language (Japanese, Simplified or Traditional Chinese,
   Korean), and its fonts. It is the app's language if that is Japanese, Chinese or Korean; else the
   first of those the person has, so that their own files and names keep their forms in an app that
@@ -72,6 +73,36 @@ changes then. Measured on an Apple M5 under load, Node 26, 2026-12-27:
 | Reading a catalog of 600 messages (36 KB), once | 0.3 ms |
 
 The native side was not measured: `kit-intl` has no call from JavaScript yet.
+
+## Changing the language
+
+`setLanguage("de")`, where a person has just chosen it, changes the running program. All that is
+drawn follows in one batch: text, plurals, dates, numbers and sizes, the names assistive technology
+hears, list, table, sidebar and grid rows, menus, the window's title and the text engine's tag. The
+elements stay the same ones, so the focus, what was typed and chosen, the place a list is scrolled to
+and every component's state stay. It returns the language now in use: `en` where there is no
+translation for the one asked, or its file is wrong. Two calls in one turn end in the second.
+
+A program can show only the languages its bundle has: those its packages have a `locales/` file for,
+the libraries' among them. A declared language (`kit.languages`) needs a translation in every
+package, or the build fails.
+
+**Do not keep text as a string.** These stay in the language they were made in:
+
+- a module's constant holding `` t.string`…` ``, `formatDate`, `formatTime`, `formatSize`,
+  `currentLanguage()`, `languageTag(…)` or an `Intl` formatter made with it (keep `` t`…` `` there,
+  which is a message; make formatters where they are used, or by language);
+- text in state (keep what it is made of, and make the text in the render);
+- a `useMemo` that makes text, without `useLocale().language` among its dependencies;
+- text a program has handed to the system once: a notification already sent, a file it wrote.
+
+Not done here: a right-to-left language is not mirrored yet, so choosing one changes the words and
+leaves the layout as it is. Neither is the choice saved, or told to the system or to programs the app
+starts: that is the app's part. The region of dates stays that of the person's formats (below).
+
+How: the renderer marks each element so that React renders every component again, `memo`'s too, on
+the elements there are (`redrawAll`, `packages/react/src/reconciler.ts`). Checked by
+`packages/react/test/live-language.test.mjs` and `packages/components/test/language.py`.
 
 ## Forms of address
 

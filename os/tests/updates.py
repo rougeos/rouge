@@ -744,10 +744,10 @@ def t_room_signin():
         ev.append(f"--- a second account, r4:\n{out}")
         # r4's folder filled to the last few MiB, then signed out.
         _, fill = v.run("sleep 8; setpriv --reuid=r4 --regid=r4 --init-groups bash -c 'for i in 1 2 3 4 5 6; do "
-                        "F=$(df -B1 --output=avail /home/r4/user | tail -1); [ $F -lt 16000000 ] && break; "
-                        "fallocate -l $((F - 8*1024*1024)) /home/r4/user/fill$i || head -c $((F/2)) /dev/zero > /home/r4/user/fill$i; "
-                        "sync -f /home/r4/user; sleep 1; done; head -c 50M /dev/zero > /home/r4/user/last 2>/dev/null; "
-                        "sync -f /home/r4/user; df -B1 /home/r4/user | tail -1'; rouge-accounts signout r4 | head -c 120; echo; sleep 8",
+                        "F=$(df -B1 --output=avail /home/r4/files | tail -1); [ $F -lt 16000000 ] && break; "
+                        "fallocate -l $((F - 8*1024*1024)) /home/r4/files/fill$i || head -c $((F/2)) /dev/zero > /home/r4/files/fill$i; "
+                        "sync -f /home/r4/files; sleep 1; done; head -c 50M /dev/zero > /home/r4/files/last 2>/dev/null; "
+                        "sync -f /home/r4/files; df -B1 /home/r4/files | tail -1'; rouge-accounts signout r4 | head -c 120; echo; sleep 8",
                         timeout=900)
         ev.append(f"--- r4's folder filled, then signed out:\n{fill}")
         sp0 = space(v)
@@ -765,7 +765,7 @@ def t_room_signin():
         secs = time.time() - t0
         sp2 = space(v)
         r4 = (sp2.get("open") or {}).get("r4") or {}
-        _, rm = v.run("setpriv --reuid=r4 --regid=r4 --init-groups rm -v /home/r4/user/last; echo RM=$?")
+        _, rm = v.run("setpriv --reuid=r4 --regid=r4 --init-groups rm -v /home/r4/files/last; echo RM=$?")
         ev.append(f"--- r4 signs in during the hold ({secs:.1f} s):\n{si.strip()[:900]}\n"
                   f"r4's folder {r4.get('fs_size')} with {r4.get('free')} free (level {r4.get('level')}); "
                   f"held {sp2.get('held_for_update')}\n--- r4 deletes a file:\n{rm.strip()}")
@@ -931,8 +931,8 @@ def t_room_full(tag):
         # Files that leave the folder 256 MiB less free than the room needs.
         keep = need - pfree + headroom(psize) - (256 << 20)
         fill = dfree - max(keep, 64 << 20)
-        _, fo = v.run(f"setpriv --reuid=dev --regid=dev --init-groups fallocate -l {fill} /home/dev/user/r2-files && "
-                      "sync -f /home/dev/user && echo FILLED", timeout=600)
+        _, fo = v.run(f"setpriv --reuid=dev --regid=dev --init-groups fallocate -l {fill} /home/dev/files/r2-files && "
+                      "sync -f /home/dev/files && echo FILLED", timeout=600)
         time.sleep(8)
         free = root_free(v)
         extra["root_free_bytes_before"] = free
@@ -1027,10 +1027,10 @@ def t_room_cut(tag):
         # data takes 1 to 3 s; without data at the top it takes milliseconds
         # and no cut can land in it).
         n = dfree - (1200 << 20)
-        _, fo = v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'mkdir -p /home/dev/user/r3 && "
-                      f"fallocate -l {n} /home/dev/user/r3/below && head -c 1G /dev/urandom > /home/dev/user/r3/data && "
-                      "sync -f /home/dev/user && rm /home/dev/user/r3/below && sync -f /home/dev/user' && "
-                      "sha256sum /home/dev/user/r3/data > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
+        _, fo = v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'mkdir -p /home/dev/files/r3 && "
+                      f"fallocate -l {n} /home/dev/files/r3/below && head -c 1G /dev/urandom > /home/dev/files/r3/data && "
+                      "sync -f /home/dev/files && rm /home/dev/files/r3/below && sync -f /home/dev/files' && "
+                      "sha256sum /home/dev/files/r3/data > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
                       timeout=1800)
         time.sleep(8)
         free = root_free(v)
@@ -1055,9 +1055,9 @@ def t_room_cut(tag):
             v.login(300)
             ok &= signed_in(v, ev)
             v.run(INSECURE)
-            clean, why, said = scrub(v, "/home/dev/user")
+            clean, why, said = scrub(v, "/home/dev/files")
             _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; "
-                           "btrfs device stats /home/dev/user | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
+                           "btrfs device stats /home/dev/files | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
                            "| grep -E 'shrunk|grown|signed in' | tail -4", timeout=600)
             sp2 = space(v)
             staged = staged_image(v)
@@ -1649,7 +1649,7 @@ def t_signers():
                   "K5": ["cuts before the notice", "cuts around the notice", "given after the cuts"]})
     first, second = signer_of("a"), signer_of("two")
     loaders = ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI")
-    marks = "cat /home/dev/user/k-mark /var/lib/rouge/machine/k-mark 2>&1 | tr '\\n' ' '"
+    marks = "cat /home/dev/files/k-mark /var/lib/rouge/machine/k-mark 2>&1 | tr '\\n' ' '"
     ev = V.ev["K1"]
     m = dev_machine("K")
     v = m.start()
@@ -1658,7 +1658,7 @@ def t_signers():
         v.run(INSECURE)
         # The person's folder is open once dev is signed in.
         signed_in(v, ev)
-        v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'echo person > /home/dev/user/k-mark' && "
+        v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'echo person > /home/dev/files/k-mark' && "
               "echo area > /var/lib/rouge/machine/k-mark")
         a = image_digest(v)
         # An update of the new generation that does not start: A runs on.
@@ -2681,11 +2681,13 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         note(rc == 0 and '"wrote": ["PK"]' in out and '"setup_mode": false' in out,
              f"write: what was already as wanted is left, the platform key is written: {out[:600]}")
         # ops.log is the account service's own record, written as it pleases;
-        # the start screen's marks are empty files; the audit record passes
-        # where no private key is in it.
+        # the start screen's marks are empty files, and so is udev's own while
+        # it handles an event; the audit record passes where no private key is
+        # in it.
         rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
                         "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log "
-                        "! \\( -path '/run/rouge-*' -empty \\) ! -path /var/log/audit/audit.log 2>/dev/null; "
+                        "! \\( \\( -path '/run/rouge-*' -o -path /run/udev/queue \\) -empty \\) "
+                        "! -path /var/log/audit/audit.log 2>/dev/null; "
                         "grep -l 'PRIVATE KEY' /var/log/audit/audit.log 2>/dev/null; true")
         note(not out.strip(), f"no file but the system's records was written meanwhile: {out.strip()[:600] or 'none'}")
         v.poweroff()

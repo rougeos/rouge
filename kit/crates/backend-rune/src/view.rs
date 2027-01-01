@@ -55,13 +55,20 @@ pub(crate) fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     kit_core::motion::own_curve(p, &st)
 }
 
+/// Whether the press being told is the one that a group whose choice follows the focus makes as an
+/// arrow key, Home or End moves in it.
+fn is_by_arrow(tx: &Tx) -> bool {
+    use rune::PhysicalKeyCode as Code;
+    matches!(tx.physical_key(), Some(Code::ArrowLeft | Code::ArrowRight | Code::ArrowUp | Code::ArrowDown | Code::Home | Code::End))
+}
+
 /// What is told of a press beside its element: the keys held with it, its place in a run of quick presses
 /// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
 pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
     // A shell surface is no window that a press brings forward.
     let activating = crate::signals::is_activating(tx) && !crate::shell::active();
-    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating, began: crate::signals::began(h, tx, presses), repeat: tx.key_repeat() }
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating, began: crate::signals::began(h, tx, presses), repeat: tx.key_repeat(), arrow: is_by_arrow(tx) }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -161,6 +168,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         if n.props.role == Some(Role::Dialog) {
             ver = mix(ver, tree.is_dialog_ground(n.parent) as u64);
         }
+        // What was left out of the window's shape is wanted in it now (shape.rs).
+        ver = mix(ver, crate::shape::generation(h.slot));
         // What stands around a scrolling element inside (corners.rs).
         ver = mix(ver, crate::corners::hash());
         // What the window's own controls take, for the element that holds them (window.rs).
@@ -184,6 +193,13 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
     } else {
         build_inner(h, id, inh, env, flow, row_root)
     }
+}
+
+/// Whether node `id` is a default button, and whether Return can press it now: it takes a press and
+/// is not switched off or inert. What the renderer is told and what a popup asks (popups.rs), so
+/// that the two cannot differ.
+pub(crate) fn default_button(h: &Host, id: NodeId, p: &kit_core::props::Props) -> Option<bool> {
+    p.default_action.then(|| p.listens(listen::PRESS) && !p.inert && matches!(h.off(id), Off::No))
 }
 
 /// `row_root`: the element is the root of a list's row (rows::row_root).
@@ -289,7 +305,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 })
                 .child(list)
         }
-        Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
+        Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4]), h.program.overlays.borrow().is_any_open()),
         Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), p.text_size, env.dark, h.window_in_use),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
@@ -497,7 +513,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
-    e = crate::shape::element(e, h, n, id);
+    let bar = crate::scroll_bar::wraps(n).then_some(p.horizontal && !p.vertical);
+    e = crate::shape::element(e, h, n, id, &st, bar);
     // The window's content, whose size the window may first be shown at (content_size.rs).
     e = crate::content_size::element(e, n, id, h.slot);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
@@ -732,7 +749,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.default_action {
+    if default_button(h, id, p).is_some() {
         e = e.default_button()
     }
     if let Some(seconds) = p.press_hold {
@@ -926,15 +943,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.listens(listen::CONTEXT) {
         e = e.on_secondary_press(move |_h: &mut Host, at: rune::PointerPress, tx: &mut Tx| {
-            emit(Event::Context { id, x: at.x, y: at.y });
+            if !crate::signals::is_secondary_taken(tx, [at.x, at.y]) {
+                emit(Event::Context { id, x: at.x, y: at.y });
+            }
             tx.live_only();
         });
     }
     if !p.disabled {
-        e = crate::carried::offered(e, p);
+        e = crate::carried::offered(e, id, p);
         e = crate::carried::taken(e, id, p);
     }
     e = crate::range::range_control(e, id, p);
+    e = crate::swipe::swiped(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).
@@ -1062,7 +1082,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
     }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p);
+        let scroller = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark).children(crate::place::finder(h, id, &n.key));
+        e = reports_scroll(crate::at_once::element(h, id, scroller), id, p);
         // The box is what scrolls, so the bar goes around it, as around a scroll area: after what
         // the box itself is given, which the bar's wrapper does not take. A press on the bar
         // leaves the field its focus, caret and selection.
@@ -1372,6 +1393,7 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
 
 pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
     let changed = crate::app_size::poll(h, now, tx);
+    crate::surface_glide::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
     return crate::popups::poll(h, tx) || changed;
     #[cfg(not(feature = "overlay-surfaces"))]
@@ -1454,6 +1476,69 @@ mod scroll_tests {
         rt.set_trackpad_momentum(true);
         rt.frame(0.0);
         rt
+    }
+
+    /// A surface's producer that adds up the momentum it is given, up and down.
+    #[cfg(not(target_os = "macos"))]
+    #[derive(Default)]
+    struct Momentum(std::sync::Mutex<f32>);
+
+    #[cfg(not(target_os = "macos"))]
+    impl kit_core::surface::SurfaceClient for Momentum {
+        fn resized(&self, _size: kit_core::surface::SurfaceSize) {}
+        fn input(&self, input: kit_core::surface::Input) {
+            use kit_core::surface::{Input, WheelPhase};
+            if let Input::Wheel { dy, phase: WheelPhase::MomentumBegan | WheelPhase::Momentum, .. } = input {
+                *self.0.lock().unwrap() += dy;
+            }
+        }
+    }
+
+    /// The glide that the kit makes for a surface goes as far as a list's does after the same stroke
+    /// (surface_glide.rs).
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_surface_glides_as_far_as_a_list_after_the_same_stroke() {
+        use kit_core::surface::SurfaceHost;
+        let client = std::sync::Arc::new(Momentum::default());
+        let _hold = crate::surface::get("beside-a-list").attach(client.clone());
+        let size = (400.0, 300.0);
+        let spec = AppSpec::<Host> { poll: Some(super::poll), ..AppSpec::new("glides", size, Host::default, super::view) };
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime(size, Env::new(false, 1.0));
+        let batch = serde_json::json!({"ops":[
+            ["c",4,"view",{"id":"both","tw":{"dir":"row","w":400,"h":300}}],
+            ["c",1,"scroll",area("area", 300, false, false)], ["c",2,"view",block("content", 20000)],
+            ["c",3,"surface",{"source":"beside-a-list","tw":{"w":200,"h":300,"shrink":0}}],
+            ["a",1,2,0], ["a",4,1,0], ["a",4,3,0], ["a",0,4,0]
+        ]});
+        rt.update(move |h, _| h.program.apply(kit_core::protocol::decode_batch(&batch.to_string()).unwrap().ops));
+        rt.set_trackpad_momentum(true);
+        rt.frame(0.0);
+        let top = |rt: &Runtime<Host>| rt.presented("content").unwrap().0[1];
+        for (i, step) in [3.0f32, 8.0, 20.0].into_iter().enumerate() {
+            let mut went = [0.0f32; 2];
+            for (over, x) in [(0, 50.0), (1, 300.0)] {
+                let before = top(&rt);
+                *client.0.lock().unwrap() = 0.0;
+                rt.pointer_move(x, 150.0);
+                for n in 0..=6 {
+                    let (phase, dy) = match n {
+                        0 => (GesturePhase::Began, 0.0),
+                        6 => (GesturePhase::Ended, 0.0),
+                        _ => (GesturePhase::Moved, -step),
+                    };
+                    rt.wheel_event(WheelEvent::new(0.0, dy).at(x, 150.0).phase(phase).precise(true));
+                    rt.frame(0.016);
+                }
+                for _ in 0..600 {
+                    rt.frame(0.016);
+                }
+                went[over] = if over == 0 { before - top(&rt) - 5.0 * step } else { -*client.0.lock().unwrap() };
+            }
+            let [list, surface] = went;
+            println!("stroke {i}: after the lift, the list went {list} and the surface's page {surface}");
+            assert!(list > 20.0 && (surface / list - 1.0).abs() < 0.03, "stroke {i}: the list {list}, the page {surface}");
+        }
     }
 
     /// Move a finger up from `y`, hold and release, and call `look` after every frame.
@@ -1573,6 +1658,69 @@ mod scroll_tests {
                 }
             }
             assert!(wrong.is_empty(), "{} places told wrong:\n{}", wrong.len(), wrong.join("\n"));
+        });
+    }
+}
+
+/// A window that has committed elements and has not drawn them yet: a new one, or a covered one
+/// that was rebuilt. There is no box to read for them (kit/patches/rune, `undrawn-window-tree`).
+#[cfg(test)]
+mod undrawn_tests {
+    use rune::a11y::{Action, ActionData, ActionRequest, Role, SemanticActionFence, TextPosition, TextSelection, TreeId};
+    use rune::{Cx, El, Env, Runtime, TextEdit, TextStyle, col, el, text_input};
+
+    struct State {
+        edit: TextEdit,
+        rows: usize,
+    }
+
+    fn view(s: &State, _cx: &mut Cx<State>) -> El {
+        let rows = (0..s.rows).map(|i| el().key(format!("row{i}")).size(10.0, 2.0));
+        let field = text_input(&s.edit, TextStyle::new(13.0, 400.0)).key("field").on_edit_opt(rune::edit_access_opt(|s: &mut State| Some(&mut s.edit)));
+        col().children(rows).child(field)
+    }
+
+    fn open() -> Runtime<State> {
+        Runtime::new(State { edit: TextEdit::new("hello"), rows: 1 }, view, (200.0, 300.0), Env::new(false, 1.0))
+    }
+
+    fn commit(rt: &mut Runtime<State>) {
+        let tx = rt.transaction();
+        rt.commit(&tx);
+    }
+
+    #[test]
+    fn a_window_not_drawn_yet_has_no_tree() {
+        rune::credentials::scoped_headless(|| {
+            let mut rt = open();
+            commit(&mut rt);
+            assert!(rt.accessibility_tree().nodes.is_empty());
+            rt.frame(0.0);
+            assert!(!rt.accessibility_tree().nodes.is_empty());
+        });
+    }
+
+    #[test]
+    fn a_selection_asked_of_a_field_moved_and_not_drawn_is_refused() {
+        rune::credentials::scoped_headless(|| {
+            let mut rt = open();
+            rt.frame(0.0);
+            let mut client = rune_runtime::runtime::semantic::AccessibilityLink::new();
+            client.activate();
+            let sent = client.service(&mut rt, "undrawn").expect("the first tree");
+            let line = sent.nodes.iter().find(|(_, n)| n.role() == Role::TextRun).expect("the field's line").0;
+            let field = sent.nodes.iter().find(|(_, n)| n.children().contains(&line)).expect("the field").0;
+            // The field moves past the boxes of the last frame.
+            rt.update(|s, _| s.rows = 50);
+            commit(&mut rt);
+            let at = |character_index| TextPosition { node: line, character_index };
+            let request = ActionRequest {
+                action: Action::SetTextSelection,
+                target_tree: TreeId::ROOT,
+                target_node: field,
+                data: Some(ActionData::SetTextSelection(TextSelection { anchor: at(0), focus: at(2) })),
+            };
+            assert!(rt.a11y_action_fenced(&request, SemanticActionFence::Unfenced).is_err());
         });
     }
 }

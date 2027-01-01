@@ -62,6 +62,24 @@ export function prepareLibrary(db: LiveDb) {
       PRAGMA user_version = ${DOCUMENT_VERSION};
     `);
   });
+
+  // Earlier readers ignore this table. Keep the document format at 3
+  // and let the library open even if there is no room for positions.
+  try {
+    db.transaction(() => {
+      db.raw.exec(`
+        CREATE TABLE IF NOT EXISTS places (
+          library_id INTEGER NOT NULL,
+          note_id TEXT NOT NULL,
+          place TEXT NOT NULL,
+          PRIMARY KEY(library_id, note_id),
+          FOREIGN KEY(library_id, note_id) REFERENCES notes(library_id, note_id) ON DELETE CASCADE
+        ) STRICT;
+      `);
+    });
+  } catch {
+    // An absent table just means opening notes at their start.
+  }
 }
 
 export async function openNotesDb(data = appFolders().data) {
@@ -69,8 +87,7 @@ export async function openNotesDb(data = appFolders().data) {
     throw new Error("Notes requires its own data folder");
   }
   // There is no migration from a prototype. Don't replace an earlier
-  // backup with a library we will refuse. Set shapeVersion to the version
-  // of the first migration that changes the schema when we add one.
+  // backup with a library we will refuse.
   const db = await LiveDb.open(join(data, "notes.sqlite"), { newestVersion: DOCUMENT_VERSION, shapeVersion: 0 });
   if ("reason" in db) {
     return db;

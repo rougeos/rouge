@@ -9,7 +9,7 @@ import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { Password } from "./password.ts";
 import type { RecoveryKey } from "./recoveryKey.ts";
-import type { HostNode } from "./reconciler.ts";
+import type { HostNode, KeyPress } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -133,6 +133,9 @@ export interface BaseProps {
   /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
   keys?: string[];
   onKeyDown?: (e: KeyDownEvent) => void;
+  /** While this element has the focus: a key that neither it (`keys`), the default button nor anything
+   *  else in the renderer took, before the window's commands hear it. True: used. */
+  onUnusedKey?: (e: KeyPress) => boolean;
   /** Option (Alt) goes down or up while this element has the focus. For what shows something else while it is held (a menu's alternate). */
   onAltKey?: (isHeld: boolean) => void;
   /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
@@ -211,6 +214,16 @@ export interface BaseProps {
   takes?: readonly ("files" | "text")[];
   /** Something `takes` names was let go over the element. */
   onDrop?: (dropped: Dropped) => void;
+  /** A drag from outside the window that the element would take (`takes`, with `onDrop`) came
+   *  over it (`true`), or left it (`false`): it moved away, was dropped, was ended by Escape or ended
+   *  elsewhere. To show that it would take it. Nothing is said of what is dragged before the drop. */
+  onDragOver?: (isOver: boolean) => void;
+  /** A drag that carries an `offer` began, here or on a row of the list. `offer` is exactly what
+   *  it carries, `drag` numbers it. Called before any receiver can have it; only this app hears it. */
+  onOfferStart?: (offer: Offer, drag: number) => void;
+  /** The drag numbered `drag` ended: a receiver took what it carried (`true`), or it was canceled
+   *  (`false`: Escape, let go where nothing takes it, refused, or its row or window went away). */
+  onOfferEnd?: (isDropped: boolean, drag: number) => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. Of
    *  nested elements that listen, the innermost is called; a disabled one is passed over. The menu key
    *  and Shift F10 call it too, at the bottom of the focused element inside, where no `keys` claim
@@ -225,6 +238,10 @@ export interface BaseProps {
   onAdjust?: (e: AdjustEvent) => void;
   /** The pointer pressed on the element, followed until it is released. */
   onTrack?: (e: TrackEvent) => void;
+  /** Two fingers on a trackpad swiped sideways along the element: the stroke began over it, and is
+   *  its until they lift (it then scrolls nothing). A mouse's wheel is none, and what coasts after
+   *  the lift is told to no one. */
+  onSwipe?: (e: SwipeEvent) => void;
   /** The pointer moved over the element, to a point in the window (window points). */
   onPointerMove?: (at: { x: number; y: number }) => void;
   /** In a window opened without its title bar (`titleBar: "hidden"`, docs/protocol.md, "The
@@ -291,6 +308,15 @@ export interface AdjustEvent {
   limit?: "min" | "max";
   /** A value assistive technology set. */
   value?: number;
+}
+
+/** A sideways stroke of two fingers along an element (protocol event `swipe`). */
+export interface SwipeEvent {
+  phase: "down" | "move" | "up";
+  /** The fingers' travel since the stroke began, in window points, rightward. */
+  dx: number;
+  /** The element's width. */
+  w: number;
 }
 
 /** A pointer press followed until release (protocol event `track`), in the element's own points. */
@@ -387,6 +413,9 @@ export interface PressEvent {
   /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
    *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
   count: number;
+  /** An arrow key, Home or End moved to this element in a group whose choice follows the focus (tabs,
+   *  radio buttons). `false` for the pointer, Return, Space and assistive technology. */
+  isByArrow: boolean;
   /** The pointer's press that brought its window forward. It acts as any other, except on text
    *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
    *  on a shell surface. */
@@ -443,6 +472,14 @@ export interface TextSelection {
   readonly end: number;
 }
 
+/** What is at the top of a multi-line field's text: the line that holds offset `at` (as a
+ *  selection's), `into` of the line's height above the field's top edge (negative: that much room
+ *  above it). It says the place in the text, so it holds at another width or text size. */
+export interface TextTop {
+  readonly at: number;
+  readonly into: number;
+}
+
 /** Where a field's caret is, in its text and in the window (`native.caret`). */
 export interface TextCaret extends TextSelection {
   /** The caret's line, `[x, y, width, height]` in the window's points, as last drawn. With a
@@ -493,8 +530,13 @@ export interface InputProps extends BaseProps {
    *  (a render, a new object, a new value) sets it again. */
   initialSelection?: TextSelection;
   /** Where a multi-line field shows from when it is built, before its first frame is drawn. Read
-   *  then only: `native.scrollTo` moves it later. */
-  initialScroll?: ScrollPlace;
+   *  then only: `native.scrollTo` moves it later. `{ line }` is a place in its text, as
+   *  `onTextTopChange` tells it. */
+  initialScroll?: ScrollPlace | { readonly line: TextTop };
+  /** What is at the top of a multi-line field's text changed, as it scrolled or was laid out anew;
+   *  `undefined` where it is not scrolled at all. At most once a frame, never for the first frame,
+   *  and never for a secure field. */
+  onTextTopChange?: (top: TextTop | undefined) => void;
   /** The caret moved or the selection changed, however it did: typing, a key, a press, undo, a
    *  text the app gave. At most once a frame, after the `onChangeText` of the same edit; never for
    *  a secure field. What it gives, `initialSelection` takes back. */

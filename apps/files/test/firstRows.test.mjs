@@ -34,7 +34,8 @@ test("List opens with the first details and gives a stalled read only a short he
     stdin: {
       contents: `export { startFiles } from "./src/startFiles.tsx";
         export { FilesWindows } from "./src/windowState.ts";
-        export { LiveDb } from "@rouge-kit/live-query";`,
+        export { LiveDb } from "@rouge-kit/live-query";
+        export { folders } from "@rouge-kit/system";`,
       resolveDir: app,
     },
     outfile: bundle,
@@ -47,7 +48,9 @@ test("List opens with the first details and gives a stalled read only a short he
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
     plugins: [styleCompilerEsbuild()],
   });
-  const { startFiles, FilesWindows, LiveDb } = await import(pathToFileURL(bundle).href);
+  const { startFiles, FilesWindows, LiveDb, folders } = await import(pathToFileURL(bundle).href);
+  // The account's standard folders are read and watched apart from the listing this test counts and holds.
+  t.mock.method(folders.standard, "observe", () => () => {});
   await mkdir(home);
   const names = Array.from({ length: 80 }, (_, i) => "File-" + i);
   for (const name of [".first", ...names]) await writeFile(join(home, name), "a");

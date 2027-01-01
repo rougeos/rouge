@@ -40,11 +40,11 @@ paths = iter(range(1, 10**6))
 
 
 class Compositor:
-    """Its socket, and `rouge_press_v1`. `pressed`: by app, the token of a press, told once. With `is_stuck`
-    it reads and answers nothing to `ask`."""
+    """Its socket, and `rouge_press_v1`. `pressed`: by app, the token of a press, told once. `gone`: what
+    `goes_to` said, as (token, app). With `is_stuck` it reads and answers nothing to `ask`."""
 
     def __init__(self, path):
-        self.pressed, self.asked, self.is_stuck = {}, [], False
+        self.pressed, self.asked, self.gone, self.is_stuck = {}, [], [], False
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(path))
         self.listener.listen()
@@ -82,9 +82,16 @@ class Compositor:
                 elif (kind, request) == ("display", 1):
                     id, = struct.unpack("=I", body)
                     objects[id] = "registry"
-                    tell(id, 0, struct.pack("=I", 7) + text(MANAGER.encode()) + struct.pack("=I", 1))
+                    tell(id, 0, struct.pack("=I", 7) + text(MANAGER.encode()) + struct.pack("=I", 2))
                 elif (kind, request) == ("registry", 0):
                     objects[struct.unpack("=I", body[-4:])[0]] = "manager"
+                elif (kind, request) == ("manager", 2):
+                    said, at = [], 0
+                    for _ in range(2):
+                        size, = struct.unpack_from("=I", body, at)
+                        said.append(body[at + 4:at + 4 + size - 1].decode())
+                        at += 4 + size + -size % 4
+                    self.gone.append(tuple(said))
                 elif (kind, request) == ("manager", 1):
                     id, size = struct.unpack("=II", body[:8])
                     app = body[8:8 + size - 1].decode()
@@ -92,7 +99,7 @@ class Compositor:
                     objects[id] = "answer"
                     if self.is_stuck:
                         hung = True
-                    elif token := self.pressed.pop(app, None):
+                    elif (token := self.pressed.pop(app, None)) is not None:
                         tell(id, 0, text(token.encode()))
                     else:
                         tell(id, 1)
@@ -132,26 +139,56 @@ class Apps:
         connection.close()
 
 
-def links_answer(scheme, kind="app", ids=(TALK,)):
-    declaring = [{"id": id, "name": "Talk", "source": "flathub", "place": "account", "installation": "1", "entries": [id]} for id in ids]
+def links_answer(scheme, kind="app", ids=(TALK,), place="account"):
+    install = {"installation": "1"} if place == "account" else {"installation_missing": "not-recorded"}
+    declaring = [{"id": id, "name": "Talk", "source": "flathub", "place": place, **install, "entries": [id]} for id in ids]
     return json.dumps({"parameters": {"scheme": scheme, "kind": kind, "apps": declaring}})
 
 
-def apps(work, *browsers, chosen=None):
+# The person's installation of Flatpak, and where it puts the entries of its apps, which the session's
+# folders of data name.
+INSTALLATION = "home/.local/share/flatpak"
+EXPORTS = f"{INSTALLATION}/exports/share"
+
+
+def install(work, id, text):
+    """An entry as Flatpak lays one out: in the app's installed copy, with a link to it."""
+    file = Path(f"app/{id}/current/active/export/share/applications/{id}.desktop")
+    (work / INSTALLATION / file).parent.mkdir(parents=True, exist_ok=True)
+    (work / INSTALLATION / file).write_text(text)
+    entry = work / EXPORTS / f"applications/{id}.desktop"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.unlink(missing_ok=True)
+    entry.symlink_to(Path("../../..") / file)
+
+
+def flatpak(work):
+    """What the program asks of Flatpak: whether an app can write in a folder. Those listed in
+    `writes` can, and no other."""
+    program = work / "bin/flatpak"
+    program.parent.mkdir(exist_ok=True)
+    program.write_text(f'#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nif grep -qxsF "$2" {work}/writes; then echo read-write; else echo hidden; fi\n')
+    program.chmod(0o755)
+
+
+def apps(work, *browsers, chosen=None, plain=()):
     """The person's installed browsers, each a stand-in that writes down what it is started with, and their
-    list of defaults. `LIAR` is what GIO's cache offers first and whose entry declares nothing."""
-    folder = work / "home/.local/share/applications"
+    list of defaults. `LIAR` is what GIO's cache offers first and whose entry declares nothing. Each is a
+    Flatpak's, as its entry says, but those in `plain`."""
+    folder = work / EXPORTS / "applications"
     folder.mkdir(parents=True, exist_ok=True)
     (work / "home/.config").mkdir(parents=True, exist_ok=True)
     for entry in folder.glob("*.desktop"):
         entry.unlink()
+    flatpak(work)
     for id in (*browsers, LIAR):
         program = work / f"bin/{id}"
         program.parent.mkdir(exist_ok=True)
         program.write_text(f'#!/bin/sh\nprintf "%s\\n%s\\n" "$1" "$XDG_ACTIVATION_TOKEN" > {work}/opened-{id}.part\nmv {work}/opened-{id}.part {work}/opened-{id}\n')
         program.chmod(0o755)
         declares = "" if id == LIAR else f"MimeType={WEB};{HTTPS};\nCategories=Network;WebBrowser;\n"
-        (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={id}\nExec={program} %u\nStartupNotify=true\n{declares}")
+        of = "" if id in plain else f"X-Flatpak={id}\n"
+        install(work, id, f"[Desktop Entry]\nType=Application\nName={id}\nExec={program} %u\nStartupNotify=true\n{of}{declares}")
     offered = ";".join(f"{id}.desktop" for id in (LIAR, *browsers))
     (folder / "mimeinfo.cache").write_text(f"[MIME Cache]\n{WEB}={offered};\n{HTTPS}={offered};\n")
     default = f"[Default Applications]\n{WEB}={chosen}.desktop\n{HTTPS}={chosen}.desktop\n" if chosen else ""
@@ -250,7 +287,8 @@ class Desk:
         apps(work, BROWSER)
         # (Read by the build for checks alone.)
         self.answers = Answers(work / "answers")
-        self.bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t ROUGE_PORTAL_TEST_ANSWERS={work}/answers {program}", front_end, (SETTINGS, CHOOSER))
+        self.bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t ROUGE_PORTAL_TEST_ANSWERS={work}/answers {program}", front_end, (SETTINGS, CHOOSER),
+                       more={"XDG_DATA_DIRS": f"{work}/system:{work / EXPORTS}:/usr/local/share:/usr/share"})
         self.compositor = Compositor(work / "run/wayland-t") if compositor else None
         self.front = None
         if not front_end:
@@ -301,8 +339,10 @@ def opens(desk):
     desk.press(token="t-1")
     answer = desk.choose()
     check("after a press: the browser and the compositor's token, for the app that asks", answer == (DONE, {"choice": BROWSER, "activation_token": "t-1"}) and desk.compositor.asked == [FILM], (answer, desk.compositor.asked))
+    check("and the compositor is told, before the answer, that the link goes to the browser", desk.compositor.gone == [("t-1", BROWSER)], desk.compositor.gone)
     answer = desk.choose()
     check("without another press: canceled", answer == (CANCELED, {}), answer)
+    check("and nothing more is said to go anywhere", len(desk.compositor.gone) == 1, desk.compositor.gone)
     quiet()
     desk.press(TALK)
     answer = desk.choose()
@@ -328,10 +368,41 @@ def opens(desk):
         answer = desk.choose(app)
         check(f"{what}: canceled, and the compositor is not asked", answer == (CANCELED, {}) and not desk.compositor.asked, answer)
 
-    apps(desk.work, BROWSER, OTHER, chosen=OTHER)
+    apps(desk.work, BROWSER, OTHER, chosen=OTHER, plain=(OTHER,))
+    desk.compositor.gone.clear()
     desk.press()
     answer = desk.choose()
     check("the browser the person chose, and not the first offered", answer[1].get("choice") == OTHER, answer)
+    check("one that is no Flatpak: the compositor is not told of it, and the token is left to it", not desk.compositor.gone, desk.compositor.gone)
+    # What Flatpak did not write is not believed, where it is what the front end starts.
+    exported = (desk.work / EXPORTS / f"applications/{BROWSER}.desktop").read_text()
+    for what, folder, text in (("an entry of the person's own over the app's", "home/.local/share", exported),
+                               ("one of the person's own that names another app", "home/.local/share", exported.replace(f"X-Flatpak={BROWSER}", f"X-Flatpak={OTHER}")),
+                               ("one of a folder of the session's that is before Flatpak's", "system", exported)):
+        apps(desk.work, BROWSER, chosen=BROWSER)
+        over = desk.work / folder / f"applications/{BROWSER}.desktop"
+        over.parent.mkdir(parents=True, exist_ok=True)
+        over.write_text(text)
+        desk.compositor.gone.clear()
+        desk.press()
+        answer = desk.choose()
+        check(f"{what}: the link goes to it, and the compositor is not told", answer[1].get("choice") == BROWSER and not desk.compositor.gone, (answer, desk.compositor.gone))
+        over.unlink()
+    # In Flatpak's own folder of the person's installation, the entry counts as Flatpak lays it out, and
+    # where Flatpak says that the app cannot write there.
+    entry = desk.work / EXPORTS / f"applications/{BROWSER}.desktop"
+    for what, is_file in (("Flatpak's folder, the first case", True), ("Flatpak's folder, the second case", False)):
+        apps(desk.work, BROWSER, chosen=BROWSER)
+        if is_file:
+            entry.unlink()
+            entry.write_text(exported)
+        else:
+            (desk.work / "writes").write_text(f"{BROWSER}\n")
+        desk.compositor.gone.clear()
+        desk.press()
+        answer = desk.choose()
+        check(f"{what}: the link goes to it, and the compositor is not told", answer[1].get("choice") == BROWSER and not desk.compositor.gone, (answer, desk.compositor.gone))
+        (desk.work / "writes").unlink(missing_ok=True)
     # (Another sorts before Browser.)
     for what, chosen in (("two browsers and none chosen", None), ("the chosen browser is gone", "org.example.Gone")):
         apps(desk.work, BROWSER, OTHER, chosen=chosen)
@@ -481,6 +552,10 @@ def own(desk):
     answer = link(press=False)
     check("without a press: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))
     quiet()
+    desk.press(BROWSER, token="")
+    answer = link(press=False)
+    check("a press with an empty token is none: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))
+    quiet()
     for what, choices in (("another app alone is offered", ("org.example.Stranger",)), ("nothing is offered", ())):
         quiet()
         answer = link(choices=choices)
@@ -604,7 +679,7 @@ def whole(desk, target):
         with contextlib.suppress(FileNotFoundError):
             os.unlink(f"{rt}/wayland-t.control")
         comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-t", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
-        probes, box = [], None
+        probes, box, boxes = [], None, []
         def windows():
             return [w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
         def opened(env, rgb, width):
@@ -620,7 +695,8 @@ def whole(desk, target):
             # service manager here, and the service connects anew for each question.)
             unit = "/user.slice/user-1000.slice/user@1000.service/session.slice/rouge-portal.service"
             assert hc.ask(ctl, {"cmd": "test_units", "entries": "/usr/share/applications", "group": unit}).get("ok")
-            browser, b = opened(cenv, "3355aa", 500)
+            boxes.append(hc.Sandbox(rt, f"first-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=BROWSER, instance="3"))
+            browser, b = opened(dict(cenv, WAYLAND_DISPLAY=boxes[-1].path), "3355aa", 500)
             box = hc.Sandbox(rt, f"box-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=FILM, instance="1")
             app, a = opened(dict(cenv, WAYLAND_DISPLAY=box.path), "aa3355", 300)
             code = asks(film, ADDRESS)
@@ -632,16 +708,37 @@ def whole(desk, target):
             code = asks(film, ADDRESS)
             said = started(desk)
             check(f"{renderer}: after a press in the app's window: the browser has the address and a token", code == str(DONE) and said and said[0] == ADDRESS and said[1], (code, said and said[0]))
-            check(f"{renderer}: the app's window still has the keyboard", focused() == [a], (focused(), a))
+            check(f"{renderer}: the browser's window comes to the front, before it has shown anything", hc.wait_for(lambda: focused() == [b] and windows()[-1]["id"] == b, 3), (focused(), b, a))
             browser(f"activate {said[1] if said else 'none'}")
-            check(f"{renderer}: and with that token the browser's window comes to the front", hc.wait_for(lambda: focused() == [b] and windows()[-1]["id"] == b, 3), (focused(), b))
+            check(f"{renderer}: and stays there when it then shows that token", not hc.wait_for(lambda: focused() != [b], 0.5), (focused(), b))
             code = asks(film, ADDRESS)
             check(f"{renderer}: the same press again: canceled", code == str(CANCELED), code)
+            # A browser that the token never reaches (an X11 one; one that runs already and drops it).
+            # (Out of the way, so that the app's window can be pressed in again.)
+            browser("close")
+            boxes.append(hc.Sandbox(rt, f"browser-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=BROWSER, instance="2"))
+            _, far = opened(dict(cenv, WAYLAND_DISPLAY=boxes[-1].path), "33aa55", 120)
+            quiet()
+            # (A point of the app's window that no other window is over.)
+            def point():
+                ws = windows()
+                at = next(n for n, w in enumerate(ws) if w["id"] == a)
+                w, over = ws[at], ws[at + 1:]
+                inside = lambda o, x, y: o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"]
+                every = ((w["x"] + x, w["y"] + y) for x in range(5, w["width"], 10) for y in range(5, w["height"], 10))
+                return next(p for p in every if not any(inside(o, *p) for o in over))
+            assert hc.ask(ctl, {"cmd": "test_focus", "id": a}).get("ok") and hc.wait_for(lambda: focused() == [a], 3), (focused(), a)
+            x, y = point()
+            assert hc.ask(ctl, {"cmd": "test_click", "x": x, "y": y}).get("ok") and hc.wait_for(lambda: focused() == [a], 3), (focused(), a)
+            code = asks(film, ADDRESS)
+            started(desk)
+            check(f"{renderer}: a browser that shows no token comes to the front all the same", code == str(DONE) and hc.wait_for(lambda: focused() == [far] and windows()[-1]["id"] == far, 3), (code, focused(), far))
         finally:
             for probe in probes:
                 probe.close()
-            if box:
-                box.close()
+            for one in [box, *boxes]:
+                if one:
+                    one.close()
             hc.stop(comp, log)
     film.kill()
     film.wait()
@@ -652,8 +749,7 @@ def of_a_kind(desk, id, name, scheme="example"):
     program = desk.work / f"bin/{id}"
     program.write_text(f'#!/bin/sh\nprintf "%s\\n%s\\n" "$1" "$XDG_ACTIVATION_TOKEN" > {desk.work}/opened-{id}.part\nmv {desk.work}/opened-{id}.part {desk.work}/opened-{id}\n')
     program.chmod(0o755)
-    folder = desk.work / "home/.local/share/applications"
-    (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nMimeType=x-scheme-handler/{scheme};\n")
+    install(desk.work, id, f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nX-Flatpak={id}\nMimeType=x-scheme-handler/{scheme};\n")
 
 
 def asked(desk):
@@ -662,7 +758,7 @@ def asked(desk):
     apps(desk.work, FILM, chosen=FILM)
     for id, name in ((TALK, "Talk"), (MAIL, "Post")):
         of_a_kind(desk, id, name)
-    with (desk.work / "home/.local/share/applications/mimeinfo.cache").open("a") as cache:
+    with (desk.work / EXPORTS / "applications/mimeinfo.cache").open("a") as cache:
         cache.write(f"x-scheme-handler/example={TALK}.desktop;{MAIL}.desktop;\n")
     service = Apps(desk.work / "run/rouge-apps/apps")
     service.says["example"] = links_answer("example", ids=(TALK, MAIL))
@@ -691,6 +787,7 @@ def asked(desk):
         check("the person's answer is taken", shell.say("Answer", number=number, app=MAIL, token="press-answer") == "done")
         code, got = ends(), started(desk, MAIL)
         check("the chosen app is started with the link and the token of the answering press", code == str(DONE) and got == (address, "press-answer") and nothing(), (code, got and got[1]))
+        check("and the compositor was told that the link goes to it, with that token", desk.compositor.gone == [("press-answer", MAIL)], desk.compositor.gone)
         check("the desktop was asked how the screen is, before the choice was kept and before the answer", shell.checks >= checks + 2, shell.checks - checks)
         check("and the choice is kept", desk.answers.kept.get("example", {}).get("id") == MAIL, desk.answers.kept)
         check("the same number answers nothing a second time", shell.say("Answer", number=number, app=TALK) == "Gone")
@@ -698,6 +795,22 @@ def asked(desk):
         ask("press-two")
         code, got = ends(), started(desk, MAIL)
         check("the kept choice opens with no question, with the browser's press", code == str(DONE) and got == (address, "press-two") and shell.question is None, (code, got and got[1]))
+
+        service.says["example"] = links_answer("example", place="image")
+        desk.answers.kept.clear()
+        desk.answers.calls.clear()
+        ask("press-system")
+        code, got = ends(), started(desk, TALK)
+        check("the system's own app, alone, is started with no question, and nothing is kept",
+              code == str(DONE) and got == (address, "press-system") and shell.question is None and "ReadLink" in desk.answers.calls and "SaveLink" not in desk.answers.calls, (code, got and got[1], desk.answers.calls))
+        service.says["example"] = links_answer("example")
+        ask("press-account")
+        question = shell.asked()
+        check("any other app, alone, is asked about", bool(question) and [app["id"] for app in question["apps"]] == [TALK] and nothing(), question)
+        if question:
+            shell.say("Close", number=question["number"])
+        check("and a no to it opens nothing", ends() == str(CANCELED) and nothing())
+        service.says["example"] = links_answer("example", ids=(TALK, MAIL))
 
         # A full store: a yes opens all the same, and the next question promises nothing and keeps nothing.
         desk.answers.kept.clear()

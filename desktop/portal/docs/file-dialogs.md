@@ -173,8 +173,14 @@ The asking app is told the same for all that end it. The log says which one it w
 
 An app may send an empty `parent_window`, or one of another system's form. The dialog would then be a window of
 Files' alone, which opens behind the window in front (`desktop/compositor/docs/activation.md`). So the service asks
-the compositor which of the app's windows it goes over (`rouge_parent_v1`, `src/dialogs/parent.rs`), by the app id
-that the front end gave, and passes the handle on as the request's `parent`. To Files it is a parent like any other.
+the compositor which window it goes over (`rouge_parent_v1`, `src/dialogs/parent.rs`), by the app id that the front
+end gave and by the process that asked, and passes the handle on as the request's `parent`. To Files it is a parent
+like any other. The process is the one that the bus names for the connection that asked the front end, whose name the
+front end writes into the request's path; a program outside a sandbox is found by it (T3005).
+
+A number can be used again by another process. So the service asks the bus for the connection's process with its
+descriptor (`GetConnectionCredentials`: `ProcessID` and `ProcessFD`, which our bus gives), and the answer counts only
+if that process still runs when it comes. A bus that gives no descriptor: no process is told.
 
 - **When:** at once as the request comes, while the person is still where they asked from. Files is asked once
   the answer is there.
@@ -237,18 +243,25 @@ If one of these fails, the whole request ends with an error. An answer is never 
 - **`writable`** is yes when the person can write at least one chosen item, and the app may save what it is given (section 13). Two things say so: the app's installed entry, and what the person chose in the dialog.
 - **The entry is read before Files is asked,** as the request begins, on a thread of its own, while Files starts. Four are read at a time, and the next one waits its turn. For 5 seconds from the request at most, as long as a disk may stand still; past them the dialog comes without the choice, the app can only read, and the journal says which app it was. The same for an entry that is there and cannot be read. A save reads no entry, nor does a request of an app without an id.
 
-**Which folders an app can be given** (decided: that Home as a whole is not, the owner; the rest, the kit coordinator). An app gets a folder with all that is in it. So the service has a list of what may be given, and refuses all else:
+**What no app is given at all, file or folder** (T2983, T2984). The account's folder, Home, holds `files` (what the person sees as Files), `apps`, `config` and `trash`, on one mount. No app is given anything of Home that is not in Files: not a file in it, not a file to save over, not a new name, not a folder. So never Home itself, the settings and keys, the apps' folders or the Trash, nor anything in them.
 
-- **A folder inside Home,** at any depth. Home is what the person sees under that name: `user` in the account's folder (D25). Not Home as a whole, and not a hidden folder directly in it, nor anything in that one.
+- **It goes by the folder that Files holds open,** never by its name: from it each parent is opened in turn, until Files (given) or the account's folder (refused) is reached by device and inode. A typed path, `..`, a link in Files that leads there and a dragged item all end at such a folder.
+- **A folder moved to the Trash between Files' look and this one** is refused, as it is in the Trash by then. One moved during this look has another path at its end, which is refused too.
+- **No mount or device number is used to tell the four from Files:** they share one mount, and `trash` and `files` one device.
+- The framework's half (`pinChoice`) has the same rule and answers `notAllowed`, so that the dialog is still open to say so.
+
+**Which folders an app can be given** (decided: that Files as a whole is not, the owner; the rest, the kit coordinator). An app gets a folder with all that is in it. So the service has a list of what may be given, and refuses all else:
+
+- **A folder inside Files,** at any depth: `files` in the account's folder. Not Files as a whole, and not a hidden folder directly in it, nor anything in that one.
 - **A folder on an external disk,** in `/run/media/<account>/<volume>/`, a btrfs subvolume on it too. Never the disk as a whole (D456).
 - **A disk or a network share in `/var/mnt/`, or a folder on it,** whole ones too: D456 speaks of external disks alone.
-- **So never:** `/` and every folder above Home, the settings and keys (`config`) and the apps' own folders (`apps`) beside it, and the system's.
-- **Home is known by its device and inode, not by its path:** the service compares each folder above the chosen one with it, and the chosen one too. So another way to Home does not give it as a whole, nor what is hidden in it. What cannot be told is refused.
-- **A disk's top is known by the mount, not only by its path:** the folder is the root of a mount (`statx`), and what it shows is also what is mounted in `/run/media` (the kernel's list of mounts). So a second view of it, or a bind mount in Home or elsewhere, is refused too. A folder on it that is mounted somewhere by itself is still a folder on it. Both this and the path's own rule have to agree before a folder is given.
+- **So never:** `/` and every folder above Files, the settings and keys (`config`), the apps' own folders (`apps`) and the Trash (`trash`) beside it, and the system's.
+- **Files is known by its device and inode, not by its path:** the service compares each folder above the chosen one with it, and the chosen one too. So another way to Files does not give it as a whole, nor what is hidden in it. What cannot be told is refused.
+- **A disk's top is known by the mount, not only by its path:** the folder is the root of a mount (`statx`), and what it shows is also what is mounted in `/run/media` (the kernel's list of mounts). So a second view of it, or a bind mount in Files or elsewhere, is refused too. A folder on it that is mounted somewhere by itself is still a folder on it. Both this and the path's own rule have to agree before a folder is given.
 - **Files at the top of a disk are opened and saved as ever.** The rule is about a folder that an app asks for, not about the folder that a chosen file is in.
 - **The whole request ends with an error** when one of several folders is refused. It should not come to that: Files goes by the same list, and says in the dialog that this folder cannot be given, in place of a dead button (decided, the kit coordinator).
 - **Still to do for the top of a disk:** `pinChoice` answers `notAllowed` there, as the look does. The words in the dialog for that, that a folder on the disk has to be chosen, are the Apps team's, in Files.
-- **A mounted disk that dies between the confirmation and the look** counts as the disk it is mounted in, for as long as it is dead: with one mounted inside Home, choices in Home then fail too. Accepted: `pinChoice` has just had an answer from it.
+- **A mounted disk that dies between the confirmation and the look** counts as the disk it is mounted in, for as long as it is dead: with one mounted inside Files, choices in Files then fail too. Accepted: `pinChoice` has just had an answer from it.
 
 **The front end** then gives the app access, by folder and name (read). That is what lets an editor save by putting a new file in the old one's place.
 
@@ -311,7 +324,7 @@ The service keeps one record for each request, in one place, changed by one task
 - **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
 - **The front end's call is always answered,** also after `Close`, so that nothing waits there.
 - **At most** 8 requests for one app. An app that has none open always gets one, up to 64 in all; one that has some gets another while fewer than 16 are open. All apps with no id share one app's part. One more ends at once. Only a program outside a sandbox can make up names: accepted, for the person sees the dialogs.
-- **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. 64 apps are counted at a time, each by itself. New names beyond that count as one app together, and those that were there keep their own count.
+- **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. A program with no id is counted by its connection to the bus, so one does not use up what the others may ask. 64 are counted at a time, each by itself. New names beyond that count as one together, and those that were there keep their own count.
 - **When this service ends,** the front end tells the apps, and Files sees the name go and closes its dialogs. A request does not survive a restart of the service.
 - **Before the session is up,** or after it, there is nobody to choose: Files cannot start, and the request ends as a start that failed.
 - **A bus that takes nothing for 10 seconds** ends this program, and it is started again. Until then nothing of it could go on: no answer, no end, no question.
@@ -386,7 +399,7 @@ The service keeps one record for each request, in one place, changed by one task
 - Below the bus library: a Files that answers twice, late, or to another call.
 - An answer that does not fit: too many items, a link to a file, a link put in the place of a chosen file, a pipe, a folder for a file, an item replaced since, a file the person cannot read, a save in a folder they cannot read, a deleted folder, a path in place of a name, an empty name where a file was asked for, a link that leads nowhere at the name of a save, a new name that is there by now.
 - A file the person cannot write, a save over one they can write and not read, a new name in a folder they cannot write, a file they may use only through a group, and an app that only shows files.
-- **Folders that no app is given:** each kind of section 5, Home and the settings among them, chosen by name and as the shown folder; a good one and a refused one together. A file, a link and a missing name where a folder was asked for. A folder the person cannot write in, and one they cannot read.
+- **Folders that no app is given:** each kind of section 5, Files, Home and the settings among them, chosen by name and as the shown folder; a good one and a refused one together. A file, a link and a missing name where a folder was asked for. A folder the person cannot write in, and one they cannot read.
 - **The person's right to choose reading only,** for files and for folders: left at saving, changed to reading, not answered, answered with another word. No choice for an app that only shows files, one outside a sandbox, one with no entry, one that has the person's folder anyway, one of which Flatpak says nothing, and one whose entry is damaged; the journal names those of which nothing is known. An app that may only read the person's folder has the choice, and may save. An answer of Flatpak's with an error behind it. A Flatpak that hangs for four apps at the same time: each has its dialog after 5 seconds, and the next app has its choice.
 - An item that has changed: no choice comes back, and the dialog stays. Two choices, one after the other, in one dialog: the first folder is closed at once, and a late result of the first is not sent.
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
@@ -399,7 +412,7 @@ The service keeps one record for each request, in one place, changed by one task
 - The settings portal answers as fast as before during all of it. No descriptor, no open call and no thread is left at the end, but for a look at a disk that is still dead.
 - Each check is seen to fail with its cause put in.
 
-**Both halves together, with no display** (`test/dialogs.py --files`, the step `framework`): one file and several, a save under a new name and over a file, a folder whose name is no text, a filter, a cancel and a `Close`. A folder asked for, which Files does not serve. A file replaced after `pinChoice` has compared it and before the look. The service ends with two dialogs open and is started again. Files stands still and goes on, and Files is killed. Folders, one and two; Home and a hidden folder, which are refused while the dialog is open; and an app in a sandbox, with the choice left at saving and at reading only. A second step, `framework_before`, has a Files that knows neither folders nor the choice. Both run on arm64 and x86_64 in the `kit` workflow's part `portal-dialogs`, which has the framework's built module; run without `--files`, the check says `UNJUDGED` for each.
+**Both halves together, with no display** (`test/dialogs.py --files`, the step `framework`): one file and several, a save under a new name and over a file, a folder whose name is no text, a filter, a cancel and a `Close`. A folder asked for, which Files does not serve. A file replaced after `pinChoice` has compared it and before the look. The service ends with two dialogs open and is started again. Files stands still and goes on, and Files is killed. Folders, one and two; Files and a hidden folder, which are refused while the dialog is open; and an app in a sandbox, with the choice left at saving and at reading only. A second step, `framework_before`, has a Files that knows neither folders nor the choice. Both run on arm64 and x86_64 in the `kit` workflow's part `portal-dialogs`, which has the framework's built module; run without `--files`, the check says `UNJUDGED` for each.
 
 **The notice** (`desktop/apps/shell-notices/test/file_dialog.py`, the part `file-dialog-notice`): the real program and the desktop's, with this check's stand-in: a Files that ends, hangs, does not start and hands over what is not there; a cancel, a `Close` and what is not served, which say nothing. Its rules have unit tests in `rules.test.mjs`.
 
@@ -468,7 +481,7 @@ Not covered by this trial: the image, whose Flatpak has patches of ours and a pe
 
 **Decided** (the owner, 2026-12-26, on T935): "A. Yes, but could we offer both readonly and read-write dialogs? And maybe even provide a choice to the user within the dialog? (With the default being what the app requested). B. Yes for desktop showing a reason."
 
-So a picked folder may be read and saved into, but never Home as a whole. In an Open, for files and for folders, the person may choose reading only. This refines D239.
+So a picked folder may be read and saved into, but never Files as a whole. In an Open, for files and for folders, the person may choose reading only. This refines D239.
 
 **What is there:** this service's half of folders and of the choice, the framework's (T1718), and the notice on the screen (T2804). Not built: what Files draws.
 
@@ -485,11 +498,11 @@ The request to Files has `access` where the choice can be kept, and only there (
 
 | | The choice in the dialog | The app gets |
 | --- | --- | --- |
-| An app in a sandbox that does not reach all of Home by itself | begins with reading and saving | what the person chose |
+| An app in a sandbox that does not reach all of Files by itself | begins with reading and saving | what the person chose |
 | The app says that it only shows files | none | reading only |
 | Its entry cannot be read, Flatpak does not say what it reaches, or neither is known within 5 seconds (section 5) | none | reading only, and the journal names the app |
 | The app is outside a sandbox, or has no entry | none: nothing would hold the app to it | the plain path |
-| An app in a sandbox that has the person's folder, to read and write | none, for the same reason | the plain path in Home; elsewhere the right to save |
+| An app in a sandbox that has the person's folder, to read and write | none, for the same reason | the plain path in Files; elsewhere the right to save |
 | The person cannot write some of the chosen items | as above: it stays as it is | each item with its own right: the app may save those that the person can write, and only reads the others (the owner, 2026-12-30, on T659) |
 | The person cannot write any of them | the same | reading only |
 
@@ -500,16 +513,16 @@ The request to Files has `access` where the choice can be kept, and only there (
 **How the service knows** (decided, the kit coordinator):
 
 - **In a sandbox:** the app's installed entry has `X-Flatpak`, which Flatpak writes into each entry that it installs (read).
-- **What it reaches by itself:** the service asks Flatpak for `~/user`, with `flatpak info --file-access`, right after the entry and within the same 5 seconds. The front end asks the same of each chosen item, and gives an app that reaches it the plain path, whatever the answer said about writing (tried). So the dialog would promise what nothing keeps.
+- **What it reaches by itself:** the service asks Flatpak for `~/files`, with `flatpak info --file-access`, right after the entry and within the same 5 seconds. The front end asks the same of each chosen item, and gives an app that reaches it the plain path, whatever the answer said about writing (tried). So the dialog would promise what nothing keeps.
 - **An app that may only read there has the choice.** It is held to reading by its own right, and saves through what it is given (tried).
 - **The question names the branch and the architecture that the entry starts.** If another branch of the app is the one running, the answer is still the entry's.
 - **The answer counts only from a Flatpak that ends well,** and only its first 64 bytes. One that still runs when the 5 seconds are over is ended, so the next app's entry has its turn. Where the kernel does not let go of it, it keeps one of the four places: accepted.
 - **An entry of the person's own counts in place of the installed one,** also when it lacks Flatpak's word. The app then counts as one outside a sandbox: no choice, and it may save.
 - **What it costs** (measured in a Linux machine with Flatpak 1.18.6, under the lines of this service's unit): 5 to 10 ms, and some 10 MB for that moment.
-- **Who has the choice today** (read): on the TEST image hardly any app, for all installed ones are given `~/user`. A product image has no list of what apps may be given yet, so there no app has a folder, and each one in a sandbox has the choice. `~/user` is to become the person's yes for each app (D190), and the choice then shows for those that were told no.
+- **Who has the choice today** (read): on the TEST image hardly any app, for all installed ones are given `~/files`. A product image has no list of what apps may be given yet, so there no app has a folder, and each one in a sandbox has the choice. `~/files` is to become the person's yes for each app (D190), and the choice then shows for those that were told no.
 - **Why the person's choice holds in every folder** (read, not seen on an image): an app that had one folder by itself, Downloads or a disk, would get the plain path there and could save, whatever the person chose. In our image none has:
   - Its override for all apps drops every folder that an app's own manifest names.
-  - What a later override or the command line names is cut by the permission ceiling, which lets through `~/user` as a whole and the two style files, and nothing inside `~/user`.
+  - What a later override or the command line names is cut by the permission ceiling, which lets through `~/files` as a whole and the two style files, and nothing inside `~/files`.
   - It is not so with a Flatpak that lacks this ceiling, nor once an app can be granted a single folder. Asking Flatpak for the chosen folder too would not help the person: by then the dialog has closed.
 
 ### Folders
@@ -558,7 +571,7 @@ interface OpenRequest {
 - **Where the request has no `access`, Files shows nothing about reading only,** not even as a fixed sentence (decided, the kit coordinator). That a viewer can only read is not the person's concern.
 - **An item that the person cannot write** is Files' to find out, for the Read Only column that the list has where the folder holds one (the owner, 2026-12-30, on T659). It changes nothing else in the dialog: of several, each keeps its own right. The service looks again at what was chosen (section 5).
 - **Folders are in the interface already:** `picks: "folders"`, and `openFolders` and `openSeveralFolders` in `serves`. The folder that is shown is the item with the empty name.
-- **New for folders:** `pinChoice` goes by the list in section 5 and answers `notAllowed` for a folder that no app is given, Home as a whole among them. The dialog is still open then, and Files needs no list of its own.
+- **New for folders:** `pinChoice` goes by the list in section 5 and answers `notAllowed` for a folder that no app is given, Files as a whole among them. The dialog is still open then, and Files needs no list of its own.
 
 | The app's code | A request with `access` | A request for folders |
 | --- | --- | --- |

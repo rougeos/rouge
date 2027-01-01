@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T06:04Z
-blocked: Waiting for the Air check on image 34. Repeat the unreadable folder check when a test image carries desktop 84 with T2848.
+updated: 2027-01-01T15:19Z
+blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.
 parent: T1709
 ---
 
@@ -17,7 +17,7 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 ## Done when
 
 - [x] Identify the request and agree with Kit how to distinguish it from ordinary launches and other folder requests.
-- [ ] Check the first window, a second one with the original selection intact, and an unavailable folder. Check launching Files normally still works.
+- [x] Check the first window, a second one with the original selection intact, and an unavailable folder. Check launching Files normally still works.
 
 ## Log
 
@@ -85,3 +85,18 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-31T03:28Z blocked: Waiting for the Air check on image 34. Repeat the unreadable folder check when a test image carries desktop 84 with T2848.
 - 2026-12-31T06:03Z OS published 7ce0fed8bb. Mac has the request to check Downloads and Home during the next Air visit. The fix for a rejected folder still needs an image carrying desktop 84.
 - 2026-12-31T06:04Z Mac confirmed the Air visit after build 52912880619 passes and the owner approves updating the laptop. This includes T2769’s window sizes.
+- 2026-12-31T08:20Z Mac confirmed the physical Air now runs image 34 with desktop 82. The next Air update with desktop 84 or later will cover the dock and the repaired focus after a refused folder together.
+- 2026-12-31T08:20Z blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.
+- 2026-12-31T10:52Z The released image 35 uses c21330eeac, desktop 83. I checked the compositor. The unopened message is absent there and present in desktop 84 on main at fe5e9bc3b7 and image 36 candidate a5f51c6c77. The fix was written in e84a0bf2b0. The earlier reference 41a5315ed3 is the final test change.
+  - Keep the next Air visit for the real check. Type immediately in Home after an unreadable folder fails. Separately, switch to another window and check that typing goes there.
+- 2027-01-01T01:57Z i37-files: TEST image 37 on x86_64 (run 53071312429): Open Folder opens a new window and the first keeps its selection; after an unreadable folder, typing at once reaches the window in use, also after switching windows. arm64 checked only the new window and kept selection.
+- 2027-01-01T01:58Z I read both logs of TEST image 37. Open Folder in the dock opened a new window on both processors, and the first window kept its folder and selection. On x86_64 (53071312429) an unreadable folder opened no window, and typing reached the window in use, also after switching windows.
+  - On arm64 the unreadable folder was not checked, because the script stopped on an old folder name.
+  - Left: that case on arm64, on the first image with desktop 88, and the Air.
+- 2027-01-01T08:38Z i38-files: TEST image 38: dock Open Folder opens a new window, the first keeps its selection, and after an unreadable folder typing reaches the window in use, on arm64 (local VM) and x86_64 (run 53102511466). Not repeated on 38: Open Folder with no window open, a missing folder; the M1 Air.
+- 2027-01-01T08:39Z The cases that are left on a test machine are on the list for image 39 (build/apps/image39-plan.md). The M1 Air steps stay with the Mac team.
+- 2027-01-01T10:35Z i39-files, TEST image 39 x86_64 (run 53123342089): Open Folder with no window (Files running unseen, and not running) opens one Downloads window; with one open, a second one, the first keeping folder and selection. A folder gone while the card is up: its tile leaves the dock at once, nothing opens, nothing is said (twice, both cases). arm64 not run yet.
+- 2027-01-01T12:12Z On the M1 Air, image 39: the card opens and offers Open Folder. Return on it does nothing, in virtual machines too; the pointer works. With Kit: T3048.
+- 2027-01-01T12:16Z i39-files, TEST image 39 arm64: Open Folder with no window, with one and with the folder gone behaves as on x86_64 (9 of 9).
+- 2027-01-01T15:19Z Line 2 is true on both processors by what was already seen: TEST image 38 (run 53102511466 and an arm64 VM) for the first and second window, kept selection and an unreadable folder; image 39 both for a gone folder; image 40 x86_64 (53135060070) for Open Folder with the renamed folders. What is left, the Air and Return (T3048), is not a Done when line.
+- 2027-01-01T15:19Z checked: Check the first window, a second one with the original selection intact, and an unavailable folder. Check launching Files normally still works.

@@ -18,8 +18,15 @@ export const isTerminalCheck = existsSync(join(data, "terminal-check"));
 const PROGRAM = String.raw`IFS= read -r -d $'\r' line; printf %s "$line" > typed; printf '\033[41m\033[2J'; exec sleep 600`;
 
 export const TerminalCheck: FC = () => {
-  const terminal = useTerminal();
   const input = useRef<NodeJS.WritableStream | undefined>(undefined);
+  const terminal = useTerminal({
+    onInput: async bytes => {
+      input.current?.write(bytes);
+      return "written";
+    },
+    onTitleChange: () => {},
+    onBell: () => {},
+  });
 
   useEffect(() => {
     const program = spawn("/usr/bin/bash", ["-c", PROGRAM], { cwd: data, stdio: ["pipe", "pipe", "inherit"] });
@@ -36,14 +43,8 @@ export const TerminalCheck: FC = () => {
         <TerminalView
           terminal={terminal}
           label="Terminal check"
-          onInput={async bytes => {
-            input.current?.write(bytes);
-            return "written";
-          }}
           onResize={async () => "written"}
           onInputRefused={() => {}}
-          onTitleChange={() => {}}
-          onBell={() => {}}
           onOpenLink={() => {}}
         />
       </Column>

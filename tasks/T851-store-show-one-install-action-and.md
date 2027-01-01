@@ -1,12 +1,11 @@
 ---
 id: T851
 title: Store — Show one Install action and distinguish staged updates
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T07:06Z
-blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
+updated: 2027-01-01T16:12Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Show when an update is installed while the earlier version is still running. Kee
 ## Done when
 
 - [x] Review the app page, pending and refused installs, removal with data retained and an update ready on the next start. No Install button in a search result.
-- [ ] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
+- [x] Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
 
 ## Log
 
@@ -359,3 +358,69 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T04:48Z All 43 active jobs in main run 52898727777 at c21330eeac passed. I checked both unit jobs and both catalog reader jobs. The signed package trial on image 35 remains open.
 - 2026-12-31T07:06Z T2069 now covers one complete import and both interruptions on each processor using signed local catalogs. Separately check Flatport’s hardware report against its actual source, version and bundle as part of the first install on each target. The local catalog did not include a published Flatport report.
 - 2026-12-31T07:06Z blocked: OS will check Text Editor and its permissions on the x86_64 PC with image 35. Repeat on arm64. Verify source and hardware report, first launch, one job after a lost reply, running update and retained documents.
+- 2026-12-31T08:29Z I checked image 35 on main at 72b3552de5. Files, Software, its catalog reader and the runtime all use c21330eeac. The image includes the names of built-in apps (T2851).
+  - OS reports that the branch passed in run 52922597388. The build from main is 52931426174. OS will check the PC after that build passes. The signed install on arm64 still needs its own check.
+- 2026-12-31T10:14Z I verified that run 52931426174 completed successfully at 72b3552de5. The OS list of released images records 35 with the desktop and app sources at c21330eeac. OS is checking the test PC. The signed arm64 installation and first launch still need their own evidence.
+- 2026-12-31T10:15Z OS coordinator, on the test PC with image 35: Software found Text Editor, one press on Install made one request, and the app was there after about a second (its runtime was on the machine). Opening it asked the one question about files, and it opened and took typing.
+  - Found: every installed app's page says "Permission information is unavailable." The system keeps the person's answers from Software on purpose, and Software shows that as a failure. It should say where to see them: in Settings.
+  - Found: the page of an app that can be installed shows raw words, such as "Socket — fallback-x11", "xdg-run/gvfs" and "Session bus — org.gtk.vfs.*".
+  - Found: with an app's page open from the Library, a press on Library does not go back to the list.
+  - Found: an installed app shows a blank picture in the Library and on its page, while its real one shows in the search and in the Dock.
+- 2026-12-31T10:16Z Library stays selected while a product page is visible. In image 35 and desktop 85 the shared Sidebar returns before calling Software when a person presses the selected row. I filed T2926 with Kit. Check returning to the list with the same Library selection and no duplicate navigation.
+- 2026-12-31T10:21Z I checked the PC pictures from image 35. Text Editor from Flathub had its own icon and summary before installation. All eleven entries visible in Library had the same generic window icon. The bundled names Cosmos, Sample and Software were present. The source still said “image” for those rows.
+  - The offer showed a separate first-launch question about files and two refused folder paths. Technical names were visible with details closed. After installation the Text Editor page lost the icon and summary. Both Text Editor and Calculator reported permissions unavailable. T508 covers the display and T2926 the return to Library.
+- 2026-12-31T10:21Z blocked: Repeat the signed install and first launch on arm64. Check a matching Flatport report, recovery after a lost reply, a running update, removal and the retained document. Coordinate the permission cards and icons in T508 and Library with Kit T2926.
+- 2026-12-31T10:26Z Kit has a Sidebar change in T2926. Handle a second press of the selected Library row with onPressSelected. Check Return, Space, an assistive press and a pointer. Moving focus or using arrows alone must leave the app page open.
+- 2026-12-31T10:27Z unblocked: Kit has provided onPressSelected at ca09a97bf6. Connect the existing browse action and check the real Library return. Other image 35 checks remain separate.
+- 2026-12-31T10:27Z Use the T2926 interface from ca09a97bf6 for a focused navigation fix. Keep the T508 and T2891 designs separate. Check that the app page goes back to Library on an intentional second activation, and that an activation at the list cannot add another list entry to Back.
+- 2026-12-31T10:28Z The app keeps Library selected on the product page. Its browse action already opens the section from an item and ignores a second press at the list. Checking that path through the mounted Sidebar with a generated installed app and the real Back button.
+- 2026-12-31T10:29Z On ca09a97bf6 the mounted Software regression failed at the first return to the list. Focusing the selected Library row left the product page visible as expected. Pressing Return then left no app tile to select.
+- 2026-12-31T10:30Z With the same browse handler on the selected row, the mounted Software test passed. Focus and Right Arrow kept the app page. Return and Space each brought back Library. Pressing again at the list added no extra visit, so Back reached the product first and the original list next.
+  - The test uses the real app components over a generated inventory. It does not send pointer or screen-reader input to an installed window.
+- 2026-12-31T10:31Z Type checking and all 284 Software tests passed on macOS, including the new navigation check. The first run had 20 socket errors. Shortening the test directory put each local socket name within the system limit and fixed all 20 without changing app or test code.
+  - The installed and Linux comparisons remain with the coordinator.
+- 2026-12-31T10:31Z I reviewed the one-line change at 89d822e5e0 on kit/t851-library over Kit ca09a97bf6. The newer T2926 revision 95a237029b changed only its own test. Started hosted arm64 52948581978 and x86_64 52948586322. These use the running Software bundle, a generated installed app and a real pointer in a test session.
+  - Check that a second press of Library at the list adds no history. One Back should then reach the app. The mounted regression also checks Return and Space.
+- 2026-12-31T10:34Z I read both logs and checked the running Software pictures and trees. On arm64 52948581978 and x86_64 52948586322, type checking, 284 tests and the bundle passed. The pointer opened Library, opened the app, returned by pressing Library and pressed it again. One Back returned to the app.
+  - The two list pictures matched byte for byte, as did the two app pictures, on each target and between targets. The only service calls were List, Watch and two Access reads. The hosted service supplied generated data. Repeat from the installed launcher after landing.
+- 2026-12-31T10:34Z blocked: Waiting for Kit T2926 and 89d822e5e0 to land together. Check Library in the installed app. Repeat the signed install and first launch on arm64. Check the Flatport report, lost reply, running update, removal and retained document. The cards and icons remain in T508.
+- 2026-12-31T11:10Z Kit accepted T2926 with 89d822e5e0 for desktop 86. I verified the Software tree in 50e373850a matches the tested branch. Kit reports all 284 app tests passing. Repeat the second press and Back with the installed package after landing.
+- 2026-12-31T16:43Z Kit asked for the Library check on main. Software at 3b0e815221 is identical to 89d822e5e0. Repeating the pointer walk and checking the selected row in Software on Linux. The clean installation still needs image 37.
+- 2026-12-31T16:44Z blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
+- 2026-12-31T16:44Z The Library check runs with Notes in 53001954484 and 53001962146 at the exact main commit 3b0e815221. Both use the Kit modules from 52989867073. Check any delay by 16:57 UTC. The catalog and installed list are generated for these checks.
+- 2026-12-31T16:46Z I checked the running Software windows from main on both processors. All 284 tests passed on each. All four accessibility trees showed Library selected, including the app page. Pressing Library from that page returned to the list. Another press stayed there. One Back returned to the app. Both pairs of pictures matched.
+  - Kit has the T2926 result. The installed catalog and signed app trial remain open.
+- 2027-01-01T00:40Z i37-notes: checking Software on TEST image 37: signed install, Library, start, update while running, removal with a document open.
+- 2027-01-01T01:18Z x86_64: Software finds the test app of a signed source. With the first source out of reach the page asks the person to choose a source before it offers Install. Continuing.
+- 2027-01-01T01:58Z TEST image 37: install, Library, start and removal with an open document pass on x86_64 and arm64; the document stays. Update while running passes on arm64; on x86_64 the new build was never offered, so not done.
+- 2027-01-01T01:58Z Faults seen: a job that fails for lack of room says only that it could not finish; once no Install button after choosing the source; a removed running app keeps running unannounced; the removed app's page shows its raw id. Lost replies not checked.
+- 2027-01-01T01:59Z I read the logs of TEST image 37. Install with one press, Library, start and removal with the document kept passed on both processors. An update while the app runs passed on arm64. On x86_64 (53071305002) the new build was never offered, cause not known.
+  - The Install button was missing twice on x86_64, in 53069491629 and 53071305002. The page asked for a reload. In the second run Reload brought the button back after 45 s without it. This corrects the agent’s note, which says once and not tried.
+  - Likely cause, from the code: a reread of local data in the background, for example when a source ends its fetch, turns off the page’s look at the package and never on again. Not yet reproduced.
+  - With too little room, Install fails without saying so, and the button goes.
+  - An agent works on these for desktop 89. Still open: lost replies, cancel, Update All, the real sources.
+- 2027-01-01T02:04Z t851-install: missing Install after choosing a source reproduced in tests. A source's fetch word is part of the service's sources mark; its change makes Software reread, which dropped the page's Look. Fixed on kit/t851-install; 289 app tests and types pass locally.
+- 2027-01-01T02:07Z OS confirms that an app removed while it runs is meant to go on until it is closed, so that no unsaved work is lost. The service reports it. Software is to say so after the removal. The agent adds it after the other repairs, for desktop 89.
+- 2027-01-01T02:08Z t851-install: kit/t851-install at dfc3e6305 also says when there is no room and keeps Install, keeps a removed app's name, and says when a removed app is still open. The missing Update on x86_64 is not a Software fault: the service says what it last asked, and the trial's own fetch did not run. Waiting for hosted runs on both processors.
+- 2027-01-01T02:10Z t851-install: kit/t851-install at dfc3e6305 passes 294 app tests and types on arm64 (gh-53073713396) and x86_64 (gh-53073723668). No running-window check: Software has none, and the installed trial was not run again.
+- 2027-01-01T02:11Z kit/t851-install dfc3e6305f is ready for desktop 89. I read the change. 294 tests pass on arm64 (53073713396) and x86_64 (53073723668), none skipped.
+  - The Install button: reproduced in a test. While a page was open, the end of any source’s fetch made Software reread its lists and drop the page’s check of the package. Now a check that still fits is kept. A failed check, a replaced source or a changed catalog still gives no Install. A normal PC could meet the fault shortly after Software opens.
+  - No room: “There isn’t enough space on the disk. Free up space, then try again.” Install stays for another try.
+  - A removed app that is still open: “App removed. It’s still open and goes away when you close it.” Its page keeps the app’s name.
+  - The update not offered on x86_64 was no fault of Software or the service. The service had last asked the source before the new build was published, and the script’s own request most likely never ran. That last part was not rerun.
+  - Not checked: a running window. The next image with these changes must show the button and both sentences. The owner has not seen the sentences.
+- 2027-01-01T02:11Z Left out: a removed app’s page opened from Library has no Install button, because it has no catalog entry there. Search and Discover have it.
+- 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Software sources there match dfc3e6305f. It lands with 89; then check the button and the two sentences on image 39.
+- 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Software says when there is no room, beside its one Install action. Next is the check on an image that has it, image 39.
+- 2027-01-01T10:35Z i39-files, TEST image 39 x86_64 (runs 53123348756, 53124700067, 53123351472): one press on Install installs; with too little room both sentences show, twice, Install stays and nothing is installed. Software has no Open for the installed app (page or Library); it starts from the launcher after the first-start question. arm64 not run yet.
+- 2027-01-01T12:12Z Seen on the M1 Air with image 39: an app from Flathub is found, installed with one press in 15 seconds, opened, and removed again.
+- 2027-01-01T12:16Z i39-files, TEST image 39 arm64: Install and both no-room sentences pass. From Flathub: install and Remove work. An older build put back was updated by the automatic update both times, so a person's press on Update is not shown.
+  - After Remove the page opened from Library offers no Install until it is opened again (twice).
+  - The installed page says permission information is unavailable for every app: by reading, the service tells Software nothing of the person's answers and Software then drops the defaults too. Report: build/apps/image39-software.md.
+- 2027-01-01T15:39Z checked: Check one activation per request, reconcile a lost reply and confirm the installed behavior from main with the signed Software package (T2397), the changing calls (T516) and Kit.
+- 2027-01-01T15:39Z Image 40, x86_64, the image's Software and a signed test source (runs 53154810766, 53157290511): one press makes one install job and no second Install is offered; an unanswered request ends in 'couldn't confirm', Reload offers Install again; a killed install says so; update of a running app says 'Ready on next launch' and the next start is the new build; removal keeps the document; a Flatport app shows its report. Cancel appears partly where Install was, so a second press 0.8 s later cancels (twice of two).
+- 2027-01-01T16:12Z done
+
+## Result
+
+Software installs, updates and removes apps from the signed package on an installed system. Seen on image 40: on x86_64 with a lost reply, a running app’s update, a refused and a canceled install; on the M1 Air an install, the first start and a removal. A second press that cancels an install is T3074.

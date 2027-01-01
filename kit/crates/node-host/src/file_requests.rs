@@ -151,7 +151,7 @@ use kit_core::file_requests::choice::Picked;
 #[cfg(target_os = "linux")]
 impl From<NativePicked> for Picked {
     fn from(picked: NativePicked) -> Picked {
-        use kit_core::file_requests::choice::{Shown, home};
+        use kit_core::file_requests::choice::{Shown, files_folder};
         use std::os::unix::ffi::OsStringExt;
         let shown = |shown: NativeShown| match shown {
             NativeShown { identity: Some(identity), .. } => Shown::Identified(identity.to_vec()),
@@ -163,7 +163,7 @@ impl From<NativePicked> for Picked {
             folder_shown: shown(picked.folder_shown),
             items: picked.names.iter().map(|name| name.to_vec()).zip(picked.shown.into_iter().map(shown)).collect(),
             are_folders: picked.are_folders,
-            home: home(),
+            files: files_folder(),
             may_be_new: picked.may_be_new,
             held: Vec::new(),
         }

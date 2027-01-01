@@ -21,13 +21,14 @@ function standIn() {
     terminalSetSize: () => {},
     terminalAnswered: (_id, ticket, took) => calls.push(`answered ${ticket} ${took}`),
     terminalAct: (_id, action) => calls.push(action),
+    terminalPasteAnswered: (_id, ticket, isPasted) => calls.push(`paste ${ticket} ${isPasted}`),
     terminalClose: () => calls.push("close"),
   };
   return { host: () => host, calls, tell: news => ((latest = Math.max(latest, news.ticket ?? 0)), tell({ reset: resets, ...news })) };
 }
 
 /** A view's listeners. */
-const listeners = over => () => ({ onResize: async () => "written", onInputRefused() {}, onCopy() {}, onOpenLink() {}, ...over });
+const listeners = over => () => ({ onResize: async () => "written", onInputRefused() {}, onCopy() {}, onOpenLink() {}, onConfirmPaste: async () => false, ...over });
 /** A session with the hook mounted, with what the hook listens with. */
 function mounted(native, over) {
   const session = makeTerminalSession(native.host, "t", () => ({ onInput: async () => "written", onTitleChange() {}, onBell() {}, ...over }));
@@ -257,4 +258,196 @@ test("a call that throws is over, and the next one still goes", async () => {
   assert.doesNotThrow(() => native.tell({ is: "input", ticket: 5, bytes }));
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(native.calls.slice(2), ["answered 5 over"]);
+});
+
+test("the app is asked about a paste with the number of lines, and only its yes is a yes", async () => {
+  const said = [
+    [async () => true, true],
+    [async () => false, false],
+    [async () => "yes", false],
+    [() => Promise.reject(new Error("closed")), false],
+    [
+      () => {
+        throw new Error("not ready");
+      },
+      false,
+    ],
+  ];
+  for (const [onConfirmPaste, isPasted] of said) {
+    const native = standIn();
+    const session = mounted(native);
+    const asked = [];
+    session.attach(listeners({ onConfirmPaste: paste => (asked.push(paste), onConfirmPaste()) }));
+    native.tell({ is: "confirmPaste", ticket: 3, lines: 2 });
+    await turn();
+    assert.deepEqual(asked.map(paste => [paste.lines, paste.signal.aborted]), [[2, false]]);
+    assert.deepEqual(native.calls.slice(2), [`paste 3 ${isPasted}`]);
+  }
+});
+
+test("a paste asked of a view that is gone is a no, and the next one is not asked", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  const asked = [];
+  const hears = () => listeners({ onConfirmPaste: async paste => (asked.push(paste), true) });
+  const detach = session.attach(hears());
+  detach();
+  session.attach(hears());
+  // Said before the view went, delivered after the next one came.
+  native.tell({ is: "confirmPaste", ticket: 1, lines: 2 });
+  await turn();
+  assert.deepEqual(asked, []);
+  assert.deepEqual(native.calls.slice(-1), ["paste 1 false"]);
+});
+
+test("a dropped paste aborts its signal, and an answer after that is for nobody", async () => {
+  const ways = {
+    reset: ({ session }) => session.handle.reset(),
+    "the input is over": ({ native }) => native.tell({ is: "pasteDropped", ticket: 1 }),
+    "the view goes": ({ detach }) => detach(),
+    "the hook goes": ({ end }) => end(),
+  };
+  for (const [way, drop] of Object.entries(ways)) {
+    const native = standIn();
+    const session = makeTerminalSession(native.host, "t", () => ({}));
+    const end = session.hold();
+    let paste, answer;
+    const detach = session.attach(listeners({ onConfirmPaste: given => ((paste = given), new Promise(resolve => (answer = resolve))) }));
+    native.tell({ is: "confirmPaste", ticket: 1, lines: 2 });
+    assert.equal(paste.signal.aborted, false, way);
+    drop({ native, session, detach, end });
+    await turn();
+    assert.equal(paste.signal.aborted, true, way);
+    answer(true);
+    await turn();
+    assert.deepEqual(native.calls.filter(call => call.startsWith("paste ")), [], way);
+  }
+});
+
+test("an answered paste's signal does not abort", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  let paste;
+  const detach = session.attach(listeners({ onConfirmPaste: async given => ((paste = given), true) }));
+  native.tell({ is: "confirmPaste", ticket: 1, lines: 2 });
+  await turn();
+  session.handle.reset();
+  native.tell({ is: "pasteDropped", ticket: 1 });
+  detach();
+  assert.equal(paste.signal.aborted, false);
+  assert.deepEqual(native.calls.filter(call => call.startsWith("paste ")), ["paste 1 true"]);
+});
+
+test("a paste that was dropped before its question came is never asked about, and the next one is", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  const asked = [];
+  session.attach(listeners({ onConfirmPaste: async paste => (asked.push(paste.lines), true) }));
+  native.tell({ is: "pasteDropped", ticket: 1 });
+  native.tell({ is: "confirmPaste", ticket: 1, lines: 2 });
+  await turn();
+  assert.deepEqual(asked, []);
+  native.tell({ is: "confirmPaste", ticket: 2, lines: 3 });
+  await turn();
+  assert.deepEqual(asked, [3]);
+  assert.deepEqual(native.calls.filter(call => call.startsWith("paste ")), ["paste 2 true"]);
+});
+
+const big = { columns: 100, rows: 30 };
+/** Whether a promise has settled, and with what. */
+function watch(promise) {
+  const seen = {};
+  void promise.then(value => Object.assign(seen, { isDone: true, value }), () => Object.assign(seen, { isDone: true, isRejected: true }));
+  return seen;
+}
+
+test("the view's size is had at its first layout, then at once, and the latest after a change", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  const first = watch(session.handle.measured());
+  session.attach(listeners());
+  await turn();
+  assert.deepEqual(first, {});
+  native.tell({ is: "measured", ...big });
+  await turn();
+  assert.deepEqual(first, { isDone: true, value: big });
+  assert.deepEqual(await session.handle.measured(), big);
+  native.tell({ is: "measured", columns: 101, rows: 30 });
+  assert.deepEqual(await session.handle.measured(), { columns: 101, rows: 30 });
+  // It asked the native module for nothing but what the view did.
+  assert.deepEqual(native.calls, ["open", "shown"]);
+});
+
+test("the wait for a size ends without one when its signal aborts or the hook goes", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t", () => ({}));
+  const end = session.hold();
+  const closed = new AbortController();
+  const aborted = watch(session.handle.measured(closed.signal));
+  const kept = watch(session.handle.measured());
+  closed.abort();
+  await turn();
+  assert.deepEqual(aborted, { isDone: true, value: undefined });
+  assert.deepEqual(kept, {});
+  end();
+  await turn();
+  assert.deepEqual(kept, { isDone: true, value: undefined });
+  assert.equal(await session.handle.measured(), undefined);
+  // Nothing was opened for any of it.
+  assert.deepEqual(native.calls, []);
+  // Back, as a part that React hid and shows again: it waits anew.
+  session.hold();
+  const again = watch(session.handle.measured());
+  await turn();
+  assert.deepEqual(again, {});
+});
+
+test("an aborted signal gets no size, also when there is one", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  session.attach(listeners());
+  native.tell({ is: "measured", ...big });
+  assert.equal(await session.handle.measured(AbortSignal.abort()), undefined);
+});
+
+test("a reset and a view that goes before its layout leave the wait, and the next view ends it", async () => {
+  const native = standIn();
+  const session = mounted(native);
+  const size = watch(session.handle.measured());
+  const detach = session.attach(listeners());
+  detach();
+  session.handle.reset();
+  await turn();
+  assert.deepEqual(size, {});
+  session.attach(listeners());
+  // Told before the reset: the view's size holds for any session.
+  native.tell({ is: "measured", reset: 0, ...big });
+  await turn();
+  assert.deepEqual(size, { isDone: true, value: big });
+});
+
+test("whether something is selected is told as it changes, and a reset and the end take it away", () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t", () => ({}));
+  const end = session.hold();
+  session.handle.goLive();
+  const heard = [];
+  const stop = session.handle.onSelectionChange(() => heard.push(session.handle.hasSelection()));
+  assert.equal(session.handle.hasSelection(), false);
+  // Told twice, one change.
+  native.tell({ is: "selection", isSelected: true });
+  native.tell({ is: "selection", isSelected: true });
+  native.tell({ is: "selection", isSelected: false });
+  native.tell({ is: "selection", isSelected: true });
+  session.handle.reset();
+  // One of before the reset, which arrives after it.
+  native.tell({ is: "selection", isSelected: true, reset: 0 });
+  assert.deepEqual(heard, [true, false, true, false]);
+  native.tell({ is: "selection", isSelected: true });
+  stop();
+  native.tell({ is: "selection", isSelected: false });
+  assert.deepEqual(heard, [true, false, true, false, true]);
+  native.tell({ is: "selection", isSelected: true });
+  end();
+  return turn().then(() => assert.equal(session.handle.hasSelection(), false));
 });

@@ -13,11 +13,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
-    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, OpenError, OpenFolderError,
-    RecordError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which,
+    Copied, CopyControl, CopyError, CopyPhase, CreateFolderError, Held, Holds, Identities, IdentityError, Item, LinkTarget, MoveError, NotKept, OpenError, OpenFolderError,
+    Reason, RecordError, Removal, RemoveControl, RemoveError, RenameError, Side, Still, Ticket, TrashError, TrashRecord, Unavailable, Unproven, Which, node_number,
 };
 use napi::bindgen_prelude::*;
-use napi::{Env, Task};
+use napi::{Env, JsDeferred, Task};
 use napi_derive::napi;
 
 /// The directory a call was given, as a descriptor of its own: duplicated at the call, on the
@@ -194,10 +194,13 @@ pub struct OpenRefusal {
     pub errno: Option<i32>,
 }
 
-/// What the file was when it was opened, under the names Node's `fstat` gives with `bigint`.
+/// What the file was when it was opened, under the names and with the values Node's `fstat` gives
+/// with `bigint`.
 #[napi(object)]
 pub struct FileFacts {
+    /// Signed, as Node's: negative for a number from 2^63 up (`kit_core::fs::node_number`).
     pub dev: BigInt,
+    /// Signed, as `dev`.
     pub ino: BigInt,
     pub size: BigInt,
     pub mtime_ns: BigInt,
@@ -228,8 +231,8 @@ impl OpenedFile {
     pub fn facts(&self) -> FileFacts {
         let ns = |seconds: i64, rest: i64| BigInt::from(i128::from(seconds) * 1_000_000_000 + i128::from(rest));
         FileFacts {
-            dev: self.facts.dev().into(),
-            ino: self.facts.ino().into(),
+            dev: node_number(self.facts.dev()).into(),
+            ino: node_number(self.facts.ino()).into(),
             size: self.facts.size().into(),
             mtime_ns: ns(self.facts.mtime(), self.facts.mtime_nsec()),
             ctime_ns: ns(self.facts.ctime(), self.facts.ctime_nsec()),
@@ -838,6 +841,7 @@ pub struct TrashRecordAnswer {
     pub deleted_at: Option<String>,
     pub parent: Option<Uint8Array>,
     pub item: Option<Uint8Array>,
+    pub is_partial: Option<bool>,
     pub errno: Option<i32>,
 }
 
@@ -858,13 +862,22 @@ impl Task for ReadTrashRecord {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<TrashRecordAnswer> {
-        let of = |kind: &str| TrashRecordAnswer { kind: kind.into(), path: None, deleted_at: None, parent: None, item: None, errno: None };
+        let of = |kind: &str| TrashRecordAnswer {
+            kind: kind.into(),
+            path: None,
+            deleted_at: None,
+            parent: None,
+            item: None,
+            is_partial: None,
+            errno: None,
+        };
         Ok(match output {
             Ok(record) => TrashRecordAnswer {
                 path: record.path.map(|p| OsStringExt::into_vec(p).into()),
                 deleted_at: record.deleted_at,
                 parent: record.parent.map(Into::into),
                 item: record.item.map(Into::into),
+                is_partial: Some(record.is_partial),
                 ..of("read")
             },
             Err(RecordError::Missing) => of("missing"),
@@ -881,6 +894,150 @@ impl Task for ReadTrashRecord {
 #[napi]
 pub fn read_trash_record(trash: i32, name: Uint8Array) -> AsyncTask<ReadTrashRecord> {
     AsyncTask::new(ReadTrashRecord { trash: duplicate(trash), name: name.to_vec() })
+}
+
+/// What a running removal shares with the thread that shows it, for one removal; one that is
+/// dropped, as when its app ends, stops it.
+#[napi]
+pub struct NativeRemoveControl {
+    control: Arc<RemoveControl>,
+}
+
+/// The entries removed, of those listed so far.
+#[napi(object)]
+pub struct RemoveProgress {
+    pub removed: f64,
+    pub listed: f64,
+}
+
+#[napi]
+impl NativeRemoveControl {
+    /// JavaScript thread.
+    #[napi(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> NativeRemoveControl {
+        NativeRemoveControl { control: Arc::new(RemoveControl::new()) }
+    }
+
+    /// JavaScript thread: asks the removal to stop; its promise tells how it ended.
+    #[napi]
+    pub fn cancel(&self) {
+        self.control.cancel();
+    }
+
+    /// JavaScript thread: reads two numbers, and waits for nothing.
+    #[napi]
+    pub fn progress(&self) -> RemoveProgress {
+        let (removed, listed) = self.control.progress();
+        RemoveProgress { removed: removed as f64, listed: listed as f64 }
+    }
+}
+
+impl Drop for NativeRemoveControl {
+    fn drop(&mut self) {
+        self.control.cancel();
+    }
+}
+
+/// How a removal ended, as the package reads it: `kind` is `removed` (with `entries` and
+/// `is_record_left`), `missing`, `changed`, `partial` (with `removed`, `listed` and `reason`: `kept`,
+/// `otherVolume` or `failed`), `stopped` (with the two counts) or `failed` (with `reason`: `noTrash`,
+/// `invalidName`, `otherVolume`, `unsupported`, `tooMany` or `system`). `errno` goes with a system's
+/// error.
+#[napi(object)]
+pub struct RemoveAnswer {
+    pub kind: String,
+    pub entries: Option<f64>,
+    pub is_record_left: Option<bool>,
+    pub is_marked: Option<bool>,
+    pub removed: Option<f64>,
+    pub listed: Option<f64>,
+    pub reason: Option<String>,
+    pub errno: Option<i32>,
+}
+
+impl RemoveAnswer {
+    fn of(kind: &str) -> RemoveAnswer {
+        RemoveAnswer { kind: kind.into(), entries: None, is_record_left: None, is_marked: None, removed: None, listed: None, reason: None, errno: None }
+    }
+
+    fn left(kind: &str, removed: u64, listed: u64, is_marked: bool) -> RemoveAnswer {
+        let counted = RemoveAnswer { removed: Some(removed as f64), listed: Some(listed as f64), ..RemoveAnswer::of(kind) };
+        RemoveAnswer { is_marked: Some(is_marked), ..counted }
+    }
+
+    fn from(removal: Removal) -> RemoveAnswer {
+        match removal {
+            Removal::Removed { entries, is_record_left } => {
+                RemoveAnswer { entries: Some(entries as f64), is_record_left: Some(is_record_left), ..RemoveAnswer::of("removed") }
+            }
+            Removal::Missing => RemoveAnswer::of("missing"),
+            Removal::Changed => RemoveAnswer::of("changed"),
+            Removal::Partial { removed, listed, is_marked, reason } => {
+                let (reason, errno) = match reason {
+                    Reason::Kept => ("kept", None),
+                    Reason::OtherVolume => ("otherVolume", None),
+                    Reason::Other(e) => ("failed", Some(errno(&e))),
+                };
+                RemoveAnswer { reason: Some(reason.into()), errno, ..RemoveAnswer::left("partial", removed, listed, is_marked) }
+            }
+            Removal::Stopped { removed, listed, is_marked } => RemoveAnswer::left("stopped", removed, listed, is_marked),
+            Removal::Failed { error } => {
+                let (reason, errno) = match error {
+                    RemoveError::NoTrash => ("noTrash", None),
+                    RemoveError::InvalidName => ("invalidName", None),
+                    RemoveError::OtherVolume => ("otherVolume", None),
+                    RemoveError::Unsupported => ("unsupported", None),
+                    RemoveError::TooMany => ("tooMany", None),
+                    RemoveError::Other(e) => ("system", Some(errno(&e))),
+                };
+                RemoveAnswer { reason: Some(reason.into()), errno, ..RemoveAnswer::of("failed") }
+            }
+        }
+    }
+}
+
+type SettleRemoval = Box<dyn FnOnce(Env) -> Result<RemoveAnswer> + Send>;
+
+fn settle(deferred: JsDeferred<RemoveAnswer, SettleRemoval>, removal: Removal) {
+    deferred.resolve(Box::new(move |_env| Ok(RemoveAnswer::from(removal))));
+}
+
+/// JavaScript thread: removes the item `name` of the open Trash folder `trash` (a descriptor) for
+/// good, only if it has the identity `item` and its record the identity `record` (kit_core::fs), on a
+/// thread of its own.
+#[napi(ts_return_type = "Promise<RemoveAnswer>")]
+pub fn remove_from_trash<'a>(
+    env: &'a Env,
+    trash: i32,
+    name: Uint8Array,
+    item: Uint8Array,
+    record: Option<Uint8Array>,
+    control: &NativeRemoveControl,
+) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<RemoveAnswer, SettleRemoval>()?;
+    let trash = duplicate(trash);
+    let (name, item, record) = (name.to_vec(), item.to_vec(), record.map(|r| r.to_vec()));
+    let control = control.control.clone();
+    // What settles the promise is sent to the thread once it runs, so that it is still here if none
+    // can be started: that is an answer like any other.
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    let started = std::thread::Builder::new().name("kit-remove".into()).spawn(move || {
+        let Ok(deferred) = receive.recv() else { return };
+        let removal = match trash {
+            Ok(trash) => kit_core::fs::remove_from_trash(trash.as_fd(), OsStr::from_bytes(&name), &item, record.as_deref(), &control),
+            Err(e) => Removal::Failed { error: RemoveError::Other(e) },
+        };
+        settle(deferred, removal);
+    });
+    match started {
+        Ok(_) => {
+            // The thread waits for it and has nothing to fail at before.
+            let _ = send.send(deferred);
+        }
+        Err(e) => settle(deferred, Removal::Failed { error: RemoveError::Other(e) }),
+    }
+    Ok(promise)
 }
 
 /// What a running copy shares with the thread that shows it. Made before the copy and given to it,
@@ -934,7 +1091,7 @@ impl Drop for NativeCopyControl {
 }
 
 /// How a copy ended, as the package reads it: `kind` is `copied` (with `completed_bytes` and
-/// `is_shared`), `exists` (with the two sizes if they are known), `missing`, `notRegular`,
+/// `is_shared` and `not_kept`), `exists` (with the two sizes if they are known), `missing`, `notRegular`,
 /// `otherItem`, `sourceChanged`, `canceled`, `unsupported`, `noSpace`, `invalidName` (with `name`, `from` or
 /// `to`, and `reason` as for the rename) or `failed` (with `side`, `from` or `to`, and the system's `errno`).
 #[napi(object)]
@@ -942,6 +1099,7 @@ pub struct CopyAnswer {
     pub kind: String,
     pub completed_bytes: Option<f64>,
     pub is_shared: Option<bool>,
+    pub not_kept: Option<Vec<String>>,
     pub incoming: Option<f64>,
     pub existing: Option<f64>,
     pub name: Option<String>,
@@ -956,6 +1114,7 @@ impl CopyAnswer {
             kind: kind.into(),
             completed_bytes: None,
             is_shared: None,
+            not_kept: None,
             incoming: None,
             existing: None,
             name: None,
@@ -1056,6 +1215,7 @@ fn start_copy<'a>(
                     Ok(copied) => CopyAnswer {
                         completed_bytes: Some(copied.bytes as f64),
                         is_shared: Some(copied.is_shared),
+                        not_kept: Some(words(copied.not_kept)),
                         ..CopyAnswer::of("copied")
                     },
                     Err(e) => CopyAnswer::refused(&e),
@@ -1064,6 +1224,60 @@ fn start_copy<'a>(
         })
         .map_err(|e| Error::from_reason(format!("no thread for the copy: {e}")))?;
     Ok(promise)
+}
+
+/// The words that the package gives for what a copy was not given.
+fn words(not_kept: NotKept) -> Vec<String> {
+    [(not_kept.attributes, "attributes"), (not_kept.access_list, "accessList")]
+        .into_iter()
+        .filter(|&(is_lost, _)| is_lost)
+        .map(|(_, word)| word.to_string())
+        .collect()
+}
+
+/// How giving a folder another's attributes ended: `kind` is `copied` (with `not_kept`) or `failed` (with
+/// `side`, `from` or `to`, and the system's `errno`).
+#[napi(object)]
+pub struct AttributesAnswer {
+    pub kind: String,
+    pub not_kept: Option<Vec<String>>,
+    pub side: Option<String>,
+    pub errno: Option<i32>,
+}
+
+pub struct CopyAttributes {
+    from: io::Result<OwnedFd>,
+    to: io::Result<OwnedFd>,
+}
+
+impl Task for CopyAttributes {
+    type Output = std::result::Result<NotKept, (Side, io::Error)>;
+    type JsValue = AttributesAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(match (&self.from, &self.to) {
+            (Ok(from), Ok(to)) => kit_core::fs::copy_attributes(from.as_fd(), to.as_fd()),
+            (Err(e), _) => Err((Side::Source, again(e))),
+            (_, Err(e)) => Err((Side::Destination, again(e))),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(match output {
+            Ok(not_kept) => AttributesAnswer { kind: "copied".into(), not_kept: Some(words(not_kept)), side: None, errno: None },
+            Err((side, e)) => {
+                let side = if side == Side::Source { "from" } else { "to" };
+                AttributesAnswer { kind: "failed".into(), not_kept: None, side: Some(side.into()), errno: Some(errno(&e)) }
+            }
+        })
+    }
+}
+
+/// JavaScript thread: gives the open folder `to` (a descriptor) the attributes, permissions and access
+/// lists of the open folder `from` (kit_core::fs).
+#[napi(ts_return_type = "Promise<AttributesAnswer>")]
+pub fn copy_attributes(from: i32, to: i32) -> AsyncTask<CopyAttributes> {
+    AsyncTask::new(CopyAttributes { from: duplicate(from), to: duplicate(to) })
 }
 
 /// What a call under way shares with the one who may give it up; one that is dropped, as when its app

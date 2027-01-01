@@ -66,6 +66,8 @@ What a person sees there first is the compositor's plain cover, with the chosen 
 
 After a wrong password the answer can have `password_set` ([26](26-account-service.md), section 18.5): how the password that counts now was set, for somebody who still types the one before. It is there only while that password counts, and only where it was not set with the one before. The lock's answer has it too.
 
+An account made by an earlier version is not opened ([26](26-account-service.md), section 2, D577): the list of people says `old_layout` for it, and a sign-in answers at once with that reason, before any password is checked.
+
 - `what` is `password_by_administrator`, `password_by_recovery_key` or `password_by_repair`. For a word that is not known here, the screen says that a new password was set.
 - `time` is in seconds since 1970. The screen shows the date.
 - `by` is who did it (`name`, `display_name`), for an administrator's alone.

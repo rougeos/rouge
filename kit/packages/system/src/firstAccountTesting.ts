@@ -10,6 +10,7 @@
 //   <Fakes fakes={[fake(useAccountSetup, setup.useFirstAccount)]}><Setup /></Fakes>
 import { useSyncExternalStore } from "react";
 import { firstAccountOver, type Connect, type FirstAccount, type FirstAccountRefusal, type SignInStep } from "./firstAccountOperation.ts";
+import { isFirstPrivacy } from "./privacyTesting.ts";
 
 /** `closed`: the connection ends with no answer. `never`: nothing more comes, and the stage stays. */
 type NoAnswer = "closed" | "never";
@@ -33,6 +34,8 @@ export interface FirstAccountScript {
   readonly delayMs?: number;
   /** After how long `confirming` and `signingIn` are slow: a minute if not given, as in the real one. */
   readonly slowMs?: number;
+  /** A system from before the privacy answers: it refuses a `create` that has any, as `request`. */
+  readonly isWithoutPrivacy?: boolean;
 }
 
 export interface FakeFirstAccount {
@@ -66,7 +69,8 @@ const FORMS: readonly (readonly [field: string, form: RegExp, reason: FirstAccou
 /** Why the service would not take this `create`. It alone judges whether a user is one of the system's
  *  own, how long a language or a keyboard may be, and whether a password can be set: one that is too
  *  long, or has the form of a recovery key, cannot. */
-function refusalOf(request: Readonly<Record<string, unknown>>, passwordLength: number): FirstAccountRefusal | undefined {
+function refusalOf(request: Readonly<Record<string, unknown>>, passwordLength: number, isWithoutPrivacy: boolean): FirstAccountRefusal | undefined {
+  if (request.privacy !== undefined && (isWithoutPrivacy || !isFirstPrivacy(request.privacy))) return "request";
   if (FORMS.some(([field]) => typeof request[field] !== "string")) return "request";
   const wrong = FORMS.find(([field, form]) => !form.test(String(request[field])));
   if (wrong) return wrong[2];
@@ -74,7 +78,7 @@ function refusalOf(request: Readonly<Record<string, unknown>>, passwordLength: n
 }
 
 export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAccount {
-  const { state = ["new"], create = ["key"], isKeyShownBefore = false, held, confirm = ["done"], signin = ["done"], delayMs = 0, slowMs } = script;
+  const { state = ["new"], create = ["key"], isKeyShownBefore = false, isWithoutPrivacy = false, held, confirm = ["done"], signin = ["done"], delayMs = 0, slowMs } = script;
   const sent: string[] = [];
   /** The script's word for the request that was just sent. */
   const next = <W extends string>(op: string, words: readonly W[]): W | "never" => {
@@ -127,7 +131,7 @@ export function fakeFirstAccount(script: FirstAccountScript = {}): FakeFirstAcco
       if (op === "confirm") return answer(next(op, confirm));
       if (op === "signin") return signIn(next(op, signin));
       const scripted = next("create", create);
-      const word = refusalOf(request, passwordLength) ?? scripted;
+      const word = refusalOf(request, passwordLength, isWithoutPrivacy) ?? scripted;
       if (word === "key") {
         const isFirst = sent.filter((one) => one === "create").length % 2 === 1;
         return void later(() => {

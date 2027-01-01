@@ -287,10 +287,14 @@ fn test_cli_behavior_and_unit_hardening() {
 
     let help = Command::new(bin).arg("--help").output().unwrap();
     assert!(help.status.success());
-    assert!(String::from_utf8_lossy(&help.stdout).contains("--check"));
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("--check"));
+    assert!(help_text.contains("--state-dir"));
 
     let bad_arg = Command::new(bin).arg("--bogus").output().unwrap();
     assert_eq!(bad_arg.status.code(), Some(2));
+    let bad_state = Command::new(bin).args(["--state-dir", ""]).output().unwrap();
+    assert_eq!(bad_state.status.code(), Some(2));
 
     let empty_dir = temp_test_dir("cli-empty");
     let check = Command::new(bin)
@@ -317,6 +321,8 @@ fn test_cli_behavior_and_unit_hardening() {
         "User=rouge-audio-dsp",
         "Group=rouge-audio-dsp",
         "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+        "ReadOnlyPaths=/run",
         "PrivateNetwork=yes",
         "PrivateIPC=yes",
         "DevicePolicy=closed",
@@ -324,8 +330,82 @@ fn test_cli_behavior_and_unit_hardening() {
         "TasksMax=2",
         "MemoryMax=32M",
         "MemorySwapMax=0",
+        "RuntimeDirectory=rouge-audio-dsp",
+        "RuntimeDirectoryMode=0700",
+        "RuntimeDirectoryPreserve=yes",
+        "RestartPreventExitStatus=78",
     ] {
         assert!(unit.contains(required), "unit missing {required}");
+    }
+
+    // Privacy invariant: when repo tree is present, verify udev default-denies all
+    // macaudio pcmC* nodes first, isolates speaker IV-sense node `pcmC*D2c` strictly to
+    // `0660 root:rouge-audio-dsp` with `TAG-="uaccess"`, and scopes RougeSpkLoop to snd_aloop.
+    let rules_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../files/variants/apple/udev/72-audio-rouge-apple.rules");
+    if let Ok(rules) = fs::read_to_string(&rules_path) {
+        let active_rules: Vec<&str> = rules
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .collect();
+        let default_deny_pos = active_rules
+            .iter()
+            .position(|l| {
+                l.contains("DRIVERS==\"snd-soc-macaudio\"")
+                    && l.contains("KERNEL==\"pcmC*\"")
+                    && l.contains("MODE=\"0600\"")
+                    && l.contains("TAG-=\"uaccess\"")
+            })
+            .expect("missing default-deny pcmC* macaudio udev rule");
+        let d2c_pos = active_rules
+            .iter()
+            .position(|l| l.contains("KERNEL==\"pcmC*D2c\""))
+            .expect("missing pcmC*D2c udev rule");
+        assert!(
+            default_deny_pos < d2c_pos,
+            "default-deny pcmC* rule must precede allowlist rules"
+        );
+        let d2c_rule = active_rules[d2c_pos];
+        for required in [
+            "DRIVERS==\"snd-soc-macaudio\"",
+            "OWNER:=\"root\"",
+            "GROUP:=\"rouge-audio-dsp\"",
+            "MODE:=\"0660\"",
+            "TAG-=\"uaccess\"",
+        ] {
+            assert!(
+                d2c_rule.contains(required),
+                "pcmC*D2c udev rule missing privacy isolation clause {required}: {d2c_rule}"
+            );
+        }
+        let aloop_platform_pos = active_rules
+            .iter()
+            .position(|l| {
+                l.contains("SUBSYSTEMS==\"platform\"")
+                    && l.contains("DRIVERS==\"snd_aloop\"")
+                    && l.contains("ENV{ROUGE_ALOOP_PLATFORM}=\"1\"")
+            })
+            .expect("missing platform snd_aloop ENV{ROUGE_ALOOP_PLATFORM}=\"1\" gating rule");
+        let loop_rules: Vec<(usize, &&str)> = active_rules
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.contains("ATTRS{id}==\"RougeSpkLoop\""))
+            .collect();
+        assert!(
+            !loop_rules.is_empty(),
+            "missing ATTRS{{id}}==\"RougeSpkLoop\" udev rules"
+        );
+        for (pos, loop_rule) in loop_rules {
+            assert!(
+                aloop_platform_pos < pos,
+                "platform snd_aloop ENV{{ROUGE_ALOOP_PLATFORM}}=\"1\" rule must precede RougeSpkLoop rule: {loop_rule}"
+            );
+            assert!(
+                loop_rule.contains("ENV{ROUGE_ALOOP_PLATFORM}==\"1\""),
+                "RougeSpkLoop rule must be gated by ENV{{ROUGE_ALOOP_PLATFORM}}==\"1\": {loop_rule}"
+            );
+        }
     }
 }
 

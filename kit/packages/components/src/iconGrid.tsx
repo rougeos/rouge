@@ -29,7 +29,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
-import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type PressEvent } from "@rouge-kit/react";
+import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type Offer, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
@@ -37,6 +37,7 @@ import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
+import { isSameOffer } from "./offer.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { GRID_KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
 import { Row } from "./row.tsx";
@@ -80,6 +81,8 @@ interface Cell {
   readonly isOutlined: boolean | undefined;
   /** It opens nothing (`isOpenable`). */
   readonly isShut: boolean;
+  /** What a drag of the item carries out of the window (`offer`). */
+  readonly offer: Offer | null;
 }
 
 /** What differs between the template and the item React draws. */
@@ -152,6 +155,9 @@ export interface IconGridProps<T> {
   readonly emptyContent?: ReactNode;
   /** As the table's: the grid takes the keyboard focus as it appears. */
   readonly shouldAutoFocus?: boolean;
+  /** What an item's drag carries out of the window, as the table's `offer`: a selected item takes
+   *  what every selected item offers, in their order here; another, its own alone. */
+  readonly offer?: (item: T) => Offer | undefined;
   /** Keep this item in view, as the table's. */
   readonly reveal?: string;
   /** What the grid shows (a folder's id), as the table's: when it changes, the grid shows its
@@ -167,7 +173,12 @@ export interface IconGridProps<T> {
   readonly className?: string;
   readonly testID?: string;
   readonly onSelectionChange?: (keys: string[]) => void;
-  /** An item was pressed twice, or asked to open by assistive technology, which is offered that
+  /** A drag of what its items `offer` began: what it carries, exactly, and its number. Before any
+   *  receiver can have it (docs/drags.md, "Which drag it was"). */
+  readonly onOfferStart?: (offer: Offer, drag: number) => void;
+  /** That drag ended: dropped on a receiver that took it (`true`), or canceled. */
+  readonly onOfferEnd?: (isDropped: boolean, drag: number) => void;
+  /** An item was pressed twice (once for a run of quick presses, however long), or asked to open by assistive technology, which is offered that
    *  when this is given as the grid appears. Return is the window's, as in the table. */
   readonly onOpen?: (keys: string[]) => void;
   /** A key the grid takes while it has the focus, before the grid acts on it; return true to say
@@ -397,11 +408,11 @@ const Empty = tiwi.text`
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
-    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, reveal, contentKey,
-    edit, forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
+    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, offer, reveal, contentKey,
+    edit, forceState, className, testID = "grid", onSelectionChange, onOfferStart, onOfferEnd, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
-  const { direction } = useLocale();
+  const { direction, language } = useLocale();
   const m = useMetrics();
   // How many items stand in a line, as the last frame drew them: for the keys alone.
   const columns = useRef(1);
@@ -501,7 +512,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     }
     const r = range.current;
     if (was.content !== contentKey) {
-      native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Other content is opened, not scrolled to: at once.
+      native.show(list, shown !== undefined ? { row: shown } : "start", false);
       range.current = r && [0, r[1] - r[0]];
     } else if (shown !== undefined && shown !== was.item) {
       native.show(list, { row: shown });
@@ -522,6 +534,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     kept.current = read;
   }
   const pictures = kept.current;
+  const offers = useMemo(() => offer && items.map(offer), [items, offer]);
 
   // An item keeps its record while it, its picture and its selection are unchanged.
   const cache = useRef(new Map<string, { sources: readonly unknown[]; cell: Cell }>());
@@ -537,22 +550,24 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       // While a menu is open there is no ring but the one on the item it is about.
       const isCursor = s.state.cursor === k && !(isSelected && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === k || undefined;
-      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k)];
+      const offered = offers?.[i] ?? null;
       const old = cache.current.get(k);
+      const told = old && isSameOffer(old.cell.offer, offered) ? old.cell.offer : offered;
+      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k), told, language];
       if (old?.sources.every((v, n) => v === sources[n])) {
         next.set(k, old);
         return old.cell;
       }
       const cell: Cell = {
         key: k, title: title(item), glyph: isDrawnIcon(shape) ? undefined : shape, drawing, ink: iconTone?.(item) ?? "secondary", picture,
-        sel, isSelected, isFaded: sel === "off", isCursor, isOutlined, isShut: shut.has(k),
+        sel, isSelected, isFaded: sel === "off", isCursor, isOutlined, isShut: shut.has(k), offer: told,
       };
       next.set(k, { sources, cell });
       return cell;
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
+  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, offers, drawnOf, shut, language]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
@@ -573,6 +588,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
             aria-disabled={r.isFaded}
             testID={`${testID}-${r.key}`}
             focusable={false}
+            offer={field ? undefined : r.offer}
             pressSelects
             $faded={r.isFaded}
             style={{ h: itemHeight }}
@@ -584,8 +600,9 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               }
               const key = String(r.key);
               s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
-              // The second press of a double press opens what the first selected.
-              if (e.count >= 2 && !e.shift && !e.cmd) {
+              // The second press of a double press opens what the first selected. A third or a fourth
+              // of the same run opens nothing more.
+              if (e.count === 2 && !e.shift && !e.cmd) {
                 open.current(key);
               }
             }}
@@ -691,6 +708,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
+              onOfferStart={onOfferStart}
+              onOfferEnd={onOfferEnd}
               testID={`${testID}-list`}
               reactRow={editedItem}
               row={(r) => drawItem(r as unknown as Cell, { ink: r.ink.is(...INKS), sel: r.sel.is(...SELS), hasNoPicture: r.picture.not() })}

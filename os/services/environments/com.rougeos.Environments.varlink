@@ -1,11 +1,14 @@
 # Dev environments (spec 43). Served by `rouge-env serve` for one signed-in
 # person, at $XDG_RUNTIME_DIR/rouge-environments/sessions.sock. Only the
-# person's own programs outside a sandbox are answered and, of the apps, the
-# Terminal (os/services/environments/README.md, "Sessions").
+# person's own programs outside a sandbox are answered, Settings and the
+# desktop among them, and, of the apps, the Terminal
+# (os/services/environments/README.md, "Sessions").
 #
-# Here are the calls of Terminal and of links (spec 43 section 3). Spec 43
-# section 5 has the rest, which is not built; "more" is answered once, and ended
-# is empty.
+# The Terminal may call List, Sessions, NewSession, EndSession and Attach, and
+# nothing else: every other call is Refused "not_allowed" to it.
+#
+# Spec 43 section 5 has calls that are not built; "more" is answered once, and
+# ended is empty.
 interface com.rougeos.Environments
 
 type State (stopped, running)
@@ -16,41 +19,147 @@ type Session (id: string, environment: string, name: string, folder: ?string, wi
 type Cause (network_restarted, stopped_by_person, engine_failed)
 type Ended (id: string, name: string, cause: Cause)
 
+# The environment's image. Its download starts when the environment is made, by
+# Create and for the first one, and in any case at its first use (NewSession,
+# Fetch):
+#   waiting   not there yet; nothing is being downloaded. With reason metered:
+#             the connection is metered, so nothing starts by itself; Fetch or
+#             NewSession downloads all the same. Once it is not, it starts at
+#             the next List, sign-in or start of the service, not at the change.
+#   fetching  being downloaded
+#   ready     there
+#   failed    the last download did not finish, and why is in reason. Nothing is
+#             left half made: Fetch (or NewSession) tries again, and takes up
+#             what was already there.
+# One that failed for lack of network is tried again by itself: by a List, a
+# minute or more after it failed (not on a metered line), at the next sign-in
+# or the service's next start. While the line is metered, List says such a one
+# as waiting with reason metered, not as failed. After every other failure, and
+# after Stop, the retry is the person's. One that a restart or a sign-out cut
+# goes on.
+# reason: metered (with waiting only); with fetching, no_network (below);
+# with failed: no_network (the person's network or the registry cannot be
+# reached), disk_full, not_found (the registry has no such image), broken (the download
+# was cut off or the data was wrong), failed (all else; the service's log says).
+# With fetching, reason is no_network while nothing has been received for 15
+# seconds and something is awaited (bytes, or the registry's answer), and is
+# left out again as soon as bytes arrive. The download has not failed and goes
+# on by itself: Fetch is not needed, and does nothing. Unpacking what is there
+# is not waiting for the network. A connection that stays silent for two
+# minutes is given up and made anew; bytes of a layer that was not finished
+# are then had again, and received starts over for it. Ten minutes after the
+# last byte it ends as failed with no_network (one that never had a byte: ten
+# minutes after its start, or at once where there is an error). So it goes on
+# by itself after an outage of any length while somebody calls List, and
+# otherwise after one of under ten minutes. One that began on an unmetered line
+# asks for nothing anew on a metered one: it ends there, List says waiting with
+# reason metered, and a List goes on with it once the line is not metered.
+# received and total are bytes of the layers known so far, so total can grow
+# while the download goes on; both are left out when not known.
+type SetupState (waiting, fetching, ready, failed)
+type SetupReason (metered, no_network, disk_full, not_found, broken, failed)
+type Setup (state: SetupState, reason: ?SetupReason, received: ?int, total: ?int)
+
+# color is one of: red, orange, yellow, green, teal, blue, purple, pink. The
+# shades are the reader's own. A new environment gets a random one that no other
+# has, while one is left; SetColor changes it. One made before there were colors
+# has one worked out from its id, the same at every read.
+# restart_needed: as SetFolders answers it for the folders set now. What runs
+# in it has other folders, until it is stopped or nothing of the person's runs
+# in it any more. Worked out at each List. A client that stays connected counts;
+# List gives one that is leaving 200 ms to go, SetFolders 2 s.
 type Environment (
   id: string,
   name: string,
+  color: string,
   folders: []string,
   state: State,
+  restart_needed: bool,
   apps: []string,
   sessions: []Session,
-  ended: []Ended
+  ended: []Ended,
+  image: string,
+  setup: Setup
 )
 
-# Starts nothing, as Sessions.
-method List() -> (environments: []Environment)
+# Starts nothing, as Sessions. While one is "fetching", ask again (once a second
+# is enough). The first environment, "Development" with the folder
+# ~/files/Projects, is made when development mode is turned on; a List right
+# after that already has it. dev_mode: true while development mode is on for
+# the person's account, left out where that is not known.
+method List() -> (environments: []Environment, dev_mode: ?bool)
 
 # environment left out: all of them.
 method Sessions(environment: ?string) -> (sessions: []Session)
 
 # Starts the environment where it does not run, and a shell in its first
-# folder. The session is detached: Attach it.
+# folder. The session is detached: Attach it. Where the image is not there yet,
+# the download is started and the call is Refused "preparing": follow List until
+# setup is ready (or failed), then call again.
 method NewSession(environment: string, name: ?string, rows: int, columns: int) -> (session: string)
 
 # Everything in its terminal session gets a hangup, and what of it is left 2 s
 # later is killed.
 method EndSession(environment: string, session: string) -> ()
 
+# The calls that follow up to Fetch are for Settings and the person's own
+# programs; development mode has to be on for Create, Rename, SetColor,
+# SetFolders and Fetch. A name has 1 to 64 characters and no control character. A folder is a
+# directory at or under ~/files, with no symbolic link, colon or line break in
+# its path. Each call is done when it is answered.
+
+# One Linux that a new environment can start from. id is short and lasting
+# (debian, ...); name is what a person reads, with its version.
+type Image (id: string, name: string, image: string, default: bool)
+
+# The list to choose from, in the order to show it, with exactly one default.
+method Images() -> (images: []Image)
+
+# Makes the record of a new environment, of the image with that id of Images; left
+# out: the default. An unknown one is Refused "image" and makes nothing. The
+# record keeps the image's full name, so a later change of the list touches no
+# environment, and an environment's image does not change. The download of its
+# image starts (see SetupState); the call does not wait for it.
+method Create(name: string, folders: []string, image: ?string) -> (environment: string)
+method Rename(environment: string, name: string) -> ()
+# One of the words of Environment.color; another is Refused "color". Changes the
+# record alone: no session, link, folder or engine is touched.
+method SetColor(environment: string, color: string) -> ()
+# restart_needed: something runs in it (a session's shell, a program or a
+# container of the person's, a client that stays connected) and it was started
+# with other folders than these, so it keeps those until it is stopped (Stop).
+# List says the same for as long as it is so. One that runs for nobody is started
+# anew by itself at its next use, a download going on or not. Links to the
+# environment follow.
+method SetFolders(environment: string, folders: []string) -> (restart_needed: bool)
+# Ends what runs in it, sessions and apps' commands with it, after asking them
+# to end (up to 10 s), and a download. Records, folders and images stay.
+method Stop(environment: string) -> ()
+# Stops it, deletes its store and record, and removes the links to it. The
+# folders stay. It does not come back by itself.
+method Remove(environment: string) -> ()
+# Downloads the image where it is not there, and returns at once: follow List.
+# Also the retry of a failed one. Nothing happens when it is fetching or ready.
+method Fetch(environment: string) -> ()
+
+# The ids of the installed apps (the image's, the system's and the person's own)
+# whose package asks to talk to org.freedesktop.Flatpak on the session bus, which
+# is how an app asks to run commands: these are the ones to offer for a link.
+# What a person's override grants is not counted. Sorted by id.
+method Apps() -> (apps: []string)
+
 # Links between apps and environments, for Settings and the desktop. A linked
 # app's host commands run in the environment linked first, and it has the
 # folders of all of them from its next start.
 #
-# The file $XDG_RUNTIME_DIR/rouge-environments/requests is replaced whenever
+# The file $XDG_RUNTIME_DIR/rouge-environments/requests is replaced whenever List,
 # Links or Requests would answer differently (Link, Answer, Unlink, a request,
-# a rename or removal of an environment, a removed app where the service learns
-# of it). Watch it; its change means: read Requests and Links again.
-# Link.environments holds environment ids (the names are in List), in the order
+# an environment made, renamed, recolored, changed or removed, a download started or ended,
+# a removed app where the service learns of it). Watch it; its change means:
+# read them again. The bytes of a download do not replace it.
+# AppLink.environments holds environment ids (the names are in List), in the order
 # in which they were linked: commands run in the first.
-type Link (app: string, environments: []string, refused: bool)
+type AppLink (app: string, environments: []string, refused: bool)
 # instance: the sandbox's instance id, as the compositor has it.
 type Request (app: string, instance: string, reason: (host_command))
 
@@ -58,7 +167,7 @@ method Link(app: string, environment: string) -> ()
 # environment left out: from all of them, and a "Don't Link" is forgotten. The
 # app's commands in them are killed. Folders stay open to it until it closes.
 method Unlink(app: string, environment: ?string) -> ()
-method Links() -> (links: []Link)
+method Links() -> (links: []AppLink)
 method Requests() -> (requests: []Request)
 # What the person chose in the dialog. environment left out: "Don't Link",
 # remembered until the app is linked or removed.
@@ -96,12 +205,25 @@ method Dismiss(app: string) -> ()
 # the middle of a sequence gets the rest of it as output, after 6. A title, a
 # palette or a mode comes back only as far as the output that set it is kept
 # (not what a full screen that was left had set, but for its private modes).
-method Attach(environment: string, session: string, rows: int, columns: int) -> ()
+#
+# sizes: true asks for the sizes the replay was written at. The replay is then
+# 5 with the size of its first output, 1, 5, 1, and so on, then 6: a 5 stands
+# where the size changed, before the output written at it, and the last 5
+# before 6 is the size in force. With no change there is one 5, as without
+# sizes. Before the next 1, the window's terminal takes the size of each 5
+# (reflowing as it does live), though it is not the window's own size; the
+# window tells its own as 2 after 6, as always. rows and columns are still the
+# window's own. Left out or false: one 5, then the replay. A session whose
+# holder is from before sizes, and a service from before them, give that too.
+# The place of a change is where the windows were told it: what the program
+# wrote at the old size just after is read at the new one.
+method Attach(environment: string, session: string, rows: int, columns: int, sizes: ?bool) -> ()
 
-# reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, busy
+# reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, image, color, busy
 # (32 sessions in one environment, or 8 windows on one session), not_started (the service's log and
 # `rouge-env list` say why), restart_needed
-# (the environment has to be stopped once before it can hold sessions).
+# (the environment has to be stopped once before it can hold sessions), folder (field: the path that
+# is no folder of an environment), preparing (the image is being downloaded; see NewSession).
 # Certainly not done.
 error Refused (reason: string, field: ?string)
 # It is not known whether it was done. Read again.

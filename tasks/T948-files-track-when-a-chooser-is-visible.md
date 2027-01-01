@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:25Z
+updated: 2027-01-01T16:21Z
 blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.
 parent: T659
 ---
@@ -67,3 +67,5 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
   - For the native test overlap Save and Open. Hold Return through Save appearing, require a separate Replace and check the remaining Open on refocus. Include immediate Cancel during a delayed check and a deliberate retry.
 - 2026-12-24T08:19Z blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.
 - 2026-12-28T06:25Z The T659 layout was approved at 06:08 UTC. When the caller suggests a nested location, check every component of the destination before Save and again in Replace. Select by identity even when display names match. Confirm the first-frame guard separately on each window.
+- 2027-01-01T15:21Z Image 40, x86_64 (runs 53151677385, 53155720461): Return held from before the dialog appears does not save. Replace shows the whole suggested place. Fault: the small Save dialog cuts off a long suggested place in its third line, so line 3 is not true.
+- 2027-01-01T16:21Z Image 40, x86_64 (53151677385): a long destination that a program suggests is cut off on the third line of the small Save dialog, so the third point is not true yet. Next piece after T3071, drawn for the owner first.

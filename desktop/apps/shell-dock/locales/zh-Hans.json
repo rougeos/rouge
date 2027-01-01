@@ -28,9 +28,9 @@
     "N4OXxEV3": {
       "source": "Open Folder",
       "where": [
-        "src/dockFolderCard.tsx:138",
+        "src/dockFolderCard.tsx:144",
         "src/dockMenus.ts:83",
-        "src/dockMenus.ts:98"
+        "src/dockMenus.ts:100"
       ],
       "state": "draft",
       "translation": "打开文件夹"
@@ -38,7 +38,7 @@
     "xNaxC4to": {
       "source": "Newest items",
       "where": [
-        "src/dockFolderCard.tsx:143"
+        "src/dockFolderCard.tsx:149"
       ],
       "state": "draft",
       "translation": "最新项目"
@@ -189,6 +189,14 @@
       "state": "draft",
       "translation": "以列表显示"
     },
+    "uiZ1--d-": {
+      "source": "Remove from Dock",
+      "where": [
+        "src/dockMenus.ts:88"
+      ],
+      "state": "draft",
+      "translation": "从 Dock 中移除"
+    },
     "TQ-bAXky": {
       "source": {
         "match": [
@@ -198,7 +206,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:102"
+        "src/dockMenus.ts:104"
       ],
       "state": "draft",
       "translation": {
@@ -211,7 +219,7 @@
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:108"
+        "src/dockMenus.ts:110"
       ],
       "state": "draft",
       "translation": "找不到此文件夹"
@@ -219,7 +227,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:110"
+        "src/dockMenus.ts:112"
       ],
       "state": "draft",
       "translation": "无法读取此文件夹"
@@ -227,7 +235,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:112"
+        "src/dockMenus.ts:114"
       ],
       "state": "draft",
       "translation": "此文件夹为空"
@@ -235,7 +243,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:133"
+        "src/dockMenus.ts:135"
       ],
       "state": "draft",
       "translation": "正在运行"
@@ -243,7 +251,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:139"
+        "src/dockMenus.ts:141"
       ],
       "state": "draft",
       "translation": "正在打开{$name}"
@@ -251,7 +259,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:141"
+        "src/dockMenus.ts:143"
       ],
       "state": "draft",
       "translation": "{$name}打开时间较长"
@@ -259,7 +267,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:143"
+        "src/dockMenus.ts:145"
       ],
       "state": "draft",
       "translation": "{$name}没有响应"
@@ -267,7 +275,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:145"
+        "src/dockMenus.ts:147"
       ],
       "state": "draft",
       "translation": "{$name}意外退出"
@@ -275,7 +283,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:147"
+        "src/dockMenus.ts:149"
       ],
       "state": "draft",
       "translation": "{$name}无法打开"
@@ -283,7 +291,7 @@
     "eYxSSCA6": {
       "source": "{$name} could not ask what it may do",
       "where": [
-        "src/dockMenus.ts:149"
+        "src/dockMenus.ts:151"
       ],
       "state": "draft",
       "translation": "{$name}无法询问它可以做什么"
@@ -291,7 +299,7 @@
     "gDo2rqVZ": {
       "source": "{$name} changed while you were asked about it",
       "where": [
-        "src/dockMenus.ts:151"
+        "src/dockMenus.ts:153"
       ],
       "state": "draft",
       "translation": "询问你时{$name}发生了变化"
@@ -299,7 +307,7 @@
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:111"
+        "src/dockRow.ts:112"
       ],
       "state": "draft",
       "translation": "窗口"

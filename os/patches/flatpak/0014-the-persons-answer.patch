@@ -3,7 +3,7 @@ Subject: Ask what the person allowed an app, and wait for their answer
 The ceiling (0003) gives every app the same. What one person allowed one
 app is kept by a service of the system's, rouge-answers. A start asks it,
 over Varlink, and lets the ceiling pass what was allowed: today the person's
-folder, ~/user, for an app whose package asks for the person's files. An app
+folder, ~/files, for an app whose package asks for the person's files. An app
 that they were not asked about yet, in this install and this build, waits for
 rouge-permissions, one of the person's own programs, which puts the question.
 That one says when the start may go on, never what the app gets. The rules
@@ -964,11 +964,11 @@ index e29b77d..a8fd576 100644
 +  return word != NULL ? g_hash_table_contains (words, word) : g_hash_table_size (words) > 0;
 +}
 +
-+/* The person said yes to "files": what the line "filesystem ~/user" gives. */
++/* The person said yes to "files": what the line "filesystem ~/files" gives. */
 +void
 +flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling)
 +{
-+  g_hash_table_insert (ceiling->values[CEILING_FILESYSTEM], g_strdup ("~/user"),
++  g_hash_table_insert (ceiling->values[CEILING_FILESYSTEM], g_strdup ("~/files"),
 +                       GINT_TO_POINTER (FLATPAK_FILESYSTEM_MODE_READ_WRITE));
 +}
 +

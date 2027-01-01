@@ -7,17 +7,19 @@
 //! slot before anything of it is read. Only the person's own programs outside
 //! a sandbox get further than that.
 
+mod bell;
 mod calls;
 mod messages;
 mod others;
 mod questions;
 mod uses;
 
+use bell::Bell;
 use calls::Calls;
-use messages::{Call, Error, Kind, Maker, NameFrom, Now, Permission, Question, Recording, Said, Start};
+use messages::{Call, Error, Folder, Kind, Level, Maker, NameFrom, Now, Permission, Question, Recording, Said, Start};
 use others::{About, Kept, Others, While};
 use questions::{End, For, Questions, Times};
-use rouge_peer::{has_left, write_message, ReadError, Slots};
+use rouge_peer::{folder, has_left, write_message, ReadError, Slots};
 use std::collections::BTreeMap;
 use std::net::Shutdown;
 #[cfg(test)]
@@ -26,7 +28,7 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use uses::{Program, Uses};
 
@@ -57,12 +59,12 @@ struct Tried {
 
 struct Service {
     questions: Mutex<Questions>,
-    changed: Condvar,
+    changed: Bell,
     others: Others,
     starts: AtomicUsize,
     uses: Mutex<Uses>,
     /// Of `uses`.
-    told: Condvar,
+    told: Bell,
     /// The caller of Tell, by its number.
     teller: Mutex<Option<(u64, UnixStream)>>,
     watchers: AtomicUsize,
@@ -122,8 +124,38 @@ struct Need {
 fn need(start: &Start, kept: &Kept) -> Need {
     // Only what was said about this install says something of it.
     let is_first = kept.installation.as_ref() != Some(&start.asked.installation);
-    let is_open = |w: &&&str| start.words.iter().any(|s| s == *w) && (is_first || !kept.answered.iter().any(|a| a == *w));
-    Need { is_first, words: messages::WORDS.iter().filter(is_open).map(|w| w.to_string()).collect() }
+    let (answered, yes): (&[String], &[String]) = if is_first { (&[], &[]) } else { (&kept.answered, &kept.yes) };
+    let has = |all: &[String], w: &str| all.iter().any(|a| a == w);
+    // A no to all the folders, from before they had words, stays one for each
+    // of them. Once a folder has an answer of its own, a new one is asked.
+    let is_no_to_all = has(answered, messages::FILES) && !answered.iter().any(|a| folder::parse(a).is_some());
+    let are_all_given = has(yes, messages::FILES);
+    let is_open_folder = |w: &str| {
+        folder::parse(w).is_some_and(|(name, is_write)| {
+            // Not one that another yes holds already.
+            let is_held = yes.iter().filter_map(|y| folder::parse(y)).any(|(outer, may_write)| folder::holds(outer, name) && (may_write || !is_write));
+            !is_no_to_all && !are_all_given && !is_held && !has(answered, w)
+        })
+    };
+    // The folders in the place of `files`, in Flatpak's order.
+    let folders = start.words.iter().filter(|w| is_open_folder(w)).cloned();
+    let others = messages::WORDS.iter().filter(|w| has(&start.words, w) && !has(answered, w)).map(|w| w.to_string());
+    Need { is_first, words: folders.chain(others).collect() }
+}
+
+/// The dialog's rows for these words: one row, `files`, for all the folders.
+fn rows(words: &[String]) -> Vec<(String, Option<Vec<Folder>>)> {
+    let folders: Vec<Folder> = words.iter().filter_map(|w| folder::parse(w)).map(|(name, is_write)| Folder { name: name.into(), level: if is_write { Level::Write } else { Level::Read } }).collect();
+    let row = (!folders.is_empty()).then(|| (messages::FILES.to_string(), Some(folders)));
+    row.into_iter().chain(words.iter().filter(|w| folder::parse(w).is_none()).map(|w| (w.clone(), None))).collect()
+}
+
+/// What is kept for one row's yes or no: its word, or one for each folder.
+fn said_of(row: &Permission, yes: bool) -> Vec<Said> {
+    match &row.folders {
+        Some(folders) => folders.iter().map(|f| Said { word: format!("folder:{}:{}", if f.level == Level::Write { "rw" } else { "ro" }, f.name), yes }).collect(),
+        None => vec![Said { word: row.word.clone(), yes }],
+    }
 }
 
 /// The question about an app and these words, from who it is from. Not known:
@@ -153,12 +185,13 @@ fn question(kind: Kind, app: &str, words: &[String], token: Option<String>, abou
         risks,
         running: about.running,
         token,
-        permissions: words
-            .iter()
-            .map(|word| Permission {
-                word: word.clone(),
+        permissions: rows(words)
+            .into_iter()
+            .map(|(word, folders)| Permission {
                 on: kind != Kind::Alone && (word == messages::REAUTHENTICATION || (is_confirmed && word != messages::MICROPHONE)),
-                reason: about.reasons.iter().find(|r| r.word == *word).map(|r| r.text.clone()),
+                reason: about.reasons.iter().find(|r| r.word == word).map(|r| r.text.clone()),
+                word,
+                folders,
             })
             .collect(),
     }
@@ -227,13 +260,15 @@ impl Service {
     /// The dialog: hears of the question to show, at once and at each change,
     /// until it leaves or another one takes its place.
     fn watch(&self, s: &mut UnixStream) {
+        // Closed without a word: the dialog calls again.
+        let Ok(mut ear) = self.changed.listen() else { return };
         let mine = self.questions().watch(Instant::now());
         self.changed.notify_all();
         let mut told: Option<Option<String>> = None;
         loop {
-            let (is_mine, question) = {
+            let (is_mine, question, is_idle) = {
                 let mut questions = self.questions();
-                (questions.is_watching(mine), questions.current(Instant::now()).cloned())
+                (questions.is_watching(mine), questions.current(Instant::now()).cloned(), questions.is_empty())
             };
             if !is_mine || has_left(s) {
                 break;
@@ -244,8 +279,12 @@ impl Service {
                     break;
                 }
                 told = Some(number);
+                // Its time may have ended while it was written.
+                continue;
             }
-            self.wait(|q| !q.is_watching(mine) || told != Some(q.current(Instant::now()).map(|q| q.number.clone())));
+            // A question has its times, which are looked at each second.
+            // With none in line only a change or the caller can matter.
+            ear.wait(s, (!is_idle).then(|| Instant::now() + Duration::from_secs(1)));
         }
         self.questions().unwatch(mine, Instant::now());
         self.changed.notify_all();
@@ -253,7 +292,7 @@ impl Service {
 
     /// Until something is so, a second at the most.
     fn wait(&self, mut is_so: impl FnMut(&mut Questions) -> bool) {
-        drop(self.changed.wait_timeout_while(self.questions(), Duration::from_secs(1), |q| !is_so(q)));
+        drop(self.changed.condvar.wait_timeout_while(self.questions(), Duration::from_secs(1), |q| !is_so(q)));
     }
 
     /// Keeps the answer to the question that stands. A word that it does not
@@ -263,8 +302,8 @@ impl Service {
         let app = what.app();
         let has = |word: &str| question.permissions.iter().any(|p| p.word == word);
         let result = if answers.iter().all(|a| has(&a.word)) {
-            let said: Vec<Said> = question.permissions.iter().map(|p| Said { word: p.word.clone(), yes: answers.iter().any(|a| a.word == p.word && a.yes) }).collect();
-            for word in said.iter().map(|s| &s.word).filter(|w| !answers.iter().any(|a| a.word == **w)) {
+            let said: Vec<Said> = question.permissions.iter().flat_map(|p| said_of(p, answers.iter().any(|a| a.word == p.word && a.yes))).collect();
+            for word in question.permissions.iter().map(|p| &p.word).filter(|w| !answers.iter().any(|a| a.word == **w)) {
                 rouge_peer::log!("rouge-permissions: {app}: the dialog said nothing of {word}, which is a no");
             }
             let is_kept = match &what {
@@ -428,6 +467,7 @@ impl Service {
     /// that is known.
     fn watch_uses(&self, s: &mut UnixStream, more: bool) {
         let Some(_place) = Place::take(&self.watchers, WATCHERS) else { return };
+        let mut ear = None;
         let mut uses = self.uses();
         let Some(teller) = uses.known() else { return };
         let mut last = None;
@@ -445,8 +485,20 @@ impl Service {
             if has_left(s) {
                 return;
             }
-            let until = uses.next_change().map_or(Duration::MAX, |at| at.saturating_duration_since(now));
-            uses = self.told.wait_timeout(uses, until.min(Duration::from_secs(1))).unwrap_or_else(|e| e.into_inner()).0;
+            // The list changes by a tell, which rings, or at this time.
+            let until = uses.next_change();
+            // Made here: one that asks once never waits. Under the lock, so
+            // that no ring is missed.
+            let ear = match &mut ear {
+                Some(ear) => ear,
+                none => {
+                    let Ok(ear) = self.told.listen() else { return };
+                    none.insert(ear)
+                }
+            };
+            drop(uses);
+            ear.wait(s, until);
+            uses = self.uses();
         }
     }
 
@@ -470,8 +522,8 @@ impl Service {
             tried.retain(|_, t| now < t.at + self.put_off);
             uses = match first_due(&uses.waiting(), tried, now) {
                 Ok(program) => return program,
-                Err(Some(at)) => self.told.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
-                Err(None) => self.told.wait(uses).unwrap_or_else(|e| e.into_inner()),
+                Err(Some(at)) => self.told.condvar.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
+                Err(None) => self.told.condvar.wait(uses).unwrap_or_else(|e| e.into_inner()),
             };
         }
     }
@@ -534,11 +586,11 @@ fn begin() -> Result<std::io::Error, String> {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?;
     let service = Service {
         questions: Mutex::new(Questions::new(TIMES, format!("{:x}", since.as_nanos()), Instant::now())),
-        changed: Condvar::new(),
+        changed: Bell::default(),
         others: Others { answers: "/run/rouge-answers/answers".into(), apps: folder.join("rouge-apps/apps") },
         starts: AtomicUsize::new(0),
         uses: Mutex::default(),
-        told: Condvar::new(),
+        told: Bell::default(),
         teller: Mutex::default(),
         watchers: AtomicUsize::new(0),
         repeat: REPEAT,

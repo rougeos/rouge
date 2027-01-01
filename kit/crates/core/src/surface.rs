@@ -189,6 +189,68 @@ pub enum Cursor {
     Default,
 }
 
+/// A page's own pointer picture (CSS `cursor: url(…)`), checked by [`CursorPicture::new`]: a producer and the
+/// backend take no other, as a page chooses all of it.
+#[derive(Clone, PartialEq)]
+pub struct CursorPicture {
+    width: u32,
+    height: u32,
+    hot: [u32; 2],
+    scale: f32,
+    bgra: Vec<u8>,
+}
+
+impl CursorPicture {
+    /// The longest side in points, as the engine's own limit.
+    pub const POINTS: f32 = 128.0;
+    /// The longest side in pixels.
+    pub const PIXELS: u32 = 256;
+    /// The pixels to a point that a picture may have.
+    pub const SCALES: std::ops::RangeInclusive<f32> = 0.5..=4.0;
+
+    /// How many bytes a picture of these numbers has, or `None` for numbers that no picture may have. Asked before
+    /// room is made for one.
+    pub fn bytes(width: u32, height: u32, scale: f32) -> Option<usize> {
+        let side = |v: u32| (1..=Self::PIXELS).contains(&v) && (1.0..=Self::POINTS).contains(&(v as f32 / scale));
+        if !Self::SCALES.contains(&scale) || !side(width) || !side(height) {
+            return None;
+        }
+        (width as usize).checked_mul(height as usize)?.checked_mul(4)
+    }
+
+    /// `bgra`: BGRA with colour multiplied by alpha, row after row with no gap. `hot`: the pointer's pixel, moved
+    /// inside the picture where it lies outside. `None` for a picture out of bounds or not as long as it says.
+    pub fn new(width: u32, height: u32, hot: [i64; 2], scale: f32, bgra: Vec<u8>) -> Option<CursorPicture> {
+        if Self::bytes(width, height, scale)? != bgra.len() {
+            return None;
+        }
+        let inside = |at: i64, side: u32| at.clamp(0, i64::from(side) - 1) as u32;
+        Some(CursorPicture { width, height, hot: [inside(hot[0], width), inside(hot[1], height)], scale, bgra })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The pointer's pixel.
+    pub fn hot(&self) -> [u32; 2] {
+        self.hot
+    }
+
+    /// Pixels to a point.
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    pub fn bgra(&self) -> &[u8] {
+        &self.bgra
+    }
+}
+
 /// Mouse buttons.
 #[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -217,8 +279,11 @@ pub enum WheelPhase {
     Began,
     Moved,
     Ended,
-    /// Coasting after the fingers lifted.
+    /// Coasting after the fingers lifted: the system's momentum, its first movement, those after it and its
+    /// end. Where only `Momentum` is given, the platform does not say where it starts and ends.
+    MomentumBegan,
     Momentum,
+    MomentumEnded,
 }
 
 /// A key, by what it does rather than by where it is.
@@ -363,8 +428,12 @@ pub trait SurfaceHold: Send + Sync {
     /// Where the popup picture goes, in the surface's points, or `None` to hide it. What lies outside the
     /// surface is not drawn.
     fn popup(&self, rect: Option<[f32; 4]>);
-    /// The pointer shape over the surface.
+    /// The pointer shape over the surface. It takes the place of a picture.
     fn cursor(&self, cursor: Cursor);
+    /// A picture of the producer's own as the pointer over the surface, until [`SurfaceHold::cursor`] is said. The
+    /// backend shows it only while the whole of it lies over the surface, with nothing of the app's over it, and
+    /// the arrow otherwise.
+    fn cursor_picture(&self, _picture: CursorPicture) {}
     /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
     /// first): move focus to the next (or previous) element of the window.
     fn focus_next(&self, forward: bool);
@@ -380,6 +449,9 @@ pub trait SurfaceHold: Send + Sync {
     /// Puts plain text on the clipboard, for the producer's answer to [`SurfaceClient::edit`]. `then` is told
     /// whether the clipboard took it, or is dropped without being called.
     fn copy(&self, _text: String, _then: Box<dyn FnOnce(bool) + Send>) {}
+    /// What the producer shows is another document now, or is shown to nobody: input that was on its way to the
+    /// one before, such as the momentum after a flick, stops.
+    fn moved_on(&self) {}
     /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told
     /// of each size and input, until it leaves ([`SurfaceHost::leave`]) or the surface is given to another.
     fn stop(&self);

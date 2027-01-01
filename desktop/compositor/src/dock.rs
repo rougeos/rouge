@@ -19,7 +19,12 @@
 //!   another reason has it as it was last made. While the screen is locked it is not made and no line has it;
 //!   the screen opens with a new one.
 //! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it,
-//!   out of the dock if it was minimized.
+//!   out of the dock if it was minimized. Of the window that is in front already, it brings the newest
+//!   window in sight that its program made since on another connection, and else does nothing (T2968).
+//!   A window brought so that covers an older one of its program, on another connection, brings that
+//!   one right beneath it: the one used last, and the newest if none of them ever was; none that is out
+//!   of sight. So does an ordinary window of a second connection: a dialog that names no parent cannot
+//!   be told from one.
 //!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
 //!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, a question of
 //!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
@@ -45,11 +50,13 @@ use smithay::{
 };
 
 use crate::{
+    activation::is_of_same_app,
     apps::Which,
     dialogs::root_of,
     feed::title_of,
     mode::{Mode, mode_of},
-    state::{Comp, win_id},
+    state::{Comp, client_id, win_id},
+    switcher::used,
 };
 
 /// The windows it is told of, at most.
@@ -260,6 +267,17 @@ impl Comp {
             tracing::debug!("the dock asks for window {number}, and no window may come forward now");
             return;
         }
+        // Its window is in front already, as the piece is told it: nothing moves, but for a dialog
+        // that its program shows from another connection (T2968).
+        let front = self.feed_focused().and_then(|s| self.window_for_surface(s));
+        if !is_moved && front.is_some_and(|f| root_of(&f) == w) {
+            if let Some(own) = self.own_since(&w) {
+                self.switcher_to(&own);
+                self.bring_under(&own);
+                self.pointer_recheck = true;
+            }
+            return;
+        }
         // (The dock's own menu is open still as a line of it is chosen, and goes with this.)
         // (A press that leads to a hidden app brings back all that hiding took.)
         self.unhide_app_of(&w);
@@ -267,8 +285,39 @@ impl Comp {
             self.dock_move_begin(&w);
         } else {
             self.switcher_to(&w);
+            self.bring_under(&w);
         }
         self.pointer_recheck = true;
+    }
+
+    /// The window that `w` was made over comes right beneath it: a toolkit's dialog with no parent,
+    /// brought alone, would leave its app's window behind, and the keyboard would go elsewhere as it
+    /// closes. Not Command-Tab's to do, which brings all of an app's windows.
+    fn bring_under(&mut self, w: &Window) {
+        if !self.space.is_in_sight(w) {
+            return;
+        }
+        let Some(under) = self.made_over(w) else { return };
+        let front = self.front_of(&under);
+        self.raise_group(&front);
+        // Over it again, with the keyboard.
+        self.focus_window(w);
+    }
+
+    /// Of the older windows in sight that the program of `w` has on another connection, the one used
+    /// last, and the newest of those never used.
+    fn made_over(&self, w: &Window) -> Option<Window> {
+        let older = self.windows_in_sight().filter(|o| win_id(o) < win_id(w) && root_of(o) == **o);
+        let its = older.filter(|o| client_id(o) != client_id(w) && is_of_same_app(o, w));
+        its.max_by_key(|o| (used(o) != 0, used(o), win_id(o))).cloned()
+    }
+
+    /// The newest window in sight that the program of `w` has made since it, on another connection:
+    /// a toolkit's dialog with no parent, which a press on `w` covers and nothing else brings back.
+    fn own_since(&self, w: &Window) -> Option<Window> {
+        let is_other = |o: &&Window| client_id(o) != client_id(w) && is_of_same_app(o, w);
+        let since = self.windows_in_sight().filter(|o| win_id(o) > win_id(w) && root_of(o) == **o);
+        since.filter(is_other).max_by_key(|o| win_id(o)).cloned()
     }
 
     /// The person's last press is what the piece starts something with, if it went to it.

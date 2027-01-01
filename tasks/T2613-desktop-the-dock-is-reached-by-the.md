@@ -1,13 +1,11 @@
 ---
 id: T2613
 title: Desktop: the dock is reached by the keyboard
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T19:28Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T06:59Z
 parent: T2602
 ---
 
@@ -27,6 +25,10 @@ Where should the ring be drawn? It is only seen while the keyboard is in the doc
 2. Inside the icon's edge, as it is now: the folder's name above it still says where you are
 
 Lean: 1
+
+## Answer
+
+- 2026-12-31T06:58Z wrote: I already provided feedback on this elsewhere.
 
 ## Done when
 
@@ -60,3 +62,9 @@ Lean: 1
   - Two checks read the screen too early or too much of it. Each is still red with its fault.
   - Five runs of each part on both processors are green.
 - 2026-12-29T19:28Z On main with the desktop's 75th build (cbceefe867). Left: the ring's place, by the owner's answer.
+- 2026-12-31T06:58Z answered: I already provided feedback on this elsewhere.
+- 2026-12-31T06:59Z done
+
+## Result
+
+Control-F3 brings the keyboard to the dock: on main with the desktop's 75th build. The ring goes around the item, as the owner chose in T2747, and is built there with the dock's pressed look.

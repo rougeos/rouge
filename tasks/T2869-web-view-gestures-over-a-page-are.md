@@ -2,10 +2,10 @@
 id: T2869
 title: Web view: gestures over a page are glitchy
 status: in-progress
-owner: t2869-page-gestures
+owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T06:13Z
+updated: 2026-12-31T09:16Z
 parent: T2691
 ---
 
@@ -19,7 +19,7 @@ First step: a measurement. Record what the trackpad sends and what the page is g
 
 ## Done when
 
-- [ ] What the page is given is compared with what the trackpad sent, for a scroll, a throw, a sideways stroke and a pinch
+- [x] What the page is given is compared with what the trackpad sent, for a scroll, a throw, a sideways stroke and a pinch
 - [ ] Each difference found is repaired, with a check that is red without it
 - [ ] The owner has tried it over a real page
 
@@ -40,3 +40,27 @@ First step: a measurement. Record what the trackpad sends and what the page is g
   - New surface test: fails without the repair, passes with it (19 of 19 in surface).
   - Linux: not repaired. No momentum comes from the system there; from code, not measured.
   - Next pieces: pinch (page given nothing; an untested draft is in the handoff folder), Linux momentum, wheelDelta 0, no hold of one axis.
+- 2026-12-31T07:12Z Head 327490d23b of kit/t2869-page-gestures. Checks on hosted arm64: surface tests 19 of 19 (run 52914167602; red without the repair in run 52912819838), kit-web 104 and 25 passed, none failed.
+  - The real-engine strokes test is UNJUDGED: on this runner the engine often does not start, it hits its 900 s limit, with my branch (run 52914167602) and without it on kit/joint-84 (run 52918928092) alike.
+  - The full kit checks were not run.
+  - Ready for the coordinator's review. A real trackpad still has to confirm the flick.
+- 2026-12-31T07:12Z checked: What the page is given is compared with what the trackpad sent, for a scroll, a throw, a sideways stroke and a pinch
+- 2026-12-31T07:13Z Read by the coordinator: the momentum after a flick is right. Before it joins the 85th build, the app has to send the two new kinds of movement only to a web engine that has said that it knows them, as the rule of that connection asks. Pinch comes next, as a piece of its own.
+- 2026-12-31T07:15Z Owner confirmed on M1 Air Image 34 (2026-12-30): inertial scrolling does not work in the browser.
+- 2026-12-31T07:17Z The owner's laptop runs Linux, where nothing makes a page glide yet: the repair so far is for macOS only. The glide on Linux goes first now, by an agent of its own on kit/t2869-linux-glide; pinch after it.
+- 2026-12-31T07:24Z Linux glide: built on kit/t2869-linux-glide (c0da4f9645). Kit makes the momentum for a surface from the renderer's own tracker and glide curve. Unit tests and clippy running on hosted arm64 and x86_64.
+- 2026-12-31T07:28Z Repaired after the coordinator's review: an engine built before this could not read the new momentum begin and end. An engine now says in its hello that it takes them; to any other they go as plain momentum, and no movement is lost. Head 7666970867.
+  - New test (both kinds of engine) is red without the repair.
+  - Hosted arm64 (run 52921852683) and x86_64 (run 52921865153): kit-web 105 and 25 passed, surface 19 of 19, none failed. The engine builds on x86_64 (that run shows as failed only because its last search for build errors found none).
+  - Not tried against a real old engine.
+- 2026-12-31T07:28Z The macOS glide is repaired so that an older web engine is never given what it does not know, read by the coordinator, and in the 85th build. Checked on both Linux processors: 105 and 25 tests of the web view, 19 of 19 of the surface. Not built on macOS since that repair: the build's own Mac job does it. The glide on Linux, which the owner's laptop needs, is the next piece and is under way.
+- 2026-12-31T08:22Z Linux glide measured with the real engine (hosted, arm64 and x86_64). Before: 0 pt after the lift, for strokes of 48, 120 and 225 pt.
+  - After: 107, 535 and 1575 pt after the lift. A list, same strokes: 107.3, 534.4 and 1575.6.
+  - A touch, a press or a wheel click stops it. Unit tests, clippy and the web-view behaviour part are green on both processors, and the new checks are red with the glide taken out.
+  - Head on kit/t2869-linux-glide: 48738942ea (the last commit only formats the test app). Not run: the kit workflow.
+  - Seen on the base branch: kit/packages/web/test/app/webGestures.tsx line 38 fails the typecheck (TS2554).
+- 2026-12-31T08:22Z The glide on Linux is read by the coordinator and joined to the 85th build. After a flick, a web page goes on as far as one of our lists does after the same stroke (107, 535 and 1575 points for three strokes, before: 0), with the real engine on both processors.
+  - A new touch, a press, a key or another page stops it.
+  - Not yet: a real trackpad, which the owner's laptop shows; the build on macOS, which is running now.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.

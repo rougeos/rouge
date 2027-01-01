@@ -168,15 +168,53 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     #[cfg(not(target_os = "macos"))]
     let os_momentum = false;
     scroll_record::event(ev, os_momentum);
+    #[cfg(target_os = "macos")]
+    note_direction(ev);
     if !os_momentum {
         crate::zoom_view::fingers(ev);
     }
     probe_log::event(ev, os_momentum, tx.input_time());
+    match ev {
+        WindowEvent::Wheel { .. } if !os_momentum => crate::moves::scrolled(),
+        WindowEvent::PointerButton { pressed: true, .. } => crate::moves::pressed(tx),
+        _ => {}
+    }
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
         && let Some(kind) = discrete(ev)
     {
         crate::busy::input_reached(kind, tx.input_time().map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0));
+    }
+    // A surface has no glide of ours: the system's momentum is its, when the stroke was (surface.rs,
+    // `glided`).
+    if let WindowEvent::Wheel { delta, phase, .. } = ev {
+        match delta {
+            rune::WheelDelta::Points { dx, dy } if os_momentum => crate::surface::glided(*dx, *dy, *phase),
+            _ if *phase == rune::GesturePhase::Began => {
+                crate::surface::fingers_began();
+                crate::swipe::fingers_began();
+            }
+            _ => {}
+        }
+    }
+    // What stops the glide that we make for a surface: a new touch of the fingers, a press, a key, a wheel's
+    // click.
+    let stops_glide = match ev {
+        // Any that moves: a wheel's click comes as lines or as points. The end of a stroke moves nothing.
+        WindowEvent::Wheel { delta, phase, .. } => {
+            *phase == rune::GesturePhase::Began
+                || match delta {
+                    rune::WheelDelta::Lines { dx, dy } | rune::WheelDelta::Points { dx, dy } => *dx != 0.0 || *dy != 0.0,
+                    _ => true,
+                }
+        }
+        WindowEvent::PointerButton { pressed, .. } => *pressed,
+        WindowEvent::Key(k) => k.pressed,
+        WindowEvent::Touch { .. } => true,
+        _ => false,
+    };
+    if stops_glide {
+        crate::surface_glide::stop();
     }
     // Our scrolling drops the system's momentum: the renderer's own glide, started when the
     // fingers lift, is the only one.
@@ -184,6 +222,27 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
         tx.live_only();
     }
     os_momentum
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static IS_NATURAL: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// macOS: whether natural scrolling was on for the last scroll event, which its handlers hear later.
+#[cfg(target_os = "macos")]
+fn note_direction(ev: &WindowEvent) {
+    if matches!(ev, WindowEvent::Wheel { .. })
+        && let Some(e) = macos::current_scroll()
+    {
+        IS_NATURAL.set(e.is_natural);
+    }
+}
+
+/// Whether what scrolls goes the fingers' way (swipe.rs turns it back when not).
+#[cfg(target_os = "macos")]
+pub(crate) fn is_scroll_natural() -> bool {
+    IS_NATURAL.get()
 }
 
 /// What kind of discrete input an event is, for the hold trace (busy.rs): the ones strict order
@@ -269,6 +328,8 @@ pub(crate) mod macos {
         pub momentum: u64,
         /// Its scrolling delta, in points.
         pub dy: f64,
+        /// `isDirectionInvertedFromDevice`: natural scrolling.
+        pub is_natural: bool,
     }
 
     /// The event being dispatched, if it is a scroll (`NSEventTypeScrollWheel`).
@@ -298,6 +359,7 @@ pub(crate) mod macos {
                 phase: msg_send![ev, phase],
                 momentum: msg_send![ev, momentumPhase],
                 dy: msg_send![ev, scrollingDeltaY],
+                is_natural: msg_send![ev, isDirectionInvertedFromDevice],
             })
         }
     }

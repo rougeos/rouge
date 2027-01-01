@@ -580,7 +580,7 @@ def as_an_app_writes_it(files, session, asker, portal):
 
     account = os.path.join(files, "account")
     for name in ("Drafts", "Photos"):
-        os.makedirs(os.path.join(account, "user", name))
+        os.makedirs(os.path.join(account, "files", name))
     with dialog(files, session, bundle=EXAMPLE, args=("--windowless",), KIT_NEW_INSTANCE=None, HOME=account) as a:
         portal.tell({"n": 200, "member": "Alive", "args": "()"})
         portal.answer(200, 20)
@@ -620,7 +620,7 @@ def as_an_app_writes_it(files, session, asker, portal):
         closed, said_so = becomes(session, "one", (False, False, False)), portal.answer(2)
         check("window-parent.example.again", free["focused"] and again[0] and has_keyboard and closed[0] and bool(said_so),
               {"the_window_that_asked_has_the_keyboard": free["focused"], "again": again[1], "has_the_keyboard": has_keyboard, "after_return": closed[1], "answered": said_so})
-        a_folder(a, session, portal, one, saved, os.path.join(account, "user"))
+        a_folder(a, session, portal, one, saved, os.path.join(account, "files"))
     asker.close_window(one)
 
 

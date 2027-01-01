@@ -668,6 +668,22 @@ pub struct Permissions {
     pub refused: Vec<Refused>,
 }
 
+/// A folder of the person's that an app is asked about by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub name: String,
+    pub level: FolderLevel,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderLevel {
+    Read,
+    Write,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct LookAnswer {
     pub id: String,
@@ -684,6 +700,9 @@ pub struct LookAnswer {
     pub permissions: Or<Permissions>,
     /// The words that its first start would ask about on this image.
     pub asks: Or<Vec<String>>,
+    /// Which folders `files` is about, where it is not all of them. Never says
+    /// which of them the person has.
+    pub folders: Option<Vec<Folder>>,
 }
 
 impl Serialize for LookAnswer {
@@ -699,6 +718,9 @@ impl Serialize for LookAnswer {
         m.serialize_entry("disk", &self.disk)?;
         m.serialize_entry("brings", &self.brings)?;
         or_missing!(m, "can" => self.can, "permissions" => self.permissions, "asks" => self.asks);
+        if let Some(folders) = &self.folders {
+            m.serialize_entry("folders", folders)?;
+        }
         m.end()
     }
 }
@@ -715,6 +737,8 @@ pub struct AccessAnswer {
     pub first_start: Or<bool>,
     /// The words that the app declares.
     pub asks: Or<Vec<String>>,
+    /// Which folders `files` is about, where it is not all of them.
+    pub folders: Option<Vec<Folder>>,
 }
 
 impl Serialize for AccessAnswer {
@@ -727,6 +751,9 @@ impl Serialize for AccessAnswer {
         m.serialize_entry("branch", &self.branch)?;
         m.serialize_entry("commit", &self.commit)?;
         or_missing!(m, "access" => self.access, "first_start" => self.first_start, "asks" => self.asks);
+        if let Some(folders) = &self.folders {
+            m.serialize_entry("folders", folders)?;
+        }
         m.end()
     }
 }
@@ -1335,13 +1362,14 @@ mod tests {
             can: Ok(Can::Yes),
             permissions: Err("rules-not-readable"),
             asks: Ok(vec!["files".into()]),
+            folders: Some(vec![Folder { name: "xdg-download".into(), level: FolderLevel::Write, missing: None }]),
         };
         assert_eq!(
             text(answer(&look, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"org.example.Editor","source":"flathub","branch":"stable","name_missing":"no-catalogue","developer_missing":"no-catalogue","#,
                 r#""version_missing":"no-catalogue","commit":"c","download":1,"disk":2,"brings":[{"id":"org.example.Platform","branch":"1","download":3,"disk":4}],"#,
-                r#""can":"yes","permissions_missing":"rules-not-readable","asks":["files"]}}"#
+                r#""can":"yes","permissions_missing":"rules-not-readable","asks":["files"],"folders":[{"name":"xdg-download","level":"write"}]}}"#
             )
         );
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
@@ -1361,12 +1389,13 @@ mod tests {
             access: Ok(Permissions { gets, refused: vec![Refused { what: what("all"), part: vec![what("dri")] }] }),
             first_start: Err("answers-not-readable"),
             asks: Ok(vec![]),
+            folders: Some(vec![Folder { name: "~/files/Projects".into(), level: FolderLevel::Read, missing: Some(true) }]),
         };
         assert_eq!(
             text(answer(&access, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"a","place":"image","source":"s","branch":"stable","commit":"c","access":{"gets":[{"what":{"kind":"folder","name":"~/x","level":"read","#,
-                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable","asks":[]}}"#
+                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable","asks":[],"folders":[{"name":"~/files/Projects","level":"read","missing":true}]}}"#
             )
         );
         assert_eq!(text(answer(&Step::Asking, true).unwrap()), r#"{"parameters":{"step":"asking"},"continues":true}"#);
@@ -1526,6 +1555,7 @@ mod tests {
         let given = || Given { what: permission(true), from: From::App, asked: true };
         let refused = || Refused { what: permission(true), part: vec![] };
         let permissions = || Permissions { gets: vec![given()], refused: vec![refused()] };
+        let folder = |is_full: bool| Folder { name: "~/files/x".into(), level: FolderLevel::Read, missing: is_full.then_some(true) };
         let look = |is_given: bool| LookAnswer {
             id: "a".into(),
             source: "s".into(),
@@ -1540,6 +1570,7 @@ mod tests {
             can: if is_given { Ok(Can::Yes) } else { Err("not-known") },
             permissions: if is_given { Ok(permissions()) } else { Err("not-given") },
             asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-given") },
+            folders: is_given.then(|| vec![folder(true)]),
         };
         let access = |is_given: bool| AccessAnswer {
             id: "a".into(),
@@ -1550,6 +1581,7 @@ mod tests {
             access: if is_given { Ok(permissions()) } else { Err("not-readable") },
             first_start: if is_given { Ok(true) } else { Err("answers-not-readable") },
             asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-readable") },
+            folders: is_given.then(|| vec![folder(true)]),
         };
         let why = || Why { word: "camera".into(), text: "To film".into() };
         let about = |is_given: bool| AboutAnswer {
@@ -1572,6 +1604,7 @@ mod tests {
         code.insert("Catalogue".into(), seen(&[json(&catalogue(true)), json(&catalogue(false))]));
         code.insert("Source".into(), seen(&[json(&source(true)), json(&source(false))]));
         code.insert("Brought".into(), seen(&[json(&brought(true)), json(&brought(false))]));
+        code.insert("Folder".into(), seen(&[json(&folder(true)), json(&folder(false))]));
         code.insert("Permission".into(), seen(&[json(&permission(true)), json(&permission(false))]));
         code.insert("Given".into(), seen(&[json(&given())]));
         code.insert("Refused".into(), seen(&[json(&refused())]));

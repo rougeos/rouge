@@ -22,24 +22,23 @@ One test decides what comes next: **does it unblock someone who builds on top of
 | 7 | Containers: rootless Podman, tested in every build ([37](37-containers.md)) | In place; dev environments come next. | T215, D400, D409 |
 | 8 | What the desktop's renderer needs from the Nvidia driver | Waits until the desktop needs it. | T129 |
 | 9 | App delivery: one shared framework, small Flatpaks, a signed source of ours ([app-delivery](../os/docs/app-delivery.md)) | Built and tested; a first publication waits for the owner. | T245, D402, D406 |
-| 10 | Agents use any app through one system interface ([38](38-agents-use-apps.md)) | Proposal with a trial; the owner's rules are decided. | T1613, T747, T1927, D437 |
+| 10 | Agents use any app through one system interface ([38](38-agents-use-apps.md)) | Proposal with a trial; the owner's rules are decided. | T1613, T1928, T3026, T747, T1927, D437 |
 
 ## Next, in order
 
-Brought up to 2026-12-31. What each image holds is in its task's list.
+Brought up to 2027-01-01. What each image holds is in its task's list.
 
 **First: an M1 laptop with Rouge as the machine on which Rouge is developed** (owner, 2026-12-29, through the lead coordinator). It needs the desktop, the browser, Files, Software, Terminal and development environments, on aarch64 with memory pages of 16 KiB. What is not on that way waits behind it.
 
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The thirty-fourth image: on `main` since 2026-12-30, its own run goes; then the test PC and the Mac's image from it | The browser with its pages shut in (T2783), the real terminal engine (T2811), links that open after their program has ended (T2812). |
-| 2 | The thirty-fifth: its full run goes | The desktop's 83rd build, our apps under their names (T2851), the memory guard's repair and its rule for swap on the disk, which only watches (T1622, T2841). |
-| 3 | The base's current release branch, ahead of its next tag (T1693); it lands alone | Everything stands on it. |
-| 4 | Swap files of our own: the repeats, the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
-| 5 | The thirty-sixth: Terminal as an app of the image (T2866), the first environment made for the person (T2867), Notes (T2853), and the desktop's next build | A shell in an environment on the laptop, without a command line; the apps' checks on an installed system. |
+| 1 | The forty-second image on the M1 laptop, which takes each image as soon as the checks in a virtual Mac are green; then the forty-third, with the desktop's 93rd build | The laptop as the daily machine: documents open from Files (T2992), a quiet computer at rest (T2279, T3046), a terminal that says why it ends (T3082), Flatport's source with its own name (T3073). |
+| 2 | Real editors in an environment on aarch64 (T2358): Visual Studio Code is through on x86_64 | Daily work on the laptop. |
+| 3 | Paid apps and purchases inside apps: the outline is written, the questions are with the owner (T3078) | Developers can plan for it; nothing is built before the answers. |
+| 4 | The default environment with Homebrew and containers in it (T2939), after the owner's answer | Daily work in an environment. |
+| 5 | Swap files of our own: the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
 | 6 | The next signing keys and the new names, after the owner's command (T2576, T2577) | The change of keys is tried before a first release. |
-| 7 | Two real editors in an environment, from start to end (T2358) | Daily work in an environment. |
-| 8 | Hibernation of our own (T2713), after the swap files | A laptop that loses nothing in a week in a bag. |
+| 7 | Hibernation of our own (T2713), after the swap files | A laptop that loses nothing in a week in a bag. |
 
 Behind it, in this order:
 
@@ -48,6 +47,7 @@ Behind it, in this order:
 | One sitting at the test PC | What only real hardware shows: a stick pulled out, sound levels, a graphics card, X11 apps, Steam (T2701). |
 | 32-bit programs (D568): Steam on the test PC (T2701) | Games. |
 | When ready, in an image of their own | The screen reader in setup, in the installer and remembered (T2711, T2712), an empty battery (T2671), what a network lacks (T2345, T2329), changing between two people (T1940). |
+| Agents and the apps' own tools, brick 10: an app in Flatpak's format declares its MCP server, and one broker of the system offers all of them (T3026), designed together with the service that offers an app's actions (T1928) | The owner needs it "sooner rather than later" (2027-01-01). The design first; nothing is built before it is read and the owner has answered its choices. |
 | Folders on a server (T104) | Files on a NAS. Waits for one answer of the owner. |
 
 ## Before the first release

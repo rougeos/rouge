@@ -2,12 +2,11 @@
 id: T2820
 title: Apps — Separate finding and connecting to nearby devices from accepting connections
 status: in-progress
-owner: unassigned
+owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T23:53Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T09:42Z
+blocked: waits for the owner's answer in T2909, where the question is asked now
 parent: T2143
 ---
 
@@ -21,23 +20,9 @@ The owner in T498, 2026-12-30
 
 D454 and T2334 cover incoming connections. Check what apps with internet access can discover through T2333 and what they can contact directly. This part of Q17 is open.
 
-## Choice
+## Thread
 
-Should apps ask before they find or connect to devices on your network, as on macOS?
-
-You were right: today we only have the permission for connections that come in. Every app that uses the internet can also find your TV, printer, storage or router and connect to them, and no switch stops it.
-
-What I propose: a second permission of its own, 'Find and connect to devices on your network'. An app is asked about once, when it first tries while its window is in front. With a no, the internet and your other apps on this computer still work.
-
-What it costs: a small system service has to filter each app, read by both outside reviewers. Printing needs a system print dialog beside it, since apps talk to printers themselves today. It comes after the work for your M1.
-
-What it can not do: an app that is allowed could pass things on for one that is not.
-
-1. Yes, as proposed
-2. Yes, but a switch in Settings only, no question
-3. Not now
-
-Lean: 1
+- 2026-12-31T09:42Z agent, state: question withdrawn: asked again within T2909, together with apps that other devices find and connect to; the answer there counts for this task too
 
 ## Done when
 
@@ -55,3 +40,8 @@ Lean: 1
 - 2026-12-30T23:53Z checked: Describe current behavior for a printer, a TV and a game hosted on this computer. Include the effect of denying incoming connections.
 - 2026-12-30T23:53Z checked: Propose how to let someone deny local discovery and contact per app while keeping internet access. Explain limits and costs to the owner before deciding. Tell Kit and Apps what Settings can show.
 - 2026-12-30T23:53Z asked: Should apps ask before they find or connect to devices on your network, as on macOS? You were right: today we only have the permission for connections that come in. Every app that uses the internet can also find your TV, printer, storage or router and connect to them, and no switch stops it. What I propose: a second permission of its own, 'Find and connect to devices on your network'. An app is asked about once, when it first tries while its window is in front. With a no, the internet and your other apps on this computer still work. What it costs: a small system service has to filter each app, read by both outside reviewers. Printing needs a system print dialog beside it, since apps talk to printers themselves today. It comes after the work for your M1. What it can not do: an app that is allowed could pass things on for one that is not. (1: Yes, as proposed; 2: Yes, but a switch in Settings only, no question; 3: Not now)
+- 2026-12-31T09:42Z assigned: os-coordinator
+- 2026-12-31T09:42Z unblocked
+- 2026-12-31T09:42Z Coordinator: the question is taken back here and asked within T2909, together with apps that other devices find and connect to, so that the owner answers once. This task goes on from that answer.
+- 2026-12-31T09:42Z blocked: waits for the owner's answer in T2909, where the question is asked now
+- 2026-12-31T09:42Z question withdrawn: asked again within T2909, together with apps that other devices find and connect to; the answer there counts for this task too

@@ -14,8 +14,11 @@
 //! - **On a thread of its own**, one picture at a time. What is no longer wanted (another choice,
 //!   another size) is ended. The compositor's loop takes the finished pixels, and hands them to the
 //!   renderer in parts between frames (wallpaper.rs).
+//! - **A choice is shown** when every screen's picture of it is on the card (`wallpaper_settle`), by a
+//!   fade (wallpaper.rs). The session's first is shown as each comes, with none.
 //! - **A picture that does not come** is said once in the log and not asked for again until another is
-//!   chosen: the gradient is shown, or for one size of several the picture there is, stretched.
+//!   chosen. Another choice than the one shown changes nothing then: the one shown stays. The
+//!   session's first gives the gradient, and one size of several the picture there is, stretched.
 //!
 //! The sign-in screen starts none of this, and the locked screen shows none of it (lock.rs).
 
@@ -48,7 +51,7 @@ use crate::{
     shortcut_key,
     state::Comp,
     test_hooks::{self, Hook},
-    wallpaper::{Coarse, Wallpaper, mean, over_gradient},
+    wallpaper::{Coarse, FADE_END, Wallpaper, mean, over_gradient, share_at},
 };
 
 const NAME: &str = "wallpaper.json";
@@ -113,6 +116,11 @@ pub struct Chosen {
     turn: Arc<AtomicU64>,
     /// What the file names.
     said: Option<String>,
+    /// The file has been heard at all.
+    is_heard: bool,
+    /// This choice is a change the person can watch, and comes by a fade: not the session's first,
+    /// and not one made while every screen was dark.
+    fades: bool,
     /// The same, or None once it could not be made: what is shown or about to be.
     name: Option<String>,
     /// The size asked for, until its picture is shown.
@@ -344,9 +352,9 @@ fn read_answer(from: impl Read, size: (i32, i32)) -> Result<Vec<u8>, String> {
 }
 
 impl Wallpaper {
-    /// Pictures of what is chosen are shown, and not still those of the choice before.
+    /// Pictures of what is chosen are shown or wait to be, and not those of another choice alone.
     fn is_shown(&self) -> bool {
-        self.pictures.first().is_some_and(|p| p.name == self.chosen.name)
+        self.pictures.iter().chain(&self.next).any(|p| p.name == self.chosen.name)
     }
 
     /// The chosen picture is still to come, and none is shown meanwhile.
@@ -355,7 +363,7 @@ impl Wallpaper {
     }
 
     fn has(&self, px: Size<i32, Physical>) -> bool {
-        self.is_shown() && self.pictures.iter().any(|p| p.px == px)
+        self.pictures.iter().chain(&self.next).any(|p| p.name == self.chosen.name && p.px == px)
     }
 
     /// Lets go of the pictures of sizes that no screen has any more. While a size has none of its own the
@@ -365,6 +373,7 @@ impl Wallpaper {
         if sizes.iter().all(Option::is_none) {
             return;
         }
+        self.next.retain(|p| sizes.contains(&Some(p.px)));
         let is_missing = sizes.iter().flatten().any(|px| self.pictures.iter().all(|p| p.px != *px));
         let largest = self.largest().filter(|_| is_missing).map(|p| p.px);
         self.pictures.retain(|p| sizes.contains(&Some(p.px)) || largest == Some(p.px));
@@ -381,10 +390,13 @@ impl Wallpaper {
 impl Comp {
     /// What the file says now.
     fn wallpaper_choose(&mut self, name: Option<String>) {
+        let is_seen = !self.lock.is_shut() && self.screens.ids().any(|s| !self.screens[s].is_dark);
         let c = &mut self.wallpaper.chosen;
+        let was_heard = std::mem::replace(&mut c.is_heard, true);
         if c.said == name {
             return;
         }
+        c.fades = was_heard && is_seen;
         tracing::info!("wallpaper: {}", if name.is_some() { "a picture is chosen" } else { "the gradient is chosen" });
         c.said = name.clone();
         self.wallpaper_show(name);
@@ -398,7 +410,102 @@ impl Comp {
             self.wallpaper.shown_without.take();
         }
         self.wallpaper.stop();
+        // One picture waits at most: the last one chosen.
+        self.wallpaper.next.clear();
         self.wallpaper_next();
+    }
+
+    /// Shows what waits, once it may be: the pictures of another size of the choice shown at once,
+    /// those of another choice when all have come and no fade goes on.
+    fn wallpaper_settle(&mut self) {
+        let w = &mut self.wallpaper;
+        let Some(name) = w.next.first().map(|p| p.name.clone()) else { return };
+        let shown = w.pictures.first().and_then(|p| p.name.clone());
+        if name == shown && !w.pictures.is_empty() {
+            w.pictures.append(&mut w.next);
+        } else if !w.chosen.fades {
+            // As each comes.
+            w.pictures.retain(|p| p.name == name);
+            w.pictures.append(&mut w.next);
+        } else if w.chosen.under_way.is_some() || w.fade.is_some() {
+            return;
+        } else {
+            let is_faded = self.wallpaper_may_fade();
+            self.wallpaper.swap(is_faded);
+            if is_faded {
+                self.wallpaper_fade_began();
+            }
+        }
+        self.wallpaper_color();
+        self.schedule_redraw();
+    }
+
+    /// Whether a change is to be watched.
+    fn wallpaper_may_fade(&self) -> bool {
+        // (A window over all of a screen hides its wallpaper.)
+        let is_covered = |s: ScreenId| self.windows_shown(s).any(|w| matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }));
+        !self.reduced_motion
+            && !self.lock.is_shut()
+            && !self.is_behind()
+            && !self.unused.is_off()
+            && self.screens.ids().any(|s| !self.screens[s].is_dark && !is_covered(s))
+    }
+
+    /// The fade's frames are the screens'; its end is by a timer too, for a screen that draws none.
+    fn wallpaper_fade_began(&mut self) {
+        let Some(turn) = self.wallpaper.fade.as_ref().map(|f| f.turn) else { return };
+        let timer = self.handle.insert_source(Timer::from_duration(FADE_END), move |_, _, state| {
+            if state.wallpaper.fade.as_ref().is_some_and(|f| f.turn == turn) && state.wallpaper.held.is_none() {
+                state.wallpaper_fade_over();
+            }
+            TimeoutAction::Drop
+        });
+        if let Err(e) = timer {
+            tracing::warn!("wallpaper: no timer for the fade ({e}): it comes at once");
+            self.wallpaper.end_fade();
+        }
+    }
+
+    /// Before each pass: the fade as far as it is by now.
+    pub fn wallpaper_step(&mut self) {
+        let w = &mut self.wallpaper;
+        let Some(fade) = &mut w.fade else { return };
+        let share = share_at(w.held.unwrap_or_else(|| fade.since.elapsed()));
+        if share >= 1.0 && w.held.is_none() {
+            self.wallpaper_fade_over();
+        } else if share != fade.share {
+            fade.at(share);
+            // The materials' fills with it. No frame is asked for here: the one that is being made
+            // has them, and the screens that draw ask for their next (`wallpaper_fades`).
+            let main = self.pass_size(self.main_screen()).unwrap_or_default();
+            self.wallpaper.color = self.wallpaper.color_at(main);
+            self.tint = crate::fill::Tint { by: self.wallpaper.color, turn: self.tint.turn.wrapping_add(1) };
+        }
+    }
+
+    /// Whether the next frame differs from this one for a fade.
+    pub fn wallpaper_fades(&self) -> bool {
+        self.wallpaper.fade.is_some() && self.wallpaper.held.is_none()
+    }
+
+    fn wallpaper_fade_over(&mut self) {
+        self.wallpaper.end_fade();
+        self.wallpaper_color();
+        self.schedule_redraw();
+        // What was chosen meanwhile.
+        self.wallpaper_settle();
+    }
+
+    /// The check's: every fade held at `t` after its start, or let run, the one held from its start.
+    pub fn hold_wallpaper(&mut self, t: Option<Duration>) {
+        self.wallpaper.held = t;
+        if t.is_none()
+            && let Some(fade) = &mut self.wallpaper.fade
+        {
+            fade.since = Instant::now();
+            self.wallpaper_fade_began();
+        }
+        self.schedule_redraw();
     }
 
     /// Asks for the next picture that a screen has none for. One at a time: each is as large as the
@@ -409,7 +516,7 @@ impl Comp {
         w.chosen.sizes = sizes;
         w.keep(&sizes);
         // The gradient is made by the first frame that shows it; after a picture it comes the same way as one.
-        if w.chosen.name.is_none() && !w.has_pictures() {
+        if w.chosen.name.is_none() && !w.has_pictures() && w.fade.is_none() {
             return;
         }
         let is_wanted = |px: &Size<i32, Physical>| sizes.contains(&Some(*px));
@@ -446,6 +553,7 @@ impl Comp {
     pub fn wallpaper_look(&mut self) {
         if self.wallpaper.chosen.asks.is_some() && self.wallpaper_sizes() != self.wallpaper.chosen.sizes {
             self.wallpaper_next();
+            self.wallpaper_settle();
             // Another screen can be the main one.
             self.wallpaper_color();
         }
@@ -507,8 +615,7 @@ impl Comp {
             tracing::info!("wallpaper: the desktop was shown {:.0} ms before its picture", late.elapsed().as_secs_f64() * 1000.0);
         }
         self.wallpaper_next();
-        self.wallpaper_color();
-        self.schedule_redraw();
+        self.wallpaper_settle();
     }
 
     /// One color for all windows, whatever screen they are on: that of the main screen's picture.
@@ -528,9 +635,17 @@ impl Comp {
             tracing::warn!("wallpaper: no picture of {}x{} ({why}): the one there is, stretched", px.w, px.h);
             self.wallpaper.chosen.failed.push(px);
             self.wallpaper_next();
+            self.wallpaper_settle();
             // The screens can be others since the last look.
             self.wallpaper_color();
             self.schedule_redraw();
+        } else if self.wallpaper.chosen.fades && self.wallpaper.chosen.name.is_some() {
+            tracing::warn!("wallpaper: the chosen picture is not shown ({why}): the one there is stays");
+            let w = &mut self.wallpaper;
+            w.chosen.name = w.pictures.first().and_then(|p| p.name.clone());
+            w.chosen.failed = Vec::new();
+            w.shown_without.take();
+            self.wallpaper_next();
         } else {
             tracing::warn!("wallpaper: the chosen picture is not shown ({why}): the gradient instead");
             if self.wallpaper.chosen.name.is_some() {

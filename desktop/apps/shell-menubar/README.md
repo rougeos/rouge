@@ -26,7 +26,9 @@ and the keys do nothing.
 
 What plays is in the middle too (step 3): the player the system shows (`player.current`; one
 player, no chooser), as an item in the bar that grows into its panel under the pointer, with
-previous, play or pause and next; the media keys press the same player. A press or a drag on the
+previous, play or pause and next; the media keys press the same player. A press on the panel's picture or its title and artist brings the
+playing app's window forward, or starts it, as its icon in the dock does (T2913); where the system does
+not know the app they are no button. A press or a drag on the
 panel's line goes to that place in the track, where the player can. The
 line is then a slider for assistive technology, by its name. The keyboard does not get to it: the
 bar never takes the keyboard (Control-Escape lends it only to open the system menu, or over an app in
@@ -60,9 +62,10 @@ the compositor's feed; a press on one goes there.
 ## The menus of the app in front
 
 After the app's name stand the titles of its window's menus (D80, T2369; `src/appMenus.tsx`, `src/useAppMenus.ts`),
-those that an app of ours gives to `useCommandRegistry`. They are read by a program of their own, and what is chosen runs in
+those that an app of ours gives to `useCommandRegistry`, in a sandbox or not (D489, T2981). They are read by a program of their own, and what is chosen runs in
 the window it was shown for or nowhere: [the design](../../../kit/docs/proposals/app-commands-on-the-desktop.md), and
-`@rouge-kit/shell-app-menus`. An app without menus, one in a sandbox and one that is not ours have their name alone.
+`@rouge-kit/shell-app-menus`. An app without menus has its name alone, and so has an app in a
+sandbox whose package may not see the desktop's reader (the design, "Who may ask an app"), and most apps that are not ours (T2300).
 
 A menu's rows are asked for as it opens. The title is lit at once and the menu comes with its rows, a few milliseconds
 later. One that takes longer than 100 ms says "Loading…", and "Not Answering" if the app does not answer in a second.
@@ -125,9 +128,10 @@ Everyone else has no such item. Its check is `test/typing_item.py`; its canvas e
   built.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
   visible: the prototype has no form for it. With no player shown, the media keys do nothing.
-- No picture from the player yet (T555): the bar makes no network request and decodes no file a
-  player names, so every song has a gradient, picked by a hash of its title and artist, which
-  stays the artwork of a song with no picture. Where the system knows no length or no position (T610: a stream, a
+- The song's own picture (T677) is the one the system gives (`player.artwork`): the bar makes no
+  network request and decodes no file a player names. A song with none, and every song until its
+  picture has come, has a gradient picked by a hash of its title and artist. A web address is not
+  followed yet (kit/docs/proposals/now-playing-artwork.md, step 2). Where the system knows no length or no position (T610: a stream, a
   player that does not say), the panel's lower row says the player's name.
 - The panel's line takes no press in the running bar yet (T555): the system's player has no way to
   ask for a place in the track, so `canSeek` is false there and the line only shows where the track

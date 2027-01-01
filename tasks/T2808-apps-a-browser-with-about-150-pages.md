@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T04:20Z
+updated: 2026-12-31T07:23Z
 parent: T2780
 ---
 
@@ -19,7 +19,7 @@ With compressed memory only, another end came first: at 144 open the system's me
 
 ## Done when
 
-- [ ] The limit for an app is measured and raised, and a fork bomb in an app still stops at it while the session can start programs
+- [x] The limit for an app is measured and raised, and a fork bomb in an app still stops at it while the session can start programs
 - [ ] It holds on a computer with 8 GB of memory and on one with 4 GB
 - [x] It is decided what the memory watcher ends first when a browser fills the memory: one page, or all of them
 
@@ -32,3 +32,7 @@ With compressed memory only, another end came first: at 144 open the system's me
   - Whether a browser can lose single pages instead of all needs one measurement with a real browser; it is taken along with the next run on the test PC (T2780).
 - 2026-12-30T20:54Z checked: It is decided what the memory watcher ends first when a browser fills the memory: one page, or all of them
 - 2026-12-31T04:20Z Coordinator: on main with image 34 (7ce0fed8bb). main's own full run is going (52900441777); it is closed when that is green and what is left on its list is seen.
+- 2026-12-31T07:23Z Tried with a real browser on the test PC (32 GB, image 34): 400 pages open at once in one browser, each in a process of its own.
+  - 4,847 processes and threads, over the old limit of 4,096 and far under the new one of 50,806 on that computer; 3.8 GB of memory in all; nothing refused, nothing ended.
+  - They were small test pages, about 12 threads each; the first measurement had 28 a page. Left: the same on a computer with 8 GB.
+- 2026-12-31T07:23Z checked: The limit for an app is measured and raised, and a fork bomb in an app still stops at it while the session can start programs

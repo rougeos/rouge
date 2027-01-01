@@ -1,5 +1,5 @@
 export { render, native, request, stats, notifyOnNextCommit, presentedIn, surfacesHanded, HostNode, addKeyListener, addNavigateListener, addMenuItemListener, addWindowSignalListener, bringForward, passKey, instantly, atRest, recordInputs } from "./reconciler.ts";
-export type { InputTiming } from "./reconciler.ts";
+export type { CloseReason, InputTiming } from "./reconciler.ts";
 export type { KeyPress, NavigateTo, WindowSignal } from "./reconciler.ts";
 export type { SystemMenu, SystemMenuEntry } from "./reconciler.ts";
 export { VirtualList } from "./virtualList.tsx";
@@ -19,7 +19,7 @@ export { painter } from "./painter.ts";
 export type { Paint, PieceAnswer, PieceFailure, PieceKind, PieceRequest, ServeOptions } from "./painter.ts";
 export type { ImageProps, ImageSource, ImageFit, ImageAlign, ImageErrorKind } from "./image.tsx";
 export type { ShellSurfaceProps } from "./shellSurface.tsx";
-export type { Binding, Role, CompiledStyle, Intrinsics, Zoom, ZoomOrWidth, ZoomEvent, ZoomShown, ZoomTarget, AccessibleAction, AdjustEvent, TrackEvent, Glyph, FocusEvent, KeyDownEvent, PressEvent, IconProps, BaseProps, Offer, Dropped, TextProps, SceneProps, OverlaySpec, ScrollPlace, TextCaret, TextSelection, FocusPlace } from "./elements.ts";
+export type { Binding, Role, CompiledStyle, Intrinsics, Zoom, ZoomOrWidth, ZoomEvent, ZoomShown, ZoomTarget, AccessibleAction, AdjustEvent, TrackEvent, SwipeEvent, Glyph, FocusEvent, KeyDownEvent, PressEvent, IconProps, BaseProps, Offer, Dropped, TextProps, SceneProps, OverlaySpec, ScrollPlace, TextCaret, TextSelection, FocusPlace, TextTop } from "./elements.ts";
 export {
   axis, step, stops, within,
   type DragConstraint, type DragDrives, type DragEvent, type DraggableSpec, type DragLength, type DragLimits, type DragPadding, type DragPlace,
@@ -27,7 +27,7 @@ export {
 } from "./drag.ts";
 export { TemplateList, type TemplateListReorder } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
-export { log, runtimeName, heapBytes, shellFeed, shellLock, isCommandLogo, subscribeCommandLogo, useIsCommandLogo, isWindowlessStart } from "./platform.ts";
+export { log, runtimeName, heapBytes, shellFeed, shellLock, shellSetup, isCommandLogo, subscribeCommandLogo, useIsCommandLogo, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { mayConfirm } from "./mayConfirm.ts";
 export { useAccent } from "./accent.ts";

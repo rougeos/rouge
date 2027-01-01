@@ -6,7 +6,8 @@
 //
 // One with `hasMenus: false` has none, and one with `hasCommands: false` says nothing of commands at all. Of two with
 // the same `id` the later is shown in the first one's window. One with `isShown: false` is closed for now, and one with
-// `isLoose` is in no `<Window>`. `count`: a menu with that many items more. `hasField`: a field with the focus, which
+// `isLoose` is in no `<Window>`. `quitMenu`: a menu before the others that holds Quit, `alone` or with an item `more`.
+// `count`: a menu with that many items more. `hasField`: a field with the focus, which
 // says "word", and a menu with what is done in it; what it says after a change is among what has run.
 import { rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -33,6 +34,7 @@ interface Said {
   readonly isLoose?: boolean;
   readonly count?: number;
   readonly hasField?: boolean;
+  readonly quitMenu?: "alone" | "more";
 }
 
 const SOCK = process.env.MENUS_SOCK ?? "";
@@ -48,6 +50,10 @@ const MENUS: MenuBarMenu[] = [
   { title: "Text", items: [item(Bold), separator, submenu("Recent", [item(One)])] },
   { title: "Edit", items: [item(Erase)] },
 ];
+const QUIT_MENUS: Record<NonNullable<Said["quitMenu"]>, MenuBarMenu> = {
+  alone: { title: "Writer", items: [role("quit")] },
+  more: { title: "Writer", items: [item(One), separator, role("quit")] },
+};
 const FIELD_MENU: MenuBarMenu = { title: "Field", items: [role("cut"), role("copy"), role("paste"), role("selectAll")] };
 
 const ran: string[] = [];
@@ -99,9 +105,9 @@ const Shown: FC<{ readonly said: Said }> = props => {
 
 const Content: FC<{ readonly said: Said }> = props => {
   const { said } = props;
-  const { hasMenus = true, count = 0, hasField = false } = said;
+  const { hasMenus = true, count = 0, hasField = false, quitMenu } = said;
   const many = { title: "Many", items: Array.from({ length: count }, () => item(Erase)) };
-  const registry = useCommandRegistry(KEYMAP, [...(hasMenus ? MENUS : []), ...(count ? [many] : []), ...(hasField ? [FIELD_MENU] : [])]);
+  const registry = useCommandRegistry(KEYMAP, [...(quitMenu ? [QUIT_MENUS[quitMenu]] : []), ...(hasMenus ? MENUS : []), ...(count ? [many] : []), ...(hasField ? [FIELD_MENU] : [])]);
   return (
     <CommandWindow registry={registry}>
       <Handlers said={said} />
@@ -116,7 +122,7 @@ const App: FC = () => {
     fromSocket.set = setWindows;
   }, []);
   return windows.map((said) => {
-    const content = said.hasCommands === false ? <Shown said={said} /> : <Content said={said} />;
+    const content = said.hasCommands === false ? <Shown said={said} /> : <Content key={said.quitMenu} said={said} />;
     return said.isLoose ? <Fragment key={said.key}>{content}</Fragment> : (
       <Window key={said.key} id={said.id ?? said.key} title={`Window ${said.key}`} minSize={MIN} initialSize={SIZE} isShown={said.isShown}
         onClose={() => setWindows((now) => now.filter((other) => other.key !== said.key))}>

@@ -94,8 +94,9 @@ pub enum Effect {
     /// Scroll the scroll area or the multi-line input with this key and id to an offset.
     ScrollTo(String, NodeId, f32, f32),
     /// Show a place in the list or scroll area with this key (the node's id for a template
-    /// list's rows): on its creation (`scroll_start`) or by the `show` op.
-    Show(String, NodeId, crate::props::ScrollPlace),
+    /// list's rows): on its creation (`scroll_start`) or by the `show` op. The last: the view may
+    /// move there rather than jump (kit/docs/scrolling.md, "Bringing into view").
+    Show(String, NodeId, crate::props::ScrollPlace, bool),
     /// Insert this text at an input's caret, over its selection.
     InsertText(NodeId, String),
     /// Zoom this zoomable scroll area, about a place of it or its middle.
@@ -105,8 +106,9 @@ pub enum Effect {
     Edit(NodeId, FieldEdit),
     /// Empty this password field.
     ClearPassword(NodeId),
-    /// Bring the node with this key into view, by the smallest move on each axis.
-    Reveal(String),
+    /// Bring the node with this key into view, by the smallest move on each axis. The last: the
+    /// view may move there rather than jump.
+    Reveal(String, bool),
     /// Say these words to assistive technology, in the window of this node.
     Say(NodeId, String),
     /// Scroll the area with this key on by itself at this speed ([`crate::protocol::Op::Fling`]).
@@ -181,8 +183,8 @@ pub struct Tree {
     /// Bumped on every change.
     pub rev: u64,
     effects: Vec<(About, Effect)>,
-    /// The keys of the nodes deleted since [`Tree::take_lost_keys`].
-    lost_keys: HashSet<String>,
+    /// What went and came since [`Tree::take_gone`].
+    gone: Gone,
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
     touched: Vec<NodeId>,
@@ -190,6 +192,9 @@ pub struct Tree {
     changes: HashMap<NodeId, Change>,
     /// The changes applied now move ([`Tree::animate`]).
     is_moving: bool,
+    /// The scroll areas and lists that had something in them before this batch
+    /// ([`Tree::note_standing`]).
+    standing: HashSet<NodeId>,
     /// Per virtual list: (its version, row index -> child id).
     #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
@@ -220,6 +225,16 @@ pub struct Tree {
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
     commands: HashMap<NodeId, Arc<Value>>,
+}
+
+/// What a stretch of batches deleted, and what it made ([`Tree::take_gone`]).
+#[derive(Debug, Default)]
+pub struct Gone {
+    /// The keys of the deleted nodes. One of them may be a new node's key.
+    pub keys: HashSet<String>,
+    /// The nodes that were made and are still there: one of these was never the node that had a
+    /// key before, whatever its key says.
+    pub made: HashSet<NodeId>,
 }
 
 /// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
@@ -327,6 +342,35 @@ impl Tree {
         self.is_moving = is_moving;
     }
 
+    /// Notes which scroll areas and lists have something in them, before a batch that brings
+    /// something into view: one that is new, or that gets its rows with that batch, is shown at its
+    /// place at once.
+    pub fn note_standing(&mut self) {
+        self.standing = self
+            .nodes
+            .iter()
+            .filter(|(id, n)| match n.kind {
+                Kind::Scroll => !n.children.is_empty(),
+                Kind::VList => n.props.count.is_some_and(|count| count > 0),
+                Kind::TList => self.lists.get(*id).is_some_and(|data| !data.records.is_empty()),
+                _ => false,
+            })
+            .map(|(id, _)| *id)
+            .collect();
+    }
+
+    /// Whether the nearest scroll area or list from `id` outwards had something in it before this
+    /// batch.
+    fn stood(&self, mut id: NodeId) -> bool {
+        while let Some(n) = self.nodes.get(&id) {
+            if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+                return self.standing.contains(&id);
+            }
+            id = n.parent;
+        }
+        false
+    }
+
     /// How the nodes that `is_ours` changed since the last call. The others' stay, for whoever draws them.
     pub fn take_changes(&mut self, is_ours: impl Fn(&Tree, NodeId) -> bool) -> HashMap<NodeId, Change> {
         let all = std::mem::take(&mut self.changes);
@@ -421,7 +465,8 @@ impl Tree {
             for c in n.children {
                 self.delete(c, root, gone)
             }
-            self.lost_keys.insert(n.key);
+            self.gone.made.remove(&id);
+            self.gone.keys.insert(n.key);
         }
     }
 
@@ -452,6 +497,7 @@ impl Tree {
                     self.with_classes(kind, &mut props, list);
                 }
                 let key = key_for(id, &props);
+                self.gone.made.insert(id);
                 if kind == Kind::Input {
                     let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, document: props.document, ..InputState::default() };
                     self.inputs.insert(id, state);
@@ -477,9 +523,9 @@ impl Tree {
                     self.warnings.extend(crate::image::warnings(id, &props));
                 }
                 if let Some(place) = props.scroll_start.clone() {
-                    self.ask(id, Effect::Show(key.clone(), id, place));
+                    self.ask(id, Effect::Show(key.clone(), id, place, false));
                 } else if props.follow_end {
-                    self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
+                    self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End, false));
                 }
                 if props.assistive_hidden {
                     self.hidden_from_assistive.insert(id);
@@ -709,9 +755,13 @@ impl Tree {
                 }
                 Ok(takes)
             }
-            Op::Show { id, place } => {
+            Op::Show { id, place, animated } => {
+                // A row of a list is brought into view with movement unless the app says
+                // otherwise; a place (an end, an offset) only where it asks.
+                let asks = animated.unwrap_or(matches!(place, crate::props::ScrollPlace::Row(_) | crate::props::ScrollPlace::Visible(_)));
+                let moves = asks && self.is_moving && self.stood(id);
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place)))
+                    self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place, moves)))
                 }
                 Ok(false)
             }
@@ -723,7 +773,9 @@ impl Tree {
             }
             Op::Reveal { id } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push((About::Node(id), Effect::Reveal(n.key.clone())))
+                    // Of the areas around it: the element itself is not the one that scrolls.
+                    let moves = self.is_moving && self.stood(n.parent);
+                    self.effects.push((About::Node(id), Effect::Reveal(n.key.clone(), moves)))
                 }
                 Ok(false)
             }
@@ -800,10 +852,10 @@ impl Tree {
         self.bump(id);
     }
 
-    /// The keys of the nodes deleted since the last call. Until the next frame the focus still names
-    /// one of them that had it, and is on nothing, if nothing else is keyed so now.
-    pub fn take_lost_keys(&mut self) -> HashSet<String> {
-        std::mem::take(&mut self.lost_keys)
+    /// The nodes deleted and made since the last call. Until the next frame the focus still names a
+    /// deleted one that had it, by its key, which a new node may have too.
+    pub fn take_gone(&mut self) -> Gone {
+        std::mem::take(&mut self.gone)
     }
 
     /// The effects queued since the last call, in order, for a program that draws one root.
@@ -859,6 +911,12 @@ impl Tree {
             }
             id = parent;
         }
+    }
+
+    /// The node is in the tree: not deleted, and not of a window that has been taken out and waits
+    /// to be let go.
+    pub fn is_shown(&self, id: NodeId) -> bool {
+        self.top_of(id).is_some_and(|top| self.root.contains(&top))
     }
 
     /// The root `id` is drawn in ([`Tree::drawn_in`]); None when it is not in the tree. In an app

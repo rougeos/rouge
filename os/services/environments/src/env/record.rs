@@ -17,6 +17,31 @@ pub struct Record {
     pub name: String,
     pub image: String,
     pub folders: Vec<PathBuf>,
+    /// As written: empty in a record of before. Read it with `color`.
+    #[serde(default)]
+    pub color: String,
+}
+
+/// The colors an environment can have. The words are all that is kept here: the
+/// shades are the desktop's.
+pub const COLORS: [&str; 8] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+
+impl Record {
+    /// The environment's color. Where the record has none, or a word that is not
+    /// one of ours, one worked out from the id: the same at every read, and
+    /// nothing is written.
+    pub fn color(&self) -> &'static str {
+        let own = COLORS.iter().find(|c| **c == self.color);
+        let by_id = || &COLORS[(u64::from_str_radix(&self.id, 16).unwrap_or_default() % 8) as usize];
+        own.unwrap_or_else(by_id)
+    }
+}
+
+/// One of the colors that are not `taken`, by `random`; any, where all are.
+fn pick(taken: &[&str], random: u8) -> &'static str {
+    let free: Vec<_> = COLORS.into_iter().filter(|c| !taken.contains(c)).collect();
+    let from = if free.is_empty() { &COLORS[..] } else { &free };
+    from[usize::from(random) % from.len()]
 }
 
 /// The person whose environments these are.
@@ -71,6 +96,11 @@ impl Person {
         self.run_of(id).with_file_name(format!("idle-{id}"))
     }
 
+    /// The folders that the engine was started with.
+    pub fn view_of(&self, id: &str) -> PathBuf {
+        self.run_of(id).with_file_name(format!("view-{id}"))
+    }
+
     /// The engine's socket, which the person's service manager listens on.
     pub fn socket_of(&self, id: &str) -> PathBuf {
         self.runtime
@@ -98,6 +128,15 @@ impl Person {
     /// Held while an environment is started or removed, so that the two do not
     /// cross: one command waits for the other. Let go when dropped, or at exec.
     pub fn lock(&self, id: &str) -> Res<File> {
+        self.flock(id, 0)?.ok_or_else(|| format!("{id}: not locked"))
+    }
+
+    /// The same without waiting: `None` while another holds it.
+    pub fn try_lock(&self, id: &str) -> Res<Option<File>> {
+        self.flock(id, libc::LOCK_NB)
+    }
+
+    fn flock(&self, id: &str, how: libc::c_int) -> Res<Option<File>> {
         check_id(id)?;
         let path = self.folder_of(id);
         let folder = File::open(&path).map_err(|e| match e.kind() {
@@ -105,10 +144,27 @@ impl Person {
             _ => format!("{}: {e}", path.display()),
         })?;
         // SAFETY: a descriptor that is open.
-        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX) } < 0 {
-            return Err(format!("{}: {}", path.display(), Error::last_os_error()));
+        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | how) } < 0 {
+            let error = Error::last_os_error();
+            if error.kind() == ErrorKind::WouldBlock {
+                return Ok(None);
+            }
+            return Err(format!("{}: {error}", path.display()));
         }
-        Ok(folder)
+        Ok(Some(folder))
+    }
+
+    /// A random color that no environment of the person has, where one is left.
+    /// Asked with the environments' folder locked.
+    pub fn new_color(&self) -> Res<&'static str> {
+        let entries = std::fs::read_dir(self.environments()).into_iter().flatten();
+        let taken: Vec<_> = entries
+            .filter_map(|e| Some(self.load(e.ok()?.file_name().to_str()?).ok()?.color()))
+            .collect();
+        let mut byte = [0];
+        std::io::Read::read_exact(&mut File::open("/dev/urandom").map_err(|e| e.to_string())?, &mut byte)
+            .map_err(|e| e.to_string())?;
+        Ok(pick(&taken, byte[0]))
     }
 
     /// Makes the folders of a new environment and writes its record.
@@ -150,7 +206,7 @@ impl Person {
             .map_err(made)
     }
 
-    /// `folder` as an environment may have it: a folder at or under `~/user`,
+    /// `folder` as an environment may have it: a folder at or under `~/files`,
     /// reached through no symbolic link. Opened, so that what is mounted is
     /// what was looked at.
     pub fn open_folder(&self, folder: &Path) -> Res<OwnedFd> {
@@ -175,10 +231,10 @@ impl Person {
                 "{shown}: a folder of an environment has no colon or line break in its path"
             ));
         }
-        if !folder.starts_with(self.home.join("user")) {
+        if !folder.starts_with(self.home.join("files")) {
             return Err(format!(
                 "{shown}: a folder of an environment is inside {}",
-                self.home.join("user").display()
+                self.home.join("files").display()
             ));
         }
         open_directory(folder).map_err(|e| match e.raw_os_error() {
@@ -287,6 +343,25 @@ mod tests {
     }
 
     #[test]
+    fn a_record_without_a_color_has_one_by_its_id_and_a_new_one_is_free() {
+        let of = |id: &str, color: &str| {
+            let text = format!(r#"{{"id":"{id}","name":"n","image":"i","folders":[]{color}}}"#);
+            serde_json::from_str::<Record>(&text).unwrap()
+        };
+        let old = of("0123456789ab", "");
+        assert_eq!((old.color(), old.color()), (COLORS[3], COLORS[3]));
+        assert_eq!(of("0123456789ab", r#","color":"mauve""#).color(), COLORS[3]);
+        assert_eq!(of("0123456789ab", r#","color":"pink""#).color(), "pink");
+        // Another id, another color.
+        assert_ne!(of("0123456789ac", "").color(), old.color());
+        for random in 0..=255 {
+            assert_eq!(pick(&COLORS[..7], random), "pink");
+            assert!(!["red", "blue"].contains(&pick(&["red", "blue"], random)));
+        }
+        assert_eq!(pick(&COLORS, 9), "orange");
+    }
+
+    #[test]
     fn an_id_is_twelve_hex_digits() {
         assert!(check_id(&new_id().unwrap()).is_ok());
         for bad in [
@@ -302,36 +377,42 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_is_under_user_and_has_no_link_in_it() {
+    fn a_folder_is_under_files_and_has_no_link_in_it() {
         let top = std::env::temp_dir().join(format!("rouge-env-test-{}", new_id().unwrap()));
-        std::fs::create_dir_all(top.join("user/work/in")).unwrap();
+        std::fs::create_dir_all(top.join("files/work/in")).unwrap();
         std::fs::create_dir_all(top.join("config")).unwrap();
-        std::os::unix::fs::symlink(top.join("config"), top.join("user/out")).unwrap();
-        std::os::unix::fs::symlink(top.join("user/work"), top.join("user/alias")).unwrap();
+        std::fs::create_dir_all(top.join("apps")).unwrap();
+        std::fs::create_dir_all(top.join("trash/files")).unwrap();
+        std::os::unix::fs::symlink(top.join("config"), top.join("files/out")).unwrap();
+        std::os::unix::fs::symlink(top.join("files/work"), top.join("files/alias")).unwrap();
         let home = top.canonicalize().unwrap();
         let person = Person {
             uid: 0,
             home: home.clone(),
             runtime: home.clone(),
         };
-        for good in ["user", "user/work", "user/work/in"] {
+        for good in ["files", "files/work", "files/work/in"] {
             assert!(person.open_folder(&home.join(good)).is_ok(), "{good}");
         }
         for bad in [
             "config",
+            "apps",
+            "trash",
+            "trash/files",
+            "files/../trash",
             "",
-            "user/out",
-            "user/alias",
-            "user/alias/in",
-            "user/../config",
-            "user/work/",
-            "user/./work",
-            "user/none",
+            "files/out",
+            "files/alias",
+            "files/alias/in",
+            "files/../config",
+            "files/work/",
+            "files/./work",
+            "files/none",
         ] {
             let path = PathBuf::from(format!("{}/{bad}", home.display()));
             assert!(person.open_folder(&path).is_err(), "{bad:?}");
         }
-        assert!(person.open_folder(Path::new("user/work")).is_err());
+        assert!(person.open_folder(Path::new("files/work")).is_err());
         std::fs::remove_dir_all(top).unwrap();
     }
 }

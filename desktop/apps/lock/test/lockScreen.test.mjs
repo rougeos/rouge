@@ -143,8 +143,8 @@ function view(t, page, state) {
 const LAYOUT_NAMES = () => m.fake(m.useLayoutNames, layouts => ({ names: layouts?.names.map(name => `${name}, translated`) ?? [] }));
 
 /** The main display's picture, and what a test does with it. On a cable the network's sign opens nothing. */
-function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" }, isAlone = false } = {}) {
-  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" }, hasOtherAccount: !isAlone })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
+function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" }, isAlone = false, who = () => ({ name: "Ada", color: "#3b82c4" }) } = {}) {
+  const fakes = [m.fake(m.usePerson, signIn => ({ person: who(signIn), hasOtherAccount: !isAlone })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
     m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" })), LAYOUT_NAMES()];
   let network = connection;
   const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
@@ -215,7 +215,7 @@ test("the bar says the battery and that there is a network", t => {
 test("on battery the background moves while somebody is there, and stands still a minute after the last thing done (T2837)", t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   // (The battery of `screen` is one that discharges.)
-  const s = screen(t);
+  const s = screen(t, { state: { hasMoves: true } });
   const after = ms => act(() => t.mock.timers.tick(ms));
   // Behind the field and in front of it.
   assert.deepEqual(s.moving(), [true, true]);
@@ -224,14 +224,22 @@ test("on battery the background moves while somebody is there, and stands still 
   after(1);
   assert.deepEqual(s.moving(), [false, false]);
   // Something is done: it moves again, for a minute from then.
-  s.now({ number: 2, typed: 1 });
+  s.now({ number: 2, hasMoves: true, typed: 1 });
   after(59_999);
   assert.deepEqual(s.moving(), [true, true]);
   after(1);
   assert.deepEqual(s.moving(), [false, false]);
   // Nobody sees it.
-  s.now({ number: 3, isResting: true });
+  s.now({ number: 3, hasMoves: true, isResting: true });
   assert.deepEqual(s.moving(), [false, false]);
+});
+
+test("the background stands still for somebody who wants less motion, whom only the compositor knows (T3056)", t => {
+  const s = screen(t, { state: { hasMoves: false } });
+  assert.deepEqual(s.moving(), [false, false]);
+  // Turned off again by the next lock.
+  s.now({ number: 2, hasMoves: true });
+  assert.deepEqual(s.moving(), [true, true]);
 });
 
 test("Tab goes to the menu, which has Sleep, Restart and Shut Down and nothing else; each is asked for once", t => {
@@ -290,7 +298,7 @@ test("with no other account known there is nothing for somebody else, to press, 
 });
 
 test("the field has nothing of what is typed but that something is, locked and at a sign-in", t => {
-  const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+  const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false };
   const signIn = { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
   for (const state of [{}, { signIn }]) {
     const s = screen(t, { state });
@@ -303,7 +311,7 @@ test("the field has nothing of what is typed but that something is, locked and a
   }
 });
 
-const SOMEBODY = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+const SOMEBODY = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false };
 const SIGN_IN = { people: [SOMEBODY], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
 
 test("the sign-in screen's menu has Restart and Shut Down alone, and not while somebody signs in (T2455)", t => {
@@ -317,6 +325,24 @@ test("the sign-in screen's menu has Restart and Shut Down alone, and not while s
   assert.equal(s.named("Power").disabled, true);
   s.key("tab");
   assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+});
+
+test("an account of an earlier version has the sentence under its name, heard with it, and no field (T2984)", t => {
+  const SENTENCE = "This account was made with an earlier version of the system and can’t be opened by this one.";
+  const old = (user, name) => ({ ...SOMEBODY, user, name, isSignedIn: false, isFromEarlierVersion: true });
+  const people = [SOMEBODY, old("ben", "Ben"), old("cy", "Cy")];
+  const chosen = (user, hasField) => ({ signIn: { ...SIGN_IN, people, chosen: user, hasField } });
+  const who = signIn => ({ ...signIn.people.find(p => p.user === signIn.chosen), color: "#3b82c4" });
+  const s = screen(t, { state: chosen("ada", true), who });
+  assert.ok(!s.words().includes(SENTENCE) && s.spoken().includes("Password for Ada"), s.words());
+  for (const [user, name] of [["ben", "Ben"], ["cy", "Cy"]]) {
+    s.now(chosen(user, false));
+    assert.equal(String(s.host("lock-message")["aria-label"]), SENTENCE);
+    assert.ok(!s.spoken().includes("Password"), s.spoken());
+    assert.deepEqual(s.heard().split("\n"), [name, SENTENCE]);
+  }
+  s.now(chosen("ada", true));
+  assert.ok(!s.words().includes(SENTENCE) && s.spoken().includes("Password for Ada"), s.words());
 });
 
 test("the sign-in screen asks without a word of apps, and says who is signed in (T2455)", t => {
@@ -555,7 +581,7 @@ test("with none of them near by its menu says so, or that it still looks, or tha
 });
 
 test("the sign is no button on a cable, with Wi-Fi off and at the sign-in screen; one that goes takes its menu along", t => {
-  const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+  const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false };
   const signIn = { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, why: undefined };
   const on = { kind: "wifi", bars: 3 };
   for (const [connection, state] of [[{ kind: "cable" }, {}], [{ kind: "wifiOff" }, {}], [on, { signIn }]]) {
@@ -624,7 +650,7 @@ test("a network that is being joined is said by the sign, and one that was not i
 });
 
 test("as a sign-in hands over, both screens have one picture: an empty field, \"Signing in…\" and no bar (T2765)", t => {
-  const who = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false };
+  const who = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false };
   const signIn = { people: [who], isNobodyIn: false, chosen: "ada", hasField: true, canContinue: false, isStarting: true, isBusy: true, why: undefined };
   const picture = state => {
     const s = screen(t, { state });

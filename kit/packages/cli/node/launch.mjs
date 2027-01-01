@@ -53,6 +53,7 @@ import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
 import { giveDevFolders } from "./dev-folders.mjs";
 import { bundleProblem } from "./interface-line.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
+import { refuseAgentWindow } from "./window-guard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -119,7 +120,8 @@ const MOST_DESCRIPTOR = 1048576;
  * What a piece of the shell holds (docs/shell-surfaces.md, "What a piece hands its children";
  * T431): its display connection (WAYLAND_SOCKET) and, for a piece that declares
  * `readsShellFeed`, the compositor's feed (ROUGE_SHELL_FEED), or, for the one that declares
- * `drawsLock`, the locked screen's line (ROUGE_SHELL_LOCK; T2218): inherited descriptors named in
+ * `drawsLock`, the locked screen's line (ROUGE_SHELL_LOCK; T2218), or, for the one that declares
+ * `drawsPersonalSetup`, personal setup's (ROUGE_SHELL_SETUP; T2964): inherited descriptors named in
  * the environment. Called first, right after the native module is loaded, before anything that
  * could start a program. Nothing fails open:
  *
@@ -153,7 +155,7 @@ function takeShellDescriptors(host, decl, addon) {
     process.exit(1);
   };
   const isSet = (k) => process.env[k] !== undefined;
-  if (!["WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "ROUGE_SHELL_LOCK"].some(isSet)) return {};
+  if (!["WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "ROUGE_SHELL_LOCK", "ROUGE_SHELL_SETUP"].some(isSet)) return {};
   if (typeof host.closeOnExec !== "function") {
     stop(`the native module ${addon} cannot protect the shell's descriptors (it has no closeOnExec): it is older than this launcher; build it again`);
   }
@@ -196,6 +198,7 @@ function takeShellDescriptors(host, decl, addon) {
   };
   const feed = line("ROUGE_SHELL_FEED", "a feed", "readsShellFeed");
   const lock = line("ROUGE_SHELL_LOCK", "the locked screen's line", "drawsLock");
+  const setup = line("ROUGE_SHELL_SETUP", "personal setup's line", "drawsPersonalSetup");
   if (lock !== undefined && !host.closeToOthers?.()) {
     stop(`the native module ${addon} cannot close the locked screen's program to others`);
   }
@@ -203,7 +206,7 @@ function takeShellDescriptors(host, decl, addon) {
     delete process.env.WAYLAND_SOCKET;
     return { feed, display };
   }
-  return { feed, lock };
+  return { feed, lock, setup };
 }
 
 /**
@@ -259,7 +262,7 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
 /** The environment the app's worker starts with: the process's, without the variables that name
  *  the shell's descriptors, so that a child the app starts names none of them. */
 function workerEnv() {
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED" && k !== "ROUGE_SHELL_LOCK" && k !== TEST_SHOWS));
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED" && k !== "ROUGE_SHELL_LOCK" && k !== "ROUGE_SHELL_SETUP" && k !== TEST_SHOWS));
 }
 
 /** Our checks' variable for a window shown before its content (docs/environment.md): read by the
@@ -269,6 +272,8 @@ const TEST_SHOWS = "KIT_TEST_SHOW_BEFORE_CONTENT";
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
 export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, backendArgs = [], devOptions = {} }) {
+  // Every start goes by here: on a Mac an agent's opens no window (window-guard.mjs, T2924).
+  refuseAgentWindow(backendArgs);
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
@@ -308,9 +313,10 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // Before the app's thread exists: it starts programs, and a graphics driver that is closed while
   // one starts ends the app (T1887). An older native module has no such call.
   host.keepGraphicsDrivers?.();
-  const { feed: shellFeed, lock: shellLock, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
+  const { feed: shellFeed, lock: shellLock, setup: shellSetup, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
   globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
   globalThis.__kitShellLock = shellLock; // the same (platform.ts, shellLock)
+  globalThis.__kitShellSetup = shellSetup; // the same (platform.ts, shellSetup)
   globalThis.__kitShellDisplay = shellDisplay; // the painter's own connection (platform.ts, takeShellDisplay)
   defaultFonts();
   defaultAutocorrect();
@@ -379,7 +385,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // dev-worker.mjs is named by path: dev mode is not on the image.
   const worker = new Worker(dev ? resolve(here, "dev-worker.mjs") : APP_WORKER, {
     eval: !dev,
-    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, shellFeed, shellLock },
+    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, shellFeed, shellLock, shellSetup },
     env: workerEnv(),
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
     // own by name (`--wallpaper PATH`), before `--` (the backend's).

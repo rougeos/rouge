@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use kit_core::terminal::engine::*;
 use kit_core::terminal::screen::Screen;
-use kit_core::terminal::{Call, News, Terminal};
+use kit_core::terminal::{Call, News, Terminal, Took};
 
 fn size(columns: u16, rows: u16) -> Size {
     Size { columns, rows }
@@ -454,7 +454,6 @@ fn a_scroll_as_far_as_a_number_goes_is_a_scroll_that_way() {
 /// same, and a read of the clipboard is answered empty.
 #[test]
 fn a_read_of_the_clipboard_is_answered_empty_with_a_view_and_without() {
-    use kit_core::terminal::Took;
     let (send, heard) = std::sync::mpsc::channel();
     let send = Mutex::new(send);
     let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
@@ -472,7 +471,6 @@ fn a_read_of_the_clipboard_is_answered_empty_with_a_view_and_without() {
 /// before the answer to a question that was asked meanwhile.
 #[test]
 fn a_bracketed_paste_that_has_begun_gets_its_end_without_a_view() {
-    use kit_core::terminal::Took;
     let (send, heard) = std::sync::mpsc::channel();
     let send = Mutex::new(send);
     let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
@@ -495,4 +493,269 @@ fn a_bracketed_paste_that_has_begun_gets_its_end_without_a_view() {
     assert_eq!([first, rest].concat(), format!("\x1b[200~{}\x1b[201~", "x".repeat(100_000)).into_bytes());
     t.answered(ticket, Took::Written);
     assert_eq!(next().1, b"\x1b]52;c;\x07".to_vec());
+}
+
+type Heard = std::sync::mpsc::Receiver<kit_core::terminal::News>;
+
+/// A live control over a new engine.
+fn control() -> (Terminal, Heard) {
+    let (send, heard) = std::sync::mpsc::channel();
+    let send = Mutex::new(send);
+    let t = Terminal::new(engine(20, 5), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+    t.go_live();
+    (t, heard)
+}
+
+/// Writes output and waits until it is parsed: a title said after it has come.
+fn say(t: &Terminal, heard: &Heard, output: &str) {
+    t.write(format!("{output}\x1b]0;said\x07").into_bytes());
+    while !matches!(heard.recv_timeout(Duration::from_secs(20)).expect("the title"), News::Title(_)) {}
+}
+
+/// The question about a paste, which is the next thing heard: nothing was sent before it.
+fn asked(heard: &Heard) -> (u64, usize) {
+    match heard.recv_timeout(Duration::from_secs(20)).expect("a question") {
+        News::ConfirmPaste { ticket, lines } => (ticket, lines),
+        other => panic!("not a question: {other:?}"),
+    }
+}
+
+/// The next thing heard, which is input, taken as written.
+fn sent(t: &Terminal, heard: &Heard) -> Vec<u8> {
+    match heard.recv_timeout(Duration::from_secs(20)).expect("input") {
+        News::Call { ticket, call: Call::Input(bytes) } => {
+            t.answered(ticket, Took::Written);
+            bytes
+        }
+        other => panic!("not input: {other:?}"),
+    }
+}
+
+fn silent(heard: &Heard) {
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), []);
+}
+
+#[test]
+fn several_lines_for_a_program_that_marks_nothing_wait_for_a_yes_and_go_once() {
+    let (t, heard) = control();
+    t.paste("one\ntwo\nthree");
+    let (ticket, lines) = asked(&heard);
+    assert_eq!(lines, 3);
+    silent(&heard);
+    t.answer_paste(ticket + 1, true);
+    silent(&heard);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"one\rtwo\rthree");
+    t.answer_paste(ticket, true);
+    silent(&heard);
+}
+
+#[test]
+fn after_a_no_nothing_of_it_is_sent_and_the_next_paste_is_asked_about_again() {
+    let (t, heard) = control();
+    t.paste("one\ntwo");
+    let (ticket, _) = asked(&heard);
+    t.answer_paste(ticket, false);
+    t.answer_paste(ticket, true);
+    silent(&heard);
+    t.paste("x\ry");
+    let (ticket, lines) = asked(&heard);
+    assert_eq!(lines, 2);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"x\ry");
+}
+
+#[test]
+fn a_line_break_at_the_very_end_is_one_and_the_two_signs_together_are_one() {
+    for (pasted, lines, goes) in [
+        ("ls\n", 1, "ls\r"),
+        ("ls\r", 1, "ls\r"),
+        ("ls\r\n", 1, "ls\r"),
+        ("\n", 1, "\r"),
+        ("a\r\nb\r\n", 2, "a\rb\r"),
+        ("a\n\n", 2, "a\r\r"),
+    ] {
+        let (t, heard) = control();
+        t.paste(pasted);
+        let (ticket, counted) = asked(&heard);
+        assert_eq!(counted, lines, "{pasted:?}");
+        t.answer_paste(ticket, true);
+        assert_eq!(sent(&t, &heard), goes.as_bytes(), "{pasted:?}");
+    }
+}
+
+#[test]
+fn one_line_and_a_marked_paste_go_with_no_question() {
+    let (t, heard) = control();
+    t.paste("echo\tone line");
+    assert_eq!(sent(&t, &heard), b"echo\tone line");
+    say(&t, &heard, "\x1b[?2004h");
+    t.paste("one\r\ntwo\n");
+    assert_eq!(sent(&t, &heard), b"\x1b[200~one\r\ntwo\n\x1b[201~");
+    silent(&heard);
+}
+
+#[test]
+fn another_paste_while_one_waits_is_let_go() {
+    let (t, heard) = control();
+    t.paste("one\ntwo");
+    let (ticket, _) = asked(&heard);
+    t.paste("three\nfour");
+    t.paste("five");
+    silent(&heard);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"one\rtwo");
+    silent(&heard);
+}
+
+#[test]
+fn a_paste_that_waits_goes_as_the_program_asks_when_the_yes_comes() {
+    let (t, heard) = control();
+    t.paste("one\ntwo");
+    let (ticket, _) = asked(&heard);
+    say(&t, &heard, "\x1b[?2004h");
+    silent(&heard);
+    t.answer_paste(ticket, true);
+    assert_eq!(sent(&t, &heard), b"\x1b[200~one\ntwo\x1b[201~");
+}
+
+#[test]
+fn a_reset_the_views_going_and_a_way_that_is_over_drop_a_paste_that_waits() {
+    for way in ["reset", "no view", "over"] {
+        let (t, heard) = control();
+        t.paste("one\ntwo");
+        // With the way over: found out by a call that was out when the question came.
+        if way == "over" {
+            let (ticket, _) = asked(&heard);
+            say(&t, &heard, "\x1b[6n");
+            let News::Call { ticket: call, .. } = heard.recv_timeout(Duration::from_secs(20)).expect("an answer") else { panic!("no call") };
+            t.answered(call, Took::Over);
+            assert_eq!(heard.recv_timeout(Duration::from_secs(20)).expect("news"), News::PasteDropped(ticket));
+            t.answer_paste(ticket, true);
+        } else {
+            let (ticket, _) = asked(&heard);
+            if way == "reset" {
+                t.reset();
+                t.go_live();
+            } else {
+                t.set_view(false);
+                t.set_view(true);
+            }
+            t.answer_paste(ticket, true);
+        }
+        silent(&heard);
+        // Nothing is held any more: the next one is asked about.
+        if way != "over" {
+            t.paste("x\ny");
+            assert_eq!(asked(&heard).1, 2, "{way}");
+        }
+    }
+}
+
+#[test]
+fn a_paste_has_no_key_in_it_and_cannot_end_its_mark_the_other_way() {
+    let mut e = engine(20, 3);
+    // Not marked: tab and the line breaks are all that is left of the controls.
+    assert_eq!(e.paste("a\x07b\x0bc\x0cd\x01e\tf\u{9b}g\u{85}h"), b"a b c d e\tf g h");
+    feed(&mut e, "\x1b[?2004h");
+    let pasted = e.paste("a\u{9b}201~b\x0cc");
+    assert_eq!(pasted, b"\x1b[200~a 201~b\x0cc\x1b[201~");
+}
+
+/// The rows of a terminal and which of them go on in the next one.
+fn lines(t: &Terminal) -> Vec<(String, bool)> {
+    Screen::default().draw(t, 0, |r, _| (r.line(), r.is_wrapped)).rows
+}
+
+/// What a shell printed at 110 columns and then, redrawing its prompt eight times, at 87 (T2916):
+/// written again with each size at its place, a view of 87 by 22 shows the rows and line breaks of
+/// the terminal that was there all along. At one width it does not.
+#[test]
+fn a_replay_with_its_sizes_in_order_shows_what_was_shown_live() {
+    let redraw = |spaces| format!("\r{}\r", " ".repeat(spaces));
+    let second = format!("{}#prompt$ size\r\n22 87\r\n", redraw(86).repeat(8));
+    let view = size(87, 22);
+    for spaces in [86, 109] {
+        let first = format!("{}@prompt$ size\r\n30 110\r\n", redraw(spaces));
+        let shown = |is_replay: bool, sizes: [Size; 2]| {
+            let (send, heard) = std::sync::mpsc::channel();
+            let send = Mutex::new(send);
+            let t = Terminal::new(engine(80, 24), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+            t.window_holds(view);
+            if !is_replay {
+                t.go_live();
+            }
+            for (at, text) in sizes.into_iter().zip([&first, &second]) {
+                t.set_size(at);
+                t.write(text.as_bytes().to_vec());
+            }
+            t.go_live();
+            // Heard after all that was written before it.
+            t.write(b"\x1b]0;done\x07".to_vec());
+            while heard.recv_timeout(Duration::from_secs(10)).expect("the title") != News::Title("done".into()) {}
+            assert_eq!(t.size(), view);
+            lines(&t)
+        };
+        let live = shown(false, [size(110, 30), view]);
+        assert_eq!(shown(true, [size(110, 30), view]), live, "{spaces} spaces");
+        assert_ne!(shown(true, [size(80, 24), view]), live, "{spaces} spaces: the check tells nothing");
+    }
+}
+
+/// Not a check: how long a replay with the most sizes a session keeps (256, T2917) takes, over a
+/// full history, and how long the window's thread waits for a drawing meanwhile. Run alone and
+/// optimized: `cargo test --release ... -- --ignored --nocapture figures_for_a_replay`.
+#[test]
+#[ignore]
+fn figures_for_a_replay_with_many_sizes() {
+    const LINES: usize = 10_000;
+    const SIZES: usize = 256;
+    let line = |n: usize| format!("{n:05} {}\r\n", "word ".repeat(19));
+    let at = |n: usize| size([110, 87, 80, 100][n % 4], 30);
+    // `spread`: the sizes all through the history, as a window that was dragged now and then.
+    // Else all of them after it, each followed by one line: the most that each can cost.
+    for (what, spread, changes) in [("one size", true, 1), ("spread", true, SIZES), ("after the history", false, SIZES), ("one size", true, 1)] {
+        for is_drawn in [true, false] {
+            let (send, heard) = std::sync::mpsc::channel();
+            let send = Mutex::new(send);
+            let t = Terminal::new(engine(80, 24), Arc::new(move |_, n| _ = send.lock().unwrap().send(n)));
+            t.window_holds(size(100, 30));
+            t.reset();
+            let began = Instant::now();
+            if spread {
+                for n in 0..changes {
+                    t.set_size(at(n));
+                    t.write((n * LINES / changes..(n + 1) * LINES / changes).map(line).collect::<String>().into_bytes());
+                }
+            } else {
+                t.set_size(at(0));
+                t.write((0..LINES).map(line).collect::<String>().into_bytes());
+                for n in 1..changes {
+                    t.set_size(at(n));
+                    t.write(line(n).into_bytes());
+                }
+            }
+            t.go_live();
+            t.write(b"\x1b]0;done\x07".to_vec());
+            let queued = began.elapsed();
+            let (mut screen, mut waits) = (Screen::default(), Vec::new());
+            loop {
+                match heard.recv_timeout(Duration::from_millis(if is_drawn { 16 } else { 1 })) {
+                    Ok(News::Title(_)) => break,
+                    Ok(_) => continue,
+                    Err(_) => assert!(began.elapsed() < Duration::from_secs(300), "no end"),
+                }
+                if is_drawn {
+                    let from = Instant::now();
+                    screen.draw(&t, 0, |r, _| r.line());
+                    waits.push(from.elapsed());
+                }
+            }
+            let all = began.elapsed();
+            waits.sort();
+            let of = |share: usize| waits.get(waits.len().saturating_sub(1) * share / 100).copied().unwrap_or_default();
+            println!("FIGURE replay, {what}, {changes} sizes, {}: {all:?} until parsed (queued in {queued:?}); {} drawings, a drawing median {:?}, 95th {:?}, most {:?}", if is_drawn { "drawn" } else { "not drawn" }, waits.len(), of(50), of(95), of(100));
+        }
+    }
 }

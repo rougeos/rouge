@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-31T06:52Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-31T10:47Z
 parent: T2596
 preview: canvas kit/t2658-open-with: Open With: a file and a link; Open With: a file; Open With: a file, when it comes up; Open With: a link, several apps; Open With: a link, one app; Open With: a link, two or three buttons; Open With: long names, twelve apps; Open With: one cannot be chosen
 priority: high
@@ -40,6 +38,10 @@ I would ask once.
 2. Trust Flatport as it is: its apps open at once when only one fits
 
 Lean: 1
+
+## Answer
+
+- 2026-12-31T10:39Z option 1: Ask once for each Flatport app, until Flatport really checks the links; Ok a few different this, and please relay the relevant parts to the flatpak agent. We have: schemes + universal links. Flatport should support both. Schemes should be declared in manifest (no runtime decision), but two apps can have the same scheme. Schemes should be used for standards like mailto. Universal links declare a domain that belongs to the app. No two apps can declare the same universal link, and universal links need to be verified (same as Apple/Google do) for ownership. Let's have the universal link spec in my inbox to decide on the exact format before implementation. So for schemes, we do ask the first time when we don't already have a default app, even if there's only one app. It's for verified universal links that we won't even ask.
 
 ## Thread
 
@@ -169,3 +171,7 @@ Lean: 1
   - Green on hosted x86_64 (gh-52913778724) and arm64 (gh-52913781937): 33 unit tests, clippy, links.py with the real front end; each new check for a repair goes red without it.
   - Flatport's apps are untouched (with the owner).
 - 2026-12-31T06:52Z The six repairs from the reading are in and read by the coordinator (0daf529241); its tests pass on arm64 and x86_64, and each check turns red with its repair taken out. Joined into kit/joint-85. Flatport's apps still ask, until the owner has answered.
+- 2026-12-31T09:16Z assigned: kit-coordinator
+- 2026-12-31T09:16Z In the 85th desktop build, whose last whole runs on both processors are going now. It reaches main when they are green.
+- 2026-12-31T10:39Z answered: option 1 (Ask once for each Flatport app, until Flatport really checks the links); Ok a few different this, and please relay the relevant parts to the flatpak agent. We have: schemes + universal links. Flatport should support both. Schemes should be declared in manifest (no runtime decision), but two apps can have the same scheme. Schemes should be used for standards like mailto. Universal links declare a domain that belongs to the app. No two apps can declare the same universal link, and universal links need to be verified (same as Apple/Google do) for ownership. Let's have the universal link spec in my inbox to decide on the exact format before implementation. So for schemes, we do ask the first time when we don't already have a default app, even if there's only one app. It's for verified universal links that we won't even ask.
+- 2026-12-31T10:47Z The owner's decision is recorded as D491 and passed to the store's coordinator. The desktop already asks the first time for each app's scheme, also where only one app has it. Universal links are a task of their own (T2932), waiting for the owner's word on the format.

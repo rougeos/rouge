@@ -41,7 +41,7 @@ use crate::restore::{self, Found, Theirs};
 use crate::windows;
 
 /// What has not gone to the app yet.
-static PENDING: Mutex<Waiting> = Mutex::new(Waiting { held: Vec::new(), gate: Gate::NotAsked, session: None, has_pressed_start: false });
+static PENDING: Mutex<Waiting> = Mutex::new(Waiting { held: Vec::new(), gate: Gate::NotAsked, session: None, refused: Vec::new(), has_pressed_start: false });
 /// The longest the launches after a `restore` wait for the app to have brought its windows back.
 const BACK_WITHIN: Duration = Duration::from_secs(3);
 
@@ -52,6 +52,8 @@ struct Waiting {
     gate: Gate,
     /// The session the desktop is asked about, at each launch that comes to the running app.
     session: Option<String>,
+    /// The windows that the app refused at an earlier start, until it is given them again.
+    refused: Vec<String>,
     /// This process was started with a token of the person's press.
     has_pressed_start: bool,
 }
@@ -82,7 +84,8 @@ enum Gate {
     /// Its answer, which came before the app's thread connected.
     Answered(Option<Found>),
     /// The app has `restore`, the question `number`, to answer and to draw.
-    Restoring { number: u64, is_answered: bool, brought: Sender<Theirs> },
+    /// `answer`: whether it has answered, and then whether it refused. `ids`: what it was told.
+    Restoring { number: u64, answer: Option<bool>, ids: Vec<String>, brought: Option<Sender<Theirs>> },
     Open,
 }
 /// The latest launch's activation token, for the next window shown.
@@ -269,6 +272,7 @@ pub(crate) fn ask_the_desktop(session: Option<String>) {
     let mut pending = waiting();
     pending.session = session;
     if pending.session.is_some() {
+        pending.refused = crate::window_names::refused().map_or_else(Vec::new, |refused| refused.ids);
         ask_again(&mut pending);
     } else {
         pending.gate = Gate::Open;
@@ -293,7 +297,14 @@ fn ask_again(pending: &mut Waiting) {
 /// Answers with one `heldwindows` (kit-core's protocol.rs): the windows that the desktop may still
 /// ask the app for, by the session it had as it started. An app without one knows of none that it had.
 pub(crate) fn tell_held(req: u64) {
-    let tell = move |windows| crate::emit(Event::HeldWindows { req, windows });
+    // What the app refused may be asked for again, so it is not forgotten.
+    let tell = move |windows: Option<Vec<String>>| {
+        let windows = windows.map(|mut held| {
+            held.extend(crate::window_names::refused().into_iter().flat_map(|refused| refused.ids));
+            held
+        });
+        crate::emit(Event::HeldWindows { req, windows })
+    };
     let session = waiting().session.clone();
     if !session.is_some_and(|session| restore::ask_held(session, tell)) {
         tell(None);
@@ -306,10 +317,27 @@ fn advance(pending: &mut Waiting) {
         return;
     }
     match std::mem::replace(&mut pending.gate, Gate::Open) {
-        Gate::Open | Gate::Answered(None) => release(pending),
-        Gate::Answered(Some(found)) => restore_windows(pending, found),
+        Gate::Open => release(pending),
+        Gate::Answered(found) => match with_refused(found, std::mem::take(&mut pending.refused)) {
+            Some(found) => restore_windows(pending, found),
+            None => release(pending),
+        },
         still => pending.gate = still,
     }
+}
+
+/// What the desktop tells of, and behind it the windows that the app refused before (window_names.rs).
+fn with_refused(found: Option<Found>, refused: Vec<String>) -> Option<Found> {
+    if refused.is_empty() {
+        return found;
+    }
+    let mut all = found.unwrap_or(Found { windows: Vec::new(), brought: None });
+    for id in refused {
+        if !all.windows.contains(&id) {
+            all.windows.push(id);
+        }
+    }
+    Some(all)
 }
 
 /// The app is given `restore`, ahead of the launches that wait.
@@ -325,7 +353,7 @@ fn restore_windows(pending: &mut Waiting, found: Found) {
         }
     }
     let number = next_number();
-    pending.gate = Gate::Restoring { number, is_answered: false, brought: found.brought };
+    pending.gate = Gate::Restoring { number, answer: None, ids: found.windows.clone(), brought: found.brought };
     crate::trace_window("restore", &format!(r#""ask":{number},"windows":{}"#, found.windows.len()));
     crate::emit(Event::Launch { launch: Launch::Restore { windows: found.windows }, ask: Some(number), is_by_press: false });
     let _ = std::thread::Builder::new().name("kit-restore-late".into()).spawn(move || {
@@ -345,8 +373,13 @@ fn restore_windows(pending: &mut Waiting, found: Found) {
 /// The app has answered `restore`, or taken too long: the desktop is told, and what waited goes on.
 /// On the drawing thread.
 fn back(pending: &mut Waiting) {
-    let Gate::Restoring { brought, .. } = std::mem::replace(&mut pending.gate, Gate::Open) else { return };
-    let _ = brought.send(crate::window_names::connection());
+    let Gate::Restoring { answer, brought, .. } = std::mem::replace(&mut pending.gate, Gate::Open) else { return };
+    if answer == Some(false) {
+        crate::window_names::forget_refused();
+    }
+    if let Some(brought) = brought {
+        let _ = brought.send(crate::window_names::connection());
+    }
     release(pending);
 }
 
@@ -354,16 +387,22 @@ fn back(pending: &mut Waiting) {
 /// `restore` is what it waited for.
 pub(crate) fn named() {
     let mut pending = waiting();
-    if matches!(pending.gate, Gate::Restoring { is_answered: true, .. }) && crate::window_names::all_named() {
+    if matches!(pending.gate, Gate::Restoring { answer: Some(_), .. }) && crate::window_names::all_named() {
         back(&mut pending);
     }
 }
 
 /// Whether `number` answers `restore`. It is heeded then: no window comes forward for it.
-fn answered_restore(answer: u64) -> bool {
+/// `is_refused`: the app cannot bring them, and they are kept for a later start.
+fn answered_restore(number_of: u64, is_refused: bool) -> bool {
     let mut pending = waiting();
     match &mut pending.gate {
-        Gate::Restoring { number, is_answered, .. } if *number == answer => *is_answered = true,
+        Gate::Restoring { number, answer, ids, .. } if *number == number_of => {
+            *answer = Some(is_refused);
+            if is_refused {
+                crate::window_names::refuse(ids);
+            }
+        }
         _ => return false,
     }
     if crate::window_names::all_named() {
@@ -408,7 +447,7 @@ fn take_asked(is_it: impl Fn(&Asked) -> bool) -> Option<Asked> {
 
 /// The app's answer to a launch (`Request::Launched`), after the batches sent before it.
 pub(crate) fn answered(number: u64, answer: LaunchAnswer) {
-    if answered_restore(number) {
+    if answered_restore(number, matches!(answer, LaunchAnswer::Refused)) {
         return;
     }
     let slot = match &answer {
@@ -442,6 +481,7 @@ fn forward(asked: Asked, named: Option<Slot>) {
         Forward::This(slot) => match asked.token.and_then(|t| t.take(Instant::now())) {
             Some(token) => {
                 if let Some(app) = windows::of_slot(slot) {
+                    asked_forward(slot);
                     app.activate(token);
                 }
             }
@@ -474,6 +514,7 @@ fn raise(slot: Slot, press: Press) {
     let token = press();
     crate::trace_window("come-forward", &format!(r#""press":{}"#, token.is_some()));
     if let (Some(token), Some(app)) = (token, windows::of_slot(slot)) {
+        asked_forward(slot);
         app.activate(token);
     }
 }
@@ -482,6 +523,7 @@ fn raise(slot: Slot, press: Press) {
 /// waits for its answer: there is none it could be taken from, and the window need not wait for the
 /// app's word. A dialog of another program's window never does.
 pub(crate) fn opens(slot: Slot) {
+    ASKED_FORWARD.lock().unwrap().0 = Some((slot, true));
     if !windows::is_alone_for_a_launch(slot) || TOKEN.lock().unwrap().is_some() {
         return;
     }
@@ -507,24 +549,102 @@ pub(crate) fn bring(root: NodeId) {
     windows::slot_with(root).into_iter().for_each(bring_slot);
 }
 
+/// The window this process last asked the display server to have in front, until that window itself
+/// says that it has the keyboard. Only its own word counts: another's may be older than the request
+/// (it had just opened), and says nothing about what is still to be carried out (T3057).
+///
+/// A request that is refused stays here, as nothing is said of it. The next request for the window
+/// that is in front then asks the display server, once: from there on that window is the one here.
+static ASKED_FORWARD: Mutex<AskedForward> = Mutex::new(AskedForward(None));
+
+/// A window's slot, and whether it was asked for by being opened only.
+struct AskedForward(Option<(Slot, bool)>);
+
+impl AskedForward {
+    fn heard_keyboard(&mut self, slot: Slot) {
+        self.0.take_if(|(asked, _)| *asked == slot);
+    }
+
+    /// A window that has opened behind the others says so once: its opening is answered.
+    fn heard_behind(&mut self, slot: Slot) {
+        self.0.take_if(|asked| *asked == (slot, true));
+    }
+
+    fn forget(&mut self, slot: Slot) {
+        self.0.take_if(|(asked, _)| *asked == slot);
+    }
+
+    fn is_other_than(&self, slot: Slot) -> bool {
+        self.0.is_some_and(|(asked, _)| asked != slot)
+    }
+}
+
+fn asked_forward(slot: Slot) {
+    ASKED_FORWARD.lock().unwrap().0 = Some((slot, false));
+}
+
+/// A window is gone: another may be given its slot.
+pub(crate) fn forget_asked_forward(slot: Slot) {
+    ASKED_FORWARD.lock().unwrap().forget(slot);
+}
+
+/// A window heard that it has the keyboard.
+pub(crate) fn heard_keyboard(slot: Slot) {
+    ASKED_FORWARD.lock().unwrap().heard_keyboard(slot);
+}
+
+/// A window heard that it is not the active one.
+pub(crate) fn heard_behind(slot: Slot) {
+    ASKED_FORWARD.lock().unwrap().heard_behind(slot);
+}
+
 /// An open window comes forward by the app's own right. On Linux not one that has the keyboard
-/// already: a press of the person's is not to be spent on that.
+/// already, with no other window asked forward since: a press of the person's is not to be spent on
+/// that.
 ///
 /// `window_in_use` is no word on whether the window is in front, or has the keyboard now: it is what
 /// the window has heard. The renderer queues a window's loss of the keyboard for its next frame, so
 /// an order in between found it "in use" behind the window that had just opened, and was dropped for
-/// good (T2212). Our compositor's word that a window is no longer the active one is heard at once;
-/// macOS gives none, has no press to keep, and is always asked.
+/// good (T2212). Our compositor's word that a window is no longer the active one is heard at once,
+/// but not before it is sent: an app that asks for its windows one after the other, the one in front
+/// last, asks for that one while it still has the keyboard as far as anyone knows. So a window that
+/// is "in use" is asked for all the same once another was (T3057). macOS gives no such word, has no
+/// press to keep, and is always asked.
+///
+/// On the drawing thread, and in the turn of the request: what is said to one window's own queue
+/// (`update_if`, `AppHandle::open`) is carried out in the order the windows were made, not in the
+/// order it was said (T3057). The renderer's own window takes its orders in one line with the others'.
 fn bring_slot(slot: Slot) {
-    if let Some(app) = windows::of_slot(slot) {
-        let again = app.clone();
-        app.update_if(move |h: &mut Host, _| {
-            crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{}"#, h.window_in_use));
-            if cfg!(target_os = "macos") || !h.window_in_use {
-                show(&again);
+    let Some(app) = windows::of_slot(slot) else { return };
+    let is_in_use = crate::activation::is_in_use(slot);
+    crate::trace_window("bring", &format!(r#""slot":{slot},"window_in_use":{is_in_use}"#));
+    let is_other_asked = ASKED_FORWARD.lock().unwrap().is_other_than(slot);
+    if cfg!(target_os = "macos") || !is_in_use || is_other_asked {
+        asked_forward(slot);
+        match windows::made_window(slot) {
+            Some(window) => {
+                crate::trace_window("show-window", "");
+                match take_token() {
+                    Some(t) => window.activate(t),
+                    // Not `open()` alone, by which each window asks for a token of its own and
+                    // takes the answers window by window. The app's own requests are answered in
+                    // the order made. With no press, or none off Wayland, it is `open()` at once.
+                    // The answer may come after the window was closed and only hidden
+                    // (`windows::is_kept`): it is not to show it again.
+                    None => ask_token(None, move |token| {
+                        if !windows::is_open(slot) {
+                            return;
+                        }
+                        match token {
+                            Some(t) => window.activate(t),
+                            None => window.open(),
+                        }
+                    }),
+                }
             }
-            false
-        });
+            // Not made yet: it comes on screen after this turn.
+            None => show(&app),
+        }
     }
 }
 
@@ -660,8 +780,9 @@ pub(crate) fn give_token(req: u64, can_open_nothing: bool) {
 }
 
 /// Asks the compositor for a token for a program the app starts now, for the person's last press or
-/// key. `app`: the one that the token is for, which our compositor then shows as opening. On the
-/// JavaScript thread.
+/// key. `app`: the one that the token is for, which our compositor then shows as opening. On any
+/// thread: the press and the request go through the app's handle. `answer` is called on the drawing
+/// thread, or as the app ends on whichever drops the request.
 pub(crate) fn ask_token(app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
     ask_for(taken(), app, answer);
 }
@@ -752,6 +873,27 @@ mod answers {
         assert_eq!(asked(None, true).forward(Some(1), Some(1)), Forward::Stays);
         assert_eq!(asked(None, true).forward(Some(0), Some(1)), Forward::This(0));
     }
+
+    /// The order of words that no check can force on the display server (T3057): `1` has just
+    /// opened, `0` is asked for, and `1`'s word of the keyboard arrives after that.
+    #[test]
+    fn only_the_asked_windows_own_word_ends_a_request() {
+        let mut asked = AskedForward(Some((0, false)));
+        asked.heard_keyboard(1);
+        assert!(asked.is_other_than(1), "`1` is still to be asked, whatever it heard");
+        asked.heard_behind(0);
+        assert!(asked.is_other_than(1), "older than the request for an open window");
+        asked.heard_keyboard(0);
+        assert!(!asked.is_other_than(1));
+        // One that opened behind the others has its answer.
+        let mut opened = AskedForward(Some((2, true)));
+        opened.heard_behind(2);
+        assert!(!opened.is_other_than(1));
+        // One that is gone is asked for no more: its slot may be another window's.
+        let mut gone = AskedForward(Some((3, false)));
+        gone.forget(3);
+        assert!(!gone.is_other_than(1));
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -764,7 +906,7 @@ mod tests {
         let panicked = std::thread::spawn(|| {
             let mut pending = waiting();
             pending.held.push(Held::before(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: false }, false));
-            pending.held.push(Held::before(Event::WindowClosed { root: None, hold: None }, false));
+            pending.held.push(Held::before(Event::WindowClosed { root: None, hold: None, is_quit: false }, false));
             panic!("the launches in hand");
         });
         assert!(panicked.join().is_err() && PENDING.is_poisoned());

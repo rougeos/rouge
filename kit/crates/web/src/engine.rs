@@ -26,17 +26,18 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
+use kit_core::surface::{Alpha, Caret, Cursor, CursorPicture, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter, WheelPhase};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::pace::{Pace, Step};
+use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written, CursorParts};
 use crate::line::closing::is_held_up;
 use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
-use crate::serve::OPEN_PAGES;
+use crate::serve::{MOMENTUM_ENDS, OPEN_PAGES};
 
 /// How long the engine may take to answer before its pages say so.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -180,6 +181,12 @@ struct Shared {
     state: Mutex<State>,
     /// Wakes the thread that minds the program.
     minder: Condvar,
+    /// Held while a surface is told of the pointer or cleared of it, so that the threads that do so do it in
+    /// order. Taken before the state's lock, never with that one held.
+    pointer: Mutex<()>,
+    /// The time that the pace of pointer pictures goes by, where a check holds it.
+    #[cfg(test)]
+    clock: Mutex<Option<Instant>>,
     /// Wakes the drawing thread, which waits for the answer about a stroke.
     answered: Condvar,
 }
@@ -218,6 +225,8 @@ struct Run {
     /// Keyed by the app's number. A save survives the loss of the page and its view.
     downloads: HashMap<u64, Download>,
     has_greeted: bool,
+    /// The engine said in its hello that it takes [`MOMENTUM_ENDS`].
+    takes_momentum_ends: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
     /// Something was said since then, so the answer is followed by the next question.
@@ -243,6 +252,8 @@ struct Copying {
 /// What is the surface's to do.
 enum ForSurface {
     Say(Arc<dyn SurfaceHold>, ToApp),
+    /// A page's pointer picture, all its parts in.
+    Picture(Arc<dyn SurfaceHold>, u32, Arc<CursorPicture>, u64),
     /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
     Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
 }
@@ -300,6 +311,11 @@ struct Slot {
     state: PageState,
     opened: Instant,
     has_picture: bool,
+    /// Of the pointer picture that the page says in parts.
+    cursor_parts: CursorParts,
+    /// The whole ones: the app takes no more of them than this lets it, whatever the engine sends.
+    cursor_pace: Pace,
+    pointer_number: u64,
     /// Its page went with an engine that is started once more: the view asks for it again when it is heard.
     is_to_return: bool,
     heard: VecDeque<Event>,
@@ -317,6 +333,8 @@ struct After {
     ended: Vec<Arc<dyn SurfaceHold>>,
     /// Of pages that stopped in an engine that goes on. What such a page had open would stay until its reload.
     emptied: Vec<Arc<dyn SurfaceHold>>,
+    /// Of pages that now show another document.
+    moved_on: Vec<Arc<dyn SurfaceHold>>,
     wakes: Vec<Wake>,
     downloads: Vec<(Finished, bool)>,
     gone: Vec<Slot>,
@@ -324,12 +342,20 @@ struct After {
 }
 
 impl After {
-    fn tell(self) {
+    fn tell(self, pointer: &Mutex<()>) {
         self.ended.iter().for_each(|hold| hold.stop());
-        for hold in &self.emptied {
-            hold.popup(None);
-            hold.cursor(Cursor::Default);
-            hold.caret(None);
+        if !self.moved_on.is_empty() || !self.emptied.is_empty() {
+            let _in_order = pointer.lock().unwrap_or_else(PoisonError::into_inner);
+            for hold in &self.moved_on {
+                hold.moved_on();
+                hold.cursor(Cursor::Default);
+            }
+            for hold in &self.emptied {
+                hold.moved_on();
+                hold.popup(None);
+                hold.cursor(Cursor::Default);
+                hold.caret(None);
+            }
         }
         self.wakes.iter().for_each(|wake| wake());
         for (finished, saved) in self.downloads {
@@ -435,7 +461,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), answered: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), pointer: Mutex::default(), #[cfg(test)] clock: Mutex::default(), answered: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -643,8 +669,23 @@ impl View {
         self.load(None, |page| ToEngine::Do { page, what: Do::Reload });
     }
 
+    /// The page is about to show something else: what was on its way to what it shows stops.
+    fn moves_on(&self) {
+        let hold = self.shared.with(|s, _| {
+            let slot = s.views.get_mut(&self.id)?;
+            slot.forget_pointer();
+            slot.hold.clone()
+        });
+        if let Some(hold) = hold {
+            hold.moved_on();
+            let _in_order = self.shared.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+            hold.cursor(Cursor::Default);
+        }
+    }
+
     /// Asks the page of this view for it. A view without one gets a new page, at `address` or where it was.
     fn load(&self, address: Option<&str>, ask: impl FnOnce(u32) -> ToEngine) {
+        self.moves_on();
         // Told when nothing at all is locked: the app may ask for the next page at once.
         let mut after = After::default();
         {
@@ -670,7 +711,7 @@ impl View {
                 self.shared.give_page(s, self.id, &mut after);
             }
         }
-        after.tell();
+        after.tell(&self.shared.pointer);
     }
 
     /// Runs a script in the page (tests, measurements). False for one that is longer than the line takes.
@@ -729,6 +770,7 @@ impl View {
         let hold = self.shared.with(|s, _| {
             let slot = s.views.get_mut(&self.id).filter(|slot| slot.is_shown != on)?;
             slot.is_shown = on;
+            slot.forget_pointer();
             let had_focus = !on && replace(&mut slot.has_focus, false);
             let (page, hold) = (slot.page?, slot.hold.clone());
             if had_focus {
@@ -739,11 +781,15 @@ impl View {
         });
         // With nothing held, as the surface gives pictures back.
         if let Some(hold) = hold {
-            clear(&*hold);
+            hold.moved_on();
+            self.shared.clear(&*hold);
         }
     }
 
     fn command(&self, what: Do) {
+        if what != Do::Stop {
+            self.moves_on();
+        }
         self.to_page(|page| ToEngine::Do { page, what });
     }
 
@@ -851,6 +897,7 @@ impl SurfaceClient for Client {
             let (Some(run), Some(page)) = (&s.run, slot.page) else { return };
             // Not kept for later while the engine does not answer, or has not begun.
             if (run.has_greeted && !run.is_silent) || lets_go(&input) {
+                let Some(input) = as_taken(input, run.takes_momentum_ends) else { return };
                 in_parts(input, |input| self.shared.say(s, ToEngine::Input { page, input }));
             }
         });
@@ -901,6 +948,22 @@ impl SurfaceClient for Client {
             self.input(Input::Commit { text: text.into() });
         }
     }
+}
+
+/// The input as the engine can read it. One that did not say it takes the ends of the system's momentum
+/// (none has said anything before its hello) is given all of it as momentum that moves, and nothing for an
+/// end that moves nothing.
+fn as_taken(mut input: Input, takes_momentum_ends: bool) -> Option<Input> {
+    if let Input::Wheel { dx, dy, phase, .. } = &mut input
+        && !takes_momentum_ends
+        && matches!(phase, WheelPhase::MomentumBegan | WheelPhase::MomentumEnded)
+    {
+        if *phase == WheelPhase::MomentumEnded && *dx == 0.0 && *dy == 0.0 {
+            return None;
+        }
+        *phase = WheelPhase::Momentum;
+    }
+    Some(input)
 }
 
 /// What an input method gives has no limit, and the line has one. A text that is written comes in parts, up
@@ -971,6 +1034,9 @@ impl Slot {
             state,
             opened: Instant::now(),
             has_picture: false,
+            cursor_parts: CursorParts::default(),
+            cursor_pace: Pace::default(),
+            pointer_number: 0,
             is_to_return: false,
             heard: VecDeque::new(),
             unheard: 0,
@@ -997,11 +1063,20 @@ impl Slot {
         }
     }
 
+    /// Nothing of the page's pointer picture is to come any more: one that is on its way to the surface has an
+    /// older number than the slot from now on.
+    fn forget_pointer(&mut self) {
+        self.pointer_number += 1;
+        self.cursor_parts = CursorParts::default();
+        self.cursor_pace.forget();
+    }
+
     /// Its page is gone, and with it its hold on the surface, what the engine counts and whatever could be
     /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
     /// the web.
     fn leave(&mut self, after: &mut After) {
         (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
+        self.forget_pointer();
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
@@ -1027,6 +1102,7 @@ impl Run {
             questions: HashMap::new(),
             downloads: HashMap::new(),
             has_greeted: false,
+            takes_momentum_ends: false,
             asked: Some(Instant::now()),
             asks_again: false,
             is_silent: false,
@@ -1095,7 +1171,7 @@ impl Shared {
     fn with<R>(&self, f: impl FnOnce(&mut State, &mut After) -> R) -> R {
         let mut after = After::default();
         let result = f(&mut self.lock(), &mut after);
-        after.tell();
+        after.tell(&self.pointer);
         result
     }
 
@@ -1299,14 +1375,24 @@ impl Shared {
                     let mut after = After::default();
                     self.fail_start(&mut s, End::Broken("it does not answer"), &mut after);
                     drop(s);
-                    after.tell();
+                    after.tell(&self.pointer);
                     s = self.lock();
                     break;
                 }
                 s = self.fall_silent(s);
                 continue;
             }
-            s = self.sleep(s, [answer, silence, idle].into_iter().flatten().min());
+            let picture = s.views.values().filter_map(|slot| slot.cursor_pace.deadline()).min();
+            let paced = self.now();
+            if picture.is_some_and(|t| t <= paced) {
+                drop(s);
+                self.give_due(number);
+                s = self.lock();
+                continue;
+            }
+            // As long as it is until then by the pace's time.
+            let picture = picture.map(|t| now + t.saturating_duration_since(paced));
+            s = self.sleep(s, [answer, silence, idle, picture].into_iter().flatten().min());
         }
         let until = Instant::now() + GRACE;
         while line.ended().is_none() && Instant::now() < until {
@@ -1314,7 +1400,7 @@ impl Shared {
         }
         was_asked |= s.has_quit;
         drop(s);
-        after.tell();
+        after.tell(&self.pointer);
         // Closed by the program and not for anything that we asked of it: it ends, or has ended, by itself.
         let went = !was_asked && line.ended() == Some(End::Closed);
         let ran = started.elapsed();
@@ -1348,7 +1434,7 @@ impl Shared {
                 }
             }
         }
-        after.tell();
+        after.tell(&self.pointer);
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
@@ -1360,7 +1446,7 @@ impl Shared {
         }
         s.each_page(|slot| if slot.state.standing == Standing::Live { slot.stand(Standing::Silent, &mut after) });
         drop(s);
-        after.tell();
+        after.tell(&self.pointer);
         self.lock()
     }
 
@@ -1412,12 +1498,63 @@ impl Shared {
         });
     }
 
+    fn now(&self) -> Instant {
+        #[cfg(test)]
+        if let Some(held) = *self.clock.lock().unwrap_or_else(PoisonError::into_inner) {
+            return held;
+        }
+        Instant::now()
+    }
+
+    /// Takes from a surface what a page had put there, the pointer in its order.
+    fn clear(&self, surface: &dyn SurfaceHold) {
+        let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+        clear(surface);
+    }
+
+    /// With `pointer` held. `newest` is the slot's number of when the picture was taken for the surface.
+    fn give_picture(&self, number: u64, page: u32, surface: &dyn SurfaceHold, picture: &CursorPicture, newest: u64) {
+        // As every word to a surface: not to one whose page is shown to nobody by now.
+        if self.lock().shown(number, page).is_none_or(|slot| slot.pointer_number != newest) {
+            return;
+        }
+        surface.cursor_picture(picture.clone());
+        if self.lock().shown(number, page).is_none() {
+            clear(surface);
+        }
+    }
+
+    /// The pictures that waited and whose time has come. In order with what the thread that reads says of the
+    /// pointer: a named cursor that came meanwhile has taken its picture away, or comes after it.
+    fn give_due(&self, number: u64) {
+        let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut due = vec![];
+        {
+            let s = &mut *self.lock();
+            let Some(run) = s.run.as_ref().filter(|run| run.number == number) else { return };
+            let now = self.now();
+            for (page, id) in &run.shown_by {
+                let Some(slot) = s.views.get_mut(id).filter(|slot| slot.cursor_pace.deadline().is_some_and(|at| at <= now)) else { continue };
+                let newest = slot.pointer_number;
+                due.extend(slot.cursor_pace.due(now).zip(slot.hold.clone()).map(|(picture, surface)| (*page, surface, picture, newest)));
+            }
+        }
+        for (page, surface, picture, newest) in due {
+            self.give_picture(number, page, &*surface, &picture, newest);
+        }
+    }
+
     /// Takes one message. An error ends the line.
     fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
         let (surface, message) = match for_surface {
             None => return Ok(()),
             Some(ForSurface::Say(surface, message)) => (surface, message),
+            Some(ForSurface::Picture(surface, page, picture, newest)) => {
+                let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+                self.give_picture(number, page, &*surface, &picture, newest);
+                return Ok(());
+            }
             Some(ForSurface::Copy { surface, text, cut }) => {
                 let me = self.clone();
                 surface.copy(
@@ -1443,14 +1580,17 @@ impl Shared {
         match message {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
             ToApp::Popup { place, .. } => surface.popup(place),
-            ToApp::Cursor { cursor, .. } => surface.cursor(cursor),
+            ToApp::Cursor { cursor, .. } => {
+                let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+                surface.cursor(cursor)
+            }
             ToApp::Caret { place, is_secret, .. } => surface.caret(place.map(|place| Caret { place, is_secret })),
             ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
         }
         // Hidden while it was told, after what hiding cleared: cleared once more.
         if self.lock().shown(number, page).is_none() {
-            clear(&*surface);
+            self.clear(&*surface);
         }
         Ok(())
     }
@@ -1510,6 +1650,9 @@ impl State {
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
         }
+        if let ToApp::Hello { can, .. } = &message {
+            run.takes_momentum_ends = can.iter().any(|c| c == MOMENTUM_ENDS);
+        }
         if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
             eprintln!("kit: web pages are not shut in here: a development run asked for open pages (docs/web-view.md)");
         }
@@ -1545,6 +1688,11 @@ impl State {
                 if let Some(slot) = slot {
                     let (was_loading, was_at) = (slot.state.is_loading, slot.state.address.clone());
                     stops = slot.state.take(life, address, title, loading, can_back, can_forward, shows_error);
+                    // Another document, not a page that only rewrote its address (which loads nothing).
+                    if slot.state.address != was_at && (loading || was_loading) {
+                        slot.forget_pointer();
+                        after.moved_on.extend(slot.hold.clone());
+                    }
                     // A new document has not been late yet.
                     if (loading && !was_loading) || slot.state.address != was_at {
                         slot.is_late = false;
@@ -1553,6 +1701,7 @@ impl State {
                         slot.state.standing = Standing::Silent;
                     }
                     if slot.state.standing == Standing::Stopped {
+                        slot.forget_pointer();
                         after.emptied.extend(slot.hold.clone());
                     }
                     slot.tell(Event::State(slot.state.clone()), after);
@@ -1680,8 +1829,27 @@ impl State {
                 let Some(surface) = slot.filter(|v| !v.is_secret && !text.is_empty()).and_then(|v| v.hold.clone()) else { return Ok(None) };
                 return Ok(Some(ForSurface::Copy { surface, text, cut: is_cut.then_some((page, ticket)) }));
             }
+            ToApp::CursorPicture { .. } => {
+                // None of a page that has stopped: what it had says nothing of what is shown now.
+                let Some(slot) = slot.filter(|slot| slot.is_shown && slot.state.standing != Standing::Stopped) else { return Ok(None) };
+                let Some(picture) = slot.cursor_parts.take(&message) else { return Ok(None) };
+                let picture = match slot.cursor_pace.offer(Arc::new(picture), shared.now()) {
+                    Step::Say(picture) => picture,
+                    // The minder gives it when its time comes.
+                    Step::Later(_) | Step::Nothing => {
+                        if slot.cursor_pace.deadline().is_some_and(|due| self.sleeps_until.is_none_or(|until| until > due)) {
+                            shared.minder.notify_all();
+                        }
+                        return Ok(None);
+                    }
+                };
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Picture(surface, page, picture, slot.pointer_number)));
+            }
             _ => {
                 let Some(slot) = slot else { return Ok(None) };
+                if let ToApp::Cursor { .. } = message {
+                    slot.forget_pointer();
+                }
                 if let ToApp::Caret { is_secret, .. } = message {
                     slot.is_secret = is_secret;
                 }

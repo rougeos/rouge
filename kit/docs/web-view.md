@@ -92,13 +92,37 @@ they type) and focus, and hands them to the producer through `SurfaceClient::inp
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
-cursor is shown over the element.
+cursor is shown over the element, as our own cursor of that kind: the engine says which kind, and
+its picture is never taken (`view.rs`, `fn cursor`; the names that share one of ours are in
+`desktop/compositor/docs/cursors.md`). When the pointer leaves the page with no button held, the
+page's cursor is forgotten, so that it does not show on the way back over something else. With a button held, the shape stays while the pointer is beside the page, as over our own elements.
+
+**A page's own picture** (`cursor: url(…)`) is shown too, from 1 to 128 points a side (256 pixels; `image-set` for a
+sharper one), but only where the whole of it lies over the web view: near an edge of the view, over anything of
+ours drawn on it, where the view is clipped, and while a menu, popover or dialog of the app is open, it is our
+arrow. So is it, until the pointer moves, after the view moves or changes size and after such a menu has closed;
+and while a press that drags nothing is held and moved, as the one that brings the window forward is. A page that
+shows another document, or stops, keeps no picture. At the view's own edges the engine refuses such a
+picture itself, as a browser does, and the next cursor of the page's list is shown there. One that cannot be loaded or is too
+large shows the next cursor of the page's own list, as in a browser. A page changes it at most once in 33 ms. A
+page's own popup (a `select`'s list) shows no picture.
+
+An app has nothing to do for this. What it may notice is a page whose pointer turns to the arrow at the edges.
+
+What lies over the view is looked at when the pointer moves, when the view moves or changes size, and when the page
+gives another picture; an open menu, popover or dialog is told as it opens. What else appears under a
+pointer that does not move is looked at when it next moves.
+
+`packages/web/test/web_cursors.py` checks every CSS value over a real page
+(`packages/web/test/web_cursors.sh`, in a hosted job).
 
 **Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
 command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:
 it runs once, as from a field, and the page hears neither the press, the repeats nor the release of that key,
 whichever key is let go first. A letter that the page has already, and that Control joins while it is held, stays
-the page's. Where the app declares no Quit, or it is switched off, the chord is the page's. No other command has
+the page's. On our desktop an app that says nothing of Quit or of that key has it all the same (T3030), so the
+chord is the window's there too. Where the app switches its Quit off, gives it `"none"` or handles the key for
+something else, the chord is the page's. No other command has
 this: a page gets every other chord, and the app's commands do not run while a page has the keyboard. The window
 knows the strokes from the published commands (`quit`, [commands.md](commands.md#keys)).
 
@@ -242,6 +266,7 @@ download's name is counted in its own bytes, as a folder does.
 | A copy or a cut | an answer of more than 1,000,000 bytes in all, or a part of more than 16 KiB; an answer that was not asked for is left | it sends none of a longer one, and says so | `more_than_the_most_goes_neither_way`, `a_page_gives_one_answer_to_one_press` |
 | A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. Both sides ask one rule for it (`within` in `line/picture.rs`): at least a pixel to the point, and fewer only for a view that would need more than that | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
+| A page's pointer picture | 128 points and 256 pixels a side, 0.5 to 4 pixels to a point; parts of 45,000 bytes, and the app takes one in 33 ms, the newest | the arrow; one that the engine sends past these ends it | `a_pointers_picture_out_of_bounds_is_refused_before_a_byte_of_it` |
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
 
 - **After a page's address was too long, a reload in a new engine opens only whose it was.**
@@ -457,6 +482,39 @@ An engine that never says its first word leaves each page with an `error` that s
 
 The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
 
+## The momentum after a flick
+
+On macOS the system sends the glide after a flick as events of its own, and the kit takes them from the whole
+window, as our lists glide themselves (`own_glide`, docs/scrolling.md). A surface has no glide of ours. So the
+window hands them to the surface whose stroke lifted (`glided`, crates/backend-rune/src/surface.rs), after that
+stroke's own events, and the page is given the system's momentum with its start and its end, as Safari's is. A
+stroke that the page let go (below) takes its momentum with it. A popup's window does not have this hook.
+
+Where the momentum begins and ends are values that an older engine cannot read. An engine says in its hello
+that it takes them (`MOMENTUM_ENDS`, crates/web/src/serve.rs); one that does not is given all of it as momentum
+that moves.
+
+On Linux the system sends no momentum, so the kit makes it (`crates/backend-rune/src/surface_glide.rs`) and
+gives it to the page as above: its start, one movement a frame, its end. The speed at the lift, the rule for
+whether a lift glides at all and the path are a list's (docs/scrolling.md, "When a lift glides"): the renderer's
+own tracker of the fingers and its glide, under the physics in effect, so there is one set of numbers. Each axis
+is let go from its own speed, as in a list that pans freely, since the page was given both. Under Reduce Motion it
+glides as a list does.
+
+The engine's own fling is not used: what drives the engine takes wheel events only, and its curve is not our
+lists'.
+
+It stops at once, with its end, when the fingers touch the pad again (on our desktop two that rest are enough), at
+a press, at a key, at a mouse wheel's click, when the view is hidden, when the page is asked to go elsewhere or
+shows another document (a page that only rewrites its address goes on gliding), and when the surface is gone. A
+mouse wheel gets none, nor does a stroke that the page let go. A page that can scroll no further is given the rest
+of the glide all the same, for as long as it lasts. A popup's window does not step it.
+
+What a page is given is measured with `packages/web/test/web_gestures.html` (served by `web_gestures.py`), the
+app `test/app/webGestures.tsx` and the strokes of `tests/conformance/mac/page_gestures.py`, posted with
+`mac/post_scroll.swift` on the macOS test machine and compared with Safari under the same ones. Not given yet: a
+pinch (the page hears nothing), the older `wheelDelta` (0), and the hold of one axis that browsers have on a Mac.
+
 ## A sideways stroke
 
 A stroke of two fingers over a page goes to the engine, as every wheel does. A view with `hasFreeStrokes` hands a
@@ -515,6 +573,38 @@ in the timing run, and a wait of 100 ms lasted 120 to 190 ms on that machine.
 `KIT_WEB_ENGINE`, and no workflow runs it yet. The behaviour part `web-view` runs `packages/web/test/web_strokes.py`
 with the stand-in engine, and `engine_tests.rs` holds what a hostile answer can do: one that nobody asked for, a
 late one, a second one, another page's, and a flood.
+
+## Scroll bars
+
+On Linux a page's bars are the engine's own **overlay** bars: they lie over the page, take no room, show
+with a scroll and fade after it. The engine is started with `enable-features=OverlayScrollbar:mode/overlay`
+(`on_before_command_line_processing`, `crates/web-cef/src/main.rs`); left to itself it follows a system
+setting that says nothing here, and draws classic bars. The `mode/overlay` is needed: the feature alone
+changes nothing. On macOS nothing is set: the engine follows the system's "Show scroll bars".
+
+Against ours ([scrolling.md](scrolling.md), "The overlay scroll bar"), measured at scale 1:
+
+| | A page | Ours |
+| --- | --- | --- |
+| Thumb | 4 wide, 3 from the edge | 6 wide, 3 from the edge |
+| Shortest | 17 | 26 |
+| Color | over white `#8d8d8d`, over `#121212` `#939393` | black at 0.50, white at 0.55 (within a few steps of those) |
+| Light or dark | by the page's own background, also with no `color-scheme` | by the appearance |
+| Pointer on a shown bar | widens into a track **with an arrow at each end** | widens to an 11 point pill track, no arrows |
+| Pointer alone over a hidden bar | nothing | nothing |
+
+The sizes, the arrows and the timing are constants of the engine's: changing them takes a patch of
+Chromium. Drawing our own bar over the view instead would cover only the page's own scrolling, not a box
+inside the page. A style sheet cannot do it: the engine takes none at a user's rank, and a
+`scrollbar-color` of ours at the author's rank would beat a site's own bar styles.
+
+A site's own styles stand: `::-webkit-scrollbar` draws the site's bar, which takes room as in any browser,
+and `scrollbar-color` colors the overlay bar. A page can tell that its bars take no room, as in a browser on a
+Mac with overlay bars, and nothing else.
+
+**Check.** `crates/web-cef/tests/scrollbars.rs` (its first lines say how to run it) reads real pages' pictures
+and widths: light, dark, a dark page that says no scheme, both kinds of site styles, boxes both ways round,
+a right-to-left page, a sideways one and another site's frame. No workflow runs it yet.
 
 ## In React
 

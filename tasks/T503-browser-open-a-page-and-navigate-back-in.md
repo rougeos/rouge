@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T07:01Z
-blocked: Wait for Mac to verify page isolation on the Air with OS and Kit before account use. Test Quit from both the address field and a focused page on an installed image with desktop 84.
+updated: 2027-01-01T16:12Z
+blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.
 parent: T118
 priority: high
 ---
@@ -18,7 +18,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 ## Done when
 
 - [x] Open a real page and navigate back. Record what works and what remains on each target.
-- [ ] Check the running app from a clean installation on main.
+- [x] Check the running app from a clean installation on main.
 
 ## Log
 
@@ -398,3 +398,13 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T07:00Z The x86_64 test PC on image 34 has Web 058c3149241e253d2fa2546b73bc6ea3d7c7c5374cc532bf39eed91064c4bc87 per OS. I read Web c71de6e7537e2768892965cb2144ebb1a77ae8524a701c02e6a032b232ca599a on installed arm64 image 34 in the 4 KiB VM. The 16 KiB laptop still needs its own check.
 - 2026-12-31T07:01Z Mac measured the same Web revision on signed image 34 on the Air with 16 KiB pages as in the 4 KiB arm64 VM. OS reports a public page opened from the launcher on the test PC and verified page isolation there.
 - 2026-12-31T07:01Z blocked: Wait for Mac to verify page isolation on the Air with OS and Kit before account use. Test Quit from both the address field and a focused page on an installed image with desktop 84.
+- 2026-12-31T08:18Z I checked the final T2783 evidence. The 16 KiB page isolation trial used a virtual machine. The physical Air has the matching runtime, but its own page check is still unconfirmed. Asked Mac for the result or timing alongside the Files checks.
+- 2026-12-31T08:20Z Mac verified Cosmos running on the physical M1 Air with 16 KiB pages on signed image 34. The Web revision matches the arm64 virtual machine. Mac observed page processes in nested process namespaces with no new privileges and system call filtering enabled.
+  - This was a read-only check of running processes. The desktop 84 Quit change was absent from that image.
+- 2026-12-31T08:20Z blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.
+- 2027-01-01T03:16Z Told Branding (T1959) where Cosmos stands: it runs as a part of signed image 34 and later, on the test PC and on the M1 Air. There is no build that somebody can download by itself. D159 asks for a public build before the application to Google, so that gate stays closed.
+- 2027-01-01T15:15Z Image 40, x86_64 virtual machine, from the launcher (run 53154104640): first paint, an address without http refused and corrected, a link, Back and Forward, Command-Q from the address field, from the page and from a field in the page (the engine ends too), a public page, offline and Reload online all pass. The full run 53133603452 also opens it and checks its pages are shut in. Still to see on the Air: first paint, offline, correction and Back.
+- 2027-01-01T15:15Z checked: Check the running app from a clean installation on main.
+- 2027-01-01T15:39Z The tick on the second line is for x86_64 only.
+- 2027-01-01T16:12Z Image 40, x86_64 (53154104640): first paint, a visit offline, an address without http corrected, a link, Back, Forward and Quit from the address, the page and a field in it. The M1 Air gets the same with the next batch of T3028.
+  - Left to word: an empty page is titled “about:blank”, in its tab and its window. The owner is asked with the next questions about Cosmos.

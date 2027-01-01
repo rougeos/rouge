@@ -19,6 +19,8 @@ MaxConnections=2
 PollLimitIntervalSec=1s
 PollLimitBurst=25
 TriggerLimitIntervalSec=0
+# A refused connection is a warning in the journal, and its hour would say when a person listens.
+LogLevelMax=err
 
 [Install]
 WantedBy=default.target

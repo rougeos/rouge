@@ -378,7 +378,7 @@ def run(renderer, target, work):
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
     try:
-        if not check(wait_for(lambda: os.path.exists(ctl)) is not None, f"{renderer}: compositor ready"):
+        if not check(wait_for(lambda: listens(ctl)) is not None, f"{renderer}: compositor ready"):
             return
         info = ask(ctl, {"cmd": "info"})
         print("    " + info["backend"], flush=True)
@@ -563,6 +563,21 @@ class Probe:
             self.p.wait()
 
 
+# The paths by which the compositor tells GPUI (src/gpui.rs).
+GPUI_PATHS = (b"/x/crates/gpui/src/window.rs", b"/x/crates/gpui_platform_linux/src/linux.rs")
+
+
+def gpui_program(target, rt, name, paths=GPUI_PATHS):
+    """A folder to give `Probe` in place of `target`: the probe client's program with GPUI's paths after it."""
+    folder = os.path.join(rt, name)
+    os.makedirs(os.path.join(folder, "examples"))
+    program = os.path.join(folder, "examples", "probe-client")
+    shutil.copy(os.path.join(target, "examples", "probe-client"), program)
+    with open(program, "ab") as f:
+        f.write(b"".join(b"\0" + p for p in paths))
+    return folder
+
+
 def no_corners(ctl):
     """The desktop's rounded corners off (corners.rs), for a step that judges
     what a window, a layer or the wallpaper itself has in the screen's corners:
@@ -570,6 +585,17 @@ def no_corners(ctl):
     desktop does; what they look like is `desktop_corners`'s."""
     r = ask(ctl, {"cmd": "set_desktop_corners", "radius": 0})
     assert r.get("ok") and r["desktop_corners"]["drawn"] is False, r
+
+
+def listens(ctl):
+    """Whether something listens at `ctl`. The socket's file is there from the bind, which is
+    before the listen: a request in between is refused (T2874)."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.connect(ctl)
+        except OSError:
+            return False
+    return True
 
 
 def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True, corners=True):
@@ -587,7 +613,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
          *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
-    wait_for(lambda: os.path.exists(ctl))
+    wait_for(lambda: comp.poll() is not None or listens(ctl))
     if not corners:
         no_corners(ctl)
     # PROBE_CONTROL: a probe's window opens as one the person asked for.
@@ -892,6 +918,9 @@ def held_menu(renderer, target, work):
             r = a("popup 40 40 ff0000 grab last")
             n, m, gone, other = buttons(a), leaves(a), dones(), buttons(b)
             motion((wa["x"] + 10, wa["y"] + 10))  # over the menu first
+            # An app's own popup hears the pointer over it, in its points, as other toolkits expect (T3019).
+            mine = a("pointer").split()[5:]
+            check(mine == ["20", "20"], f"{renderer}: held menu: over the app's own menu, the menu hears the pointer: at {mine}, want ['20', '20'] (T3019)")
             motion(at)
             # Where the client hears it: from the corner of the window pressed on, not the menu's.
             heard, want = a("pointer").split()[5:], [str(int(at[0] - wa["x"])), str(int(at[1] - wa["y"]))]
@@ -1960,8 +1989,11 @@ class Wire:
         self.s.settimeout(5)
         self.s.connect(path)
         self.buf, self.next_id, self.error = b"", 3, None
-        # Objects that have had their first event.
-        self.heard = set()
+        # Objects that have had their first event, and what the last one of their
+        # first kind said.
+        self.heard, self.said = set(), {}
+        # The events of the objects that somebody put here, by their numbers.
+        self.ops = {}
         # What it is offered: a global's name -> its number.
         self.globals = {}
         self.send(1, 1, struct.pack("<I", 2))
@@ -1994,6 +2026,8 @@ class Wire:
                 if len(self.buf) < size:
                     break
                 b, self.buf = self.buf[8:size], self.buf[size:]
+                if obj in self.ops:
+                    self.ops[obj].append(op)
                 if obj == 2 and op == 0:
                     n = struct.unpack("<I", b[4:8])[0]
                     self.globals[b[8:7 + n].decode()] = struct.unpack("<I", b[:4])[0]
@@ -2004,6 +2038,7 @@ class Wire:
                     return True
                 elif op == 0:
                     self.heard.add(obj)
+                    self.said[obj] = b
             try:
                 chunk = self.s.recv(1 << 16)
             except OSError:
@@ -2073,8 +2108,8 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
-    "rouge_popup_exit_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1"}
-NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
+    "rouge_popup_exit_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1", "org_kde_kwin_appmenu_manager"}
+NOT_APPS = {"wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "rouge_window_pictures_manager_v1", "ext_idle_notifier_v1", "zwp_text_input_manager_v3"}
 
 
@@ -13404,6 +13439,7 @@ def scale_ways(renderer, target, work):
         try:
             return ask(ctl, req, timeout)
         except Exception as e:
+            print(f"    {name}: the request {req.get('cmd')} got no answer: {e!r}", flush=True)
             return {"ok": False, "error": f"({e})"}
 
     def comp_at(args, shell=False):
@@ -13501,7 +13537,8 @@ def scale_ways(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True, "way": "exact"})
             o = out(ctl)
             check(got.get("ok") and abs(o.get("scale", 0) - scale) < 1e-9 and o.get("way") == "exact" and o.get("logical") == [round(PX[0] / scale), round(PX[1] / scale)],
-                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)")
+                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)"
+                  + ("" if got.get("ok") else f"; set_scale was not done: {got.get('error')}"))
             corner(ctl, scale)
             # A fractional-scale client: told the exact scale, shown one for one.
             pr, w = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
@@ -13532,7 +13569,13 @@ def scale_ways(renderer, target, work):
             if c:
                 x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
                 mid = (x0 + x1) // 2
-                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
+                # The painter's pieces come one by one, the title before the rim, and until the
+                # rim's is here the rim made in code is drawn (white, at the bar's outer columns).
+                # The test painter's is clear: waited for low on the bar's side, above the row that is
+                # judged and below the top corner's curve (T2874).
+                side = y - round_half_up(5 * scale)
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN
+                                and close(pixel(r, x0, side), bar_ground(), 3) and r, 5) or pic(ctl)
                 n = 0
                 while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                     n += 1
@@ -18801,7 +18844,10 @@ def toolkits(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+        for files, toolkit, factor in (((), "unknown", 1), (("kit_node_host.node",), "ours", 1),
+                                       # Ours, with what another toolkit would be told by.
+                                       (("kit_node_host.node", "libgtk-3.so.0"), "ours", 1),
+                                       (("kit_node_host.node", "libcef.so", "chrome_100_percent.pak"), "ours", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
                                        (("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.2.so.0"), "wx", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
@@ -18908,17 +18954,21 @@ def glides(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-glides", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
 
     def app(mark, colour="3355aa"):
-        env = cenv
-        if mark:
+        env, of = cenv, target
+        if mark == "gpui":  # told by its program, not by a file it maps
+            of = gpui_program(target, rt, f"files{len(probes)}")
+        elif mark:
             at = os.path.join(rt, f"files{len(probes)}", mark)
             os.makedirs(os.path.dirname(at))
             with open(at, "wb") as f:
                 f.write(b"x" * 4096)
             env = dict(cenv, PROBE_MAPS=at)
-        p = Probe(target, env)
+        p = Probe(of, env)
         probes.append(p)
         p(f"toplevel 300 300 {colour}")
         p("hold")
+        if mark == "gpui":
+            wait_for(lambda: window(ctl).get("toolkit") == "gpui", 5)
         w = window(ctl)
         point(w)
         return p, w
@@ -18989,8 +19039,8 @@ def glides(renderer, target, work):
     kinds = lambda events, t: [e["k"] + ("-" + e["phase"] if e["k"] != "move" else "") for e in events if e["t"] >= t]
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
-                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
+        for mark, factor, rests in ((None, 1, True), ("kit_node_host.node", 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True), ("gpui", 3, False)):
             p, w = app(mark)
             who = w["toolkit"]
 
@@ -19001,7 +19051,7 @@ def glides(renderer, target, work):
             if who == "qt-kde":
                 check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
-            if not mark:
+            if mark in (None, "kit_node_host.node"):
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
                 p.close()
                 continue
@@ -21004,6 +21054,26 @@ def bar_menus(renderer, target, work):
         check(got == 2 and kf == "kfocus main" and g == free and k == "keys-on main" and f == [] and focused() == [ib],
               f"{renderer}: a press in the menu reaches it ({got} of 2 button events); closed by its app, the keyboard is back on the active window "
               f"({kf}, a letter: {k}), grabs {g}, the feed says nothing ({f}) (T879)")
+
+        # 1b. The press on the bar held over its own menu and let go there
+        # (T3019): with the left button the bar hears the pointer and the
+        # release, in its own points; with another the menu does, as an
+        # app's popup does (held_menu).
+        over = (MENU + 20, 28 + 20)
+        for code, name, want in ((0x110, "left", over), (0x111, "right", (20, 20))):
+            said()
+            ask(ctl, {"cmd": "test_button", "x": MENU + 10, "y": 10, "button": code, "state": "press"})
+            r = bar(f"popup-of bar {MENU} {W} {H} 22aa22 grab last")
+            n = int(bar("pointer").split()[3])
+            ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
+            at_pointer = bar("pointer").split()[5:]
+            ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "button": code, "state": "release"})
+            got, there = int(bar("pointer").split()[3]) - n, bar("pointer").split()[5:]
+            bar("popup-destroy")
+            check(r == "ok done 0" and at_pointer == [str(want[0]), str(want[1])] and got == 1 and there == [str(v) for v in (20, 20)] and grabs() == free,
+                  f"{renderer}: the {name} button held from the bar over its menu: heard at {at_pointer}, want {list(want)}; let go there ({got} of 1 "
+                  f"button event), and the pointer is then the menu's, at {there}; grabs {grabs()} (T3019)")
+        said()
 
         # 2. A press outside it: on the active window, on the other, on the
         # desktop. The menu dismissed, the press consumed, nothing activated,
@@ -27489,7 +27559,11 @@ def as_session(rt):
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
     note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     note.bind(os.path.join(rt, "notify"))
-    threading.Thread(target=lambda: all(iter(lambda: note.recv(4096), b"")), daemon=True).start()
+    # The reader's own number of the socket, closed by nobody: the kernel starts its wait again, after a signal that
+    # nothing takes, on the number it had, which after `note.close()` is whatever was opened next (T3012: a socket
+    # that listens, and `Invalid argument`).
+    reads = note.dup()
+    threading.Thread(target=lambda: all(iter(lambda: reads.recv(4096), b"")), daemon=True).start()
     bus = LoginBus(os.path.join(rt, "bus"))
     return bus, note, {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus",
                        "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}
@@ -31542,8 +31616,10 @@ def material_shared(renderer, target, work):
             same("one over one of two that wait")
             s0, f0 = stats(), frames(ctl)
             told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
-            # (Taken at once: half a second on, a working picture is let go and another frame drawn.)
-            assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
+            # (Taken at once: half a second on, a working picture is let go and another frame drawn.
+            # Such a frame can also come first, from before: so it waits for the frame that lost them.)
+            wait_for(lambda: stats()["failed"] - s0["failed"] >= 2, 5, 0.005)
+            assert frames(ctl) > f0, "no frame drawn"
             got = told("picture")["png"]
             drawn, st = frames(ctl) - f0, stats()
             is_same = inside(got, 160, 160) == want

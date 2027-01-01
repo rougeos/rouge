@@ -27,6 +27,6 @@ node os-launcher/node-modules.mjs . "$KITBUILD/node_modules"
 )
 said=$(cat flatpak/metadata)
 case "$said" in *$'\n'"name=$id"$'\n'*) ;; *) echo "$app is not $id:"; echo "$said"; exit 1 ;; esac
-# The catalogue's icons, as a source publishes them (os/tools/app-catalogue).
-python3 -I os-catalogue/app-catalogue icons flatpak "$id"
+# The catalogue's entry and icons, as a source publishes them (os/tools/app-catalogue).
+python3 -I os-catalogue/app-catalogue pack flatpak "$id"
 cat flatpak/metadata

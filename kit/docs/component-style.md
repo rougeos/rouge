@@ -261,6 +261,21 @@ role and state, then its description (`aria-description`). T544.
 - Braces on every `if`, `else`, `for` and `while`. `map`, `filter` and `flatMap` rather than
   loops. American spelling.
 
+## The buttons of a dialog
+
+Cancel is never the default and never the main button (the owner, 2027-01-01); Escape presses it.
+This holds in a `Dialog` and in a row of buttons drawn by hand: never `isCancel` with `isDefault`.
+A `Dialog` whose main button loses something says which kind of loss it is
+([components](../design/components.md#13-dialog)):
+
+- `loss="chosen"` for an action the person asked for by name (Empty the Trash, Force Quit, Remove):
+  its button stays the default.
+- `loss="warned"` for a loss they did not ask for (replacing a file, closing an app to update it):
+  no button is the default, and the button is red.
+
+Without `loss` nothing is lost. `isDestructive` is a button's, for the first click in a window behind
+(D213); a `Dialog` sets it itself.
+
 ## In Rust
 
 The same three parts in the same order: the props (a struct, booleans as predicates), the style

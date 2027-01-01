@@ -174,7 +174,7 @@ pub struct Tint {
     /// The wallpaper's color; None: no tint.
     pub by: Option<[u8; 3]>,
     /// How many times it has changed, or the wallpaper has.
-    turn: u64,
+    pub(crate) turn: u64,
 }
 
 /// What a pass's fills are colored by.
@@ -197,8 +197,8 @@ struct Even {
 
 impl Comp {
     /// The wallpaper's color, which every fill is tinted by; None: no tint. No client is told.
-    /// The fills change in the next frame, all of them, with no fade: the wallpaper itself
-    /// changes in one frame (T810).
+    /// The fills change in the next frame, all of them. (Through a wallpaper's fade they follow
+    /// each step: chosen.rs, `wallpaper_step`.)
     pub fn set_tint(&mut self, by: Option<[u8; 3]>) {
         if self.tint.by != by {
             self.set_tint_anew(by);

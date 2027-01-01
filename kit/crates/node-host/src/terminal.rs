@@ -12,7 +12,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 /// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`,
-/// `link`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
+/// `measured`, `link`, `selection`, `confirmPaste` ([`terminal_paste_answered`]), `pasteDropped`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
 /// after ([`terminal_reset`]).
 #[napi(object)]
 #[derive(Default)]
@@ -23,7 +23,9 @@ pub struct TerminalNews {
     pub bytes: Option<Buffer>,
     pub columns: Option<u32>,
     pub rows: Option<u32>,
+    pub lines: Option<u32>,
     pub text: Option<String>,
+    pub is_selected: Option<bool>,
 }
 
 fn news(news: News) -> TerminalNews {
@@ -35,8 +37,12 @@ fn news(news: News) -> TerminalNews {
         News::Title(text) => TerminalNews { text: Some(text), ..of("title") },
         News::Copy(text) => TerminalNews { text: Some(text), ..of("copy") },
         News::Bell => of("bell"),
+        News::Measured(size) => TerminalNews { columns: Some(size.columns.into()), rows: Some(size.rows.into()), ..of("measured") },
         News::Refused => of("refused"),
         News::Link(address) => TerminalNews { text: Some(address), ..of("link") },
+        News::ConfirmPaste { ticket, lines } => TerminalNews { ticket: Some(ticket as f64), lines: Some(lines.try_into().unwrap_or(u32::MAX)), ..of("confirmPaste") },
+        News::Selection(is_selected) => TerminalNews { is_selected: Some(is_selected), ..of("selection") },
+        News::PasteDropped(ticket) => TerminalNews { ticket: Some(ticket as f64), ..of("pasteDropped") },
     }
 }
 
@@ -73,10 +79,14 @@ pub fn terminal_open(source: String, on_news: Function<TerminalNews, ()>) -> Res
 /// goes, `left` is told after everything that was said to it.
 #[napi]
 pub fn terminal_shown(id: u32, is_shown: bool) -> f64 {
-    let of = OPEN.lock().unwrap().get(&id).map(|(_, t, tell)| (t.clone(), tell.clone()));
-    let Some((terminal, tell)) = of else { return 0.0 };
+    let of = OPEN.lock().unwrap().get(&id).map(|(source, t, tell)| (source.clone(), t.clone(), tell.clone()));
+    let Some((source, terminal, tell)) = of else { return 0.0 };
     let latest = terminal.set_view(is_shown);
-    if !is_shown {
+    if is_shown {
+        // The element may have been laid out before the terminal was there: built again, it
+        // tells the terminal its size.
+        kit_backend_rune::terminal_shown(&source);
+    } else {
         tell.call(TerminalNews { is: "left".to_owned(), reset: terminal.resets() as f64, ..TerminalNews::default() }, ThreadsafeFunctionCallMode::NonBlocking);
     }
     latest as f64
@@ -115,6 +125,14 @@ pub fn terminal_answered(id: u32, ticket: f64, took: String) {
     };
     if let Some(t) = open(id) {
         t.answered(ticket as u64, took);
+    }
+}
+
+/// The app's word on a paste it was asked about (`confirmPaste`).
+#[napi]
+pub fn terminal_paste_answered(id: u32, ticket: f64, is_pasted: bool) {
+    if let Some(t) = open(id) {
+        t.answer_paste(ticket as u64, is_pasted);
     }
 }
 

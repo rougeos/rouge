@@ -161,9 +161,14 @@ file.newFolder"): `file.newFolder`, `go.enclosingFolder`, `edit.selectAll`, `win
   (a handler has no window in its signature, and an id says nothing of where it is handled).
 - **The window.** The registry's root scope is the window's. A handler registered directly under
   `CommandWindow` is the window's.
-- **A part.** `CommandScope` marks a part: a note, a list, a dialog. A scope can be disabled (no
+- **A part.** `CommandScope` marks a part: a note, a list. A scope can be disabled (no
   command reaches it or its descendants) or modal (while it is mounted and active, only it and
-  what is under it are reached; the latest modal scope wins).
+  what is under it are reached, by a key, a menu or a control inside it; the latest modal scope
+  wins). "A dialog", below.
+- **A search field.** `SearchField findCommand={Find}` handles the app's Find: the keyboard goes to
+  the field with its words selected. It is off while the field is not drawn or is disabled; give no
+  `findCommand` where it must not run for now. An app that hides its field handles Find itself and
+  shows the field first.
 - **A panel.** `CommandScope isFocusScope` marks a panel of a window with several, each of which
   can have the focus (a sidebar and a list, two lists side by side). Below.
 - **A window that is not the key window.** Its registry keeps its handlers and keeps publishing its
@@ -171,6 +176,28 @@ file.newFolder"): `file.newFolder`, `go.enclosingFolder`, `edit.selectAll`, `win
   `CommandWindow` listens only while `isActive`, and the shell sends a key only to the key window.
   Its controls still run their commands on a click, as a control in a background window does on
   macOS.
+
+## A dialog
+
+An open `<Dialog>` takes the window's commands (T3058). It is a modal scope by itself, so an app
+marks nothing and turns nothing off.
+
+- **Off while it is open:** every command handled outside it, by key, by the menu bar (the desktop's
+  too) and by a control. Their items and the buttons behind are drawn disabled. Close Window is one
+  of them: its key and item do nothing where the app has no handler of its own.
+- **What runs:** handlers registered by what is inside the dialog (`useCommandHandler` in a component
+  that is one of its children). A handler in the component that renders the `<Dialog>` is outside it.
+- **Not the window's,** so they go on: Quit (Command-Q too), Hide, Minimize and Zoom.
+- **Its fields** keep Undo, Redo, Cut, Copy, Paste and Select All, by their keys and from the Edit
+  menu, also where the app handles one of them itself.
+- **As it confirms** the dialog is still open. `onConfirm` calls the work itself; `invoke()` of a
+  command handled behind the dialog runs nothing.
+- **Two dialogs:** the later one's commands only; as it goes, the first one's again.
+- **Where it is rendered counts.** A `<Dialog>` outside its window's `<CommandWindow>` takes
+  nothing: render it inside.
+
+Checked by `dialog-commands.*` (`packages/components/test/dialog_commands.py`) and the registry's
+tests. A `Popover`, a menu and `QuickLook` are not modal scopes.
 
 ## Focus scopes
 
@@ -210,7 +237,7 @@ panels.
 - **With disabled and modal scopes.** A disabled scope is out of play whatever the focus. If the
   current panel is disabled, none of its group is in play: the focus is there, and its neighbor
   is not chosen instead. A modal scope (a dialog) works as before: only what is inside it is
-  reached, and focus scopes inside a dialog work the same way.
+  reached, wherever in the panels it is rendered, and focus scopes inside a dialog work the same way.
 - **The menu bar** is resolved from outside, so when the focus moves to another panel the
   registry changes, and the bar's items (enabled, checked) and the published document follow the
   panel now current. The document's `focus` names the current focus scopes from the window down
@@ -230,7 +257,7 @@ panels.
 ## Resolution
 
 From a **control** (`useCommand`, `CommandMenu`, `CommandContextMenu`), the registry walks up from
-the control's scope and takes the first scope that has an enabled handler. A disabled handler
+the control's scope, no further than a modal scope, and takes the first scope that has an enabled handler. A disabled handler
 still **claims** the command: the walk stops there, the control is disabled, and nothing further up
 runs. So a list that knows "Copy is not possible now" is not overridden by the window's Copy.
 
@@ -287,6 +314,17 @@ are the field's, from a menu as from their keys (T1094). An app registers nothin
 
 Checked by `edit-menu.*` (`packages/components/test/edit_menu.py`), on Linux and on macOS.
 
+## A context menu's opening, and an element that takes the press
+
+`CommandContextMenu` has ContextMenu's `onOpenChange`: `true` as the menu opens, `false` as it closes,
+and `false` once as it mounts.
+
+An element inside may take a secondary press itself, as a terminal does when its program asked for
+the mouse (terminal.md, "A context menu over a terminal"). Then the menus around it are not told of
+the press. It says so in the backend, as the press comes up (`signals::take_secondary`,
+`crates/backend-rune`), and only for a press it really passed on; the menu key and assistive
+technology are no press, and always open the menu.
+
 ## Keys
 
 How a key reaches the registry:
@@ -312,7 +350,12 @@ How a key reaches the registry:
      (Quick Look). A focused element of an app's own that should let Space through does the same.
    - **Page Up and Page Down** in a list or a table go to the window's commands first, and scroll the
      list when none ran: `passKey` returns whether one did. So a PDF shown over a list turns its pages.
-3. What no element used is the window's `key` event. `CommandWindow` gives it to the registry:
+3. What no element used, and the default button did not take (Return; the renderer presses it between
+   the two), is the window's `key` event. The element that has the focus is asked of it first
+   (`onUnusedKey`): so a list, a table or a sidebar with no row chosen takes Return only where there
+   is no default button to press (T3071). From a popup's surface, which has no window-level keys, only a
+   Return with no default button in the popup is told, to the element inside the popup that has the focus and no further.
+   Otherwise `CommandWindow` gives the key to the registry:
    every binding whose stroke matches and whose command has a handler is collected; one is run and
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key
    goes on to the app's other listeners.
@@ -407,9 +450,14 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   a role.
 - **Quit and Close Window** do what the platform does (T858): `role("quit")` asks the app to quit and
   `role("close")` closes its window, from a menu, and by their keys where the window's menu bar has the
-  role. So an app that should have no Quit leaves the role out, and has no key for it. In an app that
-  runs without a window, `role("quit")` closes its windows and the app stays, and Command-Q does so though
-  the shortcut table has no Quit (T2754). In the canvas
+  role. In an app that runs without a window, `role("quit")` closes its windows and the app stays.
+- **Command-Q** asks an app to quit from every ordinary window on our desktop, as on a Mac (T3030), also
+  where no menu has the role and with no `<CommandWindow>`; in an app without a window it closes the
+  windows (T2754). An app keeps the key for itself by binding it to a command of its own, by giving Quit
+  other keys or `"none"`, by handling Quit itself, or with a key listener that says it took it. Never in a
+  piece of the desktop, nor in a dialog over another program's window.
+- **A menu of the bar that holds only Quit** is not given to the desktop's bar (T3030), which has Quit
+  under the app's name. The app declares its menus as before; with one item more the menu is there. In the canvas
   they stay disabled: the window there is the canvas's.
 
 ## The platforms
@@ -433,7 +481,8 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   window, and draws `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the
   window's own menu row all come from that app's `commands.ts`. For the real shell, each
   window's menus are on the session bus, which answers the desktop's own menu bar and launcher and nobody else
-  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that.
+  ([the design](proposals/app-commands-on-the-desktop.md)). An app does nothing for that, and one in a sandbox
+  neither: its package asks to see the desktop's reader of menus (D489, T2981).
   The launcher finds the commands in them (T741). An app made with Qt or Electron keeps its menus in its own window for
   now, so the launcher finds that app and none of its commands.
 - **The person's choice on our desktop** (D257): Command, which is the default, or Control, said by

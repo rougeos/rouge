@@ -50,7 +50,7 @@ The parts and what they share are in accounts_*.py beside this file, which keeps
   accounts_flatpak.py: the Flatpak parts of the accounts test, FP and F4,
     with their judges.
   accounts_services.py: the parts of the accounts test for services: SV, AN,
-    RP, AD and SP.
+    RP, AD, DT and SP.
 """
 import argparse
 import atexit
@@ -273,11 +273,11 @@ def password_slots(dump):
 def standard_folders_ok(sf):
     """O30: what the guest read of a new account (u1) and an older one (u2)."""
     new, old = sf.get("new", {}), sf.get("old", {})
-    home = "/home/u1/user"
+    home = "/home/u1/files"
     glib = {"documents": f"{home}/Documents", "download": f"{home}/Downloads", "public": "/home/u1", "templates": "/home/u1",
             **{k: home for k in ("desktop", "music", "pictures", "videos")}}
-    keys = {"DOCUMENTS": "user/Documents", "DOWNLOAD": "user/Downloads", "PROJECTS": "user/Projects",
-            "PUBLICSHARE": "", "TEMPLATES": "", **{k: "user" for k in ("DESKTOP", "MUSIC", "PICTURES", "VIDEOS")}}
+    keys = {"DOCUMENTS": "files/Documents", "DOWNLOAD": "files/Downloads", "PROJECTS": "files/Projects",
+            "PUBLICSHARE": "", "TEMPLATES": "", **{k: "files" for k in ("DESKTOP", "MUSIC", "PICTURES", "VIDEOS")}}
     lines = sorted(f'XDG_{k}_DIR="$HOME/{v}"' for k, v in keys.items())
     return (new.get("home") == {d: f"40700 {new.get('ids')}" for d in ("Documents", "Downloads", "Projects")}
             and new.get("file") == f"100600 {new.get('ids')}"
@@ -358,7 +358,7 @@ def part_o():
            ok and size_ok, out)
 
     res = b.ag("setup", "u1:admin", "u2")["result"]
-    allowed = ["apps", "config", "user"]
+    allowed = ["apps", "config", "files", "trash"]
     ok = all(r.get("root") == allowed for r in res.values())
     rc, out = b.run("d=/var/lib/rouge/homes; [ -d $d ] || d=/home; "
                     "for u in u1 u2; do echo \"$u: $(ls -la $d/$u.home | awk '{print $1, $5}') "
@@ -388,7 +388,7 @@ def part_o():
     b.ag("prep", "u1", "in")
     sf = b.ag("standardfolders", "u1", "u2")["result"]
     record("O30", "A new account has Documents, Downloads and Projects, and an existing one is not changed (D407)",
-           "at u1's first sign-in Home (user/) holds exactly Documents, Downloads and Projects, directories of the "
+           "at u1's first sign-in Home (files/) holds exactly Documents, Downloads and Projects, directories of the "
            "user's, 0700; ~/config/xdg/config/user-dirs.dirs, the user's, 0600, names the three, Home for desktop, "
            "music, pictures and videos, and $HOME/ (disabled) for public and templates; from the session GLib answers "
            "the same (the folder's root for the disabled two; it knows no projects folder). u2, made to look like an older account (the three folders and the file removed, a folder "
@@ -400,11 +400,12 @@ def part_o():
                     "btrfs subvolume list /home/u1; blkid -o value -s TYPE /dev/mapper/home-u1; "
                     "ls -la /home/u1")
     r = rw.get("res", {})
-    ok = rw.get("ok") and all(r.get(k) in ("EROFS", "EACCES", "EPERM") for k in ("file", "dir", "rename", "symlink")) \
-        and r.get("user/") == "ok" and "btrfs" in out and "crypto_LUKS" not in out
-    record("O3", "A user cannot write in their folder's root",
-           "signed in, the user's attempts to create a file, a directory, a symlink and to rename user/ in "
-           "the root all fail; writing in user/ works",
+    ok = rw.get("ok") and all(w.get(k) in ("EACCES", "EPERM") for w in (r, r.get("root", {}))
+                           for k in ("file", "dir", "rename", "symlink", "remove", "trash add", "trash rename", "trash remove")) \
+        and r.get("files/") == "ok" and "btrfs" in out and "crypto_LUKS" not in out
+    record("O3", "Nobody, root included, can add, rename or remove in Home or in the Trash's own folder",
+           "signed in, the user's and root's attempts to create a file, a directory and a symlink in Home, to rename files/, "
+           "to remove trash/, and to add, rename or remove in ~/trash itself all fail; writing in files/ works",
            ok, json.dumps(rw) + "\n" + out)
 
     for u in ("u1", "u2"):
@@ -879,20 +880,17 @@ def part_c_ended(cr):
 
 
 def died_ok(s):
-    """No try left anything worse, and one cancelled a shrink by the end of
-    the service. "unjudged" where all is well and none did: not tried, which
-    is neither a pass nor a fault of the product."""
-    tries = [t for t in s.get("tries") or [] if "not_tried" not in t]
-    ok = ("error" not in s and s.get("signout") == "closed"
+    """A shrink was cancelled by the end of the service, and no try left
+    anything worse. A run in which none was under way, or each had ended
+    before it could be cancelled, fails (T2875)."""
+    tries = s.get("tries") or []
+    return ("error" not in s and s.get("cancelled_a_shrink") is True and s.get("signout") == "closed"
             # The resizer ended by itself each time: cancelled (10), no room
             # (11), not started (12) or done (0); and nothing else crashed.
-            and all(not t["running_at_kill"] or t["resizer_status"] in (0, 10, 11, 12) for t in tries)
+            and all(t["resizer_status"] in (0, 10, 11, 12) for t in tries)
             and not any(t["other_crashes"] for t in tries)
             and all(t["writable"] and t["whole"] and not t["read_only"] and not t["kernel"]
                     and t["answers_s"] is not None and t["answers_s"] < 30 for t in tries))
-    if not ok:
-        return False
-    return True if s.get("cancelled_a_shrink") is True else "unjudged"
 
 
 def part_cde(only=("C", "D", "E")):
@@ -974,11 +972,9 @@ def run_part_e(b):
                ev_e, json.dumps(r, indent=1), extra_fail=r["ok"] != COUNTS["E"])
     # Task T178. Last, after the parts' crash scans: the ABRT is its own.
     s = b.ag("shrinkDied", timeout=3600)["result"]
-    died = died_ok(s)
     record("S-C-died", "The account service ended during a shrink (T178)",
-           "it answers again within 30 s, the folder is writable, its files are whole",
-           died, ("not tried: no try ended the service while a shrink ran\n" if died == "unjudged" else "")
-           + json.dumps(s, indent=1))
+           "a shrink under way is cancelled; it answers again within 30 s, the folder is writable, its files are whole",
+           died_ok(s), json.dumps(s, indent=1))
 
 
 def finish_sub(b, part, counts, evs, note, extra_fail=False):
@@ -1516,10 +1512,10 @@ FA = {
             "left, and the computer is still new; the last of these is told to start again. So is one whose name root gave "
             "to another account meanwhile: that account and both files of ID ranges are untouched"),
     "FA3": ("The first account is whole, and the last of its kind", "Create and Confirm; the one account, an "
-            "administrator's, with its name, language, keyboard and ID ranges; it signs in with the password and with the recovery "
+            "administrator's, with its name, language, keyboard, privacy answers and ID ranges; when the session of the setup's sign-in starts its row says that the personal setup is due; it signs in with the password and with the recovery "
             "key, not with an earlier key; State says not new and a second Create is refused, after a restart of the service too"),
     "FA4": ("No key and no password in a log", "this start's journal and the service's own logs have none of the keys "
-            "that were shown, nor the password"),
+            "that were shown, nor the password, nor the city"),
 }
 
 
@@ -1560,7 +1556,7 @@ CT_TITLES = {
             "maps in podman unshare are the same; the image built before still runs and its files keep their IDs, "
             "inside and from the host"),
     "CT5": ("Storage inside the account's folder only", "Podman's storage is config/xdg/data/containers/storage, its "
-            "run root in /run/user/UID; the folder's root is still apps, config, user; no file of the account's ID or "
+            "run root in /run/user/UID; Home still holds apps, config, files and trash; no file of the account's ID or "
             "range on any disk outside /home (what is in /tmp, /var/tmp and /dev/shm is recorded)"),
     "CT6": ("Sign-out with containers running leaves none behind", "two containers up (one whose process 1 runs as a "
             "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
@@ -1670,7 +1666,7 @@ def gb_told_ok(r):
 def gb_wipe_ok(r):
     s = r.get("shrink") or {}
     return r.get("open") is True and len(r.get("accounts", [])) > 1 and r.get("ok") is True \
-        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s and r.get("second mount") == [True, False]
+        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s and r.get("mount") == [True, False]
 
 
 def part_gb():
@@ -1705,12 +1701,12 @@ def part_gb():
            "the disk held to 10 MiB of writes a second, 128 MiB written into a folder, each part handed to the disk and waited for, nothing flushed: "
            "all of it has reached the disk when the program is told so, and no sooner than the disk can take it; the folder's loop device has direct I/O and 4096-byte blocks",
            gb_told_ok(r), json.dumps(r, indent=1))
-    # g1 keeps the first layout; g2 is made one of the second (task T783), so
-    # that one boot has both. From GB3 on, g2 is the one signed out.
+    # g2 is given a file in its Trash (task T783). From GB3 on, g2 is the one
+    # signed out.
     r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
     record("GB2", "With another account, a sign-out gives back what an emptied folder holds",
            "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the account reads active, closing, inactive meanwhile, "
-           "and nothing else; the same person signs in right after, every file whole; once for a folder of each layout, "
+           "and nothing else; the same person signs in right after, every file whole; once for each of two folders, "
            "the second with its file in the Trash whole",
            gb_back_ok(r) and gb_back_ok(r["second"]) and r["second"]["trash"] is True, json.dumps(r, indent=1))
     r = b.ag("gb-during", "g2", "g1", timeout=1800)["result"]
@@ -1764,7 +1760,7 @@ def part_gb():
     r = b.ag("gb-wipe", "g2", timeout=300)["result"]
     record("GB7", "A wipe of a signed-in person gives nothing back first",
            "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
-           "the folder is one of the second layout, whose second mount is gone with it",
+           "the folder's mount is gone with it",
            gb_wipe_ok(r), json.dumps(r, indent=1))
     r = b.ag("gb-waits", "g1", "g3", "g4", timeout=900)["result"]
     record("GB9", "A sign-in, a sign-out and a creation do not wait for a resize that nobody waits for",
@@ -1816,7 +1812,8 @@ AC = {
     "AC2": ("A person's program changes their own account alone", "display name, language and keyboard, then the computer's again: the "
             "caller's file and the administrator's say so at the reply, the third person's is not written and the others' records are "
             "as they were; the same press again is refused as changed, a value that cannot be is named, a call that names an account "
-            "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
+            "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call; the privacy answers change "
+            "one at a time, are told to nobody else and among the events, and location on takes the city away"),
     "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
             "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
             "and read for an administrator; a record that cannot be read: its account's file gone, the administrator's "
@@ -1868,7 +1865,7 @@ AC = {
              "and nothing left; while the key waits there is no account, and the name is taken for another administrator; the page closed, the right "
              "taken or the service killed before Confirm: nothing left; confirmed: the file says so at the reply; the service killed on each side of "
              "the record: no account, or a whole one; the new person is told what an administrator knows until each is replaced, which the same password again does not do, and then nothing of "
-             "it opens; no key and no first password is in a log"),
+             "it opens; its own row alone says that the personal setup is due, until its own call ends that; no key and no first password is in a log"),
     "AC16": ("An administrator gives somebody a new password", "refused with no try: anybody else, their own account, somebody without a third key, an "
              "old press, a value that cannot be, their own recovery key for the password; a wrong password is one; done: the file says so at the reply, "
              "the new one opens the folder and the old one does not, every file is whole, the counts of wrong tries are set back, and the person is told "
@@ -1959,30 +1956,37 @@ def part_ct():
 
 TRG = os.path.join(HERE, "trash-guest.py")
 TR_TITLES = {
-    "TR1": ("A folder of the first layout opens as before", "~/user is the volume, the person's, 0700; no mount but the "
-            "folder's four; a second sign-in changes nothing; closed at sign-out"),
-    "TR2": ("A folder of the second layout opens with its Trash", "~/user is `files`; the whole volume is at "
-            "/home/.volume/<uid>, root's, 0750, which another person cannot enter and a unit with ProtectHome= does not see; one rename without replacing moves a "
-            "file to the Trash and back; kept through a killed service and a repair; closed at sign-out with a program in "
-            "the Trash, at an orderly restart and by a wipe"),
-    "TR3": ("A folder of the second layout that is not whole", "a missing Trash is made again, with a line in the journal; a "
-            "mark this version does not know, and a missing `files`, refuse in words and leave nothing open"),
-    "F21": ("A sandboxed app sees no Trash", "with ~/user and every grant the ceiling gives, nothing of the Trash is in its "
-            "view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
+    "TR1": ("A new account has its Trash", "one mount, Home; ~/files with the standard folders and ~/trash beside it; Home "
+            "and trash/ root's, 0750, immutable; a file goes to the Trash in one rename; closed at sign-out"),
+    "TR2": ("Home is one mount and nothing in it changes", "nobody, root included, adds, renames or removes in Home or in "
+            "~/trash itself; another person cannot enter and a unit with ProtectHome= does not see; a move to the Trash and back "
+            "is one rename, never onto another, and to ~/config a copy; kept through a killed service; closed at sign-out with a "
+            "program in the Trash, at an orderly restart and by a wipe"),
+    "TR3": ("A new account's folder that is not whole", "a missing Trash is made again, with a line in the journal; a mark "
+            "this version does not know, and a missing `files`, refuse in words and leave nothing open"),
+    "F21": ("A sandboxed app sees no Trash", "with ~/files and every grant the ceiling gives, nothing of the Trash or the "
+            "settings is in its view, and a folder it holds open while the folder is moved to the Trash leads nowhere"),
+    "TR4": ("An account of an earlier version is refused and left alone", "its record says no layout: listed with "
+            "old_layout, the sign-in says so, record and image unchanged byte for byte"),
 }
 
 
 def part_tr():
-    """TR1 to TR3 and F21 (task T783): the two layouts of the `user` volume,
-    in one machine; os/tests/trash-guest.py does the checks."""
+    """TR1 to TR4 and F21 (task T783, D577): a person's Home and the Trash in
+    it, in one machine; os/tests/trash-guest.py does the checks."""
     b = Box("TR")
     b.netdev = ",restrict=on"
-    b.boot()
-    b.run("mkdir -p /run/tr && chmod 755 /run/tr", check=True)
-    b.push(TRG, "/run/tr/trash-guest.py")
-    b.push(FG, "/run/tr/fg.py")
-    b.push(FG_REPO, "/run/tr/flatpak-repo.sh")
-    b.run("chmod 644 /run/tr/*", check=True)
+
+    def start():
+        # /run is in memory: the files are put there at each boot.
+        b.boot()
+        b.run("mkdir -p /run/tr && chmod 755 /run/tr", check=True)
+        b.push(TRG, "/run/tr/trash-guest.py")
+        b.push(FG, "/run/tr/fg.py")
+        b.push(FG_REPO, "/run/tr/flatpak-repo.sh")
+        b.run("chmod 644 /run/tr/*", check=True)
+
+    start()
     rc, out = b.run("python3 /run/tr/trash-guest.py 2>/run/tr/err", timeout=1500)
     try:
         r = last_json(out)
@@ -2105,9 +2109,10 @@ TABLE = [
     stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
     Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 9)),
     stressed("A", part_a, "short-3"),
-    # 400 s and 160 s.
+    # 400 s and 160 s, plus dictation service (T2621).
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4"),
+    Part("DT", part_dt, "short-4", "O2", ids=numbered("DT", 3)),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
@@ -2125,9 +2130,9 @@ TABLE = [
     # Only the system's programs outside a sandbox (T276), one start; not
     # measured on a runner yet.
     Part("SP", part_sp, "short-7", "O2", ids=numbered("SP", 6)),
-    # The two layouts of a folder (370 s), and the services, by the skeleton
+    # A person's Home and the Trash in it, and the services, by the skeleton
     # rouge-example (190 s).
-    Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 3) + ("F21",)),
+    Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 4) + ("F21",)),
     Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14) + ("SV17", "SV18")),
     # Part F (350 s), the account service restarted during requests (150 s),
     # and what each person said an app may do.

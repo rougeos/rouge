@@ -17,7 +17,8 @@
 //!   item before. The moves themselves still replace nothing.
 //!
 //! `files` and `info` are opened from the folder given, without following a link, and must be the
-//! person's own and on its volume. Nothing is copied, and nothing but a record is ever deleted.
+//! person's own and on its volume. Nothing is copied, and these two moves delete nothing but a
+//! record. Removing an item for good is `remove.rs`.
 //!
 //! The calls block, as `std::fs` does.
 
@@ -39,13 +40,15 @@ const DELETED: &str = "DeletionDate";
 /// The folder the item came from.
 const PARENT: &str = "X-Rouge-Parent";
 const ITEM: &str = "X-Rouge-Item";
+/// Something in it may be gone: a removal of it began and did not end (`remove.rs`).
+pub(super) const PARTIAL: &str = "X-Rouge-Partial";
 
 /// What a record's name has after the item's.
 const ENDING: &[u8] = b".trashinfo";
 /// The longest name of an entry, on every file system the Trash can be on.
 const LONGEST: usize = 255;
 /// A record is some hundred bytes; a path is 4 KiB at most, three times that when escaped.
-const LARGEST_RECORD: u64 = 64 * 1024;
+pub(super) const LARGEST_RECORD: u64 = 64 * 1024;
 
 /// Why an item was not moved to the Trash or back. It is where it was in each case.
 #[derive(Debug)]
@@ -128,6 +131,9 @@ pub struct TrashRecord {
     pub parent: Option<Vec<u8>>,
     /// The item's own.
     pub item: Option<Vec<u8>>,
+    /// True: something in it may be gone: a removal of it began and did not end. False means
+    /// nothing: the mark is written only where the record can be written.
+    pub is_partial: bool,
 }
 
 /// Why there is no record to read.
@@ -202,6 +208,7 @@ fn move_to(
         deleted_at: Some(deleted_at.into()),
         parent: found.directory.ok().map(|i| i.as_bytes().to_vec()),
         item: own.ok().map(|i| i.as_bytes().to_vec()),
+        is_partial: false,
     };
     let record = write(&record);
     let mut number = 0;
@@ -276,7 +283,7 @@ impl From<io::Error> for TrashError {
 
 /// `files` or `info` of the Trash, open; None if it is not there, or is not the person's own folder
 /// on the Trash's volume.
-fn part(trash: BorrowedFd<'_>, name: &std::ffi::CStr) -> io::Result<Option<File>> {
+pub(super) fn part(trash: BorrowedFd<'_>, name: &std::ffi::CStr) -> io::Result<Option<File>> {
     // SAFETY: the name is NUL-terminated and lives through the call, and `trash` is borrowed for it.
     let fd = unsafe { libc::openat(trash.as_raw_fd(), name.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
     if fd < 0 {
@@ -317,14 +324,14 @@ fn create(directory: &File, name: &OsStr, content: &[u8]) -> io::Result<()> {
     written
 }
 
-fn remove(directory: &File, name: &OsStr) -> io::Result<()> {
+pub(super) fn remove(directory: &File, name: &OsStr) -> io::Result<()> {
     let name = entry_name(name).ok_or(io::ErrorKind::InvalidInput)?;
     // SAFETY: the name is NUL-terminated and lives through the call, and `directory` is borrowed.
     let r = unsafe { libc::unlinkat(directory.as_raw_fd(), name.as_ptr(), 0) };
     if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
-fn record_name(name: &OsStr) -> OsString {
+pub(super) fn record_name(name: &OsStr) -> OsString {
     OsString::from_vec([name.as_bytes(), ENDING].concat())
 }
 
@@ -373,7 +380,15 @@ fn read(content: &[u8]) -> Option<TrashRecord> {
         deleted_at: text(DELETED).filter(|t| is_time(t)).map(String::from),
         parent: text(PARENT).and_then(unhex),
         item: text(ITEM).and_then(unhex),
+        is_partial: says_partial(content),
     })
+}
+
+/// Whether a record says that something in its item may be gone. The line counts wherever it stands: it is
+/// added at the end, which may be after another program's section.
+pub(super) fn says_partial(content: &[u8]) -> bool {
+    let said = format!("{PARTIAL}=true");
+    content.split(|&b| b == b'\n').any(|line| line.strip_suffix(b"\r").unwrap_or(line) == said.as_bytes())
 }
 
 /// Whether bytes can be an item's place: a path that goes down only.
@@ -536,6 +551,7 @@ mod tests {
                 deleted_at: Some(AT.into()),
                 parent: parent.map(|i| i.as_bytes().to_vec()),
                 item: item.clone(),
+                is_partial: false,
             });
             // What another program reads: the specification's three lines first.
             let text = fs::read_to_string(home.in_info(b"Map.jpg")).unwrap();

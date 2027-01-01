@@ -19,7 +19,8 @@
 //   {"cmd":"heir","id":"c"}            the next window that the person closes makes way for this one
 //   {"cmd":"plan","of":"F"}            what a launch with a folder of the name F does: renders the windows
 //                                      "ids", and answers "to", "after" so many milliseconds
-//   {"cmd":"bring","id":"a"}           `bringForward`
+//   {"cmd":"bring","id":"a"}           `bringForward`; with "ids", for each of them, in one go
+//   {"cmd":"askquit"}, {"cmd":"quit"}  what its Quit command does; `quit()`
 //   {"cmd":"hold","until":FILE}        holds the app's thread, once it has answered, until that file is there
 //   {"cmd":"place","id":"a"}           where the focus is in that window: "place", with none left out
 //   {"cmd":"state"}                    the names of the windows it renders
@@ -46,7 +47,7 @@ import { Worker } from "node:worker_threads";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Button, Draggable, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, addWindowSignalListener, axis, bringForward, isWindowlessStart, mayConfirm, native, notifyOnNextCommit, onClosing, onLaunch, presentedIn, quit, render, setUnfinishedWork, SurfaceContext, Window, within, type HostNode, type WindowSize,
+  addKeyListener, addWindowSignalListener, axis, bringForward, isWindowlessStart, mayConfirm, native, notifyOnNextCommit, onClosing, onLaunch, presentedIn, quit, render, request, setUnfinishedWork, SurfaceContext, Window, within, type HostNode, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -212,7 +213,7 @@ const One: FC<OneProps> = props => {
   }, [id]);
   return (
     <Window id={id} title={title} isClosable={!isFixed} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
-      onClose={() => { note({ event: "window-closed", id }); onClose(); }}
+      onClose={(reason) => { note({ event: "window-closed", id, reason }); onClose(); }}
       onShown={() => note({ event: "on-shown", id })}
       onResizeEnd={(size) => note({ event: "resized", id, size: [size.width, size.height] })}>
       <Ear id={id} />
@@ -302,7 +303,12 @@ if (SOCK) {
         plans.set(of, { ids, answer: to, after });
         answer({});
       } else if (cmd === "bring") {
-        answer({ isOpen: bringForward(id) });
+        answer({ isOpen: ((ids ?? [id]) as string[]).map((one) => bringForward(one)).every(Boolean) });
+      } else if (cmd === "bring-close") {
+        // Asked forward and taken away in the same turn: the answer to the asking comes after.
+        bringForward(id);
+        fromSocket.set(ids);
+        answer({});
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
         answer({});
@@ -318,6 +324,9 @@ if (SOCK) {
       } else if (cmd === "quit") {
         answer({});
         quit();
+      } else if (cmd === "askquit") {
+        answer({});
+        request({ op: "quit", asks: true });
       } else if (cmd === "hold") {
         c.end("{}\n", () => {
           const nothing = new Int32Array(new SharedArrayBuffer(4));
