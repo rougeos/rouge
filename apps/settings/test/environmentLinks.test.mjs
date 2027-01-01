@@ -67,6 +67,8 @@ async function fixture(t) {
     ],
     writes: [],
     checks: [],
+    lists: 0,
+    statuses: [],
   };
   const fake = await startFakeEnvironments(
     {
@@ -117,6 +119,7 @@ async function fixture(t) {
       };
     },
     async list() {
+      state.lists++;
       return (
         state.inventory ?? { kind: "done", value: { apps: state.installed, imageApps: "known" } }
       );
@@ -130,6 +133,7 @@ async function fixture(t) {
   };
   function Read() {
     state.page = useEnvironmentLinks(fake.linksService, source);
+    state.statuses.push(state.page.status);
     return null;
   }
   const close = () => act(async () => render(null));
@@ -354,4 +358,53 @@ test("a reinstall of the same build or closing during the check retires a press"
   assert.equal(state.checks.at(-1).aborted, true);
   await act(async () => check.resolve({ kind: "installed", app: state.installed[0] }));
   assert.deepEqual(state.writes, []);
+});
+
+test("the bytes of a download reload nothing and leave an open question and its press alone", async (t) => {
+  const { state, fake, ready } = await fixture(t);
+  const downloading = (received) => ({ kind: "fetching", received, total: 400 });
+  fake.setSetup(tools.id, downloading(1));
+  await act(async () => fake.links.refresh());
+  await ready();
+  const before = state.page;
+  const lists = state.lists;
+  state.statuses.length = 0;
+  for (const received of [100, 200, 300]) {
+    fake.setSetup(tools.id, downloading(received));
+    await act(async () => fake.links.refresh());
+  }
+  fake.setSetup(tools.id, { kind: "ready" });
+  await act(async () => fake.links.refresh());
+  await act(async () => sleep(20));
+  assert.equal(state.lists, lists);
+  assert.equal(fake.calls.filter((name) => name === "Apps").length, 1);
+  assert.equal(state.statuses.includes("loading"), false);
+  // What an open question holds on to (environmentApps.tsx).
+  assert.equal(state.page.changeLink, before.changeLink);
+  assert.equal(state.page.apps[0].linked, before.apps[0].linked);
+  await act(async () => before.changeLink(editor, "b", false));
+  await ready();
+  assert.equal(state.page.problem, undefined);
+  assert.deepEqual(state.writes, [["Unlink", { app: editor, environment: "b" }]]);
+});
+
+test("an environment added, renamed or removed and a link made elsewhere reload during a download", async (t) => {
+  const { state, fake, ready } = await fixture(t);
+  const fetching = { ...tools, setup: { kind: "fetching", received: 1, total: 400 } };
+  const names = () => state.page.environments.map((one) => one.id + one.name.replace(/[\u2068\u2069]/gu, ""));
+  for (const [changes, expected] of [
+    [{ environments: [fetching, website, { id: "c", name: "New" }] }, ["aTools", "bWebsite", "cNew"]],
+    [{ environments: [fetching, { ...website, name: "Site" }] }, ["aTools", "bSite"]],
+    [{ environments: [fetching] }, ["aTools"]],
+  ]) {
+    const lists = state.lists;
+    fake.set(changes);
+    await until(() => state.page.status === "ready" && String(names()) === String(expected));
+    assert.equal(state.lists, lists + 1);
+  }
+  const lists = state.lists;
+  fake.set({ links: { refused: [tools.id] } });
+  await until(() => state.page.status === "ready" && String(state.page.apps[1].linked) === tools.id);
+  assert.equal(state.lists, lists + 1);
+  await ready();
 });

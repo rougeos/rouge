@@ -19,6 +19,7 @@ await build({
   stdin: {
     contents: `export { ProductAccess } from "./src/productAccess.tsx";
       export { useAppAccess } from "./src/useAppAccess.ts";
+      export { JobNotice } from "./src/jobNotice.tsx";
       export { appsService } from "@rouge-kit/system";
       export { Button } from "@rouge-kit/components";`,
     resolveDir: app,
@@ -33,7 +34,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   plugins: [styleCompilerEsbuild()],
 });
-const { ProductAccess, useAppAccess, appsService, Button } = await import(pathToFileURL(bundle).href);
+const { ProductAccess, JobNotice, useAppAccess, appsService, Button } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -257,4 +258,22 @@ test("unavailable or deferred permission reports never become an empty list", as
   const missing = await render(t, { look: { permissions_missing: "not-given" }, installed: {} });
   assert.match(missing.text(), /source didn’t supply.*Current Access.*unavailable/s);
   assert.doesNotMatch(missing.text(), /no permission requests|No access/);
+});
+
+test("T851 an install or update that found no room says so", async t => {
+  const controller = { request: { reply: { kind: "done" } }, job: { step: "failed", error: "NoRoom" } };
+  let tree;
+  await act(async () => { tree = create(createElement(JobNotice, { controller, isStillOpen: false })); });
+  t.after(() => act(() => tree.unmount()));
+  assert.match(JSON.stringify(tree.toJSON()), /There isn’t enough space on the disk\. Free up space, then try again\./);
+});
+
+test("T851 a removal says that the app is still open only when it is", async t => {
+  const controller = { request: { reply: { kind: "done" } }, job: { step: "done", kind: "remove" } };
+  let tree;
+  await act(async () => { tree = create(createElement(JobNotice, { controller, isStillOpen: true })); });
+  t.after(() => act(() => tree.unmount()));
+  assert.match(JSON.stringify(tree.toJSON()), /App removed\. It’s still open and goes away when you close it\./);
+  await act(() => tree.update(createElement(JobNotice, { controller, isStillOpen: false })));
+  assert.match(JSON.stringify(tree.toJSON()), /"App removed\."/);
 });

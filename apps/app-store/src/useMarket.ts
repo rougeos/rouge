@@ -1,4 +1,5 @@
 import { currentLanguage, languageTag } from "@rouge-kit/intl";
+import { useLayoutEffect, useRef } from "react";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import { callService, followService, type InstalledApp } from "@rouge-kit/system";
 import type { Listing as CatalogRow } from "./listings.ts";
@@ -102,6 +103,8 @@ export interface LiveMarket {
   readonly hasMissing: boolean;
   readonly canCheckUpdates: boolean;
   readonly hasActiveUpdate: boolean;
+  /** The selected app was removed and the last List says that it is still open. */
+  readonly isRemovedButOpen: boolean;
   readonly selectionFor: (app: Listing) => Selection | undefined;
   readonly stateOf: ReturnType<typeof updateStatus>["stateOf"];
 }
@@ -165,6 +168,11 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       };
     });
 
+  // A removed app has left List, and a page from Library has no catalog row.
+  const had = useRef<Pick<Listing, "id" | "name">>(undefined);
+  useLayoutEffect(() => {
+    if (page?.installed) had.current = copy(page.installed);
+  });
   const selected: Listing | undefined = !choice ? undefined
     : page?.installed ? copy(page.installed) : {
       id: choice.id, source: supplier, category: -1, summary: description?.summary ?? "",
@@ -173,7 +181,8 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       // a different branch even when both belong to the same source.
       flatport: offer ? description?.flatport : undefined,
       name: offer?.name.kind === "value" ? offer.name.value : description?.name ||
-        (!choice.offer && page?.choices?.available[0]?.name) || choice.id,
+        (!choice.offer && page?.choices?.available[0]?.name) ||
+        (had.current?.id === choice.id ? had.current.name : choice.id),
       version: offer?.version.kind === "value" ? offer.version.value : undefined,
       publisher: page?.source?.title || supplier,
     };
@@ -198,6 +207,9 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       store: catalog, actions, updates, selected, selectionFor, stateOf,
       total: local ? items.length : index.total, isReading, hasMissing,
       hasActiveUpdate: updating.size > 0,
+      // A reread keeps the last answer, so that the line does not come and go.
+      isRemovedButOpen: !store.failure && store.inventory?.kept.kind === "value" &&
+        store.inventory.kept.value.some(app => app.id === choice?.id && app.isRunning === true),
       canCheckUpdates: snapshot.kind === "value" && inventory?.imageApps === "known" &&
         !actions.catalogs.isStale && inventory.apps.every(app => app.place === "image" ||
           (app.hasUpdate.kind === "value" && (!app.hasUpdate.value || stateOf(app.id, app.source) === "new"))),

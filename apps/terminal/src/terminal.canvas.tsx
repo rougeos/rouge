@@ -81,7 +81,7 @@ const SAMPLE: readonly Fake[] = [
       terminal.reset();
       void terminal.write(new TextEncoder().encode(output.join("\r\n"))).then(terminal.goLive);
     }, [pair, terminal]);
-    return { status: undefined, terminal, onResize: resize };
+    return { status: undefined, isLive: true, terminal, onResize: resize };
   }),
 ];
 
@@ -120,7 +120,7 @@ const Sizes = tiwi(Row)`
 const Sample: FC<SampleProps> = props => {
   const { size } = props;
   const shell = useShell(TEST_RUN, undefined);
-  return <Shell shell={shell} environment="Web" testID={`terminal-size-${size}`} textSize={size} />;
+  return <Shell shell={shell} environment="Web" testID={`terminal-size-${size}`} textSize={size} focusRequest={0} />;
 };
 
 //

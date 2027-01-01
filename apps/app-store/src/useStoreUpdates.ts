@@ -47,7 +47,7 @@ function isInterruptible(job: AppJob): boolean {
 export const useStoreUpdates = controller(function useStoreUpdates(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreUpdatesController {
-  const { inventory, rereadLocal } = store;
+  const { inventory, recheckLocal } = store;
   const { snapshot } = useStoreJobs(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
   const active = jobs?.filter(isActiveGroup);
@@ -88,13 +88,13 @@ export const useStoreUpdates = controller(function useStoreUpdates(
         verifying.current = undefined;
       }
       hasRefreshed.current = true;
-      rereadLocal();
+      recheckLocal();
     }
     // Another active group invalidates the List we just requested.
     if (isBusy) hasRefreshed.current = false;
     interruptions.current = source.interruptions;
     ends.current = new Set(next.map(row => row.job));
-  }, [source, jobs, isBusy, mayHaveInstalledApps, rereadLocal, receipt]);
+  }, [source, jobs, isBusy, mayHaveInstalledApps, recheckLocal, receipt]);
 
   useEffect(() => {
     if (isBusy || job) {
@@ -118,9 +118,9 @@ export const useStoreUpdates = controller(function useStoreUpdates(
       const live = current(source);
       if (live.kind !== "value" || live.value.jobs.some(isActiveGroup)) return;
       setRequest({ ...request, isPending: false });
-      if (!hasRefreshed.current) rereadLocal();
+      if (!hasRefreshed.current) recheckLocal();
     });
-  }, [request, receipt, job, isBusy, reading, source, call, rereadLocal]);
+  }, [request, receipt, job, isBusy, reading, source, call, recheckLocal]);
 
   const lifetime = useRef<AbortController | undefined>(undefined);
   useLayoutEffect(() => {
