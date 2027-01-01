@@ -885,3 +885,69 @@ test("T851 a removed app is said to be open only while the service says so", asy
   assert.equal(s.view.live.isRemovedButOpen, false);
   assert.equal(s.all(appsService.look).length, 0);
 });
+
+// A source without a list, as List says it: what the page says comes from why (T3037).
+const listless = fetch => ({ ...unreached, catalogue_fetch: fetch });
+const editions = async (_, arch) => [{ bundle: `app/${id}/${arch}/stable`, name: "Map" }];
+
+for (const word of ["fetching", "offline", "failed", "metered"]) {
+  test(`T3037 a source with no list because it is ${word} gives that reason`, async t => {
+    const s = await open(t, `reason-${word}`, editions);
+    await s.list([listless(word), publisher]);
+    assert.equal(s.view.live.hasMissing, true);
+    assert.equal(s.view.live.missingReason, word);
+  });
+}
+
+test("T3037 of several reasons the one a person can act on first is given", async t => {
+  const s = await open(t, "reason-first", editions);
+  const rows = words => words.map((word, n) => ({ ...listless(word), name: "s" + n }));
+  for (const [words, reason] of [
+    [["fetching", "failed", "metered", "offline"], "offline"],
+    [["fetching", "failed", "metered"], "metered"],
+    [["fetching", "failed"], "failed"],
+    [[undefined, "fetching"], "fetching"],
+    [[undefined], undefined],
+    [["a-later-word"], undefined],
+  ]) {
+    await act(() => s.view.live.store.reload());
+    await s.list([...rows(words), publisher]);
+    assert.equal(s.view.live.missingReason, reason, String(words));
+    assert.equal(s.view.live.hasMissing, true);
+  }
+  // A source that is off, or still has an older list, is not missing.
+  await act(() => s.view.live.store.reload());
+  await s.list([{ ...listless("offline"), state: "off" }, { ...publisher, catalogue_fetch: "offline" }]);
+  assert.equal(s.view.live.missingReason, undefined);
+});
+
+test("T3037 a list that arrives late is imported without a press and the reason goes", async t => {
+  const s = await open(t, "late", editions);
+  await s.list([listless("fetching")]);
+  assert.equal(s.view.live.total, 0);
+  assert.equal(s.view.live.missingReason, "fetching");
+  await act(() => s.all(appsService.watch)[0].onProgress(
+    appsService.watch.read({ jobs: [], updates: "on", sources_mark: "v2" })));
+  // The words do not change while the List is read again.
+  assert.equal(s.view.live.missingReason, "fetching");
+  await s.answer(appsService.list, { apps: [], image_apps: "known", sources_mark: "v2",
+    sources: [{ ...publisher, name: "first", title: "First" }] });
+  assert.equal(s.view.live.total, 1);
+  assert.equal(s.view.live.hasMissing, false);
+  assert.equal(s.view.live.missingReason, undefined);
+});
+
+for (const word of ["offline", "failed"]) {
+  test(`T3037 a List is asked again without a press after a source was ${word}`, async t => {
+    const tick = clock(t);
+    const s = await open(t, `again-${word}`, editions);
+    await s.list([listless(word), publisher]);
+    assert.equal(s.all(appsService.list).length, 1);
+    await tick(300_000);
+    assert.equal(s.all(appsService.list).length, 2);
+    await s.answer(appsService.list, { apps: [], image_apps: "known", sources_mark: "v1",
+      sources: [{ ...publisher, name: "first", title: "First" }, publisher] });
+    assert.equal(s.view.live.missingReason, undefined);
+    assert.equal(s.view.live.hasMissing, false);
+  });
+}

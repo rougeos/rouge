@@ -11,6 +11,10 @@ import type { StoreActionsController } from "./useStoreActions.ts";
 // the previous reader to finish closing, then checks the shared cache.
 let previous = Promise.resolve();
 
+// Why a source has no list yet, the reason a person can act on first.
+const REASONS = ["offline", "metered", "failed", "fetching"] as const;
+export type MissingReason = (typeof REASONS)[number];
+
 // Reads follow the inventory, never the search text or page. Changing supplier
 // or losing Watch withdraws the old results even before the helper exits.
 export const useCatalogImport = controller(function useCatalogImport(
@@ -82,7 +86,10 @@ export const useCatalogImport = controller(function useCatalogImport(
     enqueue(inventory.sources);
     return () => request.abort();
   }, [inventory, architecture, locale, read]);
+  // The last answer also while List is read again, so that the words do not change for it.
+  const missing = store.inventory?.sources.filter(source => source.isOn && source.catalogue.kind === "missing");
   return {
+    missingReason: REASONS.find(reason => missing?.some(source => source.catalogueFetch === reason)),
     isReading: !!inventory && result?.inventory !== inventory,
     hasMissing: !!inventory && result?.inventory === inventory && result.hasMissing,
   };
