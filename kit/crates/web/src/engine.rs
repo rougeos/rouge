@@ -181,7 +181,8 @@ struct Shared {
     state: Mutex<State>,
     /// Wakes the thread that minds the program.
     minder: Condvar,
-    /// Held while a surface is told of the pointer, so that the two threads that do tell it in order.
+    /// Held while a surface is told of the pointer or cleared of it, so that the threads that do so do it in
+    /// order. Taken before the state's lock, never with that one held.
     pointer: Mutex<()>,
     /// The time that the pace of pointer pictures goes by, where a check holds it.
     #[cfg(test)]
@@ -252,7 +253,7 @@ struct Copying {
 enum ForSurface {
     Say(Arc<dyn SurfaceHold>, ToApp),
     /// A page's pointer picture, all its parts in.
-    Picture(Arc<dyn SurfaceHold>, u32, Arc<CursorPicture>),
+    Picture(Arc<dyn SurfaceHold>, u32, Arc<CursorPicture>, u64),
     /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
     Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
 }
@@ -314,6 +315,7 @@ struct Slot {
     cursor_parts: CursorParts,
     /// The whole ones: the app takes no more of them than this lets it, whatever the engine sends.
     cursor_pace: Pace,
+    pointer_number: u64,
     /// Its page went with an engine that is started once more: the view asks for it again when it is heard.
     is_to_return: bool,
     heard: VecDeque<Event>,
@@ -340,13 +342,20 @@ struct After {
 }
 
 impl After {
-    fn tell(self) {
+    fn tell(self, pointer: &Mutex<()>) {
         self.ended.iter().for_each(|hold| hold.stop());
-        self.moved_on.iter().chain(&self.emptied).for_each(|hold| hold.moved_on());
-        for hold in &self.emptied {
-            hold.popup(None);
-            hold.cursor(Cursor::Default);
-            hold.caret(None);
+        if !self.moved_on.is_empty() || !self.emptied.is_empty() {
+            let _in_order = pointer.lock().unwrap_or_else(PoisonError::into_inner);
+            for hold in &self.moved_on {
+                hold.moved_on();
+                hold.cursor(Cursor::Default);
+            }
+            for hold in &self.emptied {
+                hold.moved_on();
+                hold.popup(None);
+                hold.cursor(Cursor::Default);
+                hold.caret(None);
+            }
         }
         self.wakes.iter().for_each(|wake| wake());
         for (finished, saved) in self.downloads {
@@ -662,9 +671,15 @@ impl View {
 
     /// The page is about to show something else: what was on its way to what it shows stops.
     fn moves_on(&self) {
-        let hold = self.shared.with(|s, _| s.views.get(&self.id).and_then(|slot| slot.hold.clone()));
+        let hold = self.shared.with(|s, _| {
+            let slot = s.views.get_mut(&self.id)?;
+            slot.forget_pointer();
+            slot.hold.clone()
+        });
         if let Some(hold) = hold {
             hold.moved_on();
+            let _in_order = self.shared.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+            hold.cursor(Cursor::Default);
         }
     }
 
@@ -696,7 +711,7 @@ impl View {
                 self.shared.give_page(s, self.id, &mut after);
             }
         }
-        after.tell();
+        after.tell(&self.shared.pointer);
     }
 
     /// Runs a script in the page (tests, measurements). False for one that is longer than the line takes.
@@ -767,7 +782,7 @@ impl View {
         // With nothing held, as the surface gives pictures back.
         if let Some(hold) = hold {
             hold.moved_on();
-            clear(&*hold);
+            self.shared.clear(&*hold);
         }
     }
 
@@ -1047,8 +1062,10 @@ impl Slot {
         }
     }
 
-    /// Nothing of the page's pointer picture is to come any more.
+    /// Nothing of the page's pointer picture is to come any more: one that is on its way to the surface has an
+    /// older number than the slot from now on.
     fn forget_pointer(&mut self) {
+        self.pointer_number += 1;
         self.cursor_parts = CursorParts::default();
         self.cursor_pace.forget();
     }
@@ -1153,7 +1170,7 @@ impl Shared {
     fn with<R>(&self, f: impl FnOnce(&mut State, &mut After) -> R) -> R {
         let mut after = After::default();
         let result = f(&mut self.lock(), &mut after);
-        after.tell();
+        after.tell(&self.pointer);
         result
     }
 
@@ -1357,7 +1374,7 @@ impl Shared {
                     let mut after = After::default();
                     self.fail_start(&mut s, End::Broken("it does not answer"), &mut after);
                     drop(s);
-                    after.tell();
+                    after.tell(&self.pointer);
                     s = self.lock();
                     break;
                 }
@@ -1382,7 +1399,7 @@ impl Shared {
         }
         was_asked |= s.has_quit;
         drop(s);
-        after.tell();
+        after.tell(&self.pointer);
         // Closed by the program and not for anything that we asked of it: it ends, or has ended, by itself.
         let went = !was_asked && line.ended() == Some(End::Closed);
         let ran = started.elapsed();
@@ -1416,7 +1433,7 @@ impl Shared {
                 }
             }
         }
-        after.tell();
+        after.tell(&self.pointer);
     }
 
     /// The engine does not answer. In one go for it and its pages: an answer that came between the two would
@@ -1428,7 +1445,7 @@ impl Shared {
         }
         s.each_page(|slot| if slot.state.standing == Standing::Live { slot.stand(Standing::Silent, &mut after) });
         drop(s);
-        after.tell();
+        after.tell(&self.pointer);
         self.lock()
     }
 
@@ -1488,9 +1505,16 @@ impl Shared {
         Instant::now()
     }
 
-    fn give_picture(&self, number: u64, page: u32, surface: &dyn SurfaceHold, picture: &CursorPicture) {
+    /// Takes from a surface what a page had put there, the pointer in its order.
+    fn clear(&self, surface: &dyn SurfaceHold) {
+        let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
+        clear(surface);
+    }
+
+    /// With `pointer` held. `newest` is the slot's number of when the picture was taken for the surface.
+    fn give_picture(&self, number: u64, page: u32, surface: &dyn SurfaceHold, picture: &CursorPicture, newest: u64) {
         // As every word to a surface: not to one whose page is shown to nobody by now.
-        if self.lock().shown(number, page).is_none() {
+        if self.lock().shown(number, page).is_none_or(|slot| slot.pointer_number != newest) {
             return;
         }
         surface.cursor_picture(picture.clone());
@@ -1510,11 +1534,12 @@ impl Shared {
             let now = self.now();
             for (page, id) in &run.shown_by {
                 let Some(slot) = s.views.get_mut(id).filter(|slot| slot.cursor_pace.deadline().is_some_and(|at| at <= now)) else { continue };
-                due.extend(slot.cursor_pace.due(now).zip(slot.hold.clone()).map(|(picture, surface)| (*page, surface, picture)));
+                let newest = slot.pointer_number;
+                due.extend(slot.cursor_pace.due(now).zip(slot.hold.clone()).map(|(picture, surface)| (*page, surface, picture, newest)));
             }
         }
-        for (page, surface, picture) in due {
-            self.give_picture(number, page, &*surface, &picture);
+        for (page, surface, picture, newest) in due {
+            self.give_picture(number, page, &*surface, &picture, newest);
         }
     }
 
@@ -1524,9 +1549,9 @@ impl Shared {
         let (surface, message) = match for_surface {
             None => return Ok(()),
             Some(ForSurface::Say(surface, message)) => (surface, message),
-            Some(ForSurface::Picture(surface, page, picture)) => {
+            Some(ForSurface::Picture(surface, page, picture, newest)) => {
                 let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
-                self.give_picture(number, page, &*surface, &picture);
+                self.give_picture(number, page, &*surface, &picture, newest);
                 return Ok(());
             }
             Some(ForSurface::Copy { surface, text, cut }) => {
@@ -1564,7 +1589,7 @@ impl Shared {
         }
         // Hidden while it was told, after what hiding cleared: cleared once more.
         if self.lock().shown(number, page).is_none() {
-            clear(&*surface);
+            self.clear(&*surface);
         }
         Ok(())
     }
@@ -1664,6 +1689,7 @@ impl State {
                     stops = slot.state.take(life, address, title, loading, can_back, can_forward, shows_error);
                     // Another document, not a page that only rewrote its address (which loads nothing).
                     if slot.state.address != was_at && (loading || was_loading) {
+                        slot.forget_pointer();
                         after.moved_on.extend(slot.hold.clone());
                     }
                     // A new document has not been late yet.
@@ -1803,7 +1829,8 @@ impl State {
                 return Ok(Some(ForSurface::Copy { surface, text, cut: is_cut.then_some((page, ticket)) }));
             }
             ToApp::CursorPicture { .. } => {
-                let Some(slot) = slot.filter(|slot| slot.is_shown) else { return Ok(None) };
+                // None of a page that has stopped: what it had says nothing of what is shown now.
+                let Some(slot) = slot.filter(|slot| slot.is_shown && slot.state.standing != Standing::Stopped) else { return Ok(None) };
                 let Some(picture) = slot.cursor_parts.take(&message) else { return Ok(None) };
                 let picture = match slot.cursor_pace.offer(Arc::new(picture), shared.now()) {
                     Step::Say(picture) => picture,
@@ -1815,7 +1842,7 @@ impl State {
                         return Ok(None);
                     }
                 };
-                return Ok(slot.hold.clone().map(|surface| ForSurface::Picture(surface, page, picture)));
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Picture(surface, page, picture, slot.pointer_number)));
             }
             _ => {
                 let Some(slot) = slot else { return Ok(None) };

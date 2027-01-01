@@ -311,19 +311,29 @@ fn only_what_the_newer_one_replaces_is_merged() {
 
 #[test]
 fn a_pointers_picture_out_of_bounds_is_refused_before_a_byte_of_it() {
-    let said = |width, height, scale, from, pixels: &str| ToApp::CursorPicture { page: 1, width, height, hot: [0, 0], scale, from, pixels: pixels.into() }.check().is_ok();
-    assert!(said(1, 1, 1.0, 0, "") && said(128, 128, 1.0, 0, "") && said(256, 256, 2.0, 0, "") && said(256, 256, 4.0, 0, ""));
-    assert!(!said(129, 128, 1.0, 0, ""), "more than 128 points");
-    assert!(!said(128, 258, 2.0, 0, ""), "more than 256 pixels");
-    assert!(!said(257, 1, 4.0, 0, ""), "more than 256 pixels");
-    assert!(!said(0, 16, 1.0, 0, "") && !said(16, 0, 1.0, 0, ""));
-    assert!(!said(1, 1, 2.0, 0, ""), "less than a point");
+    let check = |width, height, scale, from, length: usize| ToApp::CursorPicture { page: 1, width, height, hot: [0, 0], scale, from, pixels: "A".repeat(length) }.check().is_ok();
+    // A part with the length that its place gives it, where it has a place.
+    let said = |width: u32, height: u32, scale, from: u32| {
+        let all = (u64::from(width) * u64::from(height) * 4).saturating_sub(u64::from(from));
+        check(width, height, scale, from, (all.min(CURSOR_PART as u64) as usize).div_ceil(3) * 4)
+    };
+    assert!(said(1, 1, 1.0, 0) && said(128, 128, 1.0, 0) && said(256, 256, 2.0, 0) && said(256, 256, 4.0, 0));
+    assert!(said(256, 256, 2.0, 5 * CURSOR_PART as u32), "the last part");
+    assert!(!said(129, 128, 1.0, 0), "more than 128 points");
+    assert!(!said(128, 258, 2.0, 0), "more than 256 pixels");
+    assert!(!said(257, 1, 4.0, 0), "more than 256 pixels");
+    assert!(!said(0, 16, 1.0, 0) && !said(16, 0, 1.0, 0));
+    assert!(!said(1, 1, 2.0, 0), "less than a point");
     for scale in [0.4, 4.1, 0.0, -1.0, f32::NAN, f32::INFINITY] {
-        assert!(!said(16, 16, scale, 0, ""), "{scale}");
+        assert!(!said(16, 16, scale, 0), "{scale}");
     }
-    assert!(!said(u32::MAX, u32::MAX, 1.0, 0, ""));
-    assert!(!said(1, 1, 1.0, 4, ""), "past its end");
-    assert!(!said(256, 256, 2.0, 0, &"A".repeat(CURSOR_PART.div_ceil(3) * 4 + 4)), "a part too long");
+    assert!(!said(u32::MAX, u32::MAX, 1.0, 0));
+    assert!(!said(1, 1, 1.0, 4), "past its end");
+    assert!(!said(256, 256, 2.0, 4), "not where a part begins");
+    let whole = CURSOR_PART.div_ceil(3) * 4;
+    assert!(!check(256, 256, 2.0, 0, whole + 4), "a part too long");
+    assert!(!check(256, 256, 2.0, 0, whole - 4) && !check(256, 256, 2.0, 0, 0), "a part too short");
+    assert!(!check(1, 1, 1.0, 0, 4), "too short for a small one too");
 }
 
 #[test]

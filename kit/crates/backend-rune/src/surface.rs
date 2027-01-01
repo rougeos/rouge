@@ -96,6 +96,10 @@ struct State {
     /// Where the pointer is, and whether the picture's box there lies wholly over the surface.
     place: Option<Place>,
     is_inside: bool,
+    /// The keys of this surface's own box and caret, as its element was last built.
+    keys: [String; 2],
+    /// A press of ours is being dragged, so its moves say where the pointer is.
+    is_dragged: bool,
     /// Which look at the box is the newest: the answers of an older one are left.
     look: u64,
     /// The element's rect in the window as last laid out.
@@ -357,11 +361,12 @@ impl RuneSurface {
 
     /// Whether the whole of the picture's box, at the pointer, is this surface: inside the element, and at every
     /// point looked at nothing drawn over it, no edge of the window and nothing that clips it. Anything else is no.
+    /// The answers come right after the handler that asked, before the next pointer event and the next frame.
     fn judge(self: &Arc<Self>, tx: &mut Tx) {
-        let (pointing, place, look) = {
+        let (pointing, place, look, keys) = {
             let mut st = self.state.lock().unwrap();
             st.look += 1;
-            (st.pointing, st.place, st.look)
+            (st.pointing, st.place, st.look, Rc::new(st.keys.clone()))
         };
         let Some((pointing, place)) = pointing.zip(place) else { return self.found(false, look) };
         if !lies_within(pointing, place) {
@@ -371,11 +376,11 @@ impl RuneSurface {
         // (answers awaited, whether all so far were ours)
         let answers = Rc::new(Cell::new((points.len(), true)));
         for [x, y] in points {
-            let (surface, answers) = (self.clone(), answers.clone());
+            let (surface, answers, keys) = (self.clone(), answers.clone(), keys.clone());
             tx.elements_at(x, y, move |_h: &mut Host, stack, tx: &mut Tx| {
                 let (left, is_ours) = answers.get();
                 let topmost = stack.iter().find(|picked| !picked.key().is_some_and(|key| SEE_THROUGH.contains(&key)));
-                let is_ours = is_ours && topmost.and_then(|picked| picked.key()).is_some_and(|key| is_of(key, &surface.name));
+                let is_ours = is_ours && topmost.and_then(|picked| picked.key()).is_some_and(|key| keys.iter().any(|own| own == key));
                 answers.set((left - 1, is_ours));
                 if left == 1 {
                     surface.found(is_ours, look);
@@ -1406,13 +1411,6 @@ fn looked_at(pointing: Pointing, pointer: [f32; 2]) -> Vec<[f32; 2]> {
     along(1).flat_map(|y| along(0).map(move |x| [x, y])).collect()
 }
 
-/// Whether an element of this key is the surface of `source`'s own: the element, its layout's box, or its caret.
-/// Not its list: a page's own popup has no picture of the page's.
-fn is_of(key: &str, source: &str) -> bool {
-    key.strip_suffix(source).is_some_and(|key| key.ends_with('-'))
-        && (key.contains("-box-") || key.contains("-caret-"))
-}
-
 pub(crate) fn mods(m: rune::Mods) -> ks::Mods {
     ks::Mods { shift: m.shift, ctrl: m.ctrl, alt: m.alt, meta: m.logo || (cfg!(target_os = "macos") && m.cmd) }
 }
@@ -1542,15 +1540,19 @@ pub(crate) fn composed(h: &mut Host, ime: &Ime, tx: &mut Tx) -> bool {
 /// left); `e`'s styles are applied by the caller.
 pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4], is_covered: bool) -> El {
     let s = get(source);
-    let st = s.state.lock().unwrap();
+    let mut st = s.state.lock().unwrap();
     if st.is_picture_only {
         // The renderer scales it into the box (`object-fit: contain`): its own pictures are not made for one.
         return el().native_surface(&s.main, SurfaceFit::Fit);
     }
     let (popup, size) = (st.popup, st.size.unwrap_or_default());
-    // With something of ours open over the page, its picture is the arrow.
+    let keys = [format!("{node_key}-box-{id}-{source}"), format!("{node_key}-caret-{id}-{source}")];
+    st.keys = keys.clone();
+    // With something of ours open over the page, its picture is the arrow, and stays it once that is closed
+    // until the pointer says again where it is: what is closing is still drawn.
+    st.is_inside &= !is_covered;
     let cur = match st.pointing {
-        Some(p) if st.is_inside && !is_covered => rune::Cursor::Image(p.image),
+        Some(p) if st.is_inside => rune::Cursor::Image(p.image),
         Some(_) => rune::Cursor::Default,
         None => cursor(st.cursor),
     };
@@ -1567,7 +1569,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         .pointer_buttons([rune::PointerButton::Secondary]);
     let s1 = s.clone();
     e = e.child(
-        el().key(format!("{node_key}-box-{id}-{source}"))
+        el().key(keys[0].clone())
             // From inside the border, out to the element's own box, which a frame covers whole.
             .pin(Some(-left), Some(-top), Some(-right), Some(-bottom))
             .inert()
@@ -1578,7 +1580,13 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     );
     let s2 = s.clone();
     e = e.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
+        // A move with a button held that is no drag of ours (the press that brought the window forward, a button
+        // that drags nothing): where the pointer is from now on is not known.
+        if p.pressing && !s2.state.lock().unwrap().is_dragged {
+            s2.points_at(None, tx);
+        }
         if !p.pressing {
+            s2.state.lock().unwrap().is_dragged = false;
             s2.points_at(Some(Place { window: [p.window_x, p.window_y], at: [p.x, p.y], size: [p.w, p.h] }), tx);
             s2.send(Input::PointerMove { x: p.x, y: p.y, mods: mods(tx.mods()) });
         }
@@ -1618,6 +1626,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         s4.points_at(Some(Place { window: d.window, at: [x, y], size: [d.w, d.h] }), tx);
         let clicks = {
             let mut st = s4.state.lock().unwrap();
+            st.is_dragged = d.phase != rune::Phase::Up;
             st.is_after_activation &= d.clicks > 1;
             d.clicks.saturating_sub(u32::from(st.is_after_activation)).max(1)
         };
@@ -1733,7 +1742,7 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
     if let Some(caret) = caret {
         let [x, y, w, h] = held_in(caret.place, size);
         let purpose = if caret.is_secret { ImePurpose::Password } else { ImePurpose::Normal };
-        e = e.child(el().key(format!("{node_key}-caret-{id}-{source}")).absolute(x - left, y - top).w(w).h(h).ime_cursor().ime_purpose(purpose));
+        e = e.child(el().key(keys[1].clone()).absolute(x - left, y - top).w(w).h(h).ime_cursor().ime_purpose(purpose));
     }
     e
 }
@@ -1754,6 +1763,14 @@ fn held_in([x, y, w, h]: [f32; 4], size: SurfaceSize) -> [f32; 4] {
     };
     let ((x, w), (y, h)) = (side(x, w.max(1.0), size.width), side(y, h, size.height));
     [x, y, w, h]
+}
+
+/// Whether the producer's picture is what the pointer shows over this surface (tests).
+#[cfg(test)]
+pub(crate) fn is_picture_shown(source: &str) -> bool {
+    let s = get(source);
+    let st = s.state.lock().unwrap();
+    st.pointing.is_some() && st.is_inside
 }
 
 #[cfg(test)]
@@ -1815,8 +1832,54 @@ mod tests {
         let ends = |v: &[f32]| (v.iter().copied().fold(f32::MAX, f32::min), v.iter().copied().fold(f32::MIN, f32::max));
         assert_eq!((ends(&xs), ends(&ys)), ((96.25, 127.75), (94.25, 221.75)));
         assert_eq!(points.len(), 4 * 12, "no two farther apart than {APART}");
-        assert!(is_of("kit-7-box-3-web", "web") && is_of("kit-7-caret-3-web", "web"));
-        assert!(!is_of("kit-7-list-3-web", "web") && !is_of("kit-7-box-3-other", "web") && !is_of("web", "web"));
+    }
+
+    /// A page's surface as the app has it drawn, with a picture for the pointer: at the corner of the window,
+    /// 200 by 300.
+    fn pointed(source: &'static str, over: impl Fn() -> Option<rune::El> + 'static) -> (rune::Runtime<Host>, Arc<dyn SurfaceHold>) {
+        let hold = get(source).attach(Arc::new(Nobody));
+        hold.cursor_picture(CursorPicture::new(8, 8, [0, 0], 1.0, vec![255; 256]).unwrap());
+        let view = move |_: &Host, _: &mut rune::Cx<Host>| {
+            let page = element(1, "kit-1", source, [0.0; 4], false).size(200.0, 300.0);
+            rune::el().key("root").size(400.0, 300.0).child(page).children(over())
+        };
+        let mut rt = rune::Runtime::new(Host::default(), view, (400.0, 300.0), rune::Env::new(false, 1.0));
+        rt.frame(0.0);
+        (rt, hold)
+    }
+
+    /// The app's own names may end as a page's does: only its own box and caret are this surface's.
+    #[test]
+    fn another_surface_over_a_pages_is_not_the_pages_own() {
+        let (mut rt, _hold) = pointed("web", || Some(element(2, "kit-2", "a-web", [0.0; 4], false).absolute(100.0, 0.0).size(100.0, 300.0)));
+        rt.pointer_move(50.0, 50.0);
+        assert!(is_picture_shown("web"));
+        rt.pointer_move(96.0, 50.0);
+        assert!(!is_picture_shown("web"), "the box hangs over the other surface");
+    }
+
+    #[test]
+    fn a_picture_is_the_arrow_once_the_pointer_moves_with_a_press_that_drags_nothing() {
+        use rune_core::input_scope::press_activation::{PlatformActivation, scope};
+        let (mut rt, _hold) = pointed("front", || None);
+        rt.pointer_move(50.0, 50.0);
+        assert!(is_picture_shown("front"));
+        // The press that brings the window forward.
+        let _front = scope(PlatformActivation::Activating);
+        rt.pointer_down(50.0, 50.0);
+        rt.pointer_move(197.0, 50.0);
+        assert!(!is_picture_shown("front"), "its box hangs over the edge, and nothing says where it is");
+    }
+
+    #[test]
+    fn a_picture_that_was_covered_waits_for_the_pointer() {
+        let (mut rt, _hold) = pointed("covered", || None);
+        rt.pointer_move(50.0, 50.0);
+        assert!(is_picture_shown("covered"));
+        element(1, "kit-1", "covered", [0.0; 4], true);
+        assert!(!is_picture_shown("covered"), "something of ours was open over it");
+        rt.pointer_move(51.0, 50.0);
+        assert!(is_picture_shown("covered"));
     }
 
     /// What a producer puts on a surface.

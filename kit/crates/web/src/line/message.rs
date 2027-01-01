@@ -625,8 +625,10 @@ impl Message for ToApp {
             ToApp::Popup { place: p, .. } | ToApp::Caret { place: p, .. } => place(p),
             // Before a byte of it is read, and before room is made for the picture.
             ToApp::CursorPicture { width, height, scale, from, pixels, .. } => {
-                let fits = CursorPicture::bytes(*width, *height, *scale).is_some_and(|all| (*from as usize) < all);
-                if fits && pixels.len() <= CURSOR_PART.div_ceil(3) * 4 { Ok(()) } else { Err(End::Broken("a pointer's picture out of range")) }
+                // Each part is exactly the one that its place makes it, so that no room is made for one that is none.
+                let from = *from as usize;
+                let part = CursorPicture::bytes(*width, *height, *scale).filter(|all| from < *all && from % CURSOR_PART == 0).map(|all| CURSOR_PART.min(all - from));
+                if part.is_some_and(|part| pixels.len() == part.div_ceil(3) * 4) { Ok(()) } else { Err(End::Broken("a pointer's picture out of range")) }
             }
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
             ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),

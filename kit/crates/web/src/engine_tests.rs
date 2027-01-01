@@ -1563,6 +1563,97 @@ fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
     minder.join().unwrap();
 }
 
+/// A view on a page whose surface notes what it is told, and the engine's word of a picture of the pointer.
+fn pointed() -> (Both, Arc<Noted>, View, u32) {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions { url: "a:1".into(), ..ViewOptions::default() }, Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    surface.said();
+    (both, surface, view, page)
+}
+
+fn says_picture(both: &Both, page: u32, shade: u8) {
+    for part in cursor_parts(page, &CursorPicture::new(1, 1, [0, 0], 1.0, vec![shade; 4]).unwrap()) {
+        assert!(both.engine.say(part, vec![]));
+    }
+    both.app_reads().unwrap();
+}
+
+/// A page that shows another document, or none, keeps no picture of the pointer: neither shown nor waiting.
+#[test]
+fn a_page_that_moves_on_or_stops_keeps_no_picture_of_the_pointer() {
+    let (both, surface, view, page) = pointed();
+    let app = both.app.0.clone();
+    let mut time = Instant::now();
+    *app.clock.lock().unwrap() = Some(time);
+    let mut pass = || {
+        time += PICTURE_EVERY;
+        *app.clock.lock().unwrap() = Some(time);
+    };
+    let waits = || app.lock().views.values().any(|slot| slot.cursor_pace.deadline().is_some());
+    let says = |life, address: Option<&str>| {
+        let state = ToApp::State { page, life, address: address.map(String::from), title: String::new(), loading: address.is_some(), can_back: false, can_forward: false, ended: None, shows_error: false };
+        assert!(both.engine.say(state, vec![]));
+        both.app_reads().unwrap();
+    };
+    says_picture(&both, page, 1);
+    says_picture(&both, page, 2);
+    assert!(waits() && surface.said() == ["1 picture 1"]);
+    // Another document, by the page's own doing.
+    says(Life::Live, Some("b:"));
+    assert_eq!(surface.said(), ["1 no cursor"]);
+    assert!(!waits());
+    // By the app's.
+    pass();
+    says_picture(&both, page, 3);
+    says_picture(&both, page, 4);
+    assert!(waits() && surface.said() == ["1 picture 3"]);
+    // Whoever clears the pointer waits for whoever is telling of it.
+    let telling = app.pointer.lock().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| view.back());
+        std::thread::sleep(PICTURE_EVERY);
+        assert_eq!(surface.said(), [""; 0], "not in the middle of another's word");
+        drop(telling);
+    });
+    assert_eq!(surface.said(), ["1 no cursor"]);
+    assert!(!waits());
+    // A page that stopped: none is taken of what it still says.
+    says(Life::Crashed, None);
+    assert_eq!(surface.said(), ["1 no popup", "1 no cursor", "1 no caret"]);
+    pass();
+    says_picture(&both, page, 5);
+    assert!(surface.said().is_empty() && !waits());
+}
+
+/// A picture that was taken for a surface before its pointer was cleared does not come after.
+#[test]
+fn a_surface_that_is_cleared_gets_no_picture_that_was_on_its_way() {
+    let (both, surface, view, page) = pointed();
+    let app = both.app.0.clone();
+    let picture = CursorPicture::new(1, 1, [0, 0], 1.0, vec![7; 4]).unwrap();
+    let (number, newest, hold) = {
+        let s = app.lock();
+        let slot = s.views.values().next().unwrap();
+        (s.run.as_ref().unwrap().number, slot.pointer_number, slot.hold.clone().unwrap())
+    };
+    let telling = app.pointer.lock().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| view.show(false));
+        std::thread::sleep(PICTURE_EVERY);
+        assert_eq!(surface.said(), [""; 0], "cleared only once the other word is told");
+        drop(telling);
+    });
+    assert_eq!(surface.said(), ["1 no popup", "1 no cursor", "1 no caret"]);
+    view.show(true);
+    let telling = app.pointer.lock().unwrap();
+    app.give_picture(number, page, &*hold, &picture, newest);
+    drop(telling);
+    assert_eq!(surface.said(), [""; 0]);
+}
+
 /// What an engine says of a page's list, cursor, caret and picture.
 fn draws(both: &mut Both, page: u32) {
     assert!(both.engine.say(ToApp::Popup { page, place: Some([1.0, 2.0, 3.0, 4.0]) }, vec![]));

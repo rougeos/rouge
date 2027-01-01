@@ -14,7 +14,7 @@ use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, written};
 use kit_web::line::within;
-use kit_web::pace::{Pace, Step};
+use kit_web::pace::{PageCursor, Shape, Tell};
 
 use crate::{Sent, keys, offered_view, on, on_ui_later, page, paint, say_offered, string, stroke};
 
@@ -41,19 +41,6 @@ pub enum Event {
 
 pub type Events = Box<dyn Fn(Event) + Send + Sync>;
 
-/// What the engine said last of the pointer over the page.
-#[derive(Clone)]
-enum Shape {
-    Named(ks::Cursor),
-    Picture(Arc<CursorPicture>),
-}
-
-impl Default for Shape {
-    fn default() -> Shape {
-        Shape::Named(ks::Cursor::default())
-    }
-}
-
 thread_local! {
     /// By the number of their page. Never borrowed during a call into Chromium, which may call back.
     static BROWSERS: RefCell<HashMap<u32, Browser>> = RefCell::default();
@@ -72,9 +59,8 @@ pub struct CefView {
     size: Mutex<SurfaceSize>,
     /// Mouse buttons held, as the framework's event flags (moves carry them).
     buttons: Mutex<u32>,
-    /// Whether a button is held with the pointer beside the page, and the cursor the engine said last.
-    shape: Mutex<(bool, Shape)>,
-    pace: Mutex<Pace>,
+    /// Held over what it says to the surface, so that the words go in their order.
+    pointer: Mutex<PageCursor>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
     /// A load that failed, until it is known whether the engine shows a page about it.
@@ -111,7 +97,7 @@ struct Offer {
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), shape: Mutex::default(), pace: Mutex::default(), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), pointer: Mutex::default(), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
     }
 
     pub fn address(&self) -> String {
@@ -251,61 +237,42 @@ impl CefView {
         x < 0.0 || y < 0.0 || x >= size.width || y >= size.height
     }
 
-    /// The engine's word on the cursor. With a button held and the pointer beside the page, the shape stays
-    /// as it is, as a drag's does over our own elements: the word is kept for when the pointer is back.
     fn cursor_said(&self, said: Shape) {
-        let mut shape = self.shape.lock().unwrap();
-        shape.1 = said.clone();
-        if !shape.0 {
-            self.show_shape(said);
-        }
+        let mut pointer = self.pointer.lock().unwrap();
+        let tell = pointer.engine_says(said, Instant::now());
+        self.tell_pointer(tell);
     }
 
-    /// Tells the app; a picture no more often than [`Pace`] lets it.
-    fn show_shape(&self, shape: Shape) {
-        let mut pace = self.pace.lock().unwrap();
-        match shape {
-            Shape::Named(cursor) => {
-                pace.forget();
-                self.surface.cursor(cursor);
+    /// Tells the app; a picture no more often than [`PageCursor`] lets it.
+    fn tell_pointer(&self, tell: Option<Tell>) {
+        match tell {
+            Some(Tell::Named(cursor)) => self.surface.cursor(cursor),
+            Some(Tell::Picture(picture)) => self.surface.cursor_picture(&picture),
+            Some(Tell::Later(wait)) => {
+                let page = self.surface.page;
+                on_ui_later(wait, Box::new(move || _ = on(page).map(|view| view.say_waiting())));
             }
-            Shape::Picture(picture) => match pace.offer(picture, Instant::now()) {
-                Step::Say(picture) => self.surface.cursor_picture(&picture),
-                Step::Later(wait) => {
-                    let page = self.surface.page;
-                    on_ui_later(wait, Box::new(move || _ = on(page).map(|view| view.say_waiting())));
-                }
-                Step::Nothing => {}
-            },
+            None => {}
         }
     }
 
     pub fn say_waiting(&self) {
-        let mut pace = self.pace.lock().unwrap();
-        if let Some(picture) = pace.due(Instant::now()) {
-            self.surface.cursor_picture(&picture);
-        }
+        let mut pointer = self.pointer.lock().unwrap();
+        let tell = pointer.due(Instant::now());
+        self.tell_pointer(tell);
     }
 
-    /// The app shows no picture of this page any more: the next one is said, equal or not.
-    fn forget_picture(&self) {
-        self.pace.lock().unwrap().forget();
-    }
-
-    /// The document that gave a picture is not there, or not seen: the app has our arrow until the engine says
-    /// a cursor again, which under a still pointer it may not.
+    /// The document that gave a shape is not there, or not seen.
     fn drop_picture(&self) {
-        let is_picture = matches!(self.shape.lock().unwrap().1, Shape::Picture(_));
-        if is_picture {
-            self.cursor_said(Shape::default());
-        }
+        let mut pointer = self.pointer.lock().unwrap();
+        let tell = pointer.drop_shape();
+        self.tell_pointer(Some(tell));
     }
 
     fn set_beside(&self, is_beside: bool) {
-        let mut shape = self.shape.lock().unwrap();
-        if replace(&mut shape.0, is_beside) && !is_beside {
-            self.show_shape(shape.1.clone());
-        }
+        let mut pointer = self.pointer.lock().unwrap();
+        let tell = pointer.set_beside(is_beside, Instant::now());
+        self.tell_pointer(tell);
     }
 
     /// The pointer is on the page no more: its shape is not kept, or it would show for a moment where the
@@ -313,7 +280,8 @@ impl CefView {
     /// button held the shape is the drag's and stays.
     fn forget_cursor(&self) {
         if *self.buttons.lock().unwrap() == 0 {
-            self.forget_picture();
+            let mut pointer = self.pointer.lock().unwrap();
+            pointer.forget();
             self.surface.cursor(ks::Cursor::Default);
         }
     }
@@ -844,7 +812,7 @@ impl CefView {
                 self.with_host(|h| h.send_mouse_click_event(Some(&e), t, (!down) as i32, clicks as i32));
                 // Let go: the shape is the page's again, or, let go beside the page, nobody's.
                 if !down && self.is_beside(x, y) {
-                    self.shape.lock().unwrap().0 = false;
+                    self.pointer.lock().unwrap().lets_go_beside();
                     self.forget_cursor();
                 } else if !down {
                     self.set_beside(false);
