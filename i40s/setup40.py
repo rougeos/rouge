@@ -157,7 +157,7 @@ def run(case):
         if verdict(f"{case}: account: Shift+Tab reaches Back", n is not None, f"({n})"):
             time.sleep(0.8)
             d.shot(f"{case}-account-focus-back")
-            d.key("ret")
+            d.key("spc")  # Return is the default button's, which is Continue, still off
             panel("privacy-page", picture=False)
             note(f"privacy again: keyboard at {says('where')}")
             forward("privacy-page", "account-page")
