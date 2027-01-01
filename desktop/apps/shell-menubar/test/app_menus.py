@@ -12,6 +12,9 @@ ours whose windows say what has run in them (packages/components/test/app/export
 - `.keys`: from the system menu Right goes on to the app's name and its menus, title by title, and to what is after them; Return runs the
   row that is chosen. `.escape`: the window has the keyboard again, and nothing ran.
 - `.of-the-window-in-front`: with two windows the menus are of the one in front, and run in it.
+- `.follows` (T3007): with a menu of the bar's start open (the mark's, the name's, a title's), the pointer on
+  another of the three opens that one, alone. `.follows-from-the-keys`: also where the keys opened it; a press
+  switches, and on the open one's title closes. `.follows-held`: a press held goes along them too.
 - `.another-in-front`: another window comes to the front while a menu is open: it closes, and nothing runs.
   `.where-its-row-was`: nor by a press on that place at once. `.window-went`: so too where the window itself goes.
 - `.none`: a window without menus has its app's name alone.
@@ -139,6 +142,105 @@ def point_at(d, name):
     ask(d.ctl, {"cmd": "test_motion", "x": x + width / 2, "y": y + height / 2})
 
 
+# The left end of the bar, whose menus follow the pointer among themselves (T3007): the system menu's mark, the
+# app's name, the app's titles.
+MARK, NAME = SYSTEM, "menu-bar-app-menu-name"
+
+
+def left_open(d):
+    """The menus of the bar's start that are open: the system menu's, the name's, the app's by title."""
+    tree = d.tree()
+    return [what for what, key in (("mark", f"{MARK}-menu"), ("name", f"{NAME}-menu")) if find(tree, key)] + d.open(tree)
+
+
+def left_id(d, what):
+    return {"mark": MARK, "name": NAME}.get(what) or d.title(what)
+
+
+def middle(d, id):
+    x, y, width, height = d.node(id)["bounds"]
+    return round(x + width / 2), round(y + height / 2)
+
+
+def point(d, x, y):
+    ask(d.ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+
+def button(d, x, y, state):
+    ask_ok(d.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+
+
+def becomes(d, what):
+    """That this menu of the start comes, alone. What is open instead, or None."""
+    return None if wait_for(lambda: left_open(d) == [what], 3, 0.01) else left_open(d)
+
+
+def follows(d, w):
+    """With a menu of the bar's start open, the pointer on another of its titles opens that one (T3007)."""
+    settled(d)
+    # Each of the start's to each kind of other, and far jumps: the mark to a title past the name, and back.
+    way = ["name", "Text", "Edit", "Text", "name", "mark", "name", "mark", "Text", "mark", "Edit", "mark"]
+    ask_ok(d.ctl, {"cmd": "test_click", "x": middle(d, MARK)[0], "y": middle(d, MARK)[1]})
+    said = [("mark", becomes(d, "mark"))]
+    for what in way:
+        point(d, *middle(d, left_id(d, what)))
+        said.append((what, becomes(d, what)))
+        time.sleep(QUIET_S)
+        if left_open(d) != [what]:
+            said.append((what, "did not stay", left_open(d)))
+    d.key(ESC)
+    check("app-menus.follows", all(one[1] is None for one in said) and d.is_shut("Window a"), {"said": said, "in front": d.in_front(), "open": left_open(d)})
+
+    # Opened by the keys, the same. A press on another one's title switches too (a screen reader or a
+    # tablet's pen may press with no motion first), and a press on the open one's closes.
+    by_keys = [d.from_the_keys()]
+    point(d, *middle(d, left_id(d, "Edit")))
+    by_keys.append(becomes(d, "Edit") is None)
+    x, y = middle(d, MARK)
+    ask_ok(d.ctl, {"cmd": "test_click", "x": x, "y": y})
+    by_keys.append(becomes(d, "mark") is None)
+    ask_ok(d.ctl, {"cmd": "test_click", "x": x, "y": y})
+    by_keys.append(d.is_shut("Window a"))
+    check("app-menus.follows-from-the-keys", all(by_keys), {"from the keys, to Edit, to the mark, shut by the mark": by_keys, "open": left_open(d)})
+
+    ran = len(w.ran())
+    # A press on the mark, held and dragged along the titles: each one's menu opens, and where it is let go on a
+    # title that menu stays. (A row chosen by the same press is not looked at here: on the bar no held press
+    # chooses a row, also among a MenuBar's own titles. The handle that the group's menus share for it:
+    # kit/packages/components/test/menuGroup.test.mjs.)
+    x, y = middle(d, MARK)
+    button(d, x, y, "press")
+    said = [("mark", becomes(d, "mark"))]
+    for what in ("name", "Edit", "Text"):
+        point(d, *middle(d, left_id(d, what)))
+        said.append((what, becomes(d, what)))
+    button(d, *middle(d, left_id(d, "Text")), "release")
+    time.sleep(QUIET_S)
+    said.append(("Text, released", becomes(d, "Text")))
+    d.key(ESC)
+    shut = d.is_shut("Window a")
+    # From a title to the mark, and released there.
+    x, y = middle(d, left_id(d, "Edit"))
+    button(d, x, y, "press")
+    said.append(("Edit", becomes(d, "Edit")))
+    point(d, *middle(d, MARK))
+    said.append(("mark", becomes(d, "mark")))
+    button(d, *middle(d, MARK), "release")
+    time.sleep(QUIET_S)
+    said.append(("mark, released", becomes(d, "mark")))
+    d.key(ESC)
+    stayed = d.is_shut("Window a")
+    # Dragged to the mark and let go on nothing: closed.
+    button(d, x, y, "press")
+    point(d, *middle(d, MARK))
+    away_from = becomes(d, "mark")
+    point(d, 900, 600)
+    button(d, 900, 600, "release")
+    away = d.is_shut("Window a")
+    check("app-menus.follows-held", all(one[1] is None for one in said) and shut and stayed and away_from is None and away and len(w.ran()) == ran,
+          {"said": said, "shut": [shut, stayed], "let go on nothing": [away_from, away], "ran": w.ran()[ran:], "open": left_open(d)})
+
+
 def along_the_bar(d, first, *then):
     """A menu opened, and the pointer on to the next titles with it open: what was drawn."""
     watch(d)
@@ -253,22 +355,26 @@ def an_app(d):
         time.sleep(QUIET_S)
         check("app-menus.escape", shut and len(w.ran()) == 4, {"shut": shut, "ran": w.ran()})
 
+        follows(d, w)
+        # (What has run up to here: how much of it was follows' does not matter from now on.)
+        before = len(w.ran())
+
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
         rows = d.rows()
         d.click(d.row("Bold"))
         d.is_shut("Window b")
-        wait_for(lambda: len(w.ran()) == 5, 5, 0.02)
+        wait_for(lambda: len(w.ran()) == before + 1, 5, 0.02)
         time.sleep(QUIET_S)
-        check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[4:] == ["b bold"], {"rows": rows, "ran": w.ran()})
+        check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[before:] == ["b bold"], {"rows": rows, "ran": w.ran()})
 
         # Another in front, by the key to the app's next window, with a menu of the first open.
         d.opens_menu("Text", "Bold")
         d.hold(LOGO, GRAVE)
         away = d.is_shut("Window a") and d.has("Text", "Edit")
         time.sleep(QUIET_S)
-        check("app-menus.another-in-front", bool(away) and w.ran()[5:] == [], {"away": bool(away), "ran": w.ran()[5:], "in front": d.in_front(), "open": d.open()})
+        check("app-menus.another-in-front", bool(away) and w.ran()[before + 1:] == [], {"away": bool(away), "ran": w.ran()[before + 1:], "in front": d.in_front(), "open": d.open()})
         # The same, and a press at once where its row was. (It is on the desktop by then, and leaves no window in front.)
         # Not seen to fail by a fault of its own: several things each see to it. The bar's menus are another window's, a
         # menu ends as it loses the keyboard, what was read of it counts no more, and the compositor refuses a press for
@@ -283,7 +389,7 @@ def an_app(d):
         gone = wait_for(lambda: d.open() == [], 5, 0.01)
         d.key(ENTER)
         time.sleep(1)
-        check("app-menus.where-its-row-was", bool(where) and bool(gone) and w.ran()[5:] == [], {"row": where, "gone": bool(gone), "ran": w.ran()[5:], "in front": d.in_front()})
+        check("app-menus.where-its-row-was", bool(where) and bool(gone) and w.ran()[before + 1:] == [], {"row": where, "gone": bool(gone), "ran": w.ran()[before + 1:], "in front": d.in_front()})
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
@@ -293,7 +399,7 @@ def an_app(d):
         d.key(ENTER)
         time.sleep(1)
         mine = d.is_shut("Window a") and d.has("Text", "Edit")
-        ran = w.ran()[5:]
+        ran = w.ran()[before + 1:]
         settled(d)
         d.opens_menu("Text", "Bold")
         its = d.rows()
