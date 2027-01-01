@@ -195,19 +195,19 @@ async function cases(work, bundle, system) {
     for (let blocks = 1; statSync(slack).size >= blocks * 4096 && others.every((each) => each.isAlive()); blocks = (blocks % 6) + 1) {
       truncateSync(slack, statSync(slack).size - blocks * 4096);
       run("sync", "-f", volume.at);
-      const [one, two] = seen.writes % 2 ? [app, page] : [page, app];
-      const value = `${100 + seen.writes++}`;
+      const [one, two] = tally.writes % 2 ? [app, page] : [page, app];
+      const value = `${100 + tally.writes++}`;
       const said = await one.ask("set", { name: "size", value });
-      if (said.died) seen.other.push(said.died);
-      else if (!said.error) [seen.saved, last] = [seen.saved + 1, value];
-      else if (said.isFull) seen.refused++;
-      else seen.other.push(said.error);
+      if (said.died) tally.other.push(said.died);
+      else if (!said.error) [tally.saved, last] = [tally.saved + 1, value];
+      else if (said.isFull) tally.refused++;
+      else tally.other.push(said.error);
       const theirs = await two.ask("see", { name: "size", value: last });
-      if (theirs.died) seen.other.push(theirs.died);
-      else if (theirs.values.size !== last) seen.other.push(`${theirs.values.size} where ${last} was saved`);
-      if (seen.other.length > 0) break;
+      if (theirs.died) tally.other.push(theirs.died);
+      else if (theirs.values.size !== last) tally.other.push(`${theirs.values.size} where ${last} was saved`);
+      if (tally.other.length > 0) break;
     }
-    say(name("almost-full"), seen.other.length === 0 && seen.saved > 0 && others.every((each) => each.isAlive()), tally);
+    say(name("almost-full"), tally.other.length === 0 && tally.saved > 0 && others.every((each) => each.isAlive()), tally);
 
     empty(volume);
     const again = await page.ask("set", { name: "note", length: LARGE });
