@@ -2,7 +2,8 @@
 another app id and no parent. It takes the keyboard as a window on the first connection does. Who is
 one app is the sandbox's word or the kernel's, never the window's: another app's window stays behind,
 and so does the app's own once the person has gone to another. Covered by a press on the app's window, it
-comes back by the app's icon in the dock; it opens on the screen of its app's window; and as it closes,
+comes back by the app's icon in the dock, and with another app over both the window it was made over
+comes right beneath it; it opens on the screen of its app's window; and as it closes,
 the window it came over takes the keys."""
 import json
 import os
@@ -225,6 +226,105 @@ def step(hc, renderer, target, work):
         is_left("with two windows on one connection", a)
         kept = 1
         ends(main)
+        kept = 2
+        main, _, a = shown(sandbox, 500, 350, APP)
+
+        # The icon's press on a question behind another app: the window it was made over comes right
+        # beneath it, and no other window of anyone's.
+        def covered_by_film():
+            click(f)
+            assert order()[-1] == f, order()
+
+        def comes_with(what, chosen, under):
+            ok = order()[-2:] == [under, chosen] and order()[-3] == f and focused() == [chosen]
+            say(ok, f"{what}: keyboard {focused()}, order {order()}, want {[f, under, chosen]} on top")
+
+        def comes_alone(what, chosen):
+            ok = order()[-2:] == [f, chosen] and focused() == [chosen]
+            say(ok, f"{what}: it comes alone: keyboard {focused()}, order {order()}, want {[f, chosen]} on top")
+
+        click(a)
+        second, made, d = shown(sandbox, 260, 160, "code")
+        covered_by_film()
+        bring(d)
+        comes_with("with another app over both, the icon brings the window under it too", d, a)
+        close_window(second, made)
+        takes_keys("closed after it came with its window", main, keys, a)
+        ends(second)
+
+        # Of two windows of the app, the one used last: the person is at it as the question opens.
+        click(a)
+        e = opened(lambda: wire_window(hc, main, 200, 120, APP))
+        click(e)
+        click(a)
+        second, made, d = shown(sandbox, 260, 160, "code")
+        covered_by_film()
+        bring(d)
+        comes_with("of two windows on one connection, the one used last comes beneath, not the newest", d, a)
+        say(order().index(e) < order().index(f), f"and the other stays where it was: order {order()}, it is {e}, the other app's {f}")
+        close_window(second, made)
+        takes_keys("closed, the window the person was at", main, keys, a)
+        ends(second)
+        kept = 1
+        ends(main)
+        kept = 2
+        main, _, a = shown(sandbox, 500, 350, APP)
+        keys = keyboard(main)
+
+        # Command-Tab brings all the app's windows, the other connection's too.
+        click(a)
+        second, made, d = shown(sandbox, 260, 160, "code")
+        covered_by_film()
+        do("test_key", code=125, state="press")
+        do("test_key", code=15)
+        do("test_key", code=125, state="release")
+        hc.wait_for(lambda: focused() == [d], 3)
+        comes_with("Command-Tab brings both", d, a)
+        covered_by_film()
+        bring(a)
+        comes_alone("the dock names the app's own window", a)
+        ends(second)
+
+        # Not to be told from a question, and meant so: an ordinary window of a second connection.
+        click(a)
+        second, _, b = shown(sandbox, 200, 120, APP)
+        covered_by_film()
+        bring(b)
+        comes_with("an ordinary window of a second connection brings the one before it", b, a)
+        ends(second)
+
+        click(a)
+        extra = opened(lambda: wire_window(hc, main, 200, 120, APP))
+        covered_by_film()
+        bring(extra)
+        comes_alone("two windows on one connection", extra)
+        kept = 1
+        ends(main)
+        kept = 2
+        main, _, a = shown(sandbox, 500, 350, APP)
+
+        click(a)
+        copy = client(sandbox)
+        c = opened(lambda: copy(f"toplevel 260 160 3355aa app={APP}"))
+        covered_by_film()
+        bring(c)
+        comes_alone("a second copy's window", c)
+        kept = 1
+        ends(copy, main)
+        kept = 2
+
+        main, _, a = shown(sandbox, 500, 350, APP, framed=True)
+        second, _, d = shown(sandbox, 260, 160, "code")
+        click(a)
+        at = win(a)
+        do("test_click", x=at["x"] + 36, y=at["y"] - 16)
+        assert hc.wait_for(lambda: win(a)["minimized"], 3), ("not minimized", win(a))
+        covered_by_film()
+        bring(d)
+        comes_alone("the app's window minimized", d)
+        say(win(a)["minimized"], f"and it stays so: {win(a)['minimized']}")
+        kept = 1
+        ends(second, main)
         kept = 2
         main, _, a = shown(sandbox, 500, 350, APP)
 
