@@ -23,13 +23,13 @@ const account = fake(useAccount, () => ({
 }));
 const environments = fake(useEnvironments, () => ({
   status: "ready", imagesStatus: "ready", isSaving: false, problem: undefined, refusedFolder: undefined,
-  stopRequest: undefined, images: [{ id: "full", image: "example/full:1", name: "Full 1", isDefault: true }],
+  stopRequest: undefined, removeRequest: undefined, images: [{ id: "full", image: "example/full:1", name: "Full 1", isDefault: true }],
   environments: [{
     id: "tools", name: "Tools", color: "blue", image: "example/full:1", folders: [], state: "stopped",
     sessions: [], ended: [], setup: { kind: "ready" }, isRestartNeeded: false,
   }],
   create: done, rename: async () => false, setColor: () => {}, setFolders: () => {}, download: () => {},
-  stop: () => {}, refresh: () => {}, clearProblem: () => {},
+  stop: () => {}, remove: async () => false, refresh: () => {}, clearProblem: () => {},
 }));
 const links = fake(useEnvironmentLinks, () => ({
   status: "loading", apps: [], environments: [], saving: undefined, problem: undefined, refusal: undefined,
@@ -47,7 +47,7 @@ render(
       sleep={{ interface: "com.rougeos.Sleep", socket: { path: join(home, "no-sleep-service") } }}
       accounts={accountsAt(join(home, "accounts.json"))} accountsService={accountsService}
       answersService={{ save: unexpected }}
-      environmentsService={{ create: unexpected, rename: unexpected, setColor: unexpected, setFolders: unexpected, fetch: unexpected, stop: unexpected }}
+      environmentsService={{ create: unexpected, rename: unexpected, setColor: unexpected, setFolders: unexpected, fetch: unexpected, stop: unexpected, remove: unexpected }}
       linksService={{ link: unexpected, unlink: unexpected }}
       network={networkAt({ file: join(home, "network.json"), socket: join(home, "network") })}
       bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}

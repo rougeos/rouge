@@ -104,7 +104,7 @@ async function open(t, overrides = {}) {
     },
   };
   const writer = Object.fromEntries(
-    ["create", "rename", "setColor", "setFolders", "fetch"].map((method) => [
+    ["create", "rename", "setColor", "setFolders", "fetch", "stop", "remove"].map((method) => [
       method,
       async (...args) => {
         state.writes.push([method, ...args]);
@@ -260,6 +260,25 @@ test("where the list says it, an earlier answer to a folder change does not keep
   );
   assert.equal(state.writes.length, 1);
   assert.equal(state.page.environments[0].isRestartNeeded, false);
+});
+
+test("a removal is gone only when the system says so, or when a list that was read lacks it", async (t) => {
+  const state = await open(t, { result: { kind: "refused", reason: "failed" } });
+  let isRemoved;
+  await act(async () => { isRemoved = await state.page.remove("a"); });
+  assert.equal(isRemoved, false);
+  assert.deepEqual(state.page.removeRequest, { environment: "a", state: "failed" });
+  state.result = { kind: "notKnown" };
+  await act(async () => { isRemoved = await state.page.remove("a"); });
+  assert.equal(isRemoved, false);
+  assert.deepEqual(state.page.removeRequest, { environment: "a", state: "unconfirmed" });
+  await act(async () => state.page.clearProblem());
+  assert.equal(state.page.removeRequest, undefined);
+  state.result = { kind: "done" };
+  await act(async () => { isRemoved = await state.page.remove("a"); });
+  assert.equal(isRemoved, true);
+  assert.deepEqual(state.page.removeRequest, { environment: "a", state: "removed" });
+  assert.deepEqual(state.writes, [["remove", "a"], ["remove", "a"], ["remove", "a"]]);
 });
 
 test("a missing reply reads again without retrying or claiming it was saved", async (t) => {
