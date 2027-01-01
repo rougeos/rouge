@@ -101,11 +101,12 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
       entry.sessions.push({ id: session, name: "", windows: 0 });
       return { kind: "done", value: { environment, session } };
     }),
-    connect(pair, terminal, size) {
+    connect(pair, terminal, size, signal, onRefresh, onLive) {
       const { promise, resolve } = Promise.withResolvers();
       sessions.push({ ...pair, terminal, size, finish: resolve });
       terminal.reset();
       terminal.goLive();
+      onLive(true);
       return {
         finished: promise,
         onResize: async () => "written",

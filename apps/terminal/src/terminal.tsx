@@ -5,7 +5,7 @@ import {
 } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
-import { ClearHistory, NewSession, NewTab, Refresh } from "./commands.ts";
+import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
 import type { Layout } from "./layout.ts";
 import type { Service } from "./useSessions.ts";
 import type { WindowState } from "./windowState.ts";
@@ -31,7 +31,7 @@ const KEYMAP = defineShortcuts([CloseWindow, Quit, Copy, Paste, SelectAll, Clear
 const MENUS: readonly MenuBarMenu[] = [
   { title: t`Terminal`, items: [role("quit")] },
   { title: t({ context: "menu title" })`File`, items: [item(NewSession), item(NewTab), item(Refresh), separator, role("close")] },
-  { title: t({ context: "menu title" })`Edit`, items: [role("copy"), role("paste"), role("selectAll"), separator, item(ClearHistory)] },
+  { title: EDIT_TITLE, items: EDIT_ITEMS },
 ];
 
 //
