@@ -51,7 +51,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask  # noqa: E402
 from edit_menu import OursHand  # noqa: E402
-from kitapp import App, find, send_input  # noqa: E402
+from kitapp import App, InspectError, find, send_input  # noqa: E402
 from reading import out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "clipboard.mjs")
@@ -363,7 +363,8 @@ def front(files):
 
     def key(code):
         app.inspect.idle(5)
-        send_input(f"key {CTRL} down\nkey {code} down\nkey {code} up\nkey {CTRL} up\n")
+        # (A virtual keyboard says its held modifiers itself: 4 is Control.)
+        send_input(f"key {CTRL} down\nmods 4\nkey {code} down\nkey {code} up\nmods 0\nkey {CTRL} up\n")
 
     def cover():
         """`a`, and `b` over it with the keyboard; both are there first."""
@@ -422,7 +423,7 @@ def front(files):
         sway(sway_windows(app)["Clipboard a"], "kill")
         assert until(lambda: sorted(sway_windows(app)), titles[1:]) == titles[1:], ("a stayed", sway_windows(app))
         check("clipboard.front.first-closed", *round_trip(T, "text", ",text", words))
-    except AssertionError as e:
+    except (AssertionError, InspectError) as e:
         check("clipboard.front.stuck", False, {"why": str(e)})
     finally:
         app.stop()

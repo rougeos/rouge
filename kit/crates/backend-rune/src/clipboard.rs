@@ -152,7 +152,9 @@ fn later(f: impl FnOnce(&mut Tx) + Send + 'static) -> Result<(), String> {
 /// `job` asks the renderer in the window in front, and takes its number from [`ASKED`] as it answers.
 fn ask(job: impl Fn(u64, &mut Tx) + Send + Sync + 'static) -> Result<(), String> {
     let number = ASKED.add(Arc::new(job));
-    send(number).inspect_err(|_| drop(ASKED.take(number)))
+    send(number).inspect_err(|_| {
+        ASKED.take(number);
+    })
 }
 
 fn send(number: u64) -> Result<(), String> {
