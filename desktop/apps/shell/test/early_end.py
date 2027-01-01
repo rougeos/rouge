@@ -290,7 +290,7 @@ def main():
                        "red_at_ms": sorted(d for d, _ in reds)[:40]})
                 shown = set()
                 for d, r in reds:
-                    key = (r["red"], r.get("code"), r["stage"] == "first frame", (r.get("stack") or "")[:300].split("\n")[0])
+                    key = (r["red"], r.get("code"), r.get("stage") == "first frame", (r.get("stack") or "")[:300].split("\n")[0])
                     if len(shown) >= 6 or key in shown:
                         continue
                     shown.add(key)
