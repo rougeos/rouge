@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2027-01-01T11:43Z
+updated: 2027-01-01T12:46Z
 blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
@@ -168,3 +168,5 @@ Lean: 1
   - Preview still has a placeholder icon.
 - 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
 - 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T12:46Z TEST image 40 (x86_64): Preview opens PNG, JPEG and PDF from the dock's Downloads card, pages a PDF and says when a file is damaged. Files itself opens no file yet (T2992 is not in desktop 90).
+  - Ctrl+Q does nothing in Preview; the menu's Quit works. It still has the placeholder icon.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:12Z
+updated: 2027-01-01T12:51Z
 ---
 
 ## Goal
@@ -71,3 +71,9 @@ It never touches the account or the files of the person whose computer it is, pl
   - Both turns together: 88 passed, 2 failed, both repaired in desktop 91. The part around a sleep follows on image 40.
 - 2027-01-01T12:12Z Both turns on the M1 Air with image 39 are over: 88 checks pass, the 2 that fail are repaired in desktop 91. Next on both computers is image 40.
 - 2027-01-01T12:12Z Counted again from both logs: turn 1 passed 55 of 56 checks, turn 2 34 of 35, so 89 of 91 together. The entries before say one too few.
+- 2027-01-01T12:49Z Image 40 is clear for the M1 Air: every check in a virtual Mac with its page size passes. The Mac's coordinator puts it on as soon as its signed build is ready; the batch of tests on 40 follows there. On the test PC it waits for main's run.
+- 2027-01-01T12:51Z The program for image 40 is read by the coordinator: 822fd3a3ba on kit/t3028-air-40. It touches only what it made itself in the test account, and no line holds the name of a network.
+  - Rehearsed on x86_64, image 40: all parts, each at least once (53136253708, 53136257090, 53138504153). The last run with the final repairs is going (53140913063); it goes on the Air after that and after the Mac coordinator’s word.
+  - The sleep part follows on its own: our apps open, the Mac coordinator puts the computer to sleep for 8 seconds, then our checks go on.
+  - Found in rehearsal: no Install after Remove (T3051, repaired), and a press on a search result that was lost twice (T3063).
+- 2027-01-01T12:51Z For image 40: head 822fd3a3ba sent for the Air without G (in rehearsal, run 53140913063); the sleep check that waits for Mac's sleep is on the branch, in rehearsal.

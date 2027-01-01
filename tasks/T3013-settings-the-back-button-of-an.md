@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:46Z
+updated: 2027-01-01T12:47Z
 parent: T2726
 ---
 
@@ -40,3 +40,5 @@ Repair in Settings: its header is the part of the bar that a person sees, so it 
 - 2027-01-01T11:15Z On main with desktop 90 (411d25c039). What is left is to see it on an installed image, which is image 40.
 - 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
 - 2027-01-01T11:46Z i40-settings: looking at Back on installed image 40 (x86_64, run 53133960197).
+- 2027-01-01T12:44Z To tidy with the next piece in Settings for desktop 92 (Command-F, T3055): movesWindow on the header is no longer needed, as a control over the bar now keeps its own press (T3014, Kit). Its check stays; it passed 24 of 24 without it, on both processors.
+- 2027-01-01T12:47Z i40-settings, installed image 40, x86_64 (hosted run 53138229042): one press on Back goes back at the centre and at all four edges, after the window was moved, and from the page of an environment that is gone; a drag beside the button still moves the window. The environment page is the only page of Settings with Back.

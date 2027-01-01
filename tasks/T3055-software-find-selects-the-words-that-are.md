@@ -1,11 +1,11 @@
 ---
 id: T3055
 title: Software: Find selects the words that are already in the search field
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:17Z
+updated: 2027-01-01T12:36Z
 parent: T3035
 ---
 
@@ -19,3 +19,20 @@ Files, Notes and Task Manager are to be looked at too, so that Find does the sam
 
 - [ ] In each of our apps with a search field, Command-F selects what is in it, and typing replaces it
 - [ ] A test in each app, seen to fail where it was not so
+
+## Log
+
+- 2027-01-01T12:19Z started: Read in the code of desktop 91: only Software has Command-F. Files, Notes, Task Manager and Settings have a search field and no key for it. - So each of them gets Find in its Edit menu, with Command-F, by one way for all; Software is the pattern. - A second press, or a press with old words in the field, selects them. - For desktop 92.
+- 2027-01-01T12:19Z t3055-find: work started on branch kit/t3055-find from kit/joint-91.
+- 2027-01-01T12:26Z t3055-find: pushed kit/t3055-find. Two Kit commits: SearchField takes a Find command and selects its words; an open Dialog takes its window's commands. One apps commit for the five apps. Types and the five apps' suites pass on the Mac; the new tests fail without the change. Hosted runs next.
+- 2027-01-01T12:26Z t3055-find: added a real-window check to Software that typing replaces what Find selected. Pushed; the whole kit run, both processors, started.
+- 2027-01-01T12:28Z t3055-find: waiting on kit run 53138281687 for the branch.
+- 2027-01-01T12:28Z First version read by the coordinator (kit/t3055-find, 4d7e6956bb).
+  - The library’s search field takes the app’s Find command: it gets the keyboard and selects its words. Files, Notes, Task Manager, Settings and Software use it, each with Find in its Edit menu.
+  - Task Manager, Notes and Settings get the usual Edit menu with it.
+  - Open: whether keys still work in a dialog as before, and a smaller change in Software.
+- 2027-01-01T12:31Z t3055-find: pushed kit/t3055-find-2, which replaces kit/t3055-find. The Dialog change is out: it took Quit and Close from an app that handles them itself. Software no longer re-indents its window. Runs started.
+- 2027-01-01T12:32Z t3055-find: waiting on kit run 53138794070 for kit/t3055-find-2.
+- 2027-01-01T12:35Z Kit has read the library’s part and takes it. Files, Notes, Task Manager and Software get Command-F in desktop 92.
+  - Settings follows once an open dialog holds back the window’s commands by itself, in every app (T3058, Kit).
+- 2027-01-01T12:36Z t3055-find: Kit's changes made on kit/t3055-find-2 (head 52a65b87). Settings' Find is on kit/t3055-settings and waits for T3058; its test is red at the dialog step until then. Runs: the kit run and Files' whole suite on Linux (gh-53139348148).

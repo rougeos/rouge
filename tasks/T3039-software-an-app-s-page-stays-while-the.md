@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:03Z
+updated: 2027-01-01T12:27Z
 parent: T3037
 ---
 
@@ -37,3 +37,10 @@ The line above the list in Updates is to be looked at too: it may say for a mome
   - Install moves a little: it stands level with the top of the icon, and Remove below it, so that no button changes into another under the pointer.
   - The owner sees that together with Open (T3034). It is for desktop 92.
 - 2027-01-01T12:03Z Joined with Open on branch kit/t3034-t3039-join, with Open off while the page is held. Stills of the page are made for one look at the place. Software's suite passes there on the Mac (334 tests).
+- 2027-01-01T12:19Z Joined with the design of Open (T3034) on kit/t3034-t3039-join, and looked at in light and dark.
+  - Install, Open and Update share one place beside the app's name. Remove… always stands below it, so it never comes up under the pointer where another button was.
+  - Open is off, like the rest, while the page is read again.
+  - Next it takes in desktop 91. It lands in 92 after the owner's answer on T3034.
+- 2027-01-01T12:27Z The join with Open now holds desktop 91 too, head 666000423b on kit/t3034-t3039-join.
+  - Types and Software's 342 tests pass on the Mac and on hosted runners for both processors (gh-53137710001, gh-53137720552).
+  - The stills of Install, Update with Open and Downloading are the same as before. Not landed: it waits for the owner's yes.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:18Z
+updated: 2027-01-01T12:30Z
 parent: T2769
 ---
 
@@ -42,3 +42,7 @@ Files needs a word from Kit for it (T3032): today a Quit looks like a close of e
 - 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
 - 2027-01-01T12:18Z The full check of desktop 91 found one old test of ours, which runs on Linux only: it still wanted a new, empty window after Quit. The app is right, the test is not. Kit repairs it in 91, runs it on both processors and then lands.
   - Our own runs had taken only the part files-home. A change to how Files starts now runs the whole Files suite on Linux before it is handed over.
+- 2027-01-01T12:29Z Desktop 91's whole run found a second point, in the app this time: once, on arm64, both windows came back after Quit, but the one that was behind stood in front (53135453924). Nothing is lost.
+  - Likely cause, being proved: Files asks for both windows to come forward in one go, and the framework drops the request for the one that still believes it has the keyboard.
+  - Kit measures how often, and says whether 91 waits. The coordinator’s view: it need not.
+- 2027-01-01T12:30Z The wrong order is the framework’s, and Kit repairs it there for desktop 92 (T3057). Files stays as it is. Desktop 91 lands with this as a known fault: both windows come back, now and then the wrong one in front.
