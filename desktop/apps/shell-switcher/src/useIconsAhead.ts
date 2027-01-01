@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { readAppIconsAhead } from "@rouge-kit/components";
 import { controller, useDisplayScale } from "@rouge-kit/react";
-import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
 
 //
 // Constants.
@@ -20,7 +20,7 @@ const ICON_SIDE = 87;
 //
 
 export const useIconsAhead = controller(function useIconsAhead(): void {
-  const installed = useSystemValue(installedApps.names);
+  const installed = useInstalledNames();
   const scale = useDisplayScale();
 
   useEffect(() => {

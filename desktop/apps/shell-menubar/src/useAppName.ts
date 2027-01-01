@@ -9,7 +9,7 @@
 // is left if none comes.
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { apps, useSystemValue } from "@rouge-kit/system";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
 
 //
 // Types.
@@ -31,7 +31,7 @@ const PATIENCE_MS = 1000;
 //
 
 export const useAppName = controller(function useAppName(appId: string | undefined): AppNameController {
-  const installed = useSystemValue(apps.names);
+  const installed = useInstalledNames();
   const [hasWaited, setHasWaited] = useState(false);
 
   useEffect(() => {

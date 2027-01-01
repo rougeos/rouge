@@ -107,6 +107,13 @@ export const useNowPlayingHover = (isBlocked: boolean, isHeld: boolean) => {
     onItemHover: setOverItem,
     onGapHover: setOverGap,
     onPanelHover: setOverPanel,
+    // What played has gone: the pointer's places and what a press asked for go with it.
+    onGone: () => {
+      setOverItem(false);
+      setOverGap(false);
+      setOverPanel(false);
+      setHovered(false);
+    },
     onPress: () => {
       setSentBack(false);
       setHovered(true);

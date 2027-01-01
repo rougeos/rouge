@@ -8,8 +8,9 @@ use std::time::Duration;
 use zbus::Connection;
 
 /// The service's flags (sd-resolved.h): DNS; no search domain; nothing synthesized (/etc/hosts,
-/// this machine's names); nothing from the local network's zone; no local trust anchors.
-const FLAGS: u64 = 1 | 1 << 8 | 1 << 11 | 1 << 13 | 1 << 14;
+/// this machine's names); nothing from the local network's zone; no local trust anchors. And no
+/// DNSSEC check: nothing here relies on one, and a failed one leaves the name in the journal.
+const FLAGS: u64 = 1 | 1 << 8 | 1 << 10 | 1 << 11 | 1 << 13 | 1 << 14;
 const AF_INET: i32 = 2;
 const AF_INET6: i32 = 10;
 
