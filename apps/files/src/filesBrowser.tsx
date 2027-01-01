@@ -11,7 +11,7 @@ import { FilesIcons } from "./filesIcons.tsx";
 import { FilesMenu } from "./filesMenu.tsx";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
-import { FilesWindowTitle } from "./filesWindow.tsx";
+import { FilesWindowDialog, FilesWindowTitle } from "./filesWindow.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { folderIndex, renameTarget } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
@@ -211,6 +211,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const renaming = editing && editing !== "newFolder" ? editing : undefined;
   const title = view === "columns" && single?.kind === "directory" ? single.label ?? single.name : folder;
   const setWindowTitle = useContext(FilesWindowTitle);
+  const windowDialog = useContext(FilesWindowDialog);
   useLayoutEffect(() => { setWindowTitle?.(title); }, [setWindowTitle, title]);
 
   const names = editing && snapshot ? folderIndex(snapshot) : byName;
@@ -679,6 +680,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
           </CommandScope>
         ) : undefined}
         {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || opening.problem || opening.question && !opening.isOpening ? undefined : children}
+        {windowDialog}
       </WindowFrame>
     </CommandWindow>
   );

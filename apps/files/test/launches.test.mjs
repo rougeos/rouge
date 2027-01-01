@@ -62,6 +62,7 @@ await build({
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
+          import { FilesWindowDialog } from "./src/filesWindow.tsx";
           export { currentRun, crashedRun, forgetCrashedWindow } from "@rouge-kit/react";
           const Surface = createContext(undefined);
           export const host = {
@@ -123,7 +124,8 @@ await build({
               host.onNavigation?.(navigation, onVisit, snapshot);
             });
             useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
-            return null;
+            // The browser draws the window's question.
+            return useContext(FilesWindowDialog) ?? null;
           }
         `,
       }));
