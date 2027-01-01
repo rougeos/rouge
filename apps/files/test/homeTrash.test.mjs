@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -833,8 +833,11 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
       return;
     }
     assert.equal(directory.kind, "identified");
+    const { ino } = await stat(note);
     const first = await cache.moveToTrash(trash, "Work", listing, "note");
     assert.equal(first.kind, "trashed");
+    // One rename from files/ to trash/, never a copy.
+    assert.equal((await stat(join(volume, files, first.undo.key))).ino, ino);
     await writeFile(note, "second", { flag: "wx" });
     await cache.preload("Work");
     const second = await cache.moveToTrash(trash, "Work", cache.get("Work"), "note");
