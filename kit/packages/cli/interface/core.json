@@ -116,7 +116,7 @@
     ],
     "key": [
       {"alt":true,"cmd":true,"ctrl":true,"early":"repeat","key":"a","repeat":true,"shift":true,"t":"key"},
-      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
+      {"alt":true,"cmd":true,"ctrl":true,"key":"a","popup":true,"repeat":true,"root":7,"shift":true,"t":"key"}
     ],
     "keydown": [
       {"alt":true,"began":9,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},

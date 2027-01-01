@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from check import APP, App, check, click, failures, key, launch_env, typed, wait_for
@@ -29,6 +30,8 @@ def browse(app, root, turn):
     click(app, "file-dialog-browse")
     wait_for(lambda: focused(app) == ["file-dialog-table"], tries=20)
     app.inspect.idle(5)
+    # A press that confirms is refused in a window's first half second on the screen.
+    time.sleep(0.8)
 
 
 def press(app, name):
