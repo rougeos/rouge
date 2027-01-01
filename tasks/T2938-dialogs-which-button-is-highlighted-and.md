@@ -5,9 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-01T21:34Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-01T22:09Z
 preview: canvas kit/dialog-main-button: Dialog: what the main button loses
 priority: high
 ---
@@ -37,6 +35,15 @@ A few dialogs warn you of a loss that you did not ask for: saving over another f
 
 Lean: 1
 
+## Answer
+
+- 2027-01-01T21:50Z option 1: No: in a warning no button is highlighted, Return does nothing, and the button that loses something is red
+
+## Thread
+
+- 2027-01-01T21:54Z agent, state: Seen: as it is built, and the comparison goes
+- 2027-01-01T22:09Z agent, state: Settled and built: it comes with desktop 95
+
 ## Done when
 
 - [ ] The owner has settled the rule for which button of a dialog is highlighted
@@ -53,3 +60,5 @@ Lean: 1
 - 2027-01-01T19:41Z preview: canvas kit/dialog-main-button: Dialog: what the main button loses
 - 2027-01-01T19:41Z Open Preview now shows both answers side by side: in the middle a warning as it is built (choice 1), on the right choice 2. On the left a dialog that confirms what was chosen by name, the same in both
 - 2027-01-01T21:34Z Open Preview works again: it refused the owner's press on branches with the window rule of T2924, since the Tasks app has been open from before that rule. Repaired on main (85199e2de9)
+- 2027-01-01T21:50Z answered: option 1 (No: in a warning no button is highlighted, Return does nothing, and the button that loses something is red)
+- 2027-01-01T21:58Z Built as the owner chose, in kit/joint-95: a warning highlights no button, Return does nothing, the losing button is red. That is how desktop 94 has it already; the comparison picture and the open question are gone

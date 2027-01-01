@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES } from "../src/rules.ts";
+import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES, settingsPageOf } from "../src/rules.ts";
 import { sqlite, store } from "../../shell-db/test/sqlite.mjs";
 import { startFakeDisks } from "../../../../kit/packages/system/src/testing.ts";
+import { BUILT_SETTINGS_PAGES } from "../../../../kit/packages/apps/src/settingsLink.ts";
 import { noticeView } from "../src/noticeView.ts";
 
 const folders = [];
@@ -91,12 +92,12 @@ test("a program that starts again does not tell an app's end again", async () =>
 
 test("little space, almost none, and free again", async () => {
   const { notices, rows, kinds, banners } = await make();
-  notices.storage(disk(11 * GIB));
-  assert.deepEqual(kinds(), []);
-  notices.storage(disk(9 * GIB));
+  notices.storage(disk(10e9));
+  assert.deepEqual(kinds(), [], "the line is under 10 GB");
+  notices.storage(disk(9.66e9));
   assert.deepEqual(banners(), ["spaceLow"]);
   assert.equal(JSON.parse(rows()[0].data).bytes, 96e8);
-  notices.storage(disk(8 * GIB));
+  notices.storage(disk(8.5e9));
   assert.equal(JSON.parse(rows()[0].data).bytes, 85e8, "the figure follows");
   notices.storage(disk(GIB));
   assert.deepEqual(kinds(), ["spaceOut"]);
@@ -106,17 +107,52 @@ test("little space, almost none, and free again", async () => {
   notices.storage(disk(3 * GIB));
   assert.deepEqual(kinds(), ["spaceLow"]);
   assert.deepEqual(banners(), [], "getting better is no news");
-  notices.storage(disk(10.5 * GIB));
+  notices.storage(disk(10.9e9));
   assert.deepEqual(kinds(), ["spaceLow"]);
-  notices.storage(disk(12 * GIB));
+  notices.storage(disk(11.1e9));
   assert.deepEqual(kinds(), []);
 });
 
-test("on a small disk the lines are parts of it", async () => {
+test("little space is told once: not again at a new start, nor as it goes back and forth", async () => {
+  const { notices, store, rows, clock } = await make();
+  notices.storage(disk(9e9));
+  notices.clear([rows()[0].id]);
+  const again = createNotices(store, () => clock.now);
+  for (const usable of [9e9, 10.2e9, 9.9e9, 10.9e9, 8e9]) {
+    again.storage(disk(usable));
+  }
+  assert.deepEqual(rows(), []);
+  assert.deepEqual(again.banners(), []);
+  // Room again (a tenth above the line), and then little: news.
+  again.storage(disk(12e9));
+  again.storage(disk(9e9));
+  assert.equal(again.banners().length, 1);
+});
+
+test("the notice of little space says what is left and what follows, and opens Storage only where Settings has it", async () => {  const { notices, rows } = await make();
+  notices.storage(disk(7.4e9));
+  const view = names => noticeView(rows()[0], names, new Map(), 0);
+  const settings = new Map([["com.rougeos.Settings", "Settings"]]);
+  assert.equal(String(view(settings).title), "Disk space is low");
+  assert.equal(String(view(settings).body), "7.4 GB is left. Once it is used up, apps may not be able to save your work.");
+  assert.equal(view(settings).isOpenable, false, "Settings has no Storage page yet");
+  const built = BUILT_SETTINGS_PAGES;
+  built.push("storage");
+  try {
+    assert.equal(view(settings).isOpenable, true);
+    assert.equal(view(new Map()).isOpenable, false, "a computer without Settings");
+    assert.equal(settingsPageOf("spaceOut", built), "storage");
+    assert.equal(settingsPageOf("battery", built), undefined);
+  } finally {
+    built.pop();
+  }
+});
+
+test("a small disk has the same line for little space, and a part of it for almost none", async () => {
   const { notices, kinds } = await make();
-  notices.storage(disk(3 * GIB, 20 * GIB));
+  notices.storage(disk(10e9, 20 * GIB));
   assert.deepEqual(kinds(), []);
-  notices.storage(disk(1.5 * GIB, 20 * GIB));
+  notices.storage(disk(3 * GIB, 20 * GIB));
   assert.deepEqual(kinds(), ["spaceLow"]);
   notices.storage(disk(0.9 * GIB, 20 * GIB));
   assert.deepEqual(kinds(), ["spaceOut"]);

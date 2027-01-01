@@ -1,13 +1,11 @@
 ---
 id: T3025
 title: Renderer upstream: evaluate 1,702 commits ahead of Dec 21 base for Jan rebase
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T19:30Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-01T21:46Z
 parent: T385
 priority: high
 ---
@@ -37,6 +35,10 @@ My pick: do the work from 4 January on a side branch, and switch only once long 
 1. Begin on 4 January; switch only when lists are as fast as today (my pick)
 2. Begin on 4 January; switch when the checks are green, even if lists are a little slower
 3. Wait, and look again on 18 January
+
+## Answer
+
+- 2027-01-01T21:45Z wrote: Are they actively working on lists? If not, begin today, and maybe find solutions for lists after you re-apply our patches.
 
 ## Done when
 
@@ -74,3 +76,13 @@ My pick: do the work from 4 January on a side branch, and switch only once long 
 - 2027-01-01T12:32Z checked: Clear recommendation on timing (rebase on Jan 4 vs wait vs permanent fork considerations) posted for the owner on T385 / this task
 - 2027-01-01T12:32Z The recommendation is with the owner: begin the port on 4 January on a branch, move the pin only once long lists are as fast as today. The reading holds the measurement and the trial's figures (kit/upstream-reading-0101, 9284261871) and lands with desktop 92
 - 2027-01-01T19:30Z priority: high
+- 2027-01-01T21:45Z answered: Are they actively working on lists? If not, begin today, and maybe find solutions for lists after you re-apply our patches.
+- 2027-01-01T21:46Z Your question, whether upstream is working on lists: no, looked at on 2027-01-01.
+  - No open report and no open proposal is about the speed of lists, of 3 proposals open in all
+  - The report on slower long lists was closed on 27 December with a partial repair. Of what came since, one change touches the same place: a part of a window that is kept is no longer built anew because something elsewhere goes away
+  - So the move begins today, and lists are looked into once our changes are applied, as you said. The pin still moves only when everything is green and lists are measured
+- 2027-01-01T21:46Z done
+
+## Result
+
+Upstream is not working on the speed of lists, so the move begins today, by the owner's answer. The work is a task of its own. The reading, the trial of our 197 changes and the measurement are in kit/docs/renderer-upstream/2027-01-01.md.

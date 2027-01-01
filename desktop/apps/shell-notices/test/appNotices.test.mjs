@@ -7,6 +7,16 @@ import { createNotices } from "../src/rules.ts";
 import { store as openStore } from "../../shell-db/test/sqlite.mjs";
 import { NOTICE_TABLES } from "../src/rules.ts";
 
+/** A clock on which each wait is over at once; `hear` is told how long it was. */
+const clock = hear => ({
+  now: () => 0,
+  after: (ms, run) => {
+    hear(ms);
+    queueMicrotask(run);
+    return () => {};
+  },
+});
+
 /** Follows through `answers`, then waits for good. An answer is a number, up to which notices come, or the
  *  reason why none do. Gives what was done, in order. */
 async function follow(answers, store = () => true, stored = undefined) {
@@ -28,7 +38,7 @@ async function follow(answers, store = () => true, stored = undefined) {
         done.push(["store", entry]);
         return store(entry);
       },
-      pause: async ms => void done.push(["pause", ms]),
+      clock: clock(ms => done.push(["pause", ms])),
       log: line => done.push(["log", line]),
     });
   });
@@ -84,7 +94,7 @@ async function followBatches(batches, store) {
         seen.stored.push([entries.join(""), last?.stored]);
         return true;
       },
-      pause: async ms => void seen.pauses.push(ms),
+      clock: clock(ms => seen.pauses.push(ms)),
       log: line => seen.log.push(line),
     });
   });

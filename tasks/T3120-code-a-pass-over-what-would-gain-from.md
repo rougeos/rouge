@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T21:49Z
+updated: 2027-01-01T22:04Z
 parent: T3101
 ---
 
@@ -19,9 +19,9 @@ It is a reading first. Nothing is moved before the list has been read and put in
 
 ## Done when
 
-- [ ] A list of the places worth changing in kit/ and desktop/, each with what is wrong today, what it would be, its size, its risk and what it saves
-- [ ] The same for apps/, by Apps, in the same form
-- [ ] The owner has the short version: what we do, in which order, and what we leave alone
+- [x] A list of the places worth changing in kit/ and desktop/, each with what is wrong today, what it would be, its size, its risk and what it saves
+- [x] The same for apps/, by Apps, in the same form
+- [x] The owner has the short version: what we do, in which order, and what we leave alone
 - [ ] The first pieces are done, each with no change in behavior
 
 ## Log
@@ -32,3 +32,18 @@ It is a reading first. Nothing is moved before the list has been read and put in
 - 2027-01-01T21:47Z Reading of kit/ and desktop/ written, 15 findings with places and a leave-alone list (build/handoff-kit/T3120-findings.md, not tracked); nothing changed or run
 - 2027-01-01T21:48Z The reading of apps/ is done: 15 findings, first a wait missing when Settings and Task Manager reopen their window database, then search folding, Preview's duplicate canvas component and test set-up; no code changed.
 - 2027-01-01T21:49Z The reading of apps/ was checked by the coordinator: its first two findings are faults and are repaired as T3123. The rest goes into the one list with Kit’s findings, for the owner. Nothing is moved before that.
+- 2027-01-01T22:03Z The owner's short version is written from both readings, Apps has read it: build/handoff-kit/T3120-one-list.md. In the order: shared tools of the tests, state.rs, notes of the renderer's changes, the compositor's big test, reconciler.ts, Preview's canvas, Software's tests
+- 2027-01-01T22:04Z For the owner, in short: about 30 places were found. Hardly anything is unused and little is written twice; what costs time is a few very large files in which branches collide. Nothing here changes what a person sees.
+  - In this order, each with the same tests and results before and after:
+  - 1. Tools that about 50 tests borrow from other tests get a place of their own (now, about a day)
+  - 2. The compositor's state.rs, 5,500 lines, becomes five files (right after desktop 95)
+  - 3. One note for each of our changes to the renderer, in place of one file of 4,000 lines (with T3121)
+  - 4. The compositor's big test, 37,000 lines, goes into its folder step by step
+  - 5. reconciler.ts becomes three files, once the clipboard has landed
+  - 6. The canvas shows the real Preview, and its older second copy goes (after T3125)
+  - 7. Software's tests get one file for each part (before T3124)
+  - Left alone: long files with one subject, and places that look alike but differ on purpose.
+  - Two findings were faults and are repaired now (T3123).
+- 2027-01-01T22:04Z checked: A list of the places worth changing in kit/ and desktop/, each with what is wrong today, what it would be, its size, its risk and what it saves
+- 2027-01-01T22:04Z checked: The same for apps/, by Apps, in the same form
+- 2027-01-01T22:04Z checked: The owner has the short version: what we do, in which order, and what we leave alone

@@ -7,7 +7,8 @@ import { cloneElement, createContext, createElement, isValidElement, type ReactN
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, ZoomOrWidth, ZoomTarget } from "./elements.ts";
-import { answerCopy, askCopy } from "./copyText.ts";
+import { answerRead, askReadClipboard, hearClipboard } from "./clipboard.ts";
+import { answerCopy, askCopy, askCopyFiles, type FilesCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerQuitCopies } from "./quitCopies.ts";
@@ -1368,6 +1369,8 @@ const PRESSES = new Set(["press", "dpress", "longpress", "row", "action", "submi
 
 /** The press or the key that an event tells of, for `mayConfirm`; undefined for any other event. */
 function inputOf(m: any): Input | undefined {
+  // An item of the system's menu bar is a command the person chose, made in no window's node.
+  if (m.t === "menuitem") return {};
   // A menu that is held open chooses as the button is let go.
   if (!PRESSES.has(m.t) && !(m.t === "track" && m.phase === "up" && !m.canceled)) return undefined;
   // The system shows its menus over a window alone.
@@ -1428,6 +1431,8 @@ function handle(m: any, traced = false) {
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
   if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy, m.answers);
   if (m.t === "copied") return answerCopy(m.req, m.taken);
+  if (m.t === "clipboardread") return answerRead(m);
+  if (m.t === "clipboard") return hearClipboard(m.hasFiles, m.hasText);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "commandkey") return commandLogoChanged();
@@ -2409,10 +2414,16 @@ export const native = {
    *  reads it, Undo takes back a step. The field tells of it as of typing. One it can do nothing
    *  with changes nothing, and a disabled field ignores them all. */
   edit: (n: HostNode, edit: FieldEdit) => { ops.push(["ed", n.id, edit]); scheduleFlush(); },
-  /** Puts plain text on the clipboard. It is for the answer to a press or a key: the system may
-   *  refuse it at any other time. Resolves with whether the text was taken, so that "Copied" is
-   *  said only then. */
-  copy: (text: string): Promise<boolean> => askCopy(text),
+  /** Puts plain text, or files, on the clipboard. It is for the answer to a press or a key: the
+   *  system may refuse it at any other time. Resolves with whether it was taken, so that "Copied" is
+   *  said only then. Files are whole paths; `text` goes beside them, their names when not given. It
+   *  rejects for a mistake of the caller: no file, a path that is not absolute or holds a NUL, or more
+   *  than 1 MiB of names or of text. */
+  copy: (what: string | FilesCopy): Promise<boolean> => (typeof what === "string" ? askCopy(what) : askCopyFiles(what)),
+  /** The files and the text on the clipboard. Only in the handler of a press, a key or a command,
+   *  before anything is awaited: at any other time it rejects. Rejects with a `ClipboardError`,
+   *  whose `reason` says why. */
+  readClipboard: () => askReadClipboard(),
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its

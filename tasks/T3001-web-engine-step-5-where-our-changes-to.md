@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T21:36Z
+updated: 2027-01-01T22:41Z
 parent: T1656
 priority: high
 ---
@@ -65,3 +65,8 @@ Lean: 1
   - Everything is tried on free machines first. Each paid run has the coordinator's word, and the jobs refuse to start once the 100 could be passed
 - 2027-01-01T21:36Z started
 - 2027-01-01T21:36Z Agent for the first half (the build that a later job goes on from) started: branch kit/t2736-chromium-build, origin/main merged in. No paid run yet; $0 spent on this task.
+- 2027-01-01T21:40Z Free trials started on the build branch (3870db32f3): keep the build folder of d8, the speed of an 11 GB artifact up and down, and the usual free check with the new tests (the month's limit among them). No paid run.
+- 2027-01-01T21:52Z Measured on free runners, made-up 11 GB that does not compress (run 53203673927): up as an artifact in 1 min 40 s, down in 1 min 26 s, unpacked in 46 s. $0.
+- 2027-01-01T22:05Z 14 GB of the same (run 53204897337): up in 1 min 33 s, down in 2 min 26 s, unpacked in 32 s. The free check (53203677036) failed on a fault in one of my own new tests; repaired and started again. $0.
+- 2027-01-01T22:29Z The build folder of d8 was kept (run 53203670818, free): 3,933 steps, 37.7 min; 1.9 GB on disk, 400 MB packed, a second look found nothing to do. Started three later jobs that go on from it: no change, one source file, one header. The free check passes (53206671198). $0.
+- 2027-01-01T22:41Z A later job goes on from the kept d8 build (free): with no change ninja ran 0 steps (run 53209567526); with one line in d8.cc 2 steps, 38 s of building, and the new state was kept again (run 53209570281). Now: the same going on from that state with the line taken away, which should compile that one file again. $0.

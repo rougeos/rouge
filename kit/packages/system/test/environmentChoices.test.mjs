@@ -73,7 +73,23 @@ test("a color that is missing, not one of the eight or not a word is left out, n
 
 test("the images in the order to show, the default marked", async (t) => {
   const { service } = await started(t);
-  assert.deepEqual(await service.images(), { kind: "read", images: IMAGES });
+  assert.deepEqual(await service.images(), { kind: "read", images: IMAGES, past: [] });
+});
+
+const PAST = [{ name: "Debian 13", image: "registry.example/past:13" }];
+
+test("the images that were offered once come beside the offered ones, and none of them makes anything", async (t) => {
+  const { service } = await started(t, { environments: [], images: IMAGES, pastImages: PAST });
+  assert.deepEqual(await service.images(), { kind: "read", images: IMAGES, past: PAST });
+});
+
+test("a list of past images that is missing or not understood leaves the offered ones", async (t) => {
+  const { state, service } = await started(t);
+  const images = IMAGES.map(({ isDefault, ...one }) => ({ ...one, default: isDefault }));
+  for (const past of [undefined, null, 3, "Debian 13", {}, [null], [{ name: "Debian 13" }], [{ name: 13, image: "registry.example/past:13" }]]) {
+    state.end = (call) => call.answer({ images, past });
+    assert.deepEqual(await service.images(), { kind: "read", images: IMAGES, past: [] }, JSON.stringify(past));
+  }
 });
 
 test("an environment is made with the chosen image, or with the default where none is given", async (t) => {
