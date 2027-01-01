@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
+import { trash as trashIcon } from "@rouge-kit/icons";
 import { plural, t, type Text } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -12,7 +13,7 @@ import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { FilesWindowTitle } from "./filesWindow.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
-import { folderIndex, renameTarget } from "./folderRows.ts";
+import { folderIndex, renameTarget, searchMatch } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
@@ -20,13 +21,17 @@ import type { DockFoldersController } from "./useDockFolders.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
+import type { AccountPlaces } from "./files.tsx";
 import { useListSort } from "./useListSort.ts";
+import { TrashDialog } from "./trashDialog.tsx";
+import { TrashTable } from "./trashTable.tsx";
+import { useTrash } from "./useTrash.ts";
 import { useNavigation, type VisitHandler } from "./useNavigation.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVolumeWindow } from "./useVolumeWindow.ts";
 import type { ExternalVolume } from "./useExternalDisks.ts";
 import { useWindowState } from "./useWindowState.ts";
-import { visibleSelection } from "./windowState.ts";
+import { TRASH_PATH, visibleSelection } from "./windowState.ts";
 
 //
 // Constants.
@@ -106,6 +111,7 @@ interface FilesBrowserProps {
   readonly sections: SidebarSection[];
   readonly favorites: ReadonlyMap<string, FolderEntry>;
   readonly homeListing: FolderSnapshot | undefined;
+  readonly hasTrash: boolean;
   readonly dockAction: DockFoldersController["action"];
   readonly actions: SidebarAction[];
   readonly sidebarWidth: number;
@@ -116,6 +122,8 @@ interface FilesBrowserProps {
   readonly initialPath?: string;
   readonly ejectLabel: Text | undefined;
   readonly testID: string;
+  readonly account?: AccountPlaces;
+  readonly menuBar?: ReactNode;
   /** A question over the window that is not the folder's. It waits while the folder asks its own. */
   readonly children?: ReactNode;
   readonly onNewWindow?: (path: string) => void;
@@ -149,12 +157,12 @@ const RenameProblem = tiwi.text`
 
 export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const {
-    isAppWindow, initialColumn, size = [980, 600], sections, favorites, homeListing, dockAction, actions,
+    isAppWindow, initialColumn, size = [980, 600], sections, favorites, homeListing, hasTrash, dockAction, actions,
     sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
-    volume, initialPath, ejectLabel, testID, children, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
+    volume, initialPath, ejectLabel, testID, account, menuBar, children, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
-  const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
+  const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow || menuBar ? BROWSER_MENUS : undefined);
   const home = useWindowState();
   const browser = useVolumeWindow(home, volume ? initialPath ?? "" : undefined);
   const { state } = browser;
@@ -162,23 +170,32 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { path } = state;
   const navigation = useNavigation(browser, onVisit, onSearch);
   const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } = navigation;
-  const { snapshot, preload, retry, byteTitle } = useFolder(path);
+  // Trash is not a folder here. Nothing that acts on a listing is given one.
+  const isInTrash = path === TRASH_PATH;
+  const { snapshot, preload, retry, byteTitle } = useFolder(isInTrash ? "" : path);
+  const listed = isInTrash ? undefined : snapshot;
   const parts = path ? path.split("/") : [];
   const name = parts.at(-1) ?? "";
-  const folder = byteTitle || name || volume?.name || ROOT_TITLE;
+  const folder = isInTrash ? t`Trash` : byteTitle || name || volume?.name || ROOT_TITLE;
 
-  const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
+  const { sort, changeSort, rows, byName, details, status } = useListSort(browser, listed, search, initialColumn);
   const shown = visibleSelection(state, byName);
   const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
 
-  const edits = useFileEdits(state, snapshot, navigation, byName);
+  const edits = useFileEdits(state, listed, navigation, byName);
   const { editing, isSaving, problem } = edits;
   const cache = useContext(FolderCacheContext);
   const writer = !volume && cache && !("volumeOpening" in cache) ? cache.trash : undefined;
   const isTrashDisabled = !!editing || isSaving || !!problem || !!children || !!openingVolume;
-  const trash = useTrashSelection(state, snapshot, byName, writer, isTrashDisabled);
+  const trash = useTrashSelection(state, listed, byName, writer, isTrashDisabled);
+  const discarded = useTrash(isInTrash, (target, restored) => go(target, [restored]), trash.forget);
+  const matches = search ? searchMatch(search) : undefined;
+  const discardedRows = discarded.items.filter(item => !matches || matches(item.label ?? item.name));
+  const chosen = state.selected.length === 1 ? discardedRows.find(item => item.id === state.selected[0]) : undefined;
   const trashFailure = trashProblem(trash.answer);
   const isTrashBusy = trash.isPending || !!trashFailure;
+  // Undo and Put Back act on the same Trash, so one waits for the other.
+  const canUndo = !isTrashBusy && !discarded.isPending && trash.canUndo;
   const [hasListFocus, setListFocus] = useState(false);
   const trashActions = writer && !isTrashDisabled && !isTrashBusy ? {
     selection: state.selected,
@@ -331,8 +348,11 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     />
   );
   const selectedCount = shown.length;
-  const count = rows.length;
-  const counts = snapshot === undefined ? t`Opening…`
+  const count = isInTrash ? discardedRows.length : rows.length;
+  const counts = isInTrash && discarded.status !== "ready"
+    ? discarded.status === "loading" ? t`Opening…` : t`Unavailable`
+    : isInTrash ? t`${plural(count, { one: "# item", other: "# items" })}`
+    : snapshot === undefined ? t`Opening…`
     : snapshot.error ? t`Unavailable`
     : status === "size" ? t`Sorting by size…`
     : status === "modified" ? t`Sorting by date…`
@@ -341,10 +361,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
     : t`${plural(count, { one: "# item", other: "# items" })}`;
 
-  const subtitle = volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
+  const subtitle = volume?.isReadOnly || account?.isReadOnly(path) ? t`Read Only · ${counts}` : counts;
   const selectedVolume = volume && `disk-${volume.id}`;
   const homePlace = sections[0].items.find(item => item.id === (path || "/"))?.id;
-  const selectedPlace = openingVolume ? `disk-${openingVolume}`
+  const selectedPlace = isInTrash ? TRASH_PATH : openingVolume ? `disk-${openingVolume}`
     : selectedVolume ? (path ? null : selectedVolume) : homePlace ?? null;
 
   const panes: SplitViewPane[] = [
@@ -370,7 +390,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             >
               <Sidebar
                 label={t`Places`}
-                sections={sections}
+                sections={hasTrash ? [...sections, {
+                  id: "locations", title: t`Locations`,
+                  items: [{ id: TRASH_PATH, label: t`Trash`, icon: trashIcon, actions: [] }],
+                }] : sections}
                 selected={selectedPlace}
                 actions={actions}
                 actionsShown="always"
@@ -404,7 +427,19 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       content: (
         <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`} onFocusWithin={setListFocus}>
           <CommandScope name="table" isFocusScope className="grow">
-            {view === "icons" ? (
+            {isInTrash ? (
+              <TrashTable
+                rows={discardedRows}
+                selected={chosen}
+                status={discarded.status}
+                isSearching={!!search}
+                isBusy={discarded.isPending || trash.isPending}
+                testID={`${testID}-trash`}
+                onSelect={selectRows}
+                onPutBack={discarded.putBack}
+                onRetry={discarded.retry}
+              />
+            ) : view === "icons" ? (
               <FilesMenu
                 byName={byName}
                 trash={trashActions}
@@ -502,6 +537,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
 
   return (
     <CommandWindow registry={registry}>
+      {menuBar}
       <WindowFrame
         title={title}
         isAppWindow={isAppWindow}
@@ -514,9 +550,13 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             search={search}
             canGoBack={!holdEdit && (canGoBack || !!volume)}
             canGoForward={!holdEdit && canGoForward}
-            hasParent={!holdEdit && hasParent}
+            hasParent={(!isInTrash || !!account) && !holdEdit && hasParent}
             diskAction={!holdEdit && selectedVolume && ejectLabel ? {
               label: ejectLabel, onPress: () => onEject(selectedVolume),
+            } : undefined}
+            trashActions={isInTrash ? {
+              onPutBack: chosen?.folder !== undefined && !discarded.isPending && !trash.isPending
+                ? () => discarded.putBack(chosen) : undefined,
             } : undefined}
             actions={{
               view,
@@ -529,7 +569,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 if (current) onNewWindow(current.path);
               },
               onNewFolder: edits.beginCreate,
-              onUndo: !isTrashBusy && trash.canUndo ? trash.undo : undefined,
+              onUndo: canUndo ? trash.undo : undefined,
             }}
             testID={`${testID}-toolbar`}
             onStep={by => {
@@ -621,7 +661,17 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
-        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure ? undefined : children}
+        {(discarded.question || discarded.problem) && !trashFailure ? (
+          <TrashDialog
+            question={discarded.question}
+            problem={discarded.problem}
+            testID={`${testID}-restore`}
+            onConfirm={discarded.confirm}
+            onCancel={discarded.cancel}
+          />
+        ) : undefined}
+        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure
+          || discarded.question || discarded.problem ? undefined : children}
       </WindowFrame>
     </CommandWindow>
   );

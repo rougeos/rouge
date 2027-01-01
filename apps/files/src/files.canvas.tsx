@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type Dispatch, type FC, type SetStateAction } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Dialog, Preview } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
@@ -15,10 +15,12 @@ import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
+import { useTrash, type DiscardedItem, type TrashQuestion } from "./useTrash.ts";
+import { useTrashPlace } from "./useTrashPlace.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
-import type { FilesView, WindowState } from "./windowState.ts";
+import { TRASH_PATH, type FilesView, type WindowState } from "./windowState.ts";
 import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 
 //
@@ -43,14 +45,14 @@ const CONTENTS = new Map<string, readonly string[]>([
   ["Projects/Sketches", ["Front.png", "Side.png"]],
 ]);
 
-function entries(items: readonly string[]) {
+export function entries(items: readonly string[]) {
   return items.map((item): FolderEntry => ({
     name: item.replace(/[/@]$/, ""),
     kind: item.endsWith("/") ? "directory" : item.endsWith("@") ? "symlink" : "file",
   }));
 }
 
-const FOLDERS = new Map<string, readonly FolderEntry[]>(Array.from(CONTENTS, ([path, items]) => [path, entries(items)]));
+export const FOLDERS = new Map<string, readonly FolderEntry[]>(Array.from(CONTENTS, ([path, items]) => [path, entries(items)]));
 
 // T1133. Local calendar times in a generated batch of downloads. These
 // figures describe the entries themselves, without reading a real folder.
@@ -87,7 +89,7 @@ EXAMPLES.set("", [
     .map((name): FolderEntry => ({ name, kind: "file" })),
 ]);
 
-function readings(snapshot: FolderSnapshot | undefined) {
+export function readings(snapshot: FolderSnapshot | undefined) {
   const result = new Map<string, EntryDetails | undefined>();
   snapshot?.entries.forEach(({ name, kind, modified, size }: SampleEntry, index) => {
     result.set(name, modified === "unknown" ? undefined : {
@@ -104,6 +106,26 @@ const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background
 const MINIMUM = [680, 360] as const;
 const COMPACT = { ...WINDOW, size: [728, 408] } as const;
 const DISK_STAGE = { ...WINDOW, group: "Apps/Files/External disks" } as const;
+
+// T2885. Two reports of one name, notes with no record and a folder whose
+// removal was interrupted.
+const TRASH_STAGE = { ...WINDOW, group: "Apps/Files/Trash" } as const;
+const IN_TRASH: WindowState = { ...HOME, path: TRASH_PATH, selected: ["Report 2.pdf"] };
+
+function discardedItem(
+  id: string, name: string, folder: string | undefined, trashedAt: number, size: number | undefined,
+): DiscardedItem {
+  const kind = size === undefined ? "directory" : "file";
+  return { id, name, folder, trashedAt, size, kind, target: undefined };
+}
+
+export const DISCARDED: readonly DiscardedItem[] = [
+  discardedItem("Report.pdf", "Report.pdf", "Documents", stamp(29, 9, 12), 820000),
+  discardedItem("Report 2.pdf", "Report.pdf", "Downloads", stamp(28, 16, 32), 1650000),
+  discardedItem("Meeting notes.txt", "Meeting notes.txt", undefined, stamp(27, 14, 5), 1824),
+  { ...discardedItem("Trip photos", "Trip photos", "", stamp(23, 9, 55), undefined), isPartial: true },
+  discardedItem("Garden plan.pdf", "Garden plan.pdf", "", stamp(22, 11, 47), 3200000),
+];
 
 // T2032. The sample service has confirmed that Travel is safe to unplug.
 const DISKS: readonly ExternalDisk[] = [
@@ -151,7 +173,7 @@ const MATCHING_DISKS: readonly ExternalDisk[] = [
 ];
 
 // Open folders and neighboring columns must read the same snapshot.
-function sampleCache(
+export function sampleCache(
   folders: ReadonlyMap<string, readonly FolderEntry[]>,
   source: FolderPictures,
   problem?: { readonly path: string; readonly issue: NonNullable<SampleFilesProps["initialIssue"]> },
@@ -204,6 +226,69 @@ const VOLUMES = new Map([
   })],
 ]);
 
+// New Folder and Rename over a sample tree, for each entry that shows one.
+export function sampleEdits(sample: {
+  readonly cache: ContextType<typeof FolderCacheContext>;
+  readonly folders: ReadonlyMap<string, readonly FolderEntry[]>;
+  readonly editing: FolderEntry | "newFolder" | undefined;
+  readonly setEditing: (editing: FolderEntry | "newFolder" | undefined) => void;
+  readonly setFolders: (folders: ReadonlyMap<string, readonly FolderEntry[]>) => void;
+  readonly setState: Dispatch<SetStateAction<WindowState>>;
+  readonly isWritable: (path: string) => boolean;
+}) {
+  const { cache, folders, editing, setEditing, setFolders, setState, isWritable } = sample;
+  return fake(useFileEdits, function usePreviewEdits({ path, selected }, listing, navigation, byName) {
+    const isHome = useContext(FolderCacheContext) === cache;
+    const canCreate = isHome && isWritable(path) && !editing && !!listing && !listing.error;
+    const child = (name: string) => path ? `${path}/${name}` : name;
+    return {
+      canCreate,
+      canRename: canCreate && !!renameTarget(byName, selected),
+      editing: isHome ? editing : undefined,
+      isSaving: false,
+      problem: undefined,
+      beginCreate() {
+        if (!canCreate) return false;
+        setEditing("newFolder");
+        return true;
+      },
+      beginRename(keys = selected) {
+        const target = renameTarget(byName, keys);
+        if (!canCreate || !target) {
+          return false;
+        }
+        navigation.select(keys);
+        setEditing(target);
+        return true;
+      },
+      cancel: () => setEditing(undefined),
+      clearProblem: () => {},
+      confirm(name) {
+        if (!isHome || !editing || !listing) return;
+        const next = new Map(folders);
+        const old = editing === "newFolder" ? undefined : editing;
+        if (old) {
+          const previous = child(old.name);
+          next.set(path, listing.entries.map(entry => entry === old ? { ...entry, name } : entry));
+          folders.forEach((items, folder) => {
+            if (folder === previous || folder.startsWith(`${previous}/`)) {
+              next.delete(folder);
+              next.set(child(name) + folder.slice(previous.length), items);
+            }
+          });
+        } else {
+          next.set(path, [...listing.entries, { name, kind: "directory" }]);
+          next.set(child(name), []);
+        }
+        navigation.recordEdit(old, name);
+        setFolders(next);
+        setState(current => ({ ...current, selected: [name] }));
+        setEditing(undefined);
+      },
+    };
+  });
+}
+
 //
 // Props.
 //
@@ -217,6 +302,8 @@ interface SampleFilesProps {
   readonly initialSearch?: string;
   readonly size?: FilesProps["size"];
   readonly locations?: Fake;
+  /** The sample account's Trash. "unavailable" has none. */
+  readonly trashStage?: "list" | "conflict" | "unavailable";
 }
 
 interface DiskPreviewProps {
@@ -258,7 +345,7 @@ const WindowOverlay = tiwi.view`
 // Each preview owns a tree shared by the Files folder and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
 const SampleFiles: FC<SampleFilesProps> = props => {
-  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations } = props;
+  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations, trashStage } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [folders, setFolders] = useState(source);
@@ -267,7 +354,41 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   const cache = useMemo(() => sampleCache(
     folders, { readThumbnail: async () => undefined }, issue && { path: initial.path, issue },
   ), [folders, initial.path, issue]);
+  const [discarded, setDiscarded] = useState(DISCARDED);
+  const restore = (item: DiscardedItem, name: string, onRestored: (folder: string, name: string) => void) => {
+    const target = item.folder ?? "";
+    setFolders(new Map(folders).set(target, [...folders.get(target) ?? [], { name, kind: item.kind }]));
+    setDiscarded(discarded.filter(row => row !== item));
+    onRestored(target, name);
+  };
   const fakes = [
+    fake(useTrashPlace, () => trashStage !== undefined && trashStage !== "unavailable"),
+    fake(useTrash, function usePreviewTrash(isShown, onRestored) {
+      const [question, ask] = useState<TrashQuestion | undefined>(() => trashStage === "conflict"
+        ? { item: DISCARDED[4], otherName: "Garden plan 2.pdf", otherLabel: "Garden plan 2.pdf" } : undefined);
+      const isUnavailable = trashStage === "unavailable";
+      return {
+        status: isUnavailable ? "unavailable" : "ready",
+        items: isShown && !isUnavailable ? discarded : [],
+        isPending: false,
+        question,
+        problem: undefined,
+        putBack(item) {
+          if (folders.get(item.folder ?? "")?.some(row => row.name === item.name)) {
+            const otherName = item.name.replace(/(\.[^.]*)?$/, " 2$1");
+            ask({ item, otherName, otherLabel: otherName });
+          } else {
+            restore(item, item.name, onRestored);
+          }
+        },
+        confirm() {
+          if (question) restore(question.item, question.otherName, onRestored);
+          ask(undefined);
+        },
+        cancel: () => ask(undefined),
+        retry: () => {},
+      };
+    }),
     locations ?? fake(useExternalDisks, () => undefined),
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
@@ -289,55 +410,8 @@ const SampleFiles: FC<SampleFilesProps> = props => {
       }, []);
       return navigation;
     }),
-    fake(useFileEdits, function usePreviewEdits({ path, selected }, listing, navigation, byName) {
-      const isHome = useContext(FolderCacheContext) === cache;
-      const canCreate = isHome && !editing && !!listing && !listing.error;
-      const child = (name: string) => path ? `${path}/${name}` : name;
-      return {
-        canCreate,
-        canRename: canCreate && !!renameTarget(byName, selected),
-        editing: isHome ? editing : undefined,
-        isSaving: false,
-        problem: undefined,
-        beginCreate() {
-          if (!canCreate) return false;
-          setEditing("newFolder");
-          return true;
-        },
-        beginRename(keys = selected) {
-          const target = renameTarget(byName, keys);
-          if (!canCreate || !target) {
-            return false;
-          }
-          navigation.select(keys);
-          setEditing(target);
-          return true;
-        },
-        cancel: () => setEditing(undefined),
-        clearProblem: () => {},
-        confirm(name) {
-          if (!isHome || !editing || !listing) return;
-          const next = new Map(folders);
-          const old = editing === "newFolder" ? undefined : editing;
-          if (old) {
-            const previous = child(old.name);
-            next.set(path, listing.entries.map(entry => entry === old ? { ...entry, name } : entry));
-            folders.forEach((items, folder) => {
-              if (folder === previous || folder.startsWith(`${previous}/`)) {
-                next.delete(folder);
-                next.set(child(name) + folder.slice(previous.length), items);
-              }
-            });
-          } else {
-            next.set(path, [...listing.entries, { name, kind: "directory" }]);
-            next.set(child(name), []);
-          }
-          navigation.recordEdit(old, name);
-          setFolders(next);
-          setState(current => ({ ...current, selected: [name] }));
-          setEditing(undefined);
-        },
-      };
+    sampleEdits({
+      cache, folders, editing, setEditing, setFolders, setState, isWritable: () => true,
     }),
     fake(useVisibleDetails, (_, _path, listing) => ({ details: readings(listing), onRowsInView: () => {} })),
   ];
@@ -577,6 +651,22 @@ const EjectPreview: FC<EjectPreviewProps> = props => {
 // Entries.
 //
 
+export const PutBack = entry("Put Back", () => <SampleFiles initial={IN_TRASH} trashStage="list" />, TRASH_STAGE);
+export const OriginalFolders = entry("Original folders", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: ["Meeting notes.txt"] }} trashStage="list" />
+), TRASH_STAGE);
+export const Incomplete = entry("Folder that may be incomplete", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="list" />
+), TRASH_STAGE);
+export const KeepBoth = entry("Keep both files", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Garden plan.pdf"] }} trashStage="conflict" />
+  </Preview>
+), TRASH_STAGE);
+export const NoTrash = entry("Trash unavailable", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="unavailable" />
+), TRASH_STAGE);
+
 export const BrowseFiles = entry("Browse Files", () => <SampleFiles initial={HOME} />, WINDOW);
 
 // Both menus share just this sample list. Downloads starts in the dock.
@@ -611,7 +701,7 @@ const STOPPED: readonly Fake[] = [
     });
     return {
       canMove: false, canUndo: true, isPending: false, answer, canMoveItems: () => false,
-      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
+      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined), forget: () => {},
     };
   }),
 ];

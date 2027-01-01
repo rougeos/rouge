@@ -1,0 +1,589 @@
+// The Trash view over real folders. The Kit replies are controlled, so that
+// these run on any system; the last one uses Kit itself.
+import assert from "node:assert/strict";
+import { lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { after, beforeEach, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
+import { build } from "esbuild";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+import * as kit from "@rouge-kit/fs";
+import { addonPath } from "@rouge-kit/react/addon";
+import { installIconHost } from "./iconHost.mjs";
+
+installIconHost();
+
+const app = fileURLToPath(new URL("..", import.meta.url));
+const root = join(app, "../../build");
+await mkdir(root, { recursive: true });
+const dir = await mkdtemp(join(root, "files-trash-view-"));
+after(() => rm(dir, { recursive: true, force: true }));
+const bundle = join(dir, "view.mjs");
+await build({
+  stdin: {
+    contents: `export { Files } from "./src/files.tsx";
+      export { FilesWindowContext } from "./src/useWindowState.ts";
+      export { FolderCacheContext } from "./src/useFolder.ts";
+      export { FolderCache } from "./src/folderCache.ts";
+      export { FilesWindows } from "./src/windowState.ts";
+      export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesToolbar } from "./src/filesToolbar.tsx";
+      export { CommandWindow } from "@rouge-kit/commands";
+      export { native } from "@rouge-kit/react";
+      export { ContextMenu, Dialog, EmptyState, Sidebar, Table } from "@rouge-kit/components";`,
+    resolveDir: app,
+  },
+  outfile: bundle,
+  platform: "node",
+  format: "esm",
+  jsx: "automatic",
+  jsxImportSource: "@rouge-kit/react",
+  bundle: true,
+  external: ["react", "react/*", "bun:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [styleCompilerEsbuild()],
+});
+const {
+  Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb, FilesToolbar, CommandWindow,
+  ContextMenu, Dialog, EmptyState, Sidebar, Table, native,
+} = await import(pathToFileURL(bundle).href);
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
+beforeEach(t => {
+  t.mock.method(native, "publishCommands", () => {});
+  t.mock.method(native, "reveal", () => {});
+  t.mock.method(native, "show", () => {});
+  t.mock.method(native, "focus", () => {});
+  t.mock.method(native, "focusFirst", async () => true);
+});
+
+const parent = Buffer.of(1);
+const item = Buffer.of(2);
+const identified = identity => ({ kind: "identified", identity });
+const at = path => ({ kind: "read", path: Buffer.from(path), item, parent });
+
+// Two reports from different folders, notes with no record, and a folder whose
+// removal was interrupted.
+async function home(t) {
+  const volume = await mkdtemp(join(dir, "volume-"));
+  const files = join(volume, "files");
+  const trash = join(volume, "trash/files");
+  for (const path of ["files/Documents", "files/Downloads", "trash/files/Photos", "trash/info"]) {
+    await mkdir(join(volume, path), { recursive: true });
+  }
+  await writeFile(join(trash, "Report.pdf"), "draft");
+  await writeFile(join(trash, "Report 2.pdf"), "a longer copy");
+  await writeFile(join(trash, "Notes.txt"), "notes");
+  const records = new Map([
+    ["Report.pdf", { ...at("Documents/Report.pdf"), deletedAt: "2026-12-29T09:12:00" }],
+    ["Report 2.pdf", { ...at("Downloads/Report.pdf"), deletedAt: "2026-12-28T16:32:00" }],
+    ["Photos", { ...at("Photos"), deletedAt: "2026-12-27T10:00:00", isPartial: true }],
+  ]);
+  // The folders an open handle can stand for, to move between.
+  const folders = [files, join(files, "Documents"), join(files, "Downloads")];
+  const pathOf = async handle => {
+    const { ino } = await handle.stat();
+    for (const path of folders) {
+      if ((await lstat(path).catch(() => undefined))?.ino === ino) return path;
+    }
+    assert.fail("unknown folder");
+  };
+  const fs = {
+    identifyEntries: async (_, names) => ({ directory: identified(parent), entries: names.map(() => identified(item)) }),
+    readTrashRecord: async (_, name) => records.get(String(name)) ?? { kind: "missing" },
+    moveToTrash: assert.fail,
+    putBack: t.mock.fn(async (_, name, to) => {
+      const target = join(await pathOf(to.directory), String(to.name));
+      if (await lstat(target).catch(() => undefined)) return { kind: "exists" };
+      if (!await lstat(join(trash, String(name))).catch(() => undefined)) return { kind: "missing" };
+      await rename(join(trash, String(name)), target);
+      return { kind: "restored", isRecordLeft: false };
+    }),
+  };
+  const reads = { handles: [], wait: undefined };
+  const openCache = () => {
+    const cache = new FolderCache(files, fs.identifyEntries);
+    cache.trashReader = {
+      get: cache.get.bind(cache),
+      preload: cache.preload.bind(cache),
+      openHomeTrash: async () => {
+        const bin = await cache.openHomeTrash(volume, fs);
+        if (bin) reads.handles.push(bin.directory);
+        return bin;
+      },
+      listTrash: async (...args) => {
+        await reads.wait?.();
+        return cache.listTrash(...args);
+      },
+      putBack: cache.putBack.bind(cache),
+    };
+    t.after(() => cache.close());
+    return cache;
+  };
+  return { volume, files, trash, records, fs, reads, openCache };
+}
+
+async function until(check) {
+  for (let i = 0; i < 400; i++) {
+    let done;
+    try { done = check(); } catch { done = false; }
+    if (done) return;
+    await act(() => new Promise(resolve => setTimeout(resolve, 5)));
+  }
+  check();
+  assert.fail("timed out waiting for the screen");
+}
+
+async function database(t) {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  return db;
+}
+
+async function screen(t, cache, windows, key) {
+  const browser = windows.open(key);
+  let tree;
+  let isOpen = true;
+  const close = async () => {
+    if (!isOpen) return;
+    isOpen = false;
+    await act(() => tree.unmount());
+    browser.finish("ended");
+  };
+  t.after(close);
+  await act(() => {
+    tree = create(createElement(FolderCacheContext.Provider, { value: cache },
+      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))),
+    { createNodeMock: node => /^files-(table|trash)/.test(node.props.testID) ? { id: node.props.testID } : null });
+  });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const table = () => tree.root.findByType(Table).props;
+  const sidebar = () => tree.root.findByType(Sidebar).props;
+  const dialogs = () => tree.root.findAllByType(Dialog);
+  const toolbar = () => tree.root.findByType(FilesToolbar).props;
+  const texts = () => JSON.stringify(tree.toJSON());
+  return {
+    browser, close, table, sidebar, dialogs, toolbar, texts,
+    dialog: () => tree.root.findByType(Dialog).props,
+    menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
+    empty: () => tree.root.findByType(EmptyState).props,
+    // Move to Trash takes a key only while the listing itself has focus.
+    listFocus: () => act(() => tree.root.find(node => typeof node.type === "string"
+      && node.props.testID === "files-table-pane").props.onFocusWithin(true)),
+    hasTrash: () => sidebar().sections.some(section => section.items.some(entry => entry.id === "/trash")),
+    openTrash: () => act(() => sidebar().onSelect("/trash")),
+    select: (...keys) => act(() => table().onSelectionChange(keys)),
+    row: id => table().rows.find(row => row.id === id),
+    ids: () => table().rows.map(row => row.id),
+    putBack: () => act(() => toolbar().trashActions.onPutBack()),
+    key: async (key, mod = false) => {
+      const pane = tree.root.findByProps({ name: "table", isFocusScope: true });
+      await act(() => pane.find(node => typeof node.type === "string" && node.props.onFocusWithin).props.onFocusWithin(true));
+      let ran;
+      await act(() => {
+        ran = registry.key({ key, cmd: mod, ctrl: mod && registry.platform === "other", alt: false, shift: false });
+      });
+      return ran;
+    },
+  };
+}
+
+async function trashScreen(t, account) {
+  const windows = new FilesWindows(await database(t));
+  const ui = await screen(t, account.openCache(), windows);
+  await until(() => ui.hasTrash());
+  await ui.openTrash();
+  await until(() => ui.table().rows.length > 0);
+  return ui;
+}
+
+test("Trash opens from the sidebar and lists every item, telling equal names apart", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  assert.equal(ui.browser.get().path, "/trash");
+  assert.equal(ui.sidebar().selected, "/trash");
+  assert.deepEqual(ui.ids(), ["Report.pdf", "Report 2.pdf", "Photos", "Notes.txt"]);
+  const column = id => ui.table().columns.find(entry => entry.id === id);
+  assert.deepEqual(ui.table().rows.map(row => [row.name, String(column("folder").value(row))]), [
+    ["Report.pdf", "Documents"], ["Report.pdf", "Downloads"], ["Photos", "Files"], ["Notes.txt", "Unknown"],
+  ]);
+  assert.equal(ui.row("Report 2.pdf").size, 13);
+  assert.equal(String(ui.toolbar().subtitle), "4 items");
+
+  // No record: shown by name, with the reason and nothing to press.
+  await ui.select("Notes.txt");
+  assert.equal(ui.toolbar().trashActions.onPutBack, undefined);
+  assert.ok(ui.texts().includes("original folder is unknown"));
+  assert.equal(ui.menu().entries(["Notes.txt"])[0].isDisabled, true);
+  // The interrupted removal belongs to this folder alone.
+  assert.ok(!ui.texts().includes("may be missing"));
+  await ui.select("Photos");
+  assert.ok(ui.texts().includes("may be missing"));
+  await ui.select("Report.pdf");
+  assert.ok(!ui.texts().includes("may be missing"));
+  assert.ok(account.reads.handles.every(handle => handle.fd === -1));
+  // Its own reading does not set off its watches again.
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  const reads = account.reads.handles.length;
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  assert.equal(account.reads.handles.length, reads);
+});
+
+test("Delete and the file commands do nothing in Trash", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  const before = await readdir(account.trash);
+  assert.equal(await ui.key("Delete"), false);
+  assert.equal(await ui.key("Backspace", true), false);
+  assert.equal(await ui.key("Enter"), false);
+  assert.deepEqual(ui.menu().entries(["Report.pdf"]).map(entry => entry.value), ["putBack"]);
+  assert.equal(ui.toolbar().actions.canCreate, false);
+  assert.equal(ui.toolbar().hasParent, false);
+  assert.deepEqual(await readdir(account.trash), before);
+  assert.equal(ui.dialogs().length, 0);
+});
+
+test("Put Back works after the window is closed and reopened, and shows the item where it was", async t => {
+  const account = await home(t);
+  const windows = new FilesWindows(await database(t));
+  const first = await screen(t, account.openCache(), windows);
+  await until(() => first.hasTrash());
+  await first.openTrash();
+  await until(() => first.table().rows.length === 4);
+  await first.select("Report 2.pdf");
+  const { key } = first.browser;
+  await first.close();
+
+  const ui = await screen(t, account.openCache(), windows, key);
+  assert.equal(ui.browser.get().path, "/trash");
+  await until(() => ui.table().rows.length === 4);
+  await ui.select("Report 2.pdf");
+  await ui.putBack();
+  await until(() => ui.browser.get().path === "Downloads");
+  assert.deepEqual(ui.browser.get().selected, ["Report.pdf"]);
+  assert.equal(await readFile(join(account.files, "Downloads/Report.pdf"), "utf8"), "a longer copy");
+  assert.equal(await readFile(join(account.trash, "Report.pdf"), "utf8"), "draft");
+  assert.equal(account.fs.putBack.mock.callCount(), 1);
+});
+
+test("a taken name offers Keep Both and checks the new name again at confirmation", async t => {
+  const account = await home(t);
+  const documents = join(account.files, "Documents");
+  await writeFile(join(documents, "Report.pdf"), "occupant");
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1);
+  assert.equal(String(ui.dialog().title), "Keep Both Files?");
+  assert.ok(String(ui.dialog().description).includes("Report 2.pdf"));
+  // Another file takes the proposed name while the question is open.
+  await writeFile(join(documents, "Report 2.pdf"), "later");
+  await act(() => ui.dialog().onConfirm());
+  await until(() => String(ui.dialog().description).includes("Report 3.pdf"));
+  assert.equal(await readFile(join(documents, "Report 2.pdf"), "utf8"), "later");
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.browser.get().path === "Documents");
+  assert.equal(await readFile(join(documents, "Report 3.pdf"), "utf8"), "draft");
+  assert.equal(await readFile(join(documents, "Report.pdf"), "utf8"), "occupant");
+});
+
+test("Cancel on Keep Both leaves both files where they are", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Documents/Report.pdf"), "occupant");
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1);
+  await act(() => ui.dialog().onCancel());
+  assert.equal(ui.dialogs().length, 0);
+  assert.equal(ui.browser.get().path, "/trash");
+  assert.equal(account.fs.putBack.mock.callCount(), 1);
+});
+
+test("a folder that is gone is named as the reason", async t => {
+  const account = await home(t);
+  await rm(join(account.files, "Documents"), { recursive: true });
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1);
+  assert.ok(String(ui.dialog().description).includes("gone or has been replaced"));
+  assert.equal(account.fs.putBack.mock.callCount(), 0);
+});
+
+test("the list follows items that arrive and leave from elsewhere", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  await writeFile(join(account.trash, "Arrival.txt"), "new");
+  await until(() => ui.ids().includes("Arrival.txt"));
+  await rename(join(account.trash, "Report.pdf"), join(account.files, "Documents/Report.pdf"));
+  await until(() => !ui.ids().includes("Report.pdf"));
+  assert.equal(ui.toolbar().trashActions.onPutBack, undefined);
+  assert.ok(account.reads.handles.every(handle => handle.fd === -1));
+});
+
+test("a long run of changes from elsewhere neither fails the list nor reads for each one", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  const pause = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms));
+  const counts = [];
+  // Every read is overtaken by another arrival, as while another window moves many items.
+  let arrivals = 0;
+  account.reads.wait = async () => {
+    counts.push(ui.table().rows.length);
+    if (arrivals < 8) {
+      await writeFile(join(account.trash, `Arrival ${++arrivals}.txt`), "new");
+      // A watch on a Mac can report this much later than one on Linux.
+      await pause(150);
+      throw Object.assign(new Error(), { code: "ESTALE" });
+    }
+  };
+  await writeFile(join(account.trash, "Arrival 0.txt"), "new");
+  for (let i = 0; i < 500 && !ui.table().rows.some(row => row.name === "Arrival 8.txt"); i++) {
+    await act(() => new Promise(resolve => setTimeout(resolve, 10)));
+  }
+  assert.ok(ui.table().rows.some(row => row.name === "Arrival 8.txt"));
+  assert.ok(counts.every(count => count > 0), "the list stayed up: " + counts);
+
+  account.reads.wait = async () => { counts.push("read"); };
+  counts.length = 0;
+  for (let i = 0; i < 30; i++) {
+    await writeFile(join(account.trash, `Later ${i}.txt`), "new");
+    await act(() => pause());
+  }
+  await until(() => ui.table().rows.some(row => row.name === "Later 29.txt"));
+  assert.ok(counts.length <= 5, `${counts.length} reads for 30 arrivals`);
+});
+
+test("an item another window restored is not put back twice", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  const press = ui.toolbar().trashActions.onPutBack;
+  await rename(join(account.trash, "Report.pdf"), join(account.files, "Documents/Elsewhere.pdf"));
+  account.records.delete("Report.pdf");
+  await act(() => press());
+  await until(() => ui.dialogs().length === 1);
+  assert.ok(String(ui.dialog().description).includes("couldn’t verify where"));
+  assert.deepEqual(await readdir(join(account.files, "Documents")), ["Elsewhere.pdf"]);
+});
+
+test("repeated presses send one request, and a lost reply is reported and never retried", async t => {
+  const account = await home(t);
+  const reply = Promise.withResolvers();
+  account.fs.putBack = t.mock.fn(async () => reply.promise);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  const press = ui.toolbar().trashActions.onPutBack;
+  await act(() => { press(); press(); });
+  await until(() => account.fs.putBack.mock.callCount() === 1);
+  assert.equal(ui.toolbar().trashActions.onPutBack, undefined);
+  await act(() => press());
+  const read = account.reads.handles.length;
+  await act(async () => reply.reject(new Error("lost")));
+  await until(() => ui.dialogs().length === 1);
+  assert.ok(String(ui.dialog().description).includes("couldn’t confirm"));
+  await until(() => account.reads.handles.length > read);
+  assert.equal(account.fs.putBack.mock.callCount(), 1);
+});
+
+test("leaving Trash or closing the window during a read drops it and releases the folder", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  let gate = Promise.withResolvers();
+  let waiting = 0;
+  account.reads.wait = () => { waiting++; return gate.promise; };
+  await writeFile(join(account.trash, "Arrival.txt"), "new");
+  await until(() => waiting === 1);
+  await act(() => ui.sidebar().onSelect("/"));
+  await act(async () => gate.resolve());
+  assert.equal(ui.browser.get().path, "");
+  await until(() => account.reads.handles.every(handle => handle.fd === -1));
+
+  gate = Promise.withResolvers();
+  await ui.openTrash();
+  await until(() => waiting === 2);
+  assert.equal(ui.table().rows.length, 0);
+  await ui.close();
+  await act(async () => gate.resolve());
+  await until(() => account.reads.handles.every(handle => handle.fd === -1));
+  assert.equal(waiting, 2);
+});
+
+test("leaving Trash before the move is sent cancels Put Back", async t => {
+  const account = await home(t);
+  const record = Promise.withResolvers();
+  const read = account.fs.readTrashRecord;
+  let isHeld = false;
+  account.fs.readTrashRecord = async (...args) => {
+    if (isHeld) await record.promise;
+    return read(...args);
+  };
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf");
+  isHeld = true;
+  await ui.putBack();
+  await act(() => ui.sidebar().onSelect("/"));
+  await act(async () => record.resolve());
+  await until(() => account.reads.handles.every(handle => handle.fd === -1));
+  assert.equal(account.fs.putBack.mock.callCount(), 0);
+  assert.equal(ui.dialogs().length, 0);
+});
+
+test("without a private Trash there is no sidebar entry, and a window left there says why", async t => {
+  const account = await home(t);
+  await rm(join(account.volume, "trash"), { recursive: true });
+  const windows = new FilesWindows(await database(t));
+  const key = windows.create("/trash");
+  const ui = await screen(t, account.openCache(), windows, key);
+  await until(() => String(ui.empty().title) === "Trash Unavailable");
+  assert.equal(ui.hasTrash(), false);
+  assert.equal(String(ui.toolbar().subtitle), "Unavailable");
+  assert.deepEqual((await readdir(account.volume)).sort(), ["files"]);
+});
+
+test("a window on Trash is saved as Home, so an earlier Files can open it", async t => {
+  const db = await database(t);
+  const windows = new FilesWindows(db);
+  const key = windows.create("/trash");
+  const row = () => db.get("SELECT path, selected FROM open_windows WHERE window_key = ?", [key]);
+  assert.equal(row().path, "");
+  assert.equal(JSON.parse(row().selected)[0].length, 256);
+  assert.equal(db.get("PRAGMA user_version").user_version, 8);
+  const view = windows.open(key);
+  assert.equal(view.get().path, "/trash");
+  assert.deepEqual(view.get().selected, []);
+  view.update({ selected: ["Report.pdf"] });
+  assert.deepEqual(view.get(), { path: "/trash", selected: ["Report.pdf"], direction: "ascending" });
+  view.update({ path: "Downloads" });
+  assert.equal(row().path, "Downloads");
+  assert.equal(row().selected, "[]");
+  view.finish("ended");
+});
+
+// A window that can move to Trash as well as show it, with two more files in Home.
+async function movingScreen(t, names) {
+  const account = await home(t);
+  for (const name of ["One.txt", "Two.txt"]) await writeFile(join(account.files, name), name);
+  account.fs.moveToTrash = t.mock.fn(async (from, _, record) => {
+    const name = String(from.name);
+    await rename(join(account.files, name), join(account.trash, name));
+    account.records.set(name, { kind: "read", path: record.path, item, parent });
+    return { kind: "trashed", name: Buffer.from(name) };
+  });
+  const cache = account.openCache();
+  cache.trash = {
+    ...cache.trashReader,
+    identifyForTrash: cache.identifyForTrash.bind(cache),
+    moveToTrash: cache.moveToTrash.bind(cache),
+    prepareForOpen: cache.prepareForOpen.bind(cache),
+  };
+  const ui = await screen(t, cache, new FilesWindows(await database(t)));
+  const listed = () => ui.table().rows.map(row => row.name);
+  await until(() => ui.hasTrash() && listed().includes("Two.txt"));
+  // A press on a listing that is still being read again is refused.
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  await ui.select(...names);
+  await ui.listFocus();
+  await ui.key("Delete");
+  await until(() => !!ui.toolbar().actions.onUndo && !listed().includes(names.at(-1)));
+  await ui.openTrash();
+  await until(() => names.every(name => ui.ids().includes(name)));
+  return { account, ui, undo: () => act(() => ui.toolbar().actions.onUndo()) };
+}
+
+const inHome = async account => (await readdir(account.files)).filter(name => name.endsWith(".txt")).sort();
+
+test("an item put back from Trash leaves the window's Undo, and the rest stay in it", async t => {
+  const { account, ui, undo } = await movingScreen(t, ["One.txt", "Two.txt"]);
+  await ui.select("One.txt");
+  await ui.putBack();
+  await until(() => ui.browser.get().path === "");
+  await undo();
+  await until(() => ui.table().rows.some(row => row.name === "Two.txt") && ui.table().rows.some(row => row.name === "One.txt"));
+  assert.equal(ui.dialogs().length, 0);
+  assert.equal(ui.toolbar().actions.onUndo, undefined);
+  assert.deepEqual(await inHome(account), ["One.txt", "Two.txt"]);
+});
+
+test("putting back the only item of the last move leaves nothing to Undo", async t => {
+  const { ui } = await movingScreen(t, ["One.txt"]);
+  await ui.select("One.txt");
+  await ui.putBack();
+  await until(() => ui.browser.get().path === "" && ui.table().rows.some(row => row.name === "One.txt"));
+  assert.equal(ui.toolbar().actions.onUndo, undefined);
+});
+
+test("the Trash list follows an Undo made while it is shown", async t => {
+  const { account, ui, undo } = await movingScreen(t, ["One.txt", "Two.txt"]);
+  await undo();
+  await until(() => !ui.ids().includes("One.txt") && !ui.ids().includes("Two.txt"));
+  assert.equal(ui.browser.get().path, "/trash");
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(await inHome(account), ["One.txt", "Two.txt"]);
+});
+
+test("Move to Trash is off in Trash for a window that can move", async t => {
+  const { account, ui } = await movingScreen(t, ["One.txt"]);
+  await ui.select("One.txt");
+  const moves = account.fs.moveToTrash.mock.callCount();
+  assert.equal(await ui.key("Delete"), false);
+  assert.equal(await ui.key("Backspace", true), false);
+  assert.deepEqual(ui.menu().entries(["One.txt"]).map(entry => entry.value), ["putBack"]);
+  assert.equal(account.fs.moveToTrash.mock.callCount(), moves);
+});
+
+const skip = process.platform !== "linux" && "Kit's native moves are Linux only";
+
+test("Kit moves two files of one name and the view puts one back", { skip }, async t => {
+  // The other tests draw through a stand-in host. Kit's moves need the real module.
+  const stand = globalThis.__kitHost;
+  const real = createRequire(import.meta.url)(addonPath());
+  globalThis.__kitHost = { ...real, drawOwnSvg: stand.drawOwnSvg };
+  t.after(() => { globalThis.__kitHost = stand; });
+  const volume = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "native-"));
+  t.after(() => rm(volume, { recursive: true, force: true }));
+  const files = join(volume, "files");
+  for (const path of ["files/Documents", "files/Downloads", "trash/files", "trash/info"]) {
+    await mkdir(join(volume, path), { recursive: true });
+  }
+  const trash = await open(join(volume, "trash"));
+  t.after(() => trash.close());
+  for (const folder of ["Documents", "Downloads"]) {
+    await writeFile(join(files, folder, "Report.pdf"), folder);
+    const from = await open(join(files, folder));
+    const moved = await kit.moveToTrash({ directory: from, name: "Report.pdf" }, trash,
+      { path: Buffer.from(folder + "/Report.pdf"), deletedAt: new Date() });
+    await from.close();
+    assert.equal(moved.kind, "trashed");
+  }
+  const cache = new FolderCache(files);
+  t.after(() => cache.close());
+  cache.trashReader = {
+    get: cache.get.bind(cache),
+    preload: cache.preload.bind(cache),
+    openHomeTrash: () => cache.openHomeTrash(volume),
+    listTrash: cache.listTrash.bind(cache),
+    putBack: cache.putBack.bind(cache),
+  };
+  const ui = await screen(t, cache, new FilesWindows(await database(t)));
+  await until(() => ui.hasTrash());
+  await ui.openTrash();
+  await until(() => ui.table().rows.length === 2);
+  const chosen = ui.table().rows.find(row => row.folder === "Downloads");
+  await writeFile(join(files, "Downloads/Report.pdf"), "occupant");
+  await ui.select(chosen.id);
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1);
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.browser.get().path === "Downloads");
+  assert.equal(await readFile(join(files, "Downloads/Report 2.pdf"), "utf8"), "Downloads");
+  assert.equal(await readFile(join(files, "Downloads/Report.pdf"), "utf8"), "occupant");
+  assert.equal((await readdir(join(volume, "trash/files"))).length, 1);
+});

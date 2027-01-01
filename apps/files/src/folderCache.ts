@@ -15,7 +15,7 @@ import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteName
 import { isPreviewName } from "./fileKinds.ts";
 import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
-import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import { entryBytes, originalPath, readTrashItem, trashEntry, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
 import { accountFolder } from "../../accountFolders.ts";
 import type { ThumbnailStore } from "./visiblePictures.ts";
 import type { WindowState } from "./windowState.ts";
@@ -1429,6 +1429,58 @@ export class FolderCache extends FolderListings {
     }
   }
 
+  // Borrow the verified Trash. Only payloads supply rows. A missing layout
+  // gives no listing, and a change during the read invalidates the whole one.
+  async listTrash(trash: HomeTrash, signal?: AbortSignal): Promise<readonly TrashEntry[] | undefined> {
+    const check = () => {
+      signal?.throwIfAborted();
+      if (this.closed) throw staleEntry();
+    };
+    check();
+    const path = join(trash.volume, "trash");
+    const top = await trash.directory.stat({ bigint: true });
+    const root = process.platform === "linux" ? `/proc/self/fd/${trash.directory.fd}` : path;
+    const files = join(root, "files");
+    const info = join(root, "info");
+    try {
+      if (!sameFile(top, await lstat(path, { bigint: true }))) return;
+      const records = await lstat(info, { bigint: true });
+      if (!records.isDirectory() || records.dev !== top.dev) return;
+      const folder = await open(files, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY);
+      try {
+        const before = await folder.stat({ bigint: true });
+        if (before.dev !== top.dev) return;
+        check();
+        const directory = process.platform === "linux" ? `/proc/self/fd/${folder.fd}` : files;
+        const entries = await readdir(directory, { withFileTypes: true, encoding: "buffer" });
+        const rows: TrashEntry[] = [];
+        for (let i = 0; i < entries.length; i += DETAIL_BATCH) {
+          check();
+          const batch = entries.slice(i, i + DETAIL_BATCH);
+          const answers = await Promise.allSettled(batch.map(entry => trash.fs.readTrashRecord(trash.directory, entry.name)));
+          check();
+          const proof = await trash.fs.identifyEntries(folder, batch.map(entry => entry.name));
+          for (const [index, answer] of answers.entries()) {
+            if (answer.status === "rejected") throw answer.reason;
+            if (answer.value.kind === "noTrash") return;
+            const identity = proof.entries[index];
+            if (identity.kind === "missing") throw staleEntry();
+            rows.push(trashEntry(batch[index], identity, answer.value));
+          }
+        }
+        for (const [name, original] of [[files, before], [info, records], [path, top]] as const) {
+          if (!sameFile(original, await lstat(name, { bigint: true }))) throw staleEntry();
+        }
+        check();
+        return rows;
+      } finally {
+        await folder.close();
+      }
+    } catch (error) {
+      return missingFolder(error as NodeJS.ErrnoException);
+    }
+  }
+
   // Observe the item in the view the person used. Kit will compare that
   // exact item through the account folder just before moving it.
   private async trashProof(fs: HomeTrash["fs"], path: string, pinned: FileHandle, names: Buffer[]) {
@@ -1534,7 +1586,7 @@ export class FolderCache extends FolderListings {
 
   // Undo and Put Back both re-read the record. Never let a new item in
   // the Trash inherit the original destination of an older one.
-  async putBack(trash: HomeTrash, target: TrashItem, isCurrent?: () => boolean): Promise<
+  async putBack(trash: HomeTrash, target: TrashItem, isCurrent?: () => boolean, keptAs?: string): Promise<
     PutBackResult | { kind: "otherParent" | "noRecord" }
     | { kind: "restoreChanged" | "restoreUnverified"; isRecordLeft: boolean }
   > {
@@ -1561,19 +1613,21 @@ export class FolderCache extends FolderListings {
         return { kind: "otherParent" };
       }
       if (this.closed || isCurrent?.() === false) throw staleEntry();
-      const to = { directory: destination, name: entryBytes(name) };
+      // Keep Both asks for another name. The move itself refuses a taken one.
+      const arrival = keptAs ?? name;
+      const to = { directory: destination, name: entryBytes(arrival) };
       const result = await trash.fs.putBack(trash.directory, entryBytes(key), to, { item });
       if (result.kind !== "restored") return result;
 
       // Undo is spent. The pin still names the original folder even if it
       // moved, so a matching item there alone cannot confirm the path in Files.
-      await this.refreshEdit(path, name, path, name).catch(() => {});
+      await this.refreshEdit(path, arrival, path, arrival).catch(() => {});
       const status = await movedItem(to, item, trash.fs.identifyEntries);
       const here = await this.currentStamp(path, destination).catch(() => undefined);
       if (here && status === "confirmed") return result;
       if (!here || status === "changed") {
         // The listing can have changed again during the final observation.
-        await this.refreshEdit(path, name, path, name).catch(() => {});
+        await this.refreshEdit(path, arrival, path, arrival).catch(() => {});
       }
       const kind = here && status === "changed" ? "restoreChanged" : "restoreUnverified";
       return { kind, isRecordLeft: result.isRecordLeft };

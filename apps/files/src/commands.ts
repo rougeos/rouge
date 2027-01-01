@@ -15,8 +15,14 @@ export const Rename = command("file.rename", { title: t`Rename` });
 export const MoveToTrash = command("file.moveToTrash", { title: t`Move to Trash` });
 export const EnclosingFolder = command("go.enclosingFolder", { title: t`Enclosing Folder` });
 
+// T2985. The places of the Go menu.
+export const GoHome = command("go.home", { title: t`Home` });
+export const GoFiles = command("go.files", { title: t`Files` });
+export const GoApps = command("go.apps", { title: t`Apps` });
+export const GoTrash = command("go.trash", { title: t`Trash` });
+
 export const FILES_KEYMAP = defineShortcuts([
-  Open, NewWindow, NewFolder, Rename, MoveToTrash, Back, Forward, EnclosingFolder, Undo, SelectAll, CloseWindow,
+  Open, NewWindow, NewFolder, Rename, MoveToTrash, Back, Forward, EnclosingFolder, GoHome, GoFiles, GoApps, GoTrash, Undo, SelectAll, CloseWindow,
   ShowQuickLook, CloseQuickLook, PreviousPage, NextPage,
 ], {
   "file.open": "Mod+O",
@@ -34,6 +40,10 @@ export const FILES_KEYMAP = defineShortcuts([
   "go.previousPage": STANDARD_SHORTCUTS["go.previousPage"],
   "go.nextPage": STANDARD_SHORTCUTS["go.nextPage"],
   "go.enclosingFolder": "Mod+Up",
+  "go.home": "Mod+Shift+H",
+  "go.files": "none",
+  "go.apps": "Mod+Shift+A",
+  "go.trash": "none",
   "edit.undo": { key: "z", modifiers: ["mod"], doesRepeat: false },
   "edit.selectAll": "Mod+A",
   "window.close": STANDARD_SHORTCUTS["window.close"],
@@ -48,4 +58,11 @@ export const FILES_MENUS: readonly MenuBarMenu[] = [{ title: FILE_MENU, items: [
 export const BROWSER_MENUS: readonly MenuBarMenu[] = [
   { title: FILE_MENU, items: [item(NewWindow), item(NewFolder), separator, item(MoveToTrash), separator, role("close")] },
   { title: t({ context: "menu title" })`Edit`, items: [role("undo")] },
+  {
+    title: t({ context: "menu title" })`Go`,
+    items: [
+      item(Back), item(Forward), item(EnclosingFolder), separator,
+      item(GoHome), item(GoFiles), item(GoApps), item(GoTrash),
+    ],
+  },
 ];
