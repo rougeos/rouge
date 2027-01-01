@@ -1,0 +1,5 @@
+The files in this folder are not under the licence of Rouge's own code.
+
+common-utils comes from devcontainers/features (https://github.com/devcontainers/features,
+src/common-utils), Copyright (c) Microsoft Corporation, under the MIT License (LICENSE, as that
+repository ships it). The files are unchanged. The note `upstream` says which version and commit.

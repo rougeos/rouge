@@ -1,0 +1,38 @@
+# Rouge: ghcr.io/rougeos/rouge-toolbox-debian. The note `upstream` beside this file says where the
+# upstream lines come from and what "Rouge" lines change. Built with os/toolbox-images as the
+# context.
+
+# [Choice] Debian version: trixie, bookworm
+ARG VARIANT="trixie"
+# Rouge: pinned by the digest of the list for all architectures.
+FROM docker.io/library/buildpack-deps:${VARIANT}-curl@sha256:0ef1f7985094f84de459839374fcab108f9d03dd4b324b68bdc6daf7a7905f4c
+
+# Set locale so Unicode characters render correctly in locale-aware tools (e.g. tmux).
+ENV LANG=C.UTF-8
+
+# [Optional] Uncomment this section to install additional OS packages.
+# RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
+#     && apt-get -y install --no-install-recommends <your-package-list-here>
+
+# Mainly done to upgrade packages to avoid security issues
+RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rouge: from here on. The feature common-utils that upstream's devcontainer.json names, with its
+# options there (installOhMyZsh is ours: Oh My Zsh is a download at build time, and left out).
+COPY features/common-utils /tmp/common-utils
+RUN INSTALLZSH=true INSTALLOHMYZSH=false USERNAME=vscode USERUID=1000 USERGID=1000 \
+    UPGRADEPACKAGES=true _CONTAINER_USER=root _REMOTE_USER=vscode \
+    sh /tmp/common-utils/install.sh \
+    && rm -rf /tmp/common-utils
+
+# Rouge: what upstream's feature git leaves behind when it builds git from source (its install.sh),
+# so gcc, make and the headers are there as before. git itself is Debian's, which gets security
+# updates. The empty .zshrc keeps zsh from asking its first questions.
+RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
+    && apt-get -y install --no-install-recommends build-essential tar gettext libssl-dev \
+        zlib1g-dev libcurl4-openssl-dev libexpat1-dev libpcre2-dev libpcre2-posix3 \
+    && apt-get -y clean \
+    && rm -rf /var/lib/apt/lists/* \
+    && touch /root/.zshrc
