@@ -28,15 +28,15 @@ export const PREVIEW_MENUS: readonly MenuBarMenu[] = [
   { title: t`View`, items: [item(ZoomIn), item(ZoomOut), separator, item(ActualSize), item(ZoomToFit)] },
 ];
 
-// An app window also closes and quits. Its menus are in the desktop's menu bar;
-// a viewer drawn inside another window leaves both to its host.
+// An app window also closes and quits; a viewer drawn inside another window leaves
+// both to its host. The menus are drawn in the window: the desktop's menu bar shows
+// none of a sandboxed app's, and has its own Quit.
 export const PREVIEW_WINDOW_KEYMAP = defineShortcuts([PreviousPage, NextPage, ZoomOut, ZoomIn, ActualSize, ZoomToFit, CloseWindow, Quit], {
   ...SHORTCUTS,
   "window.close": STANDARD_SHORTCUTS["window.close"],
   "app.quit": STANDARD_SHORTCUTS["app.quit"],
 }, ALTERNATES);
 export const PREVIEW_WINDOW_MENUS: readonly MenuBarMenu[] = [
-  { title: t`Preview`, items: [role("quit")] },
   { title: t({ context: "menu title" })`File`, items: [role("close")] },
   ...PREVIEW_MENUS,
 ];
