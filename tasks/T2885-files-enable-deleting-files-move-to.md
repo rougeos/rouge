@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T22:08Z
+updated: 2027-01-01T03:04Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -49,7 +49,7 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 
 ## Done when
 
-- [ ] Coordinate with OS T783 so Trash is provisioned on fresh accounts in published images (unblocking T1451).
+- [x] Coordinate with OS T783 so Trash is provisioned on fresh accounts in published images (unblocking T1451).
 - [ ] Files exposes Move to Trash (context menu + keyboard shortcut), Trash view, Put Back, and Empty Trash / Delete cleanly in the running app.
 - [ ] Verified end-to-end on a Rouge image on both architectures.
 
@@ -190,3 +190,58 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2026-12-31T20:01Z Desktop 87 landed at 8c1d063d72. Kit now supplies the single-item removal call and the flag for an interrupted removal (T2889). No permanent action is wired into Files. The Trash view and Put Back still await feedback on Original folders in iteration 4.
 - 2026-12-31T22:01Z Image 36 is on main at ac8e24c499. Its OS package inputs match the TEST run. The private Trash worked through Files on plain arm64 in T1451. This image has desktop 85, so the installed menu, Delete key and Undo trial still needs desktop 86 in image 37. Original folders remains in iteration 4.
 - 2026-12-31T22:08Z T1451 passed on both TEST image 36 artifacts. A fresh reader restored the original on a free path and kept both files and the record on a collision. The installed menu and shortcut checks still need image 37, and the Trash view and Put Back await iteration 4.
+- 2026-12-31T22:13Z Two pieces start from desktop 88 at 68d3baf9c9.
+  - kit/t2885-many moves several selected items to Trash at once. Today the command is off when more than one is selected.
+  - kit/t2885-view connects the Trash view to the tested reader, whose Files sources are identical to fa814fb564. It stays unlanded until the owner answers iteration 4. No permanent deletion in either.
+- 2026-12-31T22:14Z t2885-view: started connecting the Trash view to the tested reader on kit/t2885-view. It stays unlanded until iteration 4 is answered.
+- 2026-12-31T22:16Z t2885-many started: several selected items to Trash with one Undo, on kit/t2885-many.
+- 2026-12-31T22:22Z t2885-view: the sidebar Trash and Put Back are connected on kit/t2885-view. Type check, locales and the Files tests pass on the Mac; hosted runs on both processors started. Not for landing before iteration 4 is answered.
+- 2026-12-31T22:23Z t2885-many: several-item Move to Trash and Undo committed and pushed on kit/t2885-many. 135 focused tests passed locally (3 Linux-only skipped), types and 189 messages clean. Hosted jobs next.
+- 2026-12-31T22:34Z t2885-many: at 90f1ddcad1 both Linux processors passed 139 focused tests and the files-home window part (53048004288 arm64, 53048016426 x86_64). Rerunning at the head 11bf9234cb.
+- 2026-12-31T22:46Z t2885-many: head 11bf9234cb on kit/t2885-many passed on both Linux processors: 140 focused tests and 203 window checks, none failed or skipped (53049294142 arm64, 53049305672 x86_64). Ready for the coordinator's review.
+- 2026-12-31T22:47Z Reviewed 11bf9234cb on kit/t2885-many and read both runs (53049294142 arm64, 53049305672 x86_64). 140 tests and 203 window checks passed on each, none skipped. It joins desktop 88 without a conflict.
+  - Several selected items go to Trash with one Undo. It stops at the first item it cannot move and says how many moved. A file that replaced a selected one under the same name is not moved.
+  - Held before Kit: the largest move tried is three items. 100 and 500 items are being measured for time and for stops without a cause.
+  - The hosted window has no private Trash, so a move of several items in a real window is still to be seen on an installed image.
+- 2026-12-31T23:06Z t2885-many: measured many-file moves on both Linux processors, with no stops in any run. 100 files about 0.3 s, 500 about 1.5 s, 50 of 2,000 about 0.26 s; Undo 0.2, 1.1 and 0.25 s. Head 8dec5e1668 passed 141 tests and 203 window checks on both (53051735553, 53051747015; timings 53051757540, 53051768000).
+- 2026-12-31T23:07Z Sent kit/t2885-many at 8dec5e1668 to Kit for desktop 88. Only tests changed since the review of 11bf9234cb.
+  - Both processors passed 141 tests and 203 window checks (53051735553 arm64, 53051747015 x86_64).
+  - Timed on both (53051757540, 53051768000). 100 items took about 0.3 s and 500 about 1.5 s. No run stopped by itself, also with a file in the folder still growing. No progress display is needed at these sizes.
+  - Still to be seen on an installed image with desktop 88: several items moved and undone in a real window. The Trash view waits for the answer to iteration 4.
+- 2026-12-31T23:07Z The lead coordinator approved the sentence for a partial move and landing kit/t2885-many at 8dec5e1668 in desktop 88 (#21278). This is not the owner’s own answer, and the Trash view still waits for it.
+- 2026-12-31T23:20Z Live Trash view ready on kit/t2885-view at c86ef8105d. It does not land until iteration 4 is approved.
+  - Type check and the whole Files suite pass on the Mac (863 pass, 103 native cases skipped).
+  - Hosted runs gh-53053136179 (arm64) and gh-53053149341 (x86_64): focused suites 299 of 299, and the running window moves two files to Trash, restarts, puts one back and keeps both for the other.
+  - The window check points Files at a generated volume, because a hosted job cannot create the account's volume.
+- 2026-12-31T23:21Z Reviewed c86ef8105d on kit/t2885-view, the live Trash view. It lists what is in Trash, puts one item back after the first window is gone and offers Keep Both when the name is taken. Nothing in it deletes permanently.
+  - Both processors passed 299 tests and the running window with a generated Trash (53053136179 arm64, 53053149341 x86_64). The real volume of an account is not exercised there.
+  - It does not land before the owner’s answer on iteration 4. The note that some of a folder’s contents may be missing is a new drawing the owner has not seen.
+  - Next: several items moved and undone in the running window with that generated Trash, before desktop 88 closes. Then both branches are joined, and an item put back from Trash leaves the window’s Undo.
+- 2026-12-31T23:22Z t2885-join: merged desktop 88 into the Trash view branch. Files type check and 160 local tests pass, 5 Linux-only skipped. Adding a running-window check of the several-item move and Undo over a generated volume.
+- 2026-12-31T23:35Z t2885-join PART 1 result: no fault found in the several-item move. At d0605b215d (desktop 88 joined), with a generated Trash, 3 files incl. a non-ASCII name went with the Delete key and with the row menu; only those moved, one Undo restored names, contents and identities; an Undo blocked by a taken name said 1 of 3 and finished on the next Undo. Passed on both processors (gh-53054918505 arm64, gh-53054929392 x86_64), pictures looked at.
+- 2026-12-31T23:48Z t2885-join PART 2: an item put back from Trash now leaves the window's Undo; Put Back and Undo wait for each other. Found that the Trash view showed it could not open while another window moved many items; it now keeps the list and pauses between reads. Measuring before and after on hosted Linux.
+- 2026-12-31T23:54Z t2885-join: measured a 500-item move with Trash shown in another window, hosted arm64 and x86_64. Before: 1.9 s and 2.6 s against about 0.8 s alone, and the view failed 2 to 8 times per move. After: same time as alone, 4 or 5 reads, no failures, idle afterwards. Final running-window check is running.
+- 2027-01-01T00:00Z t2885-join done. Head 05480bd23f on kit/t2885-view. Running-window check passed on both processors with 232 focused tests, none skipped (gh-53057593234 arm64, gh-53057603082 x86_64). Nothing landed on main; the owner's approval of the view is still open.
+- 2027-01-01T00:01Z Several items to Trash now work in a running window too, so desktop 88 needs no change. Checked at d0605b215d with a generated Trash on both processors (53054918505 arm64, 53054929392 x86_64).
+  - Three files, one with an accented name, went to Trash with the key and again from the row menu. One Undo brought back names, contents and identities. With one name taken, Undo put one back, said which item stopped it, and finished after the rename.
+  - Reviewed 05480bd23f on kit/t2885-view, with desktop 88 joined in. An item put back from Trash leaves the window’s Undo. The view keeps its list while another window moves many items. Before, it showed that Trash can’t be opened.
+  - Both processors passed 232 tests and 231 window checks at that commit (53057593234, 53057603082).
+  - Seen once in local tests: Delete right after a folder first appears can be refused as changed. Nothing moves. Look for it on the installed image.
+  - Still open: a real account’s Trash on an installed image, Large Icons and Columns in a real window, and the owner’s answer on iteration 4.
+- 2027-01-01T00:39Z TEST image 37 is built (base run 53051025424, desktop 86), not yet green. An agent checks this app on the installed image, x86_64 on a hosted machine and arm64 on a virtual machine with 4 KiB pages. The Air’s 16 KiB pages are not part of it.
+- 2027-01-01T00:40Z i37-files: starting the installed check of TEST image 37 (run 53051025424), Files delete and restore on both processors.
+- 2027-01-01T01:35Z checked: Coordinate with OS T783 so Trash is provisioned on fresh accounts in published images (unblocking T1451).
+- 2027-01-01T01:35Z New and older accounts have their private Trash in the published image: image 36 is green on main (53044526551) and T783 is closed. On the test PC an account from before got its Trash at sign-in with its files in place. That closes the first item of Done when.
+- 2027-01-01T01:37Z i37-files: TEST image 37 delete and restore checked on x86_64 (run 53066719829) and arm64: File menu, row menu, Delete, Ctrl+Backspace, Command+Backspace, Undo, occupied name, folder with a child and two windows all kept the file; no refusal in 20 realistic press-at-once trials on each processor.
+- 2027-01-01T01:57Z i37-files: finished. Details in build/apps/image37-files.md. No file lost or changed. Plain delete does nothing on a Command keyboard (Command-Delete works), and desktop 86 has no Trash view, so only Undo in the same window brings an item back.
+- 2027-01-01T01:57Z Deleting one item and getting it back works in the installed Files on TEST image 37, on x86_64 (53066719829, 53068214053) and arm64 with 4 KiB pages. I read both logs and looked at the pictures.
+  - A file or a folder went to the private Trash of a new account and came back with Undo, with the same contents, dates and permissions. This held from the row menu, the File menu and the keys, in List, Large Icons and Columns.
+  - With the old name taken, Undo changed nothing and said so. After a rename it restored the file.
+  - The one red row in each log is a fault of the script: in Columns it counted the parent folder as selected. The picture shows two files selected, and nothing moved.
+  - The refusal of a Delete just after a folder appears, seen in local tests, did not happen in 20 tries on each processor.
+  - Limits of this image: one item at a time, and no Trash view, so Files cannot bring an item back after its window is closed. Several items are in desktop 88. The view waits for the owner’s answer here.
+  - Not checked: the M1 Air.
+- 2027-01-01T02:30Z Image 37 is on main (02c7e56a1a, desktop 86): moving one item to Trash and Undo. The development image follows when main’s own run 53076070514 is green. Several items come with desktop 88 in image 38.
+- 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.
+- 2027-01-01T02:47Z Desktop 88 is on main at ab0611d25c, and its Files sources match 8dec5e1668: several items go to Trash with one Undo. First installed check on image 38. The Trash view stays on kit/t2885-view until the owner answers.
+- 2027-01-01T03:04Z Image 38 with desktop 88 is in its first full run (53078466078). It is the first image with several items to Trash.

@@ -2,14 +2,14 @@
 import { useCallback, useRef, useState, type FC } from "react";
 import { Copy, Paste, SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import {
-  Button, Column, Icon, IconButton, JoinedButtons, Menu, Pressable, Row, SplitView, Tabs, Toolbar,
+  Button, Column, CommandContextMenu, Icon, IconButton, JoinedButtons, Menu, Pressable, Row, SplitView, Tabs, Toolbar,
   WindowContent, WindowFrame, useMetrics, type MenuEntry, type SplitViewPane,
 } from "@rouge-kit/components";
 import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
-import { ClearHistory, NewSession, NewTab, Refresh } from "./commands.ts";
+import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
 import { Connection } from "./connection.tsx";
 import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
@@ -137,6 +137,9 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const [shells, setShells] = useState(new Map<string, ShellData>());
   const [attempts, setAttempts] = useState(new Map<string, number>());
   const latest = useRef(saved?.layout ?? layout);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const keyboardAt = useRef<"shell" | "menuButton">("shell");
+  const isMenuFromShell = useRef(false);
   const metrics = useMetrics("large");
   const { environments, download, problem, isBusy, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
     const previous = latest.current;
@@ -221,6 +224,20 @@ export const Workspace: FC<WorkspaceProps> = props => {
     }
   }
 
+  function focusShell() {
+    setFocusRequest(request => request + 1);
+  }
+
+  // The menu gives the keyboard back to its button. A pointer opened it from a shell.
+  function returnFromMenu(isOpen: boolean) {
+    if (isOpen) {
+      isMenuFromShell.current = keyboardAt.current === "shell";
+    } else if (isMenuFromShell.current) {
+      isMenuFromShell.current = false;
+      focusShell();
+    }
+  }
+
   function lookAway(value: boolean) {
     latestAway.current = value;
     setAway(value);
@@ -279,10 +296,12 @@ export const Workspace: FC<WorkspaceProps> = props => {
   useCommandHandler(NewTab, () => add("tab"), { isEnabled: canCreate && !!tab });
   useCommandHandler(NewSession, () => host && start(host.id), { isEnabled: canCreate && !!host });
   useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });
-  useCommandHandler(Copy, () => active?.terminal.copy(), { isEnabled: !!active });
-  useCommandHandler(Paste, () => active?.terminal.paste(), { isEnabled: !!active && !active.status });
-  useCommandHandler(SelectAll, () => active?.terminal.selectAll(), { isEnabled: !!active });
-  useCommandHandler(ClearHistory, () => active?.terminal.clearHistory(), { isEnabled: !!active });
+  // While the history is still arriving, the terminal does none of these.
+  const hasScreen = !!active && (active.isLive || !!active.status);
+  useCommandHandler(Copy, () => active?.terminal.copy(), { isEnabled: hasScreen });
+  useCommandHandler(Paste, () => active?.terminal.paste(), { isEnabled: !!active?.isLive });
+  useCommandHandler(SelectAll, () => active?.terminal.selectAll(), { isEnabled: hasScreen });
+  useCommandHandler(ClearHistory, () => active?.terminal.clearHistory(), { isEnabled: hasScreen });
 
   function sessionTitle(item: WorkspaceSession) {
     const number = sessions.filter(other => other.environment === item.environment).indexOf(item) + 1;
@@ -349,15 +368,33 @@ export const Workspace: FC<WorkspaceProps> = props => {
           {column.panes.map(pair => {
             const shell = shells.get(keyOf(pair));
             const isSelected = pair.session === tab.activePane;
+            const activate = () => {
+              if (!isSelected && !isBusy) {
+                updateTab({ ...tab, activePane: pair.session });
+              }
+            };
+            // CommandContextMenu asks for its items as a right press opens it, and says nothing
+            // else of the opening. The pane that was pressed is the one its commands act on.
+            const menuItems = () => {
+              activate();
+              return EDIT_ITEMS;
+            };
             return (
               <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected}
                 onFocusWithin={hasFocus => {
-                  if (hasFocus && !isSelected && !isBusy) {
-                    updateTab({ ...tab, activePane: pair.session });
+                  if (hasFocus) {
+                    keyboardAt.current = "shell";
+                  }
+                  if (hasFocus) {
+                    activate();
                   }
                 }}>
-                {shell && <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
-                  textSize={11} isInactive={!isSelected} onRefresh={refresh} />}
+                {shell && (
+                  <CommandContextMenu label={EDIT_TITLE} items={menuItems} shouldFill testID={`terminal-menu-${pair.session}`}>
+                    <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
+                      textSize={11} focusRequest={focusRequest} isInactive={!isSelected} onRefresh={refresh} />
+                  </CommandContextMenu>
+                )}
               </Pane>
             );
           })}
@@ -378,16 +415,23 @@ export const Workspace: FC<WorkspaceProps> = props => {
             <Menu label={t`Environments and Sessions`} entries={entries} isInitiallyOpen={isInitiallyOpen}
               testID="terminal-hosts"
               trigger={
-                <SessionButton label={title} description={t`Switch environments or sessions`} isDisabled={!entries.length}
-                  style={{ h: metrics.height, radius: metrics.radius }}>
-                  <Icon icon={server} size={14} />
-                  <SessionTitle role="none">
-                    <EnvironmentName testID="terminal-environment">{hostName}</EnvironmentName>
-                    <SessionName>{subtitle}</SessionName>
-                  </SessionTitle>
-                  <Icon icon={chevronDown} size={12} />
-                </SessionButton>
+                <Row role="none" onFocusWithin={hasFocus => {
+                  if (hasFocus) {
+                    keyboardAt.current = "menuButton";
+                  }
+                }}>
+                  <SessionButton label={title} description={t`Switch environments or sessions`} isDisabled={!entries.length}
+                    style={{ h: metrics.height, radius: metrics.radius }}>
+                    <Icon icon={server} size={14} />
+                    <SessionTitle role="none">
+                      <EnvironmentName testID="terminal-environment">{hostName}</EnvironmentName>
+                      <SessionName>{subtitle}</SessionName>
+                    </SessionTitle>
+                    <Icon icon={chevronDown} size={12} />
+                  </SessionButton>
+                </Row>
               }
+              onOpenChange={returnFromMenu}
               onAction={chooseSession} />
             {session && tab && (
               <>
@@ -401,7 +445,10 @@ export const Workspace: FC<WorkspaceProps> = props => {
                   selected={tab.id}
                   testID="terminal-tabs"
                   onSelect={id => {
-                    if (!isBusy) {
+                    // A press of the selected tab goes into it: the keyboard returns to its shell.
+                    if (id === session.activeTab) {
+                      focusShell();
+                    } else if (!isBusy) {
                       update({ ...session, activeTab: id });
                     }
                   }}
@@ -409,6 +456,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
                     const closing = session.tabs.find(item => item.id === id);
                     if (closing && next) {
                       closePanes(closing.columns.flatMap(column => column.panes), tab.id === id ? next : tab.id);
+                      // From the pointer or a key, the keyboard goes on in the shell, as in other terminals.
+                      focusShell();
                     }
                   } : undefined}
                   onNew={() => add("tab")}

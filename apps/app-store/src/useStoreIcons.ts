@@ -203,7 +203,7 @@ export const useStoreIcons = controller(function useStoreIcons(
             const now = catalogueOf(listing.origin);
             if (now && (before?.sourceMark !== now.sourceMark || before.catalogueMark !== now.catalogueMark)) {
               work.rechecked.set(listing.source, now);
-              work.store.rereadLocal();
+              work.store.recheckLocal();
             }
           }
           return;

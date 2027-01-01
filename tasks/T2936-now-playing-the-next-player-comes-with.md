@@ -1,11 +1,11 @@
 ---
 id: T2936
 title: Now Playing: the next player comes with its panel already open
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T22:48Z
+updated: 2027-01-01T02:46Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ When the panel is opened by a press, as a screen reader does it, and the player 
 - 2026-12-31T22:47Z assigned: kit-coordinator
 - 2026-12-31T22:47Z Read by the coordinator and joined into build 88. The check was red 4 of 4 without the repair and green 4 of 4 with it, on both processors.
 - 2026-12-31T22:48Z checked: After the player whose panel was opened by a press has gone, the next player's item comes with its panel closed, with a check that is red without the repair
+- 2027-01-01T02:46Z done
+
+## Result
+
+On main with the 88th desktop build (ab0611d25c), green on both processors. The next player comes with its panel closed.

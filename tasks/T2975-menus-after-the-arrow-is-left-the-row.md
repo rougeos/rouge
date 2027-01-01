@@ -1,11 +1,11 @@
 ---
 id: T2975
 title: Menus: after the arrow is left, the row under the pointer is highlighted late now and then
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-01T00:34Z
+updated: 2027-01-01T02:46Z
 parent: T1543
 ---
 
@@ -19,8 +19,8 @@ What changed was exactly one row high, at the place where the pointer rests. So 
 
 ## Done when
 
-- [ ] How long the highlight takes after the pointer has left the arrow is measured, as the median and the worst of many tries, and why it is late when it is
-- [ ] If a person can see it, it is repaired, with a check that is red without the repair; else the check judges the rows alone
+- [x] How long the highlight takes after the pointer has left the arrow is measured, as the median and the worst of many tries, and why it is late when it is
+- [x] If a person can see it, it is repaired, with a check that is red without the repair; else the check judges the rows alone
 
 ## Log
 
@@ -40,3 +40,10 @@ What changed was exactly one row high, at the place where the pointer rests. So 
   - With the patch: 0 of 240 tries left the row unlit, on each processor. Without it: 26 of 240 on x86_64, 1 of 120 on arm64.
   - Its whole run on both processors is going (53059491209). Green, it joins build 88.
 - 2027-01-01T00:34Z Joined to build 88 (204c81e541) with the renderer's new pin. The build's whole run on both processors covers it.
+- 2027-01-01T02:46Z checked: How long the highlight takes after the pointer has left the arrow is measured, as the median and the worst of many tries, and why it is late when it is
+- 2027-01-01T02:46Z checked: If a person can see it, it is repaired, with a check that is red without the repair; else the check judges the rows alone
+- 2027-01-01T02:46Z done
+
+## Result
+
+On main with the 88th desktop build (ab0611d25c). The row under the pointer is lit as soon as a long menu rests: 0 of 240 tries late on each processor, 26 of 240 on x86_64 before. Not tried on a real computer.

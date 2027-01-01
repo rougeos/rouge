@@ -55,13 +55,20 @@ pub(crate) fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     kit_core::motion::own_curve(p, &st)
 }
 
+/// Whether the press being told is the one that a group whose choice follows the focus makes as an
+/// arrow key, Home or End moves in it.
+fn is_by_arrow(tx: &Tx) -> bool {
+    use rune::PhysicalKeyCode as Code;
+    matches!(tx.physical_key(), Some(Code::ArrowLeft | Code::ArrowRight | Code::ArrowUp | Code::ArrowDown | Code::Home | Code::End))
+}
+
 /// What is told of a press beside its element: the keys held with it, its place in a run of quick presses
 /// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
 pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
     // A shell surface is no window that a press brings forward.
     let activating = crate::signals::is_activating(tx) && !crate::shell::active();
-    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating, began: crate::signals::began(h, tx, presses), repeat: tx.key_repeat() }
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating, began: crate::signals::began(h, tx, presses), repeat: tx.key_repeat(), arrow: is_by_arrow(tx) }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -926,7 +933,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.listens(listen::CONTEXT) {
         e = e.on_secondary_press(move |_h: &mut Host, at: rune::PointerPress, tx: &mut Tx| {
-            emit(Event::Context { id, x: at.x, y: at.y });
+            if !crate::signals::is_secondary_taken(tx, [at.x, at.y]) {
+                emit(Event::Context { id, x: at.x, y: at.y });
+            }
             tx.live_only();
         });
     }

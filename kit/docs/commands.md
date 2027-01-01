@@ -287,6 +287,17 @@ are the field's, from a menu as from their keys (T1094). An app registers nothin
 
 Checked by `edit-menu.*` (`packages/components/test/edit_menu.py`), on Linux and on macOS.
 
+## A context menu's opening, and an element that takes the press
+
+`CommandContextMenu` has ContextMenu's `onOpenChange`: `true` as the menu opens, `false` as it closes,
+and `false` once as it mounts.
+
+An element inside may take a secondary press itself, as a terminal does when its program asked for
+the mouse (terminal.md, "A context menu over a terminal"). Then the menus around it are not told of
+the press. It says so in the backend, as the press comes up (`signals::take_secondary`,
+`crates/backend-rune`), and only for a press it really passed on; the menu key and assistive
+technology are no press, and always open the menu.
+
 ## Keys
 
 How a key reaches the registry:

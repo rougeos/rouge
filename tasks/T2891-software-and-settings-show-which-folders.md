@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:36Z
+updated: 2027-01-01T03:04Z
 blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
 waiting: the owner
 parent: T2882
 preview: canvas kit/t2891-folder-access: Apps/Software/Downloads request; Apps/Settings/Folder access in Settings; Apps/Software/Mixed folder request; Apps/Software/Request for four folders
+priority: high
 ---
 
 ## Goal
@@ -80,3 +81,15 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - Software already checks for files in the questions before drawing the request. Settings still uses sample data. In the live change, use the installed app’s questions as well. If files is present without a list, keep the existing all-folders or unspecified wording. Test a disk-only request separately.
 - 2026-12-31T08:57Z Include the pending first-launch check from T506 and T2649 in the installed permission trial on both processors. While the question is open, check that Task Manager shows no extra app or process, including with one copy already running. Check the collapsed and expanded group, cancellation and acceptance. The earlier five starts used a test desktop.
 - 2026-12-31T10:36Z OS accepted the service work for T2882 at 6b2eaef10b. The system and the question that names each folder arrive together in image 37 with desktop 86. The first installed Settings and Software check must use that pair. The handling of an absent folder still awaits the owner’s choice.
+- 2026-12-31T22:31Z priority: high
+- 2027-01-01T02:53Z Kit's readers for folders are in desktop 89's branch (T2882), and image 37's services already send the folders. Started the connection to the real service on kit/t2891-live, from 1cbea48c96. It does not land until the owner has answered the question about the look; the preview stays as it is.
+- 2027-01-01T02:55Z Correction: kit/t2891-live starts from 8a369e0eb7, a later commit of desktop 89's branch, not from 1cbea48c96.
+- 2027-01-01T02:56Z Connecting Settings and Software to the real services on kit/t2891-live. Service part and look are kept in separate commits.
+- 2027-01-01T03:00Z Pushed kit/t2891-live at 5fafa87684: Settings reads and saves an app's folders, Software names what the offered build asks for. Type checks and both suites pass here; the eight preview pictures redrawn with the live components are identical to the preview's. Hosted runs 53079354216 and 53079367501 are running.
+  - Added to the preview for cases it does not show: Partially Allowed, Ask on Next Open, Unavailable, and a 'Not found on this computer' line for a missing folder.
+- 2027-01-01T03:04Z The connection to the real services is ready on kit/t2891-live at 5fafa87684. I read the change. It waits for the owner's answer about the look and is in no desktop.
+  - Settings 175 and Software 297 tests pass on arm64 (53079354216) and x86_64 (53079367501), none skipped. The eight pictures are identical to the preview's.
+  - New against the preview: Partially Allowed, Ask on Next Open, Unavailable, and the line Not found on this computer. The owner has not seen these; show them before landing.
+  - An app that was not opened yet has no switch, so an older yes to all folders cannot be narrowed before its first start.
+  - Not tried with a real service. The installed check needs image 37 or later with this on it: narrow an older yes, no access, a folder that is only read, a missing folder, an app for disks only, and two Settings windows.
+  - With desktop 90 the two test files take the new words for folders.

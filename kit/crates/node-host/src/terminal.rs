@@ -12,7 +12,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 /// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`,
-/// `measured`, `link`, `confirmPaste` ([`terminal_paste_answered`]), `pasteDropped`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
+/// `measured`, `link`, `selection`, `confirmPaste` ([`terminal_paste_answered`]), `pasteDropped`, `refused` or `left` ([`terminal_shown`]), and the rest is what that kind has. `reset` is the number of the reset it was made
 /// after ([`terminal_reset`]).
 #[napi(object)]
 #[derive(Default)]
@@ -25,6 +25,7 @@ pub struct TerminalNews {
     pub rows: Option<u32>,
     pub lines: Option<u32>,
     pub text: Option<String>,
+    pub is_selected: Option<bool>,
 }
 
 fn news(news: News) -> TerminalNews {
@@ -40,6 +41,7 @@ fn news(news: News) -> TerminalNews {
         News::Refused => of("refused"),
         News::Link(address) => TerminalNews { text: Some(address), ..of("link") },
         News::ConfirmPaste { ticket, lines } => TerminalNews { ticket: Some(ticket as f64), lines: Some(lines.try_into().unwrap_or(u32::MAX)), ..of("confirmPaste") },
+        News::Selection(is_selected) => TerminalNews { is_selected: Some(is_selected), ..of("selection") },
         News::PasteDropped(ticket) => TerminalNews { ticket: Some(ticket as f64), ..of("pasteDropped") },
     }
 }

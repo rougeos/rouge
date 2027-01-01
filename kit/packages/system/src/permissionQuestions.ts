@@ -6,7 +6,15 @@
 // Nothing here has a time limit of its own: a question stands until the service says that it does not.
 import { followAlways } from "./followAlways.ts";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
-import { fieldsOf, listOf, oneOf, textOf, truthOf } from "./serviceRead.ts";
+import { fieldsOf, foldersOf, listOf, oneOf, textOf, truthOf } from "./serviceRead.ts";
+
+/** A folder that `files` asks for (T2882). */
+export interface AskedFolder {
+  /** Flatpak's name: `xdg-download`, one inside it (`xdg-documents/Zoom`), a folder of the person's
+   *  (`~/user/Projects`), or `user` for all. */
+  readonly name: string;
+  readonly level: "read" | "write";
+}
 
 export interface AskedPermission {
   /** `files`, `notifications`, `microphone`, `camera`, `location`, `background`, or one to come. */
@@ -15,6 +23,10 @@ export interface AskedPermission {
   readonly isOn: boolean;
   /** Why, in the app's own words, which nobody has checked. */
   readonly reason?: string;
+  /** Only with `files`: the folders asked for, in the order to show them. Left out: all of them, to
+   *  see and change. For an `update`, only what is new. `not-known`: the service said one in a way
+   *  that this file does not know; never show less than all then. */
+  readonly folders?: readonly AskedFolder[] | "not-known";
 }
 
 export interface PermissionQuestion {
@@ -124,7 +136,9 @@ function optional<T>(value: unknown, read: (value: unknown) => T): T | undefined
 
 function readPermission(item: unknown): AskedPermission {
   const o = fieldsOf(item);
-  return { word: textOf(o.word), isOn: truthOf(o.on), reason: optional(o.reason, textOf) };
+  const word = textOf(o.word);
+  const folders = word === "files" ? optional(o.folders, (v) => foldersOf<AskedFolder>(v, (name, level) => ({ name, level }))) : undefined;
+  return { word, isOn: truthOf(o.on), reason: optional(o.reason, textOf), ...(folders === undefined ? {} : { folders }) };
 }
 
 function readQuestion(item: unknown): PermissionQuestion {

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::terminal::control::{HELD, INPUT_HELD, PIECE};
-use kit_core::terminal::engine::{Engine, Ink, KeyMods, KeyName, KeyPress, Row, Source, Underline};
+use kit_core::terminal::engine::{Button, Engine, Ink, KeyMods, KeyName, KeyPress, MouseEvent, Pointer, Row, Select, Source, Underline, Unit};
 use kit_core::terminal::screen::Screen;
 use kit_core::terminal::stand_in::StandIn;
 use kit_core::terminal::{Call, News, Size, Terminal, Took, palette};
@@ -1318,4 +1318,40 @@ fn the_sizes_of_a_replay_take_effect_in_order_and_a_view_change_waits_for_its_en
     let done = done.lock().unwrap().clone();
     let from = done.iter().position(|d| d == "110x24").unwrap();
     assert_eq!(done[from..], ["110x24", "p a\n", "87x24", "p b\n", "80x24", "p c\n", "101x30", "p d\n"]);
+}
+
+#[test]
+fn whether_something_is_selected_is_told_when_it_changes() {
+    let (t, heard) = terminal(20, 3);
+    t.go_live();
+    let told = || heard.try_iter().filter(|n| matches!(n, News::Selection(_))).collect::<Vec<_>>();
+    t.select(Select::Start { column: 0, row: 0, unit: Unit::Cell });
+    assert_eq!(told(), [], "a press selects nothing");
+    t.select(Select::Extend { column: 2, row: 0 });
+    t.select(Select::Extend { column: 3, row: 0 });
+    assert_eq!(told(), [News::Selection(true)], "a drag over more cells is one change");
+    t.select(Select::Clear);
+    assert_eq!(told(), [News::Selection(false)]);
+    t.select(Select::All);
+    assert_eq!(told(), [News::Selection(true)]);
+    // A reset takes it without a word, and the next selection is told again.
+    t.reset();
+    t.select(Select::All);
+    until(|| told().contains(&News::Selection(true)));
+}
+
+#[test]
+fn a_program_that_asked_for_the_mouse_gets_a_press_while_it_can_be_reached() {
+    let (t, heard) = terminal(20, 3);
+    t.go_live();
+    let press = MouseEvent { action: Pointer::Press, button: Some(Button::Right), column: 2, row: 1, mods: KeyMods::default() };
+    assert!(!t.mouse(press), "the program asked for nothing");
+    t.write(b"mode mouse on\np asked\n".to_vec());
+    shows(&t, "asked");
+    assert!(t.mouse(press));
+    let (ticket, sent) = call(&heard);
+    assert_eq!(sent, Call::Input(b"mouse press right 2 1\n".to_vec()));
+    assert!(t.hears_input());
+    t.answered(ticket, Took::Over);
+    assert!(!t.hears_input());
 }
