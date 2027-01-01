@@ -26,7 +26,10 @@ On macOS, by hand or a hosted job: one app, the system's pasteboard and posted k
 
 UNJUDGED without our compositor's binary, except where the run must have one (painter.py).
 Exit status: the number of failures."""
-import json, os, subprocess, sys, tempfile, time
+import json
+import unicodedata
+from urllib.parse import unquote
+import os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -284,7 +287,14 @@ MAC_G, MAC_R = 5, 15
 MAC_NAMES = ("not-pressed", "copy", "read", "elsewhere")
 # The files on the pasteboard, as any app of the system reads them.
 MAC_FILES = """ObjC.import('AppKit');
-JSON.stringify(ObjC.deepUnwrap($.NSPasteboard.generalPasteboard.pasteboardItems).map(i => ObjC.unwrap(i.stringForType('public.file-url'))))"""
+var items = $.NSPasteboard.generalPasteboard.pasteboardItems, out = [];
+for (var i = 0; i < items.count; i++) out.push(ObjC.unwrap(items.objectAtIndex(i).stringForType('public.file-url')));
+JSON.stringify(out)"""
+
+
+def composed(value):
+    """macOS gives a path's accents apart from their letters (NFD): the same file, compared as one form."""
+    return unicodedata.normalize("NFC", value)
 
 
 def mac():
@@ -301,13 +311,13 @@ def mac():
         verdict("not-pressed", seen == "error: readClipboard: notPressed", seen)
         window.post("cmdkey", MAC_G)
         got = [until(lambda: out(app, "copy"), "files"), said("pbpaste"), said("osascript", "-l", "JavaScript", "-e", MAC_FILES)]
-        there = json.loads(got[2] or "[]")
-        want = ["files", names, ["file:///tmp/clip/a%20b.txt", "file:///tmp/clip/%C3%A9%23%3F%25.txt"]]
-        verdict("copy", got[:2] == want[:2] and len(there) == 2, {"got": got, "want": want})
+        there = [composed(unquote(u)) for u in json.loads(got[2] or "[]")]
+        want = ["files", names, ["file://" + f for f in files]]
+        verdict("copy", [got[0], got[1], there] == want, {"got": got, "want": want})
         window.post("cmdkey", MAC_R)
         until(lambda: out(app, "reads"), "1")
         got = [out(app, "read"), out(app, "kinds")]
-        verdict("read", got == [json.dumps({"files": files, "text": names}, separators=(",", ":"), ensure_ascii=False), "files,text"], got)
+        verdict("read", [composed(got[0]), got[1]] == [json.dumps({"files": files, "text": names}, separators=(",", ":"), ensure_ascii=False), "files,text"], got)
         subprocess.run(["pbcopy"], input="elsewhere", text=True, env=utf8, timeout=30)
         window.post("cmdkey", MAC_R)
         until(lambda: out(app, "reads"), "2")
