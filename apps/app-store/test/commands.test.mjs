@@ -28,6 +28,8 @@ async function open(t, market = {}) {
   const fakes = [fake(useMarket, () => ({ apps: [app], state: { [app.id]: "installed" }, jobs: [], recent: [], ...market }))];
   const ran = [];
   let screen;
+  // No window behind a test's renderer to publish the commands to.
+  t.mock.method(native, "publishCommands", () => {});
   await act(() => {
     screen = create(createElement(Fakes, { fakes }, createElement(AppStore, {
       testID: "software", isAppWindow: true, defaultSection: "library",
@@ -36,9 +38,8 @@ async function open(t, market = {}) {
   t.after(() => act(() => screen.unmount()));
   const registry = screen.root.findByType(CommandWindow).props.registry;
   await act(() => registry.setWindowActions({ close: () => ran.push("close"), quit: () => ran.push("quit"), isQuitByClose: false }));
-  const focusFirst = native.focusFirst;
-  native.focusFirst = async node => { ran.push(["focus", JSON.stringify(node.element.props, (k, v) => k === "_owner" ? undefined : v)]); return true; };
-  t.after(() => { native.focusFirst = focusFirst; });
+  // What find gives the keyboard to: the box around one field, by that field's testID.
+  t.mock.method(native, "focusFirst", async node => { ran.push(["focus", node.element.props.children.props.testID]); return true; });
   const key = async (name, mods = {}) => {
     let took;
     await act(() => { took = registry.key({ key: name, shift: false, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false, ...mods }); });
@@ -72,8 +73,7 @@ for (const isInUse of [false, true]) {
     assert.equal(await key("q"), true);
     assert.deepEqual(ran, ["close", "quit"]);
     assert.equal(await key("f"), true);
-    assert.equal(ran[2]?.[0], "focus");
-    assert.match(ran[2][1], /software-search/);
+    assert.deepEqual(ran[2], ["focus", "software-search"]);
     await openProduct();
     assert.equal(isProduct(), true);
     await field(isInUse);

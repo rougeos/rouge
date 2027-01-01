@@ -59,18 +59,21 @@ def keys(app):
     key("ctrl+bracketleft")
     check("software.keys.back", wait_for(lambda: page(app) == first), page(app))
     check("software.keys.library-again", library(app), page(app))
+    # Out of the sidebar, which takes an arrow whatever Alt says (the kit's claims_key).
+    key("Tab")
     key("alt+Left")
     check("software.keys.back-alternate", wait_for(lambda: page(app) == first), page(app))
 
+    before = page(app)
     key("ctrl+f")
     check("software.keys.find", wait_for(lambda: searching(app)), "the search field has no keyboard")
     typed("a")
-    results = wait_for(lambda: page(app) != first and page(app))
+    results = wait_for(lambda: page(app) != before and page(app))
     check("software.keys.field-takes-text", bool(results), page(app))
     key("ctrl+f")
     check("software.keys.find-in-field", searching(app), "the keyboard left the field")
     key("ctrl+bracketleft")
-    check("software.keys.back-in-field", wait_for(lambda: page(app) == first), page(app))
+    check("software.keys.back-in-field", wait_for(lambda: page(app) == before), page(app))
 
 
 def ends(n, name, stroke, isSearching):
