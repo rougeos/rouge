@@ -10,7 +10,7 @@ import { tiwi } from "@rouge-kit/style";
 import { NOTES_KEYMAP, NOTES_MENUS } from "./commands.ts";
 import { LOCAL_LIBRARY } from "./library.ts";
 import { NotesToolbar } from "./notesToolbar.tsx";
-import { EXCERPT_LENGTH, useNotes, type trackDrafts } from "./useNotes.ts";
+import { EXCERPT_LENGTH, excerptOf, useNotes, type trackDrafts } from "./useNotes.ts";
 
 //
 // Props.
@@ -109,13 +109,18 @@ export const Notes: FC<NotesProps> = props => {
   const [search, setSearch] = useState("");
   const { language } = useLocale();
   const query = searchKey(search.trim());
-  const { notes, note, place, failure, create, select, change, keepPlace, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
+  const { notes, note, place, failure, create, select, change, keepPlace, flush, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
   const hasDraft = failure === "save" || failure === "conflict";
   const showsList = !isListHidden;
+  // The open note's row follows the text as typed. Without a search it reads no
+  // more of it than the other rows do, so that a key past the excerpt leaves
+  // the list as it was.
+  const openId = note?.noteId;
+  const openText = note && (query ? note.document : excerptOf(note.document));
   const items = useMemo(() => notes.flatMap(row => {
-    const isOpen = row.noteId === note?.noteId;
-    let value = isOpen && note ? note.document : row.document;
-    if (!query && !isOpen) {
+    const isOpen = row.noteId === openId;
+    let value = isOpen && openText !== undefined ? openText : row.document;
+    if (!query) {
       // Don't show a fragment of a list marker from the next line.
       // SQLite's substr counts code points, including one past the excerpt.
       const first = value.indexOf("\n");
@@ -135,7 +140,33 @@ export const Notes: FC<NotesProps> = props => {
       subtitle: preview || t`No additional text`,
       isDisabled: hasDraft && !isOpen,
     }];
-  }), [notes, note, query, hasDraft, language]);
+  }), [notes, openId, openText, query, hasDraft, language]);
+  const selectRef = useRef(select);
+  useLayoutEffect(() => {
+    selectRef.current = select;
+  });
+  // The same element while the list shows the same, so that typing does not draw it again.
+  const library = useMemo(() => (
+    <Library role="none">
+      <List
+        label={t`Notes on this device`}
+        items={items}
+        selected={openId ? [openId] : []}
+        reveal={openId}
+        contentKey={query}
+        look="accent"
+        emptyText={query ? t`No matching notes` : t`No notes`}
+        shouldBounce
+        isInSidebar
+        testID={`${testID}-list`}
+        onSelectionChange={ids => {
+          if (ids.length) {
+            selectRef.current(ids[0]);
+          }
+        }}
+      />
+    </Library>
+  ), [items, openId, query, testID, language]);
   const editor = useRef<HostNode>(null);
   // The app's window starts in the note it resumes, then in each new one.
   const [focusId, setFocusId] = useState(isAppWindow ? note?.noteId : undefined);
@@ -164,6 +195,7 @@ export const Notes: FC<NotesProps> = props => {
             search={{
               value: search,
               onChange: value => {
+                flush();
                 setSearch(value);
                 setListHidden(false);
               },
@@ -181,27 +213,7 @@ export const Notes: FC<NotesProps> = props => {
         }
       >
         <Layout role="none">
-          {showsList ? (
-            <Library role="none">
-              <List
-                label={t`Notes on this device`}
-                items={items}
-                selected={note ? [note.noteId] : []}
-                reveal={note?.noteId}
-                contentKey={query}
-                look="accent"
-                emptyText={query ? t`No matching notes` : t`No notes`}
-                shouldBounce
-                isInSidebar
-                testID={`${testID}-list`}
-                onSelectionChange={ids => {
-                  if (ids.length) {
-                    select(ids[0]);
-                  }
-                }}
-              />
-            </Library>
-          ) : undefined}
+          {showsList ? library : undefined}
           <Pane role="none">
             <WindowContent isAlone={!showsList} testID={`${testID}-content`}>
               <Pane key={note ? `${note.libraryId}:${note.noteId}` : "empty"} role="none">
