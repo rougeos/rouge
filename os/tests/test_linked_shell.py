@@ -49,6 +49,9 @@ UNLINK = 'stty raw -echo; : > "$HOME/unlinked"; exit 137'
 
 
 def controlling():
+    # A test run in the background was born with these ignored, and hands it on.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    signal.signal(signal.SIGQUIT, signal.SIG_DFL)
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
@@ -184,7 +187,7 @@ class LinkedShell(unittest.TestCase):
 
     def test_a_new_terminal_of_an_app_that_is_not_linked_says_so_and_stays(self):
         open(f"{self.top}/unlinked", "w").close()
-        for key in ("q", "\r"):
+        for key in ("q", "\r", "\x03"):
             terminal = self.terminal()
             heard = terminal.listen(ANY_KEY)
             self.assertIn(f"\n{NOT_LINKED}\n", heard)
@@ -231,6 +234,27 @@ class LinkedShell(unittest.TestCase):
             # PENDIN is the line discipline's own note, not a mode.
             self.assertEqual(before.read().replace("-pendin", "pendin"), after.read().replace("-pendin", "pendin"))
         self.assertIn(ENDED.encode(), heard)
+
+    def test_input_that_never_stops_does_not_hold_it_for_ever(self):
+        # It stops waiting for silence, and takes what comes next as the key.
+        open(f"{self.top}/unlinked", "w").close()
+        terminal = self.terminal()
+        end = time.monotonic() + 20
+        while terminal.program.poll() is None and time.monotonic() < end:
+            try:
+                terminal.type("x")
+                if select.select([terminal.ours], [], [], 0.05)[0]:
+                    terminal.heard += os.read(terminal.ours, 4096)
+            except OSError:
+                break
+        self.assertEqual(terminal.program.wait(timeout=5), 1, terminal.said())
+
+    def test_a_killed_program_s_modes_are_put_back_while_linked_too(self):
+        # As when the app was linked again before it was asked.
+        terminal = self.terminal("-c", "stty raw -echo; exit 137")
+        self.assertEqual(terminal.status(), 137)
+        modes = termios.tcgetattr(terminal.ours)[3]
+        self.assertTrue(modes & termios.ICANON and modes & termios.ECHO)
 
     def test_without_stty_it_asks_for_return_and_still_stays(self):
         os.mkdir(f"{self.top}/bin")
