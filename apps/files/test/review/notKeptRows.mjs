@@ -21,4 +21,9 @@ test("probe: two pastes that both could not keep something", { timeout: 60000 },
   console.log("PROBE two-pastes at once:", JSON.stringify(shown()));
   await delay(4000);
   console.log("PROBE two-pastes after 4.5 s:", JSON.stringify(shown()), "rows", queue.snapshot().transfers.map(r => r.destination + "/" + r.name).join(", "));
+  put("Third", "Third place");
+  await until(() => calls.length === 3);
+  calls[2].finish({ kind: "failed", folder: { copied: 1, total: 2, special: 1, failures: 1, missing: [{ path: "s", reason: "special" }], isNotKept: true } });
+  await delay(300);
+  console.log("PROBE incomplete row:", shown().filter(v => v.includes("Not copied")).join(" | "));
 });

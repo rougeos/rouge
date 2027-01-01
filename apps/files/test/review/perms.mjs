@@ -12,7 +12,7 @@ const self = fileURLToPath(import.meta.url);
 const mode = path => (statSync(path).mode & 0o7777).toString(8);
 const setTag = path => execFileSync("python3", ["-c", "import os,sys; os.setxattr(sys.argv[1],'user.tag',b'red')", path]);
 const tags = path => String(execFileSync("python3", ["-c", "import os,sys; print(os.listxattr(sys.argv[1]))", path])).trim();
-const short = r => JSON.stringify({ kind: r.kind, copied: r.folder?.copied, total: r.folder?.total, failures: r.folder?.failures,
+const short = r => JSON.stringify({ isNotKept: r.folder?.isNotKept, kind: r.kind, copied: r.folder?.copied, total: r.folder?.total, failures: r.folder?.failures,
   missing: r.folder?.missing, unverified: r.isFolderUnverified, notKept: r.notKept });
 const many = async (base, count) => {
   for (let i = 0; i < count; i++) {
@@ -90,7 +90,7 @@ if (process.argv[2] === "child") {
     const r = await copy(join(h, "From"), "A", join(h, "To"), { signal: stop.signal, onProgress: p => {
       if (p.phase === "finalizing" && pressed === undefined) { pressed = performance.now(); setTimeout(() => stop.abort(), 20); }
     } });
-    say("stop-in-pass", count, "read-only folders: whole copy", Math.round(performance.now() - began), "ms; after Stop it went on", Math.round(performance.now() - pressed), "ms;", r.kind);
+    say("stop-in-pass", count, "read-only folders: whole copy", Math.round(performance.now() - began), "ms; after Stop it went on", Math.round(performance.now() - pressed), "ms;", r.kind, "notKept", JSON.stringify(r.notKept), "| left 0700:", (await readdir(join(h, "To/A"))).filter(n => (statSync(join(h, "To/A", n)).mode & 0o7777) === 0o700).length);
   }
   // 5. The original made private while it is copied.
   {
