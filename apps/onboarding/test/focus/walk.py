@@ -127,14 +127,14 @@ class Setup:
         if host.name == "ours":
             insp = inspect_path(os.path.join(host.work, "inspect.sock"))
             host.start(dict(env, KIT_INSPECT=insp, KIT_SHELL="1", DO_NOT_TRACK="1", RUNE_CPU_FIRST="only"))
-            self.a, self.tree = None, Inspect(insp).tree
+            self.a, self.inspect = None, Inspect(insp)
             if not wait(lambda: self.has_page(), 60):
-                raise RuntimeError("the setup drew no panel")
+                raise RuntimeError("the setup drew no panel: " + open(host.log_path, errors="replace").read()[-2500:])
         else:
             self.a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=APP, env=dict(env, **host.env()))
             self.a.wait_first_frame(60)
             self.a.wait_sockets()
-            self.tree = self.a.tree
+            self.inspect = self.a.inspect
 
     def stop(self):
         if self.a:
@@ -150,7 +150,7 @@ class Setup:
         return [n.get("label") for n in self.nodes() if n.get("role") == "alert"]
 
     def nodes(self):
-        out, stack = [], [self.tree()]
+        out, stack = [], [self.inspect.tree()]
         while stack:
             n = stack.pop()
             out.append(n)
@@ -171,6 +171,17 @@ class Setup:
 
     def say(self, step):
         print(f"STEP {self.host.name} {step}: keyboard at {self.focused()}", flush=True)
+
+    def starts(self, name, step, want):
+        """Where the keyboard is as a panel comes. `want`: an id, or None for nothing."""
+        there = wait(lambda: (want in self.at()) if want else not self.at(), 3)
+        check(f"setup-focus.{self.host.name}.starts.{step}", bool(there), {"panel": name, "want": want, "keyboard": self.focused()})
+
+    def picture(self, name):
+        """A panel as it comes, among the job's files. Only for panels that hold nothing secret."""
+        folder = os.environ.get("KIT_JOB_FILES")
+        if folder:
+            self.inspect.snapshot(os.path.join(folder, f"{self.host.name}-{name}.png"), surface="setup")
 
     def page(self, name, then=0.9):
         """Waits for a panel, and past the half second in which nothing on it confirms."""
@@ -209,19 +220,27 @@ class Setup:
     # The way to Privacy, by Tab and Space or Return.
     def to_privacy(self):
         self.page("welcome")
+        self.starts("welcome", "welcome", None)
+        self.picture("welcome")
         self.tab_order("welcome")
         self.tab_to("setup-start")
         self.keys.key("space")
         self.page("language")
+        self.starts("language", "language", "setup-language")
+        self.picture("language")
         self.tab_order("language")
         wait(lambda: "disabled" not in ((self.node("setup-next") or {}).get("states") or []), 5)
         self.tab_to("setup-next")
         self.keys.key("space")
         self.page("network")
+        self.starts("network", "network", "setup-network")
+        self.picture("network")
         self.tab_order("network")
         self.tab_to("setup-next")
         self.keys.key("Return")
         self.page("zone")
+        self.starts("zone", "zone", "setup-city")
+        self.picture("zone")
         self.tab_order("zone")
         self.tab_to("setup-city")
         self.keys.text("utc")
@@ -233,6 +252,12 @@ class Setup:
         self.tab_to("setup-next")
         self.keys.key("space")
         self.page("privacy")
+        self.starts("privacy", "privacy", "setup-location")
+        self.picture("privacy")
+        # The Space that confirmed the panel before switched nothing here.
+        switch = self.node("setup-location") or {}
+        check(f"setup-focus.{self.host.name}.privacy.untouched", "checked" in (switch.get("states") or []),
+              {"states": switch.get("states")})
 
     def arrives(self, name):
         """On the account panel, Full name has the keyboard and takes what is typed."""
@@ -296,6 +321,7 @@ def computer(host):
         s.tab_to("setup-next")
         s.keys.key("space")
         s.page("recovery")
+        s.starts("recovery", "recovery", "setup-kept")
         s.tab_order("recovery")
         s.tab_to("setup-back")
         s.keys.key("space")
@@ -336,9 +362,11 @@ def wifi_password(host):
         s.tab_to("setup-back", shift=True)
         s.keys.key("space")
         s.page("language")
+        s.starts("language", "back-to-language", "setup-language")
         s.tab_to("setup-back", shift=True)
         s.keys.key("space")
         s.page("welcome")
+        s.starts("welcome", "back-to-welcome", "setup-start")
     finally:
         s.stop()
 
@@ -347,6 +375,7 @@ def personal(host):
     s = Setup(host, "personal")
     try:
         s.page("personal", then=1.5)
+        s.starts("personal", "personal", None)
         s.tab_order("personal")
     finally:
         s.stop()
