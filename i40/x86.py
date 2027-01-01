@@ -40,7 +40,7 @@ try:
         lib.push_file(v, src, f"/run/g7/{dst}")
     guest("chmod 644 /run/g7/*.py")
     D = Desk(guest, q, str(out))
-    runpy.run_path(f"{HERE}/{scenario}", init_globals={"D": D, "OUT": str(out)}, run_name="scenario")
+    runpy.run_path(f"{HERE}/{scenario}", init_globals={"D": D, "OUT": str(out), "V": v, "LIB": lib}, run_name="scenario")
 except Exception:  # noqa: BLE001
     traceback.print_exc()
     code = 1
