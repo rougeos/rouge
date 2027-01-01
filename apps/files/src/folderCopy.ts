@@ -411,7 +411,7 @@ export function folderCopier(ops: typeof kit = kit) {
       }
       const child = await openChild(source, entry.name, entry.identity);
       if (!child.folder) {
-        lose(path, child.problem);
+        if (child.problem !== "missing" || counted.get(pathKey(path))?.length !== 0) lose(path, child.problem);
         return;
       }
       try {
