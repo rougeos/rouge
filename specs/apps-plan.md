@@ -35,7 +35,7 @@
 2. Opening a document from Files (T2992, `kit/t2992-on90`).
 3. The Trash view with Put Back (T2885, `kit/t2885-on90`). Whichever of 2 and 3 lands second comes from `kit/t2885-t2992-join`.
 4. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
-5. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`), with removing one (T3041, `kit/t3041-remove`).
+5. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`), with removing one (T3041, `kit/t3041-remove`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
 6. Open in Software, and looking for updates (T3034, `kit/t3034-t3039-join`). OS then allows Software to start an app (T3036).
 
 A design of what an installed app may use, on its page in Software, follows (T3053). Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
