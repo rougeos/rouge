@@ -80,7 +80,7 @@ def at_once():
 def command_keyboard():
     p.open_files()
     p.sidebar("Documents")
-    d.sh("printf '{\\"shortcutKey\\":\\"command\\"}\\n' > ~/config/desktop/keyboard.json")
+    d.sh('echo \'{"shortcutKey":"command"}\' > ~/config/desktop/keyboard.json')
     time.sleep(5)
     for chord in ("backspace", "ctrl+backspace"):
         before = d.disk()
@@ -111,7 +111,7 @@ def command_keyboard():
     time.sleep(1)
     d.shot("command-row-menu")
     d.key("esc")
-    d.sh("printf '{\\"shortcutKey\\":\\"control\\"}\\n' > ~/config/desktop/keyboard.json")
+    d.sh('echo \'{"shortcutKey":"control"}\' > ~/config/desktop/keyboard.json')
     time.sleep(4)
     p.close_all()
 
