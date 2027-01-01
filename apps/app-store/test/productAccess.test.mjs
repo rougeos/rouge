@@ -155,7 +155,7 @@ test("T2891 a product page names the folders that the offered build asks for", a
   assert.match(mixed.text(), /you’ll be asked about notifications\./);
 
   const many = await render(t, { look: { asks: ["files"], permissions: refusedHome, folders: [
-    downloads, documents, { name: "xdg-pictures", level: "read" }, { name: "~/user/Projects", level: "read" },
+    downloads, documents, { name: "xdg-pictures", level: "read" }, { name: "~/files/Projects", level: "read" },
   ] } });
   assert.match(many.text(), /Use files in 4 of your folders.*See and change: Downloads.*Only see: Documents, Pictures, and Projects/s);
   await many.toggle();

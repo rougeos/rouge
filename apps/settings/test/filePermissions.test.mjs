@@ -39,7 +39,7 @@ const { useAppPermissions, PermissionsPage, fake, Fakes, Select, appsService } =
 const DOWNLOADS = { name: "xdg-download", level: "write" };
 const DOCUMENTS = { name: "xdg-documents", level: "read" };
 const VIDEOS = { name: "xdg-videos", level: "write" };
-const EVERY_READ = { name: "user", level: "read" };
+const EVERY_READ = { name: "files", level: "read" };
 const word = ({ name, level }) => `folder:${level === "write" ? "rw" : "ro"}:${name}`;
 
 const id = "app.example.One";
@@ -263,7 +263,7 @@ test("a yes to one folder is part of a build that now asks for all", async t => 
 });
 
 // A name from a package: long, with a character that turns the direction of writing.
-const ODD = { name: "~/user/" + "Long ".repeat(9) + "\u202eeman: odd", level: "write" };
+const ODD = { name: "~/files/" + "Long ".repeat(9) + "\u202eeman: odd", level: "write" };
 
 test("a long or odd folder name is saved as it is and drawn clean", async t => {
   const { row, choose, saves } = await fixture(t, { access: { folders: [ODD] }, said: { files: true } });
