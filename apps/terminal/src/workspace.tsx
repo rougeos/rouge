@@ -368,18 +368,29 @@ export const Workspace: FC<WorkspaceProps> = props => {
           {column.panes.map(pair => {
             const shell = shells.get(keyOf(pair));
             const isSelected = pair.session === tab.activePane;
+            const activate = () => {
+              if (!isSelected && !isBusy) {
+                updateTab({ ...tab, activePane: pair.session });
+              }
+            };
+            // CommandContextMenu asks for its items as a right press opens it, and says nothing
+            // else of the opening. The pane that was pressed is the one its commands act on.
+            const menuItems = () => {
+              activate();
+              return EDIT_ITEMS;
+            };
             return (
               <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected}
                 onFocusWithin={hasFocus => {
                   if (hasFocus) {
                     keyboardAt.current = "shell";
                   }
-                  if (hasFocus && !isSelected && !isBusy) {
-                    updateTab({ ...tab, activePane: pair.session });
+                  if (hasFocus) {
+                    activate();
                   }
                 }}>
                 {shell && (
-                  <CommandContextMenu label={EDIT_TITLE} items={EDIT_ITEMS} shouldFill testID={`terminal-menu-${pair.session}`}>
+                  <CommandContextMenu label={EDIT_TITLE} items={menuItems} shouldFill testID={`terminal-menu-${pair.session}`}>
                     <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
                       textSize={11} focusRequest={focusRequest} isInactive={!isSelected} onRefresh={refresh} />
                   </CommandContextMenu>
