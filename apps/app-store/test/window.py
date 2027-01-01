@@ -2,6 +2,7 @@
 Back goes back with the field in use and without, and Close Window and Quit end the app from both.
 Open and Check for Updates are pressed by the keyboard (T3034). Then the same on our desktop, under our
 compositor, where the key is Command (T1796): UNJUDGED without its binary (KIT_COMPOSITOR)."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -85,7 +86,8 @@ def keys(app):
 
 def says(app, words):
     app.inspect.idle(3)
-    return any(words in str(n.get("label", "")) for n in nodes(app.tree()))
+    # A tile says its status in its description, a page in a line of its own.
+    return words in json.dumps(app.tree(), ensure_ascii=False)
 
 
 def tab_to(app, label):
