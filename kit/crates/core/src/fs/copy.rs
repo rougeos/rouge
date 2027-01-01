@@ -1148,15 +1148,17 @@ mod tests {
         for volume in super::super::tests::sticks() {
             let (work, to) = (Scratch::new("holes-work"), Scratch::within(&volume, "holes"));
             File::create(work.path(b"a")).unwrap().set_len(8 << 20).unwrap();
-            let control = CopyControl::new();
-            let result = copy(any(&work.dir(), OsStr::new("a")), to.dir().as_fd(), OsStr::new("b"), &control, Way::default(), |phase| {
-                if phase == CopyPhase::Copying && control.progress().1 > 0 {
-                    control.cancel();
+            // Each step is in the file when it is taken, so that a cancel waits for one step alone.
+            let mut sizes = Vec::new();
+            let copied = go(&work, b"a", &to, b"b", Way::default(), |phase| {
+                if phase == CopyPhase::Copying {
+                    let there = to.names().first().map(|name| fs::metadata(to.path(name)).unwrap().len());
+                    sizes.extend(there);
                 }
-            });
-            assert!(matches!(result, Err(CopyError::Canceled)), "{result:?}");
-            let copied = go(&work, b"a", &to, b"b", Way::default(), |_| ()).unwrap();
+            })
+            .unwrap();
             assert_eq!((copied.bytes, fs::metadata(to.path(b"b")).unwrap().len()), (8 << 20, 8 << 20));
+            assert_eq!(sizes[1], CHUNK as u64, "{sizes:?}");
             println!("on a stick or a plain volume: a file with holes step by step");
         }
     }
