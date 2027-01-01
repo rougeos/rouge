@@ -175,9 +175,9 @@ function host(t, answer = () => delivered) {
   return sent;
 }
 
-async function browser(t, view = "list", { rows = ROWS, home = HOME } = {}) {
+async function browser(t, view = "list", { rows = ROWS, home = HOME, within = [] } = {}) {
   let listing = { entries: rows };
-  const inner = { entries: [] };
+  const inner = { entries: within };
   const listeners = new Set();
   const cache = {
     home: home ?? undefined,
@@ -282,7 +282,7 @@ for (const view of ["list", "icons", "columns"]) {
   });
 }
 
-for (const view of ["list", "icons"]) {
+for (const view of ["list", "icons", "columns"]) {
   test(`${view}: a double press opens the file, and two while it is on its way open it once`, async t => {
     const first = Promise.withResolvers();
     const sent = host(t, () => first.promise);
@@ -478,4 +478,114 @@ test("of several files, Open With is asked about those that need it, once", asyn
   await b.command();
   assert.deepEqual(b.asking().paths, [path(other.name)]);
   assert.deepEqual(b.message(), []);
+});
+
+// Columns. A press on a row is its selection, and the second of a double press is the selection and
+// then the row's onOpen, each press in a turn of its own. Assistive technology's Open is one turn.
+const within = [{ name: "Song.txt", kind: "file" }, { name: "Notes.txt", kind: "file" }];
+const inside = name => Buffer.from(`${HOME}/${folder.name}/${name}`);
+
+function columns(t, b) {
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
+  const press = (index, key) => act(() => b.ui.column(index).onSelectionChange([key]));
+  const second = (index, key) => act(() => { b.ui.column(index).onSelectionChange([key]); b.ui.column(index).onOpen([key]); });
+  return {
+    press, second,
+    open: second,
+    wait: () => { now += 1000; },
+  };
+}
+
+test("columns: a double press opens the file once, and gives the pressed row alone", async t => {
+  const sent = host(t);
+  const b = await browser(t, "columns");
+  const c = columns(t, b);
+  await b.select(picture.name, other.name);
+  await c.press(0, other.name);
+  await c.second(0, other.name);
+  assert.deepEqual(sent.map(request => request.paths), [[path(other.name)]]);
+  assert.deepEqual(b.browser.get().selected, [other.name]);
+});
+
+test("columns: a double press on a folder moves into it, and does nothing twice", async t => {
+  const sent = host(t);
+  const b = await browser(t, "columns", { within });
+  const c = columns(t, b);
+  await c.press(0, folder.name);
+  assert.equal(b.browser.get().path, "", "one press shows its pane and stays");
+  const before = b.ui.focusedPanes().length;
+  await c.second(0, folder.name);
+  assert.equal(b.browser.get().path, folder.name);
+  assert.deepEqual(b.ui.focusedPanes().slice(before), ["files-columns-1-pane"], "the keyboard is in its pane");
+  assert.equal(sent.length, 0);
+});
+
+test("columns: only a folder and a file that can be handed over are offered Open", async t => {
+  host(t);
+  const b = await browser(t, "columns", { within });
+  const offered = (index, name) => b.ui.column(index).isOpenable({ id: name });
+  assert.deepEqual([picture, folder, link].map(row => offered(0, row.name)), [true, true, false]);
+  await b.select(folder.name);
+  assert.equal(offered(1, within[0].name), true, "in the column of the folder shown");
+  const disk = await browser(t, "columns", { home: null, within });
+  assert.deepEqual([picture, folder].map(row => disk.ui.column(0).isOpenable({ id: row.name })), [false, true]);
+  await disk.select(folder.name);
+  assert.equal(disk.ui.column(1).isOpenable({ id: within[0].name }), false);
+});
+
+test("columns: a column to the left opens from its own folder", async t => {
+  for (const [name, run] of [
+    ["a double press", async c => { await c.press(0, picture.name); await c.second(0, picture.name); }],
+    ["assistive technology", async c => { await c.open(0, picture.name); }],
+  ]) {
+    await t.test(name, async t => {
+      const sent = host(t);
+      const b = await browser(t, "columns", { within });
+      const c = columns(t, b);
+      await b.select(folder.name);
+      await b.command();
+      assert.equal(b.browser.get().path, folder.name);
+      c.wait();
+      await run(c);
+      assert.deepEqual(sent.map(request => request.paths), [[path(picture.name)]]);
+      assert.equal(b.browser.get().path, "");
+    });
+  }
+});
+
+test("columns: the column of the folder shown opens from that folder", async t => {
+  const sent = host(t);
+  const b = await browser(t, "columns", { within });
+  const c = columns(t, b);
+  await c.press(0, folder.name);
+  c.wait();
+  await c.open(1, within[0].name);
+  assert.deepEqual(sent.map(request => request.paths), [[inside(within[0].name)]]);
+});
+
+test("columns: a second press that lands on something else opens nothing", async t => {
+  await t.test("another row, after a left column became the current one", async t => {
+    const sent = host(t);
+    const b = await browser(t, "columns", { within });
+    const c = columns(t, b);
+    await b.select(folder.name);
+    await b.command();
+    c.wait();
+    await c.press(0, picture.name);
+    await c.second(0, other.name);
+    assert.equal(sent.length, 0);
+    c.wait();
+    await c.press(0, other.name);
+    await c.second(0, other.name);
+    assert.deepEqual(sent.map(request => request.paths), [[path(other.name)]], "a later double press opens");
+  });
+  await t.test("a row of the column that the first press showed", async t => {
+    const sent = host(t);
+    const b = await browser(t, "columns", { within });
+    const c = columns(t, b);
+    await c.press(0, folder.name);
+    await c.second(1, within[0].name);
+    assert.equal(sent.length, 0);
+  });
 });

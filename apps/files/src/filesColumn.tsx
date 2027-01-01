@@ -18,6 +18,8 @@ export interface FilesColumnProps {
   readonly emptyText?: Text;
   readonly emptyContent?: ReactNode;
   readonly testID: string;
+  readonly isOpenable: (key: string) => boolean;
+  readonly onOpen: (keys: string[]) => void;
   readonly onSelect?: (keys: string[]) => void;
 }
 
@@ -32,7 +34,7 @@ export interface FilesColumnProps {
 //
 
 export const FilesColumn: FC<FilesColumnProps> = props => {
-  const { contentKey, title, rows, selected, edit, shouldAutoFocus, emptyText, emptyContent, testID, onSelect } = props;
+  const { contentKey, title, rows, selected, edit, shouldAutoFocus, emptyText, emptyContent, testID, isOpenable, onOpen, onSelect } = props;
   const { direction } = useLocale();
   const arrow = direction === "rtl" ? "‹" : "›";
   const items = useMemo(() => rows.map(row => ({
@@ -57,6 +59,8 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
       shouldAutoFocus={shouldAutoFocus}
       edit={edit}
       testID={testID}
+      isOpenable={item => isOpenable(item.id)}
+      onOpen={onOpen}
       onSelectionChange={onSelect}
     />
   );

@@ -17,7 +17,10 @@ export interface FilesNeighborProps {
   readonly sort: TableSort;
   readonly testID: string;
   readonly ref: Ref<() => void>;
+  readonly hasFileOpening: boolean;
   readonly onVisit: NavigationController["go"];
+  readonly onPress: (keys: readonly string[]) => void;
+  readonly onOpen: (keys: readonly string[]) => void;
 }
 
 //
@@ -31,7 +34,7 @@ export interface FilesNeighborProps {
 //
 
 export const FilesNeighbor: FC<FilesNeighborProps> = props => {
-  const { path, parent, child, sort, testID, ref, onVisit } = props;
+  const { path, parent, child, sort, testID, ref, hasFileOpening, onVisit, onPress, onOpen } = props;
   const { snapshot, byteTitle, rows, byName, select } = useFolderColumn(path, sort.direction, onVisit, parent);
   const title = byteTitle || path.split("/").at(-1) || t`Files`;
   const selected = child && byName.get(child)?.kind === "directory" ? [child] : [];
@@ -48,7 +51,15 @@ export const FilesNeighbor: FC<FilesNeighborProps> = props => {
       selected={selected}
       emptyText={emptyText}
       testID={testID}
-      onSelect={select}
+      isOpenable={key => {
+        const kind = byName.get(key)?.kind;
+        return kind === "directory" || kind === "file" && hasFileOpening;
+      }}
+      onOpen={onOpen}
+      onSelect={keys => {
+        onPress(keys);
+        select(keys);
+      }}
     />
   );
 };
