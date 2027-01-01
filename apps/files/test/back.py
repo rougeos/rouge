@@ -50,6 +50,21 @@ def places(desk):
     return [(w["x"], w["y"], w["width"], w["height"], w["focused"], w["title"]) for w in desk.mapped()]
 
 
+def settled(pred, desk, timeout=10, still=1.5):
+    """`pred()` holds, and has held for `still` seconds with no window moved: what is right for a
+    moment only does not count (T3057)."""
+    since, was = None, None
+
+    def now():
+        nonlocal since, was
+        here = places(desk) if pred() else None
+        if here is None or here != was:
+            since, was = time.monotonic(), here
+        return here is not None and time.monotonic() - since >= still
+
+    return bool(wait_for(now, timeout, .05))
+
+
 def contents(app, window, name, selected=None):
     table = find(app.inspect.call("tree", surface=window), "files-table-list") or {}
     items = [item for item in walk(table) if item.get("role") == "row"]
@@ -136,7 +151,7 @@ def quit_and_back(root, desk, app):
             return (places(desk) == before and set(app.inspect.call("window")["windows"]) == {first, second}
                     and contents(app, first, "first", True) and contents(app, second, "Work", True))
 
-        returned = wait_for(back, 10, .05)
+        returned = settled(back, desk)
         check(f"files-restore.quit-{way}.back", returned and opened(root) == was,
               {"was": was, "rows": opened(root), "before": before, "now": places(desk)})
         if not returned:
@@ -191,7 +206,7 @@ def run(root, multiple):
                 return (places(desk) == before and set(app.inspect.call("window")["windows"]) == {first, second}
                         and contents(app, first, "first", True) and contents(app, second, "Work", True))
 
-            is_shown = wait_for(both, 10, .05)
+            is_shown = settled(both, desk)
         else:
             is_shown = shows(app, desk, "Work", ["first"])
         check(f"{tag}.back", is_shown and opened(root) == was and wait_for(lambda: desk.coming() == [], 5, .02),

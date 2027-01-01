@@ -17,9 +17,16 @@ interface Invocation {
   readonly press: Press | undefined;
 }
 
+/** A folder the window has just gone to and not yet rendered: a column's Open visits and opens at once. */
+export interface OpenFolder {
+  readonly path: string;
+  readonly snapshot: FolderSnapshot | undefined;
+  readonly byName: ReadonlyMap<string, FolderEntry>;
+}
+
 export interface OpenRowController {
   readonly opening: OpenItemController;
-  readonly invoke: (keys: readonly string[]) => void;
+  readonly invoke: (keys: readonly string[], folder?: OpenFolder) => void;
 }
 
 // Table selects, then invokes a single row before the new selection renders.
@@ -41,11 +48,12 @@ export const useOpenRow = controller(function useOpenRow(
   const [pending, setPending] = useState<Invocation>();
   const current = useRef<typeof invoke | undefined>(undefined);
 
-  function invoke(keys: readonly string[]) {
-    if (closed?.aborted || current.current !== invoke || keys.length !== 1 || !snapshot || snapshot.error) return;
+  function invoke(keys: readonly string[], folder: OpenFolder = { path, snapshot, byName }) {
+    if (closed?.aborted || current.current !== invoke || keys.length !== 1
+      || !folder.snapshot || folder.snapshot.error) { return; }
     const next = get();
-    const item = byName.get(keys[0]);
-    if (next?.path !== path || next.selected.length !== 1 || next.selected[0] !== keys[0]
+    const item = folder.byName.get(keys[0]);
+    if (next?.path !== folder.path || next.selected.length !== 1 || next.selected[0] !== keys[0]
       || !item || (item.kind !== "file" && item.kind !== "directory")) return;
     // A busy row can receive its reply before this turn commits.
     if (item.kind === "file" && item === row && !opening.canOpen) return;
@@ -53,7 +61,7 @@ export const useOpenRow = controller(function useOpenRow(
     if (queued.current === next) return;
     const press = item.kind === "file" ? takePress() : undefined;
     queued.current = next;
-    setPending({ closed, state: next, home, row: item, snapshot, press });
+    setPending({ closed, state: next, home, row: item, snapshot: folder.snapshot, press });
   }
 
   useLayoutEffect(() => {

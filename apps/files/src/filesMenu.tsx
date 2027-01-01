@@ -2,7 +2,7 @@ import { useState, type FC, type ReactNode } from "react";
 import { useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { ContextMenu, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
-import { MoveToTrash, Rename } from "./commands.ts";
+import { MoveToTrash, Open, Rename } from "./commands.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
 import type { DockFoldersController } from "./useDockFolders.ts";
@@ -31,6 +31,10 @@ interface FilesMenuProps {
     readonly listing: FolderSnapshot;
     readonly action: DockFoldersController["action"];
   };
+  readonly open?: {
+    readonly canOpen: (keys: readonly string[]) => boolean;
+    readonly onOpen: (keys: readonly string[]) => void;
+  };
   readonly testID: string;
   readonly children: ReactNode;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
@@ -42,7 +46,7 @@ interface FilesMenuProps {
 //
 
 export const FilesMenu: FC<FilesMenuProps> = props => {
-  const { byName, trash, hasListFocus, dock, testID, children, onRename, onRenameSelection } = props;
+  const { byName, trash, hasListFocus, dock, open, testID, children, onRename, onRenameSelection } = props;
   // Return belongs to the listing's focus scope. A menu can target a different row.
   useCommandHandler(Rename, () => onRenameSelection?.(), { isEnabled: !!onRenameSelection });
   const rename = useCommand(Rename);
@@ -55,6 +59,8 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
     isEnabled: !!hasListFocus && !opened && !!trash?.canMove,
   });
   const move = useCommand(MoveToTrash);
+  const openCommand = useCommand(Open);
+  const canOpen = (keys: readonly string[]) => isCurrent && !!open?.canOpen(keys);
   const canMove = (keys: readonly string[]) => isCurrent && (!opened || opened.selection === trash?.selection)
     && trash?.canMoveItems(keys);
   const canRename = (keys: readonly string[]) =>
@@ -80,6 +86,9 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
       label={t`File Actions`}
       entries={keys => {
         const entries: MenuEntry[] = [];
+        if (canOpen(keys)) {
+          entries.push({ value: "open", label: openCommand.title, shortcut: openCommand.shortcut });
+        }
         if (canRename(keys)) {
           entries.push({ value: "rename", label: rename.title, shortcut: rename.shortcut });
         }
@@ -95,6 +104,10 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
       shouldFill
       testID={testID}
       onAction={(value, keys) => {
+        if (value === "open") {
+          if (canOpen(keys)) { open?.onOpen(keys); }
+          return;
+        }
         if (value === "rename" && canRename(keys)) {
           onRename?.(keys);
           return;

@@ -91,7 +91,11 @@ async function preview(t, screen = Actions.render()) {
   return {
     table, field, host, focus: native.focus, registry, focusPane,
     sidebar: () => tree.root.findByType(Sidebar).props,
-    menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
+    // Every column has a menu: the one of the window's folder has its list take the keyboard.
+    menu: () => {
+      const menus = tree.root.findAllByType(ContextMenu).filter(menu => menu.props.testID.endsWith("-context"));
+      return (menus.find(menu => menu.findAllByType(List).some(list => list.props.shouldAutoFocus)) ?? menus[0]).props;
+    },
     sidebarMenu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID === "files-sidebar-folder-menu").props,
     hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
@@ -573,7 +577,7 @@ for (const view of ["list", "icons", "columns"]) {
       assert.deepEqual(ui.menu().entries(keys), []);
       await act(() => ui.menu().onAction("rename", keys));
     }
-    assert.equal(ui.menu().entries(["Music"])[0].value, "rename");
+    assert.deepEqual(ui.menu().entries(["Music"]).map(item => item.value), ["open", "rename"]);
     assert.deepEqual(ui.menu().entries(["Lake.jpg"]).map(item => String(item.label)), ["Rename"]);
     assert.deepEqual(browser.get().selected, ["Old.txt"]);
     assert.equal(prepareRename.mock.callCount(), 0);
@@ -1075,7 +1079,7 @@ test("the Dock preview changes only its sample, in the list and sidebar together
   const ui = await preview(t, KeepInDock.render());
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
   await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Add to Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Add to Dock"]);
   await pick(ui.menu(), "addToDock", "Downloads");
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
   assert.deepEqual(ui.table().selected, ["Documents"]);
@@ -1090,20 +1094,20 @@ test("both menus follow the dock, including a missing helper and a stale Add or 
   await ui.select("Documents");
   const before = browser.get();
   const favorites = ui.sidebar().sections[0].items;
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename"]);
   await away();
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), []);
   await show([{ word: "downloads" }]);
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Remove from Dock"]);
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
   for (const key of ["/", "disk-d", "Work", "Note"]) assert.deepEqual(labels(ui.sidebarMenu(), key), []);
   for (const keys of [[], ["Alias"], ["Work", "Downloads"], ["gone"]]) assert.deepEqual(labels(ui.menu(), ...keys), []);
   assert.deepEqual(labels(ui.menu(), "Note"), ["Rename"]);
   await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Remove from Dock"]);
   await show([]);
   await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Add to Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Add to Dock"]);
   await pick(ui.menu(), "addToDock", "Downloads");
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Add to Dock"]);
   await show([{ word: "downloads" }]);
@@ -1112,7 +1116,7 @@ test("both menus follow the dock, including a missing helper and a stale Add or 
   // The sidebar's Downloads follows the account, as the dock's does.
   assert.deepEqual(ui.sidebar().sections[0].items.map(item => item.id), ["/", "Work"]);
   assert.deepEqual(labels(ui.sidebarMenu(), "Work"), ["Remove from Dock"]);
-  assert.deepEqual(labels(ui.menu(), "Work"), ["Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Work"), ["Open", "Rename", "Remove from Dock"]);
   await away();
   await pick(ui.menu(), "removeFromDock", "Work");
   assert.deepEqual(writes, [["Downloads", false], ["Downloads", true]]);
@@ -1146,7 +1150,7 @@ test("when the dock is full only removal is available, including from the sideba
   const listing = { entries: [{ name: "Downloads", kind: "directory" }, { name: "Work", kind: "directory" }] };
   const { ui, writes, show } = await dockPreview(t, listing, "Downloads");
   await show([{ word: "downloads" }, ...Array.from({ length: 31 }, (_, i) => ({ path: "Project " + i }))]);
-  assert.deepEqual(labels(ui.menu(), "Work"), ["Rename"]);
+  assert.deepEqual(labels(ui.menu(), "Work"), ["Open", "Rename"]);
   await act(() => ui.host("files-sidebar").onKeyDown({ key: "ContextMenu" }));
   await act(() => ui.host("files-sidebar-folder-menu-menu-removeFromDock").onPress());
   assert.deepEqual(writes, [["Downloads", false]]);
@@ -1161,8 +1165,8 @@ test("a Dock choice uses every byte in its parent and row, and expires with that
   const { browser, ui, writes, show, replace } = await dockPreview(t, listing, "Work/\0fe");
   const path = Buffer.concat([Buffer.from("Work/"), Buffer.of(254, 47, 255)]);
   await show([{ path }]);
-  assert.deepEqual(labels(ui.menu(), "\0ff"), ["Rename", "Remove from Dock"]);
-  assert.deepEqual(labels(ui.menu(), "\\xFF"), ["Rename", "Add to Dock"]);
+  assert.deepEqual(labels(ui.menu(), "\0ff"), ["Open", "Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "\\xFF"), ["Open", "Rename", "Add to Dock"]);
   await pick(ui.menu(), "removeFromDock", "\0ff");
   await act(() => ui.menu().onOpenChange(true));
   await act(() => browser.update({ path: "Other" }));
