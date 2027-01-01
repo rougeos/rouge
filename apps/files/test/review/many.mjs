@@ -2,8 +2,7 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { transferReadings } from "../../src/useTransfers.ts";
-import { home, say, session, tree } from "./common.mjs";
+import { home, say, session, transferReadings } from "./common.mjs";
 
 const count = Number(process.argv[2]);
 const h = await home();

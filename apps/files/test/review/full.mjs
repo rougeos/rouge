@@ -17,11 +17,11 @@ let bad = 0;
 const filler = join(small, "filler");
 for (let room = 0; room <= total + 1_500_000; room += 61_440) {
   await rm(filler, { force: true });
+  const to = await mkdtemp(join(small, "to-"));
   execFileSync("sync");
   const { bavail, bsize } = await statfs(small);
   const fill = Math.max(0, bavail * bsize - room);
   try { execFileSync("fallocate", ["-l", String(fill), filler]); } catch {}
-  const to = await mkdtemp(join(small, "to-"));
   let r;
   try { r = await copy(join(h, "From"), "A", to); } catch (e) { r = { kind: "threw " + e.code }; }
   kinds[r.kind] = (kinds[r.kind] ?? 0) + 1;

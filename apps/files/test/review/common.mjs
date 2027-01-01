@@ -15,11 +15,11 @@ await mkdir(root, { recursive: true });
 export const dir = await mkdtemp(join(root, "review-"));
 const bundle = join(dir, "state.mjs");
 await build({
-  stdin: { contents: `export { LiveDb } from "@rouge-kit/live-query"; export { FilesWindows } from "./src/windowState.ts";`, resolveDir: app },
+  stdin: { contents: `export { LiveDb } from "@rouge-kit/live-query"; export { FilesWindows } from "./src/windowState.ts"; export { transferReadings } from "./src/useTransfers.ts";`, resolveDir: app },
   outfile: bundle, platform: "node", format: "esm", bundle: true,
   external: ["react", "react/*", "bun:*", "@rouge-kit/react/platform"],
 });
-export const { LiveDb, FilesWindows } = await import(pathToFileURL(bundle).href);
+export const { LiveDb, FilesWindows, transferReadings } = await import(pathToFileURL(bundle).href);
 
 export const say = (...parts) => console.log("PROBE", ...parts);
 
