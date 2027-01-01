@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stage 3, inside `box`: writes the build folder of one target and checks that
-# every source the build will read is there.
+# every source the build will read is there, that the build machine can load what
+# the programs the build runs are linked with, and that the package's list holds.
 #
 #     tools/chromium/box WORK /scripts/configure.sh x64|arm64
 set -euo pipefail
@@ -21,3 +22,6 @@ if [ -n "$missing" ]; then
   printf 'MISSING SOURCES:\n%s\n' "$missing" | head -50
   exit 1
 fi
+# shellcheck disable=SC2086
+python3 -I "$here/libs.py" "$out" $goals
+[ -n "${TARGETS:-}" ] || python3 -I "$here/package.py" "$target" --check
