@@ -363,7 +363,13 @@ def front(files):
 
     def key(code):
         # (Of the window in front alone: a covered one that has something to draw never comes to rest.)
-        app.inspect.idle(5, surface="b" if "Clipboard b" in sway_windows(app) else "a")
+        shown = sway_windows(app)
+        if "Clipboard a" in shown:
+            app.inspect.idle(5, surface="b" if "Clipboard b" in shown else "a")
+        else:
+            # With the first window closed the renderer does not call the other at rest: what follows waits
+            # for its own answer.
+            time.sleep(0.5)
         # (A virtual keyboard says its held modifiers itself: 4 is Control.)
         send_input(f"key {CTRL} down\nmods 4\nkey {code} down\nkey {code} up\nmods 0\nkey {CTRL} up\n")
 
