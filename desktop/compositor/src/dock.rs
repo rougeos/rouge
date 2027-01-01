@@ -21,6 +21,10 @@
 //! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it,
 //!   out of the dock if it was minimized. Of the window that is in front already, it brings the newest
 //!   window in sight that its program made since on another connection, and else does nothing (T2968).
+//!   A window brought so that covers an older one of its program, on another connection, brings that
+//!   one right beneath it: the one used last, and the newest if none of them ever was; none that is out
+//!   of sight. So does an ordinary window of a second connection: a dialog that names no parent cannot
+//!   be told from one.
 //!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
 //!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, a question of
 //!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
@@ -52,6 +56,7 @@ use crate::{
     feed::title_of,
     mode::{Mode, mode_of},
     state::{Comp, client_id, win_id},
+    switcher::used,
 };
 
 /// The windows it is told of, at most.
@@ -268,6 +273,7 @@ impl Comp {
         if !is_moved && front.is_some_and(|f| root_of(&f) == w) {
             if let Some(own) = self.own_since(&w) {
                 self.switcher_to(&own);
+                self.bring_under(&own);
                 self.pointer_recheck = true;
             }
             return;
@@ -279,8 +285,31 @@ impl Comp {
             self.dock_move_begin(&w);
         } else {
             self.switcher_to(&w);
+            self.bring_under(&w);
         }
         self.pointer_recheck = true;
+    }
+
+    /// The window that `w` was made over comes right beneath it: a toolkit's dialog with no parent,
+    /// brought alone, would leave its app's window behind, and the keyboard would go elsewhere as it
+    /// closes. Not Command-Tab's to do, which brings all of an app's windows.
+    fn bring_under(&mut self, w: &Window) {
+        if !self.space.is_in_sight(w) {
+            return;
+        }
+        let Some(under) = self.made_over(w) else { return };
+        let front = self.front_of(&under);
+        self.raise_group(&front);
+        // Over it again, with the keyboard.
+        self.focus_window(w);
+    }
+
+    /// Of the older windows in sight that the program of `w` has on another connection, the one used
+    /// last, and the newest of those never used.
+    fn made_over(&self, w: &Window) -> Option<Window> {
+        let older = self.windows_in_sight().filter(|o| win_id(o) < win_id(w) && root_of(o) == **o);
+        let its = older.filter(|o| client_id(o) != client_id(w) && is_of_same_app(o, w));
+        its.max_by_key(|o| (used(o) != 0, used(o), win_id(o))).cloned()
     }
 
     /// The newest window in sight that the program of `w` has made since it, on another connection:
