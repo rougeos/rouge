@@ -15,9 +15,14 @@ S = {}
 
 
 def flatpak_pid(app):
+    """The app's own sandbox, not one that it makes inside (an editor's helpers have no folders)."""
     out = p.sh("flatpak ps --columns=application,child-pid 2>&1 || true", check=False)
     pids = [l.split()[1] for l in out.splitlines() if l.split()[:1] == [app]]
-    return pids[0] if pids else None
+    if not pids:
+        return None
+    r = p.d.call("root", " ".join(f"grep -qa 'zypak-helper.child' /proc/{i}/cmdline || echo main {i};" for i in pids))
+    main = [l.split()[1] for l in r["out"].splitlines() if l.startswith("main ")]
+    return (main or pids)[0]
 
 
 def app_sees(app):
@@ -97,7 +102,7 @@ def terminal_run(app, tag, words="sh w", new=True):
     focus(app)
     p.sh("rm -f Alpha/ran.txt Beta/ran.txt", check=False)
     p.d.key("ctrl+shift+grave_accent" if new and app == CODE else "ctrl+grave_accent")
-    time.sleep(12)
+    time.sleep(25)
     p.shot(f"{tag}-terminal")
     p.type(words + "\n")
     end = time.monotonic() + 40
@@ -284,19 +289,24 @@ def b5():
         p.d.click(x + w / 2, y + h / 2)
         time.sleep(3)
 
-    radios = [n for n in p.u["shell"] if n[1].startswith("radio") and n[2]]
-    say("choices:", [(n[2], n[4]) for n in radios])
-    for n in radios:
-        if "Alpha" in n[2]:
-            x, y, w, h = n[3]
-            p.d.click(x + w / 2, y + h / 2)
-            time.sleep(1)
-    tap("link-confirm")
-    time.sleep(3)
-    p.shot("link-card-linked")
-    say("card after Link:", [(n[0], n[2]) for n in p.u["shell"] if (n[0] or "").startswith("link-")], [n[2] for n in card() if n[2]])
+    def saved():
+        return p.d.call("root", f"cat /home/g38/apps/{CODE}/rouge-link 2>&1 || true")["out"]
+
+    time.sleep(6)
+    for attempt in ("first", "second", "third"):
+        tap("link-confirm")
+        time.sleep(6)
+        p.ui()
+        p.shot(f"link-card-{attempt}-press")
+        say(f"{attempt} press on Link; card:", [(n[0], n[2]) for n in card() if n[2]], "record:", saved()[-200:])
+        if not any(n[0] == "link-confirm" for n in card()):
+            break
+    verdict("7 one press on Link in the question links the app", attempt == "first" and any(n[0] == "link-start-again" for n in card()), attempt=attempt)
     before = flatpak_pid(CODE)
     if not verdict("7 it offers Start Again", any(n[0] == "link-start-again" for n in card())):
+        if card():
+            tap("link-close")
+        quit_app(CODE)
         return
     tap("link-start-again")
     time.sleep(30)
@@ -310,7 +320,17 @@ def b5():
     quit_app(CODE)
 
 
+def no_card():
+    p.ui()
+    if any(n[0] == "link-close" for n in p.u["shell"]):
+        x, y, w, h = next(n for n in p.u["shell"] if n[0] == "link-close")[3]
+        say("a link question was still open; closed")
+        p.d.click(x + w / 2, y + h / 2)
+        time.sleep(2)
+
+
 def b6():
+    no_card()
     # Zed: linked to both, then the first taken away while it runs.
     switch("Alpha", ZED, "zed-link-alpha")
     confirm("Alpha", ZED, "zed-link-alpha")
@@ -348,6 +368,7 @@ def b6():
 
 def b7():
     # Developer Mode off while a linked editor runs.
+    no_card()
     p.open_settings()
     p.open_environment(S["Alpha"]["id"])
     if "checked" not in (p.node(f"{ENVS}-{CODE}")[4] or []):
