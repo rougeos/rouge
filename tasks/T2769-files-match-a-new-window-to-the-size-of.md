@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T10:48Z
+updated: 2027-01-01T12:17Z
 blocked: Verify two different sizes with the menu, shortcut and dock on both processors. Check both close orders and the restored sizes. The Mac team has the Air steps.
 parent: T1709
 ---
@@ -64,3 +64,6 @@ The Mac coordinator reported this on the M1 Air with image 28. A person who resi
   - arm64 not run yet. Report: build/apps/image39-files.md.
 - 2027-01-01T10:48Z Image 39, x86_64: sign-out and sign-in bring both windows back with folder, size and place. A new window takes the size of the one in front, and both close orders keep the last closed size.
   - After Quit the windows do not come back. That is a task of its own (T3033), and needs a word from Kit (T3032).
+- 2027-01-01T12:12Z Seen on the M1 Air with image 39: two windows of Files keep two sizes side by side. After Quit they do not come back (T3033), which is repaired in desktop 91; the rest of this check waits for image 41.
+- 2027-01-01T12:16Z i39-files, TEST image 39 arm64: same as x86_64. Sign-out and sign-in bring both windows back (twice), new window size and both close orders pass; after Quit one Home window (known, T3033).
+- 2027-01-01T12:17Z arm64 is checked on image 39 too, in a virtual Mac: after signing out and in, both windows of Files come back with their folder, size and place, twice. What is left is the return after Quit (T3033), on image 41.

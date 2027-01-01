@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:15Z
+updated: 2027-01-01T11:44Z
 parent: T2983
 ---
 
@@ -24,7 +24,7 @@ Coordinate exact paths and cutover timing with OS (T2983) and Apps:
 ## Done when
 
 - [x] Update all Kit and desktop code, tests, and prompts from ~/user + /home/.volume/<uid> to ~/files + ~/trash
-- [ ] Coordinate paired landing with OS (T2983) and Apps so images cut over cleanly
+- [x] Coordinate paired landing with OS (T2983) and Apps so images cut over cleanly
 
 ## Log
 
@@ -51,3 +51,6 @@ Coordinate exact paths and cutover timing with OS (T2983) and Apps:
 - 2027-01-01T11:15Z checked: Update all Kit and desktop code, tests, and prompts from ~/user + /home/.volume/<uid> to ~/files + ~/trash
 - 2027-01-01T11:15Z On main with desktop 90 (411d25c039). No code of the framework or the desktop reads the old folders any more.
   - The base's half comes with image 40. This closes when that image is on main and was looked at.
+- 2027-01-01T11:44Z checked: Coordinate paired landing with OS (T2983) and Apps so images cut over cleanly
+- 2027-01-01T11:44Z Both halves are on main: desktop 90 (411d25c039) and image 40 (4699e2b22a), tested together in run 53119802786. Kit's readers pass on the new base.
+  - It is done once image 40 was looked at on an installed machine.

@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:15Z
+updated: 2027-01-01T11:46Z
 parent: T2726
 ---
 
@@ -38,3 +38,5 @@ Repair in Settings: its header is the part of the bar that a person sees, so it 
 - 2027-01-01T09:21Z Kit has taken 57ff80bd50 whole, with the part that runs the check, into desktop 90's last tree. It lands with 90. Then it is looked at on an installed image.
 - 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
 - 2027-01-01T11:15Z On main with desktop 90 (411d25c039). What is left is to see it on an installed image, which is image 40.
+- 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T11:46Z i40-settings: looking at Back on installed image 40 (x86_64, run 53133960197).

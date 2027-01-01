@@ -5,7 +5,7 @@ status: in-progress
 owner: t3006-web-cursors
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T09:39Z
+updated: 2027-01-01T11:21Z
 ---
 
 ## Goal
@@ -47,3 +47,8 @@ This applies to our current web view and is a hard requirement for the from-sour
   - pixels are BGRA with colour already multiplied by alpha (half red came as 0,0,128,128);
   - size and hot spot are in the picture's pixels, with the image-set factor beside them (2x: '5 7' came as 10,14), the same on a 1x and a 2x screen;
   - the engine takes up to 128 points a side (128 px at 1x, 256 px at 2x) and gives the page's next cursor past that (129, 200, 256 and 258 at 2x).
+- 2027-01-01T11:20Z t3006-page-picture: kit run 53123723616 (2ffcaa2470) is red only in behaviour-7 arm64, password-call.ends, a known fault of main and not ours.
+  - The pointer picture's own check is a hosted job: on arm64 (gh-53125984642) the unit bounds are each seen red, but 7 of its screen cases fail at 1x and at 2x with the code as it is; reading them now.
+  - Left: fix those, see each screen rule red on arm64 and x86_64, a last kit run, report.
+- 2027-01-01T11:21Z t3006-page-picture: every screen rule was seen red on arm64 (gh-53125984642). The failures with the code as it is were the check's own (a box unreachable while the page is clipped, edge pictures larger than the engine keeps there); fixed in f6ac7661af.
+  - Waiting on the screen runs gh-53131235087 (arm64) and gh-53131248086 (x86_64), about 45 min; then a last kit run and the report.

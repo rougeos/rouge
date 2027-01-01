@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-30T19:23Z
+updated: 2027-01-01T12:02Z
 ---
 
 ## Goal
@@ -106,3 +106,7 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
 - 2026-12-30T19:23Z Ran live bare-metal power-bench.py (standard 60 s profile: static-idle, idle-audit, wkdm-zram) on 1.20261230.10080 (rev10, local untracked artifact in build/t2274/power-bench-rev10.json):
   - Confirmed 0.0 GPU IRQ/s at idle and verified WKDM zram throughput wins over zstd on structured and incompressible workloads.
   - Shared idle daemon wakeup audit findings with os-coordinator over agentcom for future battery-life cuts.
+- 2027-01-01T12:02Z Verified s2idle + deep (S2R) wake and ran power-bench.py on M1 Air Image 39 (1.20270101.10873, 523e09fb31, local artifact build/t2274/power-bench-image39.json):
+  - Sleep/wake via apple-pmu-rtc (/sys/class/rtc/rtc1/wakealarm): s2idle PASS (success=1, fail=0, ~1.05s) and deep S2R PASS (success=2, fail=0, ~0.93s); 0 failed units, Wi-Fi/audio/backlight/qa session all recovered cleanly with 0 IOMMU/DART/kernel errors.
+  - Power (qa active desktop, 33.3% backlight 140/420, AC): 3.503 W median (3.483 W min), 0.0 GPU IRQ/s, 16 DARTs suspended; WKDM vs zstd confirmed (696k vs 44k pages/s on heap_structs).
+  - Idle wakeup audit caught active load creep (2403 total wakes/min, 31 flagged): kit-system session (255.5/m) + 3x kit-system power polling UPower (upowerd 263.5/m, dbus-daemon 188-264/m), pasta (227.5+211.6/m), rouge-permissions (179.6/m), iio-sensor-proxy (107.8/m, PropertiesChanged ~0.8 Hz in static dark room), rouge-accounts (91.8/m), rouge-person-net (87.8/m x2), rouge-memory (59.9/m). Shared exact PIDs and D-Bus monitor receipts with kit-coordinator and os-coordinator.

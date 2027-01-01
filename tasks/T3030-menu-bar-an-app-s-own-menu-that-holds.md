@@ -5,7 +5,7 @@ status: in-progress
 owner: t3030-name-once
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:13Z
+updated: 2027-01-01T11:55Z
 parent: T2981
 ---
 
@@ -44,3 +44,6 @@ One question: Files and Preview have no such menu. Does Command-Q quit them on o
   - The first kit run found that the new code read a variable the framework's interface does not list. Now a piece of the desktop is known by its shell surfaces instead: 95ab60bedf.
   - Running: kit run 53128746795, both processors.
 - 2027-01-01T11:13Z Screen checks seen red on the old code, real keys under our compositor, arm64 (53129771933): Command-Q did not quit an app with no Quit in its menus, nor one with no commands; a Quit-only menu was a title of the bar, also read from a sandbox.
+- 2027-01-01T11:38Z Kit run 53128746795 (arm64): two old checks met the new Command-Q, both as meant: a key check pressed Command-Q expecting nothing, and a web page check expected the page to get it in an app that says nothing of Quit. Both changed (9579ed4523). Everything else passed, the new screen checks among them.
+  - Running: kit run 53133031451 with the x86_64 jobs.
+- 2027-01-01T11:55Z Read whole by the coordinator, accepted and joined into desktop 91 (a625ad0d43). Left: 91's whole runs on both processors.
