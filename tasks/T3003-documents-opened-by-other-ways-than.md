@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T17:08Z
+updated: 2027-01-01T18:09Z
 ---
 
 ## Goal
@@ -46,6 +46,7 @@ Find which ways of opening use it on our image, and have them keep to D239.
   - It goes into image 42, whose full run is under way; the task closes when 42 is on main.
 - 2027-01-01T15:37Z unchecked: An app that only shows files gets reading only by every one of them, shown on an image
 - 2027-01-01T17:08Z done
+- 2027-01-01T18:09Z Image 42, x86_64 hosted (run 53176737249): a PDF handed to Preview with flatpak's own forwarding (flatpak run --file-forwarding) gets read only in the documents list. 'gio open' on a PDF opens nothing there: no default application. The other ways were not tried.
 
 ## Result
 

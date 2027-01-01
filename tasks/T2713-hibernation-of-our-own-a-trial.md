@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T13:55Z
+updated: 2027-01-01T19:14Z
 parent: T2670
 ---
 
@@ -53,3 +53,5 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
 - 2026-12-30T13:55Z checked: A changed image, a copied disk and a second use of the same image are refused, and the computer starts normally
 - 2026-12-30T13:55Z checked: The size of the change to Linux is counted
 - 2026-12-30T13:55Z Read by the coordinator: a file on the main partition works in a virtual machine, with 4 KiB and 16 KiB pages. The outside readers have not read the repaired version and the file; that comes with the swap half's design (T2785), as the two depend on each other.
+- 2027-01-01T18:52Z A second round of review points is being repaired; the virtual machine setup is being rebuilt first.
+- 2027-01-01T19:14Z The repairs of the second review are made and each has a virtual machine check; now running the earlier checks again and updating the notes.

@@ -5,10 +5,11 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T05:10Z
+updated: 2027-01-01T18:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2785
+priority: high
 ---
 
 ## Goal
@@ -51,3 +52,4 @@ Lean: 1
 ## Log
 
 - 2026-12-31T05:10Z asked: How much disk space may Rouge use to keep more apps open? When the memory of a computer is full, Rouge pauses the apps and asks you which ones to quit. If Rouge can move what idle apps hold in memory to the disk, as macOS does, more apps fit before that happens. You decided on 30 December that we build this. It is not in any image yet, and it needs a limit. What it brings: we tried it with a temporary set-up on the test PC, held to 8 GB of memory. Without the disk 144 apps and web pages could be open. With its help 241 were open when the test ended. Each was tried once, and the lower limit of the second choice was not tried. The example for all choices is a new laptop with 8 GB of memory and a 256 GB disk. It shows 214 GB free today. - Nearly all of the space is only used while many apps are open. It comes back about ten minutes after they are closed, and at every restart. - Your files come first: when little disk space is left free, Rouge uses no more of it, and asks you sooner to quit an app. - The exception is 2 GB that the first two choices keep ready all the time, because memory can fill within seconds and making room can take longer. They are part of the limit. You had decided that nothing is set aside on the disk, so with one of these two choices you change that for this small part. What it costs: less free space on a day with many apps, and more writing to the disk, which wears it a little. How much on an ordinary day is not measured yet. On other computers the limit grows with the memory: with 16 GB of memory and a 512 GB disk, the first choice uses at most 32 GB and keeps 4 GB ready. It never uses more than a quarter of the whole disk. (1: At most 16 GB, twice the memory. 212 GB show as free, 198 GB on the fullest day. It stops when 10 GB are left free. (Recommended); 2: At most 8 GB, as much as the memory. 212 GB show as free, 206 GB on the fullest day. It stops when 10 GB are left free. Fewer apps stay open.; 3: At most 16 GB, with nothing kept ready. 214 GB show as free, 198 GB on the fullest day. It stops when 10 GB are left free. If memory fills very fast, apps may be paused although the disk had room.)
+- 2027-01-01T18:39Z priority: high

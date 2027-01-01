@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-unlinked-terminal
 area: os
 created: 2027-01-01
-updated: 2027-01-01T17:54Z
+updated: 2027-01-01T19:26Z
 parent: T2356
 ---
 
@@ -29,3 +29,7 @@ Found by Apps with the editor from Flatport on image 41 (run 53169426590). Linke
 - 2027-01-01T17:39Z started
 - 2027-01-01T17:39Z committed on base/unlinked-terminal, not pushed: a refused or ended terminal says so and waits for a key; host tests (14) and the service's cargo tests pass; image rows added, not yet run
 - 2027-01-01T17:54Z Repaired on a branch and read, by me and by two outside readers; review points repaired. 16 cases pass with five shells. A new terminal of an app that is not linked says so, one that was open says that the link ended, and both stay until a key is pressed. Being tried on an image (run 53176411575); planned for image 43.
+- 2027-01-01T18:30Z In image 43's full run with desktop 93: a539ce1503, run 53180804205.
+- 2027-01-01T19:26Z Run 53176411575 read: two jobs are not green, neither for the change.
+  - F38's new row: the test, not the terminal. It used a program that its small environment does not have, and pressed a key where Enter was asked for. Repaired; the part runs again on the same image.
+  - RT-GB: one sign-in took 6.0 s where 5 s is allowed; the runner's disk took up to 1.1 s for a small write in that time.
