@@ -22,19 +22,19 @@ for i, k in enumerate(KINDS):
         css = "url(/red.png) 16 16, auto"
     HTML += (f"<div style='position:absolute;left:{(i % COLS) * W}px;top:{(i // COLS) * H}px;width:{W - 2}px;height:{H - 2}px;"
              f"border:1px solid #bbb;font:12px sans-serif;cursor:{css}'>{k}</div>")
-p.sh("mkdir -p web && echo " + base64.b64encode(HTML.encode()).decode() + " | base64 -d > web/c.html")
-p.sh("cd web && python3 -c \"import struct,zlib\npart=lambda n,d: struct.pack('>I',len(d))+n+d+struct.pack('>I',zlib.crc32(n+d))\n"
-     "open('red.png','wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+part(b'IHDR',struct.pack('>IIBBBBB',32,32,8,2,0,0,0))+part(b'IDAT',zlib.compress((b'\\0'+bytes((230,0,0))*32)*32))+part(b'IEND',b''))\"")
-p.sh("systemd-run --user --quiet --collect --unit=i43-web --working-directory=$HOME/files/web python3 -m http.server 8000 --bind 127.0.0.1")
-time.sleep(2)
-p.sh("systemd-run --user --quiet --collect --unit=i43-cosmos flatpak run --env=COSMOS_START_URL=http://127.0.0.1:8000/c.html " + COSMOS)
+import struct, zlib  # noqa: E402
+part_ = lambda n, b: struct.pack(">I", len(b)) + n + b + struct.pack(">I", zlib.crc32(n + b))
+RED = (b"\x89PNG\r\n\x1a\n" + part_(b"IHDR", struct.pack(">IIBBBBB", 32, 32, 8, 2, 0, 0, 0))
+       + part_(b"IDAT", zlib.compress((b"\0" + bytes((230, 0, 0)) * 32) * 32)) + part_(b"IEND", b""))
+HTML = HTML.replace("url(/red.png)", "url(data:image/png;base64," + base64.b64encode(RED).decode() + ")")
+URL = "data:text/html;base64," + base64.b64encode(HTML.encode()).decode()
+p.sh("systemd-run --user --quiet --collect --unit=i43-cosmos flatpak run --env=COSMOS_START_URL='" + URL + "' " + COSMOS)
 p.until("cosmos", lambda u: wins(p, COSMOS, read=False), 90)
 time.sleep(12)
 p.ui()
 w = wins(p, COSMOS)[-1]
 p.shot("cosmos-open")
 say("window", w, "tree", [(n[0], n[1], n[2], n[3]) for n in p.nodes("Cosmos") if n[0]][:30])
-say("server log:", p.sh("journalctl --user -u i43-web -o cat | tail -5", check=False))
 # The page's own place in the window: below the browser's toolbar; set by I43_TOP if the picture shows otherwise.
 toolbar = next((n for n in p.nodes("Cosmos") if str(n[0]).endswith("-toolbar")), None)
 top = (toolbar[3][1] + toolbar[3][3]) if toolbar else 52
