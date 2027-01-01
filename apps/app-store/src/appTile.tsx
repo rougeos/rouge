@@ -16,6 +16,8 @@ interface AppTileProps {
   readonly percent?: number;
   /** Its status says what went wrong. */
   readonly isFailed?: boolean;
+  /** The row that it is in draws the ground, and has buttons where the chevron would be. */
+  readonly isGrouped?: boolean;
   readonly status?: Text;
   readonly showsPublisher?: boolean;
   readonly onPress: () => void;
@@ -35,10 +37,10 @@ const Tile = tiwi(Pressable)`
   p-3
   rounded-xl
   corner-continuous
-  bg-fill-1
   active:bg-fill-3
   focus-visible:ring-2
   ring-focus-ring
+  ${{ grouped: { yes: "", no: "bg-fill-1" } }}
 `;
 
 const Meter = tiwi(Row)`
@@ -95,12 +97,13 @@ const Problem = tiwi.text`
 //
 
 export const AppTile: FC<AppTileProps> = props => {
-  const { app, rank, isBusy, percent, isFailed, status, showsPublisher, onPress } = props;
+  const { app, rank, isBusy, percent, isFailed, isGrouped, status, showsPublisher, onPress } = props;
   const { name, publisher, summary } = app;
   const detail = showsPublisher && publisher ? status ? t`${publisher} · ${status}` : publisher : status;
   const description = summary && detail ? t`${summary}. ${detail}` : detail || summary;
   return (
-    <Tile label={rank ? t`${rank}. ${name}` : name} description={description} onPress={onPress}>
+    <Tile label={rank ? t`${rank}. ${name}` : name} description={description} $grouped={isGrouped ? "yes" : "no"}
+      onPress={onPress}>
       {rank && <Rank>{rank}</Rank>}
       <AppIcon icon={app.icon} size={showsPublisher ? 52 : 44} />
       <Copy>
@@ -114,7 +117,7 @@ export const AppTile: FC<AppTileProps> = props => {
           <Spinner size={32} tone="accent" label={status} value={percent === undefined ? undefined : percent / 100} />
         </Meter>
       )}
-      <Icon icon={chevronRight} size={14} className="text-secondary" />
+      {!isGrouped && <Icon icon={chevronRight} size={14} className="text-secondary" />}
     </Tile>
   );
 };

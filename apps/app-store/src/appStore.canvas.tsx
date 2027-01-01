@@ -6,7 +6,7 @@ import { useCatalog } from "./useCatalog.ts";
 import { useSampleMarket } from "./useSampleMarket.ts";
 import { useMarket } from "./useMarket.ts";
 import { sampleMarket } from "./sampleMarket.ts";
-import { EXAMPLE, installFakes } from "./installExamples.ts";
+import { EXAMPLE, installFakes, OTHERS } from "./installExamples.ts";
 import { createStoreIndex } from "./useStoreIndex.ts";
 
 //
@@ -140,9 +140,9 @@ export const InstallInImage = entry("Part of the system", () => (
 ), INSTALL);
 
 export const LibraryInstalling = entry("Library while installing", () => (
-  <Fakes fakes={installFakes({ step: "downloading", percent: 42 })}><AppStore defaultSection="library" testID="library-installing" /></Fakes>
+  <Fakes fakes={installFakes({ step: "downloading", percent: 42 }, OTHERS)}><AppStore defaultSection="library" testID="library-installing" /></Fakes>
 ), INSTALL);
 
 export const LibraryFailed = entry("Library after a failed install", () => (
-  <Fakes fakes={installFakes({ step: "failed", error: "Failed" })}><AppStore defaultSection="library" testID="library-failed" /></Fakes>
+  <Fakes fakes={installFakes({ step: "failed", error: "Failed" }, OTHERS)}><AppStore defaultSection="library" testID="library-failed" /></Fakes>
 ), INSTALL);

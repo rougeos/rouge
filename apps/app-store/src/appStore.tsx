@@ -178,10 +178,13 @@ const Footer = tiwi(Row)`
   items-center
 `;
 
+// A failed one has buttons beside its tile: the row takes the tile's ground, so that it is
+// as wide as the other rows, and the buttons are not pressables within a pressable.
 const Install = tiwi(Row)`
   items-center
   gap-2
   w-full
+  ${{ failed: { yes: "rounded-xl corner-continuous bg-fill-1 pr-3", no: "" } }}
 `;
 
 //
@@ -546,8 +549,8 @@ export const AppStore: FC<AppStoreProps> = props => {
                         const open = () => visit({ ...current, item: app.id, selection, top: 0 });
                         const { name } = app;
                         return (
-                          <Install key={app.id}>
-                            <AppTile app={app} isBusy={!isFailed} isFailed={isFailed} percent={percent} showsPublisher={false}
+                          <Install key={app.id} $failed={isFailed ? "yes" : "no"}>
+                            <AppTile app={app} isBusy={!isFailed} isFailed={isFailed} isGrouped={isFailed} percent={percent} showsPublisher
                               status={stage ? stageName(stage) : t`Couldn’t install. Nothing was installed.`} onPress={open} />
                             {isFailed && <Button onPress={open}><Tr>Try Again</Tr></Button>}
                             {isFailed && <IconButton label={t`Dismiss ${name}`} icon={x} onPress={dismiss} />}

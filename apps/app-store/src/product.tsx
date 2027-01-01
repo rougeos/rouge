@@ -37,14 +37,18 @@ interface ProductProps {
 // Style.
 //
 
+// Both sides of the header start at its top and are as tall as the icon at the least, so that
+// the title stays where it is when what is said beside it grows.
 const Header = tiwi(Row)`
-  items-center
+  items-start
   gap-4
 `;
 
 const Identity = tiwi(Column)`
   flex-1
   min-w-0
+  min-h-[84px]
+  justify-center
   gap-1
 `;
 
@@ -74,6 +78,8 @@ const Action = tiwi(Column)`
   items-end
   gap-2
   shrink-0
+  min-h-[84px]
+  justify-center
   max-w-[280px]
 `;
 
