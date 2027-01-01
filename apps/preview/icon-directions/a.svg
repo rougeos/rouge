@@ -7,7 +7,6 @@
 <linearGradient id="loupe-sheen" gradientUnits="userSpaceOnUse" x1="96" y1="96" x2="928" y2="928"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
 <linearGradient id="loupe-side" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="800"><stop offset="0" stop-color="#F2CCF0"/><stop offset="1" stop-color="#E3ACDF"/></linearGradient>
 <linearGradient id="loupe-face" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="780"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FBEFFA"/></linearGradient>
-<linearGradient id="loupe-part" gradientUnits="userSpaceOnUse" x1="512" y1="220" x2="512" y2="780"><stop offset="0" stop-color="#F6DCF5"/><stop offset="1" stop-color="#EFCBEC"/></linearGradient>
 <filter id="loupe-base-shadow" filterUnits="userSpaceOnUse" x="40" y="40" width="944" height="980"><feGaussianBlur stdDeviation="12"/><feOffset dx="0" dy="10"/></filter>
 <filter id="loupe-shadow" filterUnits="userSpaceOnUse" x="96" y="96" width="832" height="856"><feGaussianBlur stdDeviation="20"/><feOffset dx="0" dy="22"/></filter>
 <filter id="loupe-shade" filterUnits="userSpaceOnUse" x="96" y="96" width="832" height="832"><feOffset in="SourceAlpha" dx="0" dy="-10" result="raised"/><feComposite in="SourceGraphic" in2="raised" operator="out"/><feGaussianBlur stdDeviation="6"/></filter>

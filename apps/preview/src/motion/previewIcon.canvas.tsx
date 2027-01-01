@@ -63,19 +63,19 @@ const Picture = tiwi(Image)`
 const Appearances = tiwi(Row)`
   items-start
   gap-4
-  p-4
+  p-2
 `;
 
 const Sheet = tiwi(Column)`
-  gap-8
-  p-6
+  gap-4
+  p-4
   rounded-xl
   corner-continuous
   bg-surface-1
 `;
 
 const Block = tiwi(Column)`
-  gap-3
+  gap-2
 `;
 
 const Heading = tiwi.text`
@@ -126,7 +126,7 @@ const Direction: FC<DirectionProps> = props => {
     <Block>
       <Heading>{direction.letter}. {direction.name}</Heading>
       <Sizes>
-        <Icon path={direction.file} size={256} />
+        <Icon path={direction.file} size={192} />
         {[128, 64, 32, 16].map(size => (
           <Small key={size}>
             <Icon path={direction.file} size={size} />
@@ -161,4 +161,4 @@ const Directions: FC = () => (
 // Entries.
 //
 
-export const PreviewIcon = entry("Preview icon", () => <Directions />, { group: "Apps/Preview", size: "content" });
+export const PreviewIcon = entry("Preview icon", () => <Directions />, { group: "Apps/Preview", size: [1180, 990] });

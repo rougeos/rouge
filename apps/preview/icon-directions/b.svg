@@ -35,6 +35,7 @@
 </g>
 <g mask="url(#stack-moat)">
 <path d="M648 212L654 212L768 326L768 332L672 332A24 24 0 0 1 648 308Z" fill-rule="evenodd" transform="translate(0 14)" fill="url(#stack-side)"/>
+<path d="M744 326L768 326L768 346L744 346Z" fill="url(#stack-side)"/>
 <path d="M648 212L654 212L768 326L768 332L672 332A24 24 0 0 1 648 308Z" fill-rule="evenodd" fill="url(#stack-part)"/>
 </g>
 <path d="M220 528A48 48 0 0 1 268 480L580 480A48 48 0 0 1 628 528L628 740A48 48 0 0 1 580 788L268 788A48 48 0 0 1 220 740ZM278 566A38 38 0 1 1 354 566A38 38 0 1 1 278 566ZM272 732L358 636Q372 620 386 636L428 672L468 602Q480 588 492 602L576 732Z" fill-rule="evenodd" transform="translate(0 28)" fill="url(#stack-side)"/>
