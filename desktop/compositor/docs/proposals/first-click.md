@@ -337,7 +337,7 @@ default).
 From reading the code; nothing was run for this document.
 
 **The compositor** (`desktop/compositor/`):
-- A press on a window's surface: `button_input` in `src/state.rs` first calls `focus_window`, which
+- A press on a window's surface: `button_input` in `src/pointer.rs` first calls `focus_window`, which
   raises the window and makes it active (`space.raise_element(window, true)`), gives it the keyboard
   (`wl_keyboard.enter`), and sends the pending configures (the `activated` state). Then, unless one
   of two compositor gestures applies, it sends the press to the app (`pointer.button`). The release
@@ -833,7 +833,7 @@ So the framework cannot apply the rule until each platform gives it the activati
 - It never comes forward if the app starts a drag with that serial: the source stays behind during
   the drag and at the drop. This is stricter than macOS, as decided.
 - The title bar, the app's drag region and the Control-Command drag still raise at the press.
-- Touches: `button_input` and `focus_window` in `src/state.rs`, and the drag and popup-grab
+- Touches: `button_input` in `src/pointer.rs`, `focus_window` in `src/state.rs`, and the drag and popup-grab
   handlers.
 - Check: new steps in `test/headless-check.py`. The probe client logs the press before its keyboard
   enter and its `activated` configure; a popup grab with the press serial is accepted and
@@ -862,7 +862,7 @@ So the framework cannot apply the rule until each platform gives it the activati
   Both raise and activate at the press, as today. So the two do not overlap: one needs Control, the
   other must not have it.
 - In an active window, Command-click still goes to the app as before (to extend a selection).
-- Touches: `button_input` and `window_drag` in `src/state.rs`.
+- Touches: `button_input` and `window_drag` in `src/pointer.rs`.
 - Check: steps for a Command-press behind (delivered, nothing raised or activated), a Command-drag
   by the drag region (moved, still behind), and T263's existing steps unchanged.
 - Waits on: C1.

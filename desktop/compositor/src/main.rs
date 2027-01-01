@@ -93,6 +93,7 @@ mod grabs;
 mod dock_move;
 mod painter;
 mod parts;
+mod pointer;
 mod questions;
 mod reader;
 mod reader_kept;

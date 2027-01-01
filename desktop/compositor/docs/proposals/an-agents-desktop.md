@@ -380,7 +380,7 @@ without the checks (E). Pieces 1 to 5 are driven by the test socket.
 | 9 | **The live picture** (question 1, A) | a new protocol, `render.rs`; `kit/` | 400 | 5, the owner's answer | The app has no pixels of it. Another app that asks gets nothing. Out of sight it costs no frame |
 | 10 | **The visit** (question 1, B; question 2) | `desktops.rs`, `row.rs`, `swipe.rs` | 250 | 9 | The random run with visits. During one each word of section 8 says no, and the service reads nothing. After it, all of section 6 again |
 | 11 | **Menus that hold no input** | `state.rs`, `mode.rs`, `scale.rs` | 200 | 4 | Section 6: menus. An app of ours, its menu opened and a row chosen by name |
-| 12 | **A pointer of its own** (section 5) | `agents.rs`, `state.rs`, `render.rs` | 300 | 5, 8, a trial, the owner's word | A map moved and a place pressed in all five toolkits, while the person's pointer works in the same app |
+| 12 | **A pointer of its own** (section 5) | `agents.rs`, `pointer.rs`, `render.rs` | 300 | 5, 8, a trial, the owner's word | A map moved and a place pressed in all five toolkits, while the person's pointer works in the same app |
 
 - **If only one thing is built now:** pieces 1 and 2. The overview and the captures need the same two names.
 

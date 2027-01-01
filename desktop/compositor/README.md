@@ -3469,7 +3469,7 @@ What a client can and cannot do today:
 
 Not a feature, and not to be told to users (D202): until the reserved key exists, the only way to
 reach `mode::take_out` is a press with **Control and Command** held (Ctrl and Logo,
-`window_modifiers` in `src/state.rs`). Such a press goes to no client: it runs the way out, then
+`window_modifiers` in `src/pointer.rs`). Such a press goes to no client: it runs the way out, then
 moves the window under the pointer, or resizes it from an edge within 8 points (`EDGE_BAND`) if it
 was `Normal`. It exists only because the rule that an app can never trap the person needs a way
 out; when the reserved key comes, it calls `take_out` and this gesture is removed. The checks use
