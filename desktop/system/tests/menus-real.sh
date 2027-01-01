@@ -34,7 +34,7 @@ if [ "${FAULT:-}" = shut-gate ]; then
   sed -i 's/("org_kde_kwin_appmenu_manager", All)/("org_kde_kwin_appmenu_manager", NotApps)/' desktop/compositor/src/globals.rs
   echo "menus-real: FAULT the gate shut"
 fi
-(cd desktop/compositor && cargo build --locked --profile checked -q --bins --examples)
+(cd desktop/compositor && cargo build --locked --profile checked -q --features test-hooks --bins --examples)
 (cd desktop/system && cargo build --release --locked -q -p kit-system -p rouge-menus)
 KIT_ADDON_FEATURES=test-hooks kit/crates/node-host/build-addon.sh
 mkdir -p kit/target/compositor
