@@ -322,6 +322,9 @@ def h9():
     p.open_settings()
     p.open_environment(S["Alpha"]["id"])
     verdict("a) before: Settings is on the environment's page with no switch", not there(), windows=windows())
+    # Software is sandboxed: what the trial reads of it is asked for through Flatpak, on a path both see.
+    p.sh("mkdir -p ~/apps/com.rougeos.Store/data && flatpak override --user "
+         "--env=KIT_INSPECT=/home/g38/apps/com.rougeos.Store/data/observe.sock com.rougeos.Store")
     p.dock("launcher")
     time.sleep(4)
     p.shot("sw-launcher")

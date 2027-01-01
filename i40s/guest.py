@@ -85,7 +85,7 @@ def ui():
     except Exception as e:  # noqa: BLE001
         out["errors"].append(f"windows: {e!r}")
     for name, path in (("shell", f"{run}/g38.sock"), ("Settings", f"{run}/observe-Settings.sock"), ("Files", f"{run}/observe-Files.sock"),
-                       ("Software", f"{run}/observe-Store.sock")):
+                       ("Software", "/home/g38/apps/com.rougeos.Store/data/observe.sock")):
         if not os.path.exists(path):
             continue
         try:
