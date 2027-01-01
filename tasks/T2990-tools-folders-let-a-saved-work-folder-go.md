@@ -1,11 +1,11 @@
 ---
 id: T2990
 title: tools/folders: let a saved work folder go after two idle days, though its task is open
-status: queued
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T03:11Z
+updated: 2027-01-01T03:12Z
 ---
 
 ## Goal
@@ -33,3 +33,12 @@ The lead coordinator approved the change and set its conditions. It is not the o
 - 2027-01-01T03:07Z checked: Previews of web pages protect their folder as canvas previews do.
 - 2027-01-01T03:07Z checked: Each condition has a test that fails without it.
 - 2027-01-01T03:11Z checked: The rule is in agents/machines.md, the change is on main, and the freed space is measured.
+- 2027-01-01T03:12Z done
+
+## Result
+
+tools/folders now lets the work folder of an open task go after two idle days, when nothing in it would be lost. It is on main at 35193c0e47.
+
+On 31 December 55 folders with about 9 GB could go. Apps removed its 6, Mac its 1; Kit and OS have their lists. Another 201 folders with 125 GB were used in the two days before, and the saved ones among them follow by 2 January.
+
+The disk had 64 GB free at the end, up from 46. Most of that came from test machines that OS removed.
