@@ -367,7 +367,7 @@ fn an_unfinished_pointers_picture_is_given_up_for_a_new_one() {
     let (long, short): (Vec<ToApp>, Vec<ToApp>) = (cursor_parts(3, &picture(200)).collect(), cursor_parts(3, &picture(2)).collect());
     let mut gathered = CursorParts::default();
     assert!(gathered.take(&long[0]).is_none());
-    assert_eq!(gathered.take(&short[0]), Some(picture(2)));
+    assert!(gathered.take(&short[0]) == Some(picture(2)));
     assert!(long[1..].iter().all(|part| gathered.take(part).is_none()), "nothing is left of the first");
     // Also for a new one that is none.
     let mut none = short[0].clone();
