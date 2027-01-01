@@ -591,7 +591,7 @@ def quitting(hc, renderer, target, work):
         say(len(hc.ask(ctl, {"cmd": "windows"})["windows"]) == 4, "three apps have a window open, one a dialog too")
 
         quit_apps(FILM, DRAW)
-        say(closes(film, draw, term) == [0, 0, 1], f"an order to quit with no press on the piece does nothing: {closes(film, draw, term)}")
+        say(closes(film, draw, term) == [0, 0, 0], f"an order to quit with no press on the piece does nothing: {closes(film, draw, term)}")
         say(len(told("refused")) == 1, f"and is answered as refused: {told('refused')}")
 
         # The person's own close of one window has no word with it.
