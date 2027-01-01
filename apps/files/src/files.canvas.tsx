@@ -2,6 +2,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import { entry } from "@rouge-kit/canvas";
 import { Dialog, Preview } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import type { OpenWithFile } from "@rouge-kit/open-with/asked";
+import { OpenWithDialog } from "@rouge-kit/open-with/dialog";
 import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isInDock, type DockFolder } from "@rouge-kit/system/dock-folders";
@@ -110,6 +112,7 @@ function openingFake(
     const [problem, setProblem] = useState(initial);
     return {
       hasFileOpening: true, canOpenSelection: false, problem,
+      question: undefined, isOpening: false, chosen: () => {}, done: () => {},
       open: keys => onOpen(byName.get(keys[0])?.label ?? keys[0]),
       openSelection: () => {},
       dismiss: () => setProblem(undefined),
@@ -760,14 +763,42 @@ export const OpenProgram = entry("Open: a program", () => (
   />
 ), OPENING);
 
-export const OpenNoDefault = entry("Open: no default app", () => (
-  <OpenPreview
-    selected="Lake at dusk.jpg"
-    problem={{
-      kind: "file", name: "Lake at dusk.jpg",
-      failure: { kind: "needsChoice", fileKind: "image/jpeg", apps: [SAMPLE_APP], reason: "noDefault" },
-    }}
-  />
+// The desktop's own dialog, as Files draws it over its window. Nothing is opened or kept.
+const ASKED: OpenWithFile = {
+  kind: "file", fileName: "Lake at dusk.jpg", fileCount: 1, fileType: "JPEG image",
+  suggested: [{ id: "sample.preview", name: "Preview", icon: undefined }, { id: "sample.paint", name: "Paint", icon: undefined }],
+  others: [], defaultId: undefined, defaultFrom: undefined, isDefaultGone: false, isUnreadable: false,
+};
+
+const OpenWithPreview: FC = () => {
+  const [isAsking, setAsking] = useState(true);
+
+  return (
+    <Scene role="none">
+      <OpenPreview selected="Lake at dusk.jpg" />
+      {isAsking ? (
+        <WindowOverlay role="none">
+          <Preview>
+            <OpenWithDialog asked={ASKED} isInWindow onOpen={() => setAsking(false)} onCancel={() => setAsking(false)} />
+          </Preview>
+        </WindowOverlay>
+      ) : undefined}
+    </Scene>
+  );
+};
+
+export const OpenNoDefault = entry("Open: no default app", () => <OpenWithPreview />, OPENING);
+
+export const OpenOthersChanged = entry("Open: other default apps changed", () => (
+  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "othersChanged" }} />
+), OPENING);
+
+export const OpenSeveralKinds = entry("Open: files of several kinds", () => (
+  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "severalKinds" }} />
+), OPENING);
+
+export const OpenNotKept = entry("Open: the default was not saved", () => (
+  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "notKept" }} />
 ), OPENING);
 
 export const OpenNoAnswer = entry("Open: the app does not answer", () => (

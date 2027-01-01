@@ -19,10 +19,8 @@ const PROGRAMS: ReadonlySet<string> = new Set([
 
 function sentence(name: string, failure: OpenFailure) {
   switch (failure.kind) {
-    case "needsChoice":
-      return failure.reason === "savedAppUnavailable" ? t`The app you chose for “${name}” can’t open it anymore.`
-        : failure.reason === "choicesUnreadable" ? t`Files couldn’t read which app you chose for “${name}”.`
-        : t`No default app is chosen for “${name}”.`;
+    // Open With asks for these. One that comes back from it is told as any other.
+    case "needsChoice": return t`Files couldn’t open “${name}”.`;
     case "noApp":
       return PROGRAMS.has(failure.fileKind)
         ? t`“${name}” is a program, and Rouge doesn’t start programs from files.`
@@ -63,12 +61,34 @@ function sentence(name: string, failure: OpenFailure) {
   }
 }
 
+function titleOf(problem: OpenProblem) {
+  switch (problem.kind) {
+    case "notKept": return t`Default Not Saved`;
+    case "othersChanged": return t`Default Apps Changed`;
+    case "severalKinds":
+    case "files": return t`Couldn’t Open`;
+    case "file": {
+      const { failure } = problem;
+      return failure.kind === "noApp" && PROGRAMS.has(failure.fileKind) ? t`Program Not Started`
+        : failure.kind === "noAnswer" ? t`No Answer`
+        : t`Couldn’t Open`;
+    }
+  }
+}
+
+function description(problem: OpenProblem) {
+  switch (problem.kind) {
+    case "file": return sentence(problem.name, problem.failure);
+    case "files": return groupSentence(problem.total, problem.failures);
+    case "notKept": return t`Files couldn’t confirm that your choice of default app was saved.`;
+    case "othersChanged": return t`Your choice was saved, but other default apps changed at the same time.`;
+    case "severalKinds": return t`No default app is chosen for these files, and they are of different kinds.`;
+  }
+}
+
 // Several files: one sentence for all of them.
 function groupSentence(total: number, failures: readonly OpenFailure[]) {
   const failed = failures.length;
-  if (failures.every(failure => failure.kind === "needsChoice")) {
-    return t`No default app is chosen for ${failed} of the ${total} files.`;
-  }
   if (failures.some(failure => failure.kind === "noAnswer")) {
     return t`An app didn’t answer, so some of the ${total} files may not have opened.`;
   }
@@ -91,19 +111,11 @@ interface OpenProblemDialogProps {
 
 export const OpenProblemDialog: FC<OpenProblemDialogProps> = props => {
   const { problem, testID, onDismiss } = props;
-  const failure = problem.kind === "file" ? problem.failure : undefined;
-  const title = failure?.kind === "needsChoice" ? t`No Default App`
-    : failure?.kind === "noApp" && PROGRAMS.has(failure.fileKind) ? t`Program Not Started`
-    : failure?.kind === "noAnswer" ? t`No Answer`
-    : t`Couldn’t Open`;
-
   return (
     <CommandScope name="open" isModal>
       <Dialog
-        title={title}
-        description={problem.kind === "file"
-          ? sentence(problem.name, problem.failure)
-          : groupSentence(problem.total, problem.failures)}
+        title={titleOf(problem)}
+        description={description(problem)}
         testID={testID}
         onConfirm={onDismiss}
       />

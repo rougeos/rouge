@@ -161,12 +161,52 @@ def replaced(app, home, log):
     check("files-open.replaced", got == [["Viewer", str(home / PICTURE), "another picture"]], got)
 
 
+def ask(app, log):
+    time.sleep(0.6)
+    count = len(received(log))
+    point(app, "files-table-Table.csv")
+    pointer("click")
+    wait_for(lambda: node(app, "open-with-confirm"), 40)
+    return count
+
+
+def open_with(app, home, log, account):
+    """No app is used for a .csv without asking: two list it. The desktop's dialog asks, in Files."""
+    path = str(home / "Table.csv")
+    closed = lambda: wait_for(lambda: not node(app, "open-with-confirm"))
+    count = ask(app, log)
+    check("files-open.open-with", node(app, "open-with-confirm") and received(log)[count:] == [], focused(app))
+    for dark in (True, False):
+        app.inspect.call("appearance", dark=dark)
+        capture(app, f"open-with-{'dark' if dark else 'light'}")
+    key("Escape")
+    check("files-open.open-with-cancel", closed() and after(log, count, 4) == []
+          and selected(app, "files-table", "Table.csv") and focused(app) == ["files-table"], focused(app))
+    count = ask(app, log)
+    key("Down")
+    key("Return")
+    got = after(log, count)
+    check("files-open.open-with-once", closed() and len(got) == 1 and got[0][0] in ("Sheets", "Tables")
+          and got[0][1:] == [path, "a,b"], got)
+    count = ask(app, log)
+    check("files-open.open-with-asks-again", node(app, "open-with-confirm"), focused(app))
+    key("Down")
+    click(app, "open-with-alternate")
+    got = after(log, count)
+    saved = (account / "config" / "mimeapps.list").read_text()
+    chosen = got[0][0] if len(got) == 1 else "none"
+    check("files-open.open-with-always", closed() and f"text/csv=org.example.{chosen}.desktop" in saved, [got, saved])
+    count = ask(app, log)
+    got = after(log, count)
+    check("files-open.open-with-kept", not node(app, "open-with-confirm") and [line[0] for line in got] == [chosen], got)
+    check("files-open.open-with-silent", not node(app, "files-open-problem"), dialog(app))
+
+
 def messages(app, home, log):
     cases = (
         ("no-app", "Sound.zip", "Couldn’t Open", "No installed app can open “Sound.zip”."),
         ("program", "Tool.AppImage", "Program Not Started",
          "“Tool.AppImage” is a program, and Rouge doesn’t start programs from files."),
-        ("no-default", "Table.csv", "No Default App", "No default app is chosen for “Table.csv”."),
         ("denied", "Secret.txt", "Couldn’t Open", "You don’t have permission to open “Secret.txt”."),
     )
     for name, file, title, sentence in cases:
@@ -220,6 +260,7 @@ def main():
             several(app, home, log)
             replaced(app, home, log)
             messages(app, home, log)
+            open_with(app, home, log, account)
         finally:
             app.stop()
             account.chmod(0o755)

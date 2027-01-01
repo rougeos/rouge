@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode,
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
 import { plural, t, type Text } from "@rouge-kit/intl";
+import { OpenWithFiles } from "@rouge-kit/open-with";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
@@ -353,7 +354,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   );
   const selectedCount = shown.length;
   const count = rows.length;
-  const counts = snapshot === undefined ? t`Opening…`
+  const counts = snapshot === undefined || opening.isOpening ? t`Opening…`
     : snapshot.error ? t`Unavailable`
     : status === "size" ? t`Sorting by size…`
     : status === "modified" ? t`Sorting by date…`
@@ -652,7 +653,18 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
         {opening.problem && !editing && !failure && !trashFailure ? (
           <OpenProblemDialog problem={opening.problem} testID={`${testID}-open-problem`} onDismiss={opening.dismiss} />
         ) : undefined}
-        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || opening.problem ? undefined : children}
+        {/* Open With stays until it has said what came of it, and holds the window only while it asks. */}
+        {opening.question && !editing && !failure && !trashFailure ? (
+          <CommandScope name="openWith" isModal={!opening.isOpening}>
+            <OpenWithFiles
+              key={opening.question.id}
+              paths={opening.question.paths}
+              onChosen={opening.chosen}
+              onDone={opening.done}
+            />
+          </CommandScope>
+        ) : undefined}
+        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || opening.problem || opening.question && !opening.isOpening ? undefined : children}
       </WindowFrame>
     </CommandWindow>
   );
