@@ -54,6 +54,12 @@ const BANNERS: readonly NoticeView[] = [BATTERY, MESSAGE, QUIT];
 const RIGHT_TO_LEFT: readonly NoticeView[] = [MESSAGE, HEBREW, ARABIC];
 const GROUPS: readonly (readonly NoticeView[])[] = [[BATTERY], [MESSAGE], [CALL], [QUIT, EARLIER_QUIT], [LOW], [OUT], [CUT]];
 
+// Little disk space, and almost none, as a banner says each (T3118).
+const LITTLE = [
+  notice(11, { kind: "spaceLow", data: JSON.stringify({ bytes: 7.4e9 }) }),
+  notice(12, { kind: "spaceOut", data: JSON.stringify({ bytes: 1.3e9 }) }),
+];
+
 //
 // Props.
 //
@@ -92,6 +98,17 @@ const Black = tiwi.view`
   text-primary
 `;
 
+const Desk = tiwi(Column)`
+  items-end
+  w-[392px]
+  h-[240px]
+  p-4
+  gap-2
+  rounded-xl
+  bg-accent/30
+  text-primary
+`;
+
 //
 // Component.
 //
@@ -118,3 +135,17 @@ const Notices: FC<NoticesProps> = props => {
 export const DesktopNotices = entry("Banners and the column", () => <Notices banners={BANNERS} groups={GROUPS} />, { group: GROUP, padding: 24, background: "sunken" as const, size: [944, 808] });
 
 export const RightToLeftNotices = entry("Words from right to left, beside English", () => <Notices banners={RIGHT_TO_LEFT} groups={RIGHT_TO_LEFT.map(view => [view])} />, { group: GROUP, padding: 24, background: "sunken" as const, size: [944, 808] });
+
+export const LittleDiskSpace = entry(
+  "Little disk space",
+  () => (
+    <Layout>
+      {(["light", "dark"] as const).map(appearance => (
+        <Desk key={appearance} appearance={appearance}>
+          {LITTLE.map(view => <NoticeBanner key={view.id} notice={view} hasKeyboard={false} testID={`${appearance}-${view.kind}`} onOpen={noop} onExpire={noop} onClear={noop} />)}
+        </Desk>
+      ))}
+    </Layout>
+  ),
+  { group: GROUP, padding: 24, background: "sunken" as const, size: [856, 288] },
+);

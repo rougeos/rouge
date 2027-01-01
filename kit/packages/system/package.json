@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
     "./app-folders": "./src/appFolders.ts",
+    "./at-most": "./src/atMost.ts",
     "./bluetooth": "./src/bluetooth.ts",
     "./bluetooth/testing": "./src/bluetoothTesting.ts",
     "./disk-holders": "./src/diskHolders.ts",
@@ -19,6 +20,7 @@
     "./first-account": "./src/firstAccount.ts",
     "./first-account/testing": "./src/firstAccountTesting.ts",
     "./installer": "./src/installer.ts",
+    "./retry": "./src/retry.ts",
     "./web-link-questions": "./src/webLinkQuestions.ts"
   },
   "dependencies": {

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2027-01-01T20:11Z
+updated: 2027-01-01T21:46Z
 parent: T600
 ---
 
@@ -26,8 +26,8 @@ Scope:
 
 ## Done when
 
-- [ ] Design closed-loop IV-sense thermal model, fail-closed sense-fault invariants, and MIT-licensed upstream per-model profile ingestion (with NOTICE) and get os-coordinator review.
-- [ ] Implement Stage 2b closed-loop IV-sense protection in os/services/audio-dsp with synthetic IV-sense G1 soak & fault-injection tests (sense stall, bad impedance, thermal runaway, sudden loud bursts, restarts).
+- [x] Design closed-loop IV-sense thermal model, fail-closed sense-fault invariants, and MIT-licensed upstream per-model profile ingestion (with NOTICE) and get os-coordinator review.
+- [x] Implement Stage 2b closed-loop IV-sense protection in os/services/audio-dsp with synthetic IV-sense G1 soak & fault-injection tests (sense stall, bad impedance, thermal runaway, sudden loud bursts, restarts).
 - [ ] Pass dual outside security reviews (Codex + AGY) and os-coordinator final review, then verify stepped bare-metal loudness on M1 Air with owner approval and land on main.
 
 ## Log
@@ -114,3 +114,6 @@ Scope:
 - 2027-01-01T20:11Z Clarification (owner, 2027-01-01): 'What I meant by one path is that they could be separate files read at runtime, they don't have to all come from the same source. Some of these files can be ours.' One unified runtime profile loader/format reading separate per-model data files from disk, where each model's file may come from upstream (in its own licensed data directory/element) OR be Rouge-authored (our own profile directory/override), so both work identically through the exact same runtime path.
 - 2027-01-01T20:11Z Owner clarification (2027-01-01, via lead-coordinator #22025): 'What I meant by one path is that they could be separate files read at runtime, they don't have to all come from the same source. Some of these files can be ours.'
   - Unified runtime file loader/format reading separate per-model files from disk: Rouge-authored profiles dir takes precedence when present, falling back to upstream data dir (with its own LICENSE + NOTICE); both go through the exact same runtime loader and untrusted-input bounds validation.
+- 2027-01-01T21:46Z checked: Design closed-loop IV-sense thermal model, fail-closed sense-fault invariants, and MIT-licensed upstream per-model profile ingestion (with NOTICE) and get os-coordinator review.
+- 2027-01-01T21:46Z checked: Implement Stage 2b closed-loop IV-sense protection in os/services/audio-dsp with synthetic IV-sense G1 soak & fault-injection tests (sense stall, bad impedance, thermal runaway, sudden loud bursts, restarts).
+- 2027-01-01T21:46Z Consolidated T600 into T2921 per owner direction (2027-01-01: 'Haven't we built close-loop limiter since then? Let's make sure to combine redundant tasks.') and lead-coordinator (#22117). T2921 is now the single live speaker-protection task. Speakers stay capped at -30.00 dBFS until Stage 2b observe-only verification passes on the M1 Air (scheduled after rev11 ANE + T2078 verification), followed by one clean closed-loop stepped loudness approval question.

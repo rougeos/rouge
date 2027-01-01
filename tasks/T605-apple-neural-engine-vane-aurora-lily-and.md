@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2027-01-01T21:08Z
+updated: 2027-01-01T21:46Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Track upstream Apple Neural Engine support (vane / aurora-lily) and aura bootloa
   - Keeping our focused ANE security audit (e4df85cbf) on main and will bring ANE as its own gated task once we name the consumer and device access policy.
 - 2026-12-26T15:57Z Checked at idle: leaving the neural engine driver off carries no idle power cost, so it waits for a concrete consumer.
 - 2027-01-01T21:08Z plain hibernation is refused by the M1's kernel today; a trial without the security chip comes next
+- 2027-01-01T21:46Z In a trial the M1 Air was hibernated and came back three times out of three, with its screen, keyboard, network, sound, camera and graphics. Not in any image; how the saved memory is protected there is open.

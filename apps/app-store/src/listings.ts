@@ -1,3 +1,4 @@
+import { searchKey } from "@rouge-kit/intl";
 import type { AppSource, CatalogueOf } from "@rouge-kit/system";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 
@@ -253,22 +254,16 @@ export function catalogSearch(store: StoreInventoryController, locale?: string) 
   };
 }
 
-// Normalize only the comparison keys. Keep spelling and bundle identity
-// intact, and keep accents significant.
-function fold(text: string, locale?: string) {
-  return text.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
-}
-
 export function searchKeys(rows: readonly Listing[], locale?: string) {
   return rows.map(row => ({
     row,
-    name: fold(row.name || row.id, locale),
-    words: fold([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" "), locale),
+    name: searchKey(row.name || row.id, locale),
+    words: searchKey([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" "), locale),
   }));
 }
 
 export function searchTerms(query: string, locale?: string) {
-  const needle = fold(query, locale).trim();
+  const needle = searchKey(query, locale).trim();
   return { needle, terms: needle ? needle.split(/\s+/) : [] };
 }
 
