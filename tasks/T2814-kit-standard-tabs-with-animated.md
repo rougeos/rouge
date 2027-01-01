@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T23:54Z
+updated: 2027-01-01T00:35Z
 waiting: the owner
 parent: T507
 preview: canvas kit/t2814-tabs: Components/Tabs/Tabs
@@ -127,6 +127,30 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - I have looked at it at rest, not yet with the pointer on it.
   - Your turn: is the brighter text right?
 - 2026-12-31T23:54Z agent, state: Building the places at the left and the right of a tab for an app's own icon
+- 2026-12-31T23:56Z agent, iteration 9: The places for an app's own are in the preview now. If it is still open, close it and open it again, and look at Several Tabs.
+  - Left: an icon, or anything small the app draws. Build has a spinner, Radio a colored picture.
+  - Right: something small too. The server's log has a bell, Radio a speaker. Point at the tab and it gives its place to the X. Leave, and it comes back.
+  - Both are part of the standard control. The name keeps the same room with or without them, so nothing moves.
+  - The app also says in words what they show, for a screen reader.
+  - I have looked at it at rest, in light and dark. The pictures with the pointer on the tabs are being made.
+  - Your turn: is the design right, with the brighter text? If so, I have it tested in full and it goes into the next desktop build.
+- 2026-12-31T23:56Z agent, state: Waiting for your word: is the design right?
+- 2026-12-31T23:56Z owner: Let's try the same, but with no transition on text/button. Instant.
+- 2026-12-31T23:59Z owner: (Actually: make it a toggle)
+- 2027-01-01T00:00Z agent, state: Adding a switch, Instant Hover: with it on, the text, the icons and the X change at once
+- 2027-01-01T00:00Z agent, iteration 10: There is a switch for it now: Instant Hover, off at first. If the preview is still open, close it and open it again.
+  - On: the name, the icons and the X change at once when you point at a tab, and when you leave. Off: the 0.2 second fade, as before.
+  - Tabs still move as before when one opens or closes.
+  - I have looked at it at rest only.
+  - Your turn: instant or with the fade? And is the design right otherwise?
+- 2027-01-01T00:00Z agent, state: Waiting for your word: instant or the fade, and is the rest right?
+- 2027-01-01T00:08Z agent: I have now looked at the tabs with the pointer on them, in light and dark, wide and narrow. The name and the icon brighten, the bell and the speaker give their place to the X, and nothing moves.
+  - Terminal takes this look by itself. Its tabs start to scroll a little sooner, since the narrowest is now 100 points and not 80.
+  - Still yours to say: instant or the fade, and whether the rest is right.
+- 2027-01-01T00:17Z owner: Alright. Let's go with this, with instant hover.
+- 2027-01-01T00:18Z agent: Good, settled: this design, with instant hover. It gets its full tests now, and goes into tonight's desktop build if they are green in time.
+- 2027-01-01T00:18Z agent, state: Design settled. Being finished and tested for the desktop build
+- 2027-01-01T00:23Z agent: A correction about Terminal: its narrowest tab is 120 points today, not 80. 80 was only in our previews. So with 100 more tabs fit before the row starts to scroll, not fewer.
 
 ## Done when
 
@@ -210,3 +234,22 @@ See the sample toolbar in Apps/Terminal/Restored session on kit/t507-terminal at
   - "(And icon)."
   - So D with the track becomes the control's look; A, B, C and the preview's switches for them go. The narrowest tab is 100 points unless they say otherwise: asked, not answered.
 - 2026-12-31T23:53Z The chosen look (the owner, 23:42Z: D with the track, words and icon brighter on hover) is now Tabs itself on the preview's branch; 100 pt least width. Types and component tests pass, rest stills looked at. The places for an app's own UI come next.
+- 2026-12-31T23:55Z Round 6 piece 2 pushed (ed21de717f): a tab takes the app's own UI at its start (leading, or icon) and end (trailing, which gives way to the close button), and a description of it for a screen reader. Types and 310 component tests pass. Hovered stills, the tabs' part and a run with two faults put in on purpose are running on hosted runners.
+- 2027-01-01T00:00Z Owner in the thread, 2026-12-31 23:56Z: "Let's try the same, but with no transition on text/button. Instant."
+  - 23:59Z: "(Actually: make it a toggle)"
+  - A switch in the preview, Instant Hover, off at first.
+- 2027-01-01T00:00Z The entry has a preview switch Instant Hover (the owner, 23:59Z: make it a toggle), off at first; pushed. Types and component tests pass.
+- 2027-01-01T00:07Z Round 6 checked at b1f87c267f: the tabs' part passes on a hosted arm64 runner (gh-53059218771), the focus after a dialog with Reduce Motion repaired; hovered and rest stills (gh-53059210173) looked at. The two planted faults were seen red (gh-53058533295). Not posted: the coordinator looks first.
+- 2027-01-01T00:08Z assigned: kit-coordinator
+- 2027-01-01T00:08Z b1f87c267f checked: the tabs' part is green on hosted arm64 (gh-53059218771), the new checks were red with the faults put in (gh-53058533295), ten hovered states looked at by the coordinator in light and dark (gh-53059210173).
+  - Found and repaired on the way: with Reduce Motion the focus was lost after a close that a dialog asked about.
+  - Left for after the owner's word: remove the switch Instant Hover, the entry in kit/docs/changes, right-to-left, the join with the build, the whole run on both processors.
+- 2027-01-01T00:18Z The design is settled. Owner in the thread, 2027-01-01 00:17Z: "Alright. Let's go with this, with instant hover."
+  - Next: the fade and the switch go, the entry in kit/docs/changes, right-to-left, the join with build 88, the whole run on both processors.
+- 2027-01-01T00:21Z Finished on kit/t2814-tabs-88 (48deb72122): hover lands at once, the preview switch and the fade gone, change entry written. Types, component tests, notices and stills (light, dark) pass. Right to left: nothing to mirror, the framework does not mirror a layout yet. Starting the whole kit run on both processors.
+- 2027-01-01T00:23Z The finished control is read by the coordinator: 48deb72122 on kit/t2814-tabs-88, one commit on build 88. Its whole run on both processors is going (53061669439).
+  - Right-to-left: nothing to do yet, the framework mirrors no layout so far (Q86); the tabs use start and end throughout.
+- 2027-01-01T00:29Z At 48deb72122 the tabs' part passes on a hosted arm64 runner (gh-53061752413). With a fade put back on the title and the cross, the two new at-once checks are red and nothing else is (gh-53061744631). Whole run 53061669439 still going.
+- 2027-01-01T00:34Z Joined to build 88 (204c81e541). Its own run is cancelled: two checks of the Tasks app fail in every run since January 1 in UTC, because a date of last year is written with its year. The checks are repaired in the build, whose whole run covers the tabs too.
+- 2027-01-01T00:35Z assigned: kit-coordinator
+- 2027-01-01T00:35Z The tabs' part passes on hosted arm64, with the two new checks that hover lands at once (gh-53061752413); with the fade put back exactly those two fail (gh-53061744631). Not seen: a real window on a Mac, a screen reader there. x86_64 is in the build's run.

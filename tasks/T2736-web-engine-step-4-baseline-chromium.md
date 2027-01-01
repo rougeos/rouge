@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T22:55Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-01T00:05Z
 parent: T1656
 priority: high
 ---
@@ -32,6 +30,10 @@ In Actions, Runner groups, the machine's group: give it the repository rougeos/r
 
 1. Done, try again
 2. It looks right already
+
+## Answer
+
+- 2027-01-01T00:01Z option 1: Done, try again; Owner (2026-12-31): "I was missing public repos. Try again."
 
 ## Done when
 
@@ -66,3 +68,7 @@ In Actions, Runner groups, the machine's group: give it the repository rougeos/r
 - 2026-12-31T22:55Z assigned: kit-coordinator
 - 2026-12-31T22:55Z asked: Can you make the machine rouge-large-x64 available to our repository? Our first job for it waited 20 minutes and was given no machine, so it was stopped. Nothing was built and nothing was billed. The likely reason: GitHub does not lend such machines to public repositories until that is switched on. We cannot see these settings. In the organization's settings, Actions, Runners: is it shown as Ready, with at least one machine at a time? In Actions, Runner groups, the machine's group: give it the repository rougeos/rouge, allow public repositories, and allow only the workflow rougeos/rouge/.github/workflows/chromium.yml@refs/heads/kit/t2736-chromium-build. (1: Done, try again; 2: It looks right already)
 - 2026-12-31T22:55Z priority: high
+- 2027-01-01T00:01Z answered: option 1 (Done, try again); Owner (2026-12-31): "I was missing public repos. Try again."
+- 2027-01-01T00:01Z Paid run x64 build-and-rebuild started again at 00:01Z (2027-01-01): run 53059132943 on 5e882adfe1. Billed before it: $0.
+- 2027-01-01T00:05Z Run 53059132943: paid job got a runner at 00:01:41Z (rouge-large-x64, group rougeos-chromium); the machine step passed, so at least 200 GB is free.
+  - Processors and memory not read yet: GitHub serves no job log while a job runs. They are read when the job ends.
