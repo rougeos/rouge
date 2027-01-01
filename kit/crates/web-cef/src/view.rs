@@ -292,6 +292,15 @@ impl CefView {
         self.pace.lock().unwrap().forget();
     }
 
+    /// The document that gave a picture is not there, or not seen: the app has our arrow until the engine says
+    /// a cursor again, which under a still pointer it may not.
+    fn drop_picture(&self) {
+        let is_picture = matches!(self.shape.lock().unwrap().1, Shape::Picture(_));
+        if is_picture {
+            self.cursor_said(Shape::default());
+        }
+    }
+
     fn set_beside(&self, is_beside: bool) {
         let mut shape = self.shape.lock().unwrap();
         if replace(&mut shape.0, is_beside) && !is_beside {
@@ -466,6 +475,7 @@ wrap_load_handler! {
         fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition: TransitionType) {
             // A document is there. Not said of the engine's own page about a failure.
             if frame.is_some_and(|f| f.is_main() == 1) {
+                self.view.drop_picture();
                 self.view.arrived();
             }
         }
@@ -477,6 +487,7 @@ wrap_load_handler! {
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, code: Errorcode, message: Option<&CefString>, url: Option<&CefString>) {
             // A load that was given up, by `stop` or for another address, did not fail.
             if code != Errorcode::ABORTED && frame.is_some_and(|f| f.is_main() == 1) {
+                self.view.drop_picture();
                 self.view.failed(text(url), text(message))
             }
         }
@@ -505,7 +516,7 @@ wrap_request_handler! {
                     None
                 });
             }
-            self.view.forget_picture();
+            self.view.drop_picture();
             (self.view.events)(Event::Crashed(Ended { cause: cause(status), code }))
         }
     }
@@ -747,7 +758,7 @@ impl CefView {
     /// A hidden page runs on and draws nothing.
     pub fn show(&self, is_shown: bool) {
         self.is_hidden.store(!is_shown, Ordering::Relaxed);
-        self.forget_picture();
+        self.drop_picture();
         self.with_host(|h| {
             h.was_hidden((!is_shown) as i32);
             if is_shown {
