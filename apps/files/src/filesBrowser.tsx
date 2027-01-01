@@ -20,6 +20,7 @@ import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import { TransferFooter } from "./transfers.tsx";
 import type { DockFoldersController } from "./useDockFolders.ts";
+import { useFileClipboard, type FileClipboardController } from "./useFileClipboard.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
 import { useFileOpening } from "./useFileOpening.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
@@ -54,6 +55,14 @@ function editProblem(problem: FileEditProblem): Text {
     case "changed": return t`Files made the change, but a different item now has that name.`;
     case "unverified": return t`Files made the change but couldn’t verify the result. Check the folder.`;
   }
+}
+
+function pasteProblem(problem: NonNullable<FileClipboardController["problem"]>): Text {
+  if (problem.kind === "staleListing") { return editProblem("stale"); }
+  if (problem.kind !== "failed") { return editProblem("unsupported"); }
+  if (problem.code === "ENOSPC" || problem.code === "EDQUOT") { return editProblem("noSpace"); }
+  if (["EACCES", "EPERM", "EROFS"].includes(problem.code)) { return editProblem("denied"); }
+  return editProblem("failed");
 }
 
 function trashReason(answer: TrashSelectionController["answer"]): Text | undefined {
@@ -188,7 +197,18 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const reveal = returned && rows.find(row => returned.has(row.name))?.name;
   const trashFailure = trashProblem(trash.answer);
   const isTrashBusy = trash.isPending || !!trashFailure;
+  const pasteWriter = !volume && cache && !("volumeOpening" in cache) ? cache.clipboard : undefined;
+  const clipboard = useFileClipboard(path, snapshot, byName, pasteWriter, isTrashDisabled);
+  // A refusal is said in the words a change of this folder already has.
+  const pasteFailure = clipboard.problem && pasteProblem(clipboard.problem);
   const [hasListFocus, setListFocus] = useState(false);
+  const clipboardActions = pasteWriter && !isTrashDisabled ? {
+    selection: state.selected,
+    canPaste: clipboard.canPaste,
+    canCopy: clipboard.canCopy,
+    onCopy: clipboard.copy,
+    onPaste: clipboard.paste,
+  } : undefined;
   const trashActions = writer && !isTrashDisabled && !isTrashBusy ? {
     selection: state.selected,
     canMove: trash.canMove,
@@ -436,6 +456,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               <FilesMenu
                 byName={byName}
                 trash={trashActions}
+                clipboard={clipboardActions}
                 hasListFocus={hasListFocus}
                 testID={`${listingID}-context`}
                 open={{ canOpen, onOpen: open }}
@@ -480,6 +501,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 emptyContent={emptyContent}
                 activePaneRef={column}
                 trash={trashActions}
+                clipboard={clipboardActions}
                 testID={`${testID}-columns`}
                 onSelect={selectRows}
                 canOpen={canOpen}
@@ -501,6 +523,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               <FilesMenu
                 byName={byName}
                 trash={trashActions}
+                clipboard={clipboardActions}
                 hasListFocus={hasListFocus}
                 dock={!volume && !editing && !holdEdit && snapshot && !snapshot.error ? {
                   parent: path, listing: snapshot,
@@ -656,6 +679,16 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
+        {pasteFailure && !editing && !failure && !trashFailure ? (
+          <CommandScope name="paste" isModal>
+            <Dialog
+              title={t`Couldn’t Make Change`}
+              description={pasteFailure}
+              testID={`${testID}-paste-problem`}
+              onConfirm={clipboard.clearProblem}
+            />
+          </CommandScope>
+        ) : undefined}
         {trashFailure && !editing && !failure ? (
           <CommandScope name="trash" isModal>
             <Dialog
@@ -666,12 +699,12 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
-        {opening.problem && !editing && !failure && !trashFailure ? (
+        {opening.problem && !editing && !failure && !trashFailure && !pasteFailure ? (
           <OpenProblemDialog problem={opening.problem} testID={`${testID}-open-problem`} onDismiss={opening.dismiss} />
         ) : undefined}
         {/* Open With stays until it has said what came of it, and holds the window only while it asks. */}
         {/* Once chosen it draws nothing, and taken away it would ask again: it stays. */}
-        {opening.question && (opening.isOpening || !editing && !failure && !trashFailure) ? (
+        {opening.question && (opening.isOpening || !editing && !failure && !trashFailure && !pasteFailure) ? (
           <CommandScope name="openWith" isModal={!opening.isOpening}>
             <OpenWithFiles
               key={opening.question.id}
@@ -681,7 +714,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
-        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || opening.problem || opening.question && !opening.isOpening ? undefined : children}
+        {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || pasteFailure || opening.problem || opening.question && !opening.isOpening ? undefined : children}
         {windowDialog}
       </WindowFrame>
     </CommandWindow>

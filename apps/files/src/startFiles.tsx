@@ -378,6 +378,7 @@ export async function startFiles(
         prepareForOpen: cache.prepareForOpen.bind(cache),
         putBack: cache.putBack.bind(cache),
       } : undefined,
+      clipboard: process.platform === "linux" ? { home, paste: cache.paste.bind(cache) } : undefined,
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),

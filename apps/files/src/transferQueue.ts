@@ -12,6 +12,8 @@ export interface TransferRequest {
   readonly source: string;
   readonly destination: string;
   readonly name: string;
+  /** The name to give the copy, where it is not the original's. */
+  readonly targetName?: string;
 }
 
 // Kit identifyEntries tokens for the selected item and the two directories.
@@ -136,17 +138,22 @@ interface Job {
   row?: QueuedTransfer;
 }
 
+/** The name with a number before its ending, as Keep Both gives it: "note 2.txt". */
+export function numberedName(name: string, number: number) {
+  const bytes = name.startsWith("\0") ? nameBytes(name) : Buffer.from(name);
+  const dot = bytes.lastIndexOf(46);
+  const end = dot > 0 && dot < bytes.length - 1 ? dot : bytes.length;
+  return nameKey(Buffer.concat([bytes.subarray(0, end), Buffer.from(` ${number}`), bytes.subarray(end)]));
+}
+
 // The suffix can advance without a new attempt when another row takes
 // the offered name. Keep the original bytes, including a non-UTF-8 stem.
 function suggestName(job: Job, taken: ReadonlySet<string>) {
   const { name, attempt } = job.request;
-  const bytes = name.startsWith("\0") ? nameBytes(name) : Buffer.from(name);
-  const dot = bytes.lastIndexOf(46);
-  const end = dot > 0 && dot < bytes.length - 1 ? dot : bytes.length;
   let suffix = job.nextSuffix ?? attempt + 1;
   let key: string;
   do {
-    key = nameKey(Buffer.concat([bytes.subarray(0, end), Buffer.from(` ${suffix++}`), bytes.subarray(end)]));
+    key = numberedName(name, suffix++);
   } while (taken.has(key));
   job.nextSuffix = suffix;
   job.conflict = conflictFor(job.request, key);
@@ -479,10 +486,10 @@ export class TransferQueue {
       add: (request: TransferRequest, binding: TransferBinding | undefined) => {
         if (submitted) return;
         const id = this.requests ? randomUUID() : String(this.nextId++);
-        const { operation, source, destination, name } = request;
+        const { operation, source, destination, name, targetName = name } = request;
         const proof = binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
           ? copyBinding(binding) : undefined;
-        const job = this.stage({ operation, source, destination, name, id, attempt: 1, targetName: name }, proof);
+        const job = this.stage({ operation, source, destination, name, id, attempt: 1, targetName }, proof);
         jobs.set(id, job);
         if (!job.result) waiting.add(job);
         ids.push(id);
@@ -537,7 +544,7 @@ export class TransferQueue {
 
   // Other proposals are still choices. Only skip names already requested
   // or observed in this folder. The producer still checks for other writers.
-  private targets(destination: string) {
+  targets(destination: string) {
     const names = new Set<string>();
     for (const { request, result } of this.jobs.values()) {
       if (request.destination !== destination) continue;

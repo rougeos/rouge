@@ -49,6 +49,10 @@ const Name = tiwi.text`
   font-medium
   text-primary
   truncate-middle
+
+  ${{
+    failed: `text-danger`,
+  }}
 `;
 
 const Line = tiwi(Row)`
@@ -192,7 +196,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
         ) : (
           <>
             <Line role="none">
-              <Name role="status" aria-description={choice?.title}>
+              <Name $failed={row?.phase === "failed"} role="status" aria-description={choice?.title}>
                 {notice?.status === "unstarted" ? t`Not started`
                   : notice?.status === "uncertain" ? t`Result unknown` : choice?.status ?? detail}
               </Name>
