@@ -239,6 +239,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D577](D577-home-holds-files-apps-config-and-trash.md) | A person's Home holds four folders, files, apps, config and trash, and cannot be changed itself | decided | 2026-12-31 |
 | [D578](D578-settings-of-our-apps-inside-settings.md) | The settings of our own apps stand inside Settings, under Apps and the app's name | decided | 2027-01-01 |
 | [D579](D579-shared-parts-come-from-flatport-first.md) | The parts that apps share come from Flatport first, and from Flathub when Flatport has not got them | decided | 2027-01-01 |
+| [D580](D580-one-small-machine-for-x86-programs-on-apple-silicon.md) | Programs for Intel and AMD processors run on Apple Silicon Macs in one small hidden machine of the system's | decided | 2027-01-01 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps
