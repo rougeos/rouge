@@ -797,6 +797,7 @@ fn gone(h: &mut Host) {
     table().windows.retain(|w| w.slot != slot);
     crate::front::set(slot, false);
     crate::activation::forget(slot);
+    crate::launches::forget_asked_forward(slot);
     // What a batch left it since it last took its share.
     let share = h.program.shares.borrow_mut().remove(&slot);
     unanswered(share.map(|s| s.effects).unwrap_or_default());
