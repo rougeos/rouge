@@ -834,11 +834,13 @@ def tabs(box):
         into_shell(box)
     front = who(box, "p4")
     behind_tab = one if front == "THREE" else three
+    had = len(tabs_of(box))
     box.press_node(f"terminal-tabs-{behind_tab}-close")
     time.sleep(2.5)
     box.shot("tabs-closed-behind")
+    check("tabs: the X of the tab behind closes it", len(tabs_of(box)) == had - 1, (had, tabs_of(box)))
     got = who(box, "p5")
-    check("tabs: the X of a tab behind leaves the keyboard with the shell in front (known to fail until desktop 89)",
+    check("tabs: the X of a tab behind leaves the keyboard with the shell in front",
           got == front, (front, got, focused(box), tabs_of(box)))
     into_shell(box)
     got = who(box, "p6")
@@ -975,7 +977,321 @@ def behind_drags(box):
         time.sleep(1.5)
 
 
-PARTS = {"behind": behind_drags, "joined": joined_part, "reopen": lambda box: close_midway(box, True), "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
+# ---- image 39
+def keyboard_again(box):
+    """The two that failed on image 38, twice more, from a fresh tab each time."""
+    for n in (2, 3):
+        front = new_tab(box, f"F{n}", "shortcut")
+        box.press_node(f"terminal-tabs-{front}")
+        time.sleep(1.5)
+        got = who(box, f"k{n}")
+        check(f"keyboard {n}: a press on the tab in front, typed text still reaches its shell", got == f"F{n}", (got, focused(box)))
+        if got is None:
+            into_shell(box)
+        last = new_tab(box, f"G{n}", "shortcut")
+        had = len(tabs_of(box))
+        box.press_node(f"terminal-tabs-{front}-close")
+        time.sleep(2.5)
+        got = who(box, f"b{n}")
+        box.shot(f"keyboard-behind-{n}")
+        check(f"keyboard {n}: the X of a tab behind closes it and the tab in front keeps the keyboard",
+              got == f"G{n}" and len(tabs_of(box)) == had - 1 and last == box.screens()[0], (got, had, len(tabs_of(box)), focused(box)))
+        if got is None:
+            into_shell(box)
+
+
+def bar(box, name):
+    """The words in the desktop's bar, left of the middle: each one's left and right edge."""
+    box.v.run("true")
+    w, h, px = box.shot(name)
+    lit = [x for x in range(0, 640) if any(min(px[(y * w + x) * 3:(y * w + x) * 3 + 3]) > 140 for y in range(4, 24))]
+    words = []
+    for x in lit:
+        if words and x - words[-1][1] <= 11:
+            words[-1][1] = x
+        else:
+            words.append([x, x])
+    return [tuple(a) for a in words]
+
+
+def popup(box, open_it, name):
+    """Opens a menu and finds its rows of text: [(x, y)] of each, top to bottom."""
+    w, h, before = box.shot("before-menu")
+    open_it()
+    time.sleep(1.2)
+    w, h, after = box.shot(name)
+    def differs(x, y):
+        i = (y * w + x) * 3
+        return abs(after[i] - before[i]) + abs(after[i + 1] - before[i + 1]) + abs(after[i + 2] - before[i + 2]) > 24
+    changed = [(x, y) for y in range(28, h, 3) for x in range(0, w, 3) if differs(x, y)]
+    if not changed:
+        return []
+    # The largest block of changed lines is the menu; elsewhere a cursor may blink.
+    ys = sorted({y for _, y in changed})
+    blocks = [[ys[0]]]
+    for y in ys[1:]:
+        if y - blocks[-1][-1] <= 12:
+            blocks[-1].append(y)
+        else:
+            blocks.append([y])
+    block = max(blocks, key=len)
+    top, bottom = block[0], block[-1]
+    xs = sorted({x for x, y in changed if top <= y <= bottom})
+    left, right = xs[0], xs[-1]
+    inner_left, inner_right = left + 16, min(right - 16, left + 150)
+    rows = []
+    for y in range(top + 2, bottom - 1):
+        line = [after[(y * w + x) * 3:(y * w + x) * 3 + 3] for x in range(inner_left, inner_right)]
+        ground = max(set(line), key=line.count)
+        ink = sum(1 for c in line if sum(abs(c[k] - ground[k]) for k in range(3)) > 60)
+        if 0 < ink < len(line) * 0.6:
+            if rows and y - rows[-1][1] <= 2:
+                rows[-1][1] = y
+            else:
+                rows.append([y, y])
+    found = [((left + right) // 2, (a + b) // 2) for a, b in rows if b - a >= 6]
+    say("menu", name, "box", (left, top, right, bottom), "rows", [y for _, y in found])
+    return found
+
+
+def pick(box, title, item, name, count):
+    """A command from the bar: the word at `title`, then row `item` of a menu of `count` rows."""
+    words = bar(box, f"bar-{name}")
+    if len(words) <= title:
+        check(f"menus: the bar has the menu for {name}", False, words)
+        return False
+    x = sum(words[title]) // 2
+    rows = popup(box, lambda: box.click(x, 14), f"menu-{name}")
+    if len(rows) != count:
+        check(f"menus: the menu for {name} shows {count} rows", False, (len(rows), rows))
+        box.chord("esc")
+        return False
+    box.click(*rows[item])
+    time.sleep(1.5)
+    return True
+
+
+def marked(box, word):
+    """`word` on a colour at the top of the screen, selected by a drag; the clipboard holds other text."""
+    box.clip("stale")
+    box.script("s", f"printf '\\033[H\\033[2J{box.colour_line(GREEN, word)}\\n'\n")
+    box.line(". ./s")
+    time.sleep(1)
+    mark = box.pixels(f"mark-{word}", GREEN)
+    if mark:
+        box.drag((mark[0] + 1, (mark[1] + mark[3]) / 2), (mark[2] - 2, (mark[1] + mark[3]) / 2))
+        time.sleep(0.5)
+    return mark
+
+
+def pasted_now(box, name):
+    """The clipboard's text, through a waiting cat; typed with no press first."""
+    box.line(f". ./g {name}")
+    time.sleep(0.5)
+    box.chord("ctrl", "v")
+    if box.dialog(1):
+        box.press_node("terminal-paste-confirm")
+    time.sleep(0.5)
+    box.type("", True)
+    box.end_input()
+    return (box.read(name) or b"").decode("utf-8", "replace").strip()
+
+
+def menus(box):
+    """T2981 and T507: the bar's menus and the menu over the shell."""
+    drag_to(box, 800, 520)
+    time.sleep(1)
+    new_shell(box)
+    box.measure()
+    box.script("g", 'stty -echo; cat >"$1"; stty echo\n')
+    words = bar(box, "bar-terminal")
+    say("bar with Terminal in front", words)
+    check("menus: the bar holds the app's name and three menus (Terminal, File, Edit)", len(words) == 5, words)
+    for round_ in (1,):
+        before = box.screens()
+        if pick(box, 3, 1, "file", 4):
+            new = wait_for(lambda: box.screens() and box.screens() != before, 30, 1)
+            time.sleep(2)
+            box.v.run(f"rm -f {box.folder}/mt")
+            box.line(":>mt")
+            time.sleep(1)
+            check("menus: File, New Tab in the bar opens a tab with the keyboard",
+                  new and box.read("mt") is not None, (before, box.screens(), focused(box)))
+            if box.read("mt") is None:
+                into_shell(box)
+        box.line("IGNOREEOF=20;set +m")
+        box.measure()
+        if marked(box, "from-the-bar") and pick(box, 4, 0, "edit-copy", 4):
+            got = pasted_now(box, "mc")
+            check("menus: Edit, Copy in the bar copies the selection; the keyboard stays", got == "from-the-bar", got)
+        box.line("echo keep-one; echo keep-two")
+        if pick(box, 4, 3, "edit-clear", 4):
+            box.v.run(f"rm -f {box.folder}/cl")
+            box.line(":>cl")
+            time.sleep(0.8)
+            kept = box.read("cl") is not None
+            if not kept:
+                into_shell(box)
+            lines = box.history("cleared")
+            check("menus: Edit, Clear History in the bar empties the history; the keyboard stays",
+                  kept and "keep-one" not in [l.rstrip() for l in lines], (kept, lines[:6]))
+    # Another app in front, and back.
+    box.launch(SETTINGS, "settings")
+    time.sleep(2)
+    other = bar(box, "bar-settings")
+    check("menus: with another app in front the bar holds that app's menus", other != words and len(other) != 5, (words, other))
+    box.v.run(f"{box.mgr} flatpak kill {SETTINGS} 2>&1")
+    time.sleep(3)
+    f = box.frame()
+    if f:
+        box.click(f["x"] + f["width"] // 2, f["y"] + f["height"] - 40)
+        time.sleep(1)
+    back = bar(box, "bar-back")
+    check("menus: Terminal in front again, its menus are back", len(back) == 5, back)
+    box.chord("meta_l", "spc")
+    time.sleep(1.5)
+    box.type("clear history")
+    time.sleep(2)
+    box.shot("launcher-clear-history")
+    box.chord("esc")
+    time.sleep(1)
+    context(box)
+
+
+def context(box):
+    into_shell(box)
+    box.measure()
+    left, top, right, bottom = box.pane()
+    at = ((left + right) // 2, (top + bottom) // 2)
+
+    def right_press():
+        box.qmp([box.at(*at), box.button(True, "right"), box.button(False, "right")], 0.08)
+
+    if marked(box, "from-the-shell"):
+        rows = popup(box, right_press, "context")
+        check("context menu: a right press in the shell shows four commands", len(rows) == 4, rows)
+        if len(rows) == 4:
+            box.click(*rows[0])
+            time.sleep(1.2)
+            got = pasted_now(box, "cc")
+            check("context menu: Copy copies the selection, and typing goes on with no press", got == "from-the-shell", got)
+    rows = popup(box, right_press, "context-escape")
+    box.chord("esc")
+    time.sleep(1.2)
+    box.v.run(f"rm -f {box.folder}/ce")
+    box.line(":>ce")
+    time.sleep(0.8)
+    check("context menu: after Escape typed text reaches the shell", rows and box.read("ce") is not None, focused(box))
+    if box.read("ce") is None:
+        into_shell(box)
+
+
+def account_shell(box):
+    """T2988: the account's own name has a shell in the environment. Only true or false is printed."""
+    box.script("a", 's=$(getent passwd "$1" | cut -d: -f7); if [ -n "$s" ] && [ -x "$s" ]; then echo true; else echo false; fi >t2988\n')
+    box.line(f". ./a {box.u}")
+    time.sleep(1.5)
+    got = (box.read("t2988") or b"").decode().strip()
+    check("T2988: getent passwd for the account's name gives a shell that is there", got == "true", got or "not read")
+
+
+def received(box):
+    o = box.v.run("cat /sys/class/net/e*/statistics/rx_bytes")[1].split()
+    return sum(int(x) for x in o if x.isdigit())
+
+
+def image_ready(box):
+    return "yes" in box.v.run(f"test -e /home/{box.u}/config/environments/{box.env}/image-ready && echo y''es || echo no")[1]
+
+
+def fetching(box):
+    return box.v.run(f"cat $(find /run/user/{box.uid} -name 'fetch-{box.env}' 2>/dev/null) /dev/null 2>/dev/null | "
+                     "grep -o '\"state\":\"[a-z_]*\"' ")[1].strip()
+
+
+def tab_count(box):
+    return len([k for k in box.nodes() if re.fullmatch(r"terminal-tabs-[0-9a-f]+-place", k)])
+
+
+def after_done(box):
+    """T2986: Developer Mode on in Settings, nobody opens Terminal, the download ends by itself."""
+    began = time.time()
+    rx = received(box)
+    box.developer_mode(True)
+    done = wait_for(lambda: image_ready(box), 600, 3)
+    check("early: the download starts and ends by itself, with Terminal never opened", done,
+          (round(time.time() - began), "s", fetching(box)))
+    say("received since Developer Mode", round((received(box) - rx) / 1e6), "MB")
+    opened = box.launch(APP, "terminal")
+    press = f"terminal-new-{box.env}"
+    offered = opened and wait_for(lambda: press in box.nodes(), 60, 1)
+    box.shot("after-before-press")
+    say("after: window before the press", box.look())
+    if not check("after: Terminal offers the shell", offered, sorted(box.nodes())):
+        raise SystemExit(1)
+    t = time.time()
+    box.press_node(press)
+    shown = wait_for(lambda: box.screens(), 120, 0.3)
+    at_screen = round(time.time() - t, 1)
+    typed = shown and box.listen("p")
+    check("after: one press gives the shell", shown and typed, f"screen after {at_screen} s, typed text taken by {round(time.time() - t, 1)} s")
+    time.sleep(1)
+    box.shot("after-shell")
+    check("after: nothing more was downloaded for it", received(box) - rx < 600e6, f"{round((received(box) - rx) / 1e6)} MB in all")
+    box.line("IGNOREEOF=20;set +m")
+
+
+def early(box):
+    """T2986: Terminal opened while the download made by Developer Mode runs. The cable is out while
+    the window is opened and pressed, so that it does run then."""
+    rx = received(box)
+    box.developer_mode(False)
+    going = wait_for(lambda: received(box) - rx > 40e6, 120, 0.5)
+    box.cable(False)
+    held = fetching(box)
+    say("before Terminal is opened:", held, "received", round((received(box) - rx) / 1e6), "MB")
+    if not check("early: the download runs before Terminal is opened", going and "fetching" in held and not image_ready(box), held):
+        box.cable(True)
+        return
+    opened = box.launch(APP, "terminal")
+    press = f"terminal-new-{box.env}"
+    offered = opened and wait_for(lambda: press in box.nodes(), 60, 1)
+    box.shot("early-before-press")
+    say("early: window before the press", box.look())
+    if not check("early: Terminal opened during the download offers the shell", offered, sorted(box.nodes())):
+        box.cable(True)
+        return
+    box.press_node(press)
+    time.sleep(3)
+    say("early: pressed, network still out", box.look())
+    box.shot("early-pressed")
+    box.cable(True)
+    seen, came = box.follow("early", 420, until=lambda g: g["screen"])
+    check("early: one press joins the running download and the shell opens by itself", came, seen[-1:])
+    if not came:
+        return
+    time.sleep(4)
+    box.shot("early-shell")
+    check("early: one shell, one tab", len(box.screens()) == 1 and tab_count(box) == 1, (box.screens(), tab_count(box)))
+    check("early: nothing is downloaded twice", received(box) - rx < 600e6, f"{round((received(box) - rx) / 1e6)} MB received in all")
+    check("early: typed text reaches the shell with no press", box.listen("e"), focused(box))
+
+
+def all39(box):
+    after_done(box)
+    account_shell(box)
+    box.measure()
+    for step in (tabs, keyboard_again, menus):
+        try:
+            step(box)
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            check(f"{step.__name__}: the driver reached its end", False, repr(e)[:400])
+            box.shot(f"failed-{step.__name__}")
+
+
+PARTS = {"all39": all39, "early": early, "behind": behind_drags, "joined": joined_part, "reopen": lambda box: close_midway(box, True), "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
 
 
 class Scrub:
