@@ -23,6 +23,9 @@ ours whose windows say what has run in them (packages/components/test/app/export
 - `.none`: a window without menus has its app's name alone.
 - `name-menu.*` (T2537): the menu under the name, for apps without menus. Hide takes the app's windows away and no
   other, one minimized before stays so, the dock gets no item; Show All, Command-H, the switcher, Hide Others, Quit.
+- `quit-key.*` (T3030): a menu that holds only Quit is no title beside the app's name, and one with an item more is;
+  Command-Q quits the app with either, with no such menu, and with no commands at all. It does nothing to the
+  desktop's own programs: not with no window, nor with the bar's menu open.
 - `.slow`: the app does not answer: the menu that was open stays for a moment, then the next one says so, and it is
   whole at its next opening.
 - `files.new-window`: Files with two windows in two folders. New Window in the bar's File menu opens the folder of the
@@ -49,7 +52,7 @@ from launcher import ENTER, ESC, LOGO, ask_ok  # noqa: E402
 from painter import ask, wait_for  # noqa: E402
 
 CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103
-TAB, KEY_H, KEY_M = 15, 35, 50
+TAB, KEY_H, KEY_M, KEY_Q = 15, 35, 50, 16
 WINDOW_ITEM = re.compile(r"^dock-window-\d+$")
 SYSTEM = "menu-bar-system"
 TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
@@ -608,6 +611,33 @@ def name_menu(d):
             app.a.stop()
 
 
+def quit_key(d):
+    cases = (("alone", {"quitMenu": "alone"}, ("Text", "Edit")), ("with-one-more", {"quitMenu": "more"}, ("Writer", "Text", "Edit")),
+             ("no-menu", {}, ("Text", "Edit")), ("no-commands", {"hasCommands": False}, ()))
+    for n, (name, said, titles) in enumerate(cases):
+        app = Writer(d, d.address, {"key": "a", **said}, n=10 + n)
+        try:
+            there = bool(wait_for(lambda: d.in_front() == "Window a", 10, 0.02))
+            settled(d)
+            shown = d.has(*titles, timeout=10)
+            read = [title for title, _ in d.titles()]
+            d.hold(LOGO, KEY_Q)
+            gone = bool(wait_for(lambda: d.windows() == [] and app.a.p.poll() is not None, 10, 0.05))
+            check(f"quit-key.{name}", there and shown and gone, {"titles": read, "gone": gone, "windows": [w["title"] for w in d.windows()]})
+        finally:
+            app.a.stop()
+    settled(d)
+    d.hold(LOGO, KEY_Q)
+    opened = d.from_the_keys()
+    d.hold(LOGO, KEY_Q)
+    time.sleep(1)
+    d.key(ESC)
+    time.sleep(QUIET_S)
+    stays = bool(d.node("menu-bar")) and d.from_the_keys()
+    d.key(ESC)
+    check("quit-key.not-the-desktop", opened and stays, {"opened": opened, "the bar after": stays})
+
+
 def folders(root):
     """The folders of Files' windows, in the order that they were opened in."""
     from reopen import opened
@@ -694,7 +724,7 @@ def files_itself(d):
 def main():
     if missing_for_commands("app-menus"):
         return len(failures)
-    for name, step in (("an-app", an_app), ("files", files_itself), ("name-menu", name_menu)):
+    for name, step in (("an-app", an_app), ("files", files_itself), ("name-menu", name_menu), ("quit-key", quit_key)):
         d = Bar()
         try:
             wait_for(lambda: d.node("menu-bar"), 30, 0.05)

@@ -16,7 +16,7 @@ import { newSurface } from "./displayScale.ts";
 import { log } from "./platform.ts";
 import { addWindowSignalListener, claimWindow, releaseWindow, showWindow, type HostNode, type WindowClaim } from "./reconciler.ts";
 import { mountSurface, SurfaceContext } from "./surfaces.ts";
-import { closeWindow, WindowActionsContext } from "./unfinishedWork.ts";
+import { closeWindow, holdOthersDialog, WindowActionsContext } from "./unfinishedWork.ts";
 
 //
 // Props.
@@ -229,7 +229,8 @@ export const Window: FC<WindowProps> = props => {
   // (A dialog over another program's window is no place to quit this one from: Command-Q there would
   // close other windows than the one in front.)
   const isOthersDialog = parent !== undefined;
-  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id), isQuitByClose: !isOthersDialog && around.isQuitByClose }, [around, isOthersDialog]);
+  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id), isQuitByClose: !isOthersDialog && around.isQuitByClose, isQuitByKey: !isOthersDialog && around.isQuitByKey }, [around, isOthersDialog]);
+  useLayoutEffect(() => (isOthersDialog ? holdOthersDialog(surface) : undefined), [isOthersDialog, surface]);
 
   if (!isDrawn) return null;
   return (

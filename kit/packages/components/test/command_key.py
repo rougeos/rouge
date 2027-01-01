@@ -199,7 +199,8 @@ def judge(person, name, is_ours, held):
     got = person.says(second, "b")
     check(f"command-key.{name}.undo", got == "b", got)
 
-    person.key(Q, LOGO)
+    # (Not Q: on our desktop Command-Q quits the app, T3030.)
+    person.key(J, LOGO)
     got = second()
     check(f"command-key.{name}.a-letter-with-the-logo-key-types-nothing", got == "b", got)
     if is_ours:
