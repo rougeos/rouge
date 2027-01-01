@@ -105,7 +105,7 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
       testID={testID}
       onAction={(value, keys) => {
         if (value === "open") {
-          if (canOpen(keys)) open?.onOpen(keys);
+          if (canOpen(keys)) { open?.onOpen(keys); }
           return;
         }
         if (value === "rename" && canRename(keys)) {

@@ -116,9 +116,11 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const [first, setFirst] = useState<number>();
   const last = useRef<HostNode>(null);
   // The panes' room after a press took those to the right away: the strip stays under the pointer
-  // until the next navigation. A ref: the visit renders at once, before state
-  // set beside it, and the strip must not be narrower for even that frame.
-  const room = useRef<{ path: string; panes: number }>(undefined);
+  // until the next navigation.
+  const [room, setRoom] = useState<{ from: string; path: string; panes: number }>();
+  if (room && room.path !== path && room.from !== path) {
+    setRoom(undefined);
+  }
   const isByKey = useRef(false);
   const [focusedPane, setFocusedPane] = useState<string>();
   // A delayed arrow must not reach a new pane mounted at the same path.
@@ -149,7 +151,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const visit: NavigationController["go"] = (target, keys) => {
     if (!isBusy) {
       // An arrow moves the strip as it always has: it must bring the column it goes to into view.
-      room.current = isByKey.current ? undefined : { path: target, panes };
+      setRoom(isByKey.current ? undefined : { from: path, path: target, panes });
       onVisit(target, keys);
     }
   };
@@ -188,19 +190,16 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
     if (pane) {
       native.reveal(pane);
     }
-  }, [path, contentKey, entry?.name, entry?.kind, width]);
+  }, [path, contentKey, entry?.name, entry?.kind, width, activePaneRef]);
   // Only a visit moves the keyboard: to the column of the folder it came to.
   const focused = useRef(path);
   useLayoutEffect(() => {
-    if (room.current?.path !== path) {
-      room.current = undefined;
-    }
     if (focused.current !== path && activePaneRef.current) {
       focused.current = path;
       void native.focusFirst(activePaneRef.current);
     }
-  }, [path]);
-  const kept = room.current?.path === path && room.current.panes > panes ? room.current.panes * PANE_WIDTH : 0;
+  }, [path, activePaneRef]);
+  const kept = room?.path === path && room.panes > panes ? room.panes * PANE_WIDTH : 0;
 
   return (
     <Strip

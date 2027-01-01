@@ -50,7 +50,7 @@ export const useOpenRow = controller(function useOpenRow(
 
   function invoke(keys: readonly string[], folder: OpenFolder = { path, snapshot, byName }) {
     if (closed?.aborted || current.current !== invoke || keys.length !== 1
-      || !folder.snapshot || folder.snapshot.error) return;
+      || !folder.snapshot || folder.snapshot.error) { return; }
     const next = get();
     const item = folder.byName.get(keys[0]);
     if (next?.path !== folder.path || next.selected.length !== 1 || next.selected[0] !== keys[0]

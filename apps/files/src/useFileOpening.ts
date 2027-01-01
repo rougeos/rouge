@@ -77,8 +77,8 @@ function outcomeProblem(paths: readonly Buffer[], outcome: OpenWithOutcome): Ope
       const failed = outcome.opened.flatMap((result, i) => (
         result.kind === "delivered" || result.kind === "canceled" ? [] : [{ path: paths[i], failure: result }]
       ));
-      if (failed.length === 1) return { kind: "file", name: shownName(failed[0].path), failure: failed[0].failure };
-      if (failed.length) return { kind: "files", total: paths.length, failures: failed.map(({ failure }) => failure) };
+      if (failed.length === 1) { return { kind: "file", name: shownName(failed[0].path), failure: failed[0].failure }; }
+      if (failed.length) { return { kind: "files", total: paths.length, failures: failed.map(({ failure }) => failure) }; }
       const { kept } = outcome;
       // Saved is saved: that other defaults changed with it is nothing the person can act on.
       return kept && kept.kind !== "saved" ? { kind: "notKept" } : undefined;
@@ -107,14 +107,14 @@ export const useFileOpening = controller(function useFileOpening(
     appsForFile, openFileWith, saveDefaultApp,
     openFile: async (path, options) => {
       const tell = (failure: OpenFailure) => {
-        if (closed?.aborted) return;
+        if (closed?.aborted) { return; }
         // No app is used without asking: the desktop's Open With asks, in this window.
-        if (failure.kind === "needsChoice") ask([Buffer.from(path)]);
-        else setProblem({ kind: "file", name: shownName(Buffer.from(path)), failure });
+        if (failure.kind === "needsChoice") { ask([Buffer.from(path)]); }
+        else { setProblem({ kind: "file", name: shownName(Buffer.from(path)), failure }); }
       };
       try {
         const result = await openFile(path, options);
-        if (result.kind !== "delivered" && result.kind !== "canceled") tell(result);
+        if (result.kind !== "delivered" && result.kind !== "canceled") { tell(result); }
         return result;
       } catch (error) {
         tell({ kind: "unavailable" });
@@ -127,8 +127,14 @@ export const useFileOpening = controller(function useFileOpening(
   const items = selected.map(key => byName.get(key)).filter(item => item !== undefined);
   const group = useOpenSelection(home, view.state, snapshot, items);
 
+  // One answer is told once, whatever the selection does after it.
+  const told = useRef<typeof group.state>(undefined);
   useLayoutEffect(() => {
     const state = group.state;
+    if (told.current === state) {
+      return;
+    }
+    told.current = state;
     if (state?.kind === "unavailable") {
       setProblem({ kind: "files", total: items.length, failures: items.map(() => ({ kind: "unavailable" })) });
     } else if (state?.kind === "answers") {
@@ -148,12 +154,12 @@ export const useFileOpening = controller(function useFileOpening(
         setProblem({ kind: "files", total: state.answers.length, failures });
       }
     }
-  }, [group.state]);
+  }, [group.state, items, view.state.path, home]);
 
   // The row holds an unanswered or unchosen Open. The person may ask again.
   const release = () => {
     const held = row.opening.state?.kind;
-    if (held !== undefined && held !== "opening" && held !== "listing") row.opening.cancel();
+    if (held !== undefined && held !== "opening" && held !== "listing") { row.opening.cancel(); }
   };
 
   return {
@@ -162,11 +168,11 @@ export const useFileOpening = controller(function useFileOpening(
     chosen: () => setOpeningID(question?.id),
     // The dialog of an earlier question may still end after a newer one is up.
     done: outcome => {
-      if (closed?.aborted || !question) return;
+      if (closed?.aborted || !question) { return; }
       setQuestion(current => current?.id === question.id ? undefined : current);
       setOpeningID(current => current === question.id ? undefined : current);
       const next = outcomeProblem(question.paths, outcome);
-      if (next) setProblem(next);
+      if (next) { setProblem(next); }
       release();
     },
     hasFileOpening: home !== undefined,

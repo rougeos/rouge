@@ -319,7 +319,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   };
   // A folder is visited, a file goes to its app. Several are opened only when all of them are files.
   const canOpen = (keys: readonly string[]) => {
-    if (holdEdit) return false;
+    if (holdEdit) { return false; }
     if (keys.length === 1) {
       const kind = byName.get(keys[0])?.kind;
       return kind === "directory" || kind === "file" && hasFileOpening;
@@ -327,7 +327,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     return opening.canOpenSelection && keys.length === shown.length && keys.every(key => shown.includes(key));
   };
   const open = (keys: readonly string[]) => {
-    if (!canOpen(keys)) return;
+    if (!canOpen(keys)) { return; }
     if (keys.length > 1) {
       opening.openSelection();
     } else if (byName.get(keys[0])?.kind === "directory") {
@@ -335,7 +335,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     } else {
       // A menu can be for a row that was not selected. The Open is for the row it names.
       const current = browser.get();
-      if (current && (current.selected.length !== 1 || current.selected[0] !== keys[0])) select([keys[0]]);
+      if (current && (current.selected.length !== 1 || current.selected[0] !== keys[0])) { select([keys[0]]); }
       opening.open(keys);
     }
   };

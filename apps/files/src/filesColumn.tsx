@@ -1,4 +1,4 @@
-import { useImperativeHandle, useMemo, useRef, type FC, type ReactNode, type Ref } from "react";
+import { useImperativeHandle, useMemo, useState, type FC, type ReactNode, type Ref } from "react";
 import { List, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { fileIcon } from "./fileIcon.ts";
@@ -74,10 +74,10 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
 
   // The browser asks for the selection to be shown again by changing its content key. Taking or
   // leaving the window's folder is no such request: the list stays where it was scrolled.
-  const asked = useRef({ content: current?.contentKey, count: 0 });
-  if (asked.current.content !== current?.contentKey) {
-    const isAgain = asked.current.content !== undefined && current?.contentKey !== undefined;
-    asked.current = { content: current?.contentKey, count: asked.current.count + (isAgain ? 1 : 0) };
+  const [asked, setAsked] = useState({ content: current?.contentKey, count: 0 });
+  if (asked.content !== current?.contentKey) {
+    const isAgain = asked.content !== undefined && current?.contentKey !== undefined;
+    setAsked({ content: current?.contentKey, count: asked.count + (isAgain ? 1 : 0) });
   }
 
   // An arrow into a parent must validate the same listing as a row press.
@@ -100,7 +100,7 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
         selected={selected}
         titleCut="middle"
         reveal={selected.length === 1 ? selected[0] : undefined}
-        contentKey={`${sort.column}/${sort.direction}/${path}/${asked.current.count}`}
+        contentKey={`${sort.column}/${sort.direction}/${path}/${asked.count}`}
         emptyText={emptyText}
         emptyContent={current?.emptyContent}
         shouldBounce

@@ -42,9 +42,9 @@ function sentence(name: string, failure: OpenFailure) {
       return t`${app} can’t open a file with a name like “${name}”.`;
     }
     case "refused": {
-      if (failure.reason === "temporaryFolder") return t`Copy “${name}” out of the temporary folder before opening it.`;
-      if (failure.reason === "tooMany") return t`Open fewer files at a time.`;
-      if (!("app" in failure)) return t`Files couldn’t open “${name}”.`;
+      if (failure.reason === "temporaryFolder") { return t`Copy “${name}” out of the temporary folder before opening it.`; }
+      if (failure.reason === "tooMany") { return t`Open fewer files at a time.`; }
+      if (!("app" in failure)) { return t`Files couldn’t open “${name}”.`; }
       const app = failure.app.name;
       return failure.reason === "notInHome"
         ? t`${app} can only open files in your Files folder.`
