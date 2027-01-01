@@ -52,7 +52,7 @@ export const AppPage: FC<AppPageProps> = props => {
   const ownSettings = SETTINGS.filter((p) => p.setting.app === appId).map((p) => p.setting);
   const own = (id: string) => `${id}@${app.id}`;
   const start: Record<string, SettingValue> = {
-    "app.camera": app.camera === true, "app.microphone": app.microphone === true, "app.files": "All Your Files", "app.notifications": app.id !== "music",
+    "app.camera": app.camera === true, "app.microphone": app.microphone === true, "app.files": app.isOfSystem ? "None" : "All Your Files", "app.notifications": app.id !== "music",
     "app.signIn": app.opensAtSignIn === true,
   };
   const merged = new Map(values);
@@ -70,7 +70,7 @@ export const AppPage: FC<AppPageProps> = props => {
     ] },
     { title: undefined, items: [
       { id: own("app.reset"), title: "Reset", description: "Its data goes back to new. Your own files stay.", control: { kind: "button", label: strings.appReset } },
-      { id: own("app.uninstall"), title: "Uninstall", control: { kind: "button", label: "Uninstall…", isDestructive: true } },
+      ...(app.isOfSystem ? [] : [{ id: own("app.uninstall"), title: "Uninstall", control: { kind: "button", label: "Uninstall…", isDestructive: true } } as const]),
     ] },
   ];
 

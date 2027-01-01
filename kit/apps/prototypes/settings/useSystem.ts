@@ -55,6 +55,8 @@ export interface InstalledApp {
   readonly camera?: boolean;
   readonly microphone?: boolean;
   readonly opensAtSignIn?: boolean;
+  /** Part of the system: it cannot be uninstalled, and sees none of the person's files by itself. */
+  readonly isOfSystem?: boolean;
   readonly batteryShare?: number;
 }
 
@@ -207,7 +209,7 @@ export const COMPUTER: SystemController = {
     { id: "notes", name: "Notes", size: "54 MB", batteryShare: 3 },
     { id: "photos", name: "Photo Editor", size: "1.2 GB", batteryShare: 6 },
     { id: "chat", name: "Team Chat", size: "340 MB", opensAtSignIn: true, batteryShare: 12 },
-    { id: "terminal", name: "Terminal", size: "38 MB" },
+    { id: "terminal", name: "Terminal", size: "38 MB", isOfSystem: true },
   ],
   backup: { state: "ok", last: "20 minutes ago", next: { "Every Hour": "in 40 minutes", "Every Day": "tomorrow at 9:00 AM", "Every Week": "on Monday at 9:00 AM" }, destination: "Backup Drive" },
   update: { state: "current", version: "1.4", checked: "today at 9:12 AM", previous: "1.3", previousDate: "December 2" },
