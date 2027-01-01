@@ -13,6 +13,7 @@ test/app/defaultReturn.tsx, with real keys:
 
 Linux, in the headless session (tests/lib/session.sh), after building test/app/defaultReturn.tsx.
 Exit status: the number of failures."""
+import json
 import os
 import subprocess
 import sys
@@ -25,8 +26,8 @@ sys.path.insert(0, HERE)
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
 from kitapp import App  # noqa: E402
-from reading import bounds, focused, out  # noqa: E402
-from row_menu import painted  # noqa: E402
+from press_hold import held_for, record  # noqa: E402
+from reading import focused  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "defaultReturn.mjs")
 
@@ -37,7 +38,10 @@ def settle(a):
 
 
 def said(a):
-    return {id: out(a, id) for id in ("chosen", "saves", "confirms")}
+    """The app's last line of what came of the keys: the inspect tree leaves out what is under a
+    dialog."""
+    lines = [l for l in open(a.err_path, errors="replace").read().split("\n")[:-1] if l.startswith('{"event":"state"')]
+    return {id: str(value) for id, value in json.loads(lines[-1]).items() if id != "event"} if lines else {}
 
 
 def show(a, kind, case):
@@ -63,24 +67,23 @@ def then(a, name, press, want):
     check(name, got == {"chosen": "", "saves": "0", "confirms": "0", **want}, got)
 
 
-def looks(a):
-    """The Save button's colors along its middle line, clear of its label."""
-    x, y, w, h = bounds(a, "save")
-    at = painted(a)
-    return [at(x + d, y + h / 2) for d in range(4, 12)]
-
-
 def drawn_pressed(a, kind):
     """Return presses the button: it is drawn pressed, as where no list is there (T3071)."""
     show(a, kind, "on")
-    rest = looks(a)
-    subprocess.run(["wtype", "-k", "Return"], check=True, timeout=10)
-    seen = []
-    for _ in range(6):
-        seen.append(looks(a))
-        if seen[-1] != rest:
-            break
-    check(f"default-return.{kind}.on.button-drawn-pressed", any(s != rest for s in seen), {"rest": rest[:3], "seen": seen[-1][:3]})
+    frames, _ = record(a, lambda: subprocess.run(["wtype", "-k", "Return"], check=True, timeout=10))
+    ms = held_for(frames, "save")
+    check(f"default-return.{kind}.on.button-drawn-pressed", ms is not None, ms)
+
+
+def arriving(a, kind):
+    """Return held where there are no rows yet, which come while it is down: it picks none."""
+    show(a, kind, "arriving")
+    down = subprocess.Popen(["wtype", "-P", "Return", "-s", "2500", "-p", "Return"])
+    time.sleep(0.2)
+    a.inspect.act("fill")
+    down.wait(timeout=10)
+    settle(a)
+    check(f"default-return.{kind}.held.arriving", said(a) == {"chosen": "", "saves": "0", "confirms": "0"}, said(a))
 
 
 def held(a, kind, case):
@@ -113,6 +116,7 @@ def control(a, kind):
     then(a, f"{name}.later.return-presses-the-button", "Return", {"saves": "1"})
     held(a, kind, "on")
     held(a, kind, "empty")
+    arriving(a, kind)
     show(a, kind, "dialog-plain")
     then(a, f"{name}.dialog-plain.return-chooses-the-row", "Return", {"chosen": "r0"})
     key("Escape")
@@ -126,7 +130,7 @@ def main():
         check("default-return.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         print(f"\n{len(failures)} failures: {', '.join(failures)}")
         return len(failures)
-    a = App(bundle=BUNDLE, size="720x620", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="720x620", n=0, painter="cpu", cwd=KIT, env={"KIT_WATCH_DRAWN": "save"})
     try:
         a.wait_first_frame(30)
         a.wait_sockets()

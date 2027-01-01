@@ -1,6 +1,6 @@
 // Who takes Return where nothing is chosen in a List, a Table or a Sidebar (test/default_return.py,
 // T3071): beside a default button that can be pressed, one that cannot, and none; with no rows; and
-// in a dialog over a window. The field before the control brings the keyboard to it on Return, for a
+// in a dialog over a window; what came of it goes to the log. The field before the control brings the keyboard to it on Return, for a
 // key that is held down.
 import { useRef, useState, type FC } from "react";
 import { native, render, type HostNode } from "@rouge-kit/react";
@@ -12,7 +12,7 @@ import { Button, Column, Dialog, List, Row, Sidebar, Table, TextInput, type Tabl
 //
 
 const KINDS = ["list", "table", "side"] as const;
-const CASES = ["on", "off", "none", "later", "empty", "dialog-plain", "dialog-default"] as const;
+const CASES = ["on", "off", "none", "later", "empty", "arriving", "dialog-plain", "dialog-default"] as const;
 const IDS = ["r0", "r1", "r2"];
 const ITEMS = IDS.map(id => ({ id, title: id }));
 const ROWS = IDS.map(id => ({ id }));
@@ -33,11 +33,6 @@ interface ControlProps {
 interface LaterProps {
   readonly isInitiallyDisabled: boolean;
   readonly onPress: () => void;
-}
-
-interface OutProps {
-  readonly id: string;
-  readonly value: string;
 }
 
 //
@@ -63,18 +58,9 @@ const Box = tiwi(Column)`
   gap-2
 `;
 
-const Readout = tiwi.text`
-  text-xs
-`;
-
 //
 // Component.
 //
-
-const Out: FC<OutProps> = props => {
-  const { id, value } = props;
-  return <Readout testID={`out-${id}`} role="status" aria-label={`out-${id}=${value}`}>{value}</Readout>;
-};
 
 const Control: FC<ControlProps> = props => {
   const { kind, isEmpty, onChange } = props;
@@ -113,6 +99,7 @@ const App: FC = () => {
   const [chosen, setChosen] = useState("");
   const [saves, setSaves] = useState(0);
   const [confirms, setConfirms] = useState(0);
+  const [isFilled, setFilled] = useState(false);
   const box = useRef<HostNode>(null);
   const show = (next: typeof KINDS[number], nextAt: typeof CASES[number]) => {
     setKind(next);
@@ -121,10 +108,12 @@ const App: FC = () => {
     setChosen("");
     setSaves(0);
     setConfirms(0);
+    setFilled(false);
   };
   const isInDialog = at === "dialog-plain" || at === "dialog-default";
-  const control = <Box ref={box}><Control key={turn} kind={kind} isEmpty={at === "empty"} onChange={setChosen} /></Box>;
+  const control = <Box ref={box}><Control key={turn} kind={kind} isEmpty={at === "empty" || (at === "arriving" && !isFilled)} onChange={setChosen} /></Box>;
 
+  console.error(JSON.stringify({ event: "state", chosen, saves, confirms }));
   return (
     <Page>
       <Picks>
@@ -134,10 +123,8 @@ const App: FC = () => {
       </Picks>
       <TextInput testID="before" label="Before" onSubmit={() => { void native.focusFirst(box); }} />
       {isInDialog ? <Button testID="behind" isDefault onPress={() => setSaves(count => count + 1)}>Behind</Button> : control}
-      {!isInDialog && at !== "none" && <Later key={turn} isInitiallyDisabled={at === "off" || at === "later"} onPress={() => setSaves(count => count + 1)} />}
-      <Out id="chosen" value={chosen} />
-      <Out id="saves" value={String(saves)} />
-      <Out id="confirms" value={String(confirms)} />
+      {!isInDialog && at !== "none" && at !== "arriving" && <Later key={turn} isInitiallyDisabled={at === "off" || at === "later"} onPress={() => setSaves(count => count + 1)} />}
+      {at === "arriving" && <Button testID="fill" onPress={() => setFilled(true)}>Fill</Button>}
       {isInDialog && (
         <Dialog title="Pick" testID="dialog" hasNoDefaultButton={at === "dialog-plain"} onConfirm={() => setConfirms(count => count + 1)} onCancel={() => show(kind, "on")}>
           {control}
