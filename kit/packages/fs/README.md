@@ -472,7 +472,7 @@ try {
 
 | `kind` | |
 | --- | --- |
-| `opened` | `file` is open for reading, at its start. `facts` are its `dev`, `ino`, `size`, `mtimeNs` and `ctimeNs` as it was opened, each a `bigint`. |
+| `opened` | `file` is open for reading, at its start. `facts` are its `dev`, `ino`, `size`, `mtimeNs` and `ctimeNs` as it was opened, each a `bigint` with the value Node's `fstat` gives with `bigint`: `dev` and `ino` are signed there, so negative from 2^63 up. |
 | `notRegular` | The entry is a link (even to a file), a folder, a pipe, a socket or a device. |
 | `missing` | No entry has the name, or the file was withdrawn before it was open, as a document shared through a portal can be. |
 | `invalidName` | As for the rename. |

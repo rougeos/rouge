@@ -967,8 +967,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   address, another owner of the name or another window in front is another binding. What the shell says of an older
   one is not done, and a press is answered `refused`: the same item's number may mean another command there.
 - **Two connections, two names.** Menus are read and pressed on the connection that has `com.rougeos.Menus`, from the start of the
-  program. Our own apps answer its owner alone. It refuses every call, from whomever: only Flatpak's proxy keeps a sandboxed app from
-  calling it, by the rights in that app's manifest. The registrar has the other connection, so that
+  program. Our own apps answer its owner alone. It refuses every call, from whomever: Flatpak's proxy keeps a sandboxed app from
+  calling it, and our apps in a sandbox have the right to see the name, and no more. The registrar has the other connection, so that
   a program which calls it without end holds up no menu.
 - **The registrar** (`menus/src/registrar.rs`), `com.canonical.AppMenu.Registrar`, by which Qt 5 and Electron say that
   they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows.
@@ -1137,6 +1137,8 @@ share no bus, path or process name with another.
   than are read; 500 apps, timed. `tests/calls.py` sees each call the helper makes about a file
   before the kernel does it, and can leave one unanswered. The reading of one entry has its own tests
   (`helper/src/entry.rs`), 200,000 entries made of hostile pieces among them.
+- `tests/menus-real.sh` runs the menus of an app of ours from a real Flatpak sandbox, behind its bus
+  filter, by hand on a hosted runner, which it installs Flatpak on (`os/tools/hosted`; T2981).
 - `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
   lock and this file, with no network (the unit job); with it, it also compares each licence with
   the one cargo reads from the crate itself.

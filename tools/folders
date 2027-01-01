@@ -13,6 +13,9 @@ The folder of a task that is not done is `keep`, until it has rested for REST_HO
 speaks for it: nothing in it would be lost, its commits are on origin and no open task's preview
 shows its branch. Then it can go; the branch brings it back.
 
+A folder beside the worktrees that git does not list as one (an orphan) is `ask` at best: nobody can
+say what of it is saved elsewhere.
+
 build/folders-keep.txt in the main checkout lists more folders to keep, one a line:
 `<path or prefix> # <reason>`, relative to the main checkout.
 
@@ -97,6 +100,19 @@ def worktrees():
     if not rows:
         raise Unreadable("git lists no worktree")
     return rows
+
+
+def orphans(rows):
+    """Rows for the folders directly under PARENTS that git does not list."""
+    main, known = rows[0]["path"], {r["path"] for r in rows}
+    found = []
+    for parent in PARENTS:
+        try:
+            with os.scandir(os.path.join(main, parent)) as listing:
+                found += [e.path for e in listing if e.is_dir(follow_symlinks=False) and e.path not in known]
+        except FileNotFoundError:
+            pass
+    return [{"path": p, "head": None, "branch": None, "locked": None, "orphan": True} for p in sorted(found)]
 
 
 # ---------------------------------------------------------------- what is read once for all
@@ -274,6 +290,16 @@ def ignored_items(root, entries):
     return items
 
 
+def last_changes(folder):
+    """When the folder, what is in it and what is in that were last changed."""
+    times = [os.path.getmtime(folder)]
+    for entry in os.scandir(folder):
+        times.append(entry.stat(follow_symlinks=False).st_mtime)
+        if entry.is_dir(follow_symlinks=False):
+            times += [e.stat(follow_symlinks=False).st_mtime for e in os.scandir(entry.path)]
+    return times
+
+
 def some(names):
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
@@ -344,14 +370,20 @@ def judge(row, facts):
         idle = idle_hours()
         return idle is not None and idle >= REST_HOURS
 
-    try:
+    def look_inside():
         if not os.path.isdir(path):
             raise Unreadable("its folder is gone")
         if os.path.islink(path) or real != path:
             raise Unreadable("a link stands where the folder or one above it was")
+        if row.get("orphan"):
+            # Never asked of git: from inside this folder it would answer for the main checkout.
+            own = ", and it has a .git of its own" if os.path.lexists(os.path.join(path, ".git")) else ""
+            ask("orphan", f"git does not list it as a worktree{own}: what it holds may be nowhere else")
+            used.extend(last_changes(path))
+            return
         gitdir = git(path, "rev-parse", "--absolute-git-dir").strip()
-        used += [os.path.getmtime(p) for p in (os.path.join(gitdir, n) for n in ("HEAD", "logs/HEAD", "index"))
-                 if os.path.exists(p)]
+        used.extend(os.path.getmtime(p) for p in (os.path.join(gitdir, n) for n in ("HEAD", "logs/HEAD", "index"))
+                    if os.path.exists(p))
         going = [n for n in IN_PROGRESS if os.path.exists(os.path.join(gitdir, n))]
         if going and path != facts.main:
             ask("in-progress", f"a merge, rebase or the like is half done ({', '.join(going)})")
@@ -396,6 +428,9 @@ def judge(row, facts):
                 lost["commits"], lost["commits_on_main"] = len(mine), on_main
                 ask("commits", f"{len(mine)} commit(s) that are nowhere else"
                     + (", though what they change is on main" if on_main else ""))
+
+    try:
+        look_inside()
     except (Unreadable, OSError) as e:
         ask("unread", f"cannot be read: {e}")
 
@@ -418,7 +453,9 @@ def judge(row, facts):
     verdict = max((r[0] for r in reasons), key=ORDER.get, default="can go")
     area = next((t["area"] for t in tasks if t["area"]), None)
     if area is None:
-        area = next((a for prefix, a in AREA_OF_PREFIX if (row["branch"] or "").startswith(prefix)), "unknown")
+        # An orphan has no branch; its folder is named as the branch was, with "-" for "/".
+        named = os.path.basename(path).replace("-", "/", 1) if row.get("orphan") else row["branch"] or ""
+        area = next((a for prefix, a in AREA_OF_PREFIX if named.startswith(prefix)), "unknown")
     return {"path": path, "name": relative, "verdict": verdict, "branch": row["branch"], "head": row["head"],
             "tasks": [{"id": t["id"], "status": t["status"]} for t in tasks], "area": area, "idle_hours": idle,
             "reasons": [{"verdict": v, "code": c, "text": t} for v, c, t in reasons], "lost": lost}
@@ -436,7 +473,8 @@ def fetched(main):
 
 
 def cmd_list(args):
-    facts = Facts(worktrees())
+    rows = worktrees()
+    facts = Facts(rows + orphans(rows))
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         found = list(pool.map(lambda row: judge(row, facts), facts.rows))
     if args.area:
@@ -475,14 +513,15 @@ def delete(path):
 
 def remove_one(given, yes):
     """Remove one worktree, or raise Unreadable with why not."""
-    facts = Facts(worktrees())
+    rows = worktrees()
+    facts = Facts(rows + orphans(rows))
     given = os.path.abspath(given)
     if os.path.islink(given):
         raise Unreadable("it is a link")
     target = os.path.join(os.path.realpath(os.path.dirname(given)), os.path.basename(given))
     row = next((r for r in facts.rows if r["path"] == target), None)
     if row is None:
-        raise Unreadable("it is not a registered worktree")
+        raise Unreadable("it is not a worktree, nor a folder beside the worktrees")
     found = judge(row, facts)
     why = "; ".join(r["text"] for r in found["reasons"])
     if found["verdict"] == "keep":
@@ -521,7 +560,7 @@ def remove_one(given, yes):
     log = os.path.join(facts.main, "build", "folders-removed.txt")
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, "a", encoding="utf-8", errors="surrogateescape") as f:
-        f.write(f"{target}\t{row['branch'] or '-'}\t{row['head']}\t{stamp}" + ("\tpartly" if failure else "") + "\n")
+        f.write(f"{target}\t{row['branch'] or '-'}\t{row['head'] or '-'}\t{stamp}" + ("\tpartly" if failure else "") + "\n")
     if failure:
         raise Unreadable(failure)
     print(f"removed {found['name']} (branch {row['branch'] or 'none'}, head {(row['head'] or '')[:12]})")

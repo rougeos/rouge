@@ -471,9 +471,70 @@ class FoldersTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(aside, "file")))
 
     def test_what_is_not_a_worktree(self):
-        path = os.path.join(self.main, "build/worktrees/plain")
+        path = os.path.join(self.main, "build/elsewhere")
         os.makedirs(path)
-        self.refused(path, "not a registered worktree")
+        self.refused(path, "not a worktree", "--yes-ask", path)
+
+    # ------------------------------------------------------------ folders git does not list
+
+    def orphan(self, name="build/worktrees/apps-left", hours=5):
+        path = os.path.join(self.main, name)
+        self.put(os.path.join(path, "build/result"), "x")
+        then = time.time() - hours * 3600
+        for part in ("build/result", "build", ""):
+            os.utime(os.path.join(path, part), (then, then))
+        return path
+
+    def test_an_orphan_is_listed_and_goes_only_when_named(self):
+        for name in ("build/worktrees/apps-left", ".claude/worktrees/left"):
+            path = self.orphan(name)
+            found = self.expect(path, "ask", "orphan")
+            self.assertEqual([r["code"] for r in found["reasons"]], ["orphan"])
+            self.assertEqual(found["lost"]["changed"] + found["lost"]["untracked"], [])
+            self.refused(path, "git does not list it")
+            self.removed(path, "--yes-ask", path)
+            self.assertTrue(os.path.exists(os.path.join(self.main, "file")))
+
+    def test_a_worktree_that_git_forgot(self):
+        path = self.add()
+        shutil.rmtree(os.path.join(self.main, ".git", "worktrees", os.path.basename(path)))
+        found = self.expect(path, "ask", "orphan")
+        self.assertIn(".git of its own", found["reasons"][0]["text"])
+
+    def test_an_orphan_in_use(self):
+        path = self.orphan(hours=0)
+        self.expect(path, "ask", "recent")
+        self.put(self.agents, json.dumps([{"name": "x", "cwd": path, "listening": True}]))
+        self.expect(path, "keep", "agent")
+        self.put(self.agents, "[]")
+        self.put(os.path.join(self.main, "build/folders-keep.txt"), "build/worktrees/apps- # theirs\n")
+        self.expect(path, "keep", "kept-file")
+        self.refused(path, "keep", "--yes-ask", path)
+        os.remove(os.path.join(self.main, "build/folders-keep.txt"))
+        sleeper = subprocess.Popen(["sleep", "60"], cwd=path)
+        try:
+            self.expect(path, "keep", "process")
+            self.refused(path, "keep", "--yes-ask", path)
+        finally:
+            sleeper.kill()
+            sleeper.wait()
+
+    def test_a_plain_folder_that_holds_a_worktree(self):
+        inner = self.add("build/worktrees/group/in")
+        outer = os.path.join(self.main, "build/worktrees/group")
+        self.expect(outer, "keep", "nested")
+        self.refused(outer, "inside", "--yes-ask", outer)
+        self.expect(inner, "can go")
+
+    def test_links_and_files_beside_the_worktrees_are_not_orphans(self):
+        self.put(os.path.join(self.main, "build/worktrees/note"), "x")
+        os.symlink(self.dir, os.path.join(self.main, "build/worktrees/link"))
+        names = [f["name"] for f in json.loads(self.tool("list", "--json").stdout)["folders"]]
+        self.assertEqual(names, ["."])
+
+    def test_the_area_of_an_orphan(self):
+        for name, area in (("apps-left", "apps"), ("kit-left", "kit"), ("land-base", "unknown")):
+            self.assertEqual(self.judged(self.orphan(f"build/worktrees/{name}"))["area"], area)
 
     def test_yes_ask(self):
         path = self.add()

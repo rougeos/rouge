@@ -1,5 +1,5 @@
 // What the Open With dialog is asked about (openWithDialog.tsx; T2658): a file, or a web page's link
-// into an app (desktop/portal/docs/app-links.md). An app's name and source are its own words.
+// into an app (desktop/portal/docs/app-links.md). A system app asks about its own files (openWithFiles.tsx). An app's name and source are its own words.
 import type { AppIconFile } from "@rouge-kit/system";
 
 /** An app that the person can be offered. */
@@ -20,6 +20,8 @@ export interface OpenWithLinkApp extends OpenWithApp {
 export interface OpenWithFile {
   readonly kind: "file";
   readonly fileName: string;
+  /** How many files are asked about, all of one kind. With more than one, `fileName` is the first's. */
+  readonly fileCount: number;
   /** The kind of file, as Files names it. */
   readonly fileType: string;
   /** The apps that say they open the kind. */

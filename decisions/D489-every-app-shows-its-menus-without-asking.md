@@ -16,7 +16,7 @@ specs:
 
 An app that a person installs shows its menus in the bar at the top of the screen, and its commands in the launcher, from its first start. The person is not asked. It holds while the app is in front.
 
-**Status:** decided by the owner on 2026-12-30, in task T741. It is how the desktop works already.
+**Status:** decided by the owner on 2026-12-30, in task T741. Apps in a sandbox have this from T2981 on; before it the compositor did not take their menus' address.
 
 ## Context
 

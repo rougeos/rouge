@@ -62,9 +62,10 @@ the compositor's feed; a press on one goes there.
 ## The menus of the app in front
 
 After the app's name stand the titles of its window's menus (D80, T2369; `src/appMenus.tsx`, `src/useAppMenus.ts`),
-those that an app of ours gives to `useCommandRegistry`. They are read by a program of their own, and what is chosen runs in
+those that an app of ours gives to `useCommandRegistry`, in a sandbox or not (D489, T2981). They are read by a program of their own, and what is chosen runs in
 the window it was shown for or nowhere: [the design](../../../kit/docs/proposals/app-commands-on-the-desktop.md), and
-`@rouge-kit/shell-app-menus`. An app without menus, one in a sandbox and one that is not ours have their name alone.
+`@rouge-kit/shell-app-menus`. An app without menus has its name alone, and so has an app in a
+sandbox whose package may not see the desktop's reader (the design, "Who may ask an app"), and most apps that are not ours (T2300).
 
 A menu's rows are asked for as it opens. The title is lit at once and the menu comes with its rows, a few milliseconds
 later. One that takes longer than 100 ms says "Loading…", and "Not Answering" if the app does not answer in a second.

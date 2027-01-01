@@ -7,7 +7,7 @@ import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AskedList } from "./askedList.tsx";
-import { asker, plain } from "./plainText.ts";
+import { asker, plain } from "@rouge-kit/open-with/plain-text";
 import type { QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";

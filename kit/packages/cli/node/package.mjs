@@ -226,6 +226,8 @@ autodelete=false
 // An app that only shows files (`kit.opensReadOnly`, D239) has a tag that says so: Flatpak drops the
 // line of ours from the entry that it installs, and writes these tags into it (`X-Flatpak-Tags`,
 // read by kit_core::entries::opens_read_only).
+// Every app may see the desktop's reader of menus, so that it knows who may ask for its own (D489;
+// docs/proposals/app-commands-on-the-desktop.md, "Who may ask an app"). It may see it only: no call.
 const metadata = (app, framework, arch, needs, catalogs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
@@ -236,6 +238,9 @@ ${app.opensReadOnly ? "tags=opens-read-only;\n" : ""}
 sockets=wayland;${app.playsSound ? "pulseaudio;" : ""}
 devices=dri;
 ${filesystems(app) ? `filesystems=${filesystems(app)}\n` : ""}
+[Session Bus Policy]
+com.rougeos.Menus=see
+
 ${extensions(app, framework).map(extensionGroup).join("\n")}
 [X-Rouge]
 follows-shortcut-key=true

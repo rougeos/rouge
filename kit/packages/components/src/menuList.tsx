@@ -440,7 +440,8 @@ export const MenuList: FC<MenuListProps> = props => {
   // The same, for the keys: two can come before React has drawn the first (an arrow, and Return).
   const hiNow = useRef(hi);
   const light = (v: string | null) => { hiNow.current = v; setHi(v); };
-  useEffect(() => onHighlight?.(hi ?? undefined), [hi]);
+  // (A block: what the caller's function returns is no cleanup.)
+  useEffect(() => { onHighlight?.(hi ?? undefined); }, [hi]);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
   // reach another row before React has drawn that.
