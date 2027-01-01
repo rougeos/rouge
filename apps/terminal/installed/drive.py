@@ -5,7 +5,7 @@ keyboard and pointer. A trial for a branch, not a check of the suite.
     drive.py x86 DISK.raw KEYS_DIR OUT PART...
     drive.py arm MACHINE_DIR OUT PART...     (MACHINE_DIR from `os/tools/mac-vm make`, never started)
 
-PART: resize, resize70, paste, focus, small, behind. Every line `CHECK pass|FAIL name | detail` is the result."""
+PART: resize, resize70, paste, focus, small, behind, steps. Every line `CHECK pass|FAIL name | detail` is the result."""
 import base64
 import contextlib
 import json
@@ -527,6 +527,34 @@ def small(box):
     reopened("four-drags")
 
 
+def steps(box):
+    """How many drags of the corner it takes: close, reopen and compare after every fourth."""
+    box.measure()
+    box.script("gen", "printf '\\033[3J\\033[H\\033[2J'\nfor ((i=1;i<=10;i++)); do printf 'row-%03d\\n' $i; done\n")
+    box.line(". ./gen")
+    session = box.screens()
+    widths, heights = [520, 760, 600, 820, 480, 700, 640, 560], [380, 470, 420, 500, 360, 450, 400]
+    for i in range(32):
+        f = box.frame()
+        w, h = widths[i % 8] + i % 5 * 7, heights[i % 7]
+        box.drag((f["x"] + f["width"] - 3, f["y"] + f["height"] - 3), (min(1275, f["x"] + w - 3), min(795, f["y"] + h - 3)))
+        time.sleep(0.6)
+        if i % 4 != 3:
+            continue
+        box.line(f"echo at-{i + 1}")
+        box.shot(f"steps-{i + 1}-before")
+        before = box.history(f"s{i + 1}a")
+        closed = box.close()
+        again = closed and box.launch(APP, "terminal") and wait_for(lambda: box.screens() == session, 60, 1)
+        time.sleep(3)
+        box.shot(f"steps-{i + 1}-after")
+        box.listen()
+        after = box.history(f"s{i + 1}b")
+        gap = whole(before, after)
+        if not check(f"steps: after {i + 1} drags, close and reopen, every line is where it was", again and not gap, gap):
+            return
+
+
 def behind(box):
     """A tab behind is closed with its X: where does the keyboard go."""
     box.measure()
@@ -848,7 +876,7 @@ def main(argv):
         try:
             box.boot()
             box.start_terminal()
-            {"resize": resize, "resize70": lambda b: resize(b, 70), "paste": paste, "focus": focus, "small": small, "behind": behind}[part](box)
+            {"resize": resize, "resize70": lambda b: resize(b, 70), "paste": paste, "focus": focus, "small": small, "behind": behind, "steps": steps}[part](box)
         except BaseException as e:  # noqa: BLE001
             import traceback
             traceback.print_exc()
