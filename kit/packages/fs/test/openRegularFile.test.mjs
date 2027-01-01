@@ -71,6 +71,10 @@ test("the facts are what fstat gives, before and after", { skip }, async (t) => 
     return { dev, ino, size, mtimeNs, ctimeNs };
   };
   assert.deepEqual({ ...facts }, now());
+  // The same from the name. A number from 2^63 up, which Node gives as negative, cannot be had on
+  // an ordinary disk: its conversion is checked in Rust (crates/core/src/fs/open.rs).
+  const named = statSync(d.at("a"), { bigint: true });
+  assert.deepEqual([facts.dev, facts.ino], [named.dev, named.ino]);
   await sleep(20);
   d.write("a", "longer text");
   assert.notDeepEqual({ ...facts }, now());

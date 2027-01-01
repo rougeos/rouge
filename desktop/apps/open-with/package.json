@@ -1,0 +1,26 @@
+{
+  "name": "@rouge-kit/open-with",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "The desktop's Open With dialog (T2658), and the question a system app asks with it about its own files (T2994)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./asked": "./src/openWith.ts",
+    "./dialog": "./src/openWithDialog.tsx",
+    "./plain-text": "./src/plainText.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "workspace:*",
+    "@rouge-kit/components": "workspace:*",
+    "@rouge-kit/intl": "workspace:*",
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*",
+    "@rouge-kit/system": "workspace:*",
+    "react": "19.3.1"
+  }
+}

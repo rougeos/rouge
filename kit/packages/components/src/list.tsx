@@ -6,6 +6,9 @@
 // With no row chosen the keyboard stands on the first that can be: that row draws the ring, and Down,
 // Return or Space choose it (selectable.ts, T2571).
 //
+// A double press on a row, and assistive technology's Open, are the app's `onOpen`, as a Table's are
+// (table.tsx); `isOpenable` says which rows have it. Return stays the window's.
+//
 // Ours: rows 20, 24 and 28 pt by control size (the table's), 40 pt when any row has a subtitle
 // (a 13 pt title over a 12 pt subtitle); a 16 pt icon in a 22 pt column, as the sidebar's.
 // A person's row (a conversation, a contact): a 32 pt disc with their initials before the texts,
@@ -157,6 +160,8 @@ export interface ListRecord {
   isCursor: boolean;
   /** The row an open menu is about, when the selection does not say so. */
   isOutlined: boolean | undefined;
+  /** The row opens nothing (`isOpenable`). */
+  cannotOpen: true | undefined;
   sel: Sel;
   band: "even" | "odd";
   /** The ink of the secondary text, the disc and the badge on a selection drawn in the accent. */
@@ -261,7 +266,6 @@ export interface PlainListProps extends ListCommonProps {
   readonly items: readonly ListItem[];
   readonly rowTestID?: never;
   readonly sections?: never;
-  readonly onOpen?: never;
   readonly selectionMode?: SelectionMode;
   readonly size?: ControlSize;
   /** Overrides the row height (the canvas's comparison). Not a sidebar's row with a subtitle. */
@@ -280,12 +284,19 @@ export interface PlainListProps extends ListCommonProps {
    *  out at its ends, and the room under the last row and the scroll bar's ends are the Sidebar's
    *  (sidebar-ends.ts). With a subtitle on any item, its rows are the sidebar's standard row. */
   readonly isInSidebar?: boolean;
+  /** As the table's: the rows `onOpen` can do something with; every row, when left out. A double
+   *  press on another row only selects it, and assistive technology is not offered Open there. */
+  readonly isOpenable?: (item: ListItem) => boolean;
   /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the list. */
   readonly focusRing?: FocusRingPlacement;
   /** One row's title being edited, for as long as the app gives it: a field in the title's place,
    *  with the error under it over the rows below; nothing moves. As the table's `edit`: the field
    *  belongs to the item and moves with it, and the app has the last word on when it ends. */
   readonly edit?: ItemEdit;
+  /** As the table's: a row was double-pressed (once for a run of quick presses, however long), or
+   *  asked to open by assistive technology, which is offered that when this is given as the list
+   *  appears. Neither opens while a title is edited. Return is the window's. */
+  readonly onOpen?: (ids: string[]) => void;
 }
 
 /** `variant="framed"`: a box to choose one from, with a picture and a note to a row (the head of
@@ -296,6 +307,7 @@ export type FramedListProps = ListCommonProps & FramedContent & {
   readonly rowTestID?: string;
   /** The row was pressed twice, or assistive technology asked for Open. Return is the window's. */
   readonly onOpen?: (ids: string[]) => void;
+  readonly isOpenable?: never;
   readonly selectionMode?: never;
   readonly size?: never;
   readonly rowHeight?: never;
@@ -844,7 +856,7 @@ export const List: FC<ListProps> = props => {
     variant, sections: sectionsGiven, items: itemsGiven, label, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "accent",
     emptyText = t`No Items`, emptyContent, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing: focusRingGiven, forceState, className,
-    edit, testID = "list", rowTestID, onSelectionChange, onOfferStart, onOfferEnd, onOpen,
+    isOpenable, edit, testID = "list", rowTestID, onSelectionChange, onOfferStart, onOfferEnd, onOpen,
   } = props;
   const isFramed = variant === "framed";
   // A framed list's items are its sections', in their order; without sections, one with no heading.
@@ -869,6 +881,7 @@ export const List: FC<ListProps> = props => {
   const order = useMemo(() => items.map((i) => i.id), [items]);
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const shut = useMemo(() => new Set(isOpenable ? items.filter((i) => !isOpenable(i)).map((i) => i.id) : []), [items, isOpenable]);
   const s = useSelectable({
     order, disabled, rowHeight, isUneven: isFramed, inset: ends, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => String(byKey.get(k)?.title ?? ""),
@@ -911,7 +924,8 @@ export const List: FC<ListProps> = props => {
       // open there is no ring but the one on the row it is about.
       const isCursor = s.spot === it.id && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === it.id || undefined;
-      const sig = `${language}${sel}${band}${isCursor ? "c" : ""}${isOutlined ? "o" : ""}`;
+      const cannotOpen = shut.has(it.id) || undefined;
+      const sig = `${language}${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}`;
       const drawn = it.icon && isDrawnIcon(it.icon) ? it.icon : undefined;
       const drawing = drawn && drawnOf(drawn, false);
       const drawingOnAccent = drawn && isOn && family === "a" ? drawnOf(drawn, true) : undefined;
@@ -928,7 +942,7 @@ export const List: FC<ListProps> = props => {
         isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
-        isSelected: isOn, sel, band, isCursor, isOutlined, ink,
+        isSelected: isOn, sel, band, isCursor, isOutlined, cannotOpen, ink,
         // The one the core has, when it says the same: items made anew at each render bring a new object.
         offer: old && isSameOffer(old.rec.offer, it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
       };
@@ -940,7 +954,7 @@ export const List: FC<ListProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf, language]);
+  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf, shut, language]);
 
   const sidebarEnds = useSidebarEnds();
   const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
@@ -966,6 +980,13 @@ export const List: FC<ListProps> = props => {
   }, [shown, contentKey, items.length === 0]);
 
   const hasEmptyContent = items.length === 0 && emptyContent != null && emptyContent !== false;
+  // The template's handlers are captured once: they reach the current props through this.
+  const open = useRef((_key: string) => {});
+  open.current = (key) => {
+    if (!shut.has(key) && !disabled.has(key)) {
+      onOpen?.([key]);
+    }
+  };
   const onKey = (e: KeyDownEvent) => {
     if (menu && e.key === MENU_KEY) {
       menu.openForSelection();
@@ -993,12 +1014,26 @@ export const List: FC<ListProps> = props => {
               pressSelects
               focusable={false}
               onContextMenu={onContextMenu}
-              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) => {
+              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
                 // The press that left the field, where the app kept the edit.
-                if (!isEditing.current) {
-                  s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                // The second press of a double press opens what the first selected. A third or a
+                // fourth of the same run opens nothing more.
+                if (e?.count === 2 && !e.shift && !e.cmd) {
+                  open.current(String(r.key));
                 }
               }}
+              accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.cannotOpen, onInvoke: () => {
+                // Asked while a title is edited: the draft, the field and the selection stay.
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: false, cmd: false, alt: false });
+                open.current(String(r.key));
+              } }] : undefined}
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}

@@ -3,11 +3,12 @@
 // which changes nothing it does. What the app does with a row is under test, by the pointer, the keyboard
 // and an assistive client: a folder or a link to one is entered, and only a file is ever chosen.
 // "Places only" makes the table open folders alone (`isOpenable`), "Music shut" takes that from one of
-// them, under the same key, and "Rename" edits a name until Escape.
+// them, under the same key, and "Rename" edits a name until Escape. Under it a plain List, which opens
+// all its rows but the letter, and notes each time it does.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Row as Line, Table, type TableColumn } from "../../src/index.ts";
+import { Button, List, Row as Line, Table, type ListItem, type TableColumn } from "../../src/index.ts";
 
 //
 // Types.
@@ -35,6 +36,13 @@ const COLUMNS: readonly TableColumn<Row>[] = [
   { id: "kind", title: "Kind", value: (r) => r.kind, width: 110 },
 ];
 
+const PLACES: readonly ListItem[] = [
+  { id: "albums", title: "Albums" },
+  { id: "books", title: "Books" },
+  { id: "letter", title: "Letter" },
+];
+
+const isNoLetter = (item: ListItem) => item.id !== "letter";
 const keyOf = (row: Row) => row.id;
 const isFileLink = (row: Row) => row.kind === "file link";
 const isFolderLink = (row: Row) => row.kind === "folder link";
@@ -71,6 +79,13 @@ const Pane = tiwi.view`
   h-[200px]
 `;
 
+const Places = tiwi.view`
+  flex
+  flex-col
+  w-[420px]
+  h-[96px]
+`;
+
 const Readout = tiwi.text`
   text-xs
 `;
@@ -90,6 +105,8 @@ const App: FC = () => {
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [opens, setOpens] = useState<"all" | "places" | "not music">("all");
   const [draft, setDraft] = useState<string>();
+  const [places, setPlaces] = useState<readonly string[]>([]);
+  const [visited, setVisited] = useState<readonly string[]>([]);
   const picked = ROWS.filter((row) => selected.includes(row.id));
   const isOnePlace = picked.length === 1 && isPlace(picked[0]!);
   const isAnswer = picked.length > 0 && picked.every((row) => row.kind === "file");
@@ -114,6 +131,10 @@ const App: FC = () => {
           }}
           selected={selected} onSelectionChange={setSelected} onOpen={open} />
       </Pane>
+      <Places>
+        <List testID="l" label="Places" items={PLACES} selectionMode="multiple" selected={places} isOpenable={isNoLetter} className="grow"
+          onSelectionChange={setPlaces} onOpen={(ids) => setVisited((was) => [...was, ids.join("+")])} />
+      </Places>
       <Line>
         <Button testID="do-places" onPress={() => setOpens("places")}>Places only</Button>
         <Button testID="do-not-music" onPress={() => setOpens("not music")}>Music shut</Button>
@@ -124,6 +145,8 @@ const App: FC = () => {
       <Out id="out-entered" value={entered.join(",")} />
       <Out id="out-chosen" value={chosen.join(",")} />
       <Out id="out-draft" value={draft ?? ""} />
+      <Out id="out-places" value={places.join(",")} />
+      <Out id="out-visited" value={visited.join(",")} />
     </Page>
   );
 };

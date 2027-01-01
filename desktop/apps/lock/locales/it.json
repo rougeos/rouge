@@ -979,6 +979,14 @@
       "state": "draft",
       "translation": "Accesso in corso…"
     },
+    "qBKxTxGz": {
+      "source": "This account was made with an earlier version of the system and can’t be opened by this one.",
+      "where": [
+        "src/lockPassword.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "Questo account è stato creato con una versione precedente del sistema e questa non può aprirlo."
+    },
     "WjpNYxlG": {
       "source": "One moment…",
       "where": [

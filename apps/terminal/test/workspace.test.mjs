@@ -24,7 +24,7 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
-      export { Button, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
+      export { Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
     resolveDir: join(import.meta.dirname, "../src"),
   },
   outfile: bundle,
@@ -41,13 +41,13 @@ await build({
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.KIT_LANG = "en";
 const { Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
-  Button, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
+  Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
 
 function host(id, sessions = [], state = "running") {
   return { id, name: id, state, folders: [], ended: [], sessions: sessions.map(id => ({ id, name: "", windows: 0 })) };
 }
 
-async function mount(t, environments, saved, { sample, hasLayout = true } = {}) {
+async function mount(t, environments, saved, { sample, hasLayout = true, createNodeMock } = {}) {
   const shown = new Set();
   const notify = new Map();
   const answers = [];
@@ -130,7 +130,7 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
     delete globalThis.__kitHost;
   });
   const start = async state => {
-    await act(() => { root = create(sample ?? createElement(Terminal, { service, saved: state })); });
+    await act(() => { root = create(sample ?? createElement(Terminal, { service, saved: state }), { createNodeMock }); });
   };
   await start(saved);
   const props = type => root.root.findByType(type).props;
@@ -143,7 +143,7 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
     press: id => act(() => { (control(IconButton, id) ?? control(Button, id)).onPress(); }),
     choose: id => act(() => props(Menu).onAction(id)),
     add: () => act(() => props(Tabs).onNew()),
-    select: id => act(() => props(Tabs).onSelect(id)),
+    select: (id, by = "press") => act(() => props(Tabs).onSelect(id, by)),
   };
 }
 
@@ -194,6 +194,7 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
   for (const key of ["c", "v", "a", "w", "t", "n"]) {
     assert.equal(registry.key({ key, cmd: true, ctrl: true, shift: false, alt: false }), false);
   }
+  await ui.tell(4, { is: "selection", isSelected: true });
   const edit = registry.snapshot().menus.find(menu => String(menu.title) === "Edit");
   for (const item of edit.items.filter(row => row.kind === "command")) {
     assert.equal(registry.runMenuItem(item.number), true);
@@ -665,4 +666,120 @@ test("a new tab whose image went missing opens in its session after the download
   await ui.waits[0].end(ready);
   assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
   assert.deepEqual(ui.props(Tabs).tabs.map(tab => tab.id), ["one", "new2"]);
+});
+
+// The menus over the shells, one for each pane on screen.
+function shellMenu(ui, session) {
+  const id = `terminal-menu-${session}`;
+  const menu = ui.root().findAllByType(CommandContextMenu).find(node => node.props.testID === id);
+  const drawn = () => menu.findByType(ContextMenu).props;
+  // Asking for the items of a menu is what makes its pane the one in use: ask as part of an act.
+  const asked = async () => {
+    let list;
+    await act(() => { list = drawn().entries([]); });
+    return list;
+  };
+  return {
+    entries: async () => (await asked()).filter(item => !item.separator).map(item => [String(item.label), !item.isDisabled]),
+    // As Kit does on a right press: the items are asked for, then the menu opens.
+    open: async () => {
+      await act(() => { menu.props.items([]); });
+      await act(() => menu.props.onOpenChange(true));
+    },
+    close: () => act(() => menu.props.onOpenChange(false)),
+    choose: async label => {
+      const { value } = (await asked()).find(item => String(item.label) === label);
+      await act(() => drawn().onAction(value, []));
+    },
+  };
+}
+
+test("each shell has a context menu with the Edit menu's four commands", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  const menu = shellMenu(ui, "one");
+  assert.deepEqual(await menu.entries(), [["Copy", false], ["Paste", true], ["Select All", true], ["Clear History", true]]);
+  const edit = ui.props(CommandWindow).registry.snapshot().menus.find(item => String(item.title) === "Edit");
+  assert.deepEqual(edit.items.filter(item => item.kind === "command").map(item => String(item.title)),
+    (await menu.entries()).map(([label]) => label));
+  await menu.choose("Paste");
+  await menu.choose("Select All");
+  await menu.choose("Clear History");
+  assert.deepEqual(ui.actions, [[1, "paste"], [1, "selectAll"], [1, "clearHistory"]]);
+});
+
+test("Copy is on only while something is selected, in the shell's menu and the Edit menu alike", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  const registry = () => ui.props(CommandWindow).registry;
+  const isEditCopyOn = () => registry().snapshot().menus.find(item => String(item.title) === "Edit")
+    .items.find(item => String(item.title) === "Copy").isEnabled;
+  const isCopyOn = async () => (await shellMenu(ui, "one").entries())[0][1];
+  assert.deepEqual([await isCopyOn(), isEditCopyOn()], [false, false]);
+  await ui.tell(1, { is: "selection", isSelected: true });
+  assert.deepEqual([await isCopyOn(), isEditCopyOn()], [true, true]);
+  await shellMenu(ui, "one").choose("Copy");
+  assert.deepEqual(ui.actions, [[1, "copy"]]);
+  await ui.tell(1, { is: "selection", isSelected: false });
+  assert.deepEqual([await isCopyOn(), isEditCopyOn()], [false, false]);
+});
+
+test("a menu that opens over another pane makes it the one in use, and one that stays shut does not", async t => {
+  const saved = layoutStore();
+  const ui = await mount(t, [host("web", ["one"])], saved);
+  await ui.press("terminal-split-right");
+  const pane = () => inUse(ui, saved).pane;
+  assert.equal(pane(), "new1");
+  // Kit says `false` as the menu mounts.
+  await shellMenu(ui, "one").close();
+  assert.equal(pane(), "new1");
+  await shellMenu(ui, "one").open();
+  assert.equal(pane(), "one");
+  await shellMenu(ui, "one").choose("Select All");
+  assert.deepEqual(ui.actions, [[1, "selectAll"]]);
+});
+
+test("the arrows stay in the row of tabs, and a press of a tab goes into its shell", async t => {
+  // Only the shells' areas are given an element, so that what takes the keyboard can be counted.
+  const createNodeMock = element => element.props.role === "none" && element.type === "view" ? {} : null;
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock });
+  await ui.add();
+  await ui.add();
+  const taken = () => native.focusFirst.mock.callCount();
+  let before = taken();
+  assert.notEqual(before, 0);
+  await ui.select("new1", "arrow");
+  await ui.select("one", "arrow");
+  await ui.select("one", "arrow");
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(taken(), before);
+  await ui.select("new2", "press");
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
+  assert.equal(taken(), before + 1);
+  await ui.select("new1", "arrow");
+  before = taken();
+  await ui.select("new1", "press");
+  assert.equal(taken(), before + 1);
+  // What asks for a shell from the row of tabs gets the keyboard there.
+  await ui.select("one", "arrow");
+  before = taken();
+  await ui.press("terminal-split-right");
+  assert.equal(taken(), before + 1);
+});
+
+test("after a shell's menu closes the keyboard is in the shell, also from the row of tabs", async t => {
+  const createNodeMock = element => element.props.role === "none" && element.type === "view" ? {} : null;
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock });
+  await ui.add();
+  const taken = () => native.focusFirst.mock.callCount();
+  let before = taken();
+  await shellMenu(ui, "new1").close();
+  assert.equal(taken(), before);
+  await shellMenu(ui, "new1").open();
+  assert.equal(taken(), before);
+  await shellMenu(ui, "new1").close();
+  assert.equal(taken(), before + 1);
+  // The keyboard leaves the row of tabs as the menu opens, before the menu takes it.
+  await ui.select("one", "arrow");
+  before = taken();
+  await shellMenu(ui, "one").open();
+  assert.equal(taken(), before + 1);
 });

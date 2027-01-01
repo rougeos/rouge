@@ -31,7 +31,7 @@ export interface DockSettingsController {
   readonly onHide: (isHiding: boolean) => void;
   readonly onKeep: (id: string, isKept: boolean) => void;
   readonly onFolderView: (id: string, view: FolderView) => void;
-  /** Of the folder at a path from Home, with where the standard ones are. */
+  /** Of the folder at a path from Files, with where the standard ones are. */
   readonly onFolderKeep: (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => Promise<KeepOutcome>;
 }
 

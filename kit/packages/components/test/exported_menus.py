@@ -14,9 +14,14 @@ programs of the check's stand for the desktop (the one that has its name) and fo
 - `.others`: anybody else is refused meanwhile, and so is one that was the desktop before.
 - `.press`: an item that the desktop presses runs once, in its own window. `.press-elsewhere`: the item of another
   window, a gray one and a menu run nothing.
-- `.closed-menu`: what changes in a menu that is not open is not told. `.open-menu`: in an open one it is, to
-  the desktop's name and to nobody else. `.closed-again`: and no more once it is closed. `.opened-late`: what changed
-  after a menu was read and before it is open is told as it opens. `.next-desktop`: another desktop has none open.
+- `.closed-menu`: what changes in a menu that is not open is not told. `.open-menu`: in an open one it is, by a
+  signal to everyone that holds two numbers and no word. `.closed-again`: and no more once it is closed.
+  `.left`: nor of a window whose bar the desktop has closed, until it reads it again.
+  `.opened-late`: what changed after a menu was read and before it is open is told as it opens. `.next-desktop`:
+  another desktop has none open.
+- `.boxed`: the app itself behind Flatpak's bus filter, with the one right that its package asks for (it may see the
+  desktop's name): the desktop reads its menus, runs an item and hears of a change, in an open menu and of the
+  titles. `.boxed-without`: with no right it answers nobody. UNJUDGED without `xdg-dbus-proxy`.
 - `.not-whole`: a call with more in it than it takes is answered with an error, and does nothing.
 - `.sandboxed`: a program behind the proxy that a sandbox has, which knows the connection and the path, gets nothing,
   not even which objects there are. UNJUDGED without `xdg-dbus-proxy`.
@@ -198,6 +203,13 @@ class Of:
         return {says["label"]: id_ for id_, says, _ in self.layout(0, 1)[2]}
 
 
+def changes(program, since, path):
+    """The menus of the object at `path` that `program` was told are others, from the `since`th signal on. None for
+    a signal of any other kind, or with anything but two numbers in it."""
+    told = [(member, body) for member, at, body in program.signals[since:] if at == path]
+    return [body[1] if member == "LayoutUpdated" and [type(part) for part in body] == [int, int] else None for member, body in told]
+
+
 def by_title(layout):
     return {says.get("label", says.get("type")): id_ for id_, says, _ in layout[2]}
 
@@ -279,21 +291,24 @@ def exported(work, env, address):
         app.set({"key": "a", "isBold": True, "canErase": True}, {"key": "b", "isBold": True}, rest)
         wait_for(lambda: desk.signals[since:], 5, 0.02)
         time.sleep(QUIET_S)
-        want = [("ItemsPropertiesUpdated", shown[a][1], ([(text[0][0], {"toggle-state": 1})], []))]
-        is_told = desk.signals[since:] == want and other.signals[theirs:] == [] and desk.sent_to == {DESKTOP}
-        judge("open-menu", is_told, {"told": desk.signals[since:], "sent to": sorted(map(str, desk.sent_to)), "others": other.signals[theirs:]}, app)
+        is_told = changes(desk, since, shown[a][1]) == [texts[a][0]] and changes(other, theirs, shown[a][1]) == [texts[a][0]] and desk.sent_to == {None}
+        ticks = of[a].layout(texts[a][0], 1)[2][0][1]["toggle-state"]
+        judge("open-menu", is_told and ticks == 1, {"told": desk.signals[since:], "sent to": sorted(map(str, desk.sent_to)), "tick": ticks, "others": other.signals[theirs:]}, app)
         of[a].event(texts[a][0], "closed")
         since = len(desk.signals)
         app.set({"key": "a", "canErase": True}, {"key": "b"}, rest)
         time.sleep(QUIET_S)
         judge("closed-again", desk.signals[since:] == [], {"told": desk.signals[since:]}, app)
+        # (Read anew, as the desktop does: one that was closed counts as not read.)
+        of[a].layout(texts[a][0], 1)
+        app.set({"key": "a", "canErase": True, "isBold": True}, {"key": "b"}, rest)
+        time.sleep(QUIET_S)
         before = of[a].about(texts[a][0])
         of[a].event(texts[a][0], "opened")
         wait_for(lambda: desk.signals[since:], 5, 0.02)
         time.sleep(QUIET_S)
-        seen = {"new before": before, "told": desk.signals[since:], "new after": of[a].about(texts[a][0])}
-        want = [("ItemsPropertiesUpdated", shown[a][1], ([(text[0][0], {"toggle-state": 0})], []))]
-        judge("opened-late", seen == {"new before": (True,), "told": want, "new after": (False,)}, seen, app)
+        seen = {"new before": before, "told": changes(desk, since, shown[a][1]), "new after": of[a].about(texts[a][0])}
+        judge("opened-late", seen == {"new before": (True,), "told": [texts[a][0]], "new after": (False,)}, seen, app)
         of[a].event(texts[a][0], "closed")
 
         # More than a call takes.
@@ -316,6 +331,21 @@ def exported(work, env, address):
         time.sleep(QUIET_S)
         seen = {"is desktop": is_next, "old": desk.signals[since:], "new": other.signals[theirs:], "reads": refusal(lambda: Of(other, shown[a]).layout(0, 1))}
         judge("next-desktop", seen == {"is desktop": True, "old": [], "new": [], "reads": None}, seen, app)
+
+        # The bar is closed as the desktop goes to another window: of this one nothing more is said.
+        of_next = Of(other, shown[a])
+        of_next.titles()
+        of_next.event(0, "closed")
+        since = len(other.signals)
+        app.set({"key": "a", "hasCommands": False}, {"key": "b"}, rest)
+        time.sleep(QUIET_S)
+        left = other.signals[since:]
+        # (Read again, it is told of again.)
+        of_next.titles()
+        since = len(other.signals)
+        app.set({"key": "a", "isBold": True}, {"key": "b"}, rest)
+        wait_for(lambda: other.signals[since:], 5, 0.02)
+        judge("left", left == [] and 0 in changes(other, since, shown[a][1]), {"told after it was left": left, "told after it was read again": other.signals[since:]}, app)
 
         before = app.thread()
         time.sleep(2)
@@ -354,6 +384,54 @@ def sandboxed(work, address, at, direct, app):
     finally:
         proxy.terminate()
         proxy.wait(10)
+
+
+def boxed(work, env, address):
+    """The app behind the proxy that Flatpak gives it, whose rule its package says (node/package.mjs)."""
+    if not (binary := shutil.which("xdg-dbus-proxy")):
+        print("UNJUDGED exported.boxed: SKIPPED, no xdg-dbus-proxy", flush=True)
+        return
+    for label, rules in (("boxed", [f"--see={DESKTOP}"]), ("boxed-without", [])):
+        path = os.path.join(work, label + ".bus")
+        proxy = subprocess.Popen([binary, address, path, "--filter", *rules])
+        app = None
+        try:
+            wait_for(lambda: os.path.exists(path), 5, 0.02)
+            app = Menus(work, label, dict(env, DBUS_SESSION_BUS_ADDRESS="unix:path=" + path), {"key": "a", "canErase": True})
+            told = wait_for(lambda: [t for w in app.addresses() for t in w["told"]], 10, 0.02)
+            desk = Program(address)
+            desk.take(DESKTOP)
+            time.sleep(QUIET_S)
+            if not told:
+                judge(label, False, {"told": told}, app)
+            elif not rules:
+                got = refusal(lambda: Of(desk, told[0]).layout(0, 1))
+                judge(label, got == DENIED, {"the desktop": got}, app)
+            else:
+                of = Of(desk, told[0])
+                titles = of.titles()
+                of.event(titles["Text"], "opened")
+                tick = lambda: of.layout(titles["Text"], 1)[2][0][1]["toggle-state"]
+                before = tick()
+                of.event(by_title(of.layout(0, -1)[2][0][2][2])["One"], "clicked")
+                ran = wait_for(app.ran, 5, 0.02)
+                since = len(desk.signals)
+                app.set({"key": "a", "canErase": True, "isBold": True})
+                wait_for(lambda: desk.signals[since:], 5, 0.02)
+                in_menu, ticked = changes(desk, since, told[0][1]), tick()
+                since = len(desk.signals)
+                app.set({"key": "a", "hasCommands": False})
+                wait_for(lambda: 0 in changes(desk, since, told[0][1]), 5, 0.02)
+                of_titles, left = changes(desk, since, told[0][1]), list(of.titles())
+                seen = {"titles": list(titles), "ticks": [before, ticked], "ran": ran, "told of the menu": in_menu, "told of the titles": of_titles, "titles after": left}
+                judge(label, list(titles) == ["Text", "Edit"] and [before, ticked] == [0, 1] and ran == ["a one"]
+                      and titles["Text"] in in_menu and 0 in of_titles and left != list(titles), seen, app)
+            desk.close()
+        finally:
+            if app:
+                app.a.stop()
+            proxy.terminate()
+            proxy.wait(10)
 
 
 def another_in_it(work, env, address):
@@ -438,7 +516,8 @@ def hangs(work, env, address, pid):
         told = wait_for(lambda: [t for w in app.addresses() for t in w["told"]], 10, 0.02)
         desk = Program(address)
         desk.take(DESKTOP)
-        of = Of(desk, told[0])
+        shown_at = told[0]
+        of = Of(desk, shown_at)
         many = of.titles()["Many"]
         count = len(of.layout(many, 1)[2])
         of.event(many, "opened")
@@ -455,9 +534,8 @@ def hangs(work, env, address, pid):
             os.kill(pid, signal.SIGCONT)
         wait_for(lambda: len(desk.signals) >= 2, 10, 0.02)
         time.sleep(QUIET_S)
-        sizes = [(member, [len(part) for part in body]) for member, _, body in desk.signals]
-        want = [("ItemsPropertiesUpdated", [MANY, 0]), ("ItemsPropertiesUpdated", [0, MANY])]
-        judge("hangs", count == MANY and took < 1 and sizes == want, {"items": count, "answered after": round(took, 2), "told": sizes}, app)
+        told = changes(desk, 0, shown_at[1])
+        judge("hangs", count == MANY and took < 1 and told == [many, many], {"items": count, "answered after": round(took, 2), "told": desk.signals}, app)
         desk.close()
     finally:
         app.a.stop()
@@ -489,6 +567,7 @@ def main():
         try:
             env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": "exported", "DBUS_SESSION_BUS_ADDRESS": address}
             exported(work, env, address)
+            boxed(work, env, address)
             another_in_it(work, env, address)
             shown_again(work, env, address)
             loose(work, env, address)
