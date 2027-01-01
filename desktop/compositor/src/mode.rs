@@ -561,7 +561,7 @@ impl Comp {
     }
 
     /// The person's input taken back from windows (the take-out; a client
-    /// marked not answering, state.rs): their popups dismissed, then the
+    /// marked not answering, not_answering.rs): their popups dismissed, then the
     /// pointer's and the keyboard's grabs ended: every grab (`client`
     /// None), or only those of that client (one it holds the keyboard's
     /// focus in, or a pointer grab started on one of its surfaces: a popup

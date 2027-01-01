@@ -79,8 +79,8 @@ neighbors, read on 2026-12-27 (R). "As it is": what it does for a hidden desktop
 | `state.rs`, `move_request`, `resize_request`; `menus.rs`, `drag_asked` | Need the serial of a press that is held | As they are: there is none |
 | **Screens, scale, lookups, frames** | | |
 | `scale.rs`, `each_surface`, `lay_out_again`, `refit_to_usable`; `app_scale.rs`, `refresh_factors`; `mode.rs`, `mode_refit`; `scale.rs`, `change_screen`; `backend.rs`, `remove_screen`; `render.rs`, `forget_shown`, `answer_frames`; `state.rs`, `none_active` | Every window is told, or laid out again | As they are |
-| `screens.rs`, `window_screen`; `surface_screen`; `state.rs`, `window_for_surface`, `window_of`, `client_named`; `dialogs.rs`, `holder`, `belongs_to`, `let_go`, `place_over`; `grabs.rs`, `resize_commit`; `sessions.rs`, `session_names`, `name_had_no_more`; `apps.rs`, `apps_ask`, `launch_taken`; `feed.rs`, `feed_is_mapped` | Find one window, its screen, its name or its app | As they are |
-| `state.rs`, `stuck_started`, `answered` | All windows of an app that does not answer | As it is: a browser hangs for both. The service is told |
+| `screens.rs`, `window_screen`; `surface_screen`; `state.rs`, `window_for_surface`, `window_of`; `not_answering.rs`, `client_named`; `dialogs.rs`, `holder`, `belongs_to`, `let_go`, `place_over`; `grabs.rs`, `resize_commit`; `sessions.rs`, `session_names`, `name_had_no_more`; `apps.rs`, `apps_ask`, `launch_taken`; `feed.rs`, `feed_is_mapped` | Find one window, its screen, its name or its app | As they are |
+| `not_answering.rs`, `stuck_started`, `answered` | All windows of an app that does not answer | As it is: a browser hangs for both. The service is told |
 | `render.rs`, `answer_away` | A callback a second | **Change** while a picture is asked for (section 7) |
 | `frames.rs`, `frames_prepare` | Prepares the title bars of a screen's pass, in one list | **Change:** a list of its own for a picture |
 | `awake.rs`, `keepers_shown` | Only a window in sight keeps the screen on | As it is |
