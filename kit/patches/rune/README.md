@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-31a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-31b   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -422,6 +422,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`, in the pin from `eace46eb`) | behaviour `long-menus`: `long.*.held-*`, red without it | T1543 |
 | A scroll area left out of the accessibility tree tells its content where it is drawn (`scroll-left-out.patch`, `df36ae95`, in the pin from `eace46eb`) | unit tests `scroll_with_role_none` and `nested_scrolls_tell_each_offset_once` (`kit-backend-rune`), red without it | T2801 |
 | A shortened `anchored_fit` box ends on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`, in the pin from `eace46eb`) | behaviour `long-menus` | T1543 |
+| What a popup's own frame queued is handled at once (`popup-hears-what-its-frame-queued.patch`, `9a0fbdb4`, in the pin from `9a0fbdb4`, tag `pin-2026-12-31b`) | behaviour `long-menus`: `long.surface.left-lit`, red without it on x86_64, seldom on arm64 | T2975 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`, in the pin from `59caf08a`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`, in the pin from `04443baa`) | behaviour `color-motion`, red without it | T2346 |
@@ -578,6 +579,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A fling can wait for the fingers to lift (`fling-after-lift.patch`, `c9818e7a`) | yes | a scroll an app starts runs under fingers that hold the view; off unless asked for |
 | A presentational scroller does not move its content's place for a reader (`scroll-left-out.patch`, `df36ae95`) | yes | a plain fault: the tree has the content where it is not |
 | An anchored_fit box can end on a snap area (`anchored-fit-snap-areas.patch`, `eace46eb`) | perhaps | nothing changes without the call |
+| What a popup's own frame queued is handled at once (`popup-hears-what-its-frame-queued.patch`, `9a0fbdb4`) | yes | a plain fault: a popup's row under a resting pointer can stay unlit until something else is drawn |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`, `59caf08a`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A text color moves on its element's own spring (`text-color-on-its-own-spring.patch`, `04443baa`) | yes, with the rule stated | its half duration is meant for theme crossfades and caught every change |
@@ -3965,6 +3967,23 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Tests**: none in the renderer. Behaviour `long-menus`.
 - **Upstream**: a candidate, not reported.
 - **In the pin**: `eace46eb` (tag `pin-2026-12-31a`), on `831390ff`.
+
+### What a popup's own frame queued is handled at once (T2975)
+
+- **What**: `popup-hears-what-its-frame-queued.patch`. When a popup's frame leaves something queued,
+  `PopupHost` runs one more frame at once (`hear_queued`, `popup/host/content.rs`).
+- **Why**: the pass that draws a frame is what tells a row under a still pointer that it is hovered,
+  once a scroll has come to rest (`refresh_hover_for_build`); the telling is queued for the next
+  frame. A window asks for that frame and a popup did not: a frame that changed nothing on screen got
+  its frame callback only when something else was drawn, here 1.1 s later, and until then the popup
+  ran nothing. In a long menu the row under the pointer stayed unlit for 1 to 2 s after the pointer
+  had left an arrow, in about one try in seven on x86_64.
+- **What could notice**: a popup runs one frame more when a frame of its own left input waiting; never
+  more than one for each.
+- **To take it out**: `long.surface.left-lit` (packages/components/test/long_menus.py) fails on x86_64.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate, not reported.
+- **In the pin**: `9a0fbdb4` (tag `pin-2026-12-31b`), on `eace46eb`.
 
 
 ### Scrolling: a sideways reveal glides (T2842)
