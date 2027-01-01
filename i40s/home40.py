@@ -1,4 +1,5 @@
 """Image 40: environments in the new Home, Developer Mode's first environment, Back."""
+import json
 import os
 
 os.environ["I38_PARTS"] = ""
@@ -234,7 +235,67 @@ def h6():
     quit_app(CODE)
 
 
-for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6)):
+def h8():
+    """T3064: why a switch did not come. The window is looked at without losing the focus, then after
+    the focus left and came back; and with the focus kept, jobs of the apps service take it and bring it."""
+    def here():
+        p.ui()
+        return bool(p.node(f"{ENVS}-{CODE}"))
+
+    def comes(want, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if here() == want:
+                return True
+            time.sleep(3)
+        return False
+
+    def focus():
+        p.ui()
+        return [w["app_id"] for w in p.u["windows"] if w.get("focused")]
+
+    def entry():
+        out = p.sh("varlinkctl call --json=short $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.List '{}' "
+                   "| python3 -c 'import json,sys; print(json.dumps([a for a in json.load(sys.stdin)[\"apps\"] if a[\"id\"]==\"com.visualstudio.code\"]))'")
+        return json.loads(out.strip().splitlines()[-1])
+
+    p.open_settings()
+    p.open_environment(S["Alpha"]["id"])
+    verdict("T3064 before the install there is no switch", not here(), focus=focus())
+    p.sh("systemd-run --user --quiet --unit=i40-install --property=RemainAfterExit=yes flatpak install --user -y --noninteractive flathub com.visualstudio.code")
+    end = time.monotonic() + 600
+    while time.monotonic() < end:
+        time.sleep(15)
+        state = p.sh("systemctl --user show -P SubState -P Result i40-install.service", check=False).split()
+        if "running" not in state and "start" not in state:
+            break
+    got = entry()
+    say("the apps service lists it:", got)
+    came = comes(True, 90)
+    p.shot("t3064-focus-kept")
+    verdict("T3064 installed by command, focus never left: no switch in 90 s", bool(got) and not came, focus=focus())
+    p.dock("com.rougeos.Terminal")
+    time.sleep(6)
+    away = focus()
+    w = p.window("com.rougeos.Settings")
+    p.d.click(w["x"] + w["width"] / 2, w["y"] + 14)
+    came = comes(True, 30)
+    p.shot("t3064-returned")
+    verdict("T3064 the focus left and came back, Settings not restarted: the switch is there",
+            came and "com.rougeos.Settings" not in away and focus() == ["com.rougeos.Settings"], away=away, back=focus())
+    one = entry()[0]
+    call = "varlinkctl call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps."
+    said = p.sh(call + "Remove '" + json.dumps({"id": CODE, "installations": [one["installation"]]}) + "' 2>&1", check=False)
+    gone = comes(False, 60)
+    verdict("T3064 removed by a job of the apps service, focus kept: the switch goes", gone, said=said[-200:], focus=focus())
+    said = p.sh(call + "Install '" + json.dumps({"id": CODE, "source": one["source"], "commit": one["commit"]}) + "' 2>&1", check=False)
+    back = comes(True, 300)
+    p.shot("t3064-job")
+    verdict("T3064 installed by a job of the apps service, focus kept: the switch comes", back, said=said[-200:], focus=focus())
+
+
+for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6),
+                 ("h8 why no switch", h8)):
     if name.split()[0] in os.environ.get("I40_ONLY", "h1 h2 h3 h4 h5 h6 h7").split():
         part(p, name, fn)
 summary()
