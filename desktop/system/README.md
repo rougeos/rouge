@@ -235,7 +235,9 @@ device, which sums up the machine, and the first battery that powers the machine
 battery says. The helper subscribes to its name's changes of owner and to every signal under the
 service's objects from the connection that has the name, and reads the whole state again after that;
 so the service going is a `noService` line, and its coming back (a restart, a reconnect) is read
-again. What is said while it reads is taken as it comes, and means one more read, however much it was.
+again. A change of properties that the source does not tell (a voltage, a rate, an update time, and the
+health or cycles of any device but the battery that is read) means no read. What is said while it reads is
+taken as it comes, and means one more read, however much it was.
 
 A connection or a subscription that fails, or has no answer in 3 seconds, is tried again by the
 helper itself, after 1 second and then twice as long each time, to 60; so is a read with no answer in
@@ -246,7 +248,7 @@ a try a minute in the end; once the state is read no clock runs.
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
 battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
-`notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the battery's capacity now
+`notCharging`), `timeToEmpty` and `timeToFull` (seconds, to the whole minute below), `health` (the battery's capacity now
 against its design, 0 to 100), `chargeCycles` and `warning` (UPower's `WarningLevel`: `none`, `low`,
 `critical` or `action`, by the service's own settings). Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
