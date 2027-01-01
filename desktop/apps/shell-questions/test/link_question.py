@@ -5,7 +5,7 @@ under our compositor (T2357), over a stand-in for com.rougeos.Environments:
 - with no service there is nothing, and a request brings the dialog by itself: in the middle, with the
   sentence of D457, and the keyboard stays where it was;
 - a press that comes at once does nothing, and one half a second on is the answer;
-- one press on Link is enough after another question's press was judged (T3023);
+- one press on Link is enough after a press of the system's other question, whether an app may open (T3023);
 - "Don't Link" is a no; Escape and the close button are no answer, and the service is told that the
   dialog was closed;
 - with several environments the first is chosen, and what is chosen is named and linked;
@@ -22,7 +22,7 @@ The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launc
     python3 ../desktop/apps/shell-questions/test/link_question.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, signal, socket, sys, threading, time, traceback
+import json, os, socket, sys, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -33,6 +33,7 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 from switcher import Window  # noqa: E402
+from questions import Service as Permissions, question  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
 ESC = 1
@@ -139,16 +140,22 @@ class Environments:
 class Links:
     def __init__(self):
         self.windows = []
+        env = {}
 
         def prepare(desktop):
             command, self.told = desktop.marks(EDITOR)
             desktop.install(EDITOR, "Editor", command)
             desktop.install(IDE, "Workbench")
             desktop.install(UNSEEN, "\u200b\u2060")
+            # The question whether an app may open, for the one check that answers it first.
+            with open(desktop.at("ceiling"), "w") as f:
+                f.write("rouge-flatpak-ceiling 1\nask files\n")
+            env["ROUGE_PERMISSIONS_CEILING"] = desktop.at("ceiling")
+            self.permissions = Permissions(desktop.at("rouge-permissions", "questions"))
             self.service = None
             self.folder = desktop.at("rouge-environments")
 
-        self.d = Desktop(BUNDLE, {}, prepare=prepare, compositor_env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
+        self.d = Desktop(BUNDLE, env, prepare=prepare)
         self.up = bool(wait_for(lambda: self.d.node("menu-bar-clock"), 30)) and bool(self.d.is_ready())
 
     def serve(self):
@@ -162,27 +169,14 @@ class Links:
         return opened
 
     def another_question(self):
-        """The card for a window that does not answer (T2857), and its Force Quit: a press that the
-        compositor is asked about, by a question that is not the link's. Whether the card went."""
-        window = self.window("org.example.Notes")
-        listed = lambda: next((w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "org.example.Notes"), None)
-        w = wait_for(listed, 10, 0.05)
-        x, y = w["x"] + w["width"] // 2, w["y"] + w["height"] // 2
-        time.sleep(1.5)
-        os.kill(window.p.pid, signal.SIGSTOP)
-        ask_ok(self.d.ctl, {"cmd": "test_click", "x": x, "y": y})
-        came = bool(wait_for(lambda: self.d.node("stuck-question"), 10, 0.05))
+        """The question whether an app may open (T1734), answered: a press that the compositor is asked about,
+        by a question that is not the link's. Whether the service was answered."""
+        self.permissions.ask(question("1"))
+        came = bool(wait_for(lambda: self.d.node("question-answer"), 10, 0.05)) and bool(wait_for(lambda: self.permissions.of("Shown", "1"), 5, 0.05))
+        time.sleep(0.8)
         if came:
-            time.sleep(1.5)
-            # Its place in the tree is in the surface, which the compositor has moved over the window.
-            cx, cy, cw, ch = self.d.node("stuck-question")["bounds"]
-            bx, by, bw, bh = self.d.node("stuck-question-confirm")["bounds"]
-            ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x - cx - cw / 2 + bx + bw / 2), "y": round(y - cy - ch / 2 + by + bh / 2)})
-        gone = came and bool(wait_for(lambda: self.d.node("stuck-question") is None, 5, 0.05))
-        window.close()
-        self.windows.remove(window)
-        time.sleep(1)
-        return gone
+            self.press("question-answer")
+        return came and bool(wait_for(lambda: self.permissions.of("Answer", "1"), 5, 0.05)) and self.goes()
 
     def surface(self):
         return self.d.node("question-surface")

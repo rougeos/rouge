@@ -3,8 +3,6 @@
 import os, sys, time, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import signal
-os.environ["ROUGE_COMPOSITOR_TEST_PING_MS"] = "600"
 import link_question as L
 from painter import ask
 
@@ -33,26 +31,8 @@ def mark(words):
 
 
 def another_question_first():
-    """The card for a window that does not answer is pressed once: "Force Quit", which the compositor is asked about."""
-    window = q.window("org.example.Notes")
-    time.sleep(1.5)
-    w = next(w for w in ask(q.d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "org.example.Notes")
-    mx, my = w["x"] + w["width"] // 2, w["y"] + w["height"] // 2
-    os.kill(window.p.pid, signal.SIGSTOP)
-    move(mx, my)
-    press(mx, my)
-    came = bool(L.wait_for(lambda: q.d.node("stuck-question"), 10, 0.05))
-    mark(f"stuck came {came}")
-    if came:
-        time.sleep(1.5)
-        (cx, cy, cw, ch), (x, y, bw, bh) = q.d.node("stuck-question")["bounds"], q.d.node("stuck-question-confirm")["bounds"]
-        press(round(mx - cx - cw / 2 + x + bw / 2), round(my - cy - ch / 2 + y + bh / 2))
-        time.sleep(1.5)
-        print("RESULT another question answered:", q.d.node("stuck-question") is None, flush=True)
-    if window.p.poll() is None:
-        os.kill(window.p.pid, signal.SIGCONT)
-    window.close()
-    time.sleep(1)
+    answered = q.another_question()
+    print("RESULT another question answered:", answered, flush=True)
 
 
 def scenario(service, name, target, window=None, settle=8, draw_ms=0, rest=2):
@@ -107,10 +87,6 @@ try:
     service = q.serve()
     another_question_first()
     scenario(service, "after-another-question", "link-confirm")
-    for target in ("link-confirm", "link-refuse", "link-close"):
-        scenario(service, f"bare/{target}", target)
-    scenario(service, "window/link-confirm", "link-confirm", window=(L.EDITOR, (1200, 800)))
-    scenario(service, "slow/link-confirm", "link-confirm", draw_ms=300)
 finally:
     print("LOG-BEGIN", flush=True)
     for line in q.d.text().splitlines():
