@@ -233,7 +233,7 @@ def main():
             f.seek(0)
             f.write(saved_defaults.replace(f"inode/directory={FILES['id']}", f"inode/directory={WITHIN['id']}"))
         p = subprocess.run(["gio", "open", "/usr"], env=env, capture_output=True, text=True, timeout=60)
-        check("launchers.refused.outside-home", p.returncode != 0 and "opens only what is in Home" in p.stderr and within.events("launch") == [],
+        check("launchers.refused.outside-home", p.returncode != 0 and "opens only what is in Files" in p.stderr and within.events("launch") == [],
               {"status": p.returncode, "stderr": p.stderr[-300:], "got": within.events("launch")})
         with open(os.path.join(config, "mimeapps.list"), "w") as f:
             f.write(saved_defaults)

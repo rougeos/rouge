@@ -48,6 +48,8 @@ export let send;
 export const nodes = new Map();
 export const ids = new Map();
 const parents = new Map();
+/** The elements that the app gave the keyboard to, in order (`native.focusFirst`). */
+export const focused = [];
 export function under(id, root) {
   for (let node = id; node; node = parents.get(node)) {
     if (node === root) return true;
@@ -79,6 +81,9 @@ globalThis.__kitHost = {
       } else if (op === "d") {
         parents.delete(type);
         nodes.delete(type);
+      } else if (op === "ff") {
+        focused.push(id);
+        queueMicrotask(() => send({ t: "focusedfirst", ask: type, found: true }));
       } else if (op === "fp") {
         queueMicrotask(() => send({ t: "focusplace", ask: type }));
       } else if (op === "cp") {

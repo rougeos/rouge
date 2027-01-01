@@ -126,7 +126,7 @@ pub enum Unreadable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RefusedBy {
     App(App),
-    /// The app opens only what is in Home, and the file is not.
+    /// The app opens only what is in Files, and the file is not.
     NotInHome(App),
     /// The file is in a temporary folder, or reached through one ([`Places::own_folders`]). No app is
     /// given it: what that app has under the same path can be another file.
