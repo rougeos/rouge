@@ -129,7 +129,8 @@ try:
             batch(["account-open"])
             guest("install -d -o qa -g qa /home/qa/config/desktop && echo '{\"shortcutKey\":\"command\"}' > /home/qa/config/desktop/keyboard.json && "
                   "chown qa:qa /home/qa/config/desktop/keyboard.json && sleep 3")
-            batch(["a", "b", "clean"])
+            batch(["all"])
+            batch(["g-before", "g-after", "clean"])
         else:
             batch((what.partition("=")[2] or "account-open,a,b,clean").split(","))
     batch(["account-close"])

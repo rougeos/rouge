@@ -75,11 +75,13 @@ def wifi(box, app):
         return
     time.sleep(3)
     ids = app.ids()
+    has = lambda row: any(i == row or i.startswith(row + "-") for i in ids)
     if not radios:
-        check("E.wifi: with no radio the page says it is unavailable", "settings-wifi-unavailable" in ids, sorted(i for i in ids if "wifi" in i)[:8])
+        check("E.wifi: with no radio the page says so and lists no network", (has("settings-wifi-status") or has("settings-wifi-unavailable"))
+              and not has("settings-wifi-network-0"), under(app, "settings-wifi-status-label")[:2])
         return
     up = any(read(f"/sys/class/net/{r}/operstate") == "up" for r in radios)
-    if not check("E.wifi: the page says connected exactly where the system is", ("settings-wifi-connected" in ids) == up,
+    if not check("E.wifi: the page says connected exactly where the system is", has("settings-wifi-connected") == up,
                  {"system connected": up, "rows": sorted(i for i in ids if i.startswith("settings-wifi") and not re.search(r"\d$", i))}):
         box.desk.shot("E-wifi")
     fact("E.wifi: nearby networks listed", len([i for i in ids if re.match(r"settings-wifi-network-\d+$", i)]))
@@ -93,11 +95,12 @@ def bluetooth(box, app):
     ids = app.ids()
     adapters = glob.glob("/sys/class/bluetooth/hci*")
     if not adapters:
-        check("E.bluetooth: with no adapter the page says so", "settings-bluetooth-status" in ids, under(app, "settings-bluetooth-status")[:3])
+        check("E.bluetooth: with no adapter the page says so", any(i.startswith("settings-bluetooth-status") for i in ids),
+              [x for i in ids if i.startswith("settings-bluetooth-status") for x in under(app, i)][:3])
         return
     said = command("busctl", "get-property", "org.bluez", "/org/bluez/hci0", "org.bluez.Adapter1", "Powered").stdout.strip()
     switch = ids.get("settings-bluetooth-power") or {}
-    on = any(s in (switch.get("states") or []) for s in ("checked", "on", "pressed"))
+    on = any(s in (switch.get("states") or []) for s in ("checked", "toggled", "on", "pressed"))
     if not check("E.bluetooth: the switch stands as the adapter does", said in ("b true", "b false") and on == (said == "b true"),
                  {"system": said, "switch states": switch.get("states")}):
         box.desk.shot("E-bluetooth")
@@ -105,7 +108,7 @@ def bluetooth(box, app):
     tree = command("busctl", "tree", "--list", "org.bluez").stdout.split()
     for path in (p for p in tree if re.search(r"/dev_[0-9A-F_]+$", p)):
         paired += command("busctl", "get-property", "org.bluez", path, "org.bluez.Device1", "Paired").stdout.strip() == "b true"
-    listed = len([i for i in ids if re.match(r"settings-bluetooth-device-\d+$", i)])
+    listed = len({m.group(1) for i in ids if (m := re.match(r"settings-bluetooth-device-(\d+)(-|$)", i))})
     check("E.bluetooth: as many paired devices as the system has", listed == paired, {"system": paired, "listed": listed})
 
 

@@ -101,32 +101,46 @@ def software(box):
         if not check("D.software: Install installs it in the account", done and new, {"seconds": round(time.monotonic() - began), "new": sorted(new)}):
             desk.shot("D-software-install")
             return
-        opener = button(app, "Open")
-        if opener:
-            press_node(box, app, opener)
-            ours = lambda: [w for w in desk.windows() if (w.get("sandbox") or {}).get("app") in new or w.get("app_id") in new]
-            came = until(ours, 15, 1)
-            if not came:
-                # The desktop may ask before a first start.
-                try:
-                    shell = Shell(person)
-                    for surface, items in shell.surfaces():
-                        at = next((p for n, p in items if n == "Open"), None)
-                        if at:
-                            ext, whole = shell.extents(at), shell.extents(surface)
-                            desk.click((ext[0] + ext[2] / 2) / whole[2] * desk.width, (ext[1] + ext[3] / 2) / whole[3] * desk.height)
-                            break
-                except LookupError as e:
-                    fact("D.software: the desktop's question", str(e))
-                came = until(ours, 40, 1)
-            time.sleep(3)
-            if not check("D.software: the installed app opens", came):
-                desk.shot("D-software-open")
-            for ident in new:
-                person.run("flatpak", "kill", ident)
-        else:
-            skip("D.software: the installed app opens", "the page shows no Open button")
+        ours = lambda: [w for w in desk.windows() if (w.get("sandbox") or {}).get("app") in new or w.get("app_id") in new]
+        desk.key("meta+spc")
+        time.sleep(1)
+        if desk.ask("launcher")["launcher"].get("open"):
+            desk.type(wanted.lower())
+            time.sleep(1.5)
+            desk.key("ret")
+        came = until(ours, 30, 1)
+        if not came:
+            # The desktop may ask before a first start.
+            try:
+                shell = Shell(person)
+                for surface, items in shell.surfaces():
+                    at = next((p for n, p in items if n == "Open"), None)
+                    if at:
+                        ext, whole = shell.extents(at), shell.extents(surface)
+                        desk.click((ext[0] + ext[2] / 2) / whole[2] * desk.width, (ext[1] + ext[3] / 2) / whole[3] * desk.height)
+                        break
+            except LookupError as e:
+                fact("D.software: the desktop's question", str(e))
+            came = until(ours, 40, 1)
+        time.sleep(3)
+        if not check("D.software: the installed app opens from Command-Space", came):
+            desk.shot("D-software-open")
+        desk.key("esc")
+        for ident in new:
+            person.run("flatpak", "kill", ident)
         time.sleep(2)
+        # Back to Software's window, which the other app covered.
+        app.quit_hard()
+        if app.start() is None:
+            check("D.software: opens again", False)
+            return
+        # It may come back on the app's page, or on the front one.
+        if not until(lambda: button(app, "Remove…"), 8, 1):
+            app.press("software-search")
+            desk.type(wanted)
+            found = until(result, 90, 2)
+            if found:
+                press_node(box, app, found)
         remove = until(lambda: button(app, "Remove…"), 20, 1)
         press_node(box, app, remove)
         confirm = until(lambda: button(app, "Remove", "Remove App"), 10, 1)

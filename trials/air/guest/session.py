@@ -51,6 +51,9 @@ def until(ask, seconds, every=0.25):
         time.sleep(every)
 
 
+ISOLATES = dict.fromkeys(range(0x2066, 0x206A))
+
+
 class Person:
     def __init__(self, name):
         me = pwd.getpwnam(name)
@@ -214,7 +217,13 @@ class App:
             reply = exchange_tree(self.socket)
         except Exception:  # noqa: BLE001 - not there yet, or gone
             return []
-        return flat(reply, [])
+        got = flat(reply, [])
+        # The marks that isolate a name's direction of writing are not part of its words.
+        for n in got:
+            for k in ("label", "value"):
+                if isinstance(n.get(k), str):
+                    n[k] = n[k].translate(ISOLATES)
+        return got
 
     def ids(self):
         return {str(n["id"]): n for n in self.nodes() if n.get("id")}

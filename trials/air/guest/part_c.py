@@ -3,7 +3,7 @@ back at its own size (T2769); Open Folder from the dock (T2760)."""
 import os
 import time
 
-from report import check, say, skip
+from report import check, fact, say, skip
 from session import App, until
 from shell import Shell
 
@@ -88,12 +88,15 @@ def windows(box, app):
         return
     desk.key("mod+q")
     until(lambda: not desk.windows(APP), 20)
-    desk.key("meta+spc")
-    time.sleep(1)
-    if desk.ask("launcher")["launcher"].get("open"):
-        desk.type("files")
-        time.sleep(1.2)
-        desk.key("ret")
+    try:
+        shell = Shell(box.person)
+    except LookupError as e:
+        skip("C.windows: they come back after Quit", str(e))
+        return
+    icon = named(shell, "Files")
+    if not check("C.windows: Files is in the dock", icon):
+        return
+    desk.click(*dock_place(desk, shell, *icon))
     until(lambda: len(desk.windows(APP)) == 2, 30)
     time.sleep(4)
     got = sizes(desk)
@@ -102,11 +105,12 @@ def windows(box, app):
     app.quit_hard()
 
 
-def dock_place(desk, shell, surface, path):
+def dock_place(desk, shell, surface, path, dock=None):
     """The dock's surface is at the foot of the screen, 28 points above the room it keeps
     (desktop/apps/shell-dock/test/dock.py)."""
     x, y, w, h = shell.extents(path)
-    unit = shell.extents(surface)[2] / desk.width or 1
+    # What opens over the dock has its places in the dock's own measure: a card is narrower than the screen.
+    unit = shell.extents(dock or surface)[2] / desk.width or 1
     top = desk.usable[1] + desk.usable[3] - 28
     return (x + w / 2) / unit, top + (y + min(h, w) / 2) / unit
 
@@ -138,7 +142,8 @@ def open_folder(box, app):
         desk.shot("C-dock-card")
         desk.key("esc")
         return
-    x, y = dock_place(desk, shell, *button)
+    fact("C.dock: places", {"dock": shell.extents(tile[0]), "card's surface": shell.extents(button[0]), "button": shell.extents(button[1])})
+    x, y = dock_place(desk, shell, *button, dock=tile[0])
     desk.click(x, y)
     came = until(lambda: desk.windows(APP), 30)
     time.sleep(2)
