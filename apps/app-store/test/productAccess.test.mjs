@@ -61,6 +61,7 @@ async function render(t, { look, installed, page }) {
   return {
     text: () => tree.root.findAllByType("text").map(node => node.children.join("")).join("\n"),
     toggle: () => act(() => tree.root.findByType(Button).props.onPress()),
+    buttons: () => tree.root.findAllByType(Button).length,
   };
 }
 
@@ -76,10 +77,11 @@ test("a partially refused offer and an installed account grant stay separate", a
   });
   const [proposed, current] = card.text().split("Current Access");
   assert.match(proposed, /Permission Requests.*store.*beta.*Partially Allowed.*All devices.*Graphics.*Request Refused.*Files folder.*Read and write/s);
-  assert.match(current, /previous.*stable.*All devices.*Account setting/s);
-  assert.doesNotMatch(current, /Refused|Graphics|Files folder/);
+  assert.match(current, /All devices.*Account setting/s);
+  // The head of the page names an installed app's source; the branch is a detail.
+  assert.doesNotMatch(current, /previous|stable|Refused|Graphics|Files folder/);
   await card.toggle();
-  assert.match(card.text(), /Build next.*device · dri.*folder · home · write.*Current Access.*Build old/s);
+  assert.match(card.text(), /Build next.*device · dri.*folder · home · write.*Current Access.*previous · stable.*Build old/s);
 });
 
 test("the recorded Look asks about personal files and refuses the session bus", async t => {
@@ -198,7 +200,7 @@ test("Look questions survive a missing report but never a changed offer", async 
   assert.doesNotMatch(changed.text(), /you’ll be asked|rules couldn’t be read/);
 });
 
-test("withheld answers leave installed access unavailable while the offer can still be reviewed", async t => {
+test("without the person’s answers, what an installed app asks for is shown as a request, never as current access", async t => {
   const card = await render(t, {
     look: { permissions: { gets: [{ what: { kind: "share", name: "network" }, from: "app", asked: true }], refused: [] } },
     installed: {
@@ -213,12 +215,14 @@ test("withheld answers leave installed access unavailable while the offer can st
     if (isExpanded) {
       await card.toggle();
     }
-    const [proposed, current] = card.text().split("Current Access");
+    const [proposed, installed] = card.text().split("\nPermissions\n");
     assert.match(proposed, /Permission Requests.*store.*beta.*Network/s);
-    assert.match(current, /Installed from previous · stable.*Permission information is unavailable/s);
-    assert.doesNotMatch(current, /without asking|Shared appearance|gtk.css|Request Refused|Files folder|you’ll be asked/);
+    assert.match(installed, /without asking.*It asks you first before it uses: files in your folders\./s);
+    assert.doesNotMatch(installed, /unavailable|Request Refused|you’ll be asked|Settings/);
   }
-  assert.match(card.text(), /Build next.*Current Access.*Build old/s);
+  // Refused here only because nobody was asked: it is listed in the details as a request.
+  assert.match(card.text(), /Requested by the app\nFiles folder/);
+  assert.doesNotMatch(card.text(), /Current Access/);
 });
 
 test("system defaults stay visible even with no requests, and details restore the shared styles", async t => {
@@ -266,8 +270,8 @@ test("a prompt needs both a pending first start and a declared question, indepen
     assert.doesNotMatch(current.text(), /Permission Requests|you’ll be asked/);
   }
   const unknown = await render(t, { installed: { asks: ["files"], access: empty } });
-  assert.match(unknown.text(), /Current Access.*unavailable/s);
-  assert.doesNotMatch(unknown.text(), /you’ll be asked|no permission requests/);
+  assert.match(unknown.text(), /Permissions.*This app has no access without asking you\..*It asks you first before it uses/s);
+  assert.doesNotMatch(unknown.text(), /you’ll be asked|Current Access/);
 });
 
 test("Software describes identity checks only as a pending question for the installed app", async t => {
@@ -297,7 +301,7 @@ test("unavailable or deferred permission reports never become an empty list", as
     assert.doesNotMatch(card.text(), /no permission requests|No access|internal details/);
   }
   const missing = await render(t, { look: { permissions_missing: "not-given" }, installed: {} });
-  assert.match(missing.text(), /source didn’t supply.*Current Access.*unavailable/s);
+  assert.match(missing.text(), /source didn’t supply.*\nPermissions\n.*unavailable/s);
   assert.doesNotMatch(missing.text(), /no permission requests|No access/);
 });
 
@@ -317,4 +321,38 @@ test("T851 a removal says that the app is still open only when it is", async t =
   assert.match(JSON.stringify(tree.toJSON()), /App removed\. It’s still open and goes away when you close it\./);
   await act(() => tree.update(createElement(JobNotice, { controller, isStillOpen: false })));
   assert.match(JSON.stringify(tree.toJSON()), /"App removed\."/);
+});
+
+// The service's answer to Software as it sends it: what the build gets, and no word of the person's.
+test("T3053 an installed app says what it asks for, though Software is not told the answers", async t => {
+  const network = { kind: "share", name: "network" };
+  const dri = { kind: "device", name: "dri" };
+  const card = await render(t, {
+    installed: {
+      first_start_missing: "not-for-you", asks: ["files", "camera", "microphone", "notifications", "reauthentication"],
+      access: {
+        gets: [{ what: network, from: "app", asked: true }, { what: dri, from: "app", asked: true }],
+        refused: [{ what: { kind: "folder", name: "home", level: "write" }, part: [] }, { what: { kind: "device", name: "all" }, part: [dri] }],
+      },
+    },
+  });
+  const short = card.text();
+  // The camera is not a thing the image asks about, so the sentence does not promise it.
+  assert.match(short, /^Permissions\nThis version has.*It asks you first before it uses: files in your folders, the microphone, notifications, the computer’s check that it’s you\./s);
+  assert.match(short, /microphone and confirming it’s you is in Settings, under App Permissions\./);
+  assert.doesNotMatch(short, /unavailable|Installed from|camera|Partially|All devices|Request Refused/);
+  assert.equal(short.match(/Graphics/g).length, 1);
+  await card.toggle();
+  assert.match(card.text(), /Installed from previous · stable.*Partially Allowed.*All devices.*Graphics/s);
+});
+
+test("T3053 an installed app with nothing to list says it in one line and opens no details", async t => {
+  const nothing = await render(t, { installed: { first_start_missing: "not-for-you", asks: [], access: empty } });
+  assert.equal(nothing.text(), "Permissions\nThis app has no access without asking you.");
+  assert.equal(nothing.buttons(), 0);
+  const unread = await render(t, {
+    installed: { first_start_missing: "not-for-you", asks_missing: "not-readable", access_missing: "not-readable" },
+  });
+  assert.equal(unread.text(), "Permissions\nThe package’s permissions couldn’t be read.");
+  assert.equal(unread.buttons(), 0);
 });

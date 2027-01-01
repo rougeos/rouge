@@ -297,9 +297,10 @@ test("Software's default session manages an account copy without refreshing a me
   const report = view.live.store.page.access.value;
   assert.equal(report.commit, copy.commit);
   assert.deepEqual(report.isFirstStart, { kind: "missing", reason: "not-known" });
-  assert.deepEqual(report.access, { kind: "missing", reason: "not-known" });
-  assert.equal(report.hasRequests, undefined);
-  assert.equal(report.summaryGrants, undefined);
+  // What the build asks for is kept; the page says it as a request (T3053).
+  assert.equal(report.access.kind, "value");
+  assert.equal(report.hasRequests, true);
+  assert.deepEqual(report.summaryGrants, []);
   const { update, remove } = view.live.actions;
   await act(() => { update(); update(); remove(); });
   const write = await requests.Update.promise;
