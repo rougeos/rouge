@@ -699,4 +699,9 @@ def fades(hc, renderer, say, Desk, picture, off, mean, rgb, park, gradient, targ
         seen, end = [], time.monotonic() + 5
         while time.monotonic() < end and (not seen or seen[-1] != 200):
             seen.append(hc.pixel(d.rows(rect=[5, 5, 1, 1])[2], 0, 0)[2])
-        say(seen and seen[-1] == 200 and set(seen) <= {40, 200} and d.wall()["fades"] == 0, f"with reduced motion it is the old or the new, at once: {sorted(set(seen))}, {d.wall()}")
+            if seen[-1] not in (40, 200) and hc.PICTURES[0] and seen.count(seen[-1]) == 1:
+                # (The same frame still, if no other was drawn since: a look is the last one drawn.)
+                with open(os.path.join(hc.PICTURES[0], f"wallpaper-reduced-{renderer}-{seen[-1]}.png"), "wb") as f:
+                    f.write(d.do("picture")["png"])
+        order = [v for i, v in enumerate(seen) if not i or v != seen[i - 1]]
+        say(seen and seen[-1] == 200 and set(seen) <= {40, 200} and d.wall()["fades"] == 0, f"with reduced motion it is the old or the new, at once: {order} in {len(seen)} looks, {d.wall()}")
