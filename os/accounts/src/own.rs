@@ -583,6 +583,8 @@ fn op_create(req: &Value) -> R {
         language: None,
         layout: None,
         variant: None,
+        privacy: Default::default(),
+        is_setup_due: false,
         size,
         password: pw.bytes(),
     })?;
@@ -777,7 +779,8 @@ pub(crate) fn account_for_tests(area: &Path, user: &str, size: u64, password: &s
     let key = area.key()?;
     let _ = SVC.set(Svc { area, disk: Disk { home: PathBuf::from(folder::IMAGES) }, key, snap: Snapshot::default() });
     // Not 1000 or 1001: a build runner's own.
-    steps::create(&ctx(), &NewAccount { user, uid: crate::record::UID_MAX - 1, real_name: user, admin: true, by_another: false, pair: None, language: None, layout: None, variant: None, size,
+    steps::create(&ctx(), &NewAccount { user, uid: crate::record::UID_MAX - 1, real_name: user, admin: true, by_another: false, pair: None, language: None, layout: None, variant: None,
+                                        privacy: Default::default(), is_setup_due: false, size,
                                         password: password.as_bytes() }).map(drop)
 }
 
@@ -1189,7 +1192,7 @@ pub(crate) fn add(caller: &UnixStream, by: (u32, &str), password: signin::Passwo
     let opened = proven(caller, end, by.1, password, || still_administrator(by))?;
     let pair = pair::needed(opened, new.administrator).map_err(refused)?;
     let account = NewAccount { user: &new.name, uid: 0, real_name: &new.display_name, admin: new.administrator, by_another: true, pair: pair.as_ref(), language: None,
-                               layout: None, variant: None, size: 0, password: new.first_password.bytes() };
+                               layout: None, variant: None, privacy: Default::default(), is_setup_due: true, size: 0, password: new.first_password.bytes() };
     let admins = || {
         let admins = admins_by(caller, end)?;
         give_copies(caller, end, pair.as_ref());
@@ -3390,7 +3393,7 @@ pub(crate) mod tests {
         let c = b.ctx(&images, &steps::NoHook);
         let ben = Record { admin: false, ..b.area.read_record("ben").unwrap().unwrap() };
         b.area.write_record(&ben).unwrap();
-        let new = NewAccount { user: "look-dan", uid: 1009, real_name: "Dan", admin: false, by_another: true, pair: None, language: None, layout: None, variant: None,
+        let new = NewAccount { user: "look-dan", uid: 1009, real_name: "Dan", admin: false, by_another: true, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false,
                                size: 1 << 30, password: b"first" };
         let waiting = steps::make(&c, &new).unwrap().record;
         let (caller, _program) = UnixStream::pair().unwrap();

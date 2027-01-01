@@ -1,0 +1,35 @@
+---
+id: T3000
+title: Start-up: once, the disk of everyone's folders was not mounted, and nobody could sign in
+status: in-progress
+owner: agent-startup-mount
+area: os
+created: 2027-01-01
+updated: 2027-01-01T06:28Z
+---
+
+## Goal
+
+On one start of image 37 in main's run (53076070514, updates part K), the mount of the folder that holds all accounts failed. The account service needs it, so it never started, and that start had no sign-in. The start before and the starts after it were fine, and nothing was lost.
+
+The test's log shows that the mount failed and not why. The same mounts side by side on the test PC did not fail: 14,695 rounds with the mount command, 951 as system units.
+
+Find the cause by starting the image until it happens again with the reason recorded, then repair it. A start must also not stay without accounts because one mount failed once.
+
+## Done when
+
+- [ ] The reason is known from a failed start's own journal, or it is said how many starts did not show it
+- [ ] A mount that fails once is tried again in the same start, and the account service then starts
+- [ ] The tests print the journal of every unit that failed at a start
+
+## Log
+
+- 2027-01-01T05:19Z assigned: agent-startup-mount
+- 2027-01-01T05:19Z started
+- 2027-01-01T05:26Z Loop for a failed start is on a hosted runner (disk kept between starts, power cuts and restarts). The failed start of run 53076070514 followed a power cut (part K5). Repair written on base/startup-mount: a failed mount is tried again in the same start and what gave up on it is started; a login in tests now prints failed units' journals. Neither is proved in a VM yet.
+- 2027-01-01T05:36Z Loop proved: 22 starts on a hosted runner, the 4 broken on purpose reported with their journal, 0 of 18 others failed. Now running: three 35-minute loops, FM1 against the old image (expected red), and the branch's image run with FM1 and lint.
+- 2027-01-01T06:22Z 482 more starts on hosted machines, 334 of them right after a power cut: the fault did not come again, so its cause stays unknown. The search ends here.
+  - From now on the tests print the journal of every unit that failed at a start, so a next time gives the reason.
+  - The repair (try again in the same start, then start the account service) is written. Its test did not yet bring the fault about, so it is being repaired before the change counts as proved.
+- 2027-01-01T06:22Z Start loop ended: 482 starts on hosted runners (162, 140, 180), 334 after a power cut, 0 mounts failed by themselves (the 4 made to fail in each job were seen). The hunt for the cause stops here; a login in tests now prints why if it comes again. FM1's first runs proved nothing: its obstruction ran before /var was there.
+- 2027-01-01T06:28Z FM1 now fails the mounts only once /var is there and says when nothing was made to fail; it also judges the sign-in screen and the account's place in the list. FM2 keeps one mount failing and counts the tries. Both are running against the branch's image (green wanted) and main's image without the repair (red wanted). Trial files removed.

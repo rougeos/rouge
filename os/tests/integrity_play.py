@@ -106,11 +106,12 @@ def t_greeter():
             time.sleep(1)
 
     def phase(v, name):
-        _, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
+        rc, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
         got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
         for n, ok, _ in got:
             checks[n] = ok == "True"
-        checks[f"{name}: its checks ran"] = bool(got)
+        # The guest's program leaves by its end alone, with 0, or by a fault.
+        checks[f"{name}: its checks ran to their end"] = rc == 0 and bool(got)
         ev.append(f"--- {name}\n{out[-5000:]}")
 
     d = overlay("G20")
@@ -1581,24 +1582,36 @@ def t_play():
     checks12, ev12 = {}, []
     # G14, recorded from the same machine, in G8's second session (task T882,
     # os/services/now-playing): os/tests/now-playing-guest.py holds the checks.
-    title14 = "The picture of the song that plays: from a sandboxed app's own files, never the person's, and no run past its limits"
+    title14 = "The picture of the song that plays: from a sandboxed app's own files or its web address, never the person's, and no run past its limits"
     crit14 = ("os/tests/now-playing-guest.py, as root in the signed-in user's second session, with two made-up players on the session bus: one in a "
               "unit with an app's name, outside a sandbox, and one inside the tests' Flatpak app (this machine's Python, lent to it read-only by a grant "
               "for this run). Installed: the program root's, 0755, no capability, linked to glibc and libgcc_s only; the socket listening since the "
               "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it; the sandboxed app, "
               "also when it asks for its folder, reaches it at no path, while it reaches the bus. Pictures (128 by 128, the colors of the four quarters "
               "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp, its data folder, its cache, its TMPDIR and its runtime folder. "
-              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside; the sandboxed app's naming a file in the person's /tmp and in another app's; and http: and https: addresses of "
-              "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
+              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside; the sandboxed app's naming a file in the person's /tmp and in another app's. "
+              "A web address, with a server and a name server of the test's in a network namespace, on addresses that read as public, "
+              "behind a default route of the test's, and an authority added to the machine's trust for the time: `none` while the "
+              "authority is unknown, the server seeing a connection and no request; then a sandboxed app with the network gets the "
+              "picture, its name asked by way of systemd-resolved, its request naming the path and the host and nothing else but "
+              "Accept. `none`, with nobody come to the server, which the test then reaches: a name that only /etc/hosts has (which "
+              "resolved answers to others), a program outside every sandbox and an app without the network (no lookup either), "
+              "http, http: and https: addresses of this machine by number and by name, an address of this machine, a private one "
+              "and one of the local network that read as public or not (looked up, then refused). The web client, held while its "
+              "server is slow: its own system-call filter beside the unit's, one thread, no new privileges, no capability, no "
+              "core, no environment, / for its folder; a run that fetched has no line in the journal; a SIGABRT of the client "
+              "gives `none` and no line, one of the run closes the connection; after both no core is kept and the crash handler, "
+              "which wrote an entry for a program of the test's aborted then, has none of them. No line of the journal names a "
+              "web address a player said. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
-              "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
+              "unit's memory and half of its tasks to spare; a loader that takes all the memory is slowed down until its time is over, the answer is `none` and the kernel has no line of it; a player's very "
               "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; an answer over the bus's 16 MiB gives `none`, closes only its player's connection and leaves the first player its picture; a JPEG decoder "
               "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
-              "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, the base's handler has it and kept nothing, and says no word of the song. "
+              "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, no file is kept, and the base's handler, which hears a control, has no entry of the run. "
               "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has the unit's system-call filter, the manager's own namespaces, and no way to new privileges. A third connection at "
               "once is closed, and one that asks nothing after a second. 300 connections at once leave the socket listening and a picture is given "
-              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for a run "
-              "that went well")
+              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for any run, "
+              "one that failed, ran out of time or was killed included, nor for a refused connection")
     checks14, ev14 = {}, []
     # G15, recorded from the same machine, at the end of G8's second session
     # (tasks T899, T1620, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
@@ -1995,6 +2008,18 @@ def t_play():
             and re.search(r"^/dev/dri/card\d+=0$", o_k, re.M) is not None
             and re.search(r"^uinput$", o_k, re.M) is None)
         ev.append(f"--- devices of the signed-in person\n{o_k}")
+        # A controller is the person's to read; a keyboard is not, nor one that is both.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "input-rights-guest.py"), "/run/g7/input-rights.py")
+        _, o_i = v.run(f"python3 -I /run/g7/input-rights.py {uid} 2>&1 | tail -1", timeout=90)
+        try:
+            devices = json.loads(o_i.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            devices = {}
+        checks["the signed-in person may read a game controller, and no keyboard, also one that is both"] = devices == {
+            "rouge-test-controller": {"kinds": ["JOYSTICK"], "given": True},
+            "rouge-test-keyboard": {"kinds": ["KEYBOARD"], "given": False},
+            "rouge-test-both": {"kinds": ["JOYSTICK", "KEYBOARD"], "given": False}}
+        ev.append(f"--- input devices made for the test\n{o_i}")
 
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).

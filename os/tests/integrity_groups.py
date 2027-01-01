@@ -212,6 +212,9 @@ GROUPS = {
         # The same with the setup's own operation in the stand-in's place, and
         # the account service killed under it (T1817): four starts.
         "G30",
+        # Apps' setup program walked by the keyboard, with no network and with a cable
+        # (T2944): two computers, each started twice; not yet timed.
+        "G52",
         # The sign-in screen's look over its plain cover, and that all works without
         # the program that draws it (T2398): one start, three sign-ins.
         "G44",

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T02:30Z
+updated: 2027-01-01T03:25Z
 parent: T935
 ---
 
@@ -19,8 +19,8 @@ They come together with a Files that serves them, first in image 37, after a tri
 
 ## Done when
 
-- [ ] On an image, on both processors: a sandboxed app and one outside a sandbox open and save through Files, and Cancel works
-- [ ] With Files ended or not answering, the app hears so and nothing hangs longer than the 30 s of today
+- [x] On an image, on both processors: a sandboxed app and one outside a sandbox open and save through Files, and Cancel works
+- [x] With Files ended or not answering, the app hears so and nothing hangs longer than the 30 s of today
 - [x] The build stops when a product image offers the dialogs before T1701 is closed
 
 ## Log
@@ -46,3 +46,6 @@ They come together with a Files that serves them, first in image 37, after a tri
 - 2027-01-01T01:52Z All 39 rows for sandboxed apps pass on image 37 (run 53068177072), the file dialog's row with them: an app's question for a dialog is answered at once, and refused within a second where the portal's service is switched off.
 - 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
 - 2027-01-01T02:30Z checked: The build stops when a product image offers the dialogs before T1701 is closed
+- 2027-01-01T03:25Z checked: On an image, on both processors: a sandboxed app and one outside a sandbox open and save through Files, and Cancel works
+- 2027-01-01T03:25Z checked: With Files ended or not answering, the app hears so and nothing hangs longer than the 30 s of today
+- 2027-01-01T03:25Z The file dialogs pass on image 37 for arm64 as well, with the Files that the image holds: every row, in a sandbox and outside one. With Files ended or standing still, the app hears of it within 30 s. Left before this closes: a look on the test PC at whether a dialog can open behind other windows, seen once.

@@ -1202,7 +1202,7 @@ def setup(check):
 
     # The setup goes on to its end as on any new computer: the stand-in makes
     # the account and signs in (os/files/test-setup-standin).
-    in_session("setup", {"start": ["/usr/bin/python3", "-I", "/usr/libexec/rouge-setup/program"]})
+    in_session("setup", {"start": ["/usr/bin/python3", "-I", "/usr/libexec/rouge-test/setup-standin"]})
     over = until(lambda: is_active("rouge-session@ann.service") and not is_active(SETUP)
                  and os.path.exists("/var/lib/rouge/area/services/rouge-setup/.done"), 180, 0.5)
     new = json.loads(must("rouge-accounts", "computer-state"))["computer"]
