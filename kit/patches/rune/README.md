@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end). And the end of a drag whose element has gone (`drag-out-ends-with-its-element-gone.patch`, against `eace46eb`; note at the end). And a window read before it is drawn (`undrawn-window-tree.patch`, against `a9c91521`; note at the end).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end). And the end of a drag whose element has gone (`drag-out-ends-with-its-element-gone.patch`, against `eace46eb`; note at the end).
 
 ## Building with a proposed patch
 
@@ -4043,5 +4043,6 @@ of them has a check of its own here. The renderer's tests that came with them ar
 - **Used by**: `kit-backend-rune` (`inspect.rs`), which asks again until the window is drawn.
 - **Check**: `view.rs`, `undrawn_tests`, in `kit-backend-rune`: both fail without the patch, so the
   branch lands with the pin that carries it.
-- **Status**: proposed, for the move of the pin after desktop 92.
+- **Status**: on the fork and in the pin since 2027-01-01: `d92bb6bf` (tag `pin-2027-01-01b`, the fork's branch
+  `patched-2027-01-01b`). Only the accessibility tree's code differs from the pin before it, `a9c91521`.
 
