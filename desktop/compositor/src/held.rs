@@ -57,9 +57,8 @@ impl From {
     }
 
     /// Whether `reader` is in a sandbox and this is another app's.
-    fn is_anothers(&self, reader: &Client) -> bool {
-        let Some(data) = reader.get_data::<ClientState>() else { return false };
-        data.app.is_some() && self.client != Some(reader.id()) && (self.app.is_none() || self.app != clients::key_of(data))
+    fn is_anothers(&self, reader: &ClientId, data: &ClientState) -> bool {
+        data.app.is_some() && self.client.as_ref() != Some(reader) && (self.app.is_none() || self.app != clients::key_of(data))
     }
 }
 
@@ -67,7 +66,8 @@ impl From {
 /// the library answers only for those.
 pub fn copy_types(dh: &DisplayHandle, from: Option<ClientId>, reader: &ClientId, mut types: Vec<String>) -> Vec<String> {
     let from = From::new(dh, from);
-    if Client::from_id(dh, reader.clone()).is_ok_and(|reader| from.is_anothers(&reader)) {
+    let data = dh.backend_handle().get_client_data(reader.clone()).ok();
+    if data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()).is_some_and(|data| from.is_anothers(reader, data)) {
         types.retain(|t| !is_file_type(t));
     }
     types
@@ -153,7 +153,7 @@ impl<S> Held<S> {
 
     /// The drag comes over a window of `reader`: said before the library offers it anything.
     pub fn over(&self, reader: Option<Client>) {
-        self.reads.over(reader.is_some_and(|r| self.from.is_anothers(&r)));
+        self.reads.over(reader.is_some_and(|r| r.get_data::<ClientState>().is_some_and(|data| self.from.is_anothers(&r.id(), data))));
     }
 }
 
