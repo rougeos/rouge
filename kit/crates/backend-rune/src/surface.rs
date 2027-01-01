@@ -733,12 +733,13 @@ impl SurfaceHold for Hold {
         self.change(|st| {
             // One that the renderer does not take is the arrow.
             let before = std::mem::replace(&mut st.pointing, pointing);
-            st.cursor = ks::Cursor::Default;
+            let named = std::mem::replace(&mut st.cursor, ks::Cursor::Default);
             let shape = |p: &Option<Pointing>| p.map(|p| (p.size, p.hot));
             // A box of another shape is judged anew, and is not believed until then.
             st.is_inside &= shape(&before) == shape(&pointing);
             is_new = before != pointing;
-            is_new
+            // A named one that was shown is gone too, also where the renderer took no picture.
+            is_new || named != ks::Cursor::Default
         });
         if is_new {
             let (surface, number) = (self.surface.clone(), self.number);

@@ -1505,7 +1505,8 @@ fn a_page_that_comes_back_is_watched_again() {
 }
 
 /// An engine that says pictures of the pointer as fast as it likes. The app takes the first, then the newest
-/// once the time between two is over, which the thread that minds the program sees to.
+/// once the time between two is over, which the thread that minds the program sees to. The check holds that
+/// time, so that how long its own threads stand still changes nothing.
 #[test]
 fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
     // A program that says nothing and is over at once: the thread that minds it goes on until its run is gone.
@@ -1515,6 +1516,14 @@ fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
     both.engine_reads();
     let page = page_of(&both, &view).unwrap();
     surface.said();
+    let app = both.app.0.clone();
+    let mut time = Instant::now();
+    *app.clock.lock().unwrap() = Some(time);
+    let mut pass = || {
+        time += PICTURE_EVERY;
+        *app.clock.lock().unwrap() = Some(time);
+    };
+    let waits = || app.lock().views.values().any(|slot| slot.cursor_pace.deadline().is_some());
     let say = |shade: u8| {
         for part in cursor_parts(page, &CursorPicture::new(1, 1, [0, 0], 1.0, vec![shade; 4]).unwrap()) {
             assert!(both.engine.say(part, vec![]));
@@ -1525,13 +1534,15 @@ fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
     say(2);
     say(3);
     assert_eq!(surface.said(), ["1 picture 1"]);
-    let app = both.app.0.clone();
     let (number, line) = app.lock().run.as_ref().map(|run| (run.number, run.line.clone())).unwrap();
     let (_way, theirs) = way().unwrap();
     let minder = {
         let app = app.clone();
         std::thread::spawn(move || app.mind(number, &line, theirs, None))
     };
+    std::thread::sleep(PICTURE_EVERY * 3);
+    assert_eq!(surface.said(), [""; 0], "its time has not come");
+    pass();
     let mut said = vec![];
     until("the one that waited", || {
         said.extend(surface.said());
@@ -1540,11 +1551,13 @@ fn an_app_takes_a_pages_pictures_no_faster_than_it_allows() {
     assert_eq!(said, ["1 picture 3"], "the newest, and never the one before it");
     // One that waits is dropped by a cursor of ours that comes after it.
     say(4);
+    assert!(waits() && surface.said().is_empty(), "it waits");
     assert!(both.engine.say(ToApp::Cursor { page, cursor: Cursor::Text }, vec![]));
     both.app_reads().unwrap();
+    assert!(!waits());
+    pass();
     std::thread::sleep(PICTURE_EVERY * 3);
-    let since = surface.said();
-    assert_eq!(since.last().map(String::as_str), Some("1 cursor"), "{since:?}");
+    assert_eq!(surface.said(), ["1 cursor"], "and it never comes");
     app.lock().run = None;
     app.minder.notify_all();
     minder.join().unwrap();

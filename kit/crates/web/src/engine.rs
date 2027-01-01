@@ -183,6 +183,9 @@ struct Shared {
     minder: Condvar,
     /// Held while a surface is told of the pointer, so that the two threads that do tell it in order.
     pointer: Mutex<()>,
+    /// The time that the pace of pointer pictures goes by, where a check holds it.
+    #[cfg(test)]
+    clock: Mutex<Option<Instant>>,
     /// Wakes the drawing thread, which waits for the answer about a stroke.
     answered: Condvar,
 }
@@ -449,7 +452,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), pointer: Mutex::default(), answered: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), pointer: Mutex::default(), #[cfg(test)] clock: Mutex::default(), answered: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -1362,12 +1365,15 @@ impl Shared {
                 continue;
             }
             let picture = s.views.values().filter_map(|slot| slot.cursor_pace.deadline()).min();
-            if picture.is_some_and(|t| t <= now) {
+            let paced = self.now();
+            if picture.is_some_and(|t| t <= paced) {
                 drop(s);
                 self.give_due(number);
                 s = self.lock();
                 continue;
             }
+            // As long as it is until then by the pace's time.
+            let picture = picture.map(|t| now + t.saturating_duration_since(paced));
             s = self.sleep(s, [answer, silence, idle, picture].into_iter().flatten().min());
         }
         let until = Instant::now() + GRACE;
@@ -1474,6 +1480,14 @@ impl Shared {
         });
     }
 
+    fn now(&self) -> Instant {
+        #[cfg(test)]
+        if let Some(held) = *self.clock.lock().unwrap_or_else(PoisonError::into_inner) {
+            return held;
+        }
+        Instant::now()
+    }
+
     fn give_picture(&self, number: u64, page: u32, surface: &dyn SurfaceHold, picture: &CursorPicture) {
         // As every word to a surface: not to one whose page is shown to nobody by now.
         if self.lock().shown(number, page).is_none() {
@@ -1493,7 +1507,7 @@ impl Shared {
         {
             let s = &mut *self.lock();
             let Some(run) = s.run.as_ref().filter(|run| run.number == number) else { return };
-            let now = Instant::now();
+            let now = self.now();
             for (page, id) in &run.shown_by {
                 let Some(slot) = s.views.get_mut(id).filter(|slot| slot.cursor_pace.deadline().is_some_and(|at| at <= now)) else { continue };
                 due.extend(slot.cursor_pace.due(now).zip(slot.hold.clone()).map(|(picture, surface)| (*page, surface, picture)));
@@ -1791,7 +1805,7 @@ impl State {
             ToApp::CursorPicture { .. } => {
                 let Some(slot) = slot.filter(|slot| slot.is_shown) else { return Ok(None) };
                 let Some(picture) = slot.cursor_parts.take(&message) else { return Ok(None) };
-                let picture = match slot.cursor_pace.offer(Arc::new(picture), Instant::now()) {
+                let picture = match slot.cursor_pace.offer(Arc::new(picture), shared.now()) {
                     Step::Say(picture) => picture,
                     // The minder gives it when its time comes.
                     Step::Later(_) | Step::Nothing => {

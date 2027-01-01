@@ -333,6 +333,7 @@ fn a_picture_of_the_pointer_waits_once_with_all_its_parts() {
     }
     // What went out before there was no room stays; of what waits, only the newest.
     let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, ..)| m.clone()).collect();
+    assert!(!waiting.is_empty(), "the line has room for not one of them");
     assert!(waiting.len() <= 6 && waiting == cursor_parts(1, &picture(199)).skip(6 - waiting.len()).collect::<Vec<_>>());
     engine.send(ToApp::Cursor { page: 1, cursor: Cursor::Text }, vec![]).unwrap();
     let waiting: Vec<ToApp> = engine.outbox().waiting.iter().map(|(m, ..)| m.clone()).collect();
