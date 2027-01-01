@@ -226,7 +226,7 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
-# F26: an app for the standard folders, and one that is not given ~/user.
+# F26: an app for the standard folders, and one that is not given ~/files.
 ceil Dirs '[Context]\nfilesystems=home;\n'
 ceil NoDirs ''
 # F27: an app that may use the graphics card.
