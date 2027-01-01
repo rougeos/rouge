@@ -6,7 +6,7 @@ was typed and nothing of the recovery key. The checks are the PASS and FAIL line
 is the number of failures.
 
     node kit/packages/cli/node/cli.mjs build --entry test/focus/app.tsx --css src/app.css \\
-        --out test/focus/dist/app.mjs                                 # in apps/onboarding
+        --out dist/focus/app.mjs                                 # in apps/onboarding
     python3 apps/onboarding/test/focus/walk.py                        # in a headless session
 """
 import json, os, subprocess, sys, tempfile, time
@@ -21,7 +21,7 @@ from kitapp import App  # noqa: E402
 from checks import check, failures  # noqa: E402
 import focus_at_start as host_of  # noqa: E402
 
-BUNDLE = os.path.join(HERE, "dist", "app.mjs")
+BUNDLE = os.path.join(APP, "dist", "focus", "app.mjs")
 ZONES = ["Africa/Cairo", "America/New_York", "Etc/UTC", "Europe/London", "Europe/Zurich"]
 # evdev codes.
 CODES = {"Escape": 1, "Tab": 15, "Return": 28, "space": 57, "shift": 42, "Down": 108, "Up": 103, "Left": 105, "Right": 106}
