@@ -1,4 +1,5 @@
 import { currentLanguage, languageTag } from "@rouge-kit/intl";
+import { useLayoutEffect, useRef } from "react";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import { callService, followService, type InstalledApp } from "@rouge-kit/system";
 import type { Listing as CatalogRow } from "./listings.ts";
@@ -165,6 +166,11 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       };
     });
 
+  // A removed app has left List, and a page from Library has no catalog row.
+  const had = useRef<Pick<Listing, "id" | "name">>(undefined);
+  useLayoutEffect(() => {
+    if (page?.installed) had.current = copy(page.installed);
+  });
   const selected: Listing | undefined = !choice ? undefined
     : page?.installed ? copy(page.installed) : {
       id: choice.id, source: supplier, category: -1, summary: description?.summary ?? "",
@@ -173,7 +179,8 @@ export const useMarket = controller(function useMarket(route: Route, services = 
       // a different branch even when both belong to the same source.
       flatport: offer ? description?.flatport : undefined,
       name: offer?.name.kind === "value" ? offer.name.value : description?.name ||
-        (!choice.offer && page?.choices?.available[0]?.name) || choice.id,
+        (!choice.offer && page?.choices?.available[0]?.name) ||
+        (had.current?.id === choice.id ? had.current.name : choice.id),
       version: offer?.version.kind === "value" ? offer.version.value : undefined,
       publisher: page?.source?.title || supplier,
     };
