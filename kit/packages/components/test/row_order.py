@@ -1,0 +1,109 @@
+"""What a screen reader is told of rows put in another order (T3075).
+
+    python3 packages/components/test/row_order.py   # after building test/app/rowOrder.tsx
+"""
+import json, os, re, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from atspi import Client  # noqa: E402
+from kitapp import App  # noqa: E402
+from checks import check, failures  # noqa: E402
+
+NAMES = ["Alpha", "Bravo", "Charlie"]
+OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results")
+
+
+def rows_of(c, holder):
+    """The rows under `holder` as a client is told them, in the order of its children: (name, y)."""
+    found = []
+
+    def go(path):
+        role = c.call(path, "org.a11y.atspi.Accessible.GetRoleName")
+        if re.search(r"'(table row|list item)'", role):
+            ext = [int(x) for x in re.findall(r"-?\d+", c.call(path, "org.a11y.atspi.Component.GetExtents", "1"))]
+            said = [c.node(path)["name"]] + [c.node(p)["name"] for _, p in c.children(path)]
+            name = next((n for s in said for n in NAMES if s.startswith(n)), "?")
+            loads = " ".join(said)
+            found.append((name, ext[1] if len(ext) > 1 else None, loads))
+            return
+        for _, p in c.children(path):
+            go(p)
+
+    go(holder)
+    return found
+
+
+def own(node, found):
+    """The rows of our own dump of the tree, depth-first: (role, id, label, y)."""
+    if node.get("role") in ("row", "listitem", "option", "list-item", "table-row"):
+        found.append((node.get("role"), node.get("id"), node.get("label"), node["bounds"][1]))
+    for child in node.get("children", []):
+        own(child, found)
+    return found
+
+
+def read(a, c, label):
+    ours = own(a.tree(), [])
+    told = {}
+    for kind, holder in (("table", "Turned table"), ("list", "Turned list")):
+        h = c.find(holder)
+        told[kind] = rows_of(c, h["path"]) if h else None
+    print(f"SEEN {label}: ours={json.dumps(ours)}", flush=True)
+    for kind, r in told.items():
+        print(f"SEEN {label}: {kind}={json.dumps(r)}", flush=True)
+    return told
+
+
+def judge(name, told, want):
+    for kind, rows in told.items():
+        names = [r[0] for r in rows or []]
+        ys = [r[1] for r in rows or []]
+        check(f"roworder.{name}.{kind}.order", names == want, {"tree": names, "drawn": want})
+        check(f"roworder.{name}.{kind}.places", bool(ys) and names == want and ys == sorted(ys), {"rows": rows, "drawn": want})
+
+
+def run(listens, presses):
+    mode = "listening" if listens else "afterwards"
+    a = App(bundle=os.path.join(HERE, "app", "dist", "rowOrder.mjs"), size="700x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid) if listens else None
+        time.sleep(1.0)
+        want = list(NAMES)
+        if c:
+            judge(f"{mode}.start", read(a, c, f"{mode} start"), want)
+        events = c.events().__enter__() if c else None
+        for i, press in enumerate(presses):
+            if press in ("turn", "both"):
+                want = want[1:] + want[:1]
+            a.action(press)
+            a.inspect.idle(5)
+            at = f"{mode}.{i}-{press}"
+            if c:
+                judge(f"{at}.now", read(a, c, f"{at}.now"), want)
+            time.sleep(2.0)
+            a.inspect.snapshot(os.path.join(OUT, f"roworder-{at}.png"))
+            if c:
+                judge(f"{at}.later", read(a, c, f"{at}.later"), want)
+        if not c:
+            c = Client(a.p.pid)
+            time.sleep(1.0)
+            judge(f"{mode}.end", read(a, c, f"{mode} end"), want)
+        else:
+            events.__exit__(None, None, None)
+            for line in events.lines:
+                print("EVENT", line[:260], flush=True)
+    finally:
+        a.stop()
+
+
+os.makedirs(OUT, exist_ok=True)
+for listens in (True, False):
+    for presses in (["turn"], ["tick"], ["both", "both", "both", "both"]):
+        print(f"== {listens} {presses}", flush=True)
+        run(listens, presses)
+sys.exit(len(failures))
