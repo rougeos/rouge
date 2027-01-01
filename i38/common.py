@@ -284,7 +284,7 @@ class Several(Person):
 
     @classmethod
     def selected(cls, win):
-        return [row_name(n) for n in win["nodes"] if row_name(n) and "selected" in (n[4] or [])]
+        return [row_name(n) for n in win["nodes"] if row_name(n) and row_name(n) != "header" and "selected" in (n[4] or [])]
 
     def win(self):
         return self.front(self.ui())
@@ -298,7 +298,7 @@ class Several(Person):
 
     def stands(self, win):
         """What a person sees of the list: the rows wholly in the window, and what is selected."""
-        seen = [row_name(n) for n in win["nodes"] if row_name(n) and n[3] and n[3][1] >= 0 and n[3][1] + n[3][3] <= win["height"]]
+        seen = [row_name(n) for n in win["nodes"] if row_name(n) and row_name(n) != "header" and n[3] and n[3][1] >= 0 and n[3][1] + n[3][3] <= win["height"]]
         count = next((str(t) for t in self.texts(win["nodes"]) if re.search(r"\d+ items?\b", str(t))), None)
         return {"first": seen[:1], "last": seen[-1:], "shown": len(seen), "selected": self.selected(win)[:6],
                 "subtitle": count}
