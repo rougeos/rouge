@@ -11,7 +11,9 @@ region for itself, with the window of test/app/overBar.tsx, at scale 1:
 - scrolled-down: the same, 14 points down: the part of the button that the page cuts off is not on
   the screen, and a press there moves the window;
 - behind: a page that scrolls behind a bar drawn after it: a press where the bar covers the page's
-  button moves the window, and the button takes nothing.
+  button moves the window, and the button takes nothing;
+- pulled: a long page that starts below the bar, whose controls the framework leaves unasked,
+  until it is pulled into the bar: its button then keeps its press there.
 
 UNJUDGED without the compositor's binary (KIT_COMPOSITOR), as shape.py.
 
@@ -136,7 +138,22 @@ def behind(ctl, app, tag):
     moves(ctl, tag + ".covered-button-moves", at)
 
 
-CASES = {"overlap": overlap, "scrolled": scrolled, "scrolled-down": scrolled_down, "behind": behind}
+def pulled(ctl, app, tag):
+    button, pull = bounds(app, "over-button"), bounds(app, "pull")
+    check(tag + ".laid-out", bool(button and pull) and button[1] >= 44, {"button": button, "pull": pull})
+    at = (button[0] + button[2] / 2, button[1] - 4)
+    check(tag + ".before-bar-is-region", in_region(ctl, *at), {"at": at, "region": region(ctl)})
+    click(ctl, (pull[0] + pull[2] / 2, pull[1] + pull[3] / 2))
+    now = wait_for(lambda: (bounds(app, "over-button") or [0, 99])[1] < button[1] - 4 and bounds(app, "over-button"), 5)
+    check(tag + ".pulled-up", bool(now), {"button": now})
+    at = (at[0], (now or button)[1] + 3)
+    check(tag + ".then-button-is-not-region", bool(wait_for(lambda: not in_region(ctl, *at), 5)), {"at": at, "region": region(ctl)})
+    stays(ctl, tag + ".drag-in-strip-stays", at)
+    click(ctl, at)
+    check(tag + ".strip-takes-click", bool(wait_for(lambda: presses(app) == "1", 5)), {"presses": presses(app)})
+
+
+CASES = {"overlap": overlap, "scrolled": scrolled, "scrolled-down": scrolled_down, "behind": behind, "pulled": pulled}
 
 
 def run(work, mode, judge, n):

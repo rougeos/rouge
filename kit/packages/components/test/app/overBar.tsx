@@ -6,6 +6,8 @@
 //   scrolled-down  the same, scrolled 14 points, so that part of the button is above the page;
 //   behind         the other way round: a page that scrolls behind a bar drawn after it, which
 //                  covers the page's button;
+//   pulled         a long page that starts where the bar ends, until a button in the toolbar pulls
+//                  it 8 points into the bar;
 //   long, list     a long page of buttons, and a long list, under the bar (tests/bench/over_bar.py);
 //   long-strip, list-strip  the same, each starting 8 points inside the bar.
 // `count` says how many presses each button took.
@@ -141,6 +143,7 @@ const App: FC = () => {
       </Root>
     );
   }
+  const [isPulled, setIsPulled] = useState(false);
   const rows = ROWS.map(row => <Button key={row.id}>{row.title}</Button>);
   const list = <List label="Long list" testID="page" items={ROWS} />;
   const long = {
@@ -148,9 +151,19 @@ const App: FC = () => {
     "long-strip": <Page testID="page"><LongContent>{rows}</LongContent></Page>,
     list: <ListBox role="none">{list}</ListBox>,
     "list-strip": <StripBox role="none">{list}</StripBox>,
+    pulled: (
+      <LongPage testID="page" style={isPulled ? { mt: -8 } : undefined}>
+        <LongContent>{button}{rows.slice(0, 100)}</LongContent>
+      </LongPage>
+    ),
   }[mode];
   return (
-    <WindowFrame title="Over the bar" isAppWindow toolbar={<Toolbar><ToolbarTitle>Over the bar</ToolbarTitle></Toolbar>}>
+    <WindowFrame title="Over the bar" isAppWindow toolbar={
+      <Toolbar>
+        <ToolbarTitle>Over the bar</ToolbarTitle>
+        {mode === "pulled" && <Button testID="pull" onPress={() => setIsPulled(true)}>Pull up</Button>}
+      </Toolbar>
+    }>
       {long ?? (mode === "overlap" ? (
         <OverRow role="none" testID="over-row">
           {button}
