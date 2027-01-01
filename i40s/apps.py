@@ -443,17 +443,27 @@ def pick_and_force(tag, settle):
     return outcome, [("before", before)] + seen, outcome
 
 
+def places():
+    return {n[0].split(".")[-1]: n[3][1] for n in p.nodes("TaskManager") if str(n[0]).startswith("taskManager-table-com.")}
+
+
 def select_notes():
-    """A press on the Notes row, repeated until the buttons say it is Notes that is selected."""
-    for _ in range(6):
+    """A press on the Notes row, repeated until the buttons say it is Notes that is selected. What
+    the tree and the screen said at each press that went elsewhere is kept."""
+    for attempt in range(6):
         p.ui()
         row = notes_row()
         if row:
+            read = places()
+            p.shot("tm-before-press")
             p.d.click(*p.point(windows(p, TM)[-1], row))
             time.sleep(0.8)
             p.ui()
             if "Notes" in str(tm_state()["button"]):
                 return True
+            say("press", attempt, "on the Notes row read at", read, "selected instead:", tm_state()["button"], "rows after:", places())
+            p.shot(f"tm-missed-{attempt}-after")
+            os.replace(f"{OUT}/tm-before-press.png", f"{OUT}/tm-missed-{attempt}-before.png")
     return False
 
 
@@ -466,7 +476,7 @@ def force():
     p.until("Task Manager's rows", lambda u: notes_row(), 30)
     time.sleep(3)
     outcomes, quits = {}, []
-    for n in range(1, 21):
+    for n in range(1, 31):
         # Quit in Task Manager, as the Air's steps have it.
         to_front(TM, "task manager")
         if not select_notes():
@@ -497,7 +507,7 @@ def force():
             p.d.key("esc")
             time.sleep(1.5)
     verdict("T2895 Quit in Task Manager ends Notes, each time", quits and all(quits), quits=quits)
-    verdict("T2895 quit, started again, picked at once: Force Quit asks, 20 tries", outcomes.get("asks") == 20, outcomes=outcomes)
+    verdict("T2895 quit, started again, picked at once: Force Quit asks, 30 tries", outcomes.get("asks") == 30, outcomes=outcomes)
     to_front(TM, "task manager")
     if select_notes():
         press(p, TM, "taskManager-force")
