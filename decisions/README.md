@@ -242,6 +242,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D580](D580-one-small-machine-for-x86-programs-on-apple-silicon.md) | Programs for Intel and AMD processors run on Apple Silicon Macs in one small hidden machine of the system's | decided | 2027-01-01 |
 | [D581](D581-two-layouts-for-cosmos.md) | Cosmos has two layouts, tabs on top with an address bar or tabs on the left with a palette | decided | 2027-01-01 |
 | [D582](D582-pinned-tabs-and-bookmarks-in-cosmos.md) | In Cosmos a pinned tab is one lasting item, and a bookmark is too when the tabs are on the left | decided | 2027-01-01 |
+| [D583](D583-how-much-disk-swap-may-take.md) | How much of the disk swap may take | decided | 2027-01-01 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps

@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-env-images
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:56Z
+updated: 2027-01-01T21:05Z
 parent: T2937
 ---
 
@@ -34,3 +34,5 @@ The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a 
 - 2027-01-01T20:56Z The three images are built and tried on both processors by their own workflow (run 53198139532), read by the coordinator, and go to main now. Debian 306 MB, Ubuntu 273 MB, Fedora 367 MB to download on arm64, against 391, 339 and 367 MB before.
   - Next: they are published from main, the owner makes the three packages public once, and then new environments start from them.
   - Left out against the originals: Oh My Zsh, which would be fetched unpinned at each build. git is the distribution's own, which gets its security updates, and not the newest from source.
+- 2027-01-01T21:05Z Published (run 53198665404) and read without an account on both processors: rouge-toolbox-debian:13, -ubuntu:26.04 and -fedora:45, each with a dated tag too. The packages were public from the start, so nobody has to do anything by hand.
+  - The list from which a new environment is made names them from image 44 on. An environment that exists keeps the image it was made from.
