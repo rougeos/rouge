@@ -43,7 +43,7 @@ def run(tag, script):
               "app-window" if "desktop-photos-1" in ids() else "no-app-window",
               texts("folder-settings-app") if page else "", flush=True)
     try:
-        app.wait_first_frame(); app.wait_sockets(); app.inspect.idle(5); time.sleep(1.5)
+        app.wait_first_frame(); app.wait_sockets(); app.inspect.idle(5); time.sleep(1); app.action("snap-start"); time.sleep(4)
         script(say, press, one, ids)
     except Exception as e:
         import traceback
