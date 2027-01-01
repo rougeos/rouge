@@ -13,7 +13,7 @@ variables:
   # and an account's by it (T515, D403). It is the time of the pinned commit of
   # this repository, or later: move it with the pin. os/tools/app-date-check
   # fails when the pinned commit is newer.
-  app-date: '2027-01-01T07:51:08Z'
+  app-date: '2027-01-01T09:21:03Z'
   # The extension's name.
   framework-id: com.rougeos.Platform.Kit
   # The web engine's extension, and where an app mounts it, below /app
