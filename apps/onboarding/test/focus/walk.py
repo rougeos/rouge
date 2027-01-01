@@ -17,7 +17,7 @@ REPO = os.path.abspath(os.path.join(APP, "..", ".."))
 KIT = os.path.join(REPO, "kit")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App  # noqa: E402
+from kitapp import App, Inspect, NODE, CLI, inspect_path  # noqa: E402
 from checks import check, failures  # noqa: E402
 import focus_at_start as host_of  # noqa: E402
 
@@ -31,6 +31,37 @@ LETTERS = {c: code for row, first in (("qwertyuiop", 16), ("asdfghjkl", 30), ("z
 
 def wait(pred, timeout):
     return host_of.wait(pred, timeout)
+
+
+class Ours(host_of.Ours):
+    """Our compositor. It gives layer surfaces only to what it starts itself, as it starts the setup on an
+    image (`--shell`)."""
+
+    def __init__(self):
+        self.work = tempfile.mkdtemp(prefix="setup-walk-", dir="/tmp")
+        self.rt = os.path.join(self.work, "rt")
+        os.mkdir(self.rt, 0o700)
+        self.socket = "setup-walk"
+        self.ctl = os.path.join(self.rt, self.socket + ".control")
+        self.comp = None
+
+    def start(self, env):
+        env = dict(os.environ, **env, XDG_RUNTIME_DIR=self.rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+        for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "SWAYSOCK"):
+            env.pop(k, None)
+        self.log_path = os.path.join(self.rt, "compositor.log")
+        self.log = open(self.log_path, "w")
+        self.comp = subprocess.Popen([host_of.COMPOSITOR, "--headless", "--size", "1280x800", "--scale", "1", "--renderer", "pixman",
+                                      "--socket", self.socket, "--control", "--no-shell-folders",
+                                      "--shell", f"cd {APP} && exec {NODE} {CLI} start --bundle {BUNDLE}"],
+                                     cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        if not wait(lambda: os.path.exists(self.ctl), 20):
+            raise RuntimeError("our compositor did not start")
+
+    def stop(self):
+        if self.comp:
+            super().stop()
+            self.comp = None
 
 
 class Keys:
@@ -92,16 +123,34 @@ class Setup:
         env = {"KIT_SYSTEM_HELPER": os.path.join(KIT, "packages", "system", "src", "fakeSetupHelper.mjs"),
                "KIT_FAKE_COMPUTER_PLAN": plan, "KIT_APP_ID": "com.rougeos.Onboarding", "SETUP_WALK": mode,
                "SETUP_DISPLAY": "HEADLESS-1", "SETUP_WALLPAPERS": os.path.join(APP, "wallpapers"), "LANG": "en_US.UTF-8",
-               **host.env()}
-        self.a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=APP, env=env)
-        self.a.wait_first_frame(60)
-        self.a.wait_sockets()
+               }
+        if host.name == "ours":
+            insp = inspect_path(os.path.join(host.work, "inspect.sock"))
+            host.start(dict(env, KIT_INSPECT=insp, KIT_SHELL="1", DO_NOT_TRACK="1", RUNE_CPU_FIRST="only"))
+            self.a, self.tree = None, Inspect(insp).tree
+            if not wait(lambda: self.has_page(), 60):
+                raise RuntimeError("the setup drew no panel")
+        else:
+            self.a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=APP, env=dict(env, **host.env()))
+            self.a.wait_first_frame(60)
+            self.a.wait_sockets()
+            self.tree = self.a.tree
 
     def stop(self):
-        self.a.stop()
+        if self.a:
+            self.a.stop()
+
+    def has_page(self):
+        try:
+            return any(str(n.get("id")).startswith("setup-page-") for n in self.nodes())
+        except Exception:
+            return False
+
+    def alerts(self):
+        return [n.get("label") for n in self.nodes() if n.get("role") == "alert"]
 
     def nodes(self):
-        out, stack = [], [self.a.tree()]
+        out, stack = [], [self.tree()]
         while stack:
             n = stack.pop()
             out.append(n)
@@ -128,7 +177,8 @@ class Setup:
         came = wait(lambda: self.node(f"setup-page-{name}") is not None, 8)
         time.sleep(then)
         if not came:
-            raise RuntimeError(f"no panel {name}: {[n.get('id') for n in self.nodes() if str(n.get('id')).startswith('setup-page-')]}")
+            raise RuntimeError(f"no panel {name}: {[n.get('id') for n in self.nodes() if str(n.get('id')).startswith('setup-page-')]},"
+                               f" alerts {self.alerts()}, keyboard at {self.focused()}")
         self.say(f"panel {name} came")
 
     def tab_order(self, step, limit=24):
@@ -305,7 +355,7 @@ def personal(host):
 def main():
     hosts = [host_of.Sway]
     if os.access(host_of.COMPOSITOR, os.X_OK):
-        hosts.append(host_of.Ours)
+        hosts.append(Ours)
     else:
         print("UNJUDGED setup-focus.ours: no compositor binary", flush=True)
     for make in hosts:

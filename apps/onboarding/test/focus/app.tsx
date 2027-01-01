@@ -1,10 +1,10 @@
 // The setup as the image starts it (src/main.tsx), over stand-ins for the services, for the keyboard
 // walk in walk.py (T2999). SETUP_WALK=personal draws the part after the first sign-in instead.
 import { render, ShellSurface, Fakes, fake, realOf } from "@rouge-kit/react";
-import { computer } from "@rouge-kit/system";
+import { computer, current, write } from "@rouge-kit/system";
 import { fakeFirstAccount } from "@rouge-kit/system/first-account/testing";
 import { startFakeCities, startFakeNetwork } from "@rouge-kit/system/testing";
-import { computerDraft, installerSuggestions } from "../../src/computerAnswers.ts";
+import { computerDraft, installerSuggestions, saveComputerAnswers } from "../../src/computerAnswers.ts";
 import { ComputerSetup } from "../../src/computerSetup.tsx";
 import { PersonalSetup } from "../../src/personalSetup.tsx";
 import { useComputerSetup } from "../../src/useComputerSetup.ts";
@@ -19,9 +19,20 @@ const { network } = await startFakeNetwork({
 });
 // The sign-in stays at its last step, so that the panel that waits for it is there to be read.
 const account = fakeFirstAccount({ create: ["key"], signin: ["showing"], delayMs: 300 });
+const valueOf = <T,>(reading: { kind: string; value?: T }) => reading.kind === "value" ? reading.value : undefined;
+// The computer's settings are the real sources, over a stand-in helper. Only the account's service is
+// another: its socket's path is the system's, so saving the first panel is done here as the hook does it.
 const computerFakes = [fake(useComputerSetup, function useStandIn(settings) {
   const real = realOf(useComputerSetup)(settings);
-  return { ...real, account: account.useFirstAccount() };
+  return {
+    ...real,
+    account: account.useFirstAccount(),
+    save: answers => saveComputerAnswers({
+      read: () => ({ language: valueOf(current(computer.language)), keyboard: valueOf(current(computer.keyboard)) }),
+      setLanguage: value => write(computer.language, value),
+      setKeyboard: value => write(computer.keyboard, value),
+    }, answers).then(reason => !reason),
+  };
 })];
 
 const nothing = () => {};
