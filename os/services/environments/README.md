@@ -176,7 +176,7 @@ The mark that it was made is `~/config/environments/first-made`: beside the reco
 
 ## Sessions
 
-Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Answered are the person's own programs outside a sandbox and, of the apps, the Terminal alone ([below](#the-terminal-in-its-sandbox)), which has the sessions' calls only. Every other caller gets `Refused("not_allowed")` as soon as it connects, before anything it sends is read, and the connection is closed.
+Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession`, `Attach` and `Watch`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Answered are the person's own programs outside a sandbox and, of the apps, the Terminal alone ([below](#the-terminal-in-its-sandbox)), which has those calls only. Every other caller gets `Refused("not_allowed")` as soon as it connects, before anything it sends is read, and the connection is closed.
 
 | Part | What it does |
 | --- | --- |
@@ -200,6 +200,15 @@ Terminal sessions that go on when their window is closed (T2354; [spec 43](../..
 
 A main container made before this has no holder in it: it is made anew at its next start, as for other folders, and until then `NewSession` answers `restart_needed`.
 
+### What tells of a change
+
+`Watch` (T3127) answers at once and then after every change of what `List`, `Links`, `Requests` or `Images` answer. The one thing that says "something changed" is the file `$XDG_RUNTIME_DIR/rouge-environments/requests`, replaced whole: Settings may watch it, and `Watch` is the same news for a program that cannot, as the Terminal in its sandbox (`src/env/watch.rs`).
+
+- **Who replaces it:** whoever changes something of ours: this service, `rouge-env` by command, and an environment's engine as it starts, ends for want of containers, fails or is stopped.
+- **What nobody of ours makes,** the service looks at while it runs and replaces the file for: Developer Mode and a metered line (`/run/rouge`), an app installed or removed (the `.changed` file of the person's Flatpak installation), a session that ended by itself (its holder's socket goes), and how far a download is, with the silence of one that waits for the network. How far a download is replaces it at most once a second (before T3127, not at all while bytes came); every other change is told at once, also while a download runs, as is its end and its waiting for the network. Sessions that end by themselves are at least 100 ms apart.
+- **Nothing wakes while nothing changes.** One thread waits on inotify; each `Watch` waits on its own wake and its caller's connection. The only clocks are the 50 ms that gather changes into one answer, the 100 ms above, and, only while a download runs, its second and the moment at which it counts as silent.
+- **Not told:** a program that ends in an environment and is no session's (`restart_needed` may stay true until the next change), and a holder that was killed from inside its environment (`List` leaves it out at the next read).
+
 ### The Terminal in its sandbox
 
 The Terminal is an app of this image and runs in a sandbox as every app does (T2722). It opens `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`, the same path as outside: its sandbox has a runtime folder of its own with this one file in it.
@@ -209,11 +218,11 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 - **The socket's file is one.** When the sessions' socket unit is stopped and started by hand, a Terminal that is open has the old file and must be opened again.
 - **What this trusts.** The Terminal can type into every session of every environment of the person's and start new ones. What a program in an environment prints reaches it as it is: it treats all of it as untrusted ([above](#sessions)).
 
-**Not yet:** `more`; the list of ended sessions and their cause (spec 43, section 2); saying anything to Settings.
+**Not yet:** the list of ended sessions and their cause (spec 43, section 2); saying anything to Settings.
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls; EE49 is the list of images and EE50 is `Apps`. EE42, EE43 and EE51 are the download from the making on. EE52 is folders changed while an engine runs. EE55 and EE56 are a download that receives nothing and one that loses its network (T3010). EE53 is the person's account name and EE54 a linked app's terminal that is gone (T2988).
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls; EE49 is the list of images and EE50 is `Apps`. EE42, EE43 and EE51 are the download from the making on. EE52 is folders changed while an engine runs. EE55 and EE56 are a download that receives nothing and one that loses its network (T3010). EE53 is the person's account name and EE54 a linked app's terminal that is gone (T2988). EE57 and EE58 are `Watch` (T3127): the second goes through each thing that changes an answer.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

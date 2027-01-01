@@ -35,6 +35,7 @@
 //! is downloaded at its first use.
 
 use crate::record::{Person, Record, Res, dev_mode_of, new_id};
+use crate::watch::{self, Downloads};
 use crate::{life, link, needs_image, start, state};
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -283,7 +284,9 @@ fn held_back(person: &Person, id: &str) -> Res<()> {
             forget(person, id)?;
         }
     }
-    want(person, id)
+    want(person, id)?;
+    link::changed(person);
+    Ok(())
 }
 
 /// Starts the downloads that are due, as `Fetch` does. Waits for neither the
@@ -448,6 +451,31 @@ fn wait_out(person: &Person, id: &str, token: &str, wait: Duration) -> Res<bool>
     }
 }
 
+/// Whether the network's service says that the line is metered.
+pub fn is_line_metered() -> bool {
+    is_metered(Path::new(NETWORK))
+}
+
+/// What `List` says of the downloads of this process, in texts to compare.
+pub fn downloads(person: &Person) -> Downloads {
+    let ids: Vec<String> = running().keys().cloned().collect();
+    let mut found = Downloads::default();
+    for id in ids {
+        let is_silent = is_quiet(person, &id, asleep());
+        let running = running();
+        let Some(active) = running.get(&id) else { continue };
+        found.bytes.push_str(&format!("{id} {:?} {:?};", active.received, active.total));
+        if is_silent {
+            found.silent.push_str(&format!("{id};"));
+            continue;
+        }
+        if let Some(left) = active.heard.as_ref().and_then(|h| QUIET.checked_sub(h.at.elapsed())) {
+            found.next = Some(found.next.map_or(left, |n| n.min(left)));
+        }
+    }
+    found
+}
+
 /// By environment.
 static RUNNING: Mutex<BTreeMap<String, Active>> = Mutex::new(BTreeMap::new());
 
@@ -507,7 +535,9 @@ pub fn ready(person: &Person, record: &Record) -> Res<()> {
         return Ok(());
     }
     let path = mark_of(person, &record.id);
-    std::fs::write(&path, &record.image).map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::write(&path, &record.image).map_err(|e| format!("{}: {e}", path.display()))?;
+    link::changed(person);
+    Ok(())
 }
 
 /// Takes the mark away: the image is not, or will not be, there.
@@ -739,6 +769,7 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
                 }
                 active.heard = heard;
             }
+            watch::moved();
         };
         // The wait for the registry's first answer counts too.
         heard(Some(Heard::new(Layers::default())), None);
@@ -787,6 +818,7 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
         if let Some(active) = running().get_mut(id.as_str()).filter(|a| a.token == token) {
             active.is_stalled = true;
         }
+        watch::moved();
         if error != DROPPED {
             tries.set(tries.get() + 1);
             if !wait_out(person, id, token, wait)? {

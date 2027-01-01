@@ -4,11 +4,11 @@
 # desktop among them, and, of the apps, the Terminal
 # (os/services/environments/README.md, "Sessions").
 #
-# The Terminal may call List, Sessions, NewSession, EndSession and Attach, and
-# nothing else: every other call is Refused "not_allowed" to it.
+# The Terminal may call List, Sessions, NewSession, EndSession, Attach and
+# Watch, and nothing else: every other call is Refused "not_allowed" to it.
 #
-# Spec 43 section 5 has calls that are not built; "more" is answered once, and
-# ended is empty.
+# Spec 43 section 5 has calls that are not built; "more" is answered once but by
+# Watch, and ended is empty.
 interface com.rougeos.Environments
 
 type State (stopped, running)
@@ -150,15 +150,32 @@ method Fetch(environment: string) -> ()
 # What a person's override grants is not counted. Sorted by id.
 method Apps() -> (apps: []string)
 
+# With "more": an answer at once, then one after each change of what List, Links,
+# Requests or Images answer. Keep it open and read again what you show at each
+# answer, the first one too.
+# change: another number than in the answer before, and no more than that.
+# Changes within about 50 ms may come as one answer; the last one is never lost.
+# A caller that does not read gets one answer for all it missed. The stream ends
+# when the service ends (open it again), or when the caller says anything more.
+# Without "more": BadRequest. Refused "busy": 16 watches of the person's
+# programs are open already, or 16 of the Terminal's.
+# What is not told: a program in an environment that ends and is no session's
+# (restart_needed may then stay true until the next change), and a holder of a
+# session that was killed from inside its environment.
+method Watch() -> (change: int)
+
 # Links between apps and environments, for Settings and the desktop. A linked
 # app's host commands run in the environment linked first, and it has the
 # folders of all of them from its next start.
 #
 # The file $XDG_RUNTIME_DIR/rouge-environments/requests is replaced whenever List,
 # Links or Requests would answer differently (Link, Answer, Unlink, a request,
-# an environment made, renamed, recolored, changed or removed, a download started or ended,
-# a removed app where the service learns of it). Watch it; its change means:
-# read them again. The bytes of a download do not replace it.
+# an environment made, renamed, recolored, changed, started, stopped or removed,
+# a session that began or ended, a window attached or gone, Developer Mode, a
+# metered line, an app installed or removed, a download, how far it is at most
+# once a second). Watch it, or call Watch; a change means: read them again.
+# Only the service's own look makes it for what it sees itself (Developer Mode,
+# the line, apps, sessions that end alone, how far a download is).
 # AppLink.environments holds environment ids (the names are in List), in the order
 # in which they were linked: commands run in the first.
 type AppLink (app: string, environments: []string, refused: bool)
@@ -222,7 +239,7 @@ method Dismiss(app: string) -> ()
 method Attach(environment: string, session: string, rows: int, columns: int, sizes: ?bool) -> ()
 
 # reason: not_in_dev_mode, not_allowed, not_installed, failed, no_environment, no_session, name, image, color, busy
-# (32 sessions in one environment, or 8 windows on one session), not_started (the service's log and
+# (32 sessions in one environment, 8 windows on one session, or 16 watches), not_started (the service's log and
 # `rouge-env list` say why), restart_needed
 # (the environment has to be stopped once before it can hold sessions), folder (field: the path that
 # is no folder of an environment), preparing (the image is being downloaded; see NewSession).

@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE56; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE58; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
@@ -23,7 +23,8 @@ environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
 while an engine runs for nobody, and what `List` says of it (T3015). EE53 is the person's account name in the
 environment and EE54 a linked app's terminal that is gone (T2988). EE55 is a
 download that receives nothing, and one whose connection dies without a word;
-EE56 one that loses its network (T3010).
+EE56 one that loses its network (T3010). EE57 and EE58 are `Watch` (T3127).
+`ONLY=EE57,EE58` in the environment runs these alone, after the setup.
 """
 import fcntl
 import glob
@@ -105,6 +106,8 @@ def check(name, checks, evidence=None):
 
 
 def guard(name, fn):
+    if os.environ.get("ONLY") and name not in os.environ["ONLY"].split(","):
+        return
     try:
         fn()
     except Exception:  # noqa: BLE001 - said as a failed test
@@ -3431,6 +3434,262 @@ def ee56():
         registry.stop()
 
 
+# --- Watch (T3127) ----------------------------------------------------------------
+
+# A caller that holds watches, having read the first answer of each where it is
+# to, and reads nothing after.
+HOLDING = """
+import socket, sys, time
+said = b'{"method":"com.rougeos.Environments.Watch","more":true,"parameters":{}}\\0'
+held = []
+for _ in range(int(sys.argv[2])):
+    s = socket.socket(socket.AF_UNIX)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)
+    s.connect(sys.argv[1])
+    s.sendall(said)
+    held.append(s)
+for n, s in enumerate(held if sys.argv[3] == "reads" else []):
+    said = s.recv(4096)
+    if b'"continues"' not in said:
+        print(n, said, flush=True)
+        sys.exit(1)
+for s in held if sys.argv[3] == "never" else []:
+    if b'"continues"' not in s.recv(4096, socket.MSG_PEEK):
+        sys.exit(1)
+sys.stdout.write("held\\n")
+sys.stdout.flush()
+time.sleep(1000)
+"""
+
+
+def watcher():
+    """A `Watch` that has had its first answer."""
+    caller = Caller()
+    caller.send(json.dumps({"method": "com.rougeos.Environments.Watch", "more": True, "parameters": {}}).encode() + b"\0")
+    caller.first = change(caller)
+    return caller
+
+
+def change(caller, seconds=10):
+    """The number of the next answer, or nothing where none comes."""
+    said = caller.reply(seconds)
+    return said["parameters"]["change"] if said.get("continues") else None
+
+
+def still(caller, quiet=1.5):
+    """Reads until nothing comes for `quiet`; how many came."""
+    count = 0
+    while change(caller, quiet) is not None:
+        count += 1
+    return count
+
+
+def told(caller, what, expect, seconds=20):
+    """Does `what`, and reads as a client does: the list at each answer, until
+    it says what `expect` takes. Nothing where no answer led there."""
+    still(caller)
+    what()
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if change(caller, end - time.monotonic()) is not None and expect():
+            return True
+    return False
+
+
+def in_list(env):
+    return next((e for e in answered("List")["environments"] if e["id"] == env), {})
+
+
+def leave(caller):
+    """Goes away: the end of its input ends the bridge. `close` alone ends only
+    who started it."""
+    caller.process.stdin.close()
+    caller.process.wait(30)
+
+
+def holding(count, reads=True):
+    """A process that holds `count` watches, each answered once where `reads`."""
+    write(f"{TMP}/holding.py", HOLDING, uid=0)
+    # A scope of the person's manager: one of their programs, and killed as one.
+    process = subprocess.Popen(prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--scope",
+                                           sys.executable, "-I", f"{TMP}/holding.py", ASKED, str(count),
+                                           "reads" if reads else "never"],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if (said := process.stdout.readline()) != "held\n":
+        raise RuntimeError(f"the watches are not held: {said}")
+    return process
+
+
+def serve_pid():
+    return int(ctl("show", "-p", "MainPID", "--value", "rouge-environments-sessions.service")[1])
+
+
+def switches_of(pid):
+    """How often each thread of a process has left a processor."""
+    found = {}
+    for path in glob.glob(f"/proc/{pid}/task/*/status"):
+        said = open(path).read()
+        found[path] = [int(n) for n in re.findall(r"ctxt_switches:\s+(\d+)", said)]
+    return found
+
+
+def ee57():
+    """Two watchers, a rename by another program, a burst, one that reads
+    nothing, one that is killed, the service restarted, and nothing at rest."""
+    env = create("watched", WORK)
+    rc, out = ctl("start", "rouge-environments-sessions.socket")
+    checks = {"the socket": rc == 0}
+    one, two = watcher(), watcher()
+    checks["an answer at once, to each"] = one.first is not None and two.first is not None
+    named = lambda name: in_list(env).get("name") == name
+    checks["renamed by another program: both are told"] = (
+        told(one, lambda: env_cmd("rename", env, "By command"), lambda: named("By command"))
+        and change(two) is not None and named("By command"))
+    # 20 renames at once, read as they come: what was read last is what is.
+    still(one)
+    still(two)
+    seen = []
+    burst = [threading.Thread(target=env_cmd, args=("rename", env, f"burst {n}")) for n in range(20)]
+    for each in burst:
+        each.start()
+    while change(one, 3) is not None:
+        seen.append(in_list(env)["name"])
+    for each in burst:
+        each.join()
+    last = in_list(env)["name"]
+    checks["a burst of 20: the last is seen"] = bool(seen) and seen[-1] == last and last.startswith("burst ")
+    checks["and in at most as many answers"] = len(seen) <= 20
+
+    deaf = holding(1, reads=False)
+    for n in range(40):
+        answered("Rename", environment=env, name=f"deaf {n}")
+        time.sleep(0.06)
+    checks["beside one that reads nothing, another still hears"] = (
+        told(one, lambda: answered("Rename", environment=env, name="after"), lambda: named("after")))
+    checks["and the service stays small"] = resident(serve_pid()) < 40 << 20
+    deaf.kill()
+    deaf.wait()
+
+    # Two are there: 14 more are all there are.
+    many, killed = holding(13), holding(1)
+    refused = ask_watch()
+    checks["with 16 watches held, the next is refused busy"] = refused == "busy"
+    checks["with them all held, the other calls are answered"] = (
+        "sessions" in answered("Sessions") and "environments" in answered("List"))
+    killed.kill()
+    killed.wait()
+    checks["one that is killed gives its place back at once"] = bool(waited(lambda: ask_watch() is None, 2))
+    many.kill()
+    many.wait()
+
+    # At rest: no thread of the service leaves a processor for 30 s.
+    still(one)
+    still(two)
+    pid = serve_pid()
+    before = switches_of(pid)
+    time.sleep(30)
+    after = switches_of(pid)
+    checks["30 s with two watchers and nothing changing: no wake-up"] = bool(before) and before == after
+
+    serve_again()
+    checks["the service restarted: the streams end"] = (
+        change(one, 10) is None and one.over and change(two, 10) is None and two.over)
+    three = watcher()
+    checks["and a new one is answered"] = three.first is not None
+    said = ask("Watch")
+    checks["without more: BadRequest"] = said.get("error", "").endswith(".BadRequest")
+    check("EE57 Watch: told of changes, a burst's last, callers that read nothing or are killed, nothing at rest", checks,
+          {"seen": seen, "last": last, "refused": refused, "before": before, "after": after, "journal": journal(env)})
+    for each in (one, two, three):
+        each.close()
+    env_cmd("remove", env)
+
+
+def ask_watch():
+    """The refusal of one more `Watch`, or nothing where it is answered."""
+    caller = Caller()
+    caller.send(json.dumps({"method": "com.rougeos.Environments.Watch", "more": True, "parameters": {}}).encode() + b"\0")
+    said = caller.reply()
+    leave(caller)
+    return None if said.get("continues") else refusal(said)
+
+
+def ee58():
+    """Each thing that changes an answer is told of, whoever makes it."""
+    ctl("start", "rouge-environments-sessions.socket")
+    # The person's installation of apps, which is there from their first sign-in.
+    apps = f"{HOME}/.local/share/flatpak"
+    for d in (f"{HOME}/.local", f"{HOME}/.local/share", apps):
+        folder(d)
+    serve_again()
+    registry = Registry("slow")
+    one = watcher()
+    checks, made = {}, {}
+    try:
+        def create_():
+            made["env"] = answered("Create", name="Told", folders=[WORK])["environment"]
+
+        checks["created"] = told(one, create_, lambda: bool(in_list(made["env"])))
+        env = made["env"]
+        # How far a download is: told as it goes, and not as a flood.
+        waited(lambda: in_list(env).get("setup", {}).get("received"), 30)
+        still(one, 0.2)
+        began, answers, far = time.monotonic(), 0, []
+        while time.monotonic() - began < 8:
+            if change(one, 1) is not None:
+                answers += 1
+                far.append(in_list(env).get("setup", {}).get("received"))
+        rate = answers / (time.monotonic() - began)
+        checks["a download that goes: told how far"] = len({n for n in far if n is not None}) >= 3
+        checks["how far: at most about once a second"] = rate <= 1.3
+        registry.mode("")
+        checks["and that it is there"] = told(one, lambda: None, lambda: in_list(env)["setup"] == {"state": "ready"}, 90) \
+            if in_list(env)["setup"] != {"state": "ready"} else True
+        checks["color"] = told(one, lambda: answered("SetColor", environment=env, color="pink"),
+                               lambda: in_list(env)["color"] == "pink")
+        checks["folders"] = told(one, lambda: answered("SetFolders", environment=env, folders=[WORK, SECOND]),
+                                 lambda: in_list(env)["folders"] == [WORK, SECOND])
+        checks["stopped by command"] = told(one, lambda: env_cmd("stop", env), lambda: in_list(env)["state"] == "stopped")
+        checks["started by command"] = told(one, lambda: env_cmd("socket", env), lambda: in_list(env)["state"] == "running")
+        env_cmd("stop", env)
+        checks["a session begins"] = told(one, lambda: made.update(s=session_of(env, name="told")),
+                                          lambda: [s["name"] for s in in_list(env)["sessions"]] == ["told"])
+        windows = lambda: [s["windows"] for s in in_list(env)["sessions"]]
+        checks["a window attaches"] = told(one, lambda: made.update(w=attach(env, made["s"])), lambda: windows() == [1])
+        checks["and goes"] = told(one, lambda: leave(made["w"]), lambda: windows() == [0])
+        late = attach(env, made["s"])
+        late.has(REPLAYED)
+        late.type("sleep 4; exit\r")
+        late.frame(DETACH)
+        late.until(lambda c: c.over, 10)
+        late.close()
+        checks["a session whose program ends with no window"] = told(one, lambda: None, lambda: in_list(env)["sessions"] == [])
+        second = session_of(env)
+        checks["a session ended"] = told(one, lambda: answered("EndSession", environment=env, session=second),
+                                         lambda: in_list(env)["sessions"] == [])
+        idle_after(env, 3)
+        env_cmd("stop", env)
+        checks["an engine that ends for want of containers"] = (
+            told(one, lambda: env_cmd("socket", env), lambda: in_list(env)["state"] == "running")
+            and told(one, lambda: None, lambda: in_list(env)["state"] == "stopped", 40))
+        dev = lambda is_on: answered("List").get("dev_mode") is is_on
+        checks["Developer Mode off"] = told(one, lambda: switch(False), lambda: dev(False))
+        checks["and on"] = told(one, lambda: switch(True), lambda: dev(True))
+        line(False)
+        still(one)
+        checks["a metered line"] = told(one, lambda: line(True), lambda: True)
+        line(False)
+        checks["an app installed or removed"] = told(one, lambda: write(f"{apps}/.changed", ""), lambda: True)
+        checks["removed"] = told(one, lambda: env_cmd("remove", env), lambda: in_list(env) == {})
+        check("EE58 Watch: every change of the list is told, whoever makes it", checks,
+              {"rate": rate, "far": far, "journal": journal(made.get("env", "*"))})
+    finally:
+        switch(True)
+        line(False)
+        one.close()
+        registry.stop()
+
+
 def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
@@ -3457,6 +3716,8 @@ def main():
         guard("EE54", ee54)
         guard("EE55", ee55)
         guard("EE56", ee56)
+        guard("EE57", ee57)
+        guard("EE58", ee58)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

@@ -32,6 +32,7 @@ mod link;
 mod record;
 mod sessions;
 mod view;
+mod watch;
 
 use record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use std::io::{IsTerminal, Write};
@@ -229,6 +230,17 @@ fn keeps_other_folders(person: &Person, record: &Record, is_running: bool, leavi
 /// runs for nobody with other folders than the record's is started anew. With
 /// the environment's lock.
 fn start(person: &Person, record: &Record) -> Res<()> {
+    let ran = state(person, &record.id).is_ok_and(|s| s == "running");
+    let started = start_engine(person, record);
+    // Not for one that ran already, as one does at each command of a linked
+    // app: nothing that `List` says is another for it.
+    if !ran || started.is_err() {
+        link::changed(person);
+    }
+    started
+}
+
+fn start_engine(person: &Person, record: &Record) -> Res<()> {
     dev_mode_is_on(person)?;
     for folder in &record.folders {
         person.open_folder(folder)?;
@@ -673,6 +685,11 @@ fn list(person: &Person) -> Res<()> {
 
 /// Ends the engine, its containers and a download.
 fn halt(person: &Person, id: &str) -> Res<()> {
+    // One that fails may have changed something all the same.
+    halt_engine(person, id).inspect_err(|_| link::changed(person))
+}
+
+fn halt_engine(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
     // Stopped by the person: not started again by itself.
@@ -686,6 +703,10 @@ fn halt(person: &Person, id: &str) -> Res<()> {
 /// The store has files of the person's subordinate IDs, so it is deleted
 /// inside their user namespace.
 fn remove(person: &Person, id: &str) -> Res<()> {
+    remove_environment(person, id).inspect_err(|_| link::changed(person))
+}
+
+fn remove_environment(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
     // There was one: no first one is made once it is gone. The environment's
