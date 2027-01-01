@@ -31,6 +31,18 @@ interface SidebarLayout {
   readonly isCollapsed: boolean;
 }
 
+// Trash is not a folder in Files. No relative path starts with a slash.
+export const TRASH_PATH = "/trash";
+
+/** The folder of Files that a window reads while it shows a location. */
+export function folderPath(path: string) {
+  return path === TRASH_PATH ? "" : path;
+}
+
+// Saved as the top of Files with a first selected name too long for any disk, so that
+// the database keeps its version and an earlier Files opens the row at its top.
+export const TRASH_MARKER = "com.rougeos.Files.trash".padEnd(256, ".");
+
 const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
 
@@ -42,12 +54,15 @@ function isSide(value: number | null): value is number {
   return value !== null && Number.isFinite(value) && value > 0;
 }
 
-function storedPath(path: string) {
-  return path.includes("\0") ? "/" + JSON.stringify(path) : path;
+function stored(path: string, selected: readonly string[]) {
+  if (path === TRASH_PATH) {
+    return ["", JSON.stringify([TRASH_MARKER, ...selected])] as const;
+  }
+  return [path.includes("\0") ? "/" + JSON.stringify(path) : path, JSON.stringify(selected)] as const;
 }
 
 function validate(path: string, selected: unknown, direction: string): WindowState {
-  if ((path !== "" && !path.split("/").every(isNameKey)) ||
+  if ((path !== "" && path !== TRASH_PATH && !path.split("/").every(isNameKey)) ||
       !Array.isArray(selected) || !selected.every(isNameKey) ||
       (direction !== "ascending" && direction !== "descending")) {
     throw new Error("Invalid Files window state");
@@ -307,7 +322,8 @@ export class FilesWindows {
       if (next.path !== before.path && !change.selected) next.selected = [];
       // A marker cannot restore anything. Only this capture can replace
       // it, even if an old process switches A → B → A while we wait.
-      const marker = !matched && observe && next.selected.length ? randomUUID() : null;
+      // Trash selections are never confirmed again, so a reopened window shows none.
+      const marker = !matched && observe && next.selected.length && next.path !== TRASH_PATH ? randomUUID() : null;
       const masked = visible;
       visible = undefined;
       const prior = pending;
@@ -602,10 +618,10 @@ export class FilesWindows {
     // Check again under the write lock after any asynchronous folder read.
     writeFilesDb(this.db, () => this.db.run(`
       INSERT INTO open_windows (window_key, path, selected, direction, placement_id, run_id, folder_view, sidebar_width)
-      SELECT ?, ?, '[]', 'ascending', ?, ?,
+      SELECT ?, ?, ?, 'ascending', ?, ?,
         COALESCE(active.folder_view, last.folder_view), COALESCE(active.sidebar_width, last.sidebar_width)
       FROM last_active_window AS last LEFT JOIN open_windows AS active USING (window_key)
-    `, [key, storedPath(path), this.nextPlacement(reservedPlacement) ?? null, this.run], TABLES));
+    `, [key, ...stored(path, []), this.nextPlacement(reservedPlacement) ?? null, this.run], TABLES));
     return key;
   }
 
@@ -629,8 +645,13 @@ export class FilesWindows {
     }
     // Stored paths were always relative. Reserve a slash tag for JSON paths
     // so SQLite text never has an embedded NUL. Selection is already JSON.
-    const path = row.path.startsWith('/"') ? JSON.parse(row.path.slice(1)) : row.path;
-    const state = validate(path, JSON.parse(row.selected), row.direction);
+    let path = row.path.startsWith('/"') ? JSON.parse(row.path.slice(1)) : row.path;
+    let selected = JSON.parse(row.selected);
+    if (path === "" && Array.isArray(selected) && selected[0] === TRASH_MARKER) {
+      path = TRASH_PATH;
+      selected = selected.slice(1);
+    }
+    const state = validate(path, selected, row.direction);
     Object.freeze(state.selected);
     Object.freeze(state);
     this.decoded.set(key, { row, state });
@@ -649,7 +670,7 @@ export class FilesWindows {
     const { path, selected, direction } = validate(state.path, state.selected, state.direction);
     const result = this.write(
       "UPDATE open_windows SET path = ?, selected = ?, direction = ?, selection_proof = ? WHERE window_key = ?",
-      [storedPath(path), JSON.stringify(selected), direction, marker, key],
+      [...stored(path, selected), direction, marker, key],
     );
     if (!result.changes) {
       throw new Error("Files window no longer open");

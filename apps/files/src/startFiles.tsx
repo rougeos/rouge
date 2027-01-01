@@ -26,7 +26,7 @@ import type { VolumeLocation } from "./useExternalDisks.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
 import { VisibleDetails } from "./visibleDetails.ts";
-import { FilesWindows, type SavedWindow } from "./windowState.ts";
+import { folderPath, TRASH_PATH, FilesWindows, type SavedWindow } from "./windowState.ts";
 import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 import { isBusy, requireFilesVersion } from "./writeFilesDb.ts";
 
@@ -335,6 +335,13 @@ export async function startFiles(
         prepareForOpen: cache.prepareForOpen.bind(cache),
         putBack: cache.putBack.bind(cache),
       } : undefined,
+      trashReader: process.platform === "linux" ? {
+        get: cache.get.bind(cache),
+        preload: cache.preload.bind(cache),
+        openHomeTrash: cache.openHomeTrash.bind(cache),
+        listTrash: cache.listTrash.bind(cache),
+        putBack: cache.putBack.bind(cache),
+      } : undefined,
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),
@@ -346,7 +353,8 @@ export async function startFiles(
           return () => {};
         }
         const unsubscribe = cache.subscribe(path, notify);
-        if (browser.pending?.path === path) {
+        // A window on Trash holds the top of Files while it opens.
+        if (browser.pending?.path !== undefined && folderPath(browser.pending.path) === path) {
           release(browser, browser.id);
         }
         return unsubscribe;
@@ -449,7 +457,7 @@ export async function startFiles(
       browser: Browser, { origin, location }: Request, path: string, pin: AbortController, error: unknown,
     ) => {
       const folders = location?.folders ?? cache;
-      const requested = location?.location.path ?? path;
+      const requested = location?.location.path ?? folderPath(path);
       const owner = origin ?? browser;
       const caller = origin?.active;
       const stop = new AbortController();
@@ -648,12 +656,13 @@ export async function startFiles(
           path = saved === undefined ? "" : state?.path;
           direction = state?.direction ?? "ascending";
           if (path === undefined) { throw new Error("Unknown Files window"); }
-          pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
-          await cache.prepareForOpen(path);
+          const folder = folderPath(path);
+          pin.signal.addEventListener("abort", cache.subscribe(folder, () => {}), { once: true });
+          await cache.prepareForOpen(folder);
         }
         if (!current && !origin && path !== undefined && !pin.signal.aborted) {
-          const listing = cache.get(path);
-          if (listing?.entries.length) {
+          const listing = cache.get(folderPath(path));
+          if (listing?.entries.length && path !== TRASH_PATH) {
             const opening = new VisibleDetails(cache, path, listing);
             browser.pending.opening = opening;
             const size = saved === undefined ? browser.earlySize : windows.size(saved);
@@ -690,7 +699,7 @@ export async function startFiles(
             }
           });
         } else {
-          if (!origin && path !== "") { void cache.preload(""); }
+          if (!origin && folderPath(path) !== "") { void cache.preload(""); }
           if (saved === undefined) {
             try {
               created = windows.create(path, browser.reserved, browser.id);

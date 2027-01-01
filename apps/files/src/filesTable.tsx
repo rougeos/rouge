@@ -28,6 +28,12 @@ const rowKey = (entry: FolderEntry) => entry.name;
 const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
 const cannotOpen = () => false;
 
+export function fileDate(milliseconds: number) {
+  const date = new Date(milliseconds);
+  if (!Number.isFinite(date.getTime())) return t.string`Unknown`;
+  return date.getFullYear() === new Date().getFullYear() ? MODIFIED.format(date) : OTHER_YEAR.format(date);
+}
+
 export const FILE_COLUMNS = [
   {
     id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
@@ -39,9 +45,7 @@ export const FILE_COLUMNS = [
       if (!entry.details) return "";
       if (entry.details === "busy") return t.string`…`;
       if (entry.details === "unknown") return t.string`Unknown`;
-      const date = new Date(Number(entry.details.mtimeNs / 1_000_000n));
-      if (!Number.isFinite(date.getTime())) return t.string`Unknown`;
-      return date.getFullYear() === new Date().getFullYear() ? MODIFIED.format(date) : OTHER_YEAR.format(date);
+      return fileDate(Number(entry.details.mtimeNs / 1_000_000n));
     },
   },
   {
