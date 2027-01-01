@@ -1,7 +1,8 @@
 #!/bin/bash
 # The x86_64 half of the installed Terminal trial, on a hosted runner: hosted.sh PART...
 set -euo pipefail
-w="$RUNNER_TEMP"
+w="$(mktemp -d /tmp/t507.XXXXXX)"
+chmod 755 "$w"
 mkdir -p "$OS_JOB_FILES" "$w/tools"
 RUNNER_TEMP="$w" GITHUB_ENV="$w/env" GITHUB_PATH="$w/path" os/tools/ci-prepare-vm 41 fsverity e2fsprogs >"$w/prepare.log" 2>&1 || { tail -8 "$w/prepare.log"; exit 1; }
 export PATH="$w/venv/bin:$PATH"
