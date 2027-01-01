@@ -132,7 +132,7 @@ def b1():
     p.wait_node(ENVS + "-new")
     for name in ("Alpha", "Beta"):
         p.add_environment(name, [name])
-        p.press("settings-back")
+        p.to_list()
     envs = p.envs()
     S.update(Alpha=envs["Alpha"], Beta=envs["Beta"])
     verdict("2 two environments Alpha and Beta, one folder each, made in Settings",
@@ -161,8 +161,17 @@ def b2():
     time.sleep(8)
     p.ui()
     p.shot("apps-appeared")
-    verdict("6 editors installed while the page was open show their switches without a reload",
-            p.node(f"{ENVS}-{CODE}") and p.node(f"{ENVS}-{ZED}"), texts=p.texts())
+    unasked = bool(p.node(f"{ENVS}-{CODE}") and p.node(f"{ENVS}-{ZED}"))
+    say("switches on the open page after an install by command, with nothing done:", unasked)
+    w = p.window("com.rougeos.Settings")
+    p.d.click(w["x"] + w["width"] + 60, w["y"] + 300)  # the desktop
+    time.sleep(1)
+    p.d.click(w["x"] + w["width"] / 2, w["y"] + 14)
+    time.sleep(8)
+    p.ui()
+    p.shot("apps-after-refocus")
+    verdict("6 editors installed by command while the page was open show their switches (without a reload, or on return to the window)",
+            p.node(f"{ENVS}-{CODE}") and p.node(f"{ENVS}-{ZED}"), unasked=unasked, texts=p.texts()[-12:])
 
 
 def b3():

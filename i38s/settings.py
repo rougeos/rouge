@@ -50,6 +50,65 @@ def a2():
     p.shot("work-page")
 
 
+def back():
+    """Every way a person might use the Back button of an environment's page."""
+    def away():
+        return not p.node("settings-back")
+
+    def again():
+        p.ui()
+        if away():
+            p.press(f"{ENVS}-{S['work']['id']}")
+            p.wait_node(ENVS + "-rename")
+
+    again()
+    n, w = p.node("settings-back"), p.window("com.rougeos.Settings")
+    x, y, wide, high = n[3]
+    say("Back button bounds", n[3], "window", w)
+    worked = {}
+    for where, dx, dy in (("centre", 0.5, 0.5), ("top edge", 0.5, 0.08), ("bottom edge", 0.5, 0.94), ("left edge", 0.08, 0.5), ("right edge", 0.94, 0.5)):
+        again()
+        p.d.click(w["x"] + x + wide * dx, w["y"] + y + high * dy)
+        time.sleep(2)
+        p.ui()
+        worked[where] = away()
+        say("press at the", where, "of Back went back:", worked[where])
+    verdict("7 the Back button of an environment's page answers a press", all(worked.values()), worked=worked)
+    again()
+    b = lambda down: [{"type": "btn", "data": {"down": down, "button": "left"}}]
+    at = (w["x"] + x + wide / 2, w["y"] + y + high / 2)
+    p.d.events([p.d.pointer(*at)], 0.3)
+    p.d.events([b(True)], 0.3)
+    p.d.events([p.d.pointer(at[0] + 60, at[1] + 40)], 0.3)
+    p.d.events([p.d.pointer(at[0] + 90, at[1] + 60)], 0.3)
+    p.d.events([b(False)], 0.5)
+    time.sleep(1)
+    p.ui()
+    now = p.window("com.rougeos.Settings")
+    say("a drag that starts on Back moves the window by", (now["x"] - w["x"], now["y"] - w["y"]))
+    p.shot("back-dragged")
+    again()
+    focused = False
+    for _ in range(40):
+        p.d.key("tab")
+        time.sleep(0.25)
+        p.ui()
+        n2 = p.node("settings-back")
+        if n2 and "focused" in (n2[4] or []):
+            focused = True
+            break
+    if focused:
+        p.d.key("spc")
+        time.sleep(1.5)
+        p.ui()
+    say("Back reached by Tab:", focused, "and Space went back:", focused and away())
+    again()
+    p.d.key("esc")
+    time.sleep(1)
+    p.ui()
+    say("Escape went back:", away())
+
+
 def a3():
     w = S["work"]
     out = p.in_env(w["id"], "head -2 /etc/os-release; " + LOOK)
@@ -128,7 +187,7 @@ def a5():
     p.shot("outside-folders")
     rows = [l for _, l in p.remove_buttons(ENVS + "-folders")]
     verdict("6 folders changed from outside show on the open page", any("Gamma" in (r or "") for r in rows) and not any("Beta" in (r or "") for r in rows), rows=rows)
-    p.press("settings-back")
+    p.to_list()
     p.sh(f"{RE} create --name Made-outside --folder {U}/Beta")
     time.sleep(5)
     p.ui()
@@ -141,9 +200,7 @@ def a5():
     p.shot("removed-outside")
     say("page of a removed environment:", p.texts())
     verdict("6 an environment removed outside says it is gone, or the list shows", not p.find("Made-outside") or p.find("no longer available"), texts=p.texts())
-    if p.node("settings-back"):
-        p.press("settings-back")
-    p.ui()
+    p.to_list()
     verdict("6 and it is gone from the list", not p.find("Made-outside"))
 
 
@@ -172,7 +229,7 @@ def a6():
     say("detail:", p.texts())
     verdict("5 files after the rename are the same (sha256, inode, mode)", p.hashes("Alpha", "Beta", "Gamma", "Beside", "Projects") == before, files=len(before))
     p.in_env(w["id"], "true")
-    p.press("settings-back")
+    p.to_list()
     say("list:", p.texts())
     p.shot("list-two")
     say("Settings offers no Remove:", [t for t in p.texts() if "emove" in t or "elete" in t])
@@ -248,6 +305,7 @@ p.add_environment_image = add_environment_image
 
 part(p, "a1 Developer Mode", a1)
 part(p, "a2 add with image and folders", a2)
+part(p, "a2b the Back button", back)
 part(p, "a3 inside", a3)
 part(p, "a4 folders while running", a4)
 part(p, "a5 changes from outside", a5)

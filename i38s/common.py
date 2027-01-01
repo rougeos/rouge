@@ -258,12 +258,21 @@ class Person:
         self.ui()
         return default
 
-    def open_environment(self, eid):
+    def to_list(self):
+        """Back to the list of environments: by the Back button, else by the sidebar."""
         self.ui()
         if self.node("settings-back"):
             self.press("settings-back")
-        elif not self.node(f"{ENVS}-{eid}"):
+            if self.node("settings-back"):
+                say("Back did not go back; leaving by the sidebar")
+                self.press("settings-area-general")
+                self.press("settings-area-environments")
+        elif not self.node(ENVS + "-new"):
             self.press("settings-area-environments")
+        self.wait_node(ENVS + "-new")
+
+    def open_environment(self, eid):
+        self.to_list()
         self.press(f"{ENVS}-{eid}")
         self.wait_node(ENVS + "-rename")
         time.sleep(2)

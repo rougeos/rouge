@@ -109,6 +109,8 @@ def hashes(*folders):
     for folder in folders:
         for at, _, files in os.walk(f"{HOME}/user/{folder}"):
             for n in files:
+                if n == "beat":  # a check's own running program writes it
+                    continue
                 p = os.path.join(at, n)
                 s = os.lstat(p)
                 if stat.S_ISREG(s.st_mode):
