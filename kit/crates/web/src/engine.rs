@@ -1036,6 +1036,7 @@ impl Slot {
             has_picture: false,
             cursor_parts: CursorParts::default(),
             cursor_pace: Pace::default(),
+            pointer_number: 0,
             is_to_return: false,
             heard: VecDeque::new(),
             unheard: 0,

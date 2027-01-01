@@ -1835,14 +1835,18 @@ mod tests {
     }
 
     /// A page's surface as the app has it drawn, with a picture for the pointer: at the corner of the window,
-    /// 200 by 300.
-    fn pointed(source: &'static str, over: impl Fn() -> Option<rune::El> + 'static) -> (rune::Runtime<Host>, Arc<dyn SurfaceHold>) {
+    /// 200 by 300, and `over` it whatever the check lays there.
+    fn pointed(source: &'static str, over: Option<&'static str>) -> (rune::Runtime<Host>, Arc<dyn SurfaceHold>) {
+        thread_local!(static SCENE: Cell<(&'static str, Option<&'static str>)> = const { Cell::new(("", None)) });
+        fn view(_: &Host, _: &mut rune::Cx<Host>) -> rune::El {
+            let (source, over) = SCENE.get();
+            let page = element(1, "kit-1", source, [0.0; 4], false).size(200.0, 300.0);
+            let over = over.map(|other| element(2, "kit-2", other, [0.0; 4], false).absolute(100.0, 0.0).size(100.0, 300.0));
+            rune::el().key("root").size(400.0, 300.0).child(page).children(over)
+        }
+        SCENE.set((source, over));
         let hold = get(source).attach(Arc::new(Nobody));
         hold.cursor_picture(CursorPicture::new(8, 8, [0, 0], 1.0, vec![255; 256]).unwrap());
-        let view = move |_: &Host, _: &mut rune::Cx<Host>| {
-            let page = element(1, "kit-1", source, [0.0; 4], false).size(200.0, 300.0);
-            rune::el().key("root").size(400.0, 300.0).child(page).children(over())
-        };
         let mut rt = rune::Runtime::new(Host::default(), view, (400.0, 300.0), rune::Env::new(false, 1.0));
         rt.frame(0.0);
         (rt, hold)
@@ -1851,7 +1855,7 @@ mod tests {
     /// The app's own names may end as a page's does: only its own box and caret are this surface's.
     #[test]
     fn another_surface_over_a_pages_is_not_the_pages_own() {
-        let (mut rt, _hold) = pointed("web", || Some(element(2, "kit-2", "a-web", [0.0; 4], false).absolute(100.0, 0.0).size(100.0, 300.0)));
+        let (mut rt, _hold) = pointed("web", Some("a-web"));
         rt.pointer_move(50.0, 50.0);
         assert!(is_picture_shown("web"));
         rt.pointer_move(96.0, 50.0);
@@ -1861,7 +1865,7 @@ mod tests {
     #[test]
     fn a_picture_is_the_arrow_once_the_pointer_moves_with_a_press_that_drags_nothing() {
         use rune_core::input_scope::press_activation::{PlatformActivation, scope};
-        let (mut rt, _hold) = pointed("front", || None);
+        let (mut rt, _hold) = pointed("front", None);
         rt.pointer_move(50.0, 50.0);
         assert!(is_picture_shown("front"));
         // The press that brings the window forward.
@@ -1873,7 +1877,7 @@ mod tests {
 
     #[test]
     fn a_picture_that_was_covered_waits_for_the_pointer() {
-        let (mut rt, _hold) = pointed("covered", || None);
+        let (mut rt, _hold) = pointed("covered", None);
         rt.pointer_move(50.0, 50.0);
         assert!(is_picture_shown("covered"));
         element(1, "kit-1", "covered", [0.0; 4], true);
