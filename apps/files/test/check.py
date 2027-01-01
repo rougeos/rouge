@@ -509,7 +509,8 @@ def closed_and_quit(account, bundle):
         app = pasting("Big 2")
         key("ctrl+q")
         asked = wait_for(lambda: node(app, "stop-quit"))
-        capture(app, "quit-during-copy")
+        # Not `capture`: the window is not idle while the copy reports its progress.
+        app.inspect.snapshot(str(KIT.parent / "build" / "ci-logs" / "files-home" / "quit-during-copy.png"))
         check("files-home.quit-asks", bool(asked) and app.p.poll() is None, [there("Big 2"), focused(app)])
         app.action("stop-quit")
         check("files-home.quit-stops", wait_for(lambda: app.p.poll() is not None, 200), app.p.poll())
