@@ -97,13 +97,24 @@ def software(box):
                     if n.get("role") in ("progressbar", "spinner") or "busy" in (n.get("states") or [])]
             return row, {"row": row and [row.get("id"), *(round(v) for v in row["bounds"])], "nodes": len(nodes), "busy": busy[:3]}
 
+        def settled():
+            """The list is the search's own: the row stands where it stood two seconds before. The
+            front page holds a tile of the same name until the search has answered."""
+            last = []
+
+            def same():
+                row, now = look()
+                last.append(row and (now["row"][1:], now["nodes"]))
+                return len(last) > 1 and last[-1] and last[-1] == last[-2]
+            return until(same, 40, 2)
+
         def open_page(label):
             """Presses the result until its page is there: how many presses, 0 for never, and what was
             seen round the first. The page is there when the row is gone or the page's own button has
             come; it may hold a button under the app's name too."""
             seen = {}
             for n in range(1, 4):
-                if not until(result, 30, 2):
+                if not settled():
                     return 0, seen
                 node, now = look()
                 if not node:
@@ -121,8 +132,8 @@ def software(box):
                     seen["15 s later"] = look()[1]
             return 0, seen
 
+        settled()
         first = look()[1]
-        time.sleep(0.05)
         presses, seen = open_page("first")
         if not check("D.software: one press on a search result opens its page", presses == 1, {"presses": presses, "when found": first, **seen}):
             desk.shot("D-software-one-press")
