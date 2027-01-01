@@ -292,7 +292,10 @@ pub mod tests {
     fn only_a_request_that_names_no_window_is_given_one() {
         let read = |app, parent| Request::read(Kind::OpenFiles, &with((app, parent, "", HashMap::new()))).expect("a request");
         assert!(!read("org.example.App", "wayland:abc").needs_parent(), "it names its own");
-        assert!(!read("", "").needs_parent(), "no app and nobody who asked");
+        assert!(read("", "").needs_parent(), "no id, but who asked is known");
+        let mut nobody = read("", "");
+        nobody.handle = "/a".to_string();
+        assert!(!nobody.needs_parent(), "no app and nobody who asked");
         assert!(read("org.example.App", "wayland:").needs_parent(), "an empty handle is none");
         let mut request = read("org.example.App", "x11:12");
         assert!(request.needs_parent());

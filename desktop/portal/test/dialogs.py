@@ -1626,6 +1626,7 @@ def parents(desk):
     before = len(compositor.asked)
     for number, handle in enumerate(("/org/freedesktop/portal/desktop/request/9_9999/p3", "/org/freedesktop/portal/desktop/request/x_1/p4",
                                      "/org/freedesktop/portal/desktop/request/1_1_1/p5", "/org/example/request/1_1/p6")):
+        desk.wait(1.1)  # an app is served one a second, and these have no id to be told apart by
         asked, dialog = desk.show(app="", parent="", handle=handle)
         check(f"a program with no id, and no caller to be known ({handle.rsplit('/', 2)[-2]}): nothing is asked",
               given(dialog) is None and len(compositor.asked) == before, (given(dialog), compositor.asked[before:]))
