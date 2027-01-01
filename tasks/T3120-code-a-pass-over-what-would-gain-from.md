@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T21:32Z
+updated: 2027-01-01T21:49Z
 parent: T3101
 ---
 
@@ -28,3 +28,7 @@ It is a reading first. Nothing is moved before the list has been read and put in
 
 - 2027-01-01T21:32Z started
 - 2027-01-01T21:32Z Reading kit/ and desktop/ as on kit/joint-94, read only; findings will go to build/handoff-kit/T3120-findings.md (kit-coordinator's reader)
+- 2027-01-01T21:47Z Read so far: sizes, churn, merge conflicts, copies in Rust/TS/Python, unused code; writing the findings now
+- 2027-01-01T21:47Z Reading of kit/ and desktop/ written, 15 findings with places and a leave-alone list (build/handoff-kit/T3120-findings.md, not tracked); nothing changed or run
+- 2027-01-01T21:48Z The reading of apps/ is done: 15 findings, first a wait missing when Settings and Task Manager reopen their window database, then search folding, Preview's duplicate canvas component and test set-up; no code changed.
+- 2027-01-01T21:49Z The reading of apps/ was checked by the coordinator: its first two findings are faults and are repaired as T3123. The rest goes into the one list with Kit’s findings, for the owner. Nothing is moved before that.

@@ -10,6 +10,7 @@ import {
   type DirectoryIdentities, type FileFacts,
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
+import type { ShownItem } from "@rouge-kit/apps";
 import type { OpenedVolume } from "@rouge-kit/system/disks";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
@@ -22,7 +23,7 @@ import type { WindowState } from "./windowState.ts";
 
 import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
 import type { TransferRequests } from "./transferRequests.ts";
-import { TransferQueue, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
+import { numberedName, TransferQueue, type TransferBinding, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
 export interface FolderEntry {
   readonly label?: string;
@@ -1081,6 +1082,123 @@ export class FolderCache extends FolderListings {
 
   startMoves(source: SelectedFiles, destination: TransferDestination, signal: AbortSignal) {
     return this.startSelection("move", source, source.entries, destination, signal);
+  }
+
+  // What was copied is only a wish: any program may have put those paths on the clipboard. Each item
+  // is looked at now, and what is found now is what is copied. `files` are paths inside Files.
+  /** What Show in Files asks for: the item of this name in this folder, with what proves which it
+   *  is now. Nothing if it is not there. */
+  async shownItem(folder: string, name: string, identity: string | undefined): Promise<ShownItem | undefined> {
+    const parent = await this.pinFolder(folder).catch(() => undefined);
+    if (!parent) { return undefined; }
+    try {
+      const bytes = (key: string) => key.startsWith("\0") ? nameBytes(key) : Buffer.from(key);
+      const { directory, entries: [item] } = await identifyEntries(parent, [bytes(name)]);
+      if (directory.kind !== "identified" || item?.kind !== "identified") { return undefined; }
+      // Only that very item: another one under the name is not it, and one whose identity was
+      // never saved is not found (D549).
+      if (!identity || Buffer.from(item.identity).toString("hex") !== identity) { return undefined; }
+      const parts = folder ? folder.split("/").map(part => bytes(part).toString("latin1")) : [];
+      return {
+        folder: Buffer.from(parts.join("/"), "latin1"), name: bytes(name),
+        was: { folder: directory, item },
+      };
+    } finally {
+      await parent.close();
+    }
+  }
+
+  async paste(
+    files: readonly string[], target: string,
+  ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
+    if (!this.transfers.canEnqueue) return { kind: "canceled" };
+    if (process.platform !== "linux") return { kind: "unsupported" };
+    const stale = { kind: "staleListing" } as const;
+
+    const sources = new Map<string, string[]>();
+    for (const file of files) {
+      // A path that leads out of Files begins with "..".
+      const parts = file.split("/");
+      if (!parts.every(isTextName)) return { kind: "unsupported" };
+      const name = parts.pop()!;
+      const folder = parts.join("/");
+      const names = sources.get(folder);
+      if (names) names.push(name);
+      else sources.set(folder, [name]);
+    }
+    if (!sources.size) return stale;
+
+    // The folder's listing is not asked to hold still: a copy that runs into it changes it, and
+    // nothing here replaces what is there.
+    const pins: FileHandle[] = [];
+    try {
+      const to = await this.pinFolder(target).catch(missingFolder);
+      if (!to) return stale;
+      pins.push(to);
+      // Say it once, before any row: nothing can be put into this folder.
+      await access(`/proc/self/fd/${to.fd}`, constants.W_OK);
+      const { directory } = await identifyEntries(to, []);
+      if (directory.kind === "failed") return directory;
+      if (directory.kind !== "identified" || !directory.identity.length) return { kind: "unsupported" };
+
+      const found: { request: TransferRequest; binding: TransferBinding; isBeside: boolean; isFolder: boolean }[] = [];
+      for (const [source, names] of sources) {
+        const from = await this.pinFolder(source).catch(missingFolder);
+        if (!from) return stale;
+        pins.push(from);
+        for (let offset = 0; offset < names.length; offset += TRANSFER_BATCH) {
+          const part = names.slice(offset, offset + TRANSFER_BATCH);
+          const proof = await identifyEntries(from, part);
+          if (proof.directory.kind === "failed") return proof.directory;
+          if (proof.directory.kind !== "identified" || !proof.directory.identity.length
+            || proof.entries.length !== part.length) return { kind: "unsupported" };
+          const isBeside = Buffer.compare(proof.directory.identity, directory.identity) === 0;
+          for (const [index, name] of part.entries()) {
+            const item = proof.entries[index];
+            if (item?.kind === "missing") return stale;
+            if (item?.kind === "failed") return item;
+            if (item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+            const at = `/proc/self/fd/${from.fd}/${name}`;
+            const facts = await lstat(at);
+            // The folder copy itself keeps a folder from going into itself.
+            if (!facts.isFile() && !facts.isDirectory()) return { kind: "unsupported" };
+            await access(at, constants.R_OK);
+            found.push({
+              request: { operation: "copy", source, destination: target, name },
+              binding: { sourceParent: proof.directory.identity, destinationParent: directory.identity, item: item.identity },
+              isBeside,
+              isFolder: facts.isDirectory(),
+            });
+          }
+        }
+      }
+
+      const present = found.some(item => item.isBeside)
+        ? (await readdir(`/proc/self/fd/${to.fd}`, { encoding: "buffer" })).map(nameKey) : [];
+
+      // Nothing is awaited from here: two pastes never choose the same name.
+      // A copy beside its original takes the next name that nothing has or is about to have.
+      const taken = new Set([...present, ...this.transfers.targets(target)]);
+      const group = this.transfers.beginGroup();
+      for (const { request, binding, isBeside, isFolder } of found) {
+        let targetName = request.name;
+        if (isBeside) {
+          for (let number = 2; taken.has(targetName); number++) {
+            targetName = numberedName(request.name, number, isFolder);
+          }
+          taken.add(targetName);
+        }
+        group.add({ ...request, targetName, ...(isFolder && { isFolder: true as const }) }, binding);
+      }
+      const ids = group.admit();
+      return ids === undefined ? { kind: "canceled" } : { kind: "queued", ids };
+    } catch (error) {
+      if (!this.transfers.canEnqueue) return { kind: "canceled" };
+      const { code } = error as NodeJS.ErrnoException;
+      return code === "ENOENT" ? stale : { kind: "failed", code: code ?? "EIO" };
+    } finally {
+      await Promise.allSettled(pins.map(pin => pin.close()));
+    }
   }
 
   // Check the whole selection before a copy or move changes either listing.
