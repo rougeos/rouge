@@ -35,12 +35,12 @@ def before(box):
     desk, person = box.desk, box.person
     ids = envs.records(person)
     if not ids:
-        envs.developer_mode(person, True)
-        ids = until(lambda: envs.records(person), 15, 1)
+        said = envs.developer_mode(person, True)
+        ids = until(lambda: envs.listed(person) and envs.records(person), 30, 2)
     if not ids:
-        person.in_manager(envs.RE, "create", "--name", "air", timeout=120)
+        rc, said = person.in_manager(envs.RE, "create", "--name", "air", timeout=120)
         ids = envs.records(person)
-    if not check("G.before: an environment to run a command in", ids):
+    if not check("G.before: an environment to run a command in", ids, "" if ids else said[-300:]):
         return
     term = part_b.Terminal(desk)
     if not part_b.shell_opens(box, term, ids[0]):

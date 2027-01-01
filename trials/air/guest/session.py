@@ -58,7 +58,8 @@ class Person:
     def __init__(self, name):
         me = pwd.getpwnam(name)
         self.name, self.uid, self.gid, self.home = name, me.pw_uid, me.pw_gid, me.pw_dir
-        self.user = Path(self.home, "user")
+        # One Home (D577): the person's files and the Trash, side by side.
+        self.user, self.trash = Path(self.home, "files"), f"{self.home}/trash"
         self.runtime = f"/run/user/{self.uid}"
         self.env = {"PATH": "/usr/bin:/bin", "HOME": self.home, "USER": name, "LANG": "en_US.UTF-8",
                     "XDG_RUNTIME_DIR": self.runtime, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={self.runtime}/bus"}
@@ -77,7 +78,7 @@ class Person:
         return self.in_manager("sh", "-c", code, timeout=timeout)
 
     def read(self, rel):
-        """A file below ~/user, read as the person; None where it is not."""
+        """A file below ~/files, read as the person; None where it is not."""
         rc, out = self.run("cat", "--", str(self.user / rel))
         return out if rc == 0 else None
 
@@ -105,7 +106,10 @@ class Desk:
         self.path = control_socket(person)
         self.front = Front(person.name, self.path)
         self.front.check()
-        out = self.ask("scale")["outputs"][0]
+        outputs = self.ask("scale")["outputs"]
+        if len(outputs) != 1:
+            raise Stop(f"{len(outputs)} screens: the pointer's places are reckoned for one")
+        out = outputs[0]
         self.width, self.height = out["logical"]
         self.usable = out["usable"]
         self.scale = out.get("scale")

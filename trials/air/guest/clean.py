@@ -17,8 +17,8 @@ class NoDesk:
 
 
 def made(person):
-    """Everything of ours in the account, by its name: `air-` files, in Home and in its Trash."""
-    rc, out = person.run("sh", "-c", 'find "$HOME/user" -name "air-*" -prune -print 2>/dev/null')
+    """Everything of ours in the account, by its name: `air-` files, in Files and in the Trash."""
+    rc, out = person.run("sh", "-c", 'find "$HOME/files" -name "air-*" -prune -print 2>/dev/null')
     return out.split("\n") if out else []
 
 
@@ -30,9 +30,9 @@ def run(box):
     check("clean: the environments are removed", not said and not envs.records(person), said)
     if envs.developer_mode(person, False) not in ("done", "already"):
         fact("clean: Developer Mode", "could not be turned off")
-    person.run("sh", "-c", 'find "$HOME/user" -name "air-*" -prune -exec rm -rf {} + ; '
-                           'rmdir "$HOME/user/Projects" 2>/dev/null; rm -f "$HOME/config/environments/first-made"; true')
-    trash = f"/home/.volume/{person.uid}/trash"
+    person.run("sh", "-c", 'find "$HOME/files" -name "air-*" -prune -exec rm -rf {} + ; '
+                           'rmdir "$HOME/files/Projects" 2>/dev/null; rm -f "$HOME/config/environments/first-made"; true')
+    trash = person.trash
     person.run("sh", "-c", f'rm -rf {trash}/files/air-* {trash}/info/air-*.trashinfo 2>/dev/null; true')
     left = made(person) + [f"environment {i}" for i in envs.records(person)]
     rc, out = person.run("sh", "-c", f'ls -1 {trash}/files 2>/dev/null')

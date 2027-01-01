@@ -13,19 +13,19 @@ HOLD = "air-files"
 
 
 def make(person):
-    person.sh(f'mkdir -p "$HOME/user/Documents/{HOLD}" && cd "$HOME/user/Documents/{HOLD}" && echo one >air-one.txt && '
+    person.sh(f'mkdir -p "$HOME/files/Documents/{HOLD}" && cd "$HOME/files/Documents/{HOLD}" && echo one >air-one.txt && '
               'echo two >air-two.txt && head -c 3000000 /dev/urandom >air-three.bin')
 
 
 def state(person):
     """name -> (inode, mode, sha256) of the made files that are in their folder."""
-    rc, out = person.run("sh", "-c", f'cd "$HOME/user/Documents/{HOLD}" && for f in air-*; do [ -e "$f" ] && '
+    rc, out = person.run("sh", "-c", f'cd "$HOME/files/Documents/{HOLD}" && for f in air-*; do [ -e "$f" ] && '
                                      'echo "$f $(stat -c "%i %a" "$f") $(sha256sum "$f" | cut -c1-16)"; done')
     return {x.split()[0]: x.split()[1:] for x in out.split("\n") if len(x.split()) == 4}
 
 
 def in_trash(person):
-    rc, out = person.run("ls", "-1", f"/home/.volume/{person.uid}/trash/files")
+    rc, out = person.run("ls", "-1", f"{person.trash}/files")
     return out.split() if rc == 0 else []
 
 
@@ -102,7 +102,7 @@ def windows(box, app):
     until(lambda: len(desk.windows(APP)) == 2, 30)
     time.sleep(4)
     got = sizes(desk)
-    if not check("C.windows: after Quit each window comes back at its own size and folder (known on image 39: T3033)", got == before, {"before": before, "after": got}):
+    if not check("C.windows: after Quit each window comes back at its own size and folder (known until image 41: T3033)", got == before, {"before": before, "after": got}):
         desk.shot("C-windows-back")
     app.quit_hard()
 
@@ -183,5 +183,5 @@ def run(box):
             box.step(name, lambda: fn(box, app))
     finally:
         app.quit_hard()
-        box.person.run("sh", "-c", f'rm -rf "$HOME/user/Documents/{HOLD}"; rm -rf /home/.volume/{box.person.uid}/trash/files/air-* '
-                                   f'/home/.volume/{box.person.uid}/trash/info/air-*')
+        box.person.run("sh", "-c", f'rm -rf "$HOME/files/Documents/{HOLD}"; rm -rf {box.person.trash}/files/air-* '
+                                   f'{box.person.trash}/info/air-*')

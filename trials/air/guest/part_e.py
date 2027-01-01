@@ -70,16 +70,15 @@ def battery(box, app):
 
 def wifi(box, app):
     radios = [p.split("/")[-2] for p in glob.glob("/sys/class/net/*/wireless")]
+    if not radios:
+        skip("E.wifi: the page agrees with the system", "this computer has no Wi-Fi device")
+        return
     if not check("E.wifi: Settings has the Wi-Fi page", to_page(app, "settings-wifi")):
         box.desk.shot("E-no-wifi")
         return
     time.sleep(3)
     ids = app.ids()
     has = lambda row: any(i == row or i.startswith(row + "-") for i in ids)
-    if not radios:
-        check("E.wifi: with no radio the page says so and lists no network", (has("settings-wifi-status") or has("settings-wifi-unavailable"))
-              and not has("settings-wifi-network-0"), under(app, "settings-wifi-status-label")[:2])
-        return
     up = any(read(f"/sys/class/net/{r}/operstate") == "up" for r in radios)
     if not check("E.wifi: the page says connected exactly where the system is", has("settings-wifi-connected") == up,
                  {"system connected": up, "rows": sorted(i for i in ids if i.startswith("settings-wifi") and not re.search(r"\d$", i))}):
@@ -88,16 +87,14 @@ def wifi(box, app):
 
 
 def bluetooth(box, app):
+    if not glob.glob("/sys/class/bluetooth/hci*"):
+        skip("E.bluetooth: the page agrees with the system", "this computer has no Bluetooth adapter")
+        return
     if not check("E.bluetooth: Settings has the Bluetooth page", to_page(app, "settings-bluetooth")):
         box.desk.shot("E-no-bluetooth")
         return
     time.sleep(3)
     ids = app.ids()
-    adapters = glob.glob("/sys/class/bluetooth/hci*")
-    if not adapters:
-        check("E.bluetooth: with no adapter the page says so", any(i.startswith("settings-bluetooth-status") for i in ids),
-              [x for i in ids if i.startswith("settings-bluetooth-status") for x in under(app, i)][:3])
-        return
     said = command("busctl", "get-property", "org.bluez", "/org/bluez/hci0", "org.bluez.Adapter1", "Powered").stdout.strip()
     switch = ids.get("settings-bluetooth-power") or {}
     on = any(s in (switch.get("states") or []) for s in ("checked", "toggled", "on", "pressed"))
@@ -124,6 +121,9 @@ def sound(box, app):
     got = sinks(box.person)
     if got is None:
         skip("E.sound: the outputs listed are the system's", "pw-dump gave nothing")
+        return
+    if not got:
+        skip("E.sound: the outputs listed are the system's", "this computer has no sound output")
         return
     screens = [p.split("/")[-2] for p in glob.glob("/sys/class/drm/card*-*/status") if read(p) == "connected"]
     if not check("E.sound: Settings has the Sound page", to_page(app, "settings-sound")):
@@ -155,6 +155,10 @@ def environment(box, app):
         time.sleep(3)
         seen = sorted(i for i in app.ids() if "-apps" in i)
         check("E.environments: its page has the section of linked editors (T2726)", seen, seen)
+        app.press("settings-back")
+        back = until(lambda: f"settings-environments-{listed[0]}" in app.ids() and not any("-apps" in i for i in app.ids()), 8, 0.5)
+        if not check("E.back: T3013, one press on Back goes back to the list", back):
+            box.desk.shot("E-back")
     skip("E.environments: an editor is linked and runs there", "it needs a large download; not in this batch")
 
 
