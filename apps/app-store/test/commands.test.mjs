@@ -1,0 +1,103 @@
+// Software's keys and menus (T3035): each with and without the search field in use, and off in the
+// menu when it cannot run. The field is stood in for by what the core tells of one; window.py
+// presses the real keys.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+import { bundleControllers } from "./bundleControllers.mjs";
+
+const { controllers } = await bundleControllers("commands", `
+  export { AppStore } from "./src/appStore.tsx";
+  export { AppTile } from "./src/appTile.tsx";
+  export { Product } from "./src/product.tsx";
+  export { useMarket } from "./src/useMarket.ts";
+  export { CommandWindow } from "@rouge-kit/commands";
+  export { Dialog, Sidebar } from "@rouge-kit/components";
+  export { fake, Fakes, native } from "@rouge-kit/react";
+`, [styleCompilerEsbuild()]);
+const { AppStore, AppTile, Product, useMarket, CommandWindow, Sidebar, fake, Fakes, native } = controllers;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const app = { id: "org.example.Editor", name: "Editor", category: 3, summary: "" };
+// What a text field with the keyboard says it can do.
+const FIELD = { can: ["copy", "paste", "selectAll"] };
+
+async function open(t, market = {}) {
+  const fakes = [fake(useMarket, () => ({ apps: [app], state: { [app.id]: "installed" }, jobs: [], recent: [], ...market }))];
+  const ran = [];
+  let screen;
+  await act(() => {
+    screen = create(createElement(Fakes, { fakes }, createElement(AppStore, {
+      testID: "software", isAppWindow: true, defaultSection: "library",
+    })), { createNodeMock: element => ({ element }) });
+  });
+  t.after(() => act(() => screen.unmount()));
+  const registry = screen.root.findByType(CommandWindow).props.registry;
+  await act(() => registry.setWindowActions({ close: () => ran.push("close"), quit: () => ran.push("quit"), isQuitByClose: false }));
+  const focusFirst = native.focusFirst;
+  native.focusFirst = async node => { ran.push(["focus", JSON.stringify(node.element.props, (k, v) => k === "_owner" ? undefined : v)]); return true; };
+  t.after(() => { native.focusFirst = focusFirst; });
+  const key = async (name, mods = {}) => {
+    let took;
+    await act(() => { took = registry.key({ key: name, shift: false, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false, ...mods }); });
+    return took;
+  };
+  const menu = title => registry.resolveMenuBar().find(m => String(m.title) === title)?.items.filter(i => i.kind !== "separator") ?? [];
+  const states = title => Object.fromEntries(menu(title).map(i => [String(i.title), i.isEnabled]));
+  const field = isInUse => act(() => registry.setField(isInUse ? { can: FIELD.can, edit: edit => ran.push(["edit", edit]) } : undefined));
+  const section = () => screen.root.findByType(Sidebar).props.selected;
+  const openProduct = () => act(() => screen.root.findByType(AppTile).props.onPress());
+  const isProduct = () => screen.root.findAllByType(Product).length === 1;
+  return { screen, registry, ran, key, states, field, section, openProduct, isProduct };
+}
+
+test("the bar has Software's menus", async t => {
+  const { registry } = await open(t);
+  assert.deepEqual(registry.resolveMenuBar().map(m => [String(m.title), m.items.filter(i => i.kind !== "separator").map(i => `${i.title} ${i.shortcut ?? ""}`.trim())]), [
+    ["Software", ["Quit Mod+Q"]],
+    ["File", ["Close Window Mod+W"]],
+    ["Edit", ["Undo Mod+Z", "Redo Mod+Shift+Z", "Cut Mod+X", "Copy Mod+C", "Paste Mod+V", "Select All Mod+A", "Find Mod+F"]],
+    ["Go", ["Back Mod+["]],
+  ]);
+});
+
+for (const isInUse of [false, true]) {
+  const where = isInUse ? "with the search field in use" : "with the keyboard outside the search field";
+  test(`Close Window, Quit, Find and Back run by their keys ${where}`, async t => {
+    const { ran, key, field, openProduct, isProduct } = await open(t);
+    await field(isInUse);
+    assert.equal(await key("w"), true);
+    assert.equal(await key("q"), true);
+    assert.deepEqual(ran, ["close", "quit"]);
+    assert.equal(await key("f"), true);
+    assert.equal(ran[2]?.[0], "focus");
+    assert.match(ran[2][1], /software-search/);
+    await openProduct();
+    assert.equal(isProduct(), true);
+    await field(isInUse);
+    assert.equal(await key("["), true);
+    assert.equal(isProduct(), false);
+    assert.equal(await key("["), false, "nothing to go back to");
+  });
+}
+
+test("a command that cannot run is off in the menu, and the field's edits are the field's", async t => {
+  const { ran, states, field, openProduct, registry } = await open(t);
+  assert.deepEqual(states("Edit"), { Undo: false, Redo: false, Cut: false, Copy: false, Paste: false, "Select All": false, Find: true });
+  assert.deepEqual(states("Go"), { Back: false });
+  await openProduct();
+  assert.deepEqual(states("Go"), { Back: true });
+  await field(true);
+  assert.deepEqual(states("Edit"), { Undo: false, Redo: false, Cut: false, Copy: true, Paste: true, "Select All": true, Find: true });
+  const edit = registry.menus.find(m => String(m.title) === "Edit").items;
+  await act(() => registry.invokeMenuItem(edit, "edit.copy"));
+  assert.deepEqual(ran, [["edit", "copy"]]);
+});
+
+test("with nothing in the catalog the search field is off, and so is Find", async t => {
+  const { states, key } = await open(t, { apps: [], state: {} });
+  assert.equal(states("Edit").Find, false);
+  assert.equal(await key("f"), false);
+});
