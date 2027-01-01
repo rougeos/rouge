@@ -26,7 +26,7 @@ out=$work/out
 rc=0
 if [ "$minutes" = fm1 ]; then
   sudo env PATH="$PATH" python3 os/tests/integrity.py --disk "$work/a.raw" --keys "$keys" --tools /var/tmp/seal-tools \
-    --kernel rouge --out "$out" --only FM1 || rc=$?
+    --kernel rouge --out "$out" --only FM1 --dump /dev/null --uki-cmdline /dev/null || rc=$?
   cat "$out/results.md"; mkdir -p "$OS_JOB_FILES"; cp "$out"/serial-FM1.log "$out"/results.md "$OS_JOB_FILES"/; exit "$rc"
 fi
 python3 -u -I os/tests/t3000-repeat.py "$work/a.raw" "$keys" "$out" --minutes "$minutes" --seed "$seed" || rc=$?
