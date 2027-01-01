@@ -34,6 +34,10 @@ DEV_USER_CHECK = ("for i in $(seq 120); do s=$(systemctl show -P ActiveState rou
                   "[ \"$m\" = active ] || [ \"$m\" = failed ] && break; sleep 1; done; echo \"manager-wait $i\"; "
                   "echo \"manager $(systemctl show -P ActiveState user@${u:-0}.service)\"; "
                   "echo \"as-user $(systemd-run -M dev@ --user --wait -P -q sh -c 'id -un; echo $HOME' 2>&1 | tr '\\n' ' ')\"; "
+                  # The text console of a machine without a network (T3146): what stands on it.
+                  "for i in $(seq 30); do tr -d '\\0' < /dev/vcs3 | grep -q 'Back to the desktop.*#' && break; sleep 1; done; "
+                  "echo \"console $(systemctl show -P ActiveState getty@tty3.service) $(tr -d '\\0' < /dev/vcs3 | grep -q 'Back to the desktop.*#' "
+                  "&& echo shell || echo none)\"; "
                   "echo \"linger $(ls /var/lib/systemd/linger 2>&1 | tr '\\n' ' ')\"; "
                   "journalctl -b -o cat --no-pager -u rouge-dev-keys.service -u rouge-dev-user.service -u sshd.service 2>&1 | grep -v '^$' | tail -12")
 
@@ -41,7 +45,7 @@ DEV_USER_CHECK = ("for i in $(seq 120); do s=$(systemctl show -P ActiveState rou
 def dev_user_ok(out):
     kv_ = dict(l.split(" ", 1) for l in out.splitlines() if " " in l)
     return (kv_.get("unit") == "active success" and kv_.get("folder") == "open"
-            and kv_.get("manager") == "active" and kv_.get("as-user", "").split()[:2] == ["dev", "/home/dev"])
+            and kv_.get("manager") == "active" and kv_.get("console") == "active shell" and kv_.get("as-user", "").split()[:2] == ["dev", "/home/dev"])
 
 
 # D2: what the boot does with credentials left on the ESP (recorded). They
@@ -77,7 +81,8 @@ def t_dev():
     crit = ("Start 1 (key A in loader/credentials/rouge.dev.authorized_keys.cred on the ESP, written before the first "
             "start, nothing typed on the console): SSH as root with key A answers within 240 s of QEMU's start; a "
             "password login is refused; rouge-dev-user.service is active, /home/dev is open, dev's user manager is "
-            "active and `systemd-run -M dev@ --user` runs as dev in /home/dev. Start 2 (QEMU stopped and started "
+            "active and `systemd-run -M dev@ --user` runs as dev in /home/dev; terminal 3 has a root shell that says the way "
+            "back to the desktop (T3146). Start 2 (QEMU stopped and started "
             "again on the same disk, firmware variables and TPM, key B given as systemd's ssh.authorized_keys.root "
             "through SMBIOS): SSH with key A and with key B, each with the host key recorded at start 1 checked "
             "strictly; the account signed in again")

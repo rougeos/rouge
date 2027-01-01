@@ -86,7 +86,7 @@ rouge/image-policy.bst  # the policy and public TEST keys for the published TEST
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them
 test/setup-standin.bst    # a stand-in for the first start's setup program (T1757): TEST image only, never shipped
 test/installer-screen-standin.bst  # a stand-in for the installer's screens (T2512): TEST image only, never shipped
-test/dev.bst          # the TEST image's way in (T216) and 05-rouge-dev-front.rules, which lets dev change the screen in front (T1980)
+test/dev.bst          # the TEST image's way in (T216) and 05-rouge-dev-front.rules, which lets whoever is at the screen change what is in front (T1980), and the text console (T3146)
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only
 test/session.bst      # the TEST session (T208, T1915): rouge-session, anvil, a compositor that starts open; its person's parts move out of it first
 test/autologin.bst    # root signed in on the consoles (T1915): TEST image only
