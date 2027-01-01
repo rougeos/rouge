@@ -42,7 +42,8 @@ const permissions = fake(useAppPermissions, () => {
   ]);
   const [saving, setSaving] = useState<ReturnType<typeof useAppPermissions>["saving"]>();
   return {
-    status: "ready", identity, microphone, saving, isIncomplete: true, problem: undefined, refresh: () => {},
+    status: "ready", files: { apps: [], set: () => {} }, identity, microphone, saving, isIncomplete: true,
+    problem: undefined, refresh: () => {},
     set: (id, word, isAllowed) => {
       const watcher = watch(join(home, word), () => {
         watcher.close();
