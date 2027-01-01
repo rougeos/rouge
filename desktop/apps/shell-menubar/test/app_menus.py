@@ -361,6 +361,8 @@ def an_app(d):
         check("app-menus.escape", shut and len(w.ran()) == 4, {"shut": shut, "ran": w.ran()})
 
         follows(d, w)
+        # (What has run up to here: how much of it was follows' does not matter from now on.)
+        before = len(w.ran())
 
         d.front("Window b")
         settled(d)
@@ -368,16 +370,16 @@ def an_app(d):
         rows = d.rows()
         d.click(d.row("Bold"))
         d.is_shut("Window b")
-        wait_for(lambda: len(w.ran()) == 6, 5, 0.02)
+        wait_for(lambda: len(w.ran()) == before + 1, 5, 0.02)
         time.sleep(QUIET_S)
-        check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[5:] == ["b bold"], {"rows": rows, "ran": w.ran()})
+        check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[before:] == ["b bold"], {"rows": rows, "ran": w.ran()})
 
         # Another in front, by the key to the app's next window, with a menu of the first open.
         d.opens_menu("Text", "Bold")
         d.hold(LOGO, GRAVE)
         away = d.is_shut("Window a") and d.has("Text", "Edit")
         time.sleep(QUIET_S)
-        check("app-menus.another-in-front", bool(away) and w.ran()[6:] == [], {"away": bool(away), "ran": w.ran()[6:], "in front": d.in_front(), "open": d.open()})
+        check("app-menus.another-in-front", bool(away) and w.ran()[before + 1:] == [], {"away": bool(away), "ran": w.ran()[before + 1:], "in front": d.in_front(), "open": d.open()})
         # The same, and a press at once where its row was. (It is on the desktop by then, and leaves no window in front.)
         # Not seen to fail by a fault of its own: several things each see to it. The bar's menus are another window's, a
         # menu ends as it loses the keyboard, what was read of it counts no more, and the compositor refuses a press for
@@ -392,7 +394,7 @@ def an_app(d):
         gone = wait_for(lambda: d.open() == [], 5, 0.01)
         d.key(ENTER)
         time.sleep(1)
-        check("app-menus.where-its-row-was", bool(where) and bool(gone) and w.ran()[6:] == [], {"row": where, "gone": bool(gone), "ran": w.ran()[6:], "in front": d.in_front()})
+        check("app-menus.where-its-row-was", bool(where) and bool(gone) and w.ran()[before + 1:] == [], {"row": where, "gone": bool(gone), "ran": w.ran()[before + 1:], "in front": d.in_front()})
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
@@ -402,7 +404,7 @@ def an_app(d):
         d.key(ENTER)
         time.sleep(1)
         mine = d.is_shut("Window a") and d.has("Text", "Edit")
-        ran = w.ran()[6:]
+        ran = w.ran()[before + 1:]
         settled(d)
         d.opens_menu("Text", "Bold")
         its = d.rows()
