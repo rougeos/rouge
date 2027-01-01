@@ -627,7 +627,7 @@ impl Message for ToApp {
             ToApp::CursorPicture { width, height, scale, from, pixels, .. } => {
                 // Each part is exactly the one that its place makes it, so that no room is made for one that is none.
                 let from = *from as usize;
-                let part = CursorPicture::bytes(*width, *height, *scale).filter(|all| from < *all && from % CURSOR_PART == 0).map(|all| CURSOR_PART.min(all - from));
+                let part = CursorPicture::bytes(*width, *height, *scale).filter(|all| from < *all && from.is_multiple_of(CURSOR_PART)).map(|all| CURSOR_PART.min(all - from));
                 if part.is_some_and(|part| pixels.len() == part.div_ceil(3) * 4) { Ok(()) } else { Err(End::Broken("a pointer's picture out of range")) }
             }
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
