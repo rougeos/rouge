@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: check (free), build (paid), build-and-rebuild (paid), compare (free)
+        description: check (free), build (paid), build-and-rebuild (paid), compare (free), start (free)
         type: choice
-        options: [check, build, build-and-rebuild, compare]
+        options: [check, build, build-and-rebuild, compare, start]
         default: check
       target:
         type: choice
@@ -24,7 +24,7 @@ on:
         type: string
         required: false
       first:
-        description: compare, the id of the first run
+        description: compare, the id of the first run; start, of the run whose package to start
         type: string
         required: false
       second:
@@ -223,3 +223,39 @@ jobs:
       run: |
         for d in first second; do mkdir "$d/out" && tar -I zstd -xf "$d/result-$TARGET.tar.zst" -C "$d/out"; done
         python3 -I tools/chromium/compare.py "first/out/$TARGET/files" "second/out/$TARGET/files" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The built browser, started on a runner of its own architecture.
+  start:
+    name: start ${{ inputs.target }} (free runner)
+    needs: guard
+    if: ${{ inputs.stage == 'start' && github.repository == 'rougeos/rouge' }}
+    runs-on: ${{ inputs.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: chromium-result-${{ inputs.target }}
+        path: package
+        run-id: ${{ inputs.first }}
+        github-token: ${{ github.token }}
+    - name: Start the browser
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        mkdir package/out && tar -I zstd -xf "package/result-$TARGET.tar.zst" -C package/out
+        tools/chromium/start.sh "package/out/$TARGET/files" "$PWD/seen"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: chromium-start-${{ inputs.target }}
+        path: |
+          seen/*.png
+          seen/*.log
+        retention-days: 3
+        if-no-files-found: warn

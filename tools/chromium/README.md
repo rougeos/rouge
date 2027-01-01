@@ -50,6 +50,7 @@ Stage 3 fails, before anything is compiled, on: a source the archive lacks; a pr
 | `build` | paid | one target from nothing, packaged and kept 3 days |
 | `build-and-rebuild` | paid | the same, then the two one-line changes, each rebuilt |
 | `compare` | free | the kept results of two runs, bit for bit |
+| `start` | free | starts a kept package on a runner of its own architecture ([start.sh](start.sh)) |
 
 ```sh
 R=kit/t2736-chromium-build
