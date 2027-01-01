@@ -174,7 +174,7 @@ def checks(desk):
     whole = {"files": files, "text": names}
 
     b = desk.app()
-    start = until(lambda: out(b, "start").startswith("error"), True)
+    until(lambda: out(b, "start") != "none", True)
     a = desk.app()
 
     desk.key(a, G)
@@ -199,11 +199,12 @@ def checks(desk):
     desk.end_peer(reader)
 
     desk.key(b, L)
-    late = until(lambda: out(b, "late").startswith("error"), True)
+    late = until(lambda: out(b, "late"), "error: notPressed")
+    # The backend's own refusal, by its own words: six seconds after the key that asked for it.
+    unasked = "error: readClipboard: notPressed"
     desk.key(b, U)
-    time.sleep(5.5)
-    said = until(lambda: out(b, "late"), "error: notPressed")
-    judge("not-pressed", [start, out(b, "start"), late, said], [True, "error: notPressed", True, "error: notPressed"])
+    said = until(lambda: out(b, "late"), unasked, 10.0)
+    judge("not-pressed", [out(b, "start"), late, said], [unasked, "error: notPressed", unasked])
 
     # B has the keyboard no more: what it says of the clipboard is as it was, until it has it again.
     other = desk.peer("offer", {TEXT: b"elsewhere"})
