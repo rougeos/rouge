@@ -267,7 +267,7 @@ def activate(root, windowless):
             refused = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--files", str(outside)],
                                      cwd=APP, capture_output=True, text=True, timeout=10)
             check(f"files-lifetime.{mode}.outside-home", refused.returncode == 1
-                  and len(refused.stderr.splitlines()) == 1 and "this app opens only what is in Home" in refused.stderr
+                  and len(refused.stderr.splitlines()) == 1 and "this app opens only what is in Files" in refused.stderr
                   and str(root) not in refused.stdout + refused.stderr and unchanged(),
                   {"status": refused.returncode, "rows": rows(app)})
 
