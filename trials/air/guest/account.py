@@ -4,7 +4,7 @@ import os
 import subprocess
 
 from front import Stop, graphical_sessions
-from report import check, fact, hide
+from report import check, fact, hide, say
 from session import PASSWORD_FILE, Person, password, run, until
 
 # In the account's own runtime folder, so that it is this account's alone and goes with it: the
@@ -13,10 +13,12 @@ from session import PASSWORD_FILE, Person, password, run, until
 READS = "[Service]\nExecStartPost=busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true\n"
 
 
-def accounts(word, name, *more, env=None):
+def accounts(word, name, *more, env=None, why=False):
     p = subprocess.run(["rouge-accounts", word, name, *more], capture_output=True, text=True, timeout=600,
                        env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL)
-    return p.returncode  # what it says can hold a recovery key: never shown
+    if why and p.returncode:
+        say(word, p.stderr[-300:])  # of signout and wipe alone: create's answer holds a recovery key
+    return p.returncode
 
 
 def open_(name):
@@ -61,7 +63,7 @@ def close(name):
     """Ends the session, signs out and removes the account and all it holds: for the rehearsal. On a
     real computer the one who made the account takes it away."""
     run("rouge-session", "stop", name, timeout=60)
-    check("account: signed out", accounts("signout", name) == 0)
-    check("account: wiped", accounts("wipe", name) == 0 and run("id", name).returncode != 0)
+    check("account: signed out", accounts("signout", name, why=True) == 0)
+    check("account: wiped", accounts("wipe", name, why=True) == 0 and run("id", name).returncode != 0)
     left = [f"/home/{name}"] if os.path.ismount(f"/home/{name}") else []
     check("account: nothing of it is left mounted", not left, left)

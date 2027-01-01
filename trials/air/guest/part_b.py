@@ -18,6 +18,12 @@ class Terminal(App):
         super().__init__(desk, APP, "terminal")
         self.folder = self.person.user / "Projects"
 
+    def chord(self, action):
+        """Terminal's own shortcuts (apps/terminal/src/terminal.tsx): with Control they take Shift."""
+        if self.desk.shortcut == "meta":
+            return f"meta+{action}"
+        return f"ctrl+shift+{action}"
+
     def screens(self):
         return [k.removeprefix("terminal-screen-") for k in self.ids() if k.startswith("terminal-screen-")]
 
@@ -87,7 +93,7 @@ def shell_opens(box, app, ident):
 
 
 def account_shell(box, app):
-    got = app.said_by_shell('s=$(getent passwd "$(id -un)" | cut -d: -f7); [ -n "$s" ] && [ -x "$s" ] && echo true || echo false')
+    got = app.said_by_shell('{ s=$(getent passwd "$(id -un)" | cut -d: -f7); [ -n "$s" ] && [ -x "$s" ] && echo true || echo false; }')
     check("B.T2988: the account's name has a shell that is there in the environment", got == "true", got)
 
 
@@ -111,7 +117,7 @@ def resize(box, app):
 
 def new_tab(app, name):
     had = app.screens()
-    app.desk.key("mod+shift+t")
+    app.desk.key(app.chord("t"))
     until(lambda: app.screens() and app.screens() != had, 60, 1)
     time.sleep(2)
     app.desk.key("ctrl+u")

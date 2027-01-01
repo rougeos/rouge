@@ -118,9 +118,16 @@ try:
     secret.unlink()
     guest("chown root:root /run/rouge-apps-test-password && chmod 600 /run/rouge-apps-test-password && "
           "printf 'qa\\n' > /run/rouge-apps-test-account && chmod 644 /run/rouge-apps-test-account")
+    # The computer's own administrator, closed: without one, qa could not be wiped.
+    guest("NEWPASSWORD=$(head -c 18 /dev/urandom | base64) rouge-accounts create other --admin --size 1G >/dev/null 2>&1", timeout=600)
     for what in whats:
         if what == "stops":
             stops()
+        elif what == "command":
+            batch(["account-open"])
+            guest("install -d -o qa -g qa /home/qa/config/desktop && echo '{\"shortcutKey\":\"command\"}' > /home/qa/config/desktop/keyboard.json && "
+                  "chown qa:qa /home/qa/config/desktop/keyboard.json && sleep 3")
+            batch(["a", "b", "clean"])
         else:
             batch((what.partition("=")[2] or "account-open,a,b,clean").split(","))
     batch(["account-close"])

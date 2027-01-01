@@ -153,6 +153,9 @@ def main():
         if desk:
             desk.input.close()
             say("input devices taken away")
+    if person and os.path.ismount(person.home):
+        s = os.statvfs(person.home)
+        fact(f"{a.part}: the account's folder holds GiB", round((s.f_blocks - s.f_bfree) * s.f_frsize / 2**30, 2))
     c = report.COUNTS
     report.line("PART", a.part, {"seconds": round(time.monotonic() - began), **c})
     sys.stdout.flush()

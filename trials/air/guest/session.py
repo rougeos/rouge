@@ -109,6 +109,9 @@ class Desk:
         info = self.ask("info")
         self.info = info
         self.shortcut = "ctrl" if info.get("shortcut_key") in (None, "control", "ctrl") else "meta"
+        self.layout = self.ask("lock_state").get("layout")
+        if self.layout and not str(self.layout).lower().startswith(("us", "english (us")):
+            raise Stop(f"the keyboard layout is {self.layout!r}: this batch types as on a US one")
         self.input = devices_of(self.front.check)
         self.pictures = 0
 

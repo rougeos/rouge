@@ -33,10 +33,14 @@ def one(box, short, ident, word):
     desk.shot(f"A-{short}")
     fact(f"A.{short}.memory after 10 s", measure.memory(app))
     fact(f"A.{short}.render nodes open", measure.gpu(app))
-    desk.key("mod+q")
+    # Terminal's Quit takes Shift where the shortcut key is Control.
+    quit_chord = "ctrl+shift+q" if short == "terminal" and desk.shortcut == "ctrl" else f"{desk.shortcut}+q"
+    desk.key(quit_chord)
     gone = until(lambda: not desk.windows(ident), 20)
-    if not check(f"A.{short}.quit: Quit closes its window", gone, ""):
+    if not check(f"A.{short}.quit: Quit closes its window", gone, quit_chord):
         desk.shot(f"A-{short}-not-quit")
+        desk.key("mod+w")
+        fact(f"A.{short}: Close Window closes it", bool(until(lambda: not desk.windows(ident), 10)))
     time.sleep(1)
     warned, crash = measure.app_lines(app, since)
     failed = measure.failed_units(app)
@@ -48,6 +52,7 @@ def one(box, short, ident, word):
 def run(box):
     fact("A.machine", {"arch": os.uname().machine, "page size": os.sysconf("SC_PAGESIZE"),
                        "renderer": {k: box.desk.info.get(k) for k in ("backend", "renderer", "output")},
+                       "layout": box.desk.layout, "shortcut key": box.desk.shortcut,
                        "points": [box.desk.width, box.desk.height], "scale": box.desk.scale})
     for short, ident, word in APPS:
         if box.only and short not in box.only:
