@@ -153,8 +153,9 @@ const result = await copyWithoutReplacing(
   that was opened, so what is copied is what was compared, whatever happens to the name meanwhile.
 - Its permissions, its modification date, its attributes and its access list come with it: see
   [What comes with a copy](#what-comes-with-a-copy).
-- **A file with holes** (a disk image) takes no more room as a copy, where the destination has holes
-  too: blocks of zeros are not written. Its size is read through, and `completedBytes` counts it.
+- **A file with holes** (a disk image) takes no more room as a copy on Linux, where the destination
+  has holes too: blocks of zeros are not written. Its size is read through, and `completedBytes` counts
+  it. macOS gives room to what is skipped: a copy that is written there can take the whole size.
 
 **`onProgress`** is called at most every 100 ms and at each change of `phase`:
 

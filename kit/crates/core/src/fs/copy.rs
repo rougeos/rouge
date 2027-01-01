@@ -711,6 +711,7 @@ mod sys {
 #[cfg(test)]
 mod tests {
     use super::super::tests::Scratch;
+    #[cfg(target_os = "linux")]
     use super::super::copy_attributes;
     use super::*;
     use std::fs;
@@ -840,9 +841,12 @@ mod tests {
         fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
-    /// Names and values of a person's file; one name is no text, one value empty.
+    /// A name that is no text; macOS takes none.
+    const ODD_NAME: &[u8] = if cfg!(target_os = "linux") { b"user.\xff" } else { "user.\u{e9}".as_bytes() };
+
+    /// Names and values of a person's file; one value is empty.
     const ATTRIBUTES: [(&[u8], &[u8]); 4] =
-        [(b"user.xdg.origin.url", b"https://example.org/film"), (b"user.\xff", b"\0\x01"), (b"user.xdg.tags", b""), (b"user.comment", &[7; 500])];
+        [(b"user.xdg.origin.url", b"https://example.org/film"), (ODD_NAME, b"\0\x01"), (b"user.xdg.tags", b""), (b"user.comment", &[7; 500])];
 
     #[test]
     fn a_copy_has_the_attributes_of_its_file() {
@@ -1095,6 +1099,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_file_with_holes_takes_no_more_room_as_a_copy() {
         const SIZE: u64 = 64 << 20;
