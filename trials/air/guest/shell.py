@@ -51,6 +51,10 @@ class Shell:
         got = self.call(self.address, self.dest, path, "org.a11y.atspi.Component", "GetExtents", "u", "1")
         return got[0] if got else None
 
+    def focused(self, path):
+        got = self.call(self.address, self.dest, path, ACCESSIBLE, "GetState")
+        return bool(got and got[0][0] & (1 << 12))  # ATSPI_STATE_FOCUSED
+
     def walk(self, path, depth=0):
         yield path
         if depth < 12:

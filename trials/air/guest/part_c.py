@@ -80,6 +80,8 @@ def windows(box, app):
     desk.key("mod+n")
     until(lambda: len(desk.windows(APP)) == 2, 20)
     time.sleep(2)
+    app.press("files-sidebar-Downloads")
+    time.sleep(2)
     resize(desk, 60, 40)
     before = sizes(desk)
     if not check("C.windows: two windows of two sizes", len(before) == 2 and before[0][1:] != before[1][1:], before):
@@ -142,9 +144,23 @@ def open_folder(box, app):
         desk.shot("C-dock-card")
         desk.key("esc")
         return
-    fact("C.dock: places", {"dock": shell.extents(tile[0]), "card's surface": shell.extents(button[0]), "button": shell.extents(button[1])})
-    x, y = dock_place(desk, shell, *button, dock=tile[0])
-    desk.click(x, y)
+    focused = False
+    for _ in range(12):
+        if shell.focused(button[1]):
+            focused = True
+            break
+        desk.key("tab")
+        time.sleep(0.3)
+    if focused:
+        fact("C.dock: Open Folder pressed by", "the keyboard")
+        desk.key("ret")
+    else:
+        # Centred over its tile, 8 points above it.
+        middle, _ = dock_place(desk, shell, *tile)
+        top = desk.usable[1] + desk.usable[3] - 28 + shell.extents(tile[1])[1]
+        card, (bx, by, bw, bh) = shell.extents(button[0]), shell.extents(button[1])
+        fact("C.dock: Open Folder pressed by", {"the pointer": {"card": card, "button": [bx, by, bw, bh], "tile": [middle, top]}})
+        desk.click(middle - card[2] / 2 + bx + bw / 2, top - 8 - card[3] + by + bh / 2)
     came = until(lambda: desk.windows(APP), 30)
     time.sleep(2)
     titles = [w.get("title") for w in desk.windows(APP)]

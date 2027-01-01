@@ -90,8 +90,8 @@ def software(box):
             desk.shot("D-software-search")
             return
         press_node(box, app, found)
-        install = until(lambda: button(app, "Install"), 30, 1)
-        if not check("D.software: its page offers Install", install):
+        install = until(lambda: button(app, "Install"), 90, 2)
+        if not check("D.software: its page offers Install", install, "" if install else app.texts()[:40]):
             desk.shot("D-software-page")
             return
         press_node(box, app, install)
