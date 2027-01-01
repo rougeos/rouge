@@ -334,7 +334,6 @@ async fn connect(tx: Sender<Heard>) -> zbus::Result<Connection> {
             }
         }
         let _ = tx.send(Heard::BusEnded).await;
-        let _ = tx.send(Heard::BusEnded).await;
     });
     Ok(conn)
 }
