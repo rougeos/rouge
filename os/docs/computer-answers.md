@@ -22,9 +22,7 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 | Time zone | `org.freedesktop.timedate1`, `SetTimezone` | `localtime`, a link |
 | Name | `org.freedesktop.hostname1`, `SetStaticHostname` | `hostname` |
 
-`/etc` is new at every start, so a drop-in for each service (`50-rouge-computer.conf`) names the folder instead. Reading needs no right.
-
-**Who may change them** (T2960) is said by `60-rouge-computer.rules`, with a yes or a no at once and never a password: the time zone by the person whose session is on the screen, the name and the language and keyboard of the sign-in screen only by such a person who is an administrator. Before there is an account, the setup screens may set all four, by a rule of their own. Nobody else but root may.
+`/etc` is new at every start, so a drop-in for each service (`50-rouge-computer.conf`) names the folder instead. Reading needs no right. Setting asks for an administrator, as before.
 
 **A computer that was never named** is `rouge-` and four hex digits, such as `rouge-d60f`: systemd fills each `?` of `rouge-????` from a hash of the machine ID, so the name is the same after every start and holds nothing of the person or the device (T1946). The image says it twice: `DEFAULT_HOSTNAME` in `os-release`, which hostnamed answers with (`DefaultHostname`, and the name once a set one is taken back), and `/etc/hostname`, without which the computer would be named anew at every start (the initramfs's systemd names it from a random ID before the machine's is there, and the system keeps a name it finds). The ID comes from the TPM, so the same computer installed again has the same name until its TPM is cleared; with no TPM it is made at the first start and kept, so a new installation has a new name. In a start where an expected TPM does not answer, the name is another for that start. Nothing checks the network for a computer that already has the name: four digits are 65,536 names.
 
