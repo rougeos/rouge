@@ -16,9 +16,20 @@ import { useVisiblePictures } from "./useVisiblePictures.ts";
 // Constants.
 //
 
-const LOCALE = languageTag(currentLanguage());
-const MODIFIED = new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const OTHER_YEAR = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" });
+// A date in the app's language as it is now: one formatter for each language, made when first asked.
+const dates = (options: Intl.DateTimeFormatOptions) => {
+  const made = new Map<string, Intl.DateTimeFormat>();
+  return {
+    format(date: Date) {
+      const language = languageTag(currentLanguage());
+      const formatter = made.get(language) ?? new Intl.DateTimeFormat(language, options);
+      made.set(language, formatter);
+      return formatter.format(date);
+    },
+  };
+};
+const MODIFIED = dates({ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const OTHER_YEAR = dates({ dateStyle: "medium" });
 
 interface ListEntry extends FolderEntry {
   readonly details?: EntryDetails | "unknown" | "busy";

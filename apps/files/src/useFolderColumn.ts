@@ -1,4 +1,5 @@
 import { useContext, useLayoutEffect, useMemo, useRef } from "react";
+import { useLocale } from "@rouge-kit/intl";
 import { controller } from "@rouge-kit/react";
 import type { FolderSnapshot } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
@@ -14,7 +15,9 @@ export const useFolderColumn = controller(function useFolderColumn(
 ) {
   const cache = useContext(FolderCacheContext);
   const { snapshot, byteTitle } = useFolder(path);
-  const { rows, byName } = useMemo(() => folderRows(snapshot?.error ? undefined : snapshot, direction, ""), [snapshot, direction]);
+  // The names are in the order of the app's language, which can change.
+  const { language } = useLocale();
+  const { rows, byName } = useMemo(() => folderRows(snapshot?.error ? undefined : snapshot, direction, ""), [snapshot, direction, language]);
 
   // A queued gesture can outlive this pane, its directory or the visit
   // it was shown beside. Navigation checks the visit before updating it.
