@@ -119,6 +119,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   // until the next navigation. A ref: the visit renders at once, before state
   // set beside it, and the strip must not be narrower for even that frame.
   const room = useRef<{ path: string; panes: number }>(undefined);
+  const isByKey = useRef(false);
   const [focusedPane, setFocusedPane] = useState<string>();
   // A delayed arrow must not reach a new pane mounted at the same path.
   const neighbors = new Map<string, () => void>();
@@ -147,7 +148,8 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const panes = paths.length + (entry && !folder ? 1 : 0);
   const visit: NavigationController["go"] = (target, keys) => {
     if (!isBusy) {
-      room.current = { path: target, panes };
+      // An arrow moves the strip as it always has: it must bring the column it goes to into view.
+      room.current = isByKey.current ? undefined : { path: target, panes };
       onVisit(target, keys);
     }
   };
@@ -164,7 +166,9 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
     } else if (index > parts.length && folder) {
       onOpen([folder]);
     } else {
+      isByKey.current = true;
       neighbors.get(target)?.();
+      isByKey.current = false;
     }
   };
   // A folder shows its pane on selection, and Open moves into it. Files go to their apps.
@@ -188,6 +192,9 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   // Only a visit moves the keyboard: to the column of the folder it came to.
   const focused = useRef(path);
   useLayoutEffect(() => {
+    if (room.current?.path !== path) {
+      room.current = undefined;
+    }
     if (focused.current !== path && activePaneRef.current) {
       focused.current = path;
       void native.focusFirst(activePaneRef.current);

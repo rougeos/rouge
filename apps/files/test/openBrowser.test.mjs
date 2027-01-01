@@ -610,4 +610,8 @@ test("columns: the strip is no narrower until the next navigation", async t => {
   assert.equal(trail(), 3 * 235, "a selection is no navigation");
   await b.command();
   assert.equal(trail(), undefined);
+  await c.press(1, within[0].name);
+  await act(() => b.ui.host("files-columns-1-pane").onKeyDown({ key: "ArrowLeft" }));
+  assert.equal(b.browser.get().path, "");
+  assert.equal(trail(), undefined, "an arrow keeps no room: its column must come into view");
 });

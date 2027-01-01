@@ -191,19 +191,29 @@ def columns(app, home, log):
 
 
 def to_start(app):
-    """The strip back at its first column: one scrolled out of view lies under the sidebar."""
-    strip = node(app, "files-columns").get("bounds")
-    pointer("move", int(strip[0] + strip[2] / 2), int(strip[1] + strip[3] / 2))
-    pointer("hscroll", -4000)
-    app.inspect.idle(5)
-    time.sleep(0.6)
+    """The window back in the Files folder by the Left key, its first column in view: one scrolled
+    out of view lies under the sidebar."""
+    def there():
+        found = node(app, "files-columns-0-pane")
+        strip = node(app, "files-columns")
+        return focused(app) == ["files-columns-0"] and found and found["bounds"][0] >= strip["bounds"][0]
+    for _ in range(6):
+        if there():
+            return
+        key("Left")
+        wait_for(there, 3)
+    raise AssertionError(["the first column did not come back", focused(app)])
 
 
 def in_columns(app, home, log):
     """What a column does right after the press that made its folder the window's, what a column of
     another folder does, and where the strip and the lists stand. Follows `columns`."""
-    # The window is in Albums, with Side.png chosen. A right press at once, in a column just pressed.
     to_start(app)
+    if not node(app, "files-columns-1-" + PICTURE):
+        point(app, "files-columns-0-Music")
+        wait_for(lambda: node(app, "files-columns-1-" + PICTURE))
+    # A right press at once, in a column just pressed.
+    time.sleep(0.6)
     point(app, "files-columns-1-" + PICTURE)
     pointer("rclick")
     check("files-open.columns-right-press-at-once", wait_for(lambda: node(app, "files-columns-1-context-menu-rename"), 20),
@@ -225,7 +235,7 @@ def in_columns(app, home, log):
     key("Escape")
     wait_for(lambda: not node(app, "files-columns-0-edit"))
     # A scrolled column keeps its place when the window leaves its folder and comes back.
-    to_start(app)
+    time.sleep(0.6)
     double(app, "files-columns-0-Music")
     wait_for(lambda: node(app, "files-columns-1-Albums"))
     double(app, "files-columns-1-Albums")
@@ -248,33 +258,21 @@ def in_columns(app, home, log):
         app.inspect.call("appearance", dark=dark)
         app.inspect.idle(5)
         capture(app, f"open-columns-{'dark' if dark else 'light'}")
-    # The pressed column is the last one in view: the preview scrolls the strip, and the second press
-    # lands on a row of it. That row is not opened.
+    # The third column is the last one in view. A press on a folder there shows its column and the
+    # strip scrolls, so the second press lands on a row of that column. Neither is opened.
     to_start(app)
+    time.sleep(0.6)
     double(app, "files-columns-0-Music")
     wait_for(lambda: node(app, "files-columns-1-Albums"))
     double(app, "files-columns-1-Albums")
-    wait_for(lambda: node(app, "files-columns-2-Side.png"))
-    # Back to the top of that column's list, which kept its place.
-    x, y = centre(app, "files-columns-2-Z12.txt")
-    pointer("move", int(x), int(y))
-    pointer("scroll", -4000)
-    app.inspect.idle(5)
-    time.sleep(0.6)
-    point(app, "files-columns-2-Side.png")
-    time.sleep(0.6)
-    x, y = centre(app, "files-columns-2-Live")
-    pointer("move", int(x), int(y))
-    pointer("hscroll", -4000)
-    app.inspect.idle(5)
+    wait_for(lambda: node(app, "files-columns-2-Live"))
     time.sleep(0.6)
     before = node(app, "files-columns-2-Live").get("bounds")
     count = len(received(log))
     double(app, "files-columns-2-Live")
     got = after(log, count, 20)
     there = node(app, "files-columns-2-Live").get("bounds")
-    # The second press chose the row it landed on, in the column the first one showed.
-    landed = selected(app, "files-columns-3", "Deep.png")
+    landed = node(app, "files-columns-3-Deep.png") and selected(app, "files-columns-3", "Deep.png")
     check("files-open.columns-second-press-elsewhere", there != before and landed and got == [],
           [got, before, there, landed])
 
