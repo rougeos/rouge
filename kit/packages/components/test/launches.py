@@ -1565,7 +1565,7 @@ def from_bus(work):
     # Kept, its serving thread gone: within its first wait with no call, and by a panic in a call.
     kept_gone_early = App(ID + "KeptGoneEarly", "from-bus-kept-gone-early", QUIET_MS, extra={"KIT_TEST_SERVING_ENDS": "1"}, is_kept=True)
     kept_panics = App(ID + "KeptPanics", "from-bus-kept-panics", extra={"KIT_TEST_PANIC_IN_CALL": "1"}, is_kept=True)
-    # An app that opens only what is in Home (T630).
+    # An app that opens only what is in Files (T630).
     account = an_account(work, "from-bus-within-paths")
     in_home = App(ID + "InHome", "from-bus-in-home", extra={"HOME": f"{account}/linked"}, kit={"opensWithin": "home"})
     # The one app that may declare links, by its id (declaration.mjs, LINK_SCHEMES): T646.
@@ -1680,7 +1680,7 @@ def from_bus(work):
               {"refused": said[-160:], "before": before, "went_on": bool(went_on), "window": has_window, "answers": answers,
                "starts": files.lines(files.starts), "stderr": files.lines(files.err)[-5:]})
 
-        # An app that opens only what is in Home, not running (T630): two opens outside it, the
+        # An app that opens only what is in Files, not running (T630): two opens outside it, the
         # second a while after the first, are refused with no window and none of the app's code run,
         # half a second after the second either; then one in Home is its one launch. The app's whole
         # history is read at the end: nothing in it is older than that call.
