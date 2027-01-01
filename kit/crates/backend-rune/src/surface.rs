@@ -1852,13 +1852,24 @@ mod tests {
         (rt, hold)
     }
 
+    /// The pointer moved, and the frame that hands that on.
+    fn moves(rt: &mut rune::Runtime<Host>, x: f32, y: f32) {
+        rt.pointer_move(x, y);
+        rt.frame(0.016);
+    }
+
+    fn presses(rt: &mut rune::Runtime<Host>, x: f32, y: f32) {
+        rt.pointer_down(x, y);
+        rt.frame(0.016);
+    }
+
     /// The app's own names may end as a page's does: only its own box and caret are this surface's.
     #[test]
     fn another_surface_over_a_pages_is_not_the_pages_own() {
         let (mut rt, _hold) = pointed("web", Some("a-web"));
-        rt.pointer_move(50.0, 50.0);
+        moves(&mut rt, 50.0, 50.0);
         assert!(is_picture_shown("web"));
-        rt.pointer_move(96.0, 50.0);
+        moves(&mut rt, 96.0, 50.0);
         assert!(!is_picture_shown("web"), "the box hangs over the other surface");
     }
 
@@ -1866,23 +1877,23 @@ mod tests {
     fn a_picture_is_the_arrow_once_the_pointer_moves_with_a_press_that_drags_nothing() {
         use rune_core::input_scope::press_activation::{PlatformActivation, scope};
         let (mut rt, _hold) = pointed("front", None);
-        rt.pointer_move(50.0, 50.0);
+        moves(&mut rt, 50.0, 50.0);
         assert!(is_picture_shown("front"));
         // The press that brings the window forward.
         let _front = scope(PlatformActivation::Activating);
-        rt.pointer_down(50.0, 50.0);
-        rt.pointer_move(197.0, 50.0);
+        presses(&mut rt, 50.0, 50.0);
+        moves(&mut rt, 197.0, 50.0);
         assert!(!is_picture_shown("front"), "its box hangs over the edge, and nothing says where it is");
     }
 
     #[test]
     fn a_picture_that_was_covered_waits_for_the_pointer() {
         let (mut rt, _hold) = pointed("covered", None);
-        rt.pointer_move(50.0, 50.0);
+        moves(&mut rt, 50.0, 50.0);
         assert!(is_picture_shown("covered"));
         element(1, "kit-1", "covered", [0.0; 4], true);
         assert!(!is_picture_shown("covered"), "something of ours was open over it");
-        rt.pointer_move(51.0, 50.0);
+        moves(&mut rt, 51.0, 50.0);
         assert!(is_picture_shown("covered"));
     }
 
