@@ -99,8 +99,8 @@ page's cursor is forgotten, so that it does not show on the way back over someth
 **A page's own picture** (`cursor: url(…)`) is shown too, from 1 to 128 points a side (256 pixels; `image-set` for a
 sharper one), but only where the whole of it lies over the web view: near an edge of the view, over anything of
 ours drawn on it, where the view is clipped, and while a menu, popover or dialog of the app is open, it is our
-arrow. So is it after the view moves or changes size, until the pointer moves. A picture larger than 32 points that would cross the
-view's edge is refused by the engine itself, as in a browser: the next cursor of the page's list is shown there. One that cannot be loaded or is too
+arrow. So is it after the view moves or changes size, until the pointer moves. At the view's own edges the engine refuses such a
+picture itself, as a browser does, and the next cursor of the page's list is shown there. One that cannot be loaded or is too
 large shows the next cursor of the page's own list, as in a browser. A page changes it at most once in 33 ms. A
 page's own popup (a `select`'s list) shows no picture.
 

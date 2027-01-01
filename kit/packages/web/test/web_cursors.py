@@ -427,6 +427,11 @@ def own(run):
         ok, seen = run.arrow(point, ground=ground)
         check(f"web.cursor.own.{name}.{at}", ok, seen)
 
+    def named(name, point):
+        """Our arrow by its name alone: its shadow reaches over another ground there."""
+        seen = run.watch(point)
+        check(f"web.cursor.own.{name}.{at}", seen[-1] == "default", {"shown": seen})
+
     picture("picture", run.box("own"))
     picture("sharp-picture", run.box("own-sharp"), SHARP)
     picture("along-the-bottom", run.box("own-strip"))
@@ -438,15 +443,16 @@ def own(run):
              ("right", (right - 0.5, 500), (right + 3, 500)), ("bottom", (200, bottom - 0.5), (200, bottom + 3)))
     for name, inside, outside in edges:
         picture(f"at-the-{name}-edge", run.at(*inside))
-        # By name alone: the arrow's shadow reaches beyond the page there, over another ground.
-        ok, seen = run.to(run.at(*outside), "default", 3)
-        check(f"web.cursor.own.past-the-{name}-edge.{at}", ok, {"shown": seen})
+        # The engine refuses a picture that crosses the view's edge too, and gives the page's next cursor
+        # (`pointer`); ours is the arrow until it says so. Either, and no picture, which has no name.
+        seen = run.watch(run.at(*outside))
+        check(f"web.cursor.own.past-the-{name}-edge.{at}", seen[-1] in ("default", "pointer"), {"shown": seen})
         ok, seen = run.holds(OWN, run.at(*inside))
         check(f"web.cursor.own.back-from-the-{name}-edge.{at}", ok, {"(pixels off, cursor)": seen})
 
     # Something of ours drawn over the page (16 points at (500, 500)), under a corner of the box only.
     picture("beside-what-is-drawn-over-it", run.at(420, 500))
-    arrow("over-what-is-drawn-over-it", run.at(490, 490))
+    named("over-what-is-drawn-over-it", run.at(490, 490))
 
     # Off the page to an element of ours: that element's cursor, and no picture on the way back.
     picture("before-leaving", run.box("own"))
@@ -501,7 +507,7 @@ def own(run):
     picture("before-a-clip", run.box("do-clip"))
     time.sleep(2.0)
     picture("beside-the-clip", run.at(340, 500))
-    arrow("over-the-clip", run.at(390, 500))
+    named("over-the-clip", run.at(390, 500))
     run.move(run.box("do-reset"))
     time.sleep(2.0)
     picture("unclipped", run.at(390, 500))
@@ -511,8 +517,10 @@ def own(run):
     picture("before-leaving-the-page", point)
     left = wait_for(lambda: out(run.app, "title") == "left", 10)
     # The screen alone is read: the pointer does not move.
-    ok, off = run.shows("default", point, 6, ground=GROUND_RGB)
-    check(f"web.cursor.own.none-after-the-page-went.{at}", bool(left) and ok, {"went": bool(left), "arrow's pixels off": off})
+    ok, off = run.shows("default", point, 6)
+    screen, px, py = run.pixels(point)
+    check(f"web.cursor.own.none-after-the-page-went.{at}", bool(left) and ok,
+          {"went": bool(left), "arrow's pixels off": off, "there": screen.at(px + 8, py + 8), "beside": screen.at(px - 30 * run.scale, py)})
 
 
 def at_scale(scale, base, work):
