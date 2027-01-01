@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T07:52Z
+updated: 2027-01-01T10:02Z
 parent: T741
 ---
 
@@ -53,3 +53,5 @@ T2300 is the same for apps from the store, made with other toolkits. This task i
 - 2027-01-01T07:52Z checked: An app in a sandbox cannot say menus for another app's window, and cannot read or press another app's menus: each tried and refused
 - 2027-01-01T07:52Z checked: Both outside readings of the compositor's opening are read and judged before it lands
 - 2027-01-01T07:52Z On main in the small build after the 89th (58d9383cfd), green on both processors. Left: its commands in the launcher, and Terminal's Edit, Clear History, both seen on image 39 with the base's lines.
+- 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).
+- 2027-01-01T10:02Z On main with image 39 (523e09fb31), after a full run with every job green. Left: seen on an image, Terminal, Edit, Clear History.
