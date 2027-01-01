@@ -110,7 +110,7 @@ class Trial:
         return sorted(id[len(PREFIX):] for id, n in self.nodes().items() if id.startswith(PREFIX) and "selected" in (n.get("states") or []))
 
     def selected_file(self):
-        return sorted(id for id, n in self.nodes().items() if id.startswith("file-") and "selected" in (n.get("states") or []))
+        return sorted(id for id, n in self.nodes().items() if id.startswith("files-") and "selected" in (n.get("states") or []))
 
     def key(self, code):
         ask(self.host.ctl, {"cmd": "test_key", "code": code})
@@ -183,7 +183,7 @@ def cancel(t):
     said = t.outcome()
     back, how = t.back()
     check("open-with-files.escape-cancels", said == {"kind": "canceled"} and not t.got("Alpha") and not t.got("Beta") and t.kept() == "", (said, t.kept()))
-    check("open-with-files.focus-back-to-the-row", back and t.selected_file() == ["file-lease"], how)
+    check("open-with-files.focus-back-to-the-row", back and t.selected_file() == ["files-lease"], how)
 
 
 def once(t):
