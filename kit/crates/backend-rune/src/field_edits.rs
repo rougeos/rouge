@@ -6,7 +6,8 @@
 //! edit done (the `ed` operation). A menu takes the focus while it is open, so the field it opened
 //! over stays the one the edits go to, and has the focus again when the menu closes.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 
 use kit_core::props::Props;
 use kit_core::protocol::{Event, FieldEdit};
@@ -31,6 +32,9 @@ pub(crate) struct FieldEdits {
     pub(crate) kept: Option<NodeId>,
     /// What had the focus at the app's last batch: looked up again only once the focus has moved.
     had_focus: Option<NodeId>,
+    /// What took the key of the element that had the keyboard as that one was removed: none of
+    /// these has had it, though the renderer says that key until it has drawn ([`frame_drawn`]).
+    strangers: RefCell<HashSet<NodeId>>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 7])>>,
     /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
@@ -101,6 +105,12 @@ pub(crate) fn tell(h: &Host) {
     });
 }
 
+/// Called after each drawn frame: the renderer has put the keyboard where it belongs, and what it
+/// says from now on is of the elements there now.
+pub(crate) fn frame_drawn(h: &Host) {
+    h.field_edits.strangers.borrow_mut().clear();
+}
+
 /// Called after each drawn frame: scrolls a multi-line field that was just edited to its caret, by the
 /// smallest move. After a key the renderer does it, and only then.
 pub(crate) fn show_caret(rt: &Runtime<Host>) {
@@ -141,6 +151,14 @@ impl Host {
         (self.off(id) as u64) << 1 | u64::from(is_around)
     }
 
+    /// A batch removed the element that had the keyboard, and the renderer still says `key`: what
+    /// has that key now is another element, which has not had it (T3113).
+    pub(crate) fn lost_keyboard(&self, key: &str) {
+        let tree = self.tree();
+        let now = tree.nodes.iter().filter(|(_, n)| n.key == key).map(|(id, _)| *id);
+        self.field_edits.strangers.borrow_mut().extend(now);
+    }
+
     /// Called with each batch of the app's: `current` is what has the focus now. When that is
     /// switched off it keeps the keyboard, until the focus moves (view.rs).
     pub(crate) fn keeps_keyboard(&mut self, current: Option<&str>) {
@@ -150,7 +168,7 @@ impl Host {
             let is_still = |id: &NodeId| tree.nodes.get(id).is_some_and(|n| n.key == key) && tree.root_of(*id) == Some(self.root);
             self.field_edits.had_focus.filter(is_still).or_else(|| tree.find_key_in(self.root, key))
         });
-        let kept = id.filter(|id| tree.is_disabled_within(*id));
+        let kept = id.filter(|id| tree.is_disabled_within(*id) && !self.field_edits.strangers.borrow().contains(id));
         drop(tree);
         self.field_edits.had_focus = id;
         self.field_edits.kept = kept;
