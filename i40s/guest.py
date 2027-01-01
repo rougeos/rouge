@@ -17,7 +17,7 @@ g = runpy.run_path(f"{HERE}/g38.py")
 g["guest_lib"].test_machine_only()
 must, ask, nodes, become = g["must"], g["ask"], g["nodes"], g["become"]
 USER, HOME = g["USER"], g["HOME"]
-APPS = ("com.rougeos.Settings", "com.rougeos.Files")
+APPS = ("com.rougeos.Settings", "com.rougeos.Files", "com.rougeos.Store")
 RE = "/usr/libexec/rouge-environments/rouge-env"
 
 
@@ -84,7 +84,8 @@ def ui():
                           for w in ask(control, {"cmd": "windows"})["windows"] if w.get("mapped")]
     except Exception as e:  # noqa: BLE001
         out["errors"].append(f"windows: {e!r}")
-    for name, path in (("shell", f"{run}/g38.sock"), ("Settings", f"{run}/observe-Settings.sock"), ("Files", f"{run}/observe-Files.sock")):
+    for name, path in (("shell", f"{run}/g38.sock"), ("Settings", f"{run}/observe-Settings.sock"), ("Files", f"{run}/observe-Files.sock"),
+                       ("Software", f"{run}/observe-Store.sock")):
         if not os.path.exists(path):
             continue
         try:

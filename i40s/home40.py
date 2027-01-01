@@ -294,8 +294,124 @@ def h8():
     verdict("T3064 installed by a job of the apps service, focus kept: the switch comes", back, said=said[-200:], focus=focus())
 
 
+def h9():
+    """T3064, as a person does it: Software's Install, with Settings on an environment's page."""
+    ZED_ID = "dev.zed.Zed"
+
+    def there(app=CODE):
+        p.ui()
+        return bool(p.node(f"{ENVS}-{app}"))
+
+    def windows():
+        return [(w["app_id"], w["focused"]) for w in p.u["windows"]]
+
+    def listed(app):
+        out = p.sh("varlinkctl call --json=short $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.List '{}' | grep -c '\"id\":\"%s\"'" % app, check=False)
+        return out.strip().splitlines()[-1:] not in ([], ["0"])
+
+    def store(nid=None, text=None, role=None):
+        return next((n for n in p.nodes("Software") if (nid is None or n[0] == nid) and (text is None or (n[2] or "").strip("\u2068\u2069") == text)
+                     and (role is None or n[1] == role)), None)
+
+    def hit(n):
+        w = p.window("com.rougeos.Store")
+        p.d.click(*p.point(w, n))
+        time.sleep(1.5)
+        p.ui()
+
+    p.open_settings()
+    p.open_environment(S["Alpha"]["id"])
+    verdict("a) before: Settings is on the environment's page with no switch", not there(), windows=windows())
+    p.sh("busctl --user --timeout=60 call com.rougeos.Store /com/rougeos/Store org.freedesktop.Application Activate 'a{sv}' 0")
+    p.until("Software's window", lambda u: p.window("com.rougeos.Store") and store("software-search"), 90)
+    time.sleep(5)
+    p.ui()
+    if not p.window("com.rougeos.Store")["focused"]:
+        p.dock("com.rougeos.Store")
+    say("Software in front:", windows())
+    hit(store("software-search"))
+    p.type("visual studio code")
+    end = time.monotonic() + 180
+    while time.monotonic() < end and not store(text="Visual Studio Code"):
+        time.sleep(5)
+        p.ui()
+    p.shot("sw-search")
+    for _ in range(3):
+        if store(text="Install", role="button"):
+            break
+        n = store(text="Visual Studio Code")
+        say("the result pressed:", n)
+        hit(n)
+        time.sleep(5)
+        p.ui()
+    p.shot("sw-page")
+    button = store(text="Install", role="button")
+    say("Software's Install button:", button)
+    hit(button)
+    time.sleep(3)
+    p.ui()
+    p.shot("sw-pressed")
+    say("after the press:", p.texts("Software")[-25:], windows())
+    end = time.monotonic() + 900
+    asked = 0
+    while time.monotonic() < end and not listed(CODE):
+        time.sleep(5)
+        p.ui()
+        again = store(text="Install", role="button")
+        if again and asked < 2 and any(n[1] == "dialog" for n in p.nodes("Software")):
+            asked += 1
+            say("Software asks once more; pressed Install")
+            hit(again)
+    installed = listed(CODE)
+    time.sleep(10)
+    p.ui()
+    p.shot("sw-installed")
+    front = windows()
+    early = there()
+    verdict("a) installed from Software, with Software in front", installed and ("com.rougeos.Store", True) in front, windows=front)
+    say("a) the switch is on Settings' page while Software is still in front:", early)
+    start = time.monotonic()
+    p.dock("com.rougeos.Settings")
+    seconds = None
+    while time.monotonic() - start < 60:
+        if there():
+            seconds = round(time.monotonic() - start, 1)
+            break
+        time.sleep(1)
+    p.shot("sw-returned")
+    verdict("a) Settings brought forward: the switch is there", seconds is not None and ("com.rougeos.Settings", True) in windows(), seconds=seconds, windows=windows())
+
+    # b) Another app that asks, installed by the same service with Settings in front: nothing is removed first.
+    commit = p.sh(f"flatpak remote-info --user -c flathub {ZED_ID}", check=False).strip().splitlines()[-1]
+    say("b) Zed's commit:", commit)
+    verdict("b) before: no switch for Zed, Settings in front", not there(ZED_ID) and ("com.rougeos.Settings", True) in windows(), windows=windows())
+    call = "varlinkctl call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.Install '" + json.dumps({"id": ZED_ID, "source": "flathub", "commit": commit}) + "' 2>&1"
+    said = ""
+    for _ in range(30):
+        said = p.sh(call, check=False)
+        if "Busy" not in said:
+            break
+        time.sleep(5)
+    say("b) Install answered:", said[-300:])
+    end = time.monotonic() + 900
+    while time.monotonic() < end and not listed(ZED_ID):
+        time.sleep(5)
+    done = listed(ZED_ID)
+    start = time.monotonic()
+    seconds = None
+    while time.monotonic() - start < 90:
+        if there(ZED_ID):
+            seconds = round(time.monotonic() - start, 1)
+            break
+        time.sleep(3)
+    p.shot("b-page")
+    verdict("b) installed by a job of the apps service, Settings in front all the time: the page changes by itself",
+            done and seconds is not None and ("com.rougeos.Settings", True) in windows(), installed=done, seconds=seconds, windows=windows())
+
+
 for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6),
-                 ("h8 why no switch", h8)):
+                 ("h8 why no switch", h8),
+                 ("h9 from Software", h9)):
     if name.split()[0] in os.environ.get("I40_ONLY", "h1 h2 h3 h4 h5 h6 h7").split():
         part(p, name, fn)
 summary()
