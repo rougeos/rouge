@@ -21,6 +21,8 @@ interface SetupPanelProps {
   /** The panel's own controls are not drawn yet. */
   readonly isAwaitingContent?: boolean;
   readonly hidesActions?: boolean;
+  /** Return is not Continue's for now: the panel has a choice that has to be made first. */
+  readonly hasNoDefault?: boolean;
   readonly notice?: { readonly title: Text; readonly description: Text };
   readonly action?: Text;
   readonly children?: ReactNode;
@@ -129,7 +131,7 @@ const Actions = tiwi(Row)`
 //
 
 export const SetupPanel: FC<SetupPanelProps> = props => {
-  const { page, icon, title, description, isLarge, isStrong, isBusy, isAwaitingContent, hidesActions, notice, action, children, onBack, onContinue } = props;
+  const { page, icon, title, description, isLarge, isStrong, isBusy, isAwaitingContent, hidesActions, hasNoDefault, notice, action, children, onBack, onContinue } = props;
   const isWelcome = page === "welcome";
   const content = useRef<HostNode>(null);
   const actions = useRef<HostNode>(null);
@@ -180,7 +182,7 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
             <Line>{notice.description}</Line>
           </Notice>
         ) : <Column role="none" />}
-        <Button size="large" isDefault isDisabled={isBusy || !onContinue}
+        <Button size="large" isDefault={!hasNoDefault} isDisabled={isBusy || !onContinue}
           testID={isWelcome ? "setup-start" : "setup-next"} onPress={onContinue}>
           {action ?? <Tr>Continue</Tr>}
         </Button>

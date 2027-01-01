@@ -39,6 +39,8 @@ async function open(t, props = {}, cities = {}, fakes = []) {
     fixture.stop();
   });
   const changes = [];
+  const waits = [];
+  const onAwaitingPickChange = (isAwaitingPick) => waits.push(isAwaitingPick);
   const show = async (value) =>
     act(async () => {
       render(
@@ -52,6 +54,7 @@ async function open(t, props = {}, cities = {}, fakes = []) {
               zones,
               isDisabled: false,
               onChange: (choice) => changes.push(choice),
+              onAwaitingPickChange,
               ...props,
               value,
             }),
@@ -66,7 +69,7 @@ async function open(t, props = {}, cities = {}, fakes = []) {
   const submit = (v) => act(async () => send({ t: "submit", id: ids.get("setup-city"), v, seq }));
   const press = (key) =>
     act(async () => send({ t: "row", id: ids.get("setup-zone-list"), key, action: 0 }));
-  return { changes, show, input, submit, press };
+  return { changes, waits, show, input, submit, press };
 }
 
 test("only a listed suggestion and explicit UTC are pinned, with no default", async (t) => {
@@ -190,4 +193,19 @@ test("a disabled picker rejects presses and submission", async (t) => {
   await page.submit("UTC");
   await page.press(utc);
   assert.deepEqual(page.changes, []);
+});
+
+test("a search with none of its results chosen waits for a pick", async (t) => {
+  const old = { zone: utc, city: "UTC" };
+  const page = await open(t, { value: old });
+  assert.equal(page.waits.at(-1), false);
+  await page.input("new york");
+  assert.equal(page.waits.at(-1), true);
+  await until(() => rows().length > 0);
+  assert.equal(page.waits.at(-1), true);
+  await page.press(rows()[0].key);
+  await page.show(page.changes[0]);
+  assert.equal(page.waits.at(-1), false);
+  await page.input("");
+  assert.equal(page.waits.at(-1), false);
 });
