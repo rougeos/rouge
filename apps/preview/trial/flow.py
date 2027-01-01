@@ -144,15 +144,18 @@ def menu(check):
     check.click(784, 486)
     time.sleep(10)
     check.shot("12-menus")
-    # The File title in the 656 by 452 window of this picture, in the middle of the screen.
-    check.click(690, 169)
-    time.sleep(2)
-    check.shot("12-file-menu")
-    check.key("down")
-    check.key("ret")
-    time.sleep(4)
-    check.shot("12-closed-from-menu")
-    check.processes()
+    # The File title: in a window that kept the declared 920 by 620, then in the 656 by 452 one that
+    # was sized to the picture. Both are in the middle of the screen.
+    for number, place in enumerate(((822, 85), (690, 169)), 1):
+        check.click(*place)
+        time.sleep(2)
+        check.shot(f"12-file-menu-{number}")
+        check.key("down")
+        check.key("ret")
+        time.sleep(4)
+        check.shot(f"12-closed-from-menu-{number}")
+        if not check.processes():
+            return
 
 
 def essentials(check):
