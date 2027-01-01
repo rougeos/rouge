@@ -1,7 +1,8 @@
 // Tabs (T2814): a window to try them in. Add, close and select; switch between a session with
 // several tabs and one with a single tab (the whole list changes at once, with no motion); narrow
 // the window; reduce motion; make the window inactive. The toolbar is Terminal's: a session menu
-// before the tabs and two split buttons after them.
+// before the tabs and two split buttons after them. The spinner of one tab stands still, so that the entry
+// comes to rest and its first frame is checked.
 import { useRef, useState, type Dispatch, type FC, type RefObject, type SetStateAction } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { bellDot, columns2, globe, rows2, server, terminal, volume2 } from "@rouge-kit/icons";
@@ -52,7 +53,7 @@ const SESSIONS: readonly Session[] = [
     id: "several", name: t`Several Tabs`, selected: "s1",
     tabs: [
       tab("s1", t`Shell`),
-      { id: "s2", title: t`Build`, leading: <Spinner size={12} isImmediate />, description: t`Running` },
+      { id: "s2", title: t`Build`, leading: <Spinner size={12} isImmediate isStill />, description: t`Running` },
       { id: "s3", title: t`Server logs for the staging environment`, icon: terminal, trailing: <Icon icon={bellDot} />, description: t`New Output` },
       { id: "s4", title: t`Radio`, leading: <Icon icon={globe} className="text-accent" />, trailing: <Icon icon={volume2} />, description: t`Playing Sound` },
       { id: "s5", title: t`Notes` },
