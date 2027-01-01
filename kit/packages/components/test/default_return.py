@@ -9,7 +9,9 @@ test/app/defaultReturn.tsx, with real keys:
 - `.held.*`: a Return held down as the keyboard comes to the control presses nothing and chooses
   nothing, also where the control has no rows;
 - `.dialog-plain`: a control in a dialog with no default button never presses the window's;
-- `.dialog-default`: it presses the dialog's.
+- `.dialog-default`: it presses the dialog's;
+- `.popover-plain`, `.popover-default`: in a popover, whose surface has no window-level keys, the same,
+  and the window's own listeners hear nothing of it.
 
 Linux, in the headless session (tests/lib/session.sh), after building test/app/defaultReturn.tsx.
 Exit status: the number of failures."""
@@ -32,6 +34,9 @@ from reading import focused  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "defaultReturn.mjs")
 
 
+REST = {"chosen": "", "saves": "0", "confirms": "0", "heard": "0"}
+
+
 def settle(a):
     time.sleep(0.4)
     a.inspect.idle(5)
@@ -47,9 +52,11 @@ def said(a):
 def show(a, kind, case):
     """The case drawn anew, and the keyboard on its control."""
     a.inspect.act(f"show-{kind}-{case}")
-    wait_for(lambda: said(a) == {"chosen": "", "saves": "0", "confirms": "0"})
+    wait_for(lambda: said(a) == {**REST})
     settle(a)
-    if case.startswith("dialog"):
+    if case.startswith("popover"):
+        wait_for(lambda: focused(a) == ["control"], tries=20)
+    elif case.startswith("dialog"):
         # The control is the dialog's first: the keyboard starts on it.
         wait_for(lambda: focused(a) == ["control"])
     else:
@@ -64,7 +71,7 @@ def then(a, name, press, want):
     wait_for(lambda: said(a) == {**said(a), **want}, tries=4)
     settle(a)
     got = said(a)
-    check(name, got == {"chosen": "", "saves": "0", "confirms": "0", **want}, got)
+    check(name, got == {**REST, **want}, got)
 
 
 def drawn_pressed(a, kind):
@@ -83,7 +90,7 @@ def arriving(a, kind):
     a.inspect.act("fill")
     down.wait(timeout=10)
     settle(a)
-    check(f"default-return.{kind}.held.arriving", said(a) == {"chosen": "", "saves": "0", "confirms": "0"}, said(a))
+    check(f"default-return.{kind}.held.arriving", said(a) == REST, said(a))
 
 
 def held(a, kind, case):
@@ -94,7 +101,7 @@ def held(a, kind, case):
     subprocess.run(["wtype", "-P", "Return", "-s", "1500", "-p", "Return"], check=True, timeout=10)
     settle(a)
     got = said(a)
-    check(f"default-return.{kind}.held.{case}", focused(a) == ["control"] and got == {"chosen": "", "saves": "0", "confirms": "0"},
+    check(f"default-return.{kind}.held.{case}", focused(a) == ["control"] and got == REST,
           {**got, "focused": focused(a)})
 
 
@@ -122,6 +129,12 @@ def control(a, kind):
     key("Escape")
     show(a, kind, "dialog-default")
     then(a, f"{name}.dialog-default.return-confirms", "Return", {"confirms": "1"})
+    key("Escape")
+    show(a, kind, "popover-plain")
+    then(a, f"{name}.popover-plain.return-chooses-the-row", "Return", {"chosen": "r0"})
+    key("Escape")
+    show(a, kind, "popover-default")
+    then(a, f"{name}.popover-default.return-confirms", "Return", {"confirms": "1"})
     key("Escape")
 
 

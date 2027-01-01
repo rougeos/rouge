@@ -1,18 +1,19 @@
 // Who takes Return where nothing is chosen in a List, a Table or a Sidebar (test/default_return.py,
 // T3071): beside a default button that can be pressed, one that cannot, and none; with no rows; and
-// in a dialog over a window; what came of it goes to the log. The field before the control brings the keyboard to it on Return, for a
+// in a dialog over a window and in a popover; what came of it goes to the log, with the keys that
+// came to the window's own listeners. The field before the control brings the keyboard to it on Return, for a
 // key that is held down.
-import { useRef, useState, type FC } from "react";
-import { native, render, type HostNode } from "@rouge-kit/react";
+import { useEffect, useRef, useState, type FC } from "react";
+import { addKeyListener, native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Dialog, List, Row, Sidebar, Table, TextInput, type TableColumn } from "../../src/index.ts";
+import { Button, Column, Dialog, List, Popover, Row, Sidebar, Table, TextInput, type TableColumn } from "../../src/index.ts";
 
 //
 // Constants.
 //
 
 const KINDS = ["list", "table", "side"] as const;
-const CASES = ["on", "off", "none", "later", "empty", "arriving", "dialog-plain", "dialog-default"] as const;
+const CASES = ["on", "off", "none", "later", "empty", "arriving", "dialog-plain", "dialog-default", "popover-plain", "popover-default"] as const;
 const IDS = ["r0", "r1", "r2"];
 const ITEMS = IDS.map(id => ({ id, title: id }));
 const ROWS = IDS.map(id => ({ id }));
@@ -100,7 +101,11 @@ const App: FC = () => {
   const [saves, setSaves] = useState(0);
   const [confirms, setConfirms] = useState(0);
   const [isFilled, setFilled] = useState(false);
+  const [heard, setHeard] = useState(0);
   const box = useRef<HostNode>(null);
+  useEffect(() => addKeyListener(key => {
+    if (key.key === "Enter") setHeard(count => count + 1);
+  }), []);
   const show = (next: typeof KINDS[number], nextAt: typeof CASES[number]) => {
     setKind(next);
     setAt(nextAt);
@@ -109,11 +114,13 @@ const App: FC = () => {
     setSaves(0);
     setConfirms(0);
     setFilled(false);
+    setHeard(0);
   };
   const isInDialog = at === "dialog-plain" || at === "dialog-default";
+  const isInPopover = at === "popover-plain" || at === "popover-default";
   const control = <Box ref={box}><Control key={turn} kind={kind} isEmpty={at === "empty" || (at === "arriving" && !isFilled)} onChange={setChosen} /></Box>;
 
-  console.error(JSON.stringify({ event: "state", chosen, saves, confirms }));
+  console.error(JSON.stringify({ event: "state", chosen, saves, confirms, heard }));
   return (
     <Page>
       <Picks>
@@ -122,9 +129,15 @@ const App: FC = () => {
         )))}
       </Picks>
       <TextInput testID="before" label="Before" onSubmit={() => { void native.focusFirst(box); }} />
-      {isInDialog ? <Button testID="behind" isDefault onPress={() => setSaves(count => count + 1)}>Behind</Button> : control}
-      {!isInDialog && at !== "none" && at !== "arriving" && <Later key={turn} isInitiallyDisabled={at === "off" || at === "later"} onPress={() => setSaves(count => count + 1)} />}
+      {isInDialog || isInPopover ? <Button testID="behind" isDefault onPress={() => setSaves(count => count + 1)}>Behind</Button> : control}
+      {!isInDialog && !isInPopover && at !== "none" && at !== "arriving" && <Later key={turn} isInitiallyDisabled={at === "off" || at === "later"} onPress={() => setSaves(count => count + 1)} />}
       {at === "arriving" && <Button testID="fill" onPress={() => setFilled(true)}>Fill</Button>}
+      {isInPopover && (
+        <Popover label="Pick" anchor="behind" testID="popover" onClose={() => show(kind, "on")}>
+          {control}
+          {at === "popover-default" && <Button testID="inside" isDefault onPress={() => setConfirms(count => count + 1)}>Choose</Button>}
+        </Popover>
+      )}
       {isInDialog && (
         <Dialog title="Pick" testID="dialog" hasNoDefaultButton={at === "dialog-plain"} onConfirm={() => setConfirms(count => count + 1)} onCancel={() => show(kind, "on")}>
           {control}
