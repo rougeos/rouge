@@ -231,7 +231,6 @@ fn hear() {
 }
 
 fn take(message: ToEngine) {
-    let on = |page: u32| PAGES.with(|p| p.borrow().get(&page).cloned());
     match message {
         ToEngine::NewPage { page, address, transparent, rate, size, profile } => open(page, size, ViewOptions { url: address, profile, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
@@ -253,6 +252,11 @@ fn take(message: ToEngine) {
         // It asks no questions yet.
         ToEngine::Hello { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }
+}
+
+/// The view of this page, while there is one. On Chromium's thread only.
+fn on(page: u32) -> Option<Arc<CefView>> {
+    PAGES.with(|p| p.borrow().get(&page).cloned())
 }
 
 fn view(page: u32, size: SurfaceSize, options: ViewOptions) -> CefView {

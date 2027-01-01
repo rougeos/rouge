@@ -16,7 +16,7 @@ use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Prof
 use kit_web::line::within;
 use kit_web::pace::{Pace, Step};
 
-use crate::{Sent, keys, offered_view, on_ui_later, page, paint, say_offered, string, stroke};
+use crate::{Sent, keys, offered_view, on, on_ui_later, page, paint, say_offered, string, stroke};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -253,7 +253,7 @@ impl CefView {
 
     /// The engine's word on the cursor. With a button held and the pointer beside the page, the shape stays
     /// as it is, as a drag's does over our own elements: the word is kept for when the pointer is back.
-    fn cursor_said(self: &Arc<Self>, said: Shape) {
+    fn cursor_said(&self, said: Shape) {
         let mut shape = self.shape.lock().unwrap();
         shape.1 = said.clone();
         if !shape.0 {
@@ -262,7 +262,7 @@ impl CefView {
     }
 
     /// Tells the app; a picture no more often than [`Pace`] lets it.
-    fn show_shape(self: &Arc<Self>, shape: Shape) {
+    fn show_shape(&self, shape: Shape) {
         let mut pace = self.pace.lock().unwrap();
         match shape {
             Shape::Named(cursor) => {
@@ -272,15 +272,15 @@ impl CefView {
             Shape::Picture(picture) => match pace.offer(picture, Instant::now()) {
                 Step::Say(picture) => self.surface.cursor_picture(&picture),
                 Step::Later(wait) => {
-                    let view = self.clone();
-                    on_ui_later(wait, Box::new(move || view.say_waiting()));
+                    let page = self.surface.page;
+                    on_ui_later(wait, Box::new(move || _ = on(page).map(|view| view.say_waiting())));
                 }
                 Step::Nothing => {}
             },
         }
     }
 
-    fn say_waiting(&self) {
+    pub fn say_waiting(&self) {
         let mut pace = self.pace.lock().unwrap();
         if let Some(picture) = pace.due(Instant::now()) {
             self.surface.cursor_picture(&picture);
@@ -292,7 +292,7 @@ impl CefView {
         self.pace.lock().unwrap().forget();
     }
 
-    fn set_beside(self: &Arc<Self>, is_beside: bool) {
+    fn set_beside(&self, is_beside: bool) {
         let mut shape = self.shape.lock().unwrap();
         if replace(&mut shape.0, is_beside) && !is_beside {
             self.show_shape(shape.1.clone());
