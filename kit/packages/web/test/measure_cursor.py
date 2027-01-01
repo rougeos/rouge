@@ -18,12 +18,12 @@ def png(side):
 
 CASES = [(f"s{n}", f"cursor:url({png(n)}) 5 7, pointer") for n in (16, 32, 33, 64, 128, 129, 200, 256)]
 CASES += [(f"d{n}", f"cursor:image-set(url({png(n)}) 2x) 5 7, pointer") for n in (32, 128, 256, 258)]
-space["BOXES"][:] = [(name, "", style, "default", False) for name, style in CASES]
+space["BOXES"][:] = [("pointer", "", "cursor:pointer", "pointer", False)] + [(name, "", style, "default", False) for name, style in CASES]
 space["TURNING"] = ()
 
 
 def cases(run):
-    for name, *_ in space["BOXES"]:
+    for name, *_ in space["BOXES"][1:]:
         run.to(run.box("blank"), "default")
         print(f"MEASURE case {run.scale}x {name}", flush=True)
         run.watch(run.box(name), 1.0)
