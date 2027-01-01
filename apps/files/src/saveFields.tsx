@@ -86,7 +86,7 @@ export const SaveFields: FC<SaveFieldsProps> = props => {
     onFocusName, onChange, onVisit, onSave,
   } = props;
   const options: SelectOption[] = [
-    { value: "/", label: t`Home` },
+    { value: "/", label: t`Files` },
     ...places.map(place => ({ value: place.path, label: place.label })),
   ];
   const isCustomFolder = !!path && !places.some(place => place.path === path);

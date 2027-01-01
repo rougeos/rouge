@@ -2133,7 +2133,7 @@ test("temporary New Window keeps the caller and requires the durable journal", {
   db.raw.exec("PRAGMA busy_timeout = 0");
   peer.raw.exec("BEGIN IMMEDIATE");
   await act(() => original.onNewWindow());
-  assert.match(String(original.dialog.description), /Home/);
+  assert.match(String(original.dialog.description), /Files/);
   assert.equal(host.windows.size, 1);
   const ready = nextDraw(2);
   await act(async () => { original.dialog.alternate.onPress(); await ready; });

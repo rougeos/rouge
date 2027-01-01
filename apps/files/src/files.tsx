@@ -88,7 +88,7 @@ export const Files: FC<FilesProps> = props => {
   const { sections, targets, actions } = useMemo(() => {
     const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: t`Home`, icon: house, actions: [] },
+        { id: "/", label: t`Files`, icon: house, actions: [] },
         ...Array.from(FAVORITES).filter(([key]) => favorites.has(key)).map(([key, icon]) => ({ id: key, label: key, icon, actions: [] })),
       ],
     }];

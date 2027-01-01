@@ -291,7 +291,7 @@ export const Product: FC<ProductProps> = props => {
           <Icon icon={shieldCheck} size={19} className="text-primary" />
           <Heading role="heading">{app.isSystem ? t`How This App Runs` : t`Permission Requests`}</Heading>
         </Label>
-        {app.isSystem ? <Body><Tr>Files opens folders within Home and can keep running after you close its window.</Tr></Body>
+        {app.isSystem ? <Body><Tr>Files opens the folders in your Files folder and can keep running after you close its window.</Tr></Body>
           : !app.requests ? <Body><Tr>Permission information is unavailable.</Tr></Body>
           : !app.requests.length ? <Body><Tr>This package lists no permission requests.</Tr></Body> : (
           <>
@@ -302,7 +302,7 @@ export const Product: FC<ProductProps> = props => {
                   : item === "devices=dri;" ? t`Graphics — Use graphics hardware to draw on screen.`
                   : item === "sockets=wayland;" ? t`Display — Show windows on your desktop.`
                   : item === "sockets=pulseaudio;" ? t`Audio — Play and record sound.`
-                  : item === "filesystems=home;" ? t`Home — Read and change files in your home folder.`
+                  : item === "filesystems=home;" ? t`Files — Read and change everything in your Files folder.`
                   : item === "filesystems=xdg-pictures:ro;" ? t`Pictures — Read photos in your Pictures folder.`
                   : t`Additional request — See Details for the exact declaration.`}
               </Body>

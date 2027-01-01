@@ -119,7 +119,7 @@ const network = { kind: "share", name: "network" };
 const wayland = { kind: "socket", name: "wayland" };
 const dri = { kind: "device", name: "dri" };
 const allDevices = { kind: "device", name: "all" };
-const baseline = { what: { kind: "folder", name: "~/user", level: "write" }, from: "image", asked: false };
+const baseline = { what: { kind: "folder", name: "~/files", level: "write" }, from: "image", asked: false };
 const given = (...items) => items.map(what => ({ what, from: "app", asked: true }));
 const empty = { gets: [], refused: [] };
 
