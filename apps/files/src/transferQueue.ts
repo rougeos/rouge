@@ -72,6 +72,11 @@ export type TransferResult = { readonly folder?: FolderCounts } & (
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" }
 );
 
+// Everything arrived where it was meant to, whatever could not be kept about it.
+function isWhole(result: TransferResult | undefined) {
+  return isConfirmed(result) || (result?.kind === "copied" && !result.isFolderUnverified);
+}
+
 export function isConfirmed(result: TransferResult | undefined) {
   return (result?.kind === "copied" && !result.isFolderUnverified && !result.notKept?.length)
     || (result?.kind === "moved" && result.destinationStatus === "confirmed");
@@ -666,7 +671,7 @@ export class TransferQueue {
     let hasChanges = false;
     for (const row of rows) {
       const job = this.current(row);
-      if (job && isConfirmed(job.result) && job.answerSave === undefined && !this.answerWrites.has(job)) {
+      if (job && isWhole(job.result) && job.answerSave === undefined && !this.answerWrites.has(job)) {
         this.jobs.delete(row.id);
         this.meter.remove(row.id);
         hasChanges = true;
