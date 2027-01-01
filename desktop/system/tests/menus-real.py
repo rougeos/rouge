@@ -84,6 +84,10 @@ class Sandboxed(Plain):
             super().__init__(*args, **more)
         finally:
             d.at, kitapp.NODE = at, before
+        # The link is for Flatpak alone, which has used it: the launcher's checks start an app of their own,
+        # which must not go to the person's service manager, outside the check's desktop.
+        if isinstance(d, commands.Commands):
+            os.unlink(d.at("systemd"))
         theirs = inside("org.example.Writer")
         if theirs:
             self.a.p = Process(self.a.p, max(theirs))
