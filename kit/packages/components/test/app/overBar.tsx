@@ -5,12 +5,20 @@
 //   scrolled       a page that scrolls from 8 points inside the bar, with a button at its top;
 //   scrolled-down  the same, scrolled 14 points, so that part of the button is above the page;
 //   behind         the other way round: a page that scrolls behind a bar drawn after it, which
-//                  covers the page's button.
+//                  covers the page's button;
+//   long, list     a long page of buttons, and a long list, under the bar (tests/bench/over_bar.py);
+//   long-strip, list-strip  the same, each starting 8 points inside the bar.
 // `count` says how many presses each button took.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Text, TextInput, Toolbar, ToolbarTitle, WindowFrame } from "../../src/index.ts";
+import { Button, List, Text, TextInput, Toolbar, ToolbarTitle, WindowFrame } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const ROWS = Array.from({ length: 1000 }, (_, i) => ({ id: String(i), title: `Row ${i}` }));
 
 //
 // Style.
@@ -54,6 +62,33 @@ const PageContent = tiwi.view`
   h-[1000px]
   ps-[120px]
   items-start
+`;
+
+// Starts where the bar ends.
+const LongPage = tiwi.scroll`
+  grow
+  min-h-0
+  w-full
+`;
+
+const ListBox = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+`;
+
+const StripBox = tiwi(ListBox)`
+  -mt-2
+`;
+
+const LongContent = tiwi.view`
+  flex
+  flex-col
+  shrink-0
+  ps-[120px]
+  items-start
+  gap-1
 `;
 
 // A page that fills the window, with the bar drawn over it.
@@ -106,9 +141,17 @@ const App: FC = () => {
       </Root>
     );
   }
+  const rows = ROWS.map(row => <Button key={row.id}>{row.title}</Button>);
+  const list = <List label="Long list" testID="page" items={ROWS} />;
+  const long = {
+    long: <LongPage testID="page"><LongContent>{rows}</LongContent></LongPage>,
+    "long-strip": <Page testID="page"><LongContent>{rows}</LongContent></Page>,
+    list: <ListBox role="none">{list}</ListBox>,
+    "list-strip": <StripBox role="none">{list}</StripBox>,
+  }[mode];
   return (
     <WindowFrame title="Over the bar" isAppWindow toolbar={<Toolbar><ToolbarTitle>Over the bar</ToolbarTitle></Toolbar>}>
-      {mode === "overlap" ? (
+      {long ?? (mode === "overlap" ? (
         <OverRow role="none" testID="over-row">
           {button}
           <FieldBox role="none"><TextInput testID="over-field" label="Field" /></FieldBox>
@@ -118,7 +161,7 @@ const App: FC = () => {
         <Page testID="page" initialScroll={mode === "scrolled-down" ? { offset: 14 } : undefined}>
           <PageContent>{button}</PageContent>
         </Page>
-      )}
+      ))}
       {count}
     </WindowFrame>
   );
