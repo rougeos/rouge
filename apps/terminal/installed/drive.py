@@ -748,12 +748,13 @@ def focus(box):
 
 def main(argv):
     kind = argv[0]
-    work = Path(tempfile.mkdtemp(prefix="t-", dir="/tmp" if kind == "x86" else None))
     if kind == "x86":
         disk, keys, out, parts = argv[1], argv[2], Path(argv[3]), argv[4:]
     else:
         machine, out, parts = Path(argv[1]), Path(argv[2]), argv[3:]
     out.mkdir(parents=True, exist_ok=True)
+    # Short, for the sockets' sake; on the Mac in the machine's folder, on its disk's volume.
+    work = Path(tempfile.mkdtemp(prefix="w", dir="/tmp" if kind == "x86" else machine))
     lib.A = SimpleNamespace(work=str(work), out=str(out))
     for part in parts:
         qsock = str(work / "q.sock")
@@ -772,7 +773,7 @@ def main(argv):
             for f in (code, nvram):
                 with open(f, "ab") as pad:
                     pad.truncate(64 << 20)
-            v = lib.vmtest.VM(str(clone), str(out / f"serial-{part}.log"), arch="aarch64", accel="hvf",
+            v = lib.vmtest.VM(str(clone), str(work / f"serial-{part}.log"), arch="aarch64", accel="hvf",
                               vars_file=str(nvram), code=str(code), tpm_dir=str(work / f"tpm-{part}"),
                               netdev_opts=",restrict=on", extra_args=["-device", "virtio-gpu-pci,xres=1280,yres=800", *graphics])
         box = Box(v, qsock, str(out))
@@ -793,6 +794,8 @@ def main(argv):
         finally:
             say(part, "took", round(time.time() - began), "s")
             v.stop()
+            if kind == "arm" and (work / f"serial-{part}.log").exists():
+                shutil.copy(work / f"serial-{part}.log", out)
     shutil.rmtree(work, ignore_errors=True)
     print(f"RESULT {sum(results)} of {len(results)} checks passed", flush=True)
 
