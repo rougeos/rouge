@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""The batch of T3028 against an installed system over ssh, from the computer that has the key.
+
+    run.py --account qa [--host H --user root --key FILE --port N] [--out DIR] PART…
+
+Host, user, key and port come from the options or from AIR_HOST, AIR_USER, AIR_KEY, AIR_PORT, never
+from a file in the tree, and are not printed. The system has root's marker of the test account
+(/run/rouge-apps-test-account) and its password (/run/rouge-apps-test-password, 0600); neither is
+brought back. PART: account-open a b c d e f g-before g-after clean account-close, or `all`
+(account-open a b f c d e clean: the most first). A part that stops (another session in front, the
+screen locked, interrupted) ends the run; `clean`, which gives no input, still runs. Pictures and the
+log come to DIR (default build/air/<time>/)."""
+import argparse
+import io
+import os
+import subprocess
+import sys
+import tarfile
+import threading
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+# What gives the most first, should the turn be cut short.
+ALL = ["account-open", "a", "b", "f", "c", "d", "e", "clean"]
+PARTS = ALL + ["g-before", "g-after", "account-close"]
+REMOTE = "/run/rouge-air"
+
+
+class Target:
+    def __init__(self, a):
+        self.secret = [w for w in (a.host, a.key) if w]
+        self.ssh = ["ssh", "-p", str(a.port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
+                    "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4", "-o", "LogLevel=ERROR",
+                    "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={a.known_hosts}"]
+        if a.key:
+            self.ssh += ["-i", a.key, "-o", "IdentitiesOnly=yes"]
+        self.ssh.append(f"{a.user}@{a.host}")
+
+    def scrub(self, text):
+        for s in self.secret:
+            text = text.replace(s, "<target>")
+        return text
+
+    def run(self, command, data=None, timeout=120):
+        p = subprocess.run(self.ssh + [command], input=data, capture_output=True, timeout=timeout)
+        return p.returncode, p.stdout, self.scrub(p.stderr.decode(errors="replace"))
+
+    def stream(self, command, log, limit):
+        """Runs COMMAND, printing its lines; a word goes to it every few seconds, so that it knows
+        that its caller is there. Returns its status."""
+        p = subprocess.Popen(self.ssh + [command], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        done = threading.Event()
+
+        def beat():
+            while not done.wait(5):
+                try:
+                    p.stdin.write(b".\n")
+                    p.stdin.flush()
+                except (OSError, ValueError):
+                    return
+
+        def end():
+            if not done.wait(limit):
+                p.kill()
+
+        for fn in (beat, end):
+            threading.Thread(target=fn, daemon=True).start()
+        try:
+            for raw in p.stdout:
+                line = self.scrub(raw.decode(errors="replace"))
+                print(line, end="", flush=True)
+                log.write(line)
+                log.flush()
+            return p.wait()
+        finally:
+            done.set()
+            if p.poll() is None:
+                p.kill()
+
+
+def bundle():
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as t:
+        for f in sorted((HERE / "guest").glob("*.py")):
+            t.add(f, arcname=f.name)
+    return data.getvalue()
+
+
+def fetch(target, out):
+    rc, data, _ = target.run(f"tar -C {REMOTE}/out -cf - . 2>/dev/null", timeout=300)
+    if rc == 0:
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            for m in t.getmembers():
+                name = os.path.basename(m.name)
+                if m.isfile() and name.endswith(".png"):
+                    (out / name).write_bytes(t.extractfile(m).read())
+        target.run(f"rm -f {REMOTE}/out/*.png")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--account", required=True)
+    p.add_argument("--host", default=os.environ.get("AIR_HOST"))
+    p.add_argument("--user", default=os.environ.get("AIR_USER", "root"))
+    p.add_argument("--key", default=os.environ.get("AIR_KEY"))
+    p.add_argument("--port", default=os.environ.get("AIR_PORT", "22"))
+    p.add_argument("--out", type=Path, default=HERE.parents[1] / "build/air" / time.strftime("%Y%m%d-%H%M%S"))
+    p.add_argument("--no-pictures", action="store_true", help="leave them on the system (a hosted job's files are public)")
+    p.add_argument("--only", default="", help="of part a, these apps alone (comma list)")
+    p.add_argument("parts", nargs="+", choices=PARTS + ["all"])
+    a = p.parse_args()
+    if not a.host or not a.account.isalnum() or not all(w.isalnum() for w in a.only.split(",") if w):
+        p.error("a host (--host or AIR_HOST), an account and --only of plain words")
+    a.out.mkdir(parents=True, exist_ok=True)
+    a.known_hosts = a.out / "known_hosts"
+    target = Target(a)
+    rc, _, err = target.run(f"install -d -m 700 {REMOTE} {REMOTE}/code && tar -xzf - -C {REMOTE}/code", bundle())
+    if rc:
+        sys.exit(f"the code did not go over: {err[-300:]}")
+    results, stopped = [], False
+    with open(a.out / "run.log", "a") as log:
+        for part in [x for one in a.parts for x in (ALL if one == "all" else [one])]:
+            if stopped and part != "clean":
+                continue
+            print(f"######## {part}", flush=True)
+            only = f"--only {a.only}" if a.only else ""
+            began = time.time()
+            rc = target.stream(f"python3 -IBu {REMOTE}/code/main.py --account {a.account} --heartbeat {only} {part}", log, 960)
+            results.append((part, rc, round(time.time() - began)))
+            stopped = stopped or rc not in (0, 1)
+            if not a.no_pictures:
+                fetch(target, a.out)
+    for part, rc, seconds in results:
+        word = {0: "passed", 1: "failed checks", 3: "STOPPED"}.get(rc, f"ended with {rc}")
+        print(f"RESULT {part}: {word}, {seconds} s")
+    if not stopped and "clean" in a.parts + (ALL if "all" in a.parts else []):
+        target.run(f"rm -rf {REMOTE}")
+    sys.exit(max((min(rc, 3) if rc >= 0 else 3) for _, rc, _ in results) if results else 2)
+
+
+if __name__ == "__main__":
+    main()
