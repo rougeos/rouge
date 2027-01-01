@@ -1,9 +1,10 @@
 // Exercise the screen and Kit's actual table over generated launches. No window host or service.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { messageId } from "../../../kit/packages/intl/src/transform.mjs";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
 import { createElement } from "react";
@@ -24,6 +25,7 @@ await build({
       export { apps } from "@rouge-kit/system";
       export { fake, Fakes, native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
+      export { setLanguage } from "@rouge-kit/intl";
       export { Button, Dialog, SearchField, Table, useAppIcons } from "@rouge-kit/components";`,
     resolveDir: app,
   },
@@ -43,7 +45,7 @@ process.env.TZ = "Pacific/Honolulu";
 process.env.LC_ALL = "en_US.UTF-8";
 process.env.KIT_LANG = "en";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { apps, Button, CommandWindow, Dialog, fake, Fakes, native, Running, SearchField, Table, TaskManager, useAppIcons, useTaskManager, Window } =
+const { apps, Button, CommandWindow, Dialog, fake, Fakes, native, Running, SearchField, setLanguage, Table, TaskManager, useAppIcons, useTaskManager, Window } =
   await import(pathToFileURL(bundle).href);
 
 async function mount(t, screen) {
@@ -842,4 +844,51 @@ test("Find gives the search field the keyboard with its words selected, and is o
 
   await act(() => tree.update(withQuit({ kind: "unknown" })));
   assert.equal(await key(), false);
+});
+
+test("search finds a name whose accents are apart by typing it, and the other way round, in the language of now", async t => {
+  const named = (id, name) => ({ app: { id, name }, cpu: 0, memoryBytes: 0, launches: [] });
+  const ui = await mount(t, live([
+    named("apart", "Caf\u00e9".normalize("NFD")), named("composed", "R\u00e9sum\u00e9"), named("dotless", "KIRIK"),
+  ]));
+  const find = async words => {
+    await act(() => ui.props(SearchField).onChange(words));
+    // A table with no rows draws its words and no list.
+    return ui.props(Table).rows.map(row => row.key);
+  };
+  assert.deepEqual(await find("caf\u00e9"), ["apart"]);
+  assert.deepEqual(await find("r\u00e9sum\u00e9".normalize("NFD")), ["composed"]);
+
+  // Turkish lowers I to a dotless i: the rows follow a change of language while the app runs.
+  assert.deepEqual(await find("k\u0131r\u0131k"), []);
+  const catalogs = join(folder, "catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "tr.json"), JSON.stringify({ language: "tr", isDeclared: true, messages: {} }));
+  assert.equal(setLanguage("tr", catalogs), "tr");
+  t.after(() => setLanguage("en"));
+  assert.deepEqual(await find("k\u0131r\u0131k "), ["dotless"]);
+});
+
+test("rows, figures and the order of names follow a change of language while the window is open", async t => {
+  const named = (id, name, launches = []) => ({ app: { id, name }, cpu: 1.2, memoryBytes: 20_000_000, launches });
+  const two = [{ ...second, id: "a" }, { ...second, id: "b", starts: ["b"] }];
+  const activity = { kind: "value", value: [named("zebra", "Zebra"), named("oil", "\u00d6l", two)] };
+  const saved = { view: { search: "", sort: { column: "name", direction: "ascending" }, size: undefined } };
+  const ui = await mount(t, screen(activity, saved));
+  await ui.toggle("oil");
+  const shown = () => ui.rows().map(row => [row.c0.replace(/[\u2068\u2069]/g, ""), row.c1]);
+  assert.deepEqual(shown().map(row => row[0]), ["\u00d6l \u00b7 2 processes", "Studio \u00b7 \u2014", "Studio \u00b7 \u2014", "Zebra"]);
+  assert.equal(shown()[0][1], "120.0%");
+
+  // Swedish sorts \u00d6 after Z; a made-up translation stands for the words a row holds.
+  const catalogs = join(folder, "rows-catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "sv.json"), JSON.stringify({ language: "sv", isDeclared: true, messages: { [messageId("\u2014")]: "ok\u00e4nt" } }));
+  assert.equal(setLanguage("sv", catalogs), "sv");
+  t.after(() => setLanguage("en"));
+  // The same readings, drawn again as the renderer does after a change.
+  await ui.update(screen(activity, saved));
+  assert.deepEqual(shown().map(row => row[0]).map(name => name.replace(/ \u00b7 2 .*/, "")),
+    ["Zebra", "\u00d6l", "Studio \u00b7 ok\u00e4nt", "Studio \u00b7 ok\u00e4nt"]);
+  assert.equal(shown()[1][1].replace(/\s/g, ""), "120,0%");
 });

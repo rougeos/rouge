@@ -1,4 +1,5 @@
 import type { KindApps } from "@rouge-kit/apps";
+import { searchKey } from "@rouge-kit/intl";
 
 /** Prepare once per list or language change. Pass Kit's languageTag and the
  *  same translated labels Settings displays for the browser and mail rows. */
@@ -9,7 +10,7 @@ export function prepareDefaultAppsSearch(
 ) {
   // Localize case for human names. Technical identifiers like IMAGE/TIFF
   // need the same spelling in every locale. Keep all originals for display.
-  const nameKey = (value: string) => value.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
+  const nameKey = (value: string) => searchKey(value, locale);
   const typeKey = (value: string) => value.normalize("NFC").toLowerCase().normalize("NFC");
   const entries = rows.map(row => ({
     row,

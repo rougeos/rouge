@@ -22,7 +22,7 @@ setup() {
 # package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
 # that starts with the run, `unit-first`. A package whose tests come to need the module is red there
 # ("kit_node_host.node not found"), and goes into this list.
-needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
+needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/live-query kit/packages/system)
 unit_first() {
   stage typecheck "../tools/yarn run typecheck" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
@@ -193,7 +193,7 @@ pictures)
 # Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,software-window,app-menus,setup-walk" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,software-window,task-manager,app-menus,setup-walk" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)

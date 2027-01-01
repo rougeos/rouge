@@ -46,6 +46,7 @@ UNEVEN = 1.25
 # Checks that a run on GitHub must decide, by their part: a shard that ran the part and left no PASS
 # or FAIL of one is red (T2800). Before, they were UNJUDGED in every run.
 DECIDED = {"drag-out": ("drag-out.gtk",),
+           "task-manager": ("task-manager.unavailable",),
            "launches": ("launches.private-tmp.real", "launches.serving.chroot", "launches.serving.chroot-sandbox", "launches.serving.own-namespace")}
 COUNTED = ("PASS", "FAIL", "KNOWN", "FIXED", "UNJUDGED", "WAIT")
 LINE = re.compile(rf"^({'|'.join(COUNTED)})\b")
