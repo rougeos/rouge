@@ -82,15 +82,18 @@ class Picture:
         return (side, side, self.hot[0] * scale, self.hot[1] * scale, pixel * side * side)
 
 
-OWN = Picture((230, 60, 20, 160), 64)
-SHARP = Picture((20, 200, 90, 160), 128, factor=2)
-TURNS = (OWN, Picture((40, 40, 230, 255), 64))
+# 32 points: past that, the engine itself gives the page's next cursor where a picture would cross the view's
+# edge, and these checks are of our own rule.
+OWN = Picture((230, 60, 20, 160), 32)
+SHARP = Picture((20, 200, 90, 160), 64, factor=2)
+TURNS = (OWN, Picture((40, 40, 230, 255), 32))
 # The largest that the engine takes is 128 points: past it, the page's next cursor.
 TOO_BIG = Picture((200, 0, 0, 255), 129)
 PICTURES = {"own": OWN, "own-sharp": SHARP, "own-strip": OWN}
 PICTURES.update({name: OWN for name in ("do-cover", "do-resize", "do-clip", "do-reset", "do-leave")})
 # Not in the grid: (left, top, width, height) in the page. `own` is in its corner, `own-strip` along its bottom.
-PLACED = {"own": (0, 0, 70, 60), "own-strip": (0, 470, 720, 90)}
+# `do-reset` is left of the clip, so that it can be reached while the page is cut off.
+PLACED = {"own": (0, 0, 70, 60), "own-strip": (0, 470, 720, 90), "do-reset": (0, 400, 70, 60)}
 
 
 # The other boxes: (id, what is in it, its style, our cursor there, whether the picture is looked at).
@@ -347,6 +350,7 @@ def crossings(run):
     For the moment it takes the page to answer a motion, what was there before may stay, or the arrow;
     any other shape on the way is an old one of the page's coming back."""
     at = f"{run.scale}x"
+    run.to(run.box("blank"), "default")
     steps = (
         # (name, where to, our cursor there, the button)
         ("start", ("box", "wait"), "wait", None),
@@ -434,13 +438,15 @@ def own(run):
              ("right", (right - 0.5, 500), (right + 3, 500)), ("bottom", (200, bottom - 0.5), (200, bottom + 3)))
     for name, inside, outside in edges:
         picture(f"at-the-{name}-edge", run.at(*inside))
-        arrow(f"past-the-{name}-edge", run.at(*outside))
+        # By name alone: the arrow's shadow reaches beyond the page there, over another ground.
+        ok, seen = run.to(run.at(*outside), "default", 3)
+        check(f"web.cursor.own.past-the-{name}-edge.{at}", ok, {"shown": seen})
         ok, seen = run.holds(OWN, run.at(*inside))
         check(f"web.cursor.own.back-from-the-{name}-edge.{at}", ok, {"(pixels off, cursor)": seen})
 
     # Something of ours drawn over the page (16 points at (500, 500)), under a corner of the box only.
     picture("beside-what-is-drawn-over-it", run.at(420, 500))
-    arrow("over-what-is-drawn-over-it", run.at(460, 490))
+    arrow("over-what-is-drawn-over-it", run.at(490, 490))
 
     # Off the page to an element of ours: that element's cursor, and no picture on the way back.
     picture("before-leaving", run.box("own"))
@@ -495,7 +501,7 @@ def own(run):
     picture("before-a-clip", run.box("do-clip"))
     time.sleep(2.0)
     picture("beside-the-clip", run.at(340, 500))
-    arrow("over-the-clip", run.at(370, 500))
+    arrow("over-the-clip", run.at(390, 500))
     run.move(run.box("do-reset"))
     time.sleep(2.0)
     picture("unclipped", run.at(390, 500))
