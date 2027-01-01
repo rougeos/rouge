@@ -785,17 +785,17 @@ mod tests {
     #[test]
     fn a_folder_whose_name_a_link_cannot_hold_is_refused() {
         let top = std::env::temp_dir().join(format!("rouge-env-names-{}", std::process::id()));
-        let (fine, broken) = (top.join("user/work"), top.join("user/wo\nrk"));
+        let (fine, broken) = (top.join("files/work"), top.join("files/wo\nrk"));
         std::fs::create_dir_all(&fine).unwrap();
         std::fs::create_dir_all(&broken).unwrap();
         let home = top.canonicalize().unwrap();
         let person = Person { uid: 0, home: home.clone(), runtime: home.clone() };
-        assert!(checked_folders(&person, vec![home.join("user/work")]).is_ok());
+        assert!(checked_folders(&person, vec![home.join("files/work")]).is_ok());
         // A slash at its end, which the link's reader would take for another.
-        let ended = PathBuf::from(format!("{}/user/work/", home.display()));
+        let ended = PathBuf::from(format!("{}/files/work/", home.display()));
         let taken = checked_folders(&person, vec![ended]).unwrap();
-        assert_eq!(taken[0].as_os_str(), home.join("user/work").as_os_str());
-        let said = checked_folders(&person, vec![home.join("user/wo\nrk")]).unwrap_err();
+        assert_eq!(taken[0].as_os_str(), home.join("files/work").as_os_str());
+        let said = checked_folders(&person, vec![home.join("files/wo\nrk")]).unwrap_err();
         assert!(said.contains("control character"), "{said}");
         std::fs::remove_dir_all(top).unwrap();
     }
