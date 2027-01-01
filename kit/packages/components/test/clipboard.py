@@ -94,8 +94,10 @@ class Desk:
         app.inspect.idle(5)
         self.hand(app).key(code, CTRL)
 
-    def press(self, app, id):
-        self.focus(app.window)
+    def press(self, app, id, focus=True):
+        """A press in the middle of `id`. Not `focus` with a menu open: the keyboard is the menu's."""
+        if focus:
+            self.focus(app.window)
         x, y, w, h = find(app.tree(), id)["bounds"]
         self.hand(app).press(x + w / 2, y + h / 2)
 
@@ -110,7 +112,7 @@ class Desk:
             self.press(app, "bar-clip")
             assert until(lambda: bool(find(app.tree(), "bar-clip-menu-clip.read")), True), "the menu did not open"
             app.inspect.idle(5)
-            self.press(app, "bar-clip-menu-clip.read")
+            self.press(app, "bar-clip-menu-clip.read", focus=False)
         assert until(lambda: out(app, "reads"), str(before + 1)) == str(before + 1), "the read was not answered"
         said = out(app, "read")
         return said if said.startswith("error") else json.loads(said)
