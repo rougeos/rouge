@@ -1,5 +1,5 @@
 // A system app's list of files with `<OpenWithFiles>`, as Files would use it, for open_with_files.py. A row
-// is a case (OW_ROWS): Return on it opens its file as a double click does, and asks where no app is used
+// is a case (OW_ROWS): Return on it, which is the window's as in Files, opens its file as a double click does, and asks where no app is used
 // without asking; a row with `isAsked` asks at once, as an "Open With…" command. What came of it is said
 // on the error stream.
 import { useRef, useState, type FC } from "react";
@@ -60,8 +60,10 @@ const Trial: FC = () => {
   };
 
   return (
-    <Page>
-      <List label="Files" items={CASES.map((row) => ({ id: row.id, title: row.id }))} selected={selected} shouldAutoFocus testID="files" rowTestID="file" onSelectionChange={setSelected} onOpen={open} />
+    <>
+      <Page keys={["Enter"]} onKeyDown={(e) => e.key === "Enter" && void open(selected)}>
+        <List label="Files" items={CASES.map((row) => ({ id: row.id, title: row.id }))} selected={selected} shouldAutoFocus testID="files" onSelectionChange={setSelected} onOpen={open} />
+      </Page>
       {asked ? (
         <OpenWithFiles
           key={asks.current}
@@ -73,7 +75,7 @@ const Trial: FC = () => {
           }}
         />
       ) : undefined}
-    </Page>
+    </>
   );
 };
 
