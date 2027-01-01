@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T10:39Z
+updated: 2027-01-01T16:21Z
 blocked: Needs the installed desktop 85 Files on both processors. Test busy storage, a full disk and recovery. Keep the reserved storage move separate until its interruption and rollback checks cover T2920.
 parent: T1207
 preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
@@ -93,3 +93,5 @@ After the T1709 launcher change, cover an unavailable window database at first u
 - 2026-12-31T10:39Z Files at 68952adf92 on main matches 53c8513d77 exactly. The temporary window and Retry change landed in a74b588579. Desktop 52937036850 passed on both processors. Kit is repeating an unrelated menu check in 52937040054.
   - The older app in the image 35 rollback test refused at database open, before this fallback. T2920 covers preserving the desktop request and making folders accessible in that case.
 - 2026-12-31T10:39Z blocked: Needs the installed desktop 85 Files on both processors. Test busy storage, a full disk and recovery. Keep the reserved storage move separate until its interruption and rollback checks cover T2920.
+- 2027-01-01T16:21Z Image 40, x86_64 (runs 53151555182, 53157735866): a newer database showed 'Files Needs an Update' and was left unchanged; on a full disk every New Window was saved and the dock still brought up a window. Busy storage while Files runs cannot be made from outside (Files holds its store exclusively); transfers cannot be tried; arm64 not seen.
+  - Fault, 2 of 2 (runs 53160204264, 53162223493): if something else is writing windows.sqlite as Files starts, no window and no sentence appear and the app stops loading with 'database is locked' (apps/files/src/main.tsx await openFilesDb(); openFilesDb.ts handles only noRoom). The next press after the writer lets go works and rows are kept.

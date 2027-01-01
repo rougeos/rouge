@@ -13,18 +13,21 @@
 // What does not count: an item added to the source after its folder was read,
 // one removed or edited after it was copied, and anything that someone else
 // puts into the destination beside the copies.
-import { fchmod, futimes, type BigIntStats } from "node:fs";
+import { fsync, futimes, type BigIntStats } from "node:fs";
 import { lstat, lutimes, readdir, readlink, stat, symlink } from "node:fs/promises";
 import { promisify } from "node:util";
 import {
   copyWithoutReplacing, createFolder, identifyEntries, openFolder, type Folder, type OpenDirectory,
 } from "@rouge-kit/fs";
 import { nameKey } from "./byteNames.ts";
+import { copyAttributes, type NotKept } from "./copyAttributes.ts";
 
 /** What the destination folder holds, once Files has made it (or may have). */
 export interface FolderCounts {
   /** Files and links that arrived. */
   readonly copied: number;
+  /** An earlier run was cut off before it could count: `copied` says nothing. */
+  readonly isUncounted?: true;
   /** Files, links and special files there were. Omitted where not all could be counted. */
   readonly total?: number;
   /** Sockets, pipes and devices, which are not copied. Among the failures. */
@@ -41,7 +44,7 @@ export interface FolderCounts {
 // `copied` means the whole walk was verified. Every other answer with
 // `folder` leaves a folder at the destination that is not complete.
 export type FolderCopyResult = { readonly folder?: FolderCounts; readonly committedBytes?: number } & (
-  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean; readonly isFolderUnverified?: true }
+  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean; readonly isFolderUnverified?: true; readonly notKept?: readonly NotKept[] }
   | { readonly kind: "exists"; readonly isFolder: true }
   | { readonly kind: "canceled" | "missing" | "notRegular" | "otherItem" | "intoItself" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
@@ -65,7 +68,7 @@ export interface FolderCopyOptions {
   readonly onProgress?: (progress: FolderCopyProgress) => void;
 }
 
-const kit = { copyWithoutReplacing, createFolder, identifyEntries, openFolder };
+const kit = { copyAttributes, copyWithoutReplacing, createFolder, identifyEntries, openFolder };
 
 // Two folders stay open for each level. The queue runs two transfers at once,
 // so folder copies hold 768 descriptors at most, below the usual limit of
@@ -77,8 +80,20 @@ const PROGRESS_MS = 100;
 // The destination cannot take anything more: going on would only repeat it.
 const ENDS_THE_COPY = new Set(["EROFS", "ENOENT", "EIO"]);
 
-const changeMode = promisify(fchmod);
 const changeTimes = promisify(futimes);
+const sync = promisify(fsync);
+// What says that the disk did not take it. A volume that cannot sync a folder says something else.
+const NOT_ON_DISK = new Set(["EIO", "ENOSPC", "EDQUOT", "EROFS"]);
+
+/** Puts a folder's entries on the disk, so that what is called copied is still there after a loss
+ *  of power. Rejects where the disk did not take them. */
+export async function flush(fd: number) {
+  try {
+    await sync(fd);
+  } catch (error) {
+    if (NOT_ON_DISK.has(codeOf(error))) throw error;
+  }
+}
 
 class Halt {
   readonly result: FolderCopyResult;
@@ -125,12 +140,15 @@ export function folderCopier(ops: typeof kit = kit) {
     const sourceName = Buffer.from(name);
     const copyName = Buffer.from(targetName);
     const made = new Set<string>();
-    // By the folder's path below the top. `counted` is what the first walk
-    // saw, `arrived` what was made: name, identity, and whether a folder.
+    // Made by other copies before this one started: half there when asked for.
+    const halfThere = new Set(beingMade);
+    // A later paste's folder in the source is not part of what was asked for.
+    const isLater = (key: string) => beingMade.has(key) && !halfThere.has(key) && !made.has(key);
+    // What the first walk saw, by the folder's path below the top.
     const counted = new Map<string, Buffer>();
-    const arrived = new Map<string, Buffer>();
     const missing: { path: string; reason: string }[] = [];
     let failures = 0;
+    const notKept = new Set<NotKept>();
     let special = 0;
     let copied = 0;
     let isShared = false;
@@ -143,6 +161,7 @@ export function folderCopier(ops: typeof kit = kit) {
     let reportedAt = -Infinity;
     let topIdentity: Uint8Array | undefined;
     let isFolderMade = false;
+    let isMoved = false;
 
     function report(force = false) {
       const now = performance.now();
@@ -257,6 +276,7 @@ export function folderCopier(ops: typeof kit = kit) {
                 continue;
               }
               try {
+                if (isLater(hex(child.identity))) continue;
                 if (beingMade.has(hex(child.identity))) isCountUnknown = true;
                 else await count(child.folder, [...relative, name]);
               } finally {
@@ -297,6 +317,8 @@ export function folderCopier(ops: typeof kit = kit) {
         case "sourceChanged": return lose(path, "changed");
         default: return lose(path, result.kind);
       }
+      // A copied file says the same of itself, once Kit does (T3079).
+      for (const lost of (result as { readonly notKept?: readonly NotKept[] }).notKept ?? []) notKept.add(lost);
       if (result.isShared) {
         isShared = true;
         totalBytes -= size;
@@ -334,13 +356,13 @@ export function folderCopier(ops: typeof kit = kit) {
       source: Folder, target: Folder, found: readonly Buffer[], relative: readonly Buffer[],
     ): Promise<void> {
       const here = pathKey(relative);
-      const done: string[] = [];
-      // Counted at the start and gone now: the copy cannot have it.
+      // Counted at the start and gone now: the copy cannot have it. An empty folder that went
+      // took nothing with it.
       const listed = new Set(found.map(name => name.toString("latin1")));
       for (const name of unpack(counted.get(here) ?? Buffer.alloc(0))) {
-        if (!listed.has(name)) lose([...relative, Buffer.from(name, "latin1")], "missing");
+        const path = [...relative, Buffer.from(name, "latin1")];
+        if (!listed.has(name) && counted.get(pathKey(path))?.length !== 0) lose(path, "missing");
       }
-      counted.delete(here);
       await within(source, sourcePath => within(target, async targetPath => {
         for (let offset = 0; offset < found.length; offset += BATCH) {
           stopIfAsked();
@@ -348,20 +370,20 @@ export function folderCopier(ops: typeof kit = kit) {
             stopIfAsked();
             const path = [...relative, entry.name];
             const { facts, identity } = entry;
+            // An empty folder that went before its turn took nothing with it.
+            if (entry.problem === "missing" && counted.get(pathKey(path))?.length === 0) continue;
             if (entry.problem || !facts || !identity) {
               lose(path, entry.problem ?? "missing");
               continue;
             }
             const key = hex(identity);
             if (made.has(key)) throw new Halt({ kind: "intoItself" });
-            const name = entry.name.toString("latin1");
-            const before = copied;
-            if (beingMade.has(key)) {
+            if (isLater(key)) {
+              continue;
+            } else if (beingMade.has(key)) {
               lose(path, "EBUSY");
             } else if (facts.isDirectory()) {
-              const identityMade = await copyChild(source, target, entry, path);
-              if (identityMade) done.push(name, hex(identityMade), "d");
-              continue;
+              await copyChild(source, target, entry, path);
             } else if (facts.isFile()) {
               await copyFile(source, target, entry, path);
             } else if (facts.isSymbolicLink()) {
@@ -369,23 +391,16 @@ export function folderCopier(ops: typeof kit = kit) {
             } else {
               special++;
               lose(path, "special");
-              continue;
             }
-            if (copied === before) continue;
-            const { entries: [after] } = await ops.identifyEntries(target, [entry.name]);
-            if (after?.kind === "identified") done.push(name, hex(after.identity), "f");
-            else lose(path, "changed");
           }
         }
       }));
-      arrived.set(here, pack(done));
     }
 
     // Permissions and dates come last: a folder that may not be written is
     // filled first, and what is put in it would change its date.
-    async function keepFacts(folder: Folder, facts: BigIntStats) {
-      // A volume that cannot hold them leaves the copy as private as it was made.
-      await changeMode(folder.fd, Number(facts.mode & 0o7777n)).catch(() => {});
+    async function keepFacts(source: Folder, folder: Folder, facts: BigIntStats) {
+      for (const lost of (await ops.copyAttributes(source, folder)).notKept) notKept.add(lost);
       await changeTimes(folder.fd, seconds(facts.atimeNs), seconds(facts.mtimeNs)).catch(() => {});
     }
 
@@ -396,7 +411,7 @@ export function folderCopier(ops: typeof kit = kit) {
       }
       const child = await openChild(source, entry.name, entry.identity);
       if (!child.folder) {
-        lose(path, child.problem);
+        if (child.problem !== "missing" || counted.get(pathKey(path))?.length !== 0) lose(path, child.problem);
         return;
       }
       try {
@@ -421,13 +436,25 @@ export function folderCopier(ops: typeof kit = kit) {
         try {
           const identity = await remember(folder);
           await fill(child.folder, folder, found, path);
-          await keepFacts(folder, entry.facts!);
-          return identity;
+          await keepFacts(child.folder, folder, entry.facts!);
+          await keep(folder);
+          // Moved while it was being filled: what went into it went with it.
+          const { entries: [there] } = await ops.identifyEntries(target, [entry.name]);
+          if (there?.kind !== "identified" || Buffer.compare(there.identity, identity) !== 0) isMoved = true;
         } finally {
           await folder.close();
         }
       } finally {
         await child.folder.close();
+      }
+    }
+
+    // A disk that does not take a folder's entries does not have the copy.
+    async function keep(folder: { readonly fd: number }) {
+      try {
+        await flush(folder.fd);
+      } catch (error) {
+        throw new Halt({ kind: "failed", side: "to", code: codeOf(error) });
       }
     }
 
@@ -441,38 +468,6 @@ export function folderCopier(ops: typeof kit = kit) {
       made.add(key);
       beingMade.add(key);
       return directory.identity;
-    }
-
-    // The second walk, over the destination: what was made is still there.
-    // A folder has its final name from the start, so only this says that the
-    // copy is whole (T1237). It reads names and identities, and no content.
-    async function verify(folder: Folder, relative: readonly Buffer[]): Promise<void> {
-      const done = unpack(arrived.get(pathKey(relative)) ?? Buffer.alloc(0));
-      for (let offset = 0; offset < done.length; offset += BATCH * 3) {
-        stopIfAsked();
-        const part = done.slice(offset, offset + BATCH * 3);
-        const names = part.filter((_, index) => index % 3 === 0).map(name => Buffer.from(name, "latin1"));
-        const { entries } = await ops.identifyEntries(folder, names);
-        for (const [index, name] of names.entries()) {
-          const found = entries[index];
-          const path = [...relative, name];
-          const identity = Buffer.from(part[index * 3 + 1]!, "hex");
-          if (found?.kind !== "identified" || Buffer.compare(found.identity, identity) !== 0) {
-            lose(path, found?.kind === "missing" ? "missing" : "changed");
-          } else if (part[index * 3 + 2] === "d") {
-            const child = await openChild(folder, name, identity);
-            if (!child.folder) {
-              lose(path, child.problem);
-              continue;
-            }
-            try {
-              await verify(child.folder, path);
-            } finally {
-              await child.folder.close();
-            }
-          }
-        }
-      }
     }
 
     // Up from the destination, by what each ".." is and never by a path's text.
@@ -531,12 +526,14 @@ export function folderCopier(ops: typeof kit = kit) {
       topIdentity = await remember(target);
       report(true);
       await fill(source, target, found, []);
-      await keepFacts(target, facts);
+      await keepFacts(source, target, facts);
 
       stopIfAsked();
       phase = "finalizing";
       report(true);
-      if (!failures) await verify(target, []);
+      // The new folder's own entries, then its name in the folder it is in.
+      await keep(target);
+      await keep(to);
       if (failures) return end({ kind: "failed" });
 
       // The copy is whole. Whether it is still under its name is another matter.
@@ -546,7 +543,8 @@ export function folderCopier(ops: typeof kit = kit) {
         kind: "copied",
         completedBytes: writtenBytes,
         isShared: isShared && !writtenBytes,
-        ...(!isThere && { isFolderUnverified: true }),
+        ...((!isThere || isMoved) && { isFolderUnverified: true }),
+        ...(notKept.size && { notKept: Array.from(notKept) }),
         folder: counts(),
       };
     } catch (error) {

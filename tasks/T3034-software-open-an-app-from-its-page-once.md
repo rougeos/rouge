@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:27Z
+updated: 2027-01-01T17:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t3034-open: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
+preview: canvas kit/t3034-only93: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
 ---
 
 ## Goal
@@ -36,6 +36,9 @@ Lean: 1
   - With an update ready, Update comes first and Open stands beside it.
   - Library has a small Open on each app. An app with no window, such as a command for Terminal, has none.
   - Updates has Check for Updates, with the time of the last check. It is in the Software menu too. Automatic updates stay as they are.
+- 2027-01-01T17:07Z agent, iteration 2: The preview is now the version that would land. Two things differ from iteration 1.
+  - Install, and Remove where it stands alone, begin at the top of the app’s icon. So nothing on the page moves while an app installs.
+  - A button that comes to the place of another takes no press in its first second. A double click on Install no longer cancels the install, and does not open the app.
 
 ## Done when
 
@@ -56,3 +59,10 @@ Lean: 1
 - 2027-01-01T11:03Z preview: canvas kit/t3034-open: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
 - 2027-01-01T11:03Z asked: May Open and Check for Updates look and work like this in Software? In Open Preview, press Install in “Open after install”, then look at “Library with Open” and “Check for updates: one found”. (1: Yes, as shown; 2: Yes, but without Open in Library; 3: Something should change (say what))
 - 2027-01-01T12:27Z The design is also built on desktop 91 and together with the page that stays still (T3039): kit/t3034-t3039-join, 666000423b. All 342 tests of Software pass on both processors. It can go into desktop 92 after the owner's answer; the preview here is unchanged.
+- 2027-01-01T16:48Z A fresh join is ready and not to be landed before your answer: kit/t3034-on93 at 9c1048052e (desktop 93, the wait before Cancel from T3074, and the former join). Types pass; Software 360 and Settings 181 tests and Software's window check pass on both processors (runs 53166970122, 53166976498; the Command-key part was unjudged); 360 Software tests pass on the Mac too.
+  - Stills against the preview's branch: Library with Open and the Check for Updates entries are the same to the pixel. On an app's page the header's buttons now stand at the top, about 8 points higher than in the preview, and Remove 2 points lower: it comes from the page that stays still (T3039), not from desktop 92 or 93.
+  - The join also carries the folder access of T2891, which waits for its own answer.
+- 2027-01-01T16:48Z Correction to the figures just logged, in window points against the preview: Install stands 17 higher, Update and Open 8 higher; Remove 4 lower under them, and 20 lower where nothing stands above it (an app with no window, a staged update), with an empty place kept above.
+- 2027-01-01T16:57Z A join without the folder access of T2891 is ready: kit/t3034-only93 at 18c3700f41, not to be landed before your answer. Open and Update that come where another button was (after a job, or where Remove stood alone) take no press in their first second. Where nothing has stood above Remove, it is now at the top, with no empty place; once something has, the place stays while the page is open. Software 363 tests and the window check pass on both processors (runs 53168658895, 53168666599; the Command-key part unjudged), and the press on Open made at once opens it when the wait is taken out. Pictures beside the preview's are drawn for Install, Open with Update and Remove alone.
+- 2027-01-01T17:07Z kit/t3034-only93 is at 360ae4fd86: the buttons of an app's page stand in the icon's height again. Open with an update ready is the preview's to the pixel, as are Library, Updates and the Check for Updates entries; Install and a lone Remove stand at the icon's top. Open on a Library row that a job left waits a second too. Software 364 tests and the window check pass on both processors (runs 53169639479, 53169645516; the Command-key part unjudged). Software has no German yet: the German pictures used a temporary list of its header words, not committed.
+- 2027-01-01T17:07Z preview: canvas kit/t3034-only93: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network

@@ -1,6 +1,6 @@
 import type { FC } from "react";
 import { Button, Column, FileIcon, IconButton, ProgressBar, Row } from "@rouge-kit/components";
-import { x } from "@rouge-kit/icons";
+import { folderSearch, x } from "@rouge-kit/icons";
 import { select, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isNameKey } from "./byteNames.ts";
@@ -8,7 +8,7 @@ import { fileKind } from "./fileIcon.ts";
 import type { TransferAction } from "./useTransferWindow.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import { isConfirmed, type QueuedTransfer } from "./transferQueue.ts";
-import { activeTransferTitle, displayName, formatRate, location, missingText, outcome, transferred, transferTitle } from "./transferText.ts";
+import { activeTransferTitle, displayName, formatRate, location, missingText, notKeptText, outcome, transferred, transferTitle } from "./transferText.ts";
 
 //
 // Props.
@@ -20,6 +20,7 @@ interface TransferRowProps {
   readonly canRetry: boolean;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
+  readonly onShow: (destination: string, name: string) => void;
 }
 
 //
@@ -65,6 +66,22 @@ const Track = tiwi(Column)`
   flex-1
 `;
 
+// A row that has ended or asks something: its text, then its buttons in a column of their own.
+const Ended = tiwi(Row)`
+  items-start
+  gap-2
+`;
+
+const Texts = tiwi(Column)`
+  flex-1
+  min-w-0
+`;
+
+const Below = tiwi(Row)`
+  items-center
+  h-[18px]
+`;
+
 const StopSlot = tiwi(Column)`
   w-6
   h-6
@@ -84,7 +101,7 @@ const Details = tiwi(Row)`
 const Amount = tiwi.text`
   flex-1
   min-w-0
-  truncate
+  truncate-fade
   text-secondary-material
   text-xs
 
@@ -140,7 +157,7 @@ function conflictText(row: QueuedTransfer, file: string, alternative: string | u
 //
 
 export const TransferRow: FC<TransferRowProps> = props => {
-  const { transfer, isNew, canRetry, onAction, onDismissNotice } = props;
+  const { transfer, isNew, canRetry, onAction, onDismissNotice, onShow } = props;
   const notice = "request" in transfer ? transfer : undefined;
   const row = "request" in transfer ? undefined : transfer;
   const { id, name, source, operation } = "request" in transfer ? transfer.request : transfer;
@@ -152,10 +169,14 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const alternative = conflict?.proposal && displayName(conflict.proposal.key);
   const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
-  const missing = missingText(result);
+  const missing = missingText(result) ?? notKeptText(result);
   // Red where something is not there that should be. A stop that the person asked for is not that.
   const isFailed = row?.phase === "failed" || !!result?.folder?.failures;
   const original = location(source);
+  const shown = "request" in transfer ? transfer.request : transfer;
+  const isFolder = !!result?.folder || !!shown.isFolder;
+  const unchanged = !isFolder ? t`The original file is unchanged.`
+    : result?.folder ? t`The original folder is unchanged.` : t`Nothing was copied.`;
   const action = operation === "move" ? t`Stop Moving ${file}` : t`Stop Copying ${file}`;
   const detail = row?.isCanceling ? t`Stopping…`
     : result ? outcome(result, operation)
@@ -197,12 +218,23 @@ export const TransferRow: FC<TransferRowProps> = props => {
             </Details>
           </>
         ) : (
-          <>
+          <Ended role="none">
+            <Texts role="none">
+              <Line role="none">
+                <Name $failed={isFailed} role="status" aria-description={choice?.title}>
+                  {notice?.status === "unstarted" ? t`Not started`
+                    : notice?.status === "uncertain" && !result ? t`Result unknown` : choice?.status ?? detail}
+                </Name>
+              </Line>
+              <Below role="none">
+                <Amount $proposal={!!alternative}>
+                  {alternative ? keepBothLabel(alternative)
+                    : missing ?? (!isStopped ? t`From ${original}/${file}`
+                      : unchanged)}
+                </Amount>
+              </Below>
+            </Texts>
             <Line role="none">
-              <Name $failed={isFailed} role="status" aria-description={choice?.title}>
-                {notice?.status === "unstarted" ? t`Not started`
-                  : notice?.status === "uncertain" ? t`Result unknown` : choice?.status ?? detail}
-              </Name>
               {row && choice ? (
                 <>
                   <Button size="regular" description={choice.skip} testID={`skip-${id}`} onPress={() => onAction(row, "skip")}>
@@ -220,6 +252,18 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </>
               ) : (
                 <>
+                  {/* What there is of a folder that is not whole is there to be seen (D549). A symbol, not
+                      the words: the counts beside it must be read whole. */}
+                  {result?.folder && result.kind !== "copied" && (
+                    <IconButton
+                      label={t`Show in Files`}
+                      icon={folderSearch}
+                      size="regular"
+                      isRound
+                      testID={`show-${id}`}
+                      onPress={() => onShow(shown.destination, shown.targetName)}
+                    />
+                  )}
                   {/* A folder that was made stays: it is not copied over again. */}
                   {row?.phase === "failed" && !result?.folder && (
                     <Button size="regular" isDisabled={!canRetry} testID={`retry-${id}`} onPress={() => onAction(row, "retry")}>
@@ -240,14 +284,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </>
               )}
             </Line>
-            <Details role="none">
-              <Amount $proposal={!!alternative}>
-                {alternative ? keepBothLabel(alternative)
-                  : missing ?? (!isStopped ? t`From ${original}/${file}`
-                    : result?.folder ? t`The original folder is unchanged.` : t`The original file is unchanged.`)}
-              </Amount>
-            </Details>
-          </>
+          </Ended>
         )}
       </Content>
     </Layout>

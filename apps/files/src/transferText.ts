@@ -28,7 +28,7 @@ export function transferTitle(row: QueuedTransfer | TransferEvidence) {
   if (isConfirmed(row.result)) {
     return isMove ? t`Moved ${name} to ${destination}` : t`Copied ${name} to ${destination}`;
   }
-  if (row.result?.kind === "canceled") return name;
+  if (row.result?.kind === "canceled" && !("request" in row)) return name;
   if (row.result || "request" in row) return t`${destination}/${name}`;
   return activeTransferTitle(request.operation, name, destination);
 }
@@ -40,14 +40,32 @@ export function isPartial(result: TransferResult | undefined) {
 
 // D549's form of words: why it ended, and how much of the folder is there.
 function partialOutcome(result: TransferResult) {
-  const { copied, total } = result.folder!;
+  const { copied, total, isUncounted } = result.folder!;
+  if (isUncounted) {
+    return t`Stopped`;
+  }
   if (result.kind === "canceled") {
     return total === undefined ? t`Stopped · ${copied} copied` : t`Stopped · ${copied} of ${total} copied`;
   }
   if (result.kind === "noSpace") {
     return total === undefined ? t`Not enough space · ${copied} copied` : t`Not enough space · ${copied} of ${total} copied`;
   }
+  // "2 of 2" under "Incomplete" would say two things.
+  if (total !== undefined && copied >= total) {
+    return t`Incomplete`;
+  }
   return total === undefined ? t`Incomplete · ${copied} copied` : t`Incomplete · ${copied} of ${total} copied`;
+}
+
+/** For the sidebar, where a folder's counts do not fit: why it is not whole. */
+export function briefOutcome(result: TransferResult, operation: QueuedTransfer["operation"]) {
+  if (!isPartial(result)) { return outcome(result, operation); }
+  return result.kind === "canceled" ? t`Stopped` : result.kind === "noSpace" ? t`Not enough space` : t`Incomplete`;
+}
+
+/** For a copy that is whole but for its permissions and the like. */
+export function notKeptText(result: TransferResult | undefined) {
+  return result?.kind === "copied" && result.notKept?.length ? t`Not all permissions and details were kept` : undefined;
 }
 
 /** The first thing a folder copy could not put there, and how many more. */

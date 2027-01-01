@@ -1,4 +1,5 @@
 // One Files queue for all views of the same operations (T814).
+import type { NotKept } from "./copyAttributes.ts";
 import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { UnfinishedWork } from "@rouge-kit/react";
@@ -15,6 +16,8 @@ export interface TransferRequest {
   readonly name: string;
   /** The name to give the copy, where it is not the original's. */
   readonly targetName?: string;
+  /** Said for a row that never got as far as making the folder. */
+  readonly isFolder?: true;
 }
 
 // Kit identifyEntries tokens for the selected item and the two directories.
@@ -50,6 +53,8 @@ export type TransferResult = { readonly folder?: FolderCounts } & (
       readonly completedBytes: number;
       readonly isShared: boolean;
       readonly isFolderUnverified?: true;
+      /** What the destination could not hold of the permissions and the like. */
+      readonly notKept?: readonly NotKept[];
     }
   | {
       readonly kind: "exists";
@@ -67,8 +72,13 @@ export type TransferResult = { readonly folder?: FolderCounts } & (
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" }
 );
 
+// Everything arrived where it was meant to, whatever could not be kept about it.
+function isWhole(result: TransferResult | undefined) {
+  return isConfirmed(result) || (result?.kind === "copied" && !result.isFolderUnverified);
+}
+
 export function isConfirmed(result: TransferResult | undefined) {
-  return (result?.kind === "copied" && !result.isFolderUnverified)
+  return (result?.kind === "copied" && !result.isFolderUnverified && !result.notKept?.length)
     || (result?.kind === "moved" && result.destinationStatus === "confirmed");
 }
 
@@ -150,13 +160,23 @@ interface Job {
   row?: QueuedTransfer;
 }
 
+/** The longest a name may be, in bytes. */
+const NAME_MAX = 255;
+
 /** The name with a number before its ending, as Keep Both gives it: "note 2.txt".
  *  A folder has no ending: "Photos.2024 2". */
 export function numberedName(name: string, number: number, isFolder = false) {
   const bytes = name.startsWith("\0") ? nameBytes(name) : Buffer.from(name);
   const dot = isFolder ? -1 : bytes.lastIndexOf(46);
-  const end = dot > 0 && dot < bytes.length - 1 ? dot : bytes.length;
-  return nameKey(Buffer.concat([bytes.subarray(0, end), Buffer.from(` ${number}`), bytes.subarray(end)]));
+  let end = dot > 0 && dot < bytes.length - 1 ? dot : bytes.length;
+  const suffix = Buffer.from(` ${number}`);
+  // An ending too long to leave a character of the name before it is cut with the rest.
+  if (bytes.length - end + suffix.length >= NAME_MAX - 4) end = bytes.length;
+  const ending = bytes.subarray(end);
+  let cut = Math.min(end, NAME_MAX - suffix.length - ending.length);
+  // Never through a character: back to where one starts.
+  while (cut > 0 && cut < end && (bytes[cut]! & 0xc0) === 0x80) cut--;
+  return nameKey(Buffer.concat([bytes.subarray(0, cut), suffix, ending]));
 }
 
 // The suffix can advance without a new attempt when another row takes
@@ -284,7 +304,7 @@ export class TransferQueue {
       if (isUnfinished(job)) return "work";
       const { result } = job;
       if (result && (resultPhase(result) === "failed"
-        || (result.kind === "copied" && result.isFolderUnverified)
+        || (result.kind === "copied" && !isConfirmed(result))
         || (result.kind === "moved" && result.destinationStatus !== "confirmed"))) {
         reason = "result";
       }
@@ -505,10 +525,12 @@ export class TransferQueue {
       add: (request: TransferRequest, binding: TransferBinding | undefined) => {
         if (submitted) return;
         const id = this.requests ? randomUUID() : String(this.nextId++);
-        const { operation, source, destination, name, targetName = name } = request;
+        const { operation, source, destination, name, targetName = name, isFolder } = request;
         const proof = binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
           ? copyBinding(binding) : undefined;
-        const job = this.stage({ operation, source, destination, name, id, attempt: 1, targetName }, proof);
+        const job = this.stage({
+          operation, source, destination, name, id, attempt: 1, targetName, ...(isFolder && { isFolder }),
+        }, proof);
         jobs.set(id, job);
         if (!job.result) waiting.add(job);
         ids.push(id);
@@ -649,7 +671,7 @@ export class TransferQueue {
     let hasChanges = false;
     for (const row of rows) {
       const job = this.current(row);
-      if (job && isConfirmed(job.result) && job.answerSave === undefined && !this.answerWrites.has(job)) {
+      if (job && isWhole(job.result) && job.answerSave === undefined && !this.answerWrites.has(job)) {
         this.jobs.delete(row.id);
         this.meter.remove(row.id);
         hasChanges = true;
@@ -675,6 +697,15 @@ export class TransferQueue {
       } else {
         this.notify();
       }
+    }
+  }
+
+  /** Dismisses what is said of an earlier run's unfinished copy. */
+  forget(request: TransferAttempt) {
+    try {
+      this.requests?.forget(request);
+    } catch {
+      // The row stays, to be dismissed again.
     }
   }
 

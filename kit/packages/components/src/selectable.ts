@@ -12,7 +12,7 @@
 // table with nothing chosen, where it chooses the row the reader already stands on; and how many are chosen as the
 // keyboard comes to a list, a table or a grid with several chosen.
 import { plural, t } from "@rouge-kit/intl";
-import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
+import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type KeyPress, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
@@ -182,13 +182,20 @@ export function useSelectable(o: SelectableOptions) {
   /** On to the window's commands: whether one ran. */
   const pass = (e: KeyDownEvent) =>
     passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
+  const chooseFirst = (k: string) => {
+    commit({ selected: new Set([k]), anchor: k, cursor: k });
+    keep(k);
+  };
+  /** Return chooses that row too, where no default button took it (T3071); a held one does not. */
+  const onUnusedKey = (e: KeyPress) => {
+    if (first === null || e.key !== "Enter" || e.cmd || e.ctrl) return false;
+    if (!e.repeat) chooseFirst(first);
+    return true;
+  };
   const onKey = (e: KeyDownEvent) => {
     const mods: Mods = { shift: e.shift, cmd: e.cmd, alt: e.alt };
-    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
-    if (first !== null && (e.key === "Enter" || (e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS))) {
-      commit({ selected: new Set([first]), anchor: first, cursor: first });
-      return keep(first);
-    }
+    // A space that does not go on a typed name chooses the row the keyboard came to.
+    if (first !== null && e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS) return chooseFirst(first);
     switch (e.key) {
       case "Home": return void scroll("top");
       case "End": return void scroll("end");
@@ -256,7 +263,7 @@ export function useSelectable(o: SelectableOptions) {
   live.current = pressRow;
 
   return {
-    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep, pressEmpty,
+    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, onUnusedKey, live, commit, keep, pressEmpty,
   };
 }
 

@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T11:03Z
+updated: 2027-01-01T17:00Z
 parent: T3034
 ---
 
@@ -30,3 +30,7 @@ It waits for the owner’s yes to the design. Nothing is to be built before.
 - [ ] The form of the call and who may make it are agreed with Apps
 - [ ] Software opens an installed app and brings a running one to the front, on both processors
 - [ ] A press on Check for Updates after the network came back asks the sources
+
+## Log
+
+- 2027-01-01T17:00Z From the design of Open (T3034): the answer to whether an app has a window has to be there before Software draws the app's page. If it arrives after, Open appears where Remove stood and Remove moves down on every opening of the page.

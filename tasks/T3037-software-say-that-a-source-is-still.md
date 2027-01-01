@@ -1,11 +1,11 @@
 ---
 id: T3037
 title: Software: say that a source is still loading, not that it is unavailable
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:10Z
+updated: 2027-01-01T16:33Z
 parent: T3028
 ---
 
@@ -26,9 +26,9 @@ When the list arrives, the apps appear and the sentence goes away by itself.
 
 ## Done when
 
-- [ ] A test gives each of the service’s reasons, and the sentence fits it
-- [ ] The apps of a source that arrives late appear without a press, and the sentence goes
-- [ ] Seen on an installed image, in a new account
+- [x] A test gives each of the service’s reasons, and the sentence fits it
+- [x] The apps of a source that arrives late appear without a press, and the sentence goes
+- [x] Seen on an installed image, in a new account
 
 ## Log
 
@@ -55,3 +55,12 @@ When the list arrives, the apps appear and the sentence goes away by itself.
 - 2027-01-01T12:03Z The repair of the pictures is in desktop 91 too, which is now cf15b0683c. So the rows and their pictures both stay while the list is read again.
   - Ten of Software’s tests were red when this change and the menus (T3035) came together. The cause was a test’s helper; it is repaired, and all 325 pass.
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.
+- 2027-01-01T15:49Z Seen on image 41, x86_64 hosted (runs 53157809326, 53157813124): in a new account Software shows 135 apps with 'More apps are still loading.', then 3,506 without a press. With no network it says to connect, and the apps appear about 75 s after the network is back, window untouched.
+- 2027-01-01T15:49Z checked: The apps of a source that arrives late appear without a press, and the sentence goes
+- 2027-01-01T15:49Z checked: Seen on an installed image, in a new account
+- 2027-01-01T16:33Z checked: A test gives each of the service’s reasons, and the sentence fits it
+- 2027-01-01T16:33Z done
+
+## Result
+
+Software says that a source is still loading while it is, and that there is no network where there is none. The apps appear by themselves, and their pictures stay. Seen in a new account on an installed image 41 on x86_64, with and without a network.

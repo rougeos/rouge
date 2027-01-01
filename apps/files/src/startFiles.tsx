@@ -212,6 +212,8 @@ export async function startFiles(
 
     // A visible start must claim Kit's initial window even if the first
     // request is refused before React has committed anything.
+    // Show in Files from a transfer's row: set once items can be shown.
+    let showCopied = (_destination: string, _name: string) => {};
     class FilesRoot extends Component<{ readonly children: ReactNode }> {
       componentDidMount() {
         if (this.props.children) { markClaimed(); }
@@ -229,7 +231,7 @@ export async function startFiles(
       render() {
         const open = Array.from(browsers).flatMap(browser => browser.frame && browser.active ? [browser.active] : []);
         return (
-          <Transfers queue={cache.transfers} browsers={open}>
+          <Transfers queue={cache.transfers} browsers={open} onShow={(destination, name) => showCopied(destination, name)}>
             {this.props.children}
             {choices && <FileDialogs requests={choices} cache={cache} />}
           </Transfers>
@@ -677,6 +679,19 @@ export async function startFiles(
       }
     };
     if (serve) { stopShowing = serve(showItem); }
+    showCopied = (destination, name) => {
+      const turn: ShowTurn = {
+        signal: new AbortController().signal,
+        comeForward: window => {
+          if (window !== undefined) { bringForward(window); }
+          return true;
+        },
+      };
+      // What is gone by now is not shown, and the row stays.
+      void cache.shownItem(destination, name)
+        .then(item => item && showItem(item, turn))
+        .catch(() => log("[Files] Unable to show a copied folder"));
+    };
 
     const visit = async (browser: Browser, request: Request, saved = request.paths ? undefined : browser.saved) => {
       const { paths, answer, origin, location } = request;

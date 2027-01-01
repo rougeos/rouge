@@ -1,3 +1,4 @@
+import type { TransferEvidence } from "./useTransfers.ts";
 import { useCallback, useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
 import type { QueuedTransfer, QueueSnapshot, TransferQueue, TransferWindowReason } from "./transferQueue.ts";
@@ -11,6 +12,7 @@ export interface TransferWindowController {
   readonly reason: TransferWindowReason;
   readonly act: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly clearFinished: (rows: readonly QueuedTransfer[]) => void;
+  readonly dismissNotice: (notice: TransferEvidence) => void;
   readonly answerQuit: (shown: NonNullable<QueueSnapshot["quit"]>, choice: QuitChoice) => void;
 }
 
@@ -34,5 +36,6 @@ export const useTransferWindow = controller(function useTransferWindow(
     }
   }, [queue]);
   const clearFinished = useCallback((rows: readonly QueuedTransfer[]) => queue.clearFinished(rows), [queue]);
-  return { reason, act, clearFinished, answerQuit: (shown, choice) => queue.answerQuit(shown, choice) };
+  const dismissNotice = useCallback((notice: TransferEvidence) => queue.forget(notice.request), [queue]);
+  return { reason, act, clearFinished, dismissNotice, answerQuit: (shown, choice) => queue.answerQuit(shown, choice) };
 });

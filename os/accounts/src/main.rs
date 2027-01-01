@@ -14,6 +14,7 @@ mod answer;
 mod area_key;
 mod ask;
 mod between;
+mod changed;
 mod check;
 mod client;
 mod mounts;

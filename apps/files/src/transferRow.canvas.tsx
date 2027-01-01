@@ -85,6 +85,7 @@ const Sample: FC = () => {
               canRetry={false}
               onAction={() => {}}
               onDismissNotice={() => {}}
+              onShow={() => {}}
             />
           ))}
         </Body>

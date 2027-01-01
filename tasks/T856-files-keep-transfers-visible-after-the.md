@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:29Z
+updated: 2027-01-01T15:02Z
 blocked: Waiting for an installed session with the Files transfer window. Exercise explicit Quit and sign-out while a transfer commits and a move awaits a decision.
 parent: T797
 ---
@@ -167,3 +167,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-30T16:12Z blocked: Both Linux trials kept the group open after the last browser closed. Waiting for the T797 conflict correction and an installed session. Verify explicit Quit and sign-out independently from Ctrl+Q.
 - 2026-12-30T22:29Z At eff6f969eb both live trials retained unresolved work after closing the browser and using Ctrl+W or Ctrl+Q. Reopening after termination did not replay a pending move. The keyboard shortcut currently means Close. The test does not claim explicit Quit or session sign-out.
 - 2026-12-30T22:29Z blocked: Waiting for an installed session with the Files transfer window. Exercise explicit Quit and sign-out while a transfer commits and a move awaits a decision.
+- 2027-01-01T15:02Z Image 40 (desktop 90): this cannot be seen on an installed system yet. Installed Files has no way to start a copy or a move: no menu item, shortcut or drag, and useTransferSelection has no caller, on main too. The open line needs that piece first.

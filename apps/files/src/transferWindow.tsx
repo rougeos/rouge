@@ -4,7 +4,7 @@ import {
   barMetrics, Button, Column, CutTextTooltip, Row, TITLE_BAR_HEIGHT, ToolbarSpace, useMetrics, WindowFrame,
 } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
-import { bringForward, Window } from "@rouge-kit/react";
+import { bringForward, VirtualList, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
 import type { QueuedTransfer, QueueSnapshot } from "./transferQueue.ts";
@@ -20,6 +20,10 @@ import type { TransferAction, QuitChoice } from "./useTransferWindow.ts";
 const WIDTH = 428;
 const WINDOW_ID = "transfers";
 const MAX_ROWS = 6;
+// A row and the space under it.
+const ROW_HEIGHT = 72;
+// Above this many rows, only those on screen are drawn: a paste of thousands of files has one each.
+const DRAWN_ROWS = 50;
 
 //
 // Props.
@@ -35,6 +39,7 @@ interface TransferWindowProps {
   readonly testID: string;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
+  readonly onShow: (destination: string, name: string) => void;
   readonly onAnswerQuit: (shown: NonNullable<QueueSnapshot["quit"]>, choice: QuitChoice) => void;
   readonly onClose: () => void;
 }
@@ -53,6 +58,15 @@ const Scroll = tiwi.scroll`
   min-h-0
 `;
 
+const Seen = tiwi(VirtualList<QueuedTransfer | TransferEvidence>)`
+  grow
+  min-h-0
+`;
+
+const Slot = tiwi(Column)`
+  px-4
+`;
+
 const Body = tiwi(Column)`
   px-4
   pb-3
@@ -68,12 +82,14 @@ const Question = tiwi(Row)`
   h-10
 `;
 
+const rowID = (row: QueuedTransfer | TransferEvidence) => "request" in row ? row.request.id : row.id;
+
 //
 // Component.
 //
 
 export const TransferWindow: FC<TransferWindowProps> = props => {
-  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onAnswerQuit, onClose } = props;
+  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onShow, onAnswerQuit, onClose } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const wasMinimizable = useRef(canMinimize);
   useLayoutEffect(() => {
@@ -83,7 +99,7 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
   }, [canMinimize]);
 
   const rows = [...transfers, ...notices];
-  const [initialIds] = useState(() => new Set(rows.map(row => "request" in row ? row.request.id : row.id)));
+  const [initialIds] = useState(() => new Set(rows.map(rowID)));
   const count = rows.length;
   const jobs = transferCount(count);
   const speed = bytesPerSecond === undefined ? undefined : formatRate(bytesPerSecond);
@@ -92,6 +108,18 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
   const bar = count === 1 ? controls.height : TITLE_BAR_HEIGHT.regular;
   const hasQuestion = quit?.phase === "question" || quit?.phase === "finish";
   const height = bar + Math.min(count, MAX_ROWS) * (18 + 24 + 18 + 12) + (hasQuestion ? 40 : 0);
+
+  const draw = (transfer: QueuedTransfer | TransferEvidence, isNew: boolean) => (
+    <TransferRow
+      key={rowID(transfer)}
+      transfer={transfer}
+      isNew={isNew}
+      canRetry={!quit}
+      onAction={onAction}
+      onDismissNotice={onDismissNotice}
+      onShow={onShow}
+    />
+  );
 
   return (
     <Window
@@ -132,23 +160,21 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
             </Question>
           )}
           <CutNames isEnabled testID={`${testID}-names`}>
-            <Scroll testID={`${testID}-scroll`}>
-              <Body role="none">
-                {rows.map(transfer => {
-                  const id = "request" in transfer ? transfer.request.id : transfer.id;
-                  return (
-                    <TransferRow
-                      key={id}
-                      transfer={transfer}
-                      isNew={!initialIds.has(id)}
-                      canRetry={!quit}
-                      onAction={onAction}
-                      onDismissNotice={onDismissNotice}
-                    />
-                  );
-                })}
-              </Body>
-            </Scroll>
+            {rows.length > DRAWN_ROWS ? (
+              <Seen
+                testID={`${testID}-scroll`}
+                items={rows}
+                rowHeight={ROW_HEIGHT}
+                getKey={rowID}
+                renderRow={transfer => <Slot role="none">{draw(transfer, false)}</Slot>}
+              />
+            ) : (
+              <Scroll testID={`${testID}-scroll`}>
+                <Body role="none">
+                  {rows.map(transfer => draw(transfer, !initialIds.has(rowID(transfer))))}
+                </Body>
+              </Scroll>
+            )}
           </CutNames>
         </WindowFrame>
       </CommandWindow>

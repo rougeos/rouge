@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T02:41Z
+updated: 2027-01-01T16:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T826
@@ -115,3 +115,4 @@ Lean: 1
   - Not linked: it is refused for the right reason now, and the system's question Link to an Environment comes by itself. Ghostty's own window speaks of configuration errors, which is not true.
   - Linked: its request is taken, but it asks for the shell of an account that the environment does not know, gets nothing and closes. With a shell named by hand it opens in the environment, in Projects.
   - The part that is ours is a task of its own.
+- 2027-01-01T16:16Z Found on the way (image 41, x86_64, 53162661916): Software installs the Flatport package of Visual Studio Code, whose request to start programs outside is shown as refused, and Settings still offers to link it. Whether that package works once it is linked is asked of its packagers.

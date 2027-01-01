@@ -29,6 +29,14 @@ fn a_holder_is_reached_through_no_link_and_only_at_a_socket() {
 }
 
 #[test]
+fn a_list_says_development_mode_on_or_off_and_nothing_where_it_is_not_known() {
+    let said = |dev_mode| list_answer(Vec::new(), dev_mode)["parameters"].clone();
+    assert_eq!(said(Some(true)), json!({"environments": [], "dev_mode": true}));
+    assert_eq!(said(Some(false)), json!({"environments": [], "dev_mode": false}));
+    assert_eq!(said(None), json!({"environments": []}));
+}
+
+#[test]
 fn what_a_holder_says_of_itself_is_bounded() {
     assert_eq!(info(br#"{"name":"work","windows":2}"#), Some(("work".into(), 2)));
     let long = format!(r#"{{"name":"a\nb{}","windows":1}}"#, "x".repeat(500));

@@ -1,11 +1,11 @@
 ---
 id: T3052
 title: Software: a finished update leaves no line about an unknown job
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:34Z
+updated: 2027-01-01T15:07Z
 parent: T851
 ---
 
@@ -27,3 +27,10 @@ The words are also those of a program. A person wants to know whether the app is
 - 2027-01-01T12:20Z checked: The case is made in a test: a press that joins a job already at work, which then ends
 - 2027-01-01T12:20Z checked: Once the app is up to date the line is gone; where the result is truly not known, it says so in plain words, with what to do
 - 2027-01-01T12:34Z Desktop 92 is merged into kit/t3051-after-remove (ed085c262a): 332 Software tests and types pass. A trial merge onto the joined page (kit/t3034-t3039-join, 666000423b) has no conflict, and there 349 tests and types pass. The hosted run on both processors was started again.
+- 2027-01-01T14:07Z Kit has read it and joined it into desktop 92 (kit/joint-92, fbb27e418f).
+- 2027-01-01T14:39Z Confirmed on x86_64 too, on the joined head (53148838178).
+- 2027-01-01T15:07Z done
+
+## Result
+
+A finished update in Software leaves no line about an unknown job. On main with desktop 92 (466f14c760).

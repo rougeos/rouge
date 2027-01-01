@@ -11,6 +11,7 @@ import { FilesMenu } from "./filesMenu.tsx";
 import type { FolderEntry } from "./folderCache.ts";
 import { TransferQueue, type QueuedTransfer } from "./transferQueue.ts";
 import { TransferRow } from "./transferRow.tsx";
+import { TransferSidebar } from "./transferSidebar.tsx";
 import { transferCount } from "./transferText.ts";
 import { useTransfers } from "./useTransfers.ts";
 
@@ -48,6 +49,38 @@ const PASTED = fake(useTransfers, () => ({
   ] satisfies QueuedTransfer[],
   bytesPerSecond: 210_000_000, isMeasuring: true, quit: undefined,
 }));
+
+// A folder's copies that are not whole, with names long enough to be cut.
+const TRIP = "Photographs from the long walk along the north coast";
+const ROWS: readonly QueuedTransfer[] = [
+  {
+    ...BASE, id: "stopped", name: TRIP, targetName: TRIP, phase: "canceled", completedBytes: 0,
+    result: { kind: "canceled", folder: { copied: 80, total: 100, special: 0, failures: 0, missing: [] } },
+  },
+  {
+    ...BASE, id: "partial", name: "Recordings", targetName: "Recordings", phase: "failed", completedBytes: 0,
+    result: {
+      kind: "failed",
+      folder: {
+        copied: 19_990, total: 20_000, special: 0, failures: 4,
+        missing: [{ path: "Second week by the harbor/Dawn chorus from the old pier, take two.wav", reason: "EACCES" }],
+      },
+    },
+  },
+  {
+    ...BASE, id: "space", name: TRIP, targetName: TRIP, phase: "failed", completedBytes: 0,
+    result: { kind: "noSpace", side: "to", folder: { copied: 12_480, total: 20_000, special: 0, failures: 0, missing: [] } },
+  },
+];
+
+const folderRows = (transfers: readonly QueuedTransfer[]) =>
+  fake(useTransfers, () => ({ transfers, bytesPerSecond: undefined, isMeasuring: false, quit: undefined }));
+
+// Whole, but on a disk that could not hold everything about it (T3079).
+const FOLDERS = folderRows([...ROWS, {
+  ...BASE, id: "plain", name: "Invoices", targetName: "Invoices", phase: "completed", completedBytes: 0,
+  result: { kind: "copied", completedBytes: 0, isShared: false, notKept: ["accessList"] },
+}]);
 
 const MENU = { group: "Apps/Files", size: [460, 300], padding: 24, background: "sunken" } as const;
 
@@ -87,6 +120,11 @@ const Sheet = tiwi(Column)`
   gap-5
 `;
 
+const Dock = tiwi(Column)`
+  w-[200px]
+  gap-3
+`;
+
 const Body = tiwi(Column)`
   px-4
   pb-3
@@ -124,7 +162,8 @@ const Sample: FC<{ readonly rows: readonly string[] }> = props => {
   );
 };
 
-const Pasted: FC = () => {
+const Pasted: FC<{ readonly height?: number }> = props => {
+  const { height = 330 } = props;
   const { transfers } = useTransfers(QUEUE);
   return (
     <WindowFrame
@@ -134,7 +173,7 @@ const Pasted: FC = () => {
       isMinimizable={false}
       layout="unified"
       width={428}
-      height={330}
+      height={height}
       testID="sample-pasted"
     >
       <CutTextTooltip isEnabled testID="sample-pasted-names">
@@ -147,6 +186,7 @@ const Pasted: FC = () => {
               canRetry={transfer.phase === "failed"}
               onAction={() => {}}
               onDismissNotice={() => {}}
+              onShow={() => {}}
             />
           ))}
         </Body>
@@ -181,3 +221,19 @@ export const ProposedSentences = entry("Proposed: when the clipboard refuses", (
     </Sheet>
   </Preview>
 ), MENU);
+
+export const FolderRows = entry("A folder stopped, incomplete and out of space", () => (
+  <Preview>
+    <Fakes fakes={[FOLDERS]}><Pasted height={360} /></Fakes>
+  </Preview>
+), { group: "Apps/Files", size: [492, 360], padding: 32, background: "sunken" });
+
+export const FolderSidebar = entry("The sidebar’s summary of a folder that is not whole", () => (
+  <Preview>
+    <Dock role="none">
+      {ROWS.map(row => (
+        <TransferSidebar key={row.id} transfers={[row]} notices={[]} bytesPerSecond={undefined} testID={`dock-${row.id}`} onShow={() => {}} />
+      ))}
+    </Dock>
+  </Preview>
+), { group: "Apps/Files", size: [232, 300], padding: 16, background: "sunken" });

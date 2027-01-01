@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T09:06Z
+updated: 2027-01-01T16:11Z
 blocked: Is Task Manager’s warning clear without covering the last CPU reading? Open the “Quit failure” preview. The banner below Journal says Waveform is not responding. Click Dismiss, select Waveform and click Quit. Check Journal’s CPU reading when the banner returns. Only sample apps are shown.
 waiting: the owner
 parent: T506
@@ -72,3 +72,8 @@ Keep Quit / Force Quit quiet on success (no brief bottom status strip while the 
   - After design approval, check dismissal and changing rows. Drop a warning when its last targeted launch exits. Never apply a warning to another copy just because its name matches.
 - 2026-12-31T08:58Z The installed Task Manager kept its table focused after both presses of Quit on Files on arm64 image 34 and x86_64 image 35. Keep focus in that table when the new design omits the status line. Repeat the installed group check on both processors with one copy slow to respond. Verify Force Quit targets only the surviving selection and Cancel leaves it running.
 - 2026-12-31T09:06Z I compared the accepted T2784 change at 030f31ea3e with the Kit code under this preview. Only the test script changed. The banner wraps just the table pane and uses the default color. Kit plans it for desktop 86 after the color decision. The existing preview stays on its verified module.
+- 2027-01-01T14:03Z Seen on the M1 Air with image 40: Quit ends Notes. Force Quit brought no question once, right after the app’s start; being repeated (T3028).
+- 2027-01-01T14:07Z A fault on the M1 Air with image 40, 2 of 2: Notes is quit, started again, picked at once and Force Quit pressed; no question comes. The same steps work on the test PC and in the virtual machine. The next run on the Air notes what the window says at that moment.
+- 2027-01-01T14:26Z Explained: on an app just started the selection in Task Manager is let go silently, so Force Quit is gray and asks nothing. Ten other tries on the M1 Air, after the first readings had come, asked each time. The repair has its own task.
+- 2027-01-01T15:39Z Image 40 in an x86_64 virtual machine (runs 53151714433, 53154104640, 53157294567): quit in Task Manager, start Notes, pick it at once, Force Quit — the question came every time, 38 tries in all. Nothing seen that matches the Air.
+- 2027-01-01T16:11Z Run 53160155989: 30 more tries, the question came every time (68 in all). But after a re-sort Task Manager's accessibility tree kept the old row places: screen showed Notes second, the tree said third, and a press at the tree's place selected Files (pictures tm-missed-0-*). A script that aims by the tree, as the Air batch does, can press another row than it names: compare with a picture there.

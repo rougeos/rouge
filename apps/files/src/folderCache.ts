@@ -10,6 +10,7 @@ import {
   type DirectoryIdentities, type FileFacts,
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
+import type { ShownItem } from "@rouge-kit/apps";
 import type { OpenedVolume } from "@rouge-kit/system/disks";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
@@ -1085,6 +1086,25 @@ export class FolderCache extends FolderListings {
 
   // What was copied is only a wish: any program may have put those paths on the clipboard. Each item
   // is looked at now, and what is found now is what is copied. `files` are paths inside Files.
+  /** What Show in Files asks for: the item of this name in this folder, with what proves which it
+   *  is now. Nothing if it is not there. */
+  async shownItem(folder: string, name: string): Promise<ShownItem | undefined> {
+    const parent = await this.pinFolder(folder).catch(() => undefined);
+    if (!parent) { return undefined; }
+    try {
+      const bytes = (key: string) => key.startsWith("\0") ? nameBytes(key) : Buffer.from(key);
+      const { directory, entries: [item] } = await identifyEntries(parent, [bytes(name)]);
+      if (directory.kind !== "identified" || item?.kind !== "identified") { return undefined; }
+      const parts = folder ? folder.split("/").map(part => bytes(part).toString("latin1")) : [];
+      return {
+        folder: Buffer.from(parts.join("/"), "latin1"), name: bytes(name),
+        was: { folder: directory, item },
+      };
+    } finally {
+      await parent.close();
+    }
+  }
+
   async paste(
     files: readonly string[], target: string,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
@@ -1165,7 +1185,7 @@ export class FolderCache extends FolderListings {
           }
           taken.add(targetName);
         }
-        group.add({ ...request, targetName }, binding);
+        group.add({ ...request, targetName, ...(isFolder && { isFolder: true as const }) }, binding);
       }
       const ids = group.admit();
       return ids === undefined ? { kind: "canceled" } : { kind: "queued", ids };

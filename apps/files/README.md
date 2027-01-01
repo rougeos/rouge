@@ -290,8 +290,11 @@ session can still be in progress. Files retains both locations but
 does not start the work again, report a live speed or offer controls
 for that request. Files shows
 one transfer window for all of them, or its summary at the foot of the sidebar (D550, T797).
-Not done yet: work that an earlier run of Files did not finish stays recorded here and is not
-shown, until the notice for it is approved (T1689).
+A folder copy that an earlier run was cut off in the middle of (a crash, a sign-out) has its real
+name and is not whole: Files says so at the next start, as a stopped folder with the count last
+saved, until it is dismissed (T3072). Nothing is replayed. Not done yet: the rest of what an earlier
+run left unfinished stays recorded here and is not shown, until its notice is approved (T1689).
+A folder that stopped or is incomplete has Show in Files on its row (D549).
 
 ## Session activation
 
