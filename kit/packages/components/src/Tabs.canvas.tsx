@@ -17,7 +17,7 @@ import { Menu } from "./menu.tsx";
 import { Row } from "./row.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Switch } from "./switch.tsx";
-import { Tabs, type TabItem } from "./tabs.tsx";
+import { Tabs, TabsInstantHoverContext, type TabItem } from "./tabs.tsx";
 import { Text as Words } from "./text.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
@@ -185,10 +185,13 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
   const [isNarrow, setNarrow] = useState(!!isInitiallyNarrow);
   const [isReduced, setReduced] = useState(false);
   const [isHidden, setHidden] = useState(false);
+  const [isHoverInstant, setHoverInstant] = useState(false);
   const [isDimmed, setDimmed] = useState(!!isInactive);
   const window = (
-    <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
-      name="tabs" sessions={sessions} />
+    <TabsInstantHoverContext.Provider value={isHoverInstant}>
+      <Terminals isReduced={isReduced} isHiddenWhenAlone={isHidden} isNarrow={isNarrow} isInactive={isDimmed}
+        name="tabs" sessions={sessions} />
+    </TabsInstantHoverContext.Provider>
   );
   return (
     <Page role="none">
@@ -197,6 +200,7 @@ const Demo: FC<{ readonly defaultSession?: string; readonly isInitiallyNarrow?: 
         <Switch isChecked={isReduced} testID="tabs-reduced" onChange={setReduced}>{t`Reduce Motion`}</Switch>
         <Switch isChecked={isHidden} testID="tabs-hide" onChange={setHidden}>{t`Hide a Lone Tab`}</Switch>
         <Switch isChecked={isDimmed} testID="tabs-inactive" onChange={setDimmed}>{t`Inactive Window`}</Switch>
+        <Switch isChecked={isHoverInstant} testID="tabs-instant" onChange={setHoverInstant}>{t`Instant Hover`}</Switch>
       </Switches>
       {/* Always faked, so that the switch does not start the window over. */}
       <Fakes fakes={[fake(useIsMotionReduced, function useFakeMotionReduced() {

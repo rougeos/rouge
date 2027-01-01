@@ -131,6 +131,9 @@ const ICON_STROKE = 1.75;
 // rest. Not for ever, or a window made narrower would see them glide to their new places.
 const FADED_AFTER_MS = 500;
 
+/** Previews only, while the owner chooses (T2814): what the pointer changes is there at once. */
+export const TabsInstantHoverContext = createContext(false);
+
 //
 // Props.
 //
@@ -415,6 +418,7 @@ export const Tabs: FC<TabsProps> = props => {
   // Where the words start and end, so that they are clear of the icon and the button, from the
   // shape, 1pt in.
   const closeRoom = CLOSE_GAP + closeSide + 2;
+  const isHoverInstant = useContext(TabsInstantHoverContext);
   const [hovered, setHovered] = useState<string>();
   /** The pointer has just come to a tab or left one, with this tab selected. */
   const [fade, setFade] = useState<{ readonly selected: string }>();
@@ -623,7 +627,7 @@ export const Tabs: FC<TabsProps> = props => {
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
   const motion = isMotionReduced || drawn.isLanding || !drawn.isMoving ? "still" : "moving";
   // What the pointer changes fades; what a selection or a moving row changes does not take that curve.
-  const isFading = fade?.selected === selected && !drawn.isMoving && !drawn.isLanding;
+  const isFading = !isHoverInstant && fade?.selected === selected && !drawn.isMoving && !drawn.isLanding;
   // Always a number: a width that was never set does not move to one.
   const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} />;
 
