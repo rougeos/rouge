@@ -287,7 +287,8 @@ def held_row(d, w):
     d.is_shut("Window a")
     check("app-menus.held-row", all(one[3] for one in said) and opened and len(w.ran()) == ran + 4, {"said": said, "the next press opens": opened, "open": left_open(d)})
 
-    # The system menu's too: Settings, which here only says that it was started.
+    # The system menu's too: Settings, which here only says that it was started. (The row is there only for the
+    # system's own: `image=True`.)
     command, told = d.marks("com.rougeos.Settings")
     d.install("com.rougeos.Settings", "Settings", command, image=True)
     said = []
