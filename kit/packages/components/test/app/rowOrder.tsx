@@ -57,15 +57,20 @@ const Half = tiwi(Column)`
 const App: FC = () => {
   const [order, setOrder] = useState(NAMES);
   const [ticks, setTicks] = useState(0);
-  const rows = order.map((name, i) => ({ id: name.toLowerCase(), name, load: ticks * 10 + i }));
+  const [busy, setBusy] = useState(0);
+  // A row's record changes only with `tick` (all of them) and `swap` (one of the two that change places).
+  const rows = order.map((name) => ({ id: name.toLowerCase(), name, load: ticks * 10 + NAMES.indexOf(name) + (name === "Charlie" ? busy : 0) }));
   const turn = () => setOrder(([first, ...rest]) => [...rest, first!]);
   const tick = () => setTicks((n) => n + 1);
+  const swap = () => setOrder(([first, second, third]) => [first!, third!, second!]);
 
   return (
     <Layout>
       <Buttons>
         <Button testID="turn" onPress={turn}>turn</Button>
         <Button testID="tick" onPress={tick}>tick</Button>
+        <Button testID="swap" onPress={swap}>swap</Button>
+        <Button testID="busy" onPress={() => { swap(); setBusy((n) => n + 100); }}>busy</Button>
         <Button testID="both" onPress={() => { turn(); tick(); }}>both</Button>
       </Buttons>
       <Both>

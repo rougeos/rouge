@@ -82,6 +82,8 @@ def run(listens, presses):
         for i, press in enumerate(presses):
             if press in ("turn", "both"):
                 want = want[1:] + want[:1]
+            if press in ("swap", "busy"):
+                want = [want[0], want[2], want[1]]
             a.action(press)
             a.inspect.idle(5)
             at = f"{mode}.{i}-{press}"
@@ -105,7 +107,7 @@ def run(listens, presses):
 
 os.makedirs(OUT, exist_ok=True)
 for listens in (True, False):
-    for presses in (["turn"], ["tick"], ["both", "both", "both", "both"]):
+    for presses in (["turn"], ["swap"], ["swap", "swap", "swap"], ["busy", "busy"], ["turn", "turn"], ["both", "both"]):
         print(f"== {listens} {presses}", flush=True)
         run(listens, presses)
 sys.exit(len(failures))
