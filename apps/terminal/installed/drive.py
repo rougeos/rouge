@@ -5,7 +5,7 @@ keyboard and pointer. A trial for a branch, not a check of the suite.
     drive.py x86 DISK.raw KEYS_DIR OUT PART...
     drive.py arm MACHINE_DIR OUT PART...     (MACHINE_DIR from `os/tools/mac-vm make`, never started)
 
-PART: resize, resize70, paste, focus. Every line `CHECK pass|FAIL name | detail` is the result."""
+PART: resize, resize70, paste, focus, small, behind. Every line `CHECK pass|FAIL name | detail` is the result."""
 import base64
 import contextlib
 import json
@@ -145,7 +145,7 @@ class Box:
         time.sleep(0.15)
 
     def type(self, text, enter=False):
-        table = {**G7_SHELL_KEYS, ".": ("dot",), "/": ("slash",), "-": ("minus",), "_": ("shift", "minus"), "?": ("shift", "slash")}
+        table = {**G7_SHELL_KEYS, ".": ("dot",), "/": ("slash",), "-": ("minus",), "_": ("shift", "minus"), "?": ("shift", "slash"), "+": ("shift", "equal")}
         steps = []
         for ch in text + ("\n" if enter else ""):
             names = ("ret",) if ch == "\n" else table.get(ch) or (("shift", ch.lower()) if ch.isupper() else (ch,))
@@ -437,7 +437,7 @@ def resize(box, drags=28):
           f"size {f1['width']}x{f1['height']} then {f2['width']}x{f2['height']}, first size {first_size}, pixel rows that differ {len(differ)} {differ[:6]}")
     box.listen()
     h2 = box.history("h2")
-    gap = prefix_same(h1, h2)
+    gap = whole(h1, h2)
     check("T2916: after reopening the history has every earlier line in place, the first kept one too",
           not gap and numbered(h2) == want and h2[:1] == h1[:1], gap or f"first {h2[:2]} was {h1[:2]}")
     blank = lambda t: sum(1 for i in range(1, len(t)) if not t[i].strip() and not t[i - 1].strip())
@@ -479,6 +479,71 @@ def resize(box, drags=28):
     box.shot("text")
     h5 = box.history("h5")
     check("text: Cyrillic and the prompt sign are kept as text", any("Привет, мир" in l for l in h5) and any("❯" in l for l in h5), h5[:3])
+
+
+def whole(first, then):
+    """Every line of `first` but its last, the waiting prompt, is at the same place in `then`."""
+    for i, line in enumerate(first[:-1]):
+        if i >= len(then) or line.rstrip() != then[i].rstrip():
+            return f"line {i + 1}: {line!r} then {then[i] if i < len(then) else None!r}"
+    return ""
+
+
+def small(box):
+    """The smallest case of T2916: a few presses on the corner, close, reopen."""
+    box.measure()
+    box.script("gen", "printf '\\033[3J\\033[H\\033[2J'\nfor ((i=1;i<=10;i++)); do printf 'row-%03d\\n' $i; done\n")
+    box.line(". ./gen")
+    box.line("stty size")
+    session = box.screens()
+
+    def drag(w, h):
+        f = box.frame()
+        box.drag((f["x"] + f["width"] - 3, f["y"] + f["height"] - 3), (f["x"] + w - 3, f["y"] + h - 3))
+        time.sleep(1)
+
+    def reopened(name):
+        box.shot(f"{name}-before")
+        before = box.history(f"{name}a")
+        closed = box.close()
+        again = closed and box.launch(APP, "terminal") and wait_for(lambda: box.screens() == session, 60, 1)
+        time.sleep(3)
+        box.shot(f"{name}-after")
+        box.listen()
+        after = box.history(f"{name}b")
+        gap = whole(before, after)
+        check(f"{name}: after reopening every line is where it was", again and not gap, gap)
+
+    reopened("no-resize")
+    drag(650, 420)
+    box.line("stty size")
+    reopened("one-shrink")
+    drag(800, 520)
+    box.line("stty size")
+    reopened("one-grow")
+    for n, (w, h) in enumerate(((700, 470), (600, 420), (520, 380), (640, 440))):
+        drag(w, h)
+        box.line(f"echo size-{n}")
+    reopened("four-drags")
+
+
+def behind(box):
+    """A tab behind is closed with its X: where does the keyboard go."""
+    box.measure()
+    first = box.screens()
+    box.chord("ctrl", "shift", "t")
+    wait_for(lambda: len(tabs_of(box)) == 2 and box.screens() != first, 60, 1)
+    box.listen()
+    box.line("m=FRONT;IGNOREEOF=20")
+    box.press_node(f"terminal-tabs-{tabs_of(box)[0]}-close")
+    time.sleep(2)
+    box.shot("behind-closed")
+    got = who(box, "b1")
+    check("behind: typed text reaches the shell in front", got == "FRONT", (got, focused(box)))
+    left, top, right, bottom = box.pane()
+    box.click((left + right) / 2, (top + bottom) / 2)
+    got = who(box, "b2")
+    check("behind: after a press in the shell typed text reaches it", got == "FRONT", got)
 
 
 def crop(box, f):
@@ -783,7 +848,7 @@ def main(argv):
         try:
             box.boot()
             box.start_terminal()
-            {"resize": resize, "resize70": lambda b: resize(b, 70), "paste": paste, "focus": focus}[part](box)
+            {"resize": resize, "resize70": lambda b: resize(b, 70), "paste": paste, "focus": focus, "small": small, "behind": behind}[part](box)
         except BaseException as e:  # noqa: BLE001
             import traceback
             traceback.print_exc()
