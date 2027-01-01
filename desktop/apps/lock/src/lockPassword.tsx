@@ -105,6 +105,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
   const isCapsLock = hasField && check === "ready" && left === undefined && isCapsLockOn;
   // While a wait runs its time is said, also while something is typed: the recovery key is taken then too.
   const message = isHandOver ? t`Signing in…`
+    : person.isFromEarlierVersion ? t`This account was made with an earlier version of the system and can’t be opened by this one.`
     : isChecking ? (isSlow ? t`Still checking. This takes longer than usual.` : t`Checking…`)
     : isChanging ? (check === "wait" ? t`One moment…` : undefined)
     : check === "cannot" ? cannotMessage(state, name)
@@ -117,12 +118,14 @@ export const LockPassword: FC<LockPasswordProps> = props => {
     : check === "wait" && until === undefined ? (between ? t`Try again in a moment.` : t`Another check is going on. Try again in a moment.`)
     : isHintShown ? t`Click or press Escape to enter your password.`
     : undefined;
-  const note = isHandOver ? undefined : noteOf(person);
+  // Said of them with their name, each time they are come to, also after another of whom it holds.
+  const isNeverOpened = !isHandOver && person.isFromEarlierVersion;
+  const note = isHandOver || isNeverOpened ? undefined : noteOf(person);
   // Whose the field is, or what stands in its place. At rest nobody is there, and it is said again as one comes.
-  useHeard(...(isResting || isArriving ? [] : [hasField ? t`Password for ${name}` : name, signIn?.canContinue ? asButton(t`Continue as ${name}`) : undefined, note]));
+  useHeard(...(isResting || isArriving ? [] : [hasField ? t`Password for ${name}` : name, signIn?.canContinue ? asButton(t`Continue as ${name}`) : undefined, note, isNeverOpened ? message : undefined]));
   // A wait's length is said once, as it begins to show: not at each step of its count.
   const isWaitShown = !signIn?.isStarting && !isChecking && !isChanging && check !== "cannot" && left !== undefined;
-  useHeard(isResting || isWaitShown ? undefined : message);
+  useHeard(isResting || isWaitShown || isNeverOpened ? undefined : message);
   useHeardOnce(isResting ? undefined : until, isWaitShown ? waitMessage(left) : undefined);
 
   // `abs`: start, top, end, bottom. The key is on the box around the fade: with its test id the fade itself

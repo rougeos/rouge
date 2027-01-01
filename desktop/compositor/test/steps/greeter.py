@@ -152,6 +152,21 @@ def step(hc, renderer, target, work):
         say(named(f"  {ann}  "), "but the name is there, with no mark, as there is nobody else")
         a.people = [someone(ann)]
         say(shows((0, None)), f"and once that is over there is one, empty: {seen()}")
+        # An account of an earlier version of the system: said by its row of the list, or by the refusal of a try.
+        heard = are([dict(someone(ann), why="old_layout")])
+        types("vex")
+        keys(hc.ENTER)
+        time.sleep(0.3)
+        say(heard and seen() is None and not a.tries, f"an account of an earlier version, by its row: no field, and nothing typed is tried (T2984): {seen()}")
+        say(named(f"  {ann}  "), "but the name is there (T2984)")
+        heard = are([someone(ann), someone(mei)])
+        say(heard and shows((0, None)), f"an account as today's has one (T2984): {seen()}")
+        t = tries("vex", says=b'{"answer":"unavailable","reason":"old_layout"}\n')
+        say(whose(t) == (ann, "vex") and shows(None), f"refused with that word: the field goes (T2984): {whose(t)}, {seen()}")
+        keys(RIGHT)
+        say(shows((0, None)), f"and another person has theirs (T2984): {seen()}")
+        keys(LEFT)
+        say(shows(None), f"and it is still so of the first (T2984): {seen()}")
         a.stop()
         say(shows((0, "cannot")), f"the service gone: the field stays, with its sign: {seen()}")
         a.people, a.last = everyone, tom

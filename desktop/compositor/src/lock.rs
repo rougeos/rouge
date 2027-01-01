@@ -916,9 +916,9 @@ impl Comp {
     /// A sign-in screen where nobody could sign in shows the padlock alone: a field
     /// that nothing checks would read as a fault. And so does a screen that came to the
     /// front without being picked, one that waits for another person's (between.rs), and
-    /// the sign-in screen for somebody who is signed in.
+    /// the sign-in screen for somebody who is signed in, or whose account cannot be opened.
     pub fn has_no_field(&self) -> bool {
-        let is_nobodys = self.lock.is_greeter && (!self.check.greet.has_field() || self.greet_signed_in().is_some());
+        let is_nobodys = self.lock.is_greeter && (!self.check.greet.has_field() || self.check.greet.is_old() || self.greet_signed_in().is_some());
         is_nobodys || self.between.changes() || !self.between.takes_keys()
     }
 

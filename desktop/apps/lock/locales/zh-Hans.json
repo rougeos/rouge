@@ -973,6 +973,14 @@
       "state": "draft",
       "translation": "正在登录…"
     },
+    "qBKxTxGz": {
+      "source": "This account was made with an earlier version of the system and can’t be opened by this one.",
+      "where": [
+        "src/lockPassword.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "此账户由系统的早期版本创建，当前版本无法打开。"
+    },
     "WjpNYxlG": {
       "source": "One moment…",
       "where": [
