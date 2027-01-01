@@ -3937,6 +3937,21 @@ test("a Quit drops a temporary window", { timeout: 5000 }, async t => {
   assert.deepEqual(windows.keys(), [key]);
 });
 
+test("kept windows come back though the run that kept them crashed later", { timeout: 5000 }, async t => {
+  const folder = await mkdtemp(join(dir, "runs-"));
+  const before = globalThis.__kitRun;
+  globalThis.__kitRun = { is: { folder, run: "current", written: "[]", isClosing: false } };
+  t.after(() => { globalThis.__kitRun = before; });
+  assert.ok(writeRecord(folder, "crash.json", "prior", ["another"]));
+  const { db, windows } = await sizeSession(t, { windowless: true, retired: true });
+  const prior = new FilesWindows(db, "prior");
+  const work = prior.create("Work");
+  prior.keepForQuit(work, 0);
+  await reopen(activate, 1);
+  assert.deepEqual([...host.windows.values()].map(surface => surface.window.get().path), ["Work"]);
+  assert.deepEqual(windows.keys(), [work]);
+});
+
 test("a Quit canceled for an unfinished copy loses no window, and a later close is a close", { timeout: 5000 }, async t => {
   const work = [];
   t.mock.method(host, "setUnfinishedWork", value => { work.push(value); return true; });

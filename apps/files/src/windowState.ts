@@ -544,21 +544,28 @@ export class FilesWindows {
   }
 
   // One reopening takes them all, as one desktop offer does. A later Quit
-  // keeps again whatever is still open or on its way.
+  // keeps again whatever is still open or on its way. They join this run:
+  // the person's Quit closed them, whatever became of the run that kept them.
   takeKept(): SavedWindow[] {
     if (!this.db.get("SELECT 1 FROM sqlite_master WHERE name = 'quit_windows'")) return [];
-    const rows = this.restoreKeys(this.db.raw.all<{ id: string }>(`
+    const read = () => this.restoreKeys(this.db.raw.all<{ id: string }>(`
       SELECT COALESCE(placement_id, window_key) AS id FROM quit_windows
       JOIN open_windows USING (window_key) ORDER BY position, quit_windows.rowid
     `).map(row => row.id));
-    if (rows.length) {
-      try {
-        writeFilesDb(this.db, () => this.db.run("DELETE FROM quit_windows", [], ["quit_windows"]));
-      } catch {
-        // They open all the same.
-      }
+    try {
+      return writeFilesDb(this.db, () => {
+        if (this.run) {
+          this.db.run("UPDATE open_windows SET run_id = ? WHERE window_key IN (SELECT window_key FROM quit_windows)",
+            [this.run], TABLES);
+        }
+        const rows = read();
+        this.db.run("DELETE FROM quit_windows", [], ["quit_windows"]);
+        return rows;
+      });
+    } catch {
+      // They open all the same.
+      return read();
     }
-    return rows;
   }
 
   // Until a placement is reused, it is the original window key, including
