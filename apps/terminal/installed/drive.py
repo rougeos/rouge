@@ -757,9 +757,14 @@ def main(argv):
         else:
             clone, nvram = work / f"{part}.qcow2", work / f"vars-{part}.fd"
             subprocess.run(["cp", "-c", str(machine / "disk.qcow2"), str(clone)], check=True)
-            shutil.copyfile(machine / "efivars.fd", nvram)
+            code = work / "efi-code.fd"
+            qemu = Path(os.path.realpath(shutil.which("qemu-system-aarch64"))).parents[1]
+            shutil.copyfile(qemu / "share/qemu/edk2-aarch64-code.fd", code)
+            for f in (code, nvram):
+                with open(f, "ab") as pad:
+                    pad.truncate(64 << 20)
             v = lib.vmtest.VM(str(clone), str(out / f"serial-{part}.log"), arch="aarch64", accel="hvf",
-                              vars_file=str(nvram), code=str(machine / "efi-code.fd"), tpm_dir=str(work / f"tpm-{part}"),
+                              vars_file=str(nvram), code=str(code), tpm_dir=str(work / f"tpm-{part}"),
                               netdev_opts=",restrict=on", extra_args=["-device", "virtio-gpu-pci,xres=1280,yres=800", *graphics])
         box = Box(v, qsock, str(out))
         # The window's size at the end of the 70 resizes: narrow.
