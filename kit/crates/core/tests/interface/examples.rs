@@ -394,6 +394,7 @@ pub fn events() -> Vec<Event> {
         Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: None, began: None },
         Event::Closed,
         Event::WindowClosed { root: None, hold: None, is_quit: false },
+        Event::WindowClosed { root: Some(7), hold: None, is_quit: false },
         Event::WindowClosed { root: Some(7), hold: None, is_quit: true },
         Event::QuitRequest,
         Event::ActivationToken { req: 3, environment: kit_core::launch::token_environment(Some("t")) },
