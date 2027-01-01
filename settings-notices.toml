@@ -127,6 +127,78 @@ files = ["kit/fonts/files/FiraCode-VF.ttf"]
 decision = "D97"
 
 [[notice]]
+name = "Commit Mono, a candidate in the font preview"
+license = "OFL-1.1"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/CommitMono-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
+name = "DejaVu Sans Mono, a candidate in the font preview"
+license = "Bitstream-Vera"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/DejaVuSansMono-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
+name = "Geist Mono, a candidate in the font preview"
+license = "OFL-1.1"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/GeistMono-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
+name = "IBM Plex Mono, a candidate in the font preview"
+license = "OFL-1.1"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/IBMPlexMono-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
+name = "JetBrains Mono, a candidate in the font preview"
+license = "OFL-1.1"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/JetBrainsMono-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
+name = "Monaspace Neon, a candidate in the font preview"
+license = "OFL-1.1"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/MonaspaceNeon-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
+name = "Noto Sans Mono, a candidate in the font preview"
+license = "OFL-1.1"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/NotoSansMono-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
+name = "Open Mono, a candidate in the font preview"
+license = "OFL-1.1"
+used = "the font comparison's preview branch only"
+keeper = "kit"
+text = ["kit/fonts/files/OpenMono-LICENSE.txt"]
+decision = "D97"
+ships = false
+
+[[notice]]
 name = "Inter Thai, cut and named Rouge System"
 license = "OFL-1.1"
 used = "Thai text"
