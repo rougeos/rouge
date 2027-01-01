@@ -1,7 +1,7 @@
 // What a full disk does to a database that two processes share (`LiveDb.open` with `isSmallShared`;
 // T3106). On a small volume of its own, ext4 and then btrfs that compresses as the system's does, the
 // app and the process of its page each hold it open with a live query, and the volume is filled to the
-// last byte.
+// last byte. Then once more under a btrfs quota, as an account's folder has (specs/31).
 //
 //   node shared-full.mjs      as root: it makes loop devices and mounts
 //
@@ -10,7 +10,7 @@
 // uses; TRUNCATE, PERSIST). KIT_SHARED_FAULT=wal shares it the ordinary way, with a write-ahead log,
 // to see that caught.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,16 +78,27 @@ async function holder(bundle) {
 
 const run = (command, ...args) => execFileSync(command, args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
 
+/** `system`: ext4, btrfs, or quota, a btrfs whose `data` is held to 8 MiB. */
 function makeVolume(work, system) {
+  const type = system === "ext4" ? "ext4" : "btrfs";
   const image = join(work, `${system}.img`);
   const at = join(work, system);
   mkdirSync(at);
-  run("truncate", "-s", system === "btrfs" ? "256M" : "64M", image);
-  run(`mkfs.${system}`, "-q", system === "btrfs" ? "-f" : "-F", image);
-  run("mount", "-o", system === "btrfs" ? "loop,compress=zstd:1" : "loop", image, at);
-  mkdirSync(join(at, "data"));
-  mkdirSync(join(at, "files"));
-  return { at, path: join(at, "data", "settings.sqlite"), drop: () => run("umount", "-l", at) };
+  run("truncate", "-s", type === "btrfs" ? "256M" : "64M", image);
+  run(`mkfs.${type}`, "-q", type === "btrfs" ? "-f" : "-F", image);
+  run("mount", "-o", type === "btrfs" ? "loop,compress=zstd:1" : "loop", image, at);
+  const data = join(at, "data");
+  let files = join(at, "files");
+  if (system === "quota") {
+    run("btrfs", "quota", "enable", at);
+    run("btrfs", "subvolume", "create", data);
+    run("btrfs", "qgroup", "limit", "8M", data);
+    files = join(data, "files");
+  } else {
+    mkdirSync(data);
+  }
+  mkdirSync(files);
+  return { at, files, path: join(data, "settings.sqlite"), drop: () => run("umount", "-l", at) };
 }
 
 /** Fills the volume to the last byte that a program gets. */
@@ -98,11 +109,11 @@ function fill(volume) {
     for (let isFull = false; !isFull; ) {
       let file;
       try {
-        file = openSync(join(volume.at, "files", `fill-${n++}`), "w");
+        file = openSync(join(volume.files, `fill-${n++}`), "w");
         for (let i = 0; i < 64; i++) writeSync(file, noise);
         fsyncSync(file);
       } catch (error) {
-        if (error.code !== "ENOSPC") throw error;
+        if (error.code !== "ENOSPC" && error.code !== "EDQUOT") throw error;
         isFull = true;
       } finally {
         if (file !== undefined) closeSync(file);
@@ -113,7 +124,7 @@ function fill(volume) {
 }
 
 function empty(volume) {
-  for (const name of readdirSync(join(volume.at, "files"))) rmSync(join(volume.at, "files", name));
+  for (const name of readdirSync(volume.files)) rmSync(join(volume.files, name));
   run("sync", "-f", volume.at);
 }
 
@@ -135,6 +146,8 @@ function start(bundle) {
       return JSON.parse(answer.value);
     },
     isAlive: () => child.exitCode === null && child.signalCode === null,
+    /** The database's files that the process has mapped into its memory. */
+    mapped: () => [...new Set(readFileSync(`/proc/${child.pid}/maps`, "utf8").split("\n").filter((line) => line.includes(".sqlite")).map((line) => line.split("/").at(-1)))],
     end: () => child.kill("SIGKILL"),
   };
 }
@@ -163,9 +176,11 @@ async function cases(work, bundle, system) {
     const followed = await page.ask("set", { name: "note", value: "old" });
     const seen = await app.ask("see", { name: "note", value: "old" });
     say(name("follows"), !followed.error && seen.values?.note === "old", { msAfterTheWriteAnswered: times });
+    const mapped = [...app.mapped(), ...page.mapped()];
+    say(name("nothing-mapped"), mapped.length === 0, mapped);
 
     // Given back a few blocks at a time below, so that the disk is almost full and not quite.
-    const slack = join(volume.at, "files", "slack");
+    const slack = join(volume.files, "slack");
     writeFileSync(slack, randomBytes(512 * 1024));
     fill(volume);
     // Too long for the pages the file has: refused. Each of the two tries.
@@ -185,7 +200,7 @@ async function cases(work, bundle, system) {
     say(name("full.new-start"), opened.values?.note === "old", opened);
     late.end();
     const first = start(bundle);
-    const none = await first.ask("open", { path: join(volume.at, "data", "first.sqlite") });
+    const none = await first.ask("open", { path: join(volume.path, "..", "first.sqlite") });
     say(name("full.first-start"), (none.reason === "noRoom" || none.values !== undefined) && first.isAlive(), none);
     first.end();
 
@@ -259,7 +274,7 @@ async function main() {
       logLevel: "error",
     });
     console.log(`node ${process.version}, SQLite ${process.versions.sqlite}, ${run("uname", "-rm")}, journal ${JOURNAL}${FAULT ? `, fault: ${FAULT}` : ""}`);
-    for (const system of ["ext4", "btrfs"]) {
+    for (const system of ["ext4", "btrfs", "quota"]) {
       mkdirSync(join(work, "own"), { recursive: true });
       await afterItsOwnWrite(join(work, "own"), bundle, system);
       await cases(work, bundle, system);
