@@ -14,6 +14,10 @@
 //! "fetching" with no download in memory is one that a `serve` which ended left
 //! behind.
 //!
+//! One that has received nothing for `QUIET` while there are bytes to come, or
+//! an answer to wait for, is said to wait for the network (T3010). Nothing is
+//! done about it: the download goes on as it was.
+//!
 //! The file `fetch-wanted` beside the record says that the image is still to be
 //! downloaded without anyone asking again: "new" until it was tried once,
 //! "tried" after. It is there from the making of a new environment, and from
@@ -29,7 +33,7 @@
 use crate::record::{Person, Record, Res, dev_mode_of, new_id};
 use crate::{link, needs_image, start, state};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -48,6 +52,8 @@ const NETWORK: &str = "/run/rouge/network/state.json";
 const IMAGES: usize = 16;
 /// How long the engine may say nothing: unpacking a large layer is silent.
 const SILENCE: Duration = Duration::from_secs(600);
+/// How long nothing may arrive before `List` says that the network is awaited.
+const QUIET: Duration = Duration::from_secs(15);
 /// How often how far it is, is written down.
 const EVERY: Duration = Duration::from_millis(500);
 /// The longest line of an answer, and the most of a refusal.
@@ -254,6 +260,69 @@ struct Active {
     token: String,
     received: Option<u64>,
     total: Option<u64>,
+    /// While the engine is asked for the image, and only then.
+    heard: Option<Heard>,
+}
+
+/// When the engine last said something new, and how far the layers were.
+struct Heard {
+    at: Instant,
+    /// How long the computer had slept by then.
+    asleep: Duration,
+    layers: Layers,
+}
+
+impl Heard {
+    fn new(layers: Layers) -> Heard {
+        Heard { at: Instant::now(), asleep: asleep(), layers }
+    }
+}
+
+/// How long the computer has slept since it started: the one clock counts sleep,
+/// the other (`Instant`'s) does not, and neither moves with the time of day.
+fn asleep() -> Duration {
+    let read = |clock| {
+        let mut at = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: `at` is a timespec of our own for the call to write.
+        unsafe { libc::clock_gettime(clock, &mut at) };
+        Duration::new(at.tv_sec as u64, at.tv_nsec as u32)
+    };
+    read(libc::CLOCK_BOOTTIME).saturating_sub(read(libc::CLOCK_MONOTONIC))
+}
+
+/// The sizes of the files in the folders of the engine's temporary folder, where
+/// a download writes a file for each layer.
+fn written(person: &Person, id: &str) -> Vec<u64> {
+    let entries = |path: &Path| std::fs::read_dir(path).into_iter().flatten().flatten();
+    entries(&person.folder_of(id).join("store/tmp"))
+        // Neither the type nor the size follows a link.
+        .filter(|folder| folder.file_type().is_ok_and(|t| t.is_dir()))
+        .flat_map(|folder| entries(&folder.path()))
+        .filter_map(|file| file.metadata().ok().filter(|m| m.is_file()).map(|m| m.len()))
+        .collect()
+}
+
+/// Whether the download of `id` gets nothing that it waits for. The engine says
+/// nothing while it unpacks, and may not have said the last bytes of a layer
+/// before: a layer whose file has its whole size is there. A sleep of the
+/// computer starts the wait anew, at the first look after it. `slept`: as
+/// `asleep` says now.
+fn is_quiet(person: &Person, id: &str, slept: Duration) -> bool {
+    let layers = {
+        let mut running = running();
+        let Some(heard) = running.get_mut(id).and_then(|a| a.heard.as_mut()) else {
+            return false;
+        };
+        // The two clocks are not read at one moment.
+        if slept > heard.asleep + Duration::from_secs(1) {
+            (heard.at, heard.asleep) = (Instant::now(), slept);
+        }
+        if heard.at.elapsed() < QUIET {
+            return false;
+        }
+        heard.layers.clone()
+    };
+    layers.is_awaiting(written(person, id))
 }
 
 /// By environment.
@@ -352,7 +421,11 @@ fn setup_on(person: &Person, record: &Record, network: &Path) -> Value {
             return Ok(waiting());
         };
         if said["state"] == "fetching" {
-            return going(id, &said).ok_or(());
+            let mut state = going(id, &said).ok_or(())?;
+            if is_quiet(person, id, asleep()) {
+                state["reason"] = "no_network".into();
+            }
+            return Ok(state);
         }
         said.as_object_mut().map(|s| s.remove("token"));
         Ok(said)
@@ -402,7 +475,7 @@ pub fn fetch(person: &Person, _lock: &File, id: &str) -> Res<Fetch> {
     write_wish(person, id, "tried")?;
     let token = new_id()?;
     // In memory before the file says it: who reads the file finds it.
-    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None });
+    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None, heard: None });
     let own = Person { uid: person.uid, home: person.home.clone(), runtime: person.runtime.clone() };
     let spawned = write_state(person, id, &json!({"token": token, "state": "fetching"})).and_then(|()| {
         let (id, token) = (id.to_owned(), token.clone());
@@ -508,9 +581,19 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
             return Ok(());
         }
         let mut last = None::<Instant>;
-        let pulled = pull(&person.socket_of(id), &record.image, |received, total| {
+        let heard = |heard: Option<Heard>, layers: Option<&Layers>| {
             if let Some(active) = running().get_mut(id.as_str()).filter(|a| a.token == token) {
-                (active.received, active.total) = (received, total);
+                if let Some(layers) = layers {
+                    (active.received, active.total) = layers.sum();
+                }
+                active.heard = heard;
+            }
+        };
+        // The wait for the registry's first answer counts too.
+        heard(Some(Heard::new(Layers::default())), None);
+        let pulled = pull(&person.socket_of(id), &record.image, |layers, is_news| {
+            if is_news {
+                heard(Some(Heard::new(layers.clone())), Some(layers));
             }
             if last.is_some_and(|at| at.elapsed() < EVERY) {
                 return true;
@@ -519,6 +602,7 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
             // Not known goes on, as a running engine does (life.rs).
             dev_mode_of(person.uid) != Some(false) && is_wanted(person, id, token)
         });
+        heard(None, None);
         may_ask(person)?;
         if !is_wanted(person, id, token) {
             return Ok(());
@@ -569,42 +653,73 @@ fn reason(said: &str) -> &'static str {
 }
 
 /// How far the layers are: each one's bytes by its id.
-#[derive(Default)]
-struct Layers(HashMap<String, (u64, u64)>);
+#[derive(Default, Clone)]
+struct Layers {
+    bytes: HashMap<String, (u64, u64)>,
+    /// Those that were announced, with no size said yet.
+    unsized_: HashSet<String>,
+    /// Whether any layer was named: before that the registry is asked.
+    is_named: bool,
+}
 
 impl Layers {
-    /// Takes one line of the engine's answer. `Err`: what it says went wrong.
-    fn heard(&mut self, line: &[u8]) -> Res<()> {
+    /// Takes one line of the engine's answer. `Ok(true)`: it says something
+    /// new. `Err`: what it says went wrong.
+    fn heard(&mut self, line: &[u8]) -> Res<bool> {
         let Ok(said) = serde_json::from_slice::<Value>(line) else {
-            return Ok(());
+            return Ok(false);
         };
         let error = said["error"].as_str().or_else(|| said["errorDetail"]["message"].as_str());
         if let Some(error) = error {
             return Err(error.to_owned());
         }
         let Some(id) = said.get("id").and_then(Value::as_str) else {
-            return Ok(());
+            return Ok(false);
         };
-        if id.len() > ID || (self.0.len() >= LAYERS && !self.0.contains_key(id)) {
+        let is_known = self.bytes.contains_key(id) || self.unsized_.contains(id);
+        if id.len() > ID || (self.bytes.len() + self.unsized_.len() >= LAYERS && !is_known) {
             return Err("the engine names more layers than an image has".into());
         }
         let number = |name| said["progressDetail"][name].as_u64();
-        if let (Some(current), Some(total)) = (number("current"), number("total")) {
-            self.0.insert(id.to_owned(), (current.min(total), total));
-        } else if said["status"] == "Download complete"
-            && let Some(layer) = self.0.get_mut(id)
-        {
-            layer.0 = layer.1;
+        let is_news = if let (Some(current), Some(total)) = (number("current"), number("total")) {
+            self.unsized_.remove(id);
+            let now = (current.min(total), total);
+            self.bytes.insert(id.to_owned(), now) != Some(now)
+        } else if said["status"] == "Download complete" {
+            let was_unsized = self.unsized_.remove(id);
+            let grew = self.bytes.get_mut(id).is_some_and(|layer| std::mem::replace(&mut layer.0, layer.1) != layer.1);
+            was_unsized || grew
+        } else if said["status"] == "Pulling fs layer" && !self.bytes.contains_key(id) {
+            self.unsized_.insert(id.to_owned())
+        } else {
+            false
+        };
+        self.is_named |= said["status"] == "Pulling fs layer" || !self.bytes.is_empty();
+        Ok(is_news)
+    }
+
+    /// Whether more bytes, or a first answer, are still to come. `written`: the
+    /// sizes of the files that the download has written.
+    fn is_awaiting(&self, mut written: Vec<u64>) -> bool {
+        if !self.is_named || !self.unsized_.is_empty() {
+            return true;
         }
-        Ok(())
+        // Each file stands for one layer: the finished ones take theirs first.
+        let mut has_file = |total: u64| written.iter().position(|&size| size == total).map(|i| written.swap_remove(i)).is_some();
+        for &(current, total) in self.bytes.values() {
+            if current == total {
+                has_file(total);
+            }
+        }
+        self.bytes.values().any(|&(current, total)| current < total && !has_file(total))
     }
 
     /// The bytes so far and of the layers known, within what Varlink's `int`
     /// holds.
     fn sum(&self) -> (Option<u64>, Option<u64>) {
         let sum = |pick: fn(&(u64, u64)) -> u64| {
-            let all = self.0.values().map(pick).fold(0, u64::saturating_add);
-            (!self.0.is_empty()).then(|| all.min(i64::MAX as u64))
+            let all = self.bytes.values().map(pick).fold(0, u64::saturating_add);
+            (!self.bytes.is_empty()).then(|| all.min(i64::MAX as u64))
         };
         (sum(|l| l.0), sum(|l| l.1))
     }
@@ -619,10 +734,10 @@ fn encoded(name: &str) -> String {
         .collect()
 }
 
-/// Pulls `image` through the engine at `socket`. `tell` hears the bytes so
-/// far, and says whether to go on. HTTP/1.0: the answer is not cut in pieces
+/// Pulls `image` through the engine at `socket`. `tell` hears how far the
+/// layers are and whether that is new, and says whether to go on. HTTP/1.0: the answer is not cut in pieces
 /// and ends with the connection.
-fn pull(socket: &Path, image: &str, mut tell: impl FnMut(Option<u64>, Option<u64>) -> bool) -> Res<()> {
+fn pull(socket: &Path, image: &str, mut tell: impl FnMut(&Layers, bool) -> bool) -> Res<()> {
     let failed = |e: std::io::Error| format!("the engine: {e}");
     let mut engine = UnixStream::connect(socket).map_err(failed)?;
     engine.set_read_timeout(Some(SILENCE)).map_err(failed)?;
@@ -647,7 +762,7 @@ fn line_of(from: &mut impl BufRead, line: &mut Vec<u8>) -> Res<usize> {
     Ok(read)
 }
 
-fn answer(mut from: impl BufRead, tell: &mut impl FnMut(Option<u64>, Option<u64>) -> bool) -> Res<()> {
+fn answer(mut from: impl BufRead, tell: &mut impl FnMut(&Layers, bool) -> bool) -> Res<()> {
     let mut line = Vec::new();
     line_of(&mut from, &mut line)?;
     let taken = line.split(|&b| b == b' ').nth(1) == Some(b"200");
@@ -667,9 +782,8 @@ fn answer(mut from: impl BufRead, tell: &mut impl FnMut(Option<u64>, Option<u64>
     }
     let mut layers = Layers::default();
     while line_of(&mut from, &mut line)? > 0 {
-        layers.heard(&line)?;
-        let (received, total) = layers.sum();
-        if !tell(received, total) {
+        let is_news = layers.heard(&line)?;
+        if !tell(&layers, is_news) {
             return Err("stopped".into());
         }
     }
@@ -726,7 +840,7 @@ mod tests {
     #[test]
     fn the_engine_says_how_far_each_layer_is_and_what_went_wrong() {
         let mut layers = Layers::default();
-        let mut heard = |line: &str| layers.heard(line.as_bytes()).map(|()| layers.sum());
+        let mut heard = |line: &str| layers.heard(line.as_bytes()).map(|_| layers.sum());
         assert_eq!(heard(r#"{"status":"Pulling fs layer","progressDetail":{},"id":"a"}"#), Ok((None, None)));
         heard(r#"{"status":"Downloading","progressDetail":{"current":1,"total":10},"id":"a"}"#).unwrap();
         let two = heard(r#"{"status":"Downloading","progressDetail":{"current":5,"total":20},"id":"b"}"#);
@@ -767,8 +881,8 @@ mod tests {
         let many: String = (0..=LAYERS).map(layer).collect();
         assert!(ok(&many).unwrap_err().contains("layers"));
         let mut sums = Vec::new();
-        answer(format!("HTTP/1.0 200 OK\n\n{}{}", layer(1), layer(2)).as_bytes(), &mut |r, t| {
-            sums.push((r, t));
+        answer(format!("HTTP/1.0 200 OK\n\n{}{}", layer(1), layer(2)).as_bytes(), &mut |layers, _| {
+            sums.push(layers.sum());
             true
         })
         .unwrap();
@@ -789,8 +903,95 @@ mod tests {
 
     /// A download as `fetch` registers one.
     fn registered(person: &Person, id: &str, token: &str, total: Option<u64>) {
-        running().insert(id.to_owned(), Active { token: token.into(), received: None, total });
+        running().insert(id.to_owned(), Active { token: token.into(), received: None, total, heard: None });
         write_state(person, id, &json!({"token": token, "state": "fetching"})).unwrap();
+    }
+
+    #[test]
+    fn a_download_that_receives_nothing_is_said_to_await_the_network() {
+        let (top, person, record) = someone();
+        let id = record.id.clone();
+        registered(&person, &id, "t", None);
+        let folder = person.folder_of(&id).join("store/tmp/container_images_storage1");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = |name: &str, bytes: usize| std::fs::write(folder.join(name), vec![0; bytes]).unwrap();
+        let reason = || setup(&person, &record).get("reason").cloned();
+        let mut layers = Layers::default();
+        // As `download` does: only what is news starts the wait anew.
+        let mut heard = |line: &str| {
+            let is_news = layers.heard(line.as_bytes()).unwrap();
+            if is_news {
+                running().get_mut(&id).unwrap().heard = Some(Heard::new(layers.clone()));
+            }
+            is_news
+        };
+        let long_ago = || {
+            let mut running = running();
+            let heard = running.get_mut(&id).unwrap().heard.as_mut().unwrap();
+            heard.at = Instant::now().checked_sub(QUIET).unwrap();
+        };
+        let at = |layer: &str, current: u64| {
+            format!(r#"{{"status":"Downloading","progressDetail":{{"current":{current},"total":10}},"id":"{layer}"}}"#)
+        };
+        let named = |status: &str, layer: &str| format!(r#"{{"status":"{status}","progressDetail":{{}},"id":"{layer}"}}"#);
+        // The engine is not asked yet.
+        assert_eq!(reason(), None);
+        // The registry: said only once it has answered nothing for long.
+        running().get_mut(&id).unwrap().heard = Some(Heard::new(Layers::default()));
+        assert_eq!(reason(), None);
+        long_ago();
+        assert_eq!(setup(&person, &record), json!({"state": "fetching", "reason": "no_network"}));
+        // A layer is announced, then bytes of it come, then none.
+        assert!(heard(&named("Pulling fs layer", "a")));
+        assert_eq!(reason(), None);
+        long_ago();
+        assert_eq!(reason(), Some("no_network".into()));
+        assert!(heard(&at("a", 4)));
+        assert_eq!(reason(), None);
+        file("1", 4);
+        long_ago();
+        assert!(!heard(&at("a", 4)), "the same again is not news");
+        assert_eq!(reason(), Some("no_network".into()));
+        // They come again.
+        assert!(heard(&at("a", 9)));
+        assert_eq!(reason(), None);
+        // All are there, the last of them not said: the engine unpacks.
+        file("1", 10);
+        long_ago();
+        assert_eq!(reason(), None);
+        // One file is one layer's: a second of the same size is still awaited.
+        heard(&at("b", 2));
+        long_ago();
+        assert_eq!(reason(), Some("no_network".into()));
+        file("2", 10);
+        assert_eq!(reason(), None);
+        // Said to be complete, and no file is left: nothing to come.
+        heard(&named("Download complete", "a"));
+        heard(&named("Download complete", "b"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        long_ago();
+        assert_eq!(reason(), None);
+        over(&id, "t");
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_sleep_of_the_computer_starts_the_wait_anew() {
+        let (top, person, record) = someone();
+        let id = record.id.clone();
+        registered(&person, &id, "t", None);
+        let mut heard = Heard::new(Layers::default());
+        heard.at = Instant::now().checked_sub(QUIET).unwrap();
+        running().get_mut(&id).unwrap().heard = Some(heard);
+        let slept = asleep();
+        assert!(is_quiet(&person, &id, slept));
+        // It slept a minute since: nothing is said for `QUIET` after that.
+        let slept = slept + Duration::from_secs(60);
+        assert!(!is_quiet(&person, &id, slept));
+        running().get_mut(&id).unwrap().heard.as_mut().unwrap().at = Instant::now().checked_sub(QUIET).unwrap();
+        assert!(is_quiet(&person, &id, slept));
+        over(&id, "t");
+        std::fs::remove_dir_all(top).unwrap();
     }
 
     #[test]

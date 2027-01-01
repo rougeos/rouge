@@ -34,10 +34,15 @@ type Ended (id: string, name: string, cause: Cause)
 # With no network it is tried again by itself at the next sign-in or the
 # service's next start; after every other failure, and after Stop, the retry is
 # the person's. One that a restart or a sign-out cut goes on.
-# reason: metered (with waiting only); with failed: no_network (the person's
-# network or the registry cannot be reached),
-# disk_full, not_found (the registry has no such image), broken (the download
+# reason: metered (with waiting only); with fetching, no_network (below);
+# with failed: no_network (the person's network or the registry cannot be
+# reached), disk_full, not_found (the registry has no such image), broken (the download
 # was cut off or the data was wrong), failed (all else; the service's log says).
+# With fetching, reason is no_network while nothing has been received for 15
+# seconds and something is awaited (bytes, or the registry's answer), and is
+# left out again as soon as bytes arrive. The download has not failed and goes
+# on by itself: Fetch is not needed, and does nothing. Unpacking what is there
+# is not waiting for the network.
 # received and total are bytes of the layers known so far, so total can grow
 # while the download goes on; both are left out when not known.
 type SetupState (waiting, fetching, ready, failed)

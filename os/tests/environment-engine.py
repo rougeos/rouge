@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE54; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE55; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
@@ -21,7 +21,8 @@ in the person's network. EE49 is the list of images to choose from and EE50 the
 installed apps that ask to run commands (T2937). The download starts when the
 environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
 while an engine runs for nobody. EE53 is the person's account name in the
-environment and EE54 a linked app's terminal that is gone (T2988).
+environment and EE54 a linked app's terminal that is gone (T2988). EE55 is a
+download that receives nothing (T3010).
 """
 import fcntl
 import glob
@@ -2281,7 +2282,9 @@ def ee41():
 
 # A registry of one image: the test's own, a layer of random bytes more so that
 # there is something to see go by. The file `registry.mode` says how it
-# behaves: "slow", or "cut" (it breaks off in the middle of a layer).
+# behaves: "slow", "cut" (it breaks off in the middle of a layer), "stall" (it
+# sends half of a layer and no more while the file says so) or "mute" (it
+# answers nothing while the file says so).
 REGISTRY = """
 import gzip, hashlib, io, json, os, sys, tarfile, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -2309,6 +2312,8 @@ class Registry(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET(False)
     def do_GET(self, body=True):
+        while mode() == "mute":
+            time.sleep(0.2)
         p = self.path
         if p == "/v2/":
             return self.say(b"{}", "application/json", body)
@@ -2334,8 +2339,12 @@ class Registry(BaseHTTPRequestHandler):
             self.wfile.flush()
             return self.connection.shutdown(2)
         for i in range(0, len(b), 128 << 10):
+            while i >= len(b) // 2 and big and mode() == "stall":
+                self.wfile.flush()
+                time.sleep(0.2)
             self.wfile.write(b[i:i + (128 << 10)])
-            if how == "slow":
+            # Slowly up to the stall too: the engine says how far once a second.
+            if big and mode() in ("slow", "stall"):
                 time.sleep(0.1)
 ThreadingHTTPServer(("127.0.0.1", port), Registry).serve_forever()
 """
@@ -3218,6 +3227,42 @@ def cleanup():
     shutil.rmtree(TMP, ignore_errors=True)
 
 
+def ee55():
+    """A download that receives nothing says so, and no longer once it does."""
+    waits = lambda env: waited(lambda: (s := setup_of(env)).get("reason") == "no_network" and s, 40)
+    ctl("start", "rouge-environments-sessions.socket")
+    registry = Registry("mute")
+    try:
+        env = answered("Create", name="Quiet", folders=[WORK])["environment"]
+        time.sleep(3)
+        early = setup_of(env)
+        checks = {"the registry is asked, and that says nothing yet": early == {"state": "fetching"}}
+        silent = waits(env)
+        checks["no answer for long: no_network, still fetching"] = silent == {"state": "fetching", "reason": "no_network"}
+        registry.mode("stall")
+        going = waited(lambda: (s := setup_of(env)).get("received") and "reason" not in s and s, 30)
+        checks["bytes come: the reason goes"] = bool(going)
+        asked = time.monotonic()
+        stopped = waits(env)
+        after = time.monotonic() - asked
+        checks["none for long in the middle of a layer: no_network"] = (
+            bool(stopped) and stopped["state"] == "fetching" and stopped["received"] < stopped["total"])
+        checks["not before 10 s"] = after > 10
+        checks["Fetch changes nothing"] = answered("Fetch", environment=env) == {} and setup_of(env) == stopped
+        registry.mode("slow")
+        again = waited(lambda: (s := setup_of(env))["state"] == "fetching" and "reason" not in s and s, 30)
+        checks["bytes come again: the reason goes, by itself"] = bool(again) and again["received"] > (stopped or {}).get("received", 0)
+        registry.mode("")
+        done = fetched(env)
+        checks["then it is there"] = done == {"state": "ready"}
+        check("EE55 a download that receives nothing says no_network until it receives again", checks,
+              {"early": early, "silent": silent, "going": going, "stopped": stopped, "after": after, "again": again,
+               "done": done, "journal": journal(env)})
+        answered("Remove", environment=env)
+    finally:
+        registry.stop()
+
+
 def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
@@ -3242,6 +3287,7 @@ def main():
         guard("EE52", ee52)
         guard("EE53", ee53)
         guard("EE54", ee54)
+        guard("EE55", ee55)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))
