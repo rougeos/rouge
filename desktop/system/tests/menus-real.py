@@ -51,6 +51,13 @@ def inside(app):
     return found
 
 
+def reach_systemd(d):
+    """Flatpak asks the person's service manager for the app's scope by a socket under the runtime folder, and
+    the check's compositor has a folder of its own."""
+    if not os.path.lexists(d.at("systemd")):
+        os.symlink(f"/run/user/{os.getuid()}/systemd", d.at("systemd"))
+
+
 class Process:
     """`flatpak run` to end, and the app's own process to stop for a moment, which is the one that a check means."""
 
@@ -69,6 +76,7 @@ class Sandboxed(Plain):
 
     def __init__(self, *args, **more):
         d, before = args[0], kitapp.NODE
+        reach_systemd(d)
         at, kitapp.NODE = d.at, WRAPPER
         # The app's socket of the check's is where it can make it: in this checkout.
         d.at = lambda *p: os.path.join(WORK, *p) if p[-1].startswith("writer-") else at(*p)
@@ -97,7 +105,9 @@ def the_sandbox(d):
         windows = d.windows()
         sandbox = windows[0].get("sandbox") or {}
         check("real.sandboxed", sandbox.get("engine") == "org.flatpak" and sandbox.get("app") == "org.example.Writer", {"window": windows[0], "processes": inside("org.example.Writer")})
-        d.has("Text", "Edit", timeout=30)
+        theirs = inside("org.example.Writer")
+        check("real.scope", bool(theirs), {"processes": theirs})
+        check("real.titles", bool(d.has("Text", "Edit", timeout=30)), {"titles": d.titles(), "log": [line for line in d.text().splitlines() if "rouge-menus" in line]})
         with open(w.a.err_path, errors="replace") as f:
             said = re.findall(r'set_address\("(:[\d.]+)", "([^"]+)"\)', f.read())
         if not said:
@@ -107,13 +117,14 @@ def the_sandbox(d):
         probe = os.path.join(REPO, "desktop", "compositor", "target", "checked", "examples", "probe-client")
         shell = " ".join(flatpak_run("org.example.Intruder", probe))
         intruder = subprocess.Popen(["sh", "-c", "exec " + shell], env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=d.address, **d.ours),
-                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=open(os.path.join(WORK, "intruder.err"), "w"), text=True, bufsize=1)
         intruder.stdin.write(f"toplevel 300 200 3355aa menus={name},{path}\n")
         answer = intruder.stdout.readline().strip()
         there = d.opened(2)
         time.sleep(2)
         check("real.intruder-no-titles", there and d.titles() == [] and "the menu it names is another program's" in d.text(),
-              {"answer": answer, "titles": d.titles(), "name": name, "log": d.text()[-1500:]})
+              {"answer": answer, "there": there, "titles": d.titles(), "ended": intruder.poll(), "error": open(os.path.join(WORK, "intruder.err")).read()[-300:]})
         # From inside the other sandbox, with the bus as that sandbox has it.
         tries = (f"gdbus call --session --timeout 5 --dest {name} --object-path {path} --method com.canonical.dbusmenu.GetLayout 0 -1 '[]'; "
                  f"gdbus call --session --timeout 5 --dest {name} --object-path {path} --method com.canonical.dbusmenu.Event 1 clicked '<0>' 0; "
@@ -121,7 +132,7 @@ def the_sandbox(d):
         run = ["sh", "-c", "exec " + " ".join(flatpak_run("org.example.Intruder", "sh")) + ' -c "$1"', "sh", tries]
         got = subprocess.run(run, env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=d.address, **d.ours), capture_output=True, text=True, timeout=60)
         errors = [line for line in got.stderr.splitlines() if line.startswith("Error")]
-        check("real.intruder-refused", got.stdout == "" and len(errors) == 3 and w.ran() == [], {"out": got.stdout, "errors": errors or got.stderr[-600:], "ran": w.ran()})
+        check("real.intruder-refused", got.stdout == "" and len(errors) == 3 and w.ran() == [], {"out": got.stdout, "said": got.stderr[-900:], "ran": w.ran()})
     finally:
         if intruder:
             intruder.terminate()

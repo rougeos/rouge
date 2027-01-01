@@ -49,6 +49,18 @@ cli=$repo/kit/packages/cli/node/cli.mjs
 
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user --noninteractive flathub org.freedesktop.Platform//25.08 >/dev/null
+# The reader knows a process behind a connection by the descriptor that the bus gives, which Ubuntu 24.04's
+# bus does not: the checks' buses are the platform's newer one, run with the platform's own libraries.
+platform=$(flatpak info --user --show-location org.freedesktop.Platform//25.08)/files
+lib=$platform/lib/$(uname -m)-linux-gnu
+loader=$(ls "$lib"/ld-linux*.so.* | head -1)
+mkdir -p build/menus-real/bin
+# (--session is what the checks ask for, and reads the host's file of that name.)
+printf '#!/bin/sh\nexec %s --library-path %s %s "$@"\n' "$loader" "$lib" "$platform/bin/dbus-daemon" > build/menus-real/bin/dbus-daemon
+chmod +x build/menus-real/bin/dbus-daemon
+export PATH=$repo/build/menus-real/bin:$PATH
+dbus-daemon --version
+
 # Two apps of the check's own, with the rights of one of ours: a window, the graphics card and, for the app
 # whose menus are read, what its package asks for of the bus (kit/packages/cli/node/package.mjs).
 right=$'\n[Session Bus Policy]\ncom.rougeos.Menus=see\n'
