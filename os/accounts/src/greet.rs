@@ -711,12 +711,12 @@ fn tell_list(s: &mut UnixStream, leader: &OwnedFd, bell: &changed::Bell, mut loo
         }
         match &mut ear {
             Some(ear) => ear.wait(s.as_raw_fd(), leader.as_raw_fd(), began + if is_whole { SLOW } else { AGAIN }),
-            None => std::thread::sleep(AGAIN),
+            None => changed::wait_for_leaving(s.as_raw_fd(), leader.as_raw_fd(), began + AGAIN),
         }
+        changed::wait_for_leaving(s.as_raw_fd(), leader.as_raw_fd(), began + GATHER);
         if hung_up(s.as_raw_fd()) || check::ended(leader.as_raw_fd()) {
             return;
         }
-        std::thread::sleep((began + GATHER).saturating_duration_since(Instant::now()));
     }
 }
 
@@ -1469,6 +1469,7 @@ mod tests {
         bell: &'static changed::Bell,
         leader: std::process::Child,
         says: Arc<Mutex<&'static str>>,
+        looked: Arc<std::sync::atomic::AtomicU32>,
         tid: i32,
         thread: std::thread::JoinHandle<()>,
     }
@@ -1482,13 +1483,17 @@ mod tests {
             let pidfd = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, leader.id() as libc::pid_t, 0) as i32) };
             let bell: &'static changed::Bell = Box::leak(Box::default());
             let says = Arc::new(Mutex::new("closed"));
-            let (looks, (say_tid, tid)) = (says.clone(), std::sync::mpsc::channel());
+            let looked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+            let (looks, count, (say_tid, tid)) = (says.clone(), looked.clone(), std::sync::mpsc::channel());
             let thread = std::thread::spawn(move || {
                 // SAFETY: no arguments, and it cannot fail.
                 say_tid.send(unsafe { libc::gettid() }).unwrap();
-                tell_list(&mut far, &pidfd, bell, || Some(json!({"accounts": [{"state": *looks.lock().unwrap()}]})));
+                tell_list(&mut far, &pidfd, bell, || {
+                    count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Some(json!({"accounts": [{"state": *looks.lock().unwrap()}]}))
+                });
             });
-            let mut told = Told { screen: std::io::BufReader::new(near), bell, leader, says, tid: tid.recv().unwrap(), thread };
+            let mut told = Told { screen: std::io::BufReader::new(near), bell, leader, says, looked, tid: tid.recv().unwrap(), thread };
             assert_eq!(told.hears(), "closed");
             told
         }
@@ -1538,6 +1543,18 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         told.leader.kill().unwrap();
         told.over();
+    }
+
+    #[test]
+    fn one_that_leaves_between_two_looks_costs_no_further_one() {
+        let told = Told::new();
+        // A ring right after the first look: the next is put off a little.
+        told.bell.ring();
+        std::thread::sleep(Duration::from_millis(50));
+        told.screen.get_ref().shutdown(std::net::Shutdown::Both).unwrap();
+        let looked = told.looked.clone();
+        told.over();
+        assert_eq!(looked.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     /// Needs the right to mount, in a namespace of mounts of its own.

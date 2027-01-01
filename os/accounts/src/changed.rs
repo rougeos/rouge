@@ -20,7 +20,7 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct Bell {
@@ -46,6 +46,34 @@ pub struct Ear {
     /// was not heard yet stays, so that none is lost between a look and a wait.
     rung: Arc<File>,
     mounts: File,
+}
+
+/// Of the caller only that it left: what it sends is not looked at.
+fn leaving(caller: RawFd, leader: RawFd) -> [libc::pollfd; 2] {
+    [(caller, 0), (leader, libc::POLLIN)].map(|(fd, events)| libc::pollfd { fd, events, revents: 0 })
+}
+
+/// Until the other end of `caller` closes, the process of `leader` ends, or
+/// `end` is there: no bell and no mount ends this.
+pub fn wait_for_leaving(caller: RawFd, leader: RawFd, end: Instant) {
+    poll_until(&mut leaving(caller, leader), end);
+}
+
+/// Until one of `p` has something, or `end` is there. A signal does not end
+/// it. Any other failure takes a second, so that nothing turns in circles.
+fn poll_until(p: &mut [libc::pollfd], end: Instant) {
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        // Up to the next millisecond: poll would end early, again and again.
+        let left = left.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as libc::c_int;
+        // SAFETY: as many pollfds as said, for descriptors that are open.
+        if unsafe { libc::poll(p.as_mut_ptr(), p.len() as _, left) } >= 0 {
+            return;
+        }
+        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return std::thread::sleep(Duration::from_secs(1));
+        }
+    }
 }
 
 impl Bell {
@@ -80,16 +108,11 @@ impl Ear {
     /// Until it is rung, a mount comes or goes, the other end of `caller`
     /// closes, the process of `leader` ends, or `end` is there.
     pub fn wait(&mut self, caller: RawFd, leader: RawFd, end: Instant) {
-        // Of the caller only that it left: what it sends is not looked at.
-        let mut p = [(caller, 0), (leader, libc::POLLIN), (self.rung.as_raw_fd(), libc::POLLIN), (self.mounts.as_raw_fd(), libc::POLLPRI)]
-            .map(|(fd, events)| libc::pollfd { fd, events, revents: 0 });
-        let left = end.saturating_duration_since(Instant::now());
-        // Up to the next millisecond: poll would end early, again and again.
-        let left = left.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as libc::c_int;
-        // SAFETY: four pollfds, for descriptors that are open.
-        if unsafe { libc::poll(p.as_mut_ptr(), 4, left) } < 0 {
-            std::thread::sleep(std::time::Duration::from_millis(100)); // not a reason to turn in circles
-        }
+        let [caller, leader] = leaving(caller, leader);
+        let rung = libc::pollfd { fd: self.rung.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        let mounts = libc::pollfd { fd: self.mounts.as_raw_fd(), events: libc::POLLPRI, revents: 0 };
+        let mut p = [caller, leader, rung, mounts];
+        poll_until(&mut p, end);
         let _ = (&*self.rung).read(&mut [0; 8]);
     }
 }
@@ -110,6 +133,30 @@ pub(crate) mod tests {
         let mut moving = None;
         assert_eq!(rings(|| moving = Some(crate::space::Moving::begin("ring", true))), 1);
         assert_eq!(rings(|| drop(moving)), 1);
+    }
+
+    #[test]
+    fn a_signal_does_not_end_a_wait_early() {
+        extern "C" fn nothing(_: libc::c_int) {}
+        let signal = libc::SIGRTMIN() + 5;
+        // SAFETY: a zeroed action with a handler that does nothing, and no
+        // SA_RESTART.
+        unsafe {
+            let mut action: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = nothing as extern "C" fn(libc::c_int) as usize;
+            assert_eq!(libc::sigaction(signal, &action, std::ptr::null_mut()), 0);
+        }
+        let began = Instant::now();
+        let waiting = std::thread::spawn(move || {
+            // Descriptors below 0 are passed over: only the time ends it.
+            wait_for_leaving(-1, -1, began + Duration::from_secs(1));
+            began.elapsed()
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        // SAFETY: a thread that is not joined yet.
+        assert_eq!(unsafe { libc::pthread_kill(std::os::unix::thread::JoinHandleExt::as_pthread_t(&waiting), signal) }, 0);
+        let took = waiting.join().unwrap();
+        assert!((Duration::from_secs(1)..Duration::from_millis(1500)).contains(&took), "{took:?}");
     }
 
     #[test]

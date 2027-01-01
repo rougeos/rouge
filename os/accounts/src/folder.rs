@@ -832,18 +832,28 @@ fn shut_point(user: &str) -> String {
 
 /// Shutdown points of the user's left by a close cut short.
 fn shut_points(user: &str) -> Vec<String> {
+    shut_points_in(STAGE, user).0
+}
+
+/// Those that could be listed in `stage`, and what kept the rest from it.
+fn shut_points_in(stage: &str, user: &str) -> (Vec<String>, Option<std::io::Error>) {
     let pre = format!(".shut-{user}-");
-    let mut v: Vec<String> = std::fs::read_dir(STAGE)
-        .map(|rd| {
-            rd.flatten()
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|n| n.strip_prefix(&pre).is_some_and(|r| !r.is_empty() && r.bytes().all(|c| c.is_ascii_digit())))
-                .map(|n| format!("{STAGE}/{n}"))
-                .collect()
-        })
-        .unwrap_or_default();
+    let (mut v, mut failed) = (Vec::new(), None);
+    match std::fs::read_dir(stage) {
+        Ok(entries) => {
+            for e in entries {
+                match e.map(|e| e.file_name().to_string_lossy().into_owned()) {
+                    Ok(n) if n.strip_prefix(&pre).is_some_and(|r| !r.is_empty() && r.bytes().all(|c| c.is_ascii_digit())) => v.push(format!("{stage}/{n}")),
+                    Ok(_) => {}
+                    Err(e) => failed = Some(e),
+                }
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => failed = Some(e),
+    }
     v.sort();
-    v
+    (v, failed)
 }
 
 /// The stage directory is a mount of its own, private: a mount made under
@@ -1199,10 +1209,33 @@ const CLOSING: &str = "/run/rouge/accounts/closing";
 /// Whether a close of the folder was begun and is not finished: the mark is
 /// there, and something of the folder is (a mount here, or its mapping).
 pub fn is_closing(user: &str) -> Res<bool> {
+    Ok(closing_seen(user, &closing_mark(user), STAGE)?.0)
+}
+
+/// `is_closing` for who says what the folder is: a mark or a shutdown point
+/// that could not be looked for is an error, never "not closing".
+pub fn is_closing_if_known(user: &str) -> Res<bool> {
+    known(closing_seen(user, &closing_mark(user), STAGE)?)
+}
+
+fn known((is_closing, unread): (bool, Option<std::io::Error>)) -> Res<bool> {
+    match unread {
+        Some(e) if !is_closing => Err(format!("whether a close is under way cannot be read: {e}")),
+        _ => Ok(is_closing),
+    }
+}
+
+/// Whether a close is seen to be under way, and what could not be looked for.
+fn closing_seen(user: &str, mark: &str, stage: &str) -> Res<(bool, Option<std::io::Error>)> {
+    let (is_marked, unmarked) = match Path::new(mark).try_exists() {
+        Ok(is_there) => (is_there, None),
+        Err(e) => (false, Some(e)),
+    };
+    let (points, unlisted) = shut_points_in(stage, user);
     // A shutdown point left mounted is a close cut short too (review 5, F5).
-    Ok((std::path::Path::new(&closing_mark(user)).exists()
-        && ([home_of(user), stage_of(user)].iter().any(|p| mounts::is_mounted(p)) || live_mapping(user)?.is_some()))
-        || shut_points(user).iter().any(|p| mounts::is_mounted(p)))
+    let is_closing = (is_marked && ([home_of(user), stage_of(user)].iter().any(|p| mounts::is_mounted(p)) || live_mapping(user)?.is_some()))
+        || points.iter().any(|p| mounts::is_mounted(p));
+    Ok((is_closing, unmarked.or(unlisted)))
 }
 
 // --- the in-folder copy -------------------------------------------------------
@@ -2083,6 +2116,21 @@ mod tests {
         unmount_top(user).unwrap();
         close(user).unwrap();
         let _ = std::fs::remove_dir_all(&images);
+    }
+
+    // A close that cannot be looked for is not "none".
+    #[test]
+    fn what_cannot_be_looked_for_is_not_taken_for_no_close() {
+        let dir = crate::store::temp_dir("closing-unread");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file");
+        std::fs::write(&file, b"").unwrap();
+        let (under, missing) = (file.join("x").display().to_string(), dir.join("none").display().to_string());
+        let says = |mark: &str, stage: &str| known(closing_seen("nobody", mark, stage).unwrap());
+        assert_eq!(says(&missing, &missing), Ok(false));
+        assert!(says(&under, &missing).is_err());
+        assert!(says(&missing, &file.display().to_string()).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     // A close that stops after its flush failed keeps the warning for the one
