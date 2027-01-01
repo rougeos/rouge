@@ -60,6 +60,17 @@ class Front:
             raise Stop(f"the test account has {len(mine)} sessions with a screen, one wanted")
         self.tty = "tty" + mine[0]
 
+    def others(self):
+        """Another account with a session with a screen is a reason to stop too. Asked every few
+        seconds: it takes the login service several calls."""
+        try:
+            if any(user != self.account for user, _ in graphical_sessions()):
+                raise Stop("another account has a session with a screen")
+        except Stop:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise Stop(f"cannot tell who else is signed in ({type(e).__name__})") from None
+
     def check(self):
         try:
             with open("/sys/class/tty/tty0/active") as f:

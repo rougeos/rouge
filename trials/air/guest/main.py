@@ -87,11 +87,14 @@ class Stopper:
     def watch(self, heartbeat):
         """Looks at who is in front five times a second, and, over ssh, for the caller's word every
         few seconds: a connection that dropped stops the run."""
-        heard = time.monotonic()
+        heard = looked = time.monotonic()
         while not self.is_closing:
             if self.front:
                 try:
                     self.front.check()
+                    if time.monotonic() - looked > 3:
+                        looked = time.monotonic()
+                        self.front.others()
                 except Stop as e:
                     return self.ask(str(e))
             if heartbeat:
@@ -140,6 +143,8 @@ def main():
                 run = module.before if a.part == "g-before" else module.run
                 run(Box(person, desk, tuple(w for w in a.only.split(",") if w)))
     except Stop as e:
+        with open(STATE / "stops.log", "a") as f:
+            f.write(f"{a.part}: {e}\n")
         report.line("STOP", a.part, str(e))
         code = 3
     except Limit as e:

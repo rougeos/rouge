@@ -14,6 +14,7 @@ import argparse
 import io
 import os
 import re
+import signal
 import subprocess
 import sys
 import tarfile
@@ -30,10 +31,17 @@ REMOTE = "/run/rouge-air"
 
 class Target:
     def __init__(self, a):
+        self.interrupted = threading.Event()
         self.secret = [w for w in (a.host, a.key) if w]
         self.ssh = ["ssh", "-p", str(a.port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
-                    "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4", "-o", "LogLevel=ERROR",
-                    "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={a.known_hosts}"]
+                    "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4", "-o", "LogLevel=ERROR"]
+        # This computer's own record of the host's key where it has one, and nothing but that key then. A
+        # new key is taken only where there is none, into a file of the batch's own.
+        name = a.host if str(a.port) == "22" else f"[{a.host}]:{a.port}"
+        if subprocess.run(["ssh-keygen", "-F", name], capture_output=True).returncode == 0:
+            self.ssh += ["-o", "StrictHostKeyChecking=yes"]
+        else:
+            self.ssh += ["-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={a.known_hosts}"]
         if a.key:
             self.ssh += ["-i", a.key, "-o", "IdentitiesOnly=yes"]
         self.ssh.append(f"{a.user}@{a.host}")
@@ -50,11 +58,22 @@ class Target:
     def stream(self, command, log, limit):
         """Runs COMMAND, printing its lines; a word goes to it every few seconds, so that it knows
         that its caller is there. Returns its status."""
-        p = subprocess.Popen(self.ssh + [command], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        p = subprocess.Popen(self.ssh + [command], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             start_new_session=True)  # Control-C is ours to pass on: the run then says that it stopped
         done = threading.Event()
 
         def beat():
-            while not done.wait(5):
+            told = time.monotonic()
+            while not done.wait(0.5):
+                if self.interrupted.is_set():
+                    try:
+                        p.stdin.close()  # the run sees its caller gone
+                    except OSError:
+                        pass
+                    return
+                if time.monotonic() - told < 5:
+                    continue
+                told = time.monotonic()
                 try:
                     p.stdin.write(b".\n")
                     p.stdin.flush()
@@ -123,16 +142,21 @@ def main():
     if not a.host or not a.account.isalnum() or not all(w.isalnum() for w in a.only.split(",") if w):
         p.error("a host (--host or AIR_HOST), an account and --only of plain words")
     a.out.mkdir(parents=True, exist_ok=True)
-    a.known_hosts = a.out / "known_hosts"
+    a.known_hosts = a.out.parent / "known_hosts"
     target = Target(a)
     rc, _, err = target.run(f"install -d -m 700 {REMOTE} {REMOTE}/code && tar -xzf - -C {REMOTE}/code", bundle())
     if rc:
         sys.exit(f"the code did not go over: {err[-300:]}")
     results, stopped = [], False
+    # Control-C: the run on the system sees its caller gone and stops; nothing more is started here.
+    interrupted = target.interrupted
+    signal.signal(signal.SIGINT, lambda *_: interrupted.set())
     with open(a.out / "run.log", "a") as log:
         for part in [x for one in a.parts for x in (ALL if one == "all" else [one])]:
             if stopped and part != "clean":
                 continue
+            if interrupted.is_set():
+                break
             print(f"######## {part}", flush=True)
             only = f"--only {a.only}" if a.only else ""
             began = time.time()
@@ -156,6 +180,8 @@ def main():
             stopped = stopped or rc not in (0, 1)
             if not a.no_pictures:
                 fetch(target, a.out)
+    if interrupted.is_set():
+        print("RESULT interrupted: `clean` takes away what the parts made")
     for part, rc, seconds in results:
         word = {0: "passed", 1: "failed checks", 3: "STOPPED"}.get(rc, f"ended with {rc}")
         print(f"RESULT {part}: {word}, {seconds} s")

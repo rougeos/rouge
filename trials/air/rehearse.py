@@ -80,9 +80,11 @@ def stop_case(name, act, undo=None):
     left = leftover()
     stop = [x.strip() for x in seen if x.startswith("STOP")]
     later = [x for x in seen if "A.notes." in x or "A.settings." in x]
+    kept = guest("tail -n 1 /run/rouge-air/state/stops.log 2>/dev/null; true").strip()
     verdict(f"{name}: the run stops, nothing of ours stays, no later app is tried",
-            acted is not None and left == ["0", "0"] and not later,
-            {"status": p.returncode, "seconds to end": took, "said": stop, "devices and processes left": left, "later lines": len(later)})
+            acted is not None and left == ["0", "0"] and not later and kept.startswith("a: "),
+            {"status": p.returncode, "seconds to end": took, "said": stop, "kept there": kept, "devices and processes left": left, "later lines": len(later)})
+    guest("rm -f /run/rouge-air/state/stops.log; true")
     if undo:
         undo()
 
