@@ -1,12 +1,11 @@
 ---
 id: T2884
 title: Dock: add Trash icon with empty/full state, drag-to-trash, and Empty Trash menu
-status: queued
+status: in-progress
 owner: t2884-dock-trash
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T22:31Z
-waiting: the owner
+updated: 2027-01-01T21:29Z
 parent: T780
 preview: canvas kit/t2884-dock-trash: Desktop/Dock/Trash in the dock (T2884): try it; Desktop/Dock/Trash in the dock (T2884): the three ideas
 priority: high
@@ -34,6 +33,9 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - Nothing touches real files yet. The question before emptying is only a placeholder: Files will ask it.
   - In the real dock, opening and emptying come first. Dropping files on it follows, once files can be dragged out of Files.
   - Your turn: A, B or C?
+- 2027-01-01T21:27Z owner: I don't like any of these icon options. Get the agent that drew the folders + the file icons to draw one. Looks at the macOS trash bin for reference.
+- 2027-01-01T21:28Z agent, state: Seen: none of the three. Finding whoever drew the folders and the file icons
+- 2027-01-01T21:29Z agent, state: A new drawing, by the folders' and files' rules, looking at the Mac's bin
 
 ## Done when
 
@@ -56,3 +58,6 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - Still a design round over made-up data, nothing wired. The text for iteration 1 is not posted.
 - 2026-12-31T11:35Z Empty Trash in the dock's menu waits for permanent removal (T2889), which is being redesigned. The Trash icon, opening it and the look that the owner chooses do not wait for it.
 - 2026-12-31T22:31Z priority: high
+- 2027-01-01T21:28Z started
+- 2027-01-01T21:29Z The owner's word of 2027-01-01T21:27Z: none of the three icons. It is drawn anew in the hand of the folders and the file icons, with the Mac's trash as the reference for how it reads, and nothing copied from it.
+  - Who drew the folders is in a session that has ended. A new agent learns from those drawings, their rules and what the owner said of them
