@@ -90,6 +90,10 @@ Writing long text to the database on each key can take longer than the key itsel
 
 How an app does it: [app-structure](../kit/docs/app-structure.md#text-that-is-held-as-it-is-typed).
 
+### A small database that two processes share
+
+An app's database belongs to one process. The exception is a tiny store, written seldom, that a second process of the app must write too: its settings ([spec 18](18-settings.md#settings-of-our-own-apps), T3106). Both open it with `isSmallShared`. It keeps SQLite's rollback journal, so no file is mapped, and a full disk refuses one write and ends nobody. Each process follows the other's commits through the database's own file. A read and a commit shut each other out, so a write waits up to a second and then fails. Its schema only gains, so an older and a newer version of the app may both have it open. It is never the app's main database.
+
 ### What belongs to the app and the desktop
 
 Keep a stable opaque key for each open window, including two views of the same document. Save each window's tabs, selection, content size, panel preferences and scroll anchor with an offset. Clamp the visible layout to the space available. Keep the preferred split so a temporary narrow layout does not replace it. An explicit close retires the window from the open set. Quitting or restarting the process preserves that set.
