@@ -8,7 +8,7 @@ import { foreignName } from "./strangerName.ts";
 export interface FolderAccessWords {
   /** What can be done and where: "See and change files in Downloads". It may have two lines. */
   readonly sentence: Msg;
-  /** With four folders or more the sentence counts them, and this names them: the line under it. */
+  /** With four folders or more, some of them only seen, the sentence counts them and this names them. */
   readonly names: Text | undefined;
 }
 
@@ -77,7 +77,9 @@ export function folderAccessWords(folders: readonly AskedFolder[] | undefined): 
   const named = folders?.filter(folder => folder.name !== "files") ?? [];
   const changed = named.filter(folder => folder.level === "write");
   const seen = named.filter(folder => folder.level === "read");
-  const list = new Intl.ListFormat(languageTag(currentLanguage()));
+  // Of four or more in one sentence: a plain list, without an "and", which is shorter.
+  const isPlain = named.length > 3 && (changed.length === 0 || seen.length === 0);
+  const list = new Intl.ListFormat(languageTag(currentLanguage()), isPlain ? { type: "unit", style: "short" } : undefined);
   const changeable = list.format(changed.map(folder => folderName(folder.name)));
   // A folder that one to be changed lies in is only seen apart from that one.
   const visible = list.format(seen.map(({ name }) => {
@@ -95,17 +97,10 @@ export function folderAccessWords(folders: readonly AskedFolder[] | undefined): 
       : t`See and change files in ${changeable}\nOnly see files in your other folders`);
   }
   const count = named.length;
-  const isFew = count <= 3;
   if (changed.length > 0 && seen.length > 0) {
-    return isFew
+    return count <= 3
       ? one(t`See and change files in ${changeable}\nOnly see files in ${visible}`)
       : { sentence: t`Use files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: t`See and change: ${changeable}\nOnly see: ${visible}` };
   }
-  if (changed.length > 0) {
-    return isFew
-      ? one(t`See and change files in ${changeable}`)
-      // Counted: the names under the count are a plain list, without an "and".
-      : { sentence: t`See and change files in ${plural(count, { one: "# folder", other: "# folders" })}`, names: new Intl.ListFormat(languageTag(currentLanguage()), { type: "unit", style: "short" }).format(changed.map(folder => folderName(folder.name))) };
-  }
-  return isFew ? one(t`See files in ${visible}`) : { sentence: t`See files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: visible };
+  return one(changed.length > 0 ? t`See and change files in ${changeable}` : t`See files in ${visible}`);
 }
