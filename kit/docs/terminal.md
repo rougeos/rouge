@@ -278,6 +278,39 @@ the cells and not with rows times rows.
 Checks: `crates/core/tests/terminal.rs` and `packages/components/test/terminal-session.test.mjs`. The
 canvas entries are "Terminal" and "Terminal panels".
 
+## Selection
+
+`terminal.hasSelection()` says whether something is selected, and `useHasTerminalSelection(terminal)`
+follows it in a component, which renders again only when the answer changes, not at each cell a drag
+comes to:
+
+```tsx
+const hasSelection = useHasTerminalSelection(terminal)
+useCommandHandler(Copy, () => terminal.copy(), { isEnabled: hasSelection })
+```
+
+A reset, and the end of the terminal, leave nothing selected. Code that is no component takes
+`terminal.onSelectionChange(listener)`, which returns what stops it.
+
+## A context menu over a terminal
+
+Put `CommandContextMenu` or `ContextMenu` around the view:
+
+```tsx
+<CommandContextMenu label={t`Edit`} items={EDIT_ITEMS} shouldFill>
+  <TerminalView … />
+</CommandContextMenu>
+```
+
+A right press (a two-finger click on a touchpad) that the terminal hands to a program that asked for
+the mouse opens no menu: the program alone gets it. The menu opens with Shift, and the program hears
+nothing of that press; with the menu key, Shift-F10 and a screen reader's "show menu", always; and once
+the way to the program is over (`onInput` answered `"over"`), although it had asked for the mouse.
+A finger held on a terminal opens no menu, whatever the program asked.
+
+A press that the program got calls neither `items` nor `onOpenChange`. An app that makes a pane the one
+in use from there does so by the focus too, or not at all for such a press.
+
 ## Keys
 
 What the person's shortcuts are with (Command or Control, D257, D277) makes the difference. The program
@@ -344,7 +377,8 @@ const [asked, setAsked] = useState<{ lines: number; answer: (isPasted: boolean) 
 
 A drag selects cells; two presses a word, three a line; Shift and a press moves the selection's end. A drag
 past an edge scrolls a row for each movement, not by itself while the pointer rests. A program that asked
-for the mouse gets it, and Shift keeps it for selecting. The wheel is the program's if it asked for the
+for the mouse gets it, and Shift keeps it for selecting (the menu around the terminal: "A context menu
+over a terminal", above). The wheel is the program's if it asked for the
 mouse, types arrows on the alternate screen, and otherwise scrolls. A press with `cmd` on a link that the
 program marked (OSC 8) calls `onOpenLink`; an address in plain text is not found, and no hover shows it.
 Only `http`, `https` and `mailto` addresses reach the app. One of another scheme, one longer than 2048
@@ -384,7 +418,7 @@ engine is in.
 
 ## Not built yet
 
-- `scrollbackLines`, `isReadOnly`, `onSelectionChange` of the proposal; an app's own "Select All" key.
+- `scrollbackLines`, `isReadOnly` of the proposal; an app's own "Select All" key.
 - The colors a program asks about (OSC 10, 11) are not answered.
 - The screen reader's lines come from the renderer's grid (a line a row, a wrapped line read as one, the
   cursor as the caret); no check of ours reads them yet.
