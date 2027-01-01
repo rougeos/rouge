@@ -25,8 +25,8 @@ const RUNNING: readonly Fake[] = [
       const timer = setInterval(() => setN((value) => value + 1), 900);
       return () => clearInterval(timer);
     }, []);
-    return { activity: { kind: "value", value: states(n) }, isSample: false };
+    return { activity: { kind: "value", value: states(n) }, isSample: false, onQuit: () => {} };
   }),
 ];
 
-render(<Fakes fakes={RUNNING}><TaskManager testID="taskManager" /></Fakes>);
+render(<Fakes fakes={RUNNING}><TaskManager isAppWindow testID="taskManager" /></Fakes>);

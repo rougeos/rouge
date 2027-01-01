@@ -6,6 +6,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from atspi import Client  # noqa: E402
 from kitapp import App  # noqa: E402
+from driving import click, key  # noqa: E402
 
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results")
 
@@ -67,21 +68,32 @@ try:
     a.wait_sockets()
     time.sleep(1.0)
     c = Client(a.p.pid) if os.environ.get("READER") == "1" else None
-    watch(a, c, "plain", 15)
-    for _ in range(20):
+    watch(a, c, "plain", 6)
+    import random
+    random.seed(7)
+    asked = 0
+    for round_ in range(45):
         try:
-            a.action("taskManager-table-notes")
-            break
+            click(a, "taskManager-table-notes")
+        except Exception:  # noqa: BLE001
+            time.sleep(0.6)
+            continue
+        try:
+            click(a, "taskManager-force")
         except Exception as e:  # noqa: BLE001
-            print("press", e)
-            time.sleep(0.3)
-    watch(a, c, "selected", 15)
-    for round_ in range(6):
-        subprocess.run(["swaymsg", "workspace", "2"], check=True, capture_output=True)
-        time.sleep(2.0 + round_ * 0.9)
-        subprocess.run(["swaymsg", "workspace", "1"], check=True, capture_output=True)
-        time.sleep(0.15)
-        watch(a, c, f"back{round_}", 2.5)
+            print("no force", str(e)[:120])
+            continue
+        time.sleep(random.uniform(0.2, 5.0))
+        asked += 1
+        if round_ % 2:
+            key("Escape")
+        else:
+            try:
+                click(a, "taskManager-confirm-cancel")
+            except Exception:  # noqa: BLE001
+                key("Escape")
+        watch(a, c, f"asked{round_}", 1.5)
+    print("asked", asked)
 finally:
     print(open(a.err_path).read()[-1500:])
     a.stop()
