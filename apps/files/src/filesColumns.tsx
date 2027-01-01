@@ -116,8 +116,9 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const [first, setFirst] = useState<number>();
   const last = useRef<HostNode>(null);
   // The panes' room after a press took those to the right away: the strip stays under the pointer
-  // until the next navigation or scroll.
-  const [room, setRoom] = useState<{ path: string; panes: number }>();
+  // until the next navigation. A ref: the visit renders at once, before state
+  // set beside it, and the strip must not be narrower for even that frame.
+  const room = useRef<{ path: string; panes: number }>(undefined);
   const [focusedPane, setFocusedPane] = useState<string>();
   // A delayed arrow must not reach a new pane mounted at the same path.
   const neighbors = new Map<string, () => void>();
@@ -146,7 +147,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const panes = paths.length + (entry && !folder ? 1 : 0);
   const visit: NavigationController["go"] = (target, keys) => {
     if (!isBusy) {
-      setRoom({ path: target, panes });
+      room.current = { path: target, panes };
       onVisit(target, keys);
     }
   };
@@ -192,17 +193,14 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       void native.focusFirst(activePaneRef.current);
     }
   }, [path]);
-  const kept = room?.path === path && room.panes > panes ? room.panes * PANE_WIDTH : 0;
+  const kept = room.current?.path === path && room.current.panes > panes ? room.current.panes * PANE_WIDTH : 0;
 
   return (
     <Strip
       ref={strip}
       horizontal
       testID={testID}
-      onScroll={kept || parts.length > visible ? ({ x }) => {
-        setRoom(undefined);
-        setFirst(Math.floor(x / PANE_WIDTH));
-      } : undefined}
+      onScroll={parts.length > visible ? ({ x }) => setFirst(Math.floor(x / PANE_WIDTH)) : undefined}
     >
       <Trail role="none" testID={`${testID}-trail`} style={kept ? { w: kept } : undefined}>
         {paths.map((place, index) => {
