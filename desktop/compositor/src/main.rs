@@ -699,7 +699,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // first frame. Behind another session, its turn settles it (udev.rs).
     let start_as = args.start.unwrap_or(if args.headless { lock::Start::Open } else { lock::Start::Locked });
     let permit = credentials.as_deref().and_then(lock::permit_in);
-    // Whether the person has just signed in, for all that asks it (restore.rs).
+    // Whether the person has just signed in, by the permission. (The lock also knows it of the
+    // account service's word, and is who is asked: restore.rs.)
     let is_sign_in = permit.is_some_and(|p| p.is_good(lock::since_boot()));
     let permit = permit.filter(|_| start_as == lock::Start::Locked);
     tracing::info!("the lock: starts {}", match (start_as, permit) {
@@ -708,6 +709,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         (lock::Start::Locked, None) => "locked",
     });
     state.lock = lock::Lock::new(start_as, permit);
+    state.lock.is_sign_in = is_sign_in;
     // How long what is typed is kept (lock.rs, TYPED_LIFE), shorter for the check.
     if state.test_input
         && let Some(ms) = test_hooks::parsed(Hook::TypedMs)
@@ -773,7 +775,6 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         // The longest between two signs of life (alive.rs).
         state.alive.test_every = of(Hook::AliveMs).map(|ms| std::time::Duration::from_millis(ms.into()));
     }
-    state.restore.is_sign_in = is_sign_in;
     let folder = record::folder(|name| std::env::var_os(name), notify.is_some());
     let (tells, told) = ping::make_ping().map_err(|e| format!("the record's ping: {e}"))?;
     state.handle.insert_source(told, |_, _, state| state.record_told()).map_err(|e| format!("the record's ping: {e}"))?;

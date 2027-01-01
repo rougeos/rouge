@@ -304,6 +304,10 @@ pub struct Lock {
     permit: Option<Permit>,
     /// The account service has said that it opens as it comes to the front, once.
     pub is_told_open: bool,
+    /// The person is signing in to this session, as restore.rs asks for Shift: by the permission of its
+    /// start, or because it may open, by either, the first time that it comes to the front. It opens
+    /// nothing.
+    pub is_sign_in: bool,
     /// It comes to the front next: the program that draws the screen draws a new
     /// picture for that, still behind another session (between.rs).
     pub gets_ready: bool,
@@ -512,6 +516,7 @@ impl Lock {
             start,
             permit,
             is_told_open: false,
+            is_sign_in: false,
             gets_ready: false,
             is_arriving: false,
             was_in_front: false,
@@ -687,6 +692,8 @@ impl Lock {
             Event::Front => {
                 let is_permitted = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
                 may_open = std::mem::take(&mut self.is_told_open) || is_permitted;
+                // (Before it counts as having been there.)
+                self.is_sign_in |= !self.was_in_front && may_open;
                 (self.was_in_front, self.is_in_front) = (true, true);
             }
             Event::Away => self.is_in_front = false,
@@ -1986,6 +1993,31 @@ mod tests {
         l.permit_ends();
         l.on(Front, Instant::now(), SEC, false);
         assert_eq!(l.stage, Locked);
+    }
+
+    #[test]
+    fn it_is_a_sign_in_where_it_may_open_as_it_first_comes_to_the_front() {
+        use Event::*;
+        let comes = |is_told_open, permit: Option<Duration>, events: &[Event]| {
+            let mut l = Lock { is_in_front: false, is_told_open, ..Lock::new(Start::Locked, permit.map(Permit)) };
+            for e in events {
+                l.on(*e, Instant::now(), SEC, false);
+            }
+            l.is_sign_in
+        };
+        // By the word or the permission, and it stays one.
+        assert!(comes(true, None, &[Front]) && comes(false, Some(2 * SEC), &[Front]));
+        assert!(comes(true, None, &[Front, Away, Front, Sleep]));
+        // Not before it is there, nor where neither lets it open.
+        assert!(!comes(true, None, &[]) && !comes(false, None, &[Front]) && !comes(false, Some(SEC), &[Front]));
+        assert!(!comes(true, None, &[Sleep, Front]) && !comes(true, None, &[Order, Front]));
+        // Nor by a word for one that has been in front.
+        let mut l = Lock::new(Start::Locked, None);
+        l.on(Front, Instant::now(), SEC, false);
+        l.on(Away, Instant::now(), SEC, false);
+        l.is_told_open = true;
+        l.on(Front, Instant::now(), SEC, false);
+        assert!((l.stage, l.is_sign_in) == (Stage::Open, false));
     }
 
     #[test]
