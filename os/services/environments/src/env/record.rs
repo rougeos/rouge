@@ -96,6 +96,11 @@ impl Person {
         self.run_of(id).with_file_name(format!("idle-{id}"))
     }
 
+    /// The folders that the engine was started with.
+    pub fn view_of(&self, id: &str) -> PathBuf {
+        self.run_of(id).with_file_name(format!("view-{id}"))
+    }
+
     /// The engine's socket, which the person's service manager listens on.
     pub fn socket_of(&self, id: &str) -> PathBuf {
         self.runtime
@@ -123,6 +128,15 @@ impl Person {
     /// Held while an environment is started or removed, so that the two do not
     /// cross: one command waits for the other. Let go when dropped, or at exec.
     pub fn lock(&self, id: &str) -> Res<File> {
+        self.flock(id, 0)?.ok_or_else(|| format!("{id}: not locked"))
+    }
+
+    /// The same without waiting: `None` while another holds it.
+    pub fn try_lock(&self, id: &str) -> Res<Option<File>> {
+        self.flock(id, libc::LOCK_NB)
+    }
+
+    fn flock(&self, id: &str, how: libc::c_int) -> Res<Option<File>> {
         check_id(id)?;
         let path = self.folder_of(id);
         let folder = File::open(&path).map_err(|e| match e.kind() {
@@ -130,10 +144,14 @@ impl Person {
             _ => format!("{}: {e}", path.display()),
         })?;
         // SAFETY: a descriptor that is open.
-        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX) } < 0 {
-            return Err(format!("{}: {}", path.display(), Error::last_os_error()));
+        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | how) } < 0 {
+            let error = Error::last_os_error();
+            if error.kind() == ErrorKind::WouldBlock {
+                return Ok(None);
+            }
+            return Err(format!("{}: {error}", path.display()));
         }
-        Ok(folder)
+        Ok(Some(folder))
     }
 
     /// A random color that no environment of the person has, where one is left.
@@ -188,7 +206,7 @@ impl Person {
             .map_err(made)
     }
 
-    /// `folder` as an environment may have it: a folder at or under `~/user`,
+    /// `folder` as an environment may have it: a folder at or under `~/files`,
     /// reached through no symbolic link. Opened, so that what is mounted is
     /// what was looked at.
     pub fn open_folder(&self, folder: &Path) -> Res<OwnedFd> {
@@ -213,10 +231,10 @@ impl Person {
                 "{shown}: a folder of an environment has no colon or line break in its path"
             ));
         }
-        if !folder.starts_with(self.home.join("user")) {
+        if !folder.starts_with(self.home.join("files")) {
             return Err(format!(
                 "{shown}: a folder of an environment is inside {}",
-                self.home.join("user").display()
+                self.home.join("files").display()
             ));
         }
         open_directory(folder).map_err(|e| match e.raw_os_error() {
@@ -359,36 +377,42 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_is_under_user_and_has_no_link_in_it() {
+    fn a_folder_is_under_files_and_has_no_link_in_it() {
         let top = std::env::temp_dir().join(format!("rouge-env-test-{}", new_id().unwrap()));
-        std::fs::create_dir_all(top.join("user/work/in")).unwrap();
+        std::fs::create_dir_all(top.join("files/work/in")).unwrap();
         std::fs::create_dir_all(top.join("config")).unwrap();
-        std::os::unix::fs::symlink(top.join("config"), top.join("user/out")).unwrap();
-        std::os::unix::fs::symlink(top.join("user/work"), top.join("user/alias")).unwrap();
+        std::fs::create_dir_all(top.join("apps")).unwrap();
+        std::fs::create_dir_all(top.join("trash/files")).unwrap();
+        std::os::unix::fs::symlink(top.join("config"), top.join("files/out")).unwrap();
+        std::os::unix::fs::symlink(top.join("files/work"), top.join("files/alias")).unwrap();
         let home = top.canonicalize().unwrap();
         let person = Person {
             uid: 0,
             home: home.clone(),
             runtime: home.clone(),
         };
-        for good in ["user", "user/work", "user/work/in"] {
+        for good in ["files", "files/work", "files/work/in"] {
             assert!(person.open_folder(&home.join(good)).is_ok(), "{good}");
         }
         for bad in [
             "config",
+            "apps",
+            "trash",
+            "trash/files",
+            "files/../trash",
             "",
-            "user/out",
-            "user/alias",
-            "user/alias/in",
-            "user/../config",
-            "user/work/",
-            "user/./work",
-            "user/none",
+            "files/out",
+            "files/alias",
+            "files/alias/in",
+            "files/../config",
+            "files/work/",
+            "files/./work",
+            "files/none",
         ] {
             let path = PathBuf::from(format!("{}/{bad}", home.display()));
             assert!(person.open_folder(&path).is_err(), "{bad:?}");
         }
-        assert!(person.open_folder(Path::new("user/work")).is_err());
+        assert!(person.open_folder(Path::new("files/work")).is_err());
         std::fs::remove_dir_all(top).unwrap();
     }
 }

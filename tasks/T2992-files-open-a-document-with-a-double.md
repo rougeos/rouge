@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T06:17Z
+updated: 2027-01-01T12:48Z
 waiting: the owner
 parent: T644
 preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
@@ -72,3 +72,24 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
 - 2027-01-01T06:17Z A double click opens in Columns too, on kit/t2992-land at 22a7b28bb9, with 53 window checks passed on each processor. I do not take it as it is. It keeps a column still for half a second, with no menu and no rename in that time, because Files builds a column anew when it becomes the current folder.
   - It is being done again with one component for every column, so that nothing is built anew and no timer is needed. The checks stay.
   - The owner's preview is not touched.
+- 2027-01-01T06:37Z Columns rebuilt on kit/t2992-land: one component for every column, no half-second hold. Hosted runs on both processors under way at 25fa7372b1.
+- 2027-01-01T07:45Z It will meet the Trash view (kit/t2885-on90) in filesBrowser.tsx, de.json and ko.json. Opening must use the listing and stay off in Trash. Do not take git's saved resolutions there unread: one of them brings in code of the Home preview.
+- 2027-01-01T07:56Z Columns: one component for every column on kit/t2992-land (56e3f449d5), the half-second hold removed. Hosted window runs on both processors pass (gh-53108678304, gh-53108689749): Files 1013 pass and 1 skipped, opening 58 pass, window check 153 pass. Columns stills looked at in light and dark. Not landed.
+- 2027-01-01T07:57Z Columns is rebuilt on kit/t2992-land at 56e3f449d5: every column is the same component, so a double-click opens in any of them, with no pause after a click. I read the code and accept it.
+  - A second press that lands on another row opens nothing.
+  - 1013 tests, 58 opening checks and 153 window checks pass on each processor (53108678304, 53108689749).
+  - The owner's preview is as it was. Next it goes onto desktop 90 and is joined with the Trash view.
+  - Seen in a test: a sideways wheel did not move the columns. Being looked at.
+- 2027-01-01T08:37Z Opening documents is on desktop 90 (kit/t2992-on90, 60357dbaa3) and joined with the Trash view (kit/t2885-t2992-join, 6d53f9461d). Hosted runs on both processors pass for both: 58 opening checks, and 153 window checks (181 in the join).
+  - A horizontal wheel and a touchpad do scroll the column strip. The earlier report that a wheel did not was a mistake in the test script's pointer position. Not landed.
+- 2027-01-01T08:37Z Ready on desktop 90 for the owner's answer: kit/t2992-on90 at 60357dbaa3. I read the changes and the runs.
+  - 1017 Files tests, 58 opening checks and 153 window checks on each processor (53110344355, 53110355015). No words changed.
+  - Repaired on the way: after an app was chosen in Open With, a name change that failed could make the dialog ask again.
+  - Joined with the Trash view: kit/t2885-t2992-join at 6d53f9461d, 1048 tests, 58 and 181 checks on each (53110607986, 53110621068). Nothing opens from Trash, and its question comes before those of opening. Whichever of the two lands second, lands from there.
+  - The sideways wheel works in Columns, with a wheel and a touchpad. The earlier remark was the test’s own mistake.
+  - Not seen on an installed image.
+- 2027-01-01T12:47Z The lead coordinator approved landing this in desktop 92 with the messages as they are (#21678, 2027-01-01). This is the lead’s approval, not the owner’s word on the messages.
+  - Why now: with Preview in the image since 40, a double click on a picture does nothing and says nothing.
+  - The owner’s look at the nine messages stays open here. Changes of words follow as a small piece.
+  - The previews stay as they are.
+- 2027-01-01T12:48Z t2992-on92: merged onto desktop 92 as kit/t2992-on92. Four Files view conflicts resolved, keeping both opening and Undo's selection. Types and the Files suite pass on the Mac (956 pass, 104 Linux ones skipped). Hosted runs next.

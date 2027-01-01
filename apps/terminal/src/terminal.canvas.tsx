@@ -51,6 +51,15 @@ const SESSIONS: readonly WorkspaceSession[] = [
 ];
 
 const resize = async () => "written" as const;
+// Developer Mode is on, and the last environment was removed.
+const NONE: readonly Fake[] = [
+  fake(useSessions, function useNoEnvironment() {
+    return {
+      environments: [], isBusy: false, isDeveloperModeOn: true,
+      refresh: () => {}, create: () => {}, acknowledge: () => {}, save: () => {},
+    };
+  }),
+];
 const SAMPLE: readonly Fake[] = [
   fake(useSessions, function useSampleSessions() {
     const serial = useRef(0);
@@ -90,7 +99,7 @@ const downloading = (download: Download): readonly Fake[] => [
   fake(useSessions, function useSampleDownload() {
     return {
       environments: [{
-        id: "development", name: "Development", state: "stopped", folders: ["/home/ada/Projects"], needsDownload: true,
+        id: "development", name: "Development", state: "stopped", folders: ["/home/ada/files/Projects"], needsDownload: true,
       }],
       download, isBusy: false, refresh: () => {}, create: () => {}, acknowledge: () => {}, save: () => {},
     };
@@ -186,6 +195,14 @@ export const UnknownSize = entry("Unknown size", () => (
 export const RetryDownload = entry("Retry download", () => (
   <Preview>
     <Fakes fakes={downloading({ environment: "development", state: "failed", reason: "network" })}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });
+
+export const NoEnvironment = entry("No environment", () => (
+  <Preview>
+    <Fakes fakes={NONE}>
       <Terminal />
     </Fakes>
   </Preview>

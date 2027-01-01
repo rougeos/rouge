@@ -1,11 +1,11 @@
 ---
 id: T2986
 title: Dev environments: start fetching and preparing an environment as soon as it is created
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T05:55Z
+updated: 2027-01-01T11:16Z
 parent: T2867
 ---
 
@@ -25,7 +25,7 @@ Details:
 ## Done when
 
 - [x] Trigger background Fetch/preparation automatically on environment Create and on first-environment creation when Developer Mode turns on (respecting metered-network policy)
-- [ ] Verify Terminal (T2872) attaches cleanly to an already-fetching environment and opens the shell as soon as preparation finishes
+- [x] Verify Terminal (T2872) attaches cleanly to an already-fetching environment and opens the shell as soon as preparation finishes
 - [x] Update specs/43-dev-environments.md and os/services/environments/README.md
 
 ## Log
@@ -57,3 +57,18 @@ Details:
   - Engine test EE1 to EE52 passes on arm64 (EE39 needs an image); new checks seen red with their change taken out.
 - 2027-01-01T04:13Z Repaired and read: folders changed during or after the download are there in the next session, with no restart. Only an environment in which something really runs asks for one, and what runs is never ended by it. 52 checks with real containers, arm64. Left: an image (39), and a look with the Terminal.
 - 2027-01-01T05:55Z assigned: os-coordinator
+- 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).
+- 2027-01-01T10:02Z On main with image 39 (523e09fb31), after a full run with every job green. Left: a Terminal installed on the image, opened while the first download goes on.
+- 2027-01-01T10:39Z Image 39, x86_64: Terminal opened while Developer Mode's download runs, one press joins it, one shell and tab, 404 MB received in all (gh-53123176750, 7/7). Download done with Terminal never opened in 37 s; then one press shows the shell in 2.4 s (gh-53123173607). Old sentence before the press as known (T2987). The total shown grows during the download (115.8 MB, then 313.3 MB). arm64 not checked yet.
+- 2027-01-01T11:08Z Image 39 is checked in a virtual Mac with 16 KiB pages (start, file dialogs, Trash, web engine: all pass) and goes on the M1 Air now.
+- 2027-01-01T11:11Z Image 39 runs on the M1 Air since 11:10Z: started in 20.9 s, no failed unit, both parts of the data disk mounted; image 36 is kept as the way back.
+- 2027-01-01T11:16Z checked: Verify Terminal (T2872) attaches cleanly to an already-fetching environment and opens the shell as soon as preparation finishes
+- 2027-01-01T11:16Z done
+
+## Result
+
+A new dev environment downloads from the moment it is made, and it is on main with image 39.
+- Seen installed on x86_64: Terminal opened while the download runs joins it, and one shell opens when it is done. Nothing is downloaded twice.
+- Seen on the M1 Air: 0.9 GiB in 15 seconds, then a shell 2.3 seconds after one press.
+- On a metered connection nothing starts by itself. Changed folders are had at the next session with no restart.
+- What a download says when the network goes comes with T3010.

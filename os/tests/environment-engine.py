@@ -13,12 +13,15 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE50; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE54; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
 in the person's network. EE49 is the list of images to choose from and EE50 the
-installed apps that ask to run commands (T2937).
+installed apps that ask to run commands (T2937). The download starts when the
+environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
+while an engine runs for nobody. EE53 is the person's account name in the
+environment and EE54 a linked app's terminal that is gone (T2988).
 """
 import fcntl
 import glob
@@ -40,7 +43,7 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 USER, UID = "t2353env", 52353
 HOME = f"/home/{USER}"
-USERDIR, WORK, SECOND, PRIVATE = f"{HOME}/user", f"{HOME}/user/work", f"{HOME}/user/second", f"{HOME}/user/private"
+USERDIR, WORK, SECOND, PRIVATE = f"{HOME}/files", f"{HOME}/files/work", f"{HOME}/files/second", f"{HOME}/files/private"
 RUNTIME = f"/run/user/{UID}"
 ENV_PROG = "/usr/libexec/rouge-environments/rouge-env"
 NET_PROG = "/usr/libexec/rouge-person-net/rouge-person-net"
@@ -51,7 +54,7 @@ ACCOUNT = f"/run/rouge/accounts-list/{UID}.json"
 NETCONF = "/usr/share/rouge/person-net/containers.conf"
 UNITS = f"{HOME}/.config/systemd/user"
 TMP = "/run/t2353-test"
-BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env"]
+BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env", "getent", "nohup"]
 IMAGE = "localhost/env-test"
 # Where the image names the image of a new environment, and the test's registry.
 NAMED = "/usr/share/rouge-environments/image"
@@ -61,6 +64,8 @@ OTHER_IMAGE = f"127.0.0.1:{PORT}/env-test:2"
 # The default is not the first: order and default are two things.
 LIST = f"rouge-environment-image 2\nother {OTHER_IMAGE} Other 2\ntest {FETCHED} Test 1\ndefault test\n"
 INSECURE = "/etc/containers/registries.conf.d/t2353.conf"
+# Where the network's service says what the line is.
+NETWORK = "/run/rouge/network/state.json"
 MARK = f"{HOME}/config/environments/first-made"
 FAILED = []
 
@@ -122,7 +127,7 @@ def dev_mode(on):
 
 
 def setup(built):
-    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE, NETWORK):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
@@ -757,6 +762,8 @@ def ee14():
     checks["the record is as it was"] = row["name"] == "after" and row["folders"] == [WORK]
     # Dev mode went off: the engine ended.
     env_cmd("run", env, "--", "sh", "-c", ":")
+    # A program in it: an engine that is there for nobody is taken anew (EE52).
+    podman(env, "exec", "--detach", "main", "sleep", "600")
     rc, said = env_cmd("folders", env, "--folder", SECOND)
     checks["set, and said that a running engine takes them later"] = rc == 0 and "next starts" in said
     rc, old = env_cmd("run", env, "--", "sh", "-c", "pwd; cat MARK-work")
@@ -975,6 +982,8 @@ def ee22():
     engine_socket(env)
     env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
     podman(env, "stop", "-t", "0", "main")
+    # Another container holds the engine: one there for nobody is taken anew.
+    podman(env, "run", "-d", "--name", "holds", "--network=host", IMAGE, "sleep", "600")
     env_cmd("folders", env, "--folder", SECOND)
     # The running engine does not have the new folder: the new container fails.
     rc, out = env_cmd("run", env, "--", "sh", "-c", ":")
@@ -2521,10 +2530,14 @@ def ee42():
     for leftover in glob.glob(f"{HOME}/config/environments/*"):
         shutil.rmtree(leftover) if os.path.isdir(leftover) else os.unlink(leftover)
     switch(False)
+    registry = Registry()
     rc, out = ctl("start", "rouge-environments-first.service", "rouge-environments-sessions.socket")
+    ctl("stop", "rouge-environments-sessions.service")
     before = records()
     switch(True)
     made = waited(records)
+    # Nothing is asked: `first` starts the service, and that downloads.
+    arrived = made and waited(lambda: is_there(made[0]["id"]), 120)
     time.sleep(2)
     checks = {
         "nothing before": rc == 0 and before == [],
@@ -2541,9 +2554,9 @@ def ee42():
     time.sleep(3)
     checks["off and on again: still that one"] = [r["id"] for r in records()] == [r["id"] for r in made]
     every = answered("List")["environments"]
-    checks["it is listed, its image not downloaded and no engine started"] = (
-        [(e["setup"], e["state"], e["image"]) for e in every] == [({"state": "waiting"}, "stopped", FETCHED)]
-        and ctl("is-active", f"rouge-environments-engine@{every[0]['id']}.service")[1] != "active")
+    checks["its image came with nothing asking"] = bool(arrived)
+    checks["and it is listed with it"] = [(e["setup"], e["image"]) for e in every] == [({"state": "ready"}, FETCHED)]
+    registry.stop()
     answered("Remove", environment=every[0]["id"])
     switch(False)
     time.sleep(2)
@@ -2557,18 +2570,19 @@ def ee42():
     answered("Remove", environment=own)
     checks["who made their own and removed it gets none"] = answered("List")["environments"] == [] and os.path.isfile(MARK)
     ctl("stop", "rouge-environments-first.service")
-    check("EE42 development mode makes the first environment once, and a removed one does not come back", checks,
+    check("EE42 development mode makes the first environment once, downloads its image, and a removed one does not come back", checks,
           {"out": out, "made": made, "now": records(), "journal": journal("*")})
 
 
 def ee43():
-    """Nothing is downloaded before the first use; how far it is, is said."""
+    """The download starts when the environment is made; how far it is, is
+    said, and a session asked for meanwhile opens when it is there."""
     registry = Registry("slow")
     try:
         env = answered("Create", name="Downloads", folders=[WORK])["environment"]
-        checks = {"not downloaded when made": setup_of(env) == {"state": "waiting"}}
+        checks = {"downloading as it is made": setup_of(env)["state"] == "fetching"}
         said = ask("NewSession", environment=env, rows=24, columns=80)
-        checks["a session asks for it first"] = refusal(said) == "preparing"
+        checks["a session asked for meanwhile waits for it"] = refusal(said) == "preparing"
         going = waited(lambda: (s := setup_of(env))["state"] == "fetching" and s.get("received") and s, 60)
         checks["it says how far"] = bool(going) and 0 < going["received"] <= going["total"]
         checks["a second try says preparing too"] = refusal(ask("NewSession", environment=env, rows=24, columns=80)) == "preparing"
@@ -2576,7 +2590,7 @@ def ee43():
         done = fetched(env)
         checks["then it is there"] = done == {"state": "ready"}
         checks["a session in it answers a typed command"] = types(env)
-        check("EE43 the image is downloaded at the first use, with how far it is", checks,
+        check("EE43 the image is downloaded from the making on, with how far it is, and a session opens when it is there", checks,
               {"said": said, "going": going, "done": done, "journal": journal(env)})
         answered("Remove", environment=env)
     finally:
@@ -2648,9 +2662,12 @@ def ee45():
     }
     answered("Rename", environment=env, name="Renamed")
     checks["it is renamed"] = [e["name"] for e in answered("List")["environments"] if e["id"] == env] == ["Renamed"]
+    # The download that the making started, and its engine.
+    answered("Stop", environment=env)
     checks["stopped, no restart is needed"] = answered("SetFolders", environment=env, folders=[WORK, SECOND]) == {"restart_needed": False}
     engine_socket(env)
-    checks["running, one is"] = answered("SetFolders", environment=env, folders=[WORK]) == {"restart_needed": True}
+    podman(env, "run", "-d", "--name", "holds", "--network=host", IMAGE, "sleep", "600")
+    checks["with something running, one is"] = answered("SetFolders", environment=env, folders=[WORK]) == {"restart_needed": True}
     switch(False)
     checks["with development mode off, nothing is made or changed"] = all(refusal(ask(m, **p)) == "not_in_dev_mode" for m, p in (
         ("Create", {"name": "x", "folders": [WORK]}), ("Rename", {"environment": env, "name": "z"}),
@@ -2752,6 +2769,431 @@ def ee48():
         registry.stop()
 
 
+def is_there(env):
+    return os.path.exists(f"{HOME}/config/environments/{env}/image-ready")
+
+
+def wished(env):
+    return os.path.exists(f"{HOME}/config/environments/{env}/fetch-wanted")
+
+
+def line(metered):
+    os.makedirs(os.path.dirname(NETWORK), exist_ok=True)
+    write(NETWORK, json.dumps({"version": 1, "metered": metered}), uid=0)
+
+
+def serve_again():
+    rc, out = ctl("restart", "rouge-environments-sessions.service")
+    if rc:
+        raise RuntimeError(f"the sessions' service: {out}")
+
+
+def ee51():
+    """What starts a download by itself, and what does not (T2986)."""
+    ctl("start", "rouge-environments-sessions.socket")
+    checks, said, made = {}, {}, []
+
+    def create(name):
+        made.append(answered("Create", name=name, folders=[WORK])["environment"])
+        return made[-1]
+
+    def going(env):
+        return waited(lambda: setup_of(env).get("received") is not None)
+
+    def token(env):
+        try:
+            with open(f"{RUNTIME}/rouge-environments/fetch-{env}") as f:
+                return json.load(f)["token"]
+        except OSError:
+            return None
+
+    # No network to reach the registry.
+    env = create("Offline")
+    said["offline"] = fetched(env)
+    checks["no network: failed, no_network"] = said["offline"] == {"state": "failed", "reason": "no_network"}
+    first = token(env)
+    for _ in range(3):
+        setup_of(env)
+        time.sleep(1)
+    checks["and no loop: a List tries nothing again"] = first is not None and token(env) == first and wished(env)
+    registry = Registry()
+    try:
+        serve_again()
+        checks["tried again when the service next starts"] = bool(waited(lambda: is_there(env)))
+        checks["and then it is wanted no more"] = not wished(env)
+        answered("Remove", environment=env)
+
+        # Stopped by the person.
+        registry.mode("slow")
+        env = create("Stopped")
+        checks["going, to be stopped"] = bool(going(env))
+        answered("Stop", environment=env)
+        serve_again()
+        time.sleep(3)
+        said["stopped"] = setup_of(env)
+        checks["a Stop: not started again by itself"] = said["stopped"] == {"state": "waiting"} and not wished(env)
+        answered("Remove", environment=env)
+
+        # Cut by a restart of the service.
+        env = create("Cut by a restart")
+        checks["going, to be cut"] = bool(going(env))
+        serve_again()
+        registry.mode("")
+        checks["a download that a restart cut goes on, with nothing asking"] = bool(waited(lambda: is_there(env), 120))
+        answered("Remove", environment=env)
+
+        # A metered line.
+        line(True)
+        env = create("Metered")
+        time.sleep(3)
+        said["metered"] = setup_of(env)
+        checks["metered: waiting, and why"] = said["metered"] == {"state": "waiting", "reason": "metered"}
+        serve_again()
+        time.sleep(3)
+        checks["nor does a start of the service begin it"] = (
+            setup_of(env) == said["metered"] and not is_there(env)
+            and ctl("is-active", f"rouge-environments-engine@{env}.service")[1] != "active")
+        other = create("Asked for")
+        answered("Fetch", environment=other)
+        checks["asked for, it downloads all the same"] = fetched(other) == {"state": "ready"}
+        line(False)
+        checks["off the metered line the reason is gone and the next List begins"] = fetched(env) == {"state": "ready"}
+        answered("Remove", environment=env)
+        answered("Remove", environment=other)
+
+        # Cut while the line became metered: held back like one with no network.
+        registry.mode("slow")
+        env = create("Held back")
+        checks["going, to be held back"] = bool(going(env))
+        line(True)
+        serve_again()
+        state_file = f"{RUNTIME}/rouge-environments/fetch-{env}"
+        wish = f"{HOME}/config/environments/{env}/fetch-wanted"
+        held = waited(lambda: open(wish).read() == "new" and not os.path.exists(state_file))
+        said["held"] = setup_of(env)
+        checks["cut on a metered line: waiting, and why"] = bool(held) and said["held"] == {"state": "waiting", "reason": "metered"}
+        registry.mode("")
+        line(False)
+        time.sleep(3)
+        checks["the change of the line starts nothing"] = not os.path.exists(state_file) and not is_there(env)
+        checks["the next List does"] = fetched(env) == {"state": "ready"}
+        answered("Remove", environment=env)
+
+        # Stopped while it waits for the line.
+        line(True)
+        env = create("Stopped, metered")
+        answered("Stop", environment=env)
+        line(False)
+        answered("List")
+        serve_again()
+        time.sleep(3)
+        checks["stopped while it waited: it stays stopped"] = (
+            setup_of(env) == {"state": "waiting"} and not wished(env) and not is_there(env))
+        answered("Remove", environment=env)
+
+        # The first environment made while the service already runs.
+        switch(False)
+        time.sleep(2)
+        for leftover in glob.glob(f"{HOME}/config/environments/*"):
+            shutil.rmtree(leftover) if os.path.isdir(leftover) else os.unlink(leftover)
+        answered("List")
+        ran = ctl("is-active", "rouge-environments-sessions.service")[1] == "active"
+        ctl("start", "rouge-environments-first.service")
+        switch(True)
+        one = waited(records)
+        checks["with the service running, the first one's image comes too, with nothing asking"] = (
+            ran and bool(one) and bool(waited(lambda: is_there(one[0]["id"]), 120)))
+        checks["and the watching ends"] = waited(lambda: ctl("is-active", "rouge-environments-first.service")[1] == "inactive")
+        made.extend(r["id"] for r in one)
+    finally:
+        line(False)
+        os.unlink(NETWORK)
+        switch(True)
+        for env in [e["id"] for e in answered("List")["environments"] if e["id"] in made]:
+            answered("Remove", environment=env)
+        registry.stop()
+    check("EE51 a download starts by itself where it may, once for each chance, and not after a Stop", checks,
+          {"said": said, "journal": journal("*")})
+
+
+def sees_second(env):
+    """A session of it, and whether the second folder is there: what it heard
+    or how it was refused. The session is ended again."""
+    said = ask("NewSession", environment=env, rows=24, columns=80)
+    if "error" in said:
+        return refusal(said)
+    session = said["parameters"]["session"]
+    one = attach(env, session)
+    one.has(REPLAYED)
+    one.type(f"ls {SECOND}; echo loo''ked\r")
+    one.sees("looked\r\n", 30)
+    seen = b"MARK-second" in one.output()
+    answered("EndSession", environment=env, session=session)
+    one.close()
+    return "seen" if seen else "not there"
+
+
+def ee52():
+    """Folders changed while an engine runs (T2986): one that runs for nobody
+    neither asks for a restart nor misses a folder; one with a program does not
+    lose it."""
+    ctl("start", "rouge-environments-sessions.socket")
+    checks, said, made = {}, {}, []
+    both = [WORK, SECOND]
+
+    def create(name):
+        made.append(answered("Create", name=name, folders=[WORK])["environment"])
+        return made[-1]
+
+    def change(name, env, folders=both):
+        said[name] = answered("SetFolders", environment=env, folders=folders)
+        return said[name] == {"restart_needed": False}
+
+    registry = Registry()
+    try:
+        env = create("After")
+        checks["downloaded"] = fetched(env) == {"state": "ready"}
+        checks["changed after the download: no restart is asked for"] = change("after", env)
+        said["after, session"] = sees_second(env)
+        checks["and a session sees the new folder"] = said["after, session"] == "seen"
+        # The main container runs on, with nothing of the person's in it.
+        checks["changed after a session has ended: none either"] = change("ended", env, [WORK])
+        checks["and changed back, a session sees it"] = change("back", env) and sees_second(env) == "seen"
+
+        client = socket.socket(socket.AF_UNIX)
+        client.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+        time.sleep(1)
+        change("client", env, [WORK])
+        client.close()
+        checks["with a client that stays connected, a restart is needed"] = said["client"] == {"restart_needed": True}
+        change("client gone", env)
+        checks["and none once it has gone"] = said["client gone"] == {"restart_needed": False}
+
+        # A program left in the main container, and a container of the person's.
+        rc, out = podman(env, "exec", "--detach", "main", "sleep", "987")
+        checks["a program is left in the main container"] = rc == 0
+        runs = lambda: "sleep 987" in podman(env, "top", "main", "args")[1]
+        change("program", env, [WORK])
+        checks["with a program in it, a restart is needed"] = said["program"] == {"restart_needed": True}
+        said["program, session"] = sees_second(env)
+        checks["a session opens, and the program lives"] = said["program, session"] == "seen" and runs()
+        answered("Stop", environment=env)
+        engine_socket(env)
+        rc, out = podman(env, "run", "-d", "--name", "server", "--network=host", IMAGE, "sleep", "600")
+        checks["a container of the person's runs"] = rc == 0
+        change("server", env)
+        checks["with it, a restart is needed"] = said["server"] == {"restart_needed": True}
+        sees_second(env)
+        checks["and it lives after a session is asked for"] = podman(env, "ps", "--format", "{{.Names}}")[1].split().count("server") == 1
+        answered("Remove", environment=env)
+
+        registry.mode("slow")
+        env = create("During")
+        checks["going"] = bool(waited(lambda: setup_of(env).get("received") is not None))
+        checks["changed during the download: no restart is asked for"] = change("during", env)
+        checks["a session asked for meanwhile waits"] = refusal(ask("NewSession", environment=env, rows=24, columns=80)) == "preparing"
+        registry.mode("")
+        checks["the download goes on to its end"] = fetched(env) == {"state": "ready"}
+        said["during, session"] = sees_second(env)
+        checks["then a session sees the new folder"] = said["during, session"] == "seen"
+        answered("Remove", environment=env)
+    finally:
+        for env in [e["id"] for e in answered("List")["environments"] if e["id"] in made]:
+            answered("Remove", environment=env)
+        registry.stop()
+    check("EE52 folders changed: an engine that runs for nobody is taken anew, and one with a program is left", checks,
+          {"said": said, "journal": journal("*")})
+
+
+def ee53():
+    """The shell of the person's account, asked for by its name (T2988)."""
+    env = create("named", WORK)
+    engine_socket(env)
+    inside = lambda *words: env_cmd("run", env, *words)
+
+    def with_passwd(text):
+        """Has this file at the next start, and asks for the name there."""
+        write(f"{WORK}/passwd", text)
+        inside("sh", "-c", f"cat {WORK}/passwd >/etc/passwd")
+        env_cmd("stop", env)
+        return inside("getent", "passwd", USER)
+
+    first = inside("getent", "passwd", USER)
+    zero = inside("getent", "passwd", "0")
+    env_cmd("stop", env)
+    again = inside("sh", "-c", f"cat /etc/passwd")
+    no_shell = with_passwd("root:x:0:0::/root:/bin/none\n")
+    own = with_passwd(f"root:x:0:0::/root:/bin/sh\n{USER}:x:1000:1000::/tmp:/bin/none\n")
+    whole = inside("cat", "/etc/passwd")
+    inside("sh", "-c", "rm /etc/passwd")
+    env_cmd("stop", env)
+    without = inside("sh", "-c", "echo runs")
+    env_cmd("remove", env)
+    os.unlink(f"{WORK}/passwd")
+    check("EE53 the person's account name has a shell in the environment", {
+        "the name is root's other, with its folder and shell": first == (0, f"{USER}:x:0:0:{USER}:/root:/bin/sh"),
+        "number 0 is still root": zero == (0, "root:x:0:0::/root:/bin/sh"),
+        "added once, at each start": again[1].count(f"{USER}:") == 2 and again[1].count("\n") == 2,
+        "a shell that is not there is /bin/sh": no_shell == (0, f"{USER}:x:0:0:{USER}:/root:/bin/sh"),
+        "an entry of the image's own is left": own == (0, f"{USER}:x:1000:1000::/tmp:/bin/none")
+        and whole[1].count(f"{USER}:") == 1,
+        "with no /etc/passwd it still starts": without == (0, "runs"),
+    }, {"first": first, "zero": zero, "again": again, "no shell": no_shell, "own": own, "without": without,
+        "journal": journal(env)})
+
+
+# A linked app with a terminal, or with none: it makes one, calls as FRONT does,
+# types, and is gone when told. `owned`: the terminal is a process's controlling
+# one already, as it is flatpak-spawn's where an app gives a terminal to it.
+TERMINAL_APP = """
+import fcntl, json, os, select, signal, socket, sys, termios, time
+pid, mode, flag, typed = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+owner = 0
+if mode == "none":
+    ours, theirs = zip(*(os.pipe() for _ in range(3)))
+    given, kept = [ours[0], theirs[1], theirs[2]], [theirs[0], ours[1], ours[2]]
+else:
+    master, slave = os.openpty()
+    given, kept = [slave] * 3, [master]
+    if mode == "owned":
+        ready, told = os.pipe()
+        owner = os.fork()
+        if not owner:
+            os.close(master)
+            os.setsid()
+            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+            os.write(told, b"y")
+            time.sleep(600)
+            os._exit(0)
+        os.read(ready, 1)
+conn = socket.socket(socket.AF_UNIX)
+conn.connect(os.environ["XDG_RUNTIME_DIR"] + "/rouge-environments/commands.sock")
+call = json.dumps({"argv": sys.argv[5:], "cwd": "/", "env": {}, "fds": [0, 1, 2]}).encode() + b"\\0"
+socket.send_fds(conn, [call], [os.pidfd_open(pid), *given])
+for fd in set(given):
+    os.close(fd)
+print(conn.recv(4096).decode().strip("\\0"), flush=True)
+reads = [] if mode == "none" else [master]
+while not os.path.exists(flag):
+    if typed and reads:
+        os.write(master, typed.encode())
+        typed = ""
+    if select.select(reads, [], [], 0.1)[0]:
+        os.read(master, 4096)
+for fd in kept:
+    os.close(fd)
+if owner:
+    os.kill(owner, signal.SIGKILL)
+    os.waitpid(owner, 0)
+conn.settimeout(60)
+try:
+    print(conn.recv(4096).decode().strip("\\0"), flush=True)
+except TimeoutError:
+    print("still running", flush=True)
+"""
+
+
+def ee54():
+    """A linked app's terminal that is gone hangs up on what ran in it (T2988)."""
+    env = create("hung", WORK)
+    engine_socket(env)
+    sh(["usermod", "-aG", "wheel", USER])
+    ctl("start", "rouge-environments-sessions.socket", "rouge-environments-commands.socket")
+    write(f"{TMP}/terminal.py", TERMINAL_APP, uid=0)
+    app = "a.b.Shell"
+    install = installed(app, at="54-")[app]
+    folder(f"{HOME}/apps/{app}")
+    write(f"{HOME}/apps/{app}/rouge-link",
+          f"[link]\ninstall={install}\nenvironments={env};\nfolders={WORK};\nrefused=false\n")
+    scope, pid = stand_in(app, 61, install)
+
+    def runs():
+        """The words of each process of the environment."""
+        said = podman(env, "exec", "main", "sh", "-c",
+                      "for f in /proc/[0-9]*/cmdline; do cat $f 2>/dev/null; echo; done")[1]
+        return [" ".join(line.split("\0")).strip() for line in said.splitlines()]
+
+    def commands():
+        return [line for line in runs() if line.startswith("/run/rouge-session --run")]
+
+    def gone(mode, up, *command, typed="", left=()):
+        """Runs a command, has its app gone once `up` runs, and gives how it
+        went: whether it began, what the app heard of its end, and whether only
+        `left` runs then."""
+        flag = f"{TMP}/gone-{len(os.listdir(TMP))}"
+        args = prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
+                           f"{TMP}/terminal.py", str(pid), mode, flag, typed, *command]
+        front = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+        taken = front.stdout.readline().strip()
+        began = bool(waited(lambda: all(word in runs() for word in up), 30))
+        write(flag, "")
+        ran = lambda: [w for w in (*up, *left) if w in runs()]
+        # What is to end is given its moment, and what is to stay is still there.
+        ended = bool(waited(lambda: ran() == list(left), 15))
+        found = {"taken": taken, "began": began, "ran": ran(), "ended": ended}
+        return front, found
+
+    def finish(front):
+        try:
+            return front.communicate(timeout=90)[0].strip()
+        except subprocess.TimeoutExpired:
+            front.kill()
+            return "no end"
+
+    checks, said = {}, {}
+    # The shell at its prompt, one with a job in front and one behind, and a
+    # program that is no shell.
+    for mode in ("free", "owned"):
+        for name, up, command, typed in (
+                ("a shell", ["sh"], ["sh"], ""),
+                ("a shell and its jobs", ["sleep 64", "sleep 65"], ["sh"], "sleep 65 &\nsleep 64\n"),
+                ("a program", ["sleep 66"], ["sleep", "66"], ""),
+                ("a script and what it runs", ["sleep 69"], ["sh", "-c", "sleep 69; :"], "")):
+            front, found = gone(mode, up, *command, typed=typed)
+            found["heard"] = finish(front)
+            said[f"{mode}: {name}"] = found
+            checks[f"{mode}: {name} ends"] = (found["began"] and found["ended"] and found["ran"] == []
+                                              and '"exit"' in found["heard"] and commands() == [])
+        # What ignores the hang-up goes on, and writes on to no terminal.
+        front, found = gone(mode, ["sleep 68"], "sh", "-c", "nohup sleep 67 >/dev/null 2>&1 & exec sleep 68",
+                            left=["sleep 67"])
+        found["heard"] = finish(front)
+        time.sleep(1)
+        checks[f"{mode}: nohup goes on"] = (found["began"] and found["ended"] and "sleep 67" in runs()
+                                            and '"exit"' in found["heard"])
+        said[f"{mode}: nohup"] = found
+        podman(env, "exec", "main", "sh", "-c", "for p in /proc/[0-9]*; do case $(cat $p/cmdline 2>/dev/null | "
+               "env LC_ALL=C cat -v) in 'sleep^@67^@') kill ${p#/proc/};; esac; done")
+        wrote = f"{WORK}/wrote-{mode}"
+        front, found = gone(mode, ["sleep 3"], "sh", "-c",
+                            f"trap '' HUP; sleep 3; seq 200000; touch {wrote}")
+        checks[f"{mode}: one that ignores it writes on and ends"] = bool(waited(lambda: os.path.exists(wrote), 40))
+        found["heard"] = finish(front)
+        said[f"{mode}: writer"] = found
+        if os.path.exists(wrote):
+            os.unlink(wrote)
+    # With no terminal nothing is hung up on, as Flatpak's own service has it.
+    marker = f"{WORK}/went-on"
+    front, found = gone("none", ["sleep 4"], "sh", "-c", f"sleep 4; touch {marker}", left=["sleep 4"])
+    checks["with no terminal it goes on"] = bool(found["began"] and waited(lambda: os.path.exists(marker), 20))
+    found["heard"] = finish(front)
+    said["none"] = found
+    if os.path.exists(marker):
+        os.unlink(marker)
+
+    os.kill(pid, signal.SIGKILL)
+    scope.wait(timeout=10)
+    env_cmd("remove", env)
+    sh(["gpasswd", "-d", USER, "wheel"])
+    # EE40 installs a runtime of the same name.
+    for step in (["uninstall", "-y", "--noninteractive", app, "a.b.Platform"], ["remote-delete", "ee4054-"]):
+        rc, out = as_user(["flatpak", step[0], "--user", *step[1:]])
+        checks[f"what it installed is taken away: {step[0]}"] = rc == 0 or out
+    shutil.rmtree(f"{HOME}/apps/{app}")
+    check("EE54 a linked app's terminal that is gone: what ran in it is hung up on", checks,
+          {"said": said, "journal": journal(env)})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -2766,7 +3208,7 @@ def cleanup():
             if rc == 0:
                 break
             time.sleep(0.2)
-    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE, NETWORK):
         if os.path.lexists(p):
             os.unlink(p)
         try:
@@ -2780,7 +3222,7 @@ def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
     built = os.path.abspath(sys.argv[1])
-    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE, TMP):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE, NETWORK, TMP):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
@@ -2796,6 +3238,10 @@ def main():
         guard("EE48", ee48)
         guard("EE49", ee49)
         guard("EE50", ee50)
+        guard("EE51", ee51)
+        guard("EE52", ee52)
+        guard("EE53", ee53)
+        guard("EE54", ee54)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

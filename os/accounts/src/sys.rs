@@ -19,7 +19,6 @@ const SYS_MOUNT_SETATTR: libc::c_long = 442;
 const OPEN_TREE_CLONE: libc::c_uint = 1;
 const MOVE_MOUNT_F_EMPTY_PATH: libc::c_uint = 0x04;
 const MOVE_MOUNT_T_EMPTY_PATH: libc::c_uint = 0x40;
-pub const MOUNT_ATTR_RDONLY: u64 = 0x01;
 pub const MOUNT_ATTR_NOSUID: u64 = 0x02;
 pub const MOUNT_ATTR_NODEV: u64 = 0x04;
 
@@ -215,17 +214,9 @@ pub fn clone_tree(fd: RawFd) -> Res<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
 }
 
-/// Set and clear mount attributes of the mount at `fd` (not recursive).
-pub fn set_attr(fd: RawFd, set: u64, clear: u64) -> Res<()> {
-    mount_setattr(fd, MountAttr { attr_set: set, attr_clr: clear, propagation: 0, userns_fd: 0 })
-}
-
-/// Take the mount at `fd` out of its peer group.
-pub fn set_private(fd: RawFd) -> Res<()> {
-    mount_setattr(fd, MountAttr { attr_set: 0, attr_clr: 0, propagation: libc::MS_PRIVATE, userns_fd: 0 })
-}
-
-fn mount_setattr(fd: RawFd, a: MountAttr) -> Res<()> {
+/// Set mount attributes of the mount at `fd` (not recursive).
+pub fn set_attr(fd: RawFd, set: u64) -> Res<()> {
+    let a = MountAttr { attr_set: set, attr_clr: 0, propagation: 0, userns_fd: 0 };
     let e = c("")?;
     // SAFETY: mount_setattr on a descriptor with an empty path.
     let r = unsafe {

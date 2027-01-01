@@ -480,7 +480,7 @@ def reading(least="/usr/bin/pdf", within=10.0, process=None):
 def large():
     """A page of a PDF of 500 MB against one of a 10 MB one; then a reading canceled, and files
     that get shorter while they are read."""
-    folder = f"{USER.pw_dir}/user"
+    folder = f"{USER.pw_dir}/files"
     folder = f"{folder if os.path.isdir(folder) else USER.pw_dir}/picture-large"
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder, mode=0o755)
@@ -558,7 +558,7 @@ class Instead:
 def probes():
     listener = socket.create_server(("127.0.0.1", 0))
     # The home folder itself is root's; its `user` folder is the user's.
-    folder = f"{USER.pw_dir}/user"
+    folder = f"{USER.pw_dir}/files"
     secret = f"{folder if os.path.isdir(folder) else USER.pw_dir}/picture-probe"
     subprocess.run([*AS_USER, "bash", "-c", f"echo secret > {secret}"], check=True)
     probe = PROBE

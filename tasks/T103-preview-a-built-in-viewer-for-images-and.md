@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2027-01-01T04:49Z
+updated: 2027-01-01T12:46Z
 blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
@@ -162,3 +162,11 @@ Lean: 1
   - Evidence of the last state: 53084547713, 53084542565, 53084537829, 53087177695.
 - 2027-01-01T04:31Z The public log of one trial run, 53078754862, showed the password and recovery key of a throwaway account in a virtual machine that is gone. With the lead's word its log and its attached files are deleted from GitHub. The other 16 runs of the branch were read and show none.
 - 2027-01-01T04:49Z Kit repaired the cause of the refused documents (T2993), in the small build after desktop 89. Preview's own way round stays correct beside it, and can go once that build is on main. A document from the real portal has to be tried again on the next image.
+- 2027-01-01T06:25Z Preview's own windows draw no menus any more, on kit/apps-90 at 9d9519c90f. From desktop 90 the desktop's bar shows the menus of a sandboxed app (T2981), and they would show twice. Notes and Terminal do the same.
+  - The zoom commands the owner asked for stay in the View menu of the bar, with their shortcuts, and in the toolbar.
+  - Types and 43 tests pass. Not seen yet with the real bar: that is for the image.
+  - Preview still has a placeholder icon.
+- 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
+- 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T12:46Z TEST image 40 (x86_64): Preview opens PNG, JPEG and PDF from the dock's Downloads card, pages a PDF and says when a file is damaged. Files itself opens no file yet (T2992 is not in desktop 90).
+  - Ctrl+Q does nothing in Preview; the menu's Quit works. It still has the placeholder icon.

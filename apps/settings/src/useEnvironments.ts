@@ -29,6 +29,7 @@ export interface EnvironmentsController {
   readonly isSaving: boolean;
   readonly problem: EnvironmentRefusal["reason"] | "changed" | "notKnown" | undefined;
   readonly refusedFolder: string | undefined;
+  /** The environments that run with other folders than are set. */
   readonly restartNeeded: readonly string[];
   readonly create: (
     name: string,
@@ -79,6 +80,9 @@ export const useEnvironments = controller(function useEnvironments(
     let isClosed = false;
     let reading = 0;
     let scan: AbortController | undefined;
+    // Those whose folder change was answered with a restart, while they run. For a system whose list
+    // does not say which need one (before T3015).
+    let answered: readonly string[] = [];
     // The same handlers can be called several times before the next render.
     let live: EnvironmentsController = {
       ...loading,
@@ -130,6 +134,13 @@ export const useEnvironments = controller(function useEnvironments(
       );
     }
 
+    // The list's word alone where it gives one (T3040).
+    function restartsOf(environments: readonly DevelopmentEnvironment[]) {
+      return environments
+        .filter((one) => one.isRestartNeeded ?? answered.includes(one.id))
+        .map((one) => one.id);
+    }
+
     function updateList() {
       const list = current(source.environments.list);
       if (list.kind === "noService") {
@@ -140,10 +151,10 @@ export const useEnvironments = controller(function useEnvironments(
         show({ status: "refused", environments: [] });
       } else {
         const { environments } = list.value;
-        const restartNeeded = live.restartNeeded.filter((id) =>
+        answered = answered.filter((id) =>
           environments.some((one) => one.id === id && one.state === "running"),
         );
-        show({ status: "ready", environments, restartNeeded });
+        show({ status: "ready", environments, restartNeeded: restartsOf(environments) });
       }
     }
 
@@ -210,8 +221,9 @@ export const useEnvironments = controller(function useEnvironments(
       } else if (result.kind === "notKnown") {
         show({ problem: "notKnown" });
       } else if (foldersOf && "isRestartNeeded" in result) {
-        const others = live.restartNeeded.filter((id) => id !== foldersOf);
-        show({ restartNeeded: result.isRestartNeeded ? [...others, foldersOf] : others });
+        const others = answered.filter((id) => id !== foldersOf);
+        answered = result.isRestartNeeded ? [...others, foldersOf] : others;
+        show({ restartNeeded: restartsOf(live.environments) });
       }
       // A refresh can time out independently of the write. A known success
       // still closes the dialog. A missing reply never repeats the change.

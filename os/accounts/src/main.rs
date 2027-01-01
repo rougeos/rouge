@@ -30,6 +30,7 @@ mod first;
 mod folder;
 mod form;
 mod greet;
+mod home;
 mod keyboard;
 mod room;
 mod luks;
@@ -52,7 +53,6 @@ mod terminal;
 mod tries;
 mod turns;
 mod userdb;
-mod volume;
 
 fn main() {
     // Root's, without the service: for the start-up screen and for tests. Its

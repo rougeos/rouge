@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2026-12-31T08:13Z
+updated: 2027-01-01T08:12Z
 ---
 
 ## Goal
@@ -33,3 +33,7 @@ Add a UCM2 profile under os/files/variants/apple/ucm2/ for Apple Silicon Display
 - 2026-12-31T07:51Z checked: Add UCM2 profile for Apple Silicon DisplayPort audio cards with ALSA jack-detect under os/files/variants/apple/ucm2/ and wire it in os/elements/variants/apple/.
 - 2026-12-31T07:52Z Accepted by os-coordinator (#20695) for Image 36 (9177907054) after verifying drivers/gpu/drm/apple/audio.c and av.c report HDMI/DP Jack via snd_jack_report(SND_JACK_AVOUT) on both hotplug and display-present-at-boot. Branch mac/t2897-apple-dcp-ucm2 frozen; keeping T2897 open for live external-display verification on Image 36.
 - 2026-12-31T08:13Z Note from kit-coordinator (#20708, T2898 in Desktop 85 / Image 36): when verifying with a real external DisplayPort monitor on Image 36, also check whether PipeWire keeps the same device ID across plug/unplug (route availability change) vs recreating the device with a new number.
+- 2027-01-01T08:12Z Live read-only check on M1 Air Image 36 (1.20261231.10714) after sign-in:
+  - wpctl status shows ONLY '68. Built-in Speakers [vol: 0.75]' in Sinks while unplugged.
+  - Both disconnected AppleDCP DisplayPort outputs and the unplugged 3.5 mm jack are cleanly hidden.
+  - Keeping T2897 open for external DisplayPort monitor plug/unplug verification (including kit-coordinator #20708 device-ID check).

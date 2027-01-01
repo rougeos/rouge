@@ -395,7 +395,7 @@ effect, so that a component that goes away takes its handler with it:
   the process; it is ended 300 ms after the bound instead.)
 - **The reason is one of three:** `"closed"` (the person closed the app's last window: its close
   button, the window menu, a shortcut), `"quit"` (the app was asked to quit with its window open:
-  its Quit command, the Dock, the app's own call) and `"ended"` (the system ended it: a
+  its Quit command, the Dock, the menu bar, the app's own call) and `"ended"` (the system ended it: a
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
@@ -428,7 +428,7 @@ Which exits give the event:
 | The process ends because | The event |
 | --- | --- |
 | the person closed the last window | `"closed"` |
-| the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"`; with work under way, only its own call ends it (below) |
+| the app was asked to quit with its window open (Quit, the Dock, the menu bar, its own call) | `"quit"`; with work under way, only its own call ends it (below) |
 | SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`. The first signal of the three once the closing has begun is that closing, already under way (under the app's unit the manager's stop follows the release of its name, T579); one after it ends the process at once. |
 | SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
 | a crash, SIGKILL, a power cut | none |
@@ -719,8 +719,8 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
 - **`summary` can be read by any program** of any account on the computer. It says what and how many,
   never the name of a file, a folder, a disk or a person.
 - **In an app that runs without a window, Quit is no end** (T2754): the Quit command closes every
-  window that the person could close, each as at its own close, so `onQuitRequest` is not called and
-  the process stays. A window with `isClosable={false}` stays, and so does a dialog of another
+  window that the person could close, each as at its own close but told as a quit's (`onClose`'s
+  `"quit"`, below), so `onQuitRequest` is not called and the process stays. A window with `isClosable={false}` stays, and so does a dialog of another
   program's window.
 - **The last window's close, in an app that runs without a window,** is no quit: `onClose` is called.
   The window stays on screen until the app has answered, at most half a second, so an app that must
@@ -1155,10 +1155,11 @@ What changes for an app that declares it:
   from `@rouge-kit/react`. Rendered, the window opens; removed, it closes. It may render several
   ("Several windows").
 - **The person's close leaves the process.** The window goes, its content is taken down, and the
-  `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
-  it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
+  `<Window>`'s `onClose` is called. The app removes the `<Window>` there. Until the `<Window>` is removed
   and rendered again, it draws nothing. With work under way the window waits for the app's answer
   first ("Work under way").
+- **A quit closes the windows too.** Quit in such an app is no end of it, so its windows close and
+  `onClose` is called for each, with `"quit"` ("A window is told why it closes", below).
 - **A close before the app has drawn.** The window a start opens may be closed before the app has
   rendered its `<Window>` (a slow first render, a database read first). The close is held until
   the app's first render, and the first `<Window>` the app then mounts is that window: its
@@ -1235,8 +1236,43 @@ export const App: FC = () => {
 ```
 
 The state of an app with windows to restore lives in the database, not in `useState` (D501): the
-controller that holds the open windows retires one in `onClose`. The check is `lifetime` in the
-behaviour suite (`packages/components/test/lifetime.py`).
+controller that holds the open windows retires one in `onClose`, when it is `"closed"`. The check is
+`lifetime` in the behaviour suite (`packages/components/test/lifetime.py`).
+
+## A window is told why it closes
+
+`onClose` is given the reason, in the words `onClosing` uses (T3032):
+
+| `onClose(reason)` | What happened |
+| --- | --- |
+| `"closed"` | The person closed **this** window: its close control, the window menu, a shortcut, Close Window. |
+| `"quit"` | The person quit the app: its Quit command, Command-Q, its menu, the menu under its name, the dock, Task Manager, or the desktop's question before a disk is taken out or a link opens it anew. Or the session is ending and the desktop asked the window to close (an app that has named no window to the desktop). |
+
+- **An app that keeps its windows** removes the `<Window>` either way, and forgets the window only when
+  it is `"closed"`. One that is `"quit"` keeps its row, and is opened again at the next start:
+
+  ```tsx
+  <Window id={id} onClose={reason => close(id, reason === "quit")}>
+  ```
+
+  ```ts
+  // In the controller that holds the open windows.
+  function close(id: string, isKept: boolean) {
+    setShown(shown => shown.filter(other => other !== id)); // taken away for now
+    if (!isKept) forget(id); // the row, in the database
+  }
+  ```
+
+- **An app that stays without a window** hears `"quit"` for each of its windows, and its process stays.
+- **An app that ends with its windows** hears `"quit"` for each but the last one that the desktop closes;
+  that one ends the app: `onClosing` with `"quit"`, and no `onClose`. Its own Quit command ends it at
+  once: `onClosing` with `"quit"`, and no `onClose` at all.
+- **A window that stays** (it may not be closed, or it asks about work first) is done with that quit:
+  a later close of it by the person is `"closed"`.
+- **At the session's end** an app that has named its windows (`<Window id>`) is not asked to close
+  them: `onClose` is not called, and `onClosing` says `"ended"`.
+- **Our desktop says so, just before it asks** (`rouge_window_shape_v1`, version 5). On another
+  desktop, and on ours before that version, a close the desktop asks for is `"closed"`.
 
 ## Several windows
 
@@ -1288,7 +1324,8 @@ export const App: FC = () => {
 - **Work that is one window's.** With `windowId` in `setUnfinishedWork`, the close of that window waits for
   the app's answer, and so does the last one's; the others close at once. Without it every one waits.
 - **The app's end.** An app that ends with its last window ends when the person closes the last one:
-  `onClosing` with `closed`, and no `onClose` for that one. One that runs without a window goes on.
+  `onClosing` with `closed`, and no `onClose` for that one (with `quit` where the desktop's Quit closed
+  it). One that runs without a window goes on.
 - **What is in no `<Window>`** is drawn in the first one of the tree. In development a line says so once
   there are two.
 - **One tree.** The windows are parts of one tree in one process. State, contexts and controllers above them
@@ -1340,6 +1377,9 @@ const showFolder = (path: string) => {
 
 Call it for what the person just did. While they are in your app it works whether they pressed something or
 not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
+
+Several windows asked for one after the other end in that order, the last one in front: the way to put a
+whole stack back.
 
 **Knowing that one has shown a change.** `presentedIn(id)` tells whether the person can see it (T1713):
 
@@ -1528,9 +1568,9 @@ type Launch =
     (`kit-react start --uris URI-OR-PATH...`; T1315).
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
-  is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is
+  is in the person's Files (`$HOME/files`; `~/trash` is outside it too). A path outside, or one that a link leads out of it, is
   refused before any of the app's code runs, and brings no window forward. The caller gets
-  `com.rougeos.Launch.NotInHome`, "this app opens only what is in Home", which names no path. The app
+  `com.rougeos.Launch.NotInHome`, "this app opens only what is in Files", which names no path. The app
   keeps its own checks: what a path leads to may change after this one.
 - **An app that only shows files** says so (D239, T920): `"opensReadOnly": true`, for the whole app and
   every file a person gives it, from Files or in an Open dialog. It needs no `opens`. `kit-react package`

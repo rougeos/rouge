@@ -58,7 +58,6 @@ function theFlow(): WebLinkFlow {
       return () => clearTimeout(timer);
     },
     now: Date.now,
-    firstPress: 0x40000000 + Math.floor(Math.random() * 0x40000000),
     log,
   }));
 }

@@ -48,6 +48,9 @@ xdg_wm_dialog_v1                        | all      | D246              | always 
 zxdg_exporter_v2                        | all      | D246              | always   | 1
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
 rouge_popup_exit_manager_v1             | all      | D244              | always   | 2
+# Where on the session's bus a window's menus are. The desktop shows a menu only
+# after it has checked that the bus name is the app's own (T2981).
+org_kde_kwin_appmenu_manager            | all      | D489              | always   | 2
 
 # Offered only once a person has added a typing method (none can be added yet),
 # and only to a program whose toolkit was tried with it.
@@ -63,10 +66,6 @@ zxdg_importer_v2                        | programs | not ruled (T664)  | always 
 wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
 rouge_awake_manager_v1                  | programs | not ruled (T1119) | always   | 1
 rouge_restore_manager_v1                | programs | D242              | always   | 2
-# Where on the session's bus a window's menus are. An app in a sandbox is not
-# offered it until the owner has ruled on that (D184).
-org_kde_kwin_appmenu_manager            | programs | not ruled (T741)  | always   | 2
-
 # The portal service asks whether the person has just pressed something in an
 # app, before it opens that app's web link (T2055).
 rouge_press_manager_v1                  | portal   | D255              | always   | 1

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { CommandPlaceContext, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -10,6 +11,8 @@ import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
+import { FindApps, STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
+import { StoreCommands } from "./storeCommands.tsx";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
 
 //
@@ -191,6 +194,9 @@ export const AppStore: FC<AppStoreProps> = props => {
   const { query, section, item, publisher, limit, top } = current;
   const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
   const body = useRef<HostNode>(null);
+  const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
+  // The search field handles Find from outside the window of the commands, which stays a child (below).
+  const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
   const measured = useViewSize(body, { when: "settled" });
   function stateOf(app: Listing) {
     return live ? live.stateOf(app.id, app.source) : state[app.id];
@@ -326,15 +332,24 @@ export const AppStore: FC<AppStoreProps> = props => {
   const isUnavailable = !!live?.store.failure;
   const isEmpty = live ? !apps && !isUnavailable : !apps?.length;
   const isMissing = live && isCatalog && !item && !count && (live.hasMissing || live.actions.catalogs.isStale);
+  const missingHint = live?.missingReason && {
+    offline: t`You’re offline. Connect to a network to get all apps.`,
+    metered: t`This network is metered. Connect to another network to get all apps.`,
+    failed: t`Software couldn’t get every list of apps. Try again in a few minutes.`,
+    fetching: t`More apps are still loading.`,
+  }[live.missingReason];
+  const isFetching = !isUnavailable && isMissing && live?.missingReason === "fetching";
   const isBlank = live && !item && !count && isCatalog && section !== "search";
   const hasNoMatches = !selected && section === "search" && !count;
   const emptyTitle = isUnavailable ? t`Software Unavailable`
     : isReading ? t`Reading the Catalog`
+    : isFetching ? t`Loading the Catalog`
     : isMissing ? t`Catalog Unavailable`
     : !apps ? t`Loading the Catalog` : hasNoMatches ? t`No Matching Apps` : t`No Apps Available`;
   const emptyHint = isUnavailable ? t`Couldn’t read the list of installed apps. Try again.`
     : isReading ? t`Checking your app sources.`
-    : isMissing ? t`Software couldn’t read every source. Try again to check the catalog.`
+    : isFetching && section !== "search" ? t`Getting the list of apps for the first time. This may take a moment.`
+    : isMissing ? missingHint ?? t`Software couldn’t read every source. Try again to check the catalog.`
     : !apps ? t`Getting the list of apps for the first time. This may take a moment.`
     : hasNoMatches && live ? t`Try another app name or ID.`
     : hasNoMatches ? t`Try another name, activity or publisher.`
@@ -349,6 +364,9 @@ export const AppStore: FC<AppStoreProps> = props => {
       setConfirmation(undefined);
     }
   }, [live, confirmation]);
+  const canGoBack = trail.length > 1 || isBrowsing;
+  // A dialog over the window takes it: nothing behind it is searched or left.
+  const isCovered = !!confirmation || shot !== undefined;
   const name = confirmation?.app.name;
   const isRemoving = confirmation?.action === "remove";
   const sidebar = (
@@ -385,14 +403,16 @@ export const AppStore: FC<AppStoreProps> = props => {
             <IconButton label={isBrowsing ? t`Hide Sidebar` : t`Show Sidebar`} icon={panelLeft}
               isChecked={isBrowsing} onPress={toggleBrowse} />
           )}
-          <IconButton label={t`Back`} icon={chevronLeft} isDisabled={trail.length === 1 && !isBrowsing} onPress={back} />
+          <IconButton label={t`Back`} icon={chevronLeft} isDisabled={!canGoBack} onPress={back} />
           <ToolbarTitle title={t`Software`} />
           <ToolbarSpace />
           {live && <IconButton label={t`Reload`} icon={refreshCw}
             isDisabled={live.store.isLoading} onPress={live.store.reload} />}
           <SearchBox>
-            <SearchField isDisabled={isEmpty} value={query} label={t`Search apps`} variant="light"
-              testID={`${testID}-search`} onChange={search} />
+            <CommandPlaceContext value={place}>
+              <SearchField findCommand={isCovered ? undefined : FindApps} isDisabled={isEmpty} value={query}
+                label={t`Search apps`} variant="light" testID={`${testID}-search`} onChange={search} />
+            </CommandPlaceContext>
           </SearchBox>
         </Toolbar>
       }
@@ -402,10 +422,10 @@ export const AppStore: FC<AppStoreProps> = props => {
         <WindowContent isAlone={isCompact || isEmpty}>
           {isCompact && isBrowsing ? sidebar : isEmpty || hasNoMatches || isBlank || isReading || isMissing || isUnavailable ? (
             <Empty ref={scroll} focusable role="status" aria-label={emptyTitle} aria-description={emptyHint}>
-              {(isReading || (!apps && !isUnavailable)) ? <Spinner label={emptyTitle} size={32} /> : <Icon icon={hasNoMatches ? searchX : packageOpen} size={40} className="text-secondary" />}
+              {(isReading || isFetching || (!apps && !isUnavailable)) ? <Spinner label={emptyTitle} size={32} /> : <Icon icon={hasNoMatches ? searchX : packageOpen} size={40} className="text-secondary" />}
               <Status>{emptyTitle}</Status>
               <Hint>{emptyHint}</Hint>
-              {(isUnavailable || isMissing) && live && !isReading &&
+              {(isUnavailable || isMissing) && live && !isReading && !isFetching &&
                 <Button onPress={live.store.reload}><Tr>Try Again</Tr></Button>}
               {hasNoMatches && <Button onPress={() => search("")}><Tr>Clear Search</Tr></Button>}
             </Empty>
@@ -456,7 +476,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                       )}
                     </Header>
                     {live && section === "updates" && <JobNotice controller={live.updates} isStillOpen={false} />}
-                    {live && isCatalog && live.hasMissing && <Subhead role="status"><Tr>Some app sources are unavailable.</Tr></Subhead>}
+                    {live && isCatalog && live.hasMissing && <Subhead role="status">{missingHint ?? t`Some app sources are unavailable.`}</Subhead>}
                     {live && section === "library" && live.store.inventory?.imageApps !== "known" &&
                       <Subhead role="status"><Tr>Some system apps may be missing.</Tr></Subhead>}
                     {showsChart && (
@@ -572,6 +592,10 @@ export const AppStore: FC<AppStoreProps> = props => {
           onCancel={() => setConfirmation(undefined)}
         />
       )}
+      {/* A child, not a wrapper: nothing else reads a command, and the window is drawn as before. */}
+      <CommandWindow registry={registry}>
+        <StoreCommands canGoBack={canGoBack && !isCovered} onBack={back} />
+      </CommandWindow>
     </WindowFrame>
   );
 };

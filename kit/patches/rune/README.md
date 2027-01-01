@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-31b   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2027-01-01a   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -3414,6 +3414,8 @@ size.
 - **Unchanged**: ordinary strokes, which need a few splits a curve. Every real font we know of is far under
   each limit; that is not measured over a large collection.
 - **Tests**: `crates/backend-rune/src/renderer_limits.rs`, five.
+- **Since T3027**: for the kerning lookups and the color glyph, upstream's own rules have taken ours'
+  place (below). At the next move only the faces and the axes of `font-limits.patch` are carried over.
 - **Upstream**: candidates.
 - **In the pin** since 2026-12-27: `a2769a0f` and `f41c5a6b` (tag `pin-2026-12-27w`).
 
@@ -4009,3 +4011,22 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **Check**: `drag-own.row-out-of-view` (packages/components/test/drag_own.py) accepts no end
   today. With the patch carried it hears `dropped`, and the check should ask for that.
   Tried built with it on Linux arm64 (2026-12-31): `dropped` was heard, and the other checks passed.
+
+## Upstream's small repairs, picked alone (T3027)
+
+Four of upstream's commits, each one commit on the fork with upstream's author and subject. They
+have no patch file here: upstream has each of them, so a move to a newer upstream leaves them out of
+the commits it replays, and this section goes then.
+
+| On the fork | Upstream's | What it repairs | By hand |
+| --- | --- | --- | --- |
+| `7bcab9cd4c` | `8f1237900c` | a small repair of how fonts are read | `kern.rs`: upstream's rule replaces the same one of `font-limits.patch` |
+| `9a0e988c77` | `f52f0f5369` | a small repair of how installed fonts are listed | where `font-limits.patch` had the rule, ours stays |
+| `c9f4524d51` | `c38dfadb8c` | a small repair of how letters and color glyphs are drawn | ported to our older code; upstream's rule replaces the same one of `font-limits.patch`; two new test files left out |
+| `a9c91521b5` | `bdd34de3cf` | a small repair of how shapes are filled | upstream's test file: only its new test |
+
+In the pin since 2027-01-01: `a9c91521` (tag `pin-2027-01-01a`, the fork's branch `patched-2027-01-01a`).
+
+Checked on the pin they were picked onto with our own checks of pictures, icons, text and fonts. None
+of them has a check of its own here. The renderer's tests that came with them are not compiled.
+

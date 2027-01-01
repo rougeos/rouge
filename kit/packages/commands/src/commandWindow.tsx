@@ -39,7 +39,7 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
   useLayoutEffect(() => registry.setWindowActions(actions), [registry, actions]);
   const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
   const surface = useContext(SurfaceContext);
-  useEffect(() => (isActive ? addKeyListener((e) => registry.key(e), surface) : undefined), [registry, isActive, surface]);
+  useEffect(() => (isActive ? addKeyListener((e) => registry.key(e), surface, true) : undefined), [registry, isActive, surface]);
   useEffect(() => (isActive ? addNavigateListener((to) => { registry.navigate(to); }, surface) : undefined), [registry, isActive, surface]);
   useEffect(() => (isActive ? addMenuItemListener((number) => { registry.runMenuItem(number); }, surface) : undefined), [registry, isActive, surface]);
   useEffect(() => {

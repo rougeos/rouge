@@ -303,8 +303,8 @@ def flathub(a):
     image = fingerprints(f"{WORK}/flathub.kept")
     before = a.has("flathub")
 
-    must(f"echo 'deny *' > /home/{user}/user/kept-filter && chown {user}: /home/{user}/user/kept-filter")
-    person = fg.as_user(user, f"flatpak remote-modify --user --url={URL}/mirror/ --filter=/home/{user}/user/kept-filter --disable flathub")
+    must(f"echo 'deny *' > /home/{user}/files/kept-filter && chown {user}: /home/{user}/files/kept-filter")
+    person = fg.as_user(user, f"flatpak remote-modify --user --url={URL}/mirror/ --filter=/home/{user}/files/kept-filter --disable flathub")
     mine = a.has("flathub")[0]
     is_mine = (person[0] == 0 and mine.get("url") == f"{URL}/mirror/" and mine.get("xa.disable") == "true"
                and mine.get("xa.filter", "").endswith("kept-filter"))
@@ -319,7 +319,7 @@ def flathub(a):
     note("nothing is asked of Flathub's servers for it", "flathub" in heard and "flathub" not in calls(), (heard, calls()))
     # As the sign-in had made it, for the tests that come after.
     must(f"cp {WORK}/flathub.kept {own}")
-    fg.as_user(user, f"flatpak remote-modify --user --url=https://dl.flathub.org/repo/ --no-filter --enable flathub; rm /home/{user}/user/kept-filter")
+    fg.as_user(user, f"flatpak remote-modify --user --url=https://dl.flathub.org/repo/ --no-filter --enable flathub; rm /home/{user}/files/kept-filter")
 
 
 def leave(user):

@@ -37,7 +37,7 @@ interface Place {
 // Constants.
 //
 
-const HOME = join(process.env.HOME ?? "", "user");
+const HOME = join(process.env.HOME ?? "", "files");
 const OUT = process.env.SHOW_OUT ?? "";
 const MODE = process.env.SHOW_MODE ?? "";
 /** Past the 5 seconds there are for an answer. */

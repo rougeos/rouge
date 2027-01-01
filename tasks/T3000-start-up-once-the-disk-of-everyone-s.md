@@ -1,11 +1,11 @@
 ---
 id: T3000
 title: Start-up: once, the disk of everyone's folders was not mounted, and nobody could sign in
-status: in-progress
+status: done
 owner: agent-startup-mount
 area: os
 created: 2027-01-01
-updated: 2027-01-01T07:01Z
+updated: 2027-01-01T11:11Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Find the cause by starting the image until it happens again with the reason reco
 
 ## Done when
 
-- [ ] The reason is known from a failed start's own journal, or it is said how many starts did not show it
+- [x] The reason is known from a failed start's own journal, or it is said how many starts did not show it
 - [ ] A mount that fails once is tried again in the same start, and the account service then starts
-- [ ] The tests print the journal of every unit that failed at a start
+- [x] The tests print the journal of every unit that failed at a start
 
 ## Log
 
@@ -40,3 +40,22 @@ Find the cause by starting the image until it happens again with the reason reco
   - The repair: our mounts wait for that step. The program that would have tried again is taken out, since the cause is gone.
 - 2027-01-01T06:43Z Cause found (by the coordinator): systemd makes the folders above a mount point itself, and the mount unit fails when another program makes one at the same moment; at our start bootc's early tmpfiles unit makes /var/lib just as the two folders below it are mounted. The retry is dropped. base/startup-mount-2 orders the two mounts after that unit, checked in S1; its image run and a before/after measurement are running.
 - 2027-01-01T07:01Z Measured on one hosted runner, 10 starts each way: both mounts are done at 5.50 s without the new line and 5.50 s with it (medians), userspace 4.19 s and 4.18 s; bootc's unit takes about 40 ms. No ordering cycle. The S1 row is red on main's image without the line. No other program was found that makes /var/lib/rouge before local-fs.target.
+- 2027-01-01T07:01Z Read whole and accepted (base/startup-mount-2, 74c00a55ba); it goes into image 39 when its run is green.
+  - Checked on the test PC as well: there a second program, systemd's own for the radio switches, makes /var/lib in the same instants, which no virtual machine shows. With the mounts after bootc's step the folder is there already, so that one cannot stop them either.
+  - Nobody else makes /var/lib/rouge before the mounts.
+- 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).
+- 2027-01-01T08:20Z Green on the built image (run 53102269246, test S1): both mounts are ordered after bootc's step, no ordering cycle. The same test on an image without the line was red (53102316334).
+  - The second "Done when" item (try the mount again) is given up on purpose: the cause is removed, so there is nothing to try again.
+  - Left: image 39 on main.
+- 2027-01-01T08:20Z checked: The reason is known from a failed start's own journal, or it is said how many starts did not show it
+- 2027-01-01T08:20Z checked: The tests print the journal of every unit that failed at a start
+- 2027-01-01T10:02Z done
+- 2027-01-01T11:11Z Image 39 runs on the M1 Air since 11:10Z: started in 20.9 s, no failed unit, both parts of the data disk mounted; image 36 is kept as the way back.
+
+## Result
+
+The cause is found and repaired, and it is on main with image 39.
+- Two programs could make the same folder at start-up at the same moment; the disk's mount then failed with "File exists", and nobody could sign in. Shown on the test PC: 1 failure in 1003 mounts with such a second maker, none in 1004 without.
+- The mounts now wait until that folder is made. A test checks the order, and it fails without the repair.
+- Each test now prints the journal of a unit that failed at a start.
+- Trying a failed mount again in the same start was given up on purpose: with the cause gone it would only hide the next fault.

@@ -1,16 +1,18 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
-import { download, eject, fileText, hardDrive, house, lock, monitor } from "@rouge-kit/icons";
+import { eject, hardDrive, lock } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
 import { FilesBrowser } from "./filesBrowser.tsx";
+import { placesOf } from "./places.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 import { useExternalDisks, type ExternalDisk, type VolumeLocation } from "./useExternalDisks.ts";
 import type { VolumeFolders } from "./folderCache.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
+import { useStandardFolders } from "./useStandardFolders.ts";
 
 //
 // Types.
@@ -25,13 +27,6 @@ export interface VolumeRequest {
 //
 // Constants.
 //
-
-const FAVORITES = new Map([
-  ["Desktop", monitor],
-  ["Documents", fileText],
-  ["Downloads", download],
-]);
-const FAVORITE_NAMES = Array.from(FAVORITES.keys());
 
 function ejectLabel(drive: ExternalDisk) {
   return drive.number === undefined ? t`Eject “${drive.name}”` : t`Eject Disk ${drive.number}`;
@@ -68,13 +63,14 @@ export const Files: FC<FilesProps> = props => {
   const sidebar = useSidebar();
   const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
-  const { snapshot } = useFolder("", FAVORITE_NAMES);
+  const { destinations, hints } = useStandardFolders();
+  const { snapshot } = useFolder("", hints);
   const { action } = useDockFolders();
   const external = useExternalDisks(!sidebar.isCollapsed, disks, initialVolume);
   const locations = external?.disks;
   const active = external?.active;
 
-  // A desktop reveal always names something in Home. Let its original
+  // A desktop reveal always names something in the Files folder. Let its original
   // browser handle it, even if a disk request is still pending.
   const lastVisit = useRef(onVisit);
   useLayoutEffect(() => {
@@ -82,15 +78,14 @@ export const Files: FC<FilesProps> = props => {
     lastVisit.current = onVisit;
   }, [onVisit]);
 
+  // The dock's menu acts on a place that is a folder at the top of Files.
   const favorites = useMemo(() => new Map(snapshot?.entries
-    .filter(entry => entry.kind === "directory" && FAVORITES.has(entry.name))
-    .map(entry => [entry.name, entry])), [snapshot]);
+    .filter(entry => entry.kind === "directory" && destinations.some(place => place.path === entry.name))
+    .map(entry => [entry.name, entry])), [snapshot, destinations]);
   const { sections, targets, actions } = useMemo(() => {
     const sections: SidebarSection[] = [{
-      id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: t`Home`, icon: house, actions: [] },
-        ...Array.from(FAVORITES).filter(([key]) => favorites.has(key)).map(([key, icon]) => ({ id: key, label: key, icon, actions: [] })),
-      ],
+      id: "favorites", title: t`Favorites`,
+      items: placesOf(destinations).map(({ path, label, icon }) => ({ id: path, label, icon, actions: [] })),
     }];
     const targets = new Map<string, ExternalDisk>();
     const actions: SidebarAction[] = [];
@@ -122,7 +117,7 @@ export const Files: FC<FilesProps> = props => {
       });
     }
     return { sections, targets, actions };
-  }, [favorites, locations]);
+  }, [destinations, locations]);
 
   const selected = active && `disk-${active.volume}`;
   const drive = selected ? targets.get(selected) : undefined;

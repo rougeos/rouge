@@ -152,6 +152,23 @@ def step(hc, renderer, target, work):
         say(named(f"  {ann}  "), "but the name is there, with no mark, as there is nobody else")
         a.people = [someone(ann)]
         say(shows((0, None)), f"and once that is over there is one, empty: {seen()}")
+        # An account of an earlier version of the system: said by its row of the list, or by the refusal of a try.
+        heard = are([dict(someone(ann), old_layout=True)])
+        types("vex")
+        keys(hc.ENTER)
+        time.sleep(0.3)
+        say(heard and seen() is None and not a.tries, f"an account of an earlier version, by its row: no field, and nothing typed is tried (T2984): {seen()}")
+        say(named(f"  {ann}  "), "but the name is there (T2984)")
+        heard = are([someone(ann), someone(mei)])
+        say(heard and shows((0, None)), f"an account as today's has one (T2984): {seen()}")
+        t = tries("vex", says=b'{"answer":"unavailable","reason":"old_layout"}\n')
+        say(whose(t) == (ann, "vex") and shows(None), f"refused with that word: the field goes (T2984): {whose(t)}, {seen()}")
+        keys(RIGHT)
+        say(shows((0, None)), f"and another person has theirs (T2984): {seen()}")
+        keys(LEFT)
+        say(shows(None), f"and it is still so of the first (T2984): {seen()}")
+        heard = are([someone(ann)])
+        say(heard and shows((0, None)), f"until the list says otherwise (T2984): {seen()}")
         a.stop()
         say(shows((0, "cannot")), f"the service gone: the field stays, with its sign: {seen()}")
         a.people, a.last = everyone, tom
@@ -597,6 +614,16 @@ def program(hc, renderer, target, rt, say, right, everyone):
         until(lambda t: t["typed"] == 3)
         a.people = [everyone[2]]
         say(until(lambda t: (t["people"], t["chosen"], t["typed"]) == (a.people, tom, 0)), f"the chosen one goes: the next is, with nothing typed (T2472): {of(d.told())}")
+        # Refused as an account of an earlier version: out of "checking", into a screen with no field (T2984).
+        a.takes, a.says = 0.4, b'{"answer":"unavailable","reason":"old_layout"}\n'
+        types("c", hc.ENTER)
+        checking = until(lambda t: t["check"] == "checking")
+        over = until(lambda t: (t["check"], t["step"], t["typed"], t["people"][0].get("old_layout")) == ("ready", None, 0, True))
+        say(checking and over, f"refused as made by an earlier version: out of the check, and it is told whose account that is: {checking}, {of(d.told())}")
+        types("x")
+        time.sleep(0.3)
+        say(d.answers()["typed"] == 0, f"and nothing is typed for them: {d.told()['typed']}")
+        a.takes, a.says = 0, "its answer"
         text = json.dumps(d.lines()) + open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
         say(right not in text and right[:6] not in text, "and never what is typed")
         left = hc.found_in(d.pid, right)

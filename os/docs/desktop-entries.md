@@ -21,7 +21,7 @@ Task T576; the design and its reasons are in [kit/docs/proposals/default-apps.md
 
 - **The refusing entry**, `/usr/share/applications/rouge-not-opened.desktop`. Its name has no dot, so no Flatpak can ship an entry that takes its place. It declares no kind and is in no list of apps.
 - **Its program**, `/usr/libexec/rouge/not-opened`: it writes one line on its error output, which does not name the file, and ends with status 0. It never looks at what it is given.
-- **The image's list of defaults**, `/usr/share/applications/mimeapps.list`, with `[Default Applications]` alone. It gives the refusing entry the kinds below, and gives folders (`inode/directory`) to Files where Files' own entry declares them.
+- **The image's list of defaults**, `/usr/share/applications/mimeapps.list`, with `[Default Applications]` alone. It gives the refusing entry the kinds below, and gives folders (`inode/directory`) to Files where Files' own entry declares them, and JPEG and PNG pictures and PDF documents to Preview where Preview's entry declares them ([app-delivery.md](app-delivery.md#preview)): that entry is in the image's own app installation, so only in the TEST/dev image.
 
 The person's own choice (`$XDG_CONFIG_HOME/mimeapps.list`) comes before every line of it.
 

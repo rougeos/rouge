@@ -168,7 +168,7 @@ function makeVolume(work, way) {
   run("truncate", "-s", "512M", image);
   run("mkfs.btrfs", "-q", "-f", image);
   run("mount", "-o", "loop,compress=zstd:1,nodiscard", image, at);
-  mkdirSync(join(at, "user"));
+  mkdirSync(join(at, "files"));
   mkdirSync(join(at, "history"));
   run("btrfs", "subvolume", "create", join(at, "apps"));
   const home = join(at, "apps", ID);
@@ -203,7 +203,7 @@ function fill(volume) {
     for (let isFull = false; !isFull; ) {
       let file;
       try {
-        file = openSync(join(volume.at, "user", `fill-${size}-${n++}`), "w");
+        file = openSync(join(volume.at, "files", `fill-${size}-${n++}`), "w");
         for (let i = 0; i < 64; i++) writeSync(file, noise);
         fsyncSync(file);
       } catch (error) {
@@ -220,7 +220,7 @@ function fill(volume) {
 function keepFilling(volume) {
   const code = `const fs = require("fs"), noise = require("crypto").randomBytes(4096);
     for (let n = 0; ; n++) { if (n === 1) process.stdout.write("on"); try { fs.writeFileSync(process.argv[1] + "/other-" + n, noise); } catch { if (n === 0) process.stdout.write("on"); n--; } }`;
-  const child = spawn(process.execPath, ["-e", code, join(volume.at, "user")], { stdio: ["ignore", "pipe", "ignore"] });
+  const child = spawn(process.execPath, ["-e", code, join(volume.at, "files")], { stdio: ["ignore", "pipe", "ignore"] });
   const stop = () => new Promise((resolve) => child.once("exit", resolve).kill("SIGKILL"));
   // Not before it has written: an edit made while it is still starting would meet no one.
   return new Promise((resolve) => child.stdout.once("data", () => resolve(stop)));
@@ -319,7 +319,7 @@ async function one(work, bundle, name, size, kase) {
     stop = undefined;
     await running.end();
     run("sync", "-f", volume.at);
-    for (const f of readdirSync(join(volume.at, "user"))) rmSync(join(volume.at, "user", f));
+    for (const f of readdirSync(join(volume.at, "files"))) rmSync(join(volume.at, "files", f));
     running = start(bundle, volume, name);
     const after = await running.ask("open", args);
     const found = after.isNew === false ? await running.ask("check") : after;

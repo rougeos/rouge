@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T06:18Z
+updated: 2027-01-01T12:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2983
@@ -108,3 +108,12 @@ Lean: 1
 - 2027-01-01T06:18Z Step 1 is green with Kit's real half, on both processors: 53098387879 (x86_64) and 53098397256 (arm64), at 0b44733022. 209 window checks each, none failed, the ten of restoring windows included. All tests of the seven apps pass.
   - The head for desktop 90 is kit/apps-90 at 7c06c93ecd. Since those runs it has one check and comments of Kit, and Setup's keyboard (T2999), which has its own green runs.
   - Left for step 1: an installed image with the real account service.
+- 2027-01-01T08:06Z kit/apps-90 at 0936f92142 is green on our side on both processors: the tests of all seven apps and 209 window checks each (53109326370, 53109336364). Kit’s whole runs of the same head are going.
+- 2027-01-01T08:44Z OS has read its first trial image with one Home and desktop 90 to the end. Eleven tests were red, each because of the test itself: old folder names, an order, a changed sentence. No fault of the image. The next trial has kit/apps-90 at 0936f92142 and starts when most of image 39's tests are through.
+- 2027-01-01T09:31Z Desktop 90 is judged by Kit: both whole runs are green on both processors and on macOS. The head for OS's next trial with one Home is kit/joint-90 at 72fe67ec1c: this work, Settings' Back (T3013) and repairs of checks. Kit lands it on main once image 39 is there and that trial is read.
+- 2027-01-01T11:12Z OS has read the second trial of one Home with desktop 90: no fault of the image. One group of tests runs again after a repair of the test. Kit lands desktop 90, and image 40 follows.
+  - On image 40 an account made before is refused and has to be made anew. So the Air and the test PC get it only after the owner’s yes.
+- 2027-01-01T11:12Z Correction to the entry before: image 40 does not wait for the owner’s yes on the Air. The owner, 2027-01-01, through the lead coordinator: “There's no hold, I said multiple times that [the M1 Air] is fair game. That's the whole point of this machine. This cannot be a bottleneck.” The files of the old account are backed up first.
+- 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
+- 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T12:46Z Checked on TEST image 40 (x86_64): Files opens on Files, the sidebar and the Downloads tile lead into ~/files, Open and Save start there, and Home takes nothing directly. A test app's ask for ~/trash is answered as delivered but shows nothing.

@@ -211,9 +211,9 @@ def checks(world):
     world.has()
     call = world.asked()
     check("choice.no-window", bool(call) and call["parent"] == "", call and call["parent"])
-    world.portal.say(do="respond", code=0, uris=["file:///home/ada/user/Projects"])
+    world.portal.say(do="respond", code=0, uris=["file:///home/ada/files/Projects"])
     answer = world.answer()
-    check("choice.no-window.answer", answer == {"kind": "chosen", "folder": "/home/ada/user/Projects"}, answer)
+    check("choice.no-window.answer", answer == {"kind": "chosen", "folder": "/home/ada/files/Projects"}, answer)
 
 
 def main():

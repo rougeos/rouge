@@ -114,15 +114,24 @@ def first():
                 made.append(json.load(f))
         except OSError:
             pass  # the mark, or no environment
-    return {"mark": os.path.exists(f"{at}/first-made"), "made": made,
-            "folder": os.path.isdir(os.path.expanduser("~/user/Projects"))}
+    # Its image is downloaded with nothing asking (T2986). Seen, and then
+    # stopped: this machine is not to take a Linux down.
+    began = lambda i: (os.path.exists(f"{os.environ['XDG_RUNTIME_DIR']}/rouge-environments/fetch-{i}")
+                       or os.path.exists(f"{at}/{i}/image-ready"))
+    while made and not began(made[0]["id"]) and time.time() < end:
+        time.sleep(0.5)
+    downloading = bool(made) and began(made[0]["id"])
+    for one in made:
+        run(ENV, "stop", one["id"])
+    return {"mark": os.path.exists(f"{at}/first-made"), "made": made, "downloading": downloading,
+            "folder": os.path.isdir(os.path.expanduser("~/files/Projects"))}
 
 
 def undone(ids):
     """Removes the environments `ids` and what the first one and the test left."""
     said = [run(ENV, "remove", i) for i in ids]
-    shutil.rmtree(os.path.expanduser("~/user/g7term"), True)
-    for path, away in (("~/user/Projects", os.rmdir), ("~/config/environments/first-made", os.remove)):
+    shutil.rmtree(os.path.expanduser("~/files/g7term"), True)
+    for path, away in (("~/files/Projects", os.rmdir), ("~/config/environments/first-made", os.remove)):
         try:
             away(os.path.expanduser(path))
         except OSError as e:
@@ -131,7 +140,7 @@ def undone(ids):
 
 
 def environment():
-    folder = os.path.expanduser("~/user/g7term")
+    folder = os.path.expanduser("~/files/g7term")
     os.makedirs(folder, exist_ok=True)
     rc, made = run(ENV, "create", "--name", "g7term", "--image", IMAGE, "--folder", folder)
     if rc:
@@ -195,7 +204,7 @@ def beside():
     """Another app that asks for Terminal's socket, installed beside it, and what
     it and Terminal each find there."""
     # The top of a person's home cannot be written.
-    at = os.path.expanduser("~/user/g7-beside")
+    at = os.path.expanduser("~/files/g7-beside")
     shutil.rmtree(at, ignore_errors=True)
     os.makedirs(f"{at}/app/files")
     os.makedirs(f"{at}/app/export")

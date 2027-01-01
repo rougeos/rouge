@@ -520,6 +520,20 @@ async function generatedFiles(t, paths, hold) {
   return calls;
 }
 
+test("a file is shown when its facts read its inode number otherwise than Node does", async t => {
+  const { view, calls } = await fixture(t);
+  const path = join(dir, "high-inode.png");
+  await writeFile(path, "generated fixture");
+  await view.show(1, async () => {
+    const file = await open(path, "r");
+    const facts = await file.stat({ bigint: true });
+    return { get fd() { return file.fd; }, close: () => file.close(), facts: { ...facts, ino: facts.ino + (1n << 64n) } };
+  });
+  await until(() => calls.length === 1);
+  calls[0].resolve(picture(1));
+  await until(() => view.current.kind === "picture");
+});
+
 test("two documents keep their own page identity through a same-name replacement and close", async t => {
   const { view, viewer, calls } = await fixture(t);
   const second = viewer();

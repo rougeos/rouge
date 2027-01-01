@@ -22,6 +22,8 @@ programs of the check's stand for the desktop (the one that has its name) and fo
 - `.boxed`: the app itself behind Flatpak's bus filter, with the one right that its package asks for (it may see the
   desktop's name): the desktop reads its menus, runs an item and hears of a change, in an open menu and of the
   titles. `.boxed-without`: with no right it answers nobody. UNJUDGED without `xdg-dbus-proxy`.
+- `.boxed.quit-alone` (T3030): behind the same filter, a menu that holds only Quit is no title of the bar's; with an
+  item more it is one, and goes again.
 - `.not-whole`: a call with more in it than it takes is answered with an error, and does nothing.
 - `.sandboxed`: a program behind the proxy that a sandbox has, which knows the connection and the path, gets nothing,
   not even which objects there are. UNJUDGED without `xdg-dbus-proxy`.
@@ -426,12 +428,25 @@ def boxed(work, env, address):
                 seen = {"titles": list(titles), "ticks": [before, ticked], "ran": ran, "told of the menu": in_menu, "told of the titles": of_titles, "titles after": left}
                 judge(label, list(titles) == ["Text", "Edit"] and [before, ticked] == [0, 1] and ran == ["a one"]
                       and titles["Text"] in in_menu and 0 in of_titles and left != list(titles), seen, app)
+                quit_menus(app, of)
             desk.close()
         finally:
             if app:
                 app.a.stop()
             proxy.terminate()
             proxy.wait(10)
+
+
+def quit_menus(app, of):
+    """A menu that holds only Quit, and the same with an item more, as the desktop reads them from a sandbox (T3030)."""
+    seen = {}
+    for step, menu in (("alone", "alone"), ("with one more", "more"), ("alone again", "alone")):
+        app.set({"key": "a", "quitMenu": menu})
+        want = ["Writer", "Text", "Edit"] if menu == "more" else ["Text", "Edit"]
+        wait_for(lambda: list(of.titles()) == want, 5, 0.02)
+        time.sleep(QUIET_S)
+        seen[step] = list(of.titles())
+    judge("boxed.quit-alone", list(seen.values()) == [["Text", "Edit"], ["Writer", "Text", "Edit"], ["Text", "Edit"]], seen, app)
 
 
 def another_in_it(work, env, address):

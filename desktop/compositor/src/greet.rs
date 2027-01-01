@@ -134,7 +134,7 @@ struct List {
 }
 
 /// One of the people, as the service says it and as the program is told.
-#[derive(Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct Account {
     /// The sign-in name.
     user: String,
@@ -146,7 +146,14 @@ pub struct Account {
     /// Their last sign-out could not save everything.
     #[serde(default)]
     unsaved: bool,
+    /// An earlier version of the system made the account, with its old layout, and this one cannot
+    /// open it: known before anything is typed. A service from before the word says none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    old_layout: bool,
 }
+
+/// The service's reason where such an account's sign-in is tried all the same.
+const OLD_LAYOUT: &str = "old_layout";
 
 /// What the program that draws the locked screen is told of the sign-in screen.
 #[derive(Debug, Clone, PartialEq)]
@@ -223,6 +230,19 @@ impl Greet {
     /// signs them in.) That word alone says so: with any other, one that is not known too, the password is asked for.
     fn is_in(&self) -> bool {
         !self.runs() && self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "active")
+    }
+
+    /// Whether the chosen person's account cannot be opened by this system: no field for them.
+    pub fn is_old(&self) -> bool {
+        self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.old_layout)
+    }
+
+    /// The service refused the chosen person's sign-in with that word: their row says it from now.
+    fn refused_as_old(&mut self) {
+        let chosen = self.chosen.clone();
+        if let Some(person) = Rc::make_mut(&mut self.people).iter_mut().find(|p| Some(&p.user) == chosen.as_ref()) {
+            person.old_layout = true;
+        }
     }
 
     /// `has_sign`: the last try still has one.
@@ -379,7 +399,7 @@ impl Comp {
             greet.why = None;
             self.lock.said = self.lock.said.filter(|s| *s != Sign::Wait);
         }
-        if self.greet_signed_in().is_some() {
+        if self.greet_signed_in().is_some() || self.check.greet.is_old() {
             self.password.wipe();
         }
         self.greet_waits();
@@ -533,6 +553,9 @@ impl Comp {
             Answer::Failed { .. } => Some("desktop".into()),
             _ => None,
         };
+        if matches!(&answer, Answer::Unavailable { reason } if reason == OLD_LAYOUT) {
+            self.check.greet.refused_as_old();
+        }
         self.lock.said = match answer {
             _ if !is_in_time => Some(Sign::Cannot),
             Answer::Done | Answer::Ready => None,
@@ -540,6 +563,8 @@ impl Comp {
             Answer::Early { .. } | Answer::Busy => Some(Sign::Wait),
             // They are being signed out: a try after that is taken.
             Answer::Unavailable { reason } if reason == "closing" => Some(Sign::Wait),
+            // No sign: the screen says it of them, as it does where the list did.
+            Answer::Unavailable { reason } if reason == OLD_LAYOUT => None,
             Answer::Unavailable { .. } | Answer::Failed { .. } => Some(Sign::Cannot),
         };
         self.lock_field();
@@ -746,6 +771,31 @@ mod tests {
     }
 
     #[test]
+    fn an_account_of_an_earlier_version_is_said_by_its_row_or_by_the_refusal() {
+        let row = |more: &str| format!("{{\"accounts\":[{{\"user\":\"tom\",\"state\":\"inactive\"{more}}},{{\"user\":\"ann\",\"state\":\"inactive\"}}],\"last\":\"tom\"}}");
+        let greet = |more: &str| {
+            let mut g = Greet::default();
+            g.list_is(serde_json::from_str(&row(more)).unwrap());
+            g.pick("tom");
+            g
+        };
+        // Unknown or missing: as today's.
+        for more in ["", ",\"old_layout\":false", ",\"other\":true"] {
+            assert!(!greet(more).is_old(), "{more}");
+        }
+        let mut g = greet(",\"old_layout\":true");
+        assert!(g.is_old() && g.has_field(), "theirs alone: the others sign in as ever");
+        assert_eq!(json!(*g.people)[0]["old_layout"], true, "and the program is told");
+        assert!(json!(*g.people)[1].get("old_layout").is_none());
+        assert!(g.pick("ann") && !g.is_old());
+
+        // The refusal of a try says the same of whoever was tried.
+        let mut g = greet("");
+        g.refused_as_old();
+        assert!(g.is_old() && json!(*g.people)[0]["old_layout"] == true && g.pick("ann") && !g.is_old());
+    }
+
+    #[test]
     fn there_is_a_field_only_where_somebody_can_sign_in() {
         let mut g = Greet::default();
         assert!(!g.list_is(list(&[], None)) && !g.has_field());
@@ -793,7 +843,7 @@ mod tests {
         }
         let list: List = serde_json::from_str("{\"accounts\":[{\"user\":\"tom\",\"name\":\"Tom B\",\"state\":\"active\",\"unsaved\":true}],\"last\":null}\n").unwrap();
         assert_eq!(list.last, None);
-        assert_eq!(list.accounts, [Account { user: "tom".into(), name: Some("Tom B".into()), state: "active".into(), unsaved: true }]);
+        assert_eq!(list.accounts, [Account { user: "tom".into(), name: Some("Tom B".into()), state: "active".into(), unsaved: true, old_layout: false }]);
     }
 
     /// As the service writes it (its record.rs has the names' limits), also at the lock.

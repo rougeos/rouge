@@ -918,6 +918,9 @@ def held_menu(renderer, target, work):
             r = a("popup 40 40 ff0000 grab last")
             n, m, gone, other = buttons(a), leaves(a), dones(), buttons(b)
             motion((wa["x"] + 10, wa["y"] + 10))  # over the menu first
+            # An app's own popup hears the pointer over it, in its points, as other toolkits expect (T3019).
+            mine = a("pointer").split()[5:]
+            check(mine == ["20", "20"], f"{renderer}: held menu: over the app's own menu, the menu hears the pointer: at {mine}, want ['20', '20'] (T3019)")
             motion(at)
             # Where the client hears it: from the corner of the window pressed on, not the menu's.
             heard, want = a("pointer").split()[5:], [str(int(at[0] - wa["x"])), str(int(at[1] - wa["y"]))]
@@ -21052,6 +21055,26 @@ def bar_menus(renderer, target, work):
               f"{renderer}: a press in the menu reaches it ({got} of 2 button events); closed by its app, the keyboard is back on the active window "
               f"({kf}, a letter: {k}), grabs {g}, the feed says nothing ({f}) (T879)")
 
+        # 1b. The press on the bar held over its own menu and let go there
+        # (T3019): with the left button the bar hears the pointer and the
+        # release, in its own points; with another the menu does, as an
+        # app's popup does (held_menu).
+        over = (MENU + 20, 28 + 20)
+        for code, name, want in ((0x110, "left", over), (0x111, "right", (20, 20))):
+            said()
+            ask(ctl, {"cmd": "test_button", "x": MENU + 10, "y": 10, "button": code, "state": "press"})
+            r = bar(f"popup-of bar {MENU} {W} {H} 22aa22 grab last")
+            n = int(bar("pointer").split()[3])
+            ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
+            at_pointer = bar("pointer").split()[5:]
+            ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "button": code, "state": "release"})
+            got, there = int(bar("pointer").split()[3]) - n, bar("pointer").split()[5:]
+            bar("popup-destroy")
+            check(r == "ok done 0" and at_pointer == [str(want[0]), str(want[1])] and got == 1 and there == [str(v) for v in (20, 20)] and grabs() == free,
+                  f"{renderer}: the {name} button held from the bar over its menu: heard at {at_pointer}, want {list(want)}; let go there ({got} of 1 "
+                  f"button event), and the pointer is then the menu's, at {there}; grabs {grabs()} (T3019)")
+        said()
+
         # 2. A press outside it: on the active window, on the other, on the
         # desktop. The menu dismissed, the press consumed, nothing activated,
         # the keyboard back on the active window at the press.
@@ -27536,7 +27559,11 @@ def as_session(rt):
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
     note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     note.bind(os.path.join(rt, "notify"))
-    threading.Thread(target=lambda: all(iter(lambda: note.recv(4096), b"")), daemon=True).start()
+    # The reader's own number of the socket, closed by nobody: the kernel starts its wait again, after a signal that
+    # nothing takes, on the number it had, which after `note.close()` is whatever was opened next (T3012: a socket
+    # that listens, and `Invalid argument`).
+    reads = note.dup()
+    threading.Thread(target=lambda: all(iter(lambda: reads.recv(4096), b"")), daemon=True).start()
     bus = LoginBus(os.path.join(rt, "bus"))
     return bus, note, {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus",
                        "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}

@@ -12,11 +12,11 @@ import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerQuitCopies } from "./quitCopies.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, sentPaths, waitingShows, type SentLaunch } from "./launch.ts";
-import { runClosing } from "./closing.ts";
+import { runClosing, type ClosingReason } from "./closing.ts";
 import { endRun, noteWindows } from "./runs.ts";
 import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
-import { runQuitRequest } from "./unfinishedWork.ts";
+import { quitByKey, runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
 import { accentChanged, PictureAccent } from "./accent.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
@@ -107,6 +107,8 @@ interface ThreadWindow {
   /** The person closed the window the process started with before any `<Window>` had it: the
    *  next one mounted is that window, closed (T569). */
   closedUnclaimed: boolean;
+  /** Why that one was closed, for the `<Window>` that is told. */
+  closedReason: CloseReason;
   /** The launches after such a close wait (endCloseHold): for the next commit, or for the
    *  `<Window>` that tells it (`teller`) and the commit after. */
   closeHold: "none" | "commit" | "told";
@@ -132,7 +134,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
-  closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [], hasDrawn: false,
+  closedUnclaimed: false, closedReason: "closed", closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [], hasDrawn: false,
   systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
@@ -493,6 +495,10 @@ function flush(force = false) {
 // none (syncWindow). An app that does not run without a window (kit.runsWithoutWindow;
 // docs/app-structure.md) ends with its last one, and is not told of that close.
 
+/** Why a window closed: `closed`, the person closed this window; `quit`, the app was asked to quit, or
+ *  the session is ending. The words are `onClosing`'s. */
+export type CloseReason = Exclude<ClosingReason, "ended">;
+
 /** A mounted `<Window>`: open while the app shows it (`isShown`) and the person has not closed it
  *  (`isClosed`). */
 export interface WindowClaim {
@@ -507,8 +513,8 @@ export interface WindowClaim {
   isTold: boolean;
   /** The window is gone: the content is taken down. */
   readonly gone: () => void;
-  /** The person closed it: the app's `onClose`. */
-  readonly told: () => void;
+  /** The person closed it, or quit the app: the app's `onClose`. */
+  readonly told: (reason: CloseReason) => void;
   /** The person has resized it: the app's `onResizeEnd`. */
   readonly resized: (size: WindowSize) => void;
 }
@@ -652,7 +658,7 @@ function tellEarlyClose(claim: WindowClaim) {
   currentPriority = DiscreteEventPriority;
   try {
     claim.gone();
-    claim.told();
+    claim.told(thread.closedReason);
   } finally {
     currentPriority = prev;
   }
@@ -704,7 +710,7 @@ function launchAnswerer(ask: number) {
  *  again. False when none has that `id`: the app then renders it, which opens it in front.
  *
  *  Call it for what the person just did. When they are at another app by then, the window asks for
- *  attention instead. */
+ *  attention instead. Called for several windows one after the other, the last is the one in front. */
 export function bringForward(id: string): boolean {
   const claim = [...thread.windows].find((c) => c.isOpen && c.id === id);
   if (!claim) return false;
@@ -773,7 +779,7 @@ function syncWindow() {
  *  process stays. While the app has work under way the close is held first (`asked`): the window is
  *  still there, with its content, until the app has answered, with a commit that takes this `<Window>`
  *  away, or was too late (`over`). */
-function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over") {
+function windowClosedByPerson(root: number | undefined, reason: CloseReason, hold?: "asked" | "over") {
   const claim = claimOf(root);
   traceWindow("windowclosed", { root, id: claim?.id, claims: thread.windows.size, windowShown: thread.windowShown, hold });
   // The app took that one away meanwhile, or answered just as it was over: what it answered comes to
@@ -789,6 +795,7 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   // to that `<Window>` all the same, and a launch after it, which asks for a window, takes it.
   if (!claim && thread.windowShown) {
     thread.closedUnclaimed = true;
+    thread.closedReason = reason;
     if (!thread.hasCommitted) {
       holdLaunches();
       thread.closeHold = "commit";
@@ -801,7 +808,7 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   if (hold === "asked" && claim) {
     claim.isTold = true;
     noteOpenWindows();
-    claim.told();
+    claim.told(reason);
     return;
   }
   // Held for no `<Window>`: nothing answers it, so the window goes now.
@@ -819,7 +826,7 @@ function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over")
   }
   if (!claim) return;
   claim.gone();
-  if (!claim.isTold) claim.told();
+  if (!claim.isTold) claim.told(reason);
   claim.isTold = true;
 }
 
@@ -1123,6 +1130,7 @@ export interface KeyPress {
 interface KeyListener {
   readonly hear: (e: KeyPress) => boolean | void;
   readonly surface: Surface | undefined;
+  readonly decidesQuit: boolean;
 }
 const keyListeners = new Set<KeyListener>();
 
@@ -1132,9 +1140,10 @@ const isFor = (own: Surface | undefined, surface: Surface | undefined) => !surfa
 
 /** Listen to window-level keys; returns the function that stops listening. `surface`: the window or
  *  the surface that the listener is for (`SurfaceContext`): it hears a key only when that one has the
- *  keyboard. A listener for none hears every key. */
-export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: Surface): () => void {
-  const listener = { hear, surface };
+ *  keyboard. A listener for none hears every key. `decidesQuit`: it says itself what Command-Q does
+ *  there (a window's commands); where no listener does, a Command-Q that none takes quits the app. */
+export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: Surface, decidesQuit = false): () => void {
+  const listener = { hear, surface, decidesQuit };
   keyListeners.add(listener);
   return () => {
     keyListeners.delete(listener);
@@ -1143,7 +1152,8 @@ export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: 
 
 /** A key that no element of `surface` used. Returns whether a listener says it did something. */
 function hearKey(e: KeyPress, surface: Surface | undefined): boolean {
-  return [...keyListeners].filter(l => isFor(l.surface, surface)).map(l => l.hear(e)).includes(true);
+  const heard = [...keyListeners].filter(l => isFor(l.surface, surface));
+  return heard.map(l => l.hear(e)).includes(true) || (!heard.some(l => l.decidesQuit) && quitByKey(e, surface));
 }
 
 /** Hands a key that an element took on to the window, or to the surface the element is in, as if
@@ -1392,7 +1402,7 @@ function handle(m: any, traced = false) {
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return waiting ? void (owedPong = m.seq) : host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
-  if (m.t === "windowclosed") return windowClosedByPerson(m.root, m.hold);
+  if (m.t === "windowclosed") return windowClosedByPerson(m.root, m.isQuit ? "quit" : "closed", m.hold);
   if (m.t === "windowresized") return windowResizedByPerson(m.root, { width: m.width, height: m.height });
   if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
@@ -2422,7 +2432,9 @@ export const native = {
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last
    *  input was the keyboard. Called from a layout effect, or in an input's handler beside the
    *  state change that adds the element (then name it by its ref object, which is read once that
-   *  change is made), it all happens in the frame that draws the change. */
+   *  change is made), it all happens in the frame that draws the change. It is the app asking, so it
+   *  takes the focus inside `ignoresAutoFocus` too (a canvas entry), where `shouldAutoFocus` does
+   *  not: a component that calls it just because it appeared takes the canvas's keys. */
   focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
     new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
   /** Where what has the keyboard's focus inside an element is, in the frame now on screen: all of

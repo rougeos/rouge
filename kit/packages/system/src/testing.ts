@@ -377,6 +377,8 @@ export interface FakeEnvironmentsStart {
   readonly images?: readonly EnvironmentImage[];
   /** What `linkableApps` says; none where left out. */
   readonly linkableApps?: readonly string[];
+  /** Whether the person has Developer Mode on; not told where left out. */
+  readonly isDeveloperModeOn?: boolean;
   /** A service from before image 37: no images, no apps, no colors. `set` does not change it. */
   readonly isOlder?: boolean;
 }
@@ -426,6 +428,7 @@ export async function startFakeEnvironments(
 ): Promise<FakeEnvironments> {
   let images = start.images ?? FAKE_IMAGES;
   let linkableApps = start.linkableApps ?? [];
+  let { isDeveloperModeOn } = start;
   const defaultImage = () => images.find((one) => one.isDefault)?.image;
   /** As the service: one that no other has, while one is left. */
   const freeColor = (others: readonly Environment[]) =>
@@ -455,16 +458,16 @@ export async function startFakeEnvironments(
     put(one.id, { setup: { kind: "fetching", received: 0, total: FAKE_IMAGE_BYTES } });
     changed();
   };
-  const wireOf = ({ setup, sessions, ended, color, ...one }: DevelopmentEnvironment) => ({
+  const wireOf = ({ setup, sessions, ended, color, isRestartNeeded = false, ...one }: DevelopmentEnvironment) => ({
     ...one,
-    ...(!start.isOlder && { color }),
+    ...(!start.isOlder && { color, restart_needed: isRestartNeeded }),
     apps: [...links].flatMap(([app, { ids }]) => (ids.includes(one.id) ? [app] : [])),
     sessions: sessions.map((session) => ({ ...session, environment: one.id })),
     ended: ended.map((session) => ({ ...session, cause: WIRE_CAUSES[session.cause] })),
     setup: setup.kind === "failed"
       ? { state: setup.kind, reason: WIRE_FAILURES[setup.reason] }
       : setup.kind === "fetching"
-        ? { state: setup.kind, received: setup.received, total: setup.total }
+        ? { state: setup.kind, received: setup.received, total: setup.total, reason: setup.isWaitingForNetwork && WIRE_FAILURES.noNetwork }
         : setup.kind === "waiting" && setup.isMetered
           ? { state: setup.kind, reason: "metered" }
           : { state: setup.kind },
@@ -489,7 +492,7 @@ export async function startFakeEnvironments(
       case "Apps":
         return call.answer({ apps: [...linkableApps].sort() });
       case "List":
-        return call.answer({ environments: environments.map(wireOf) });
+        return call.answer({ environments: environments.map(wireOf), ...(isDeveloperModeOn !== undefined && { dev_mode: isDeveloperModeOn }) });
       case "Links":
         return call.answer({ links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { ids, isRefused }]) => ({ app: id, environments: ids, refused: isRefused })) });
       case "Requests":
@@ -551,11 +554,12 @@ export async function startFakeEnvironments(
       case "SetFolders": {
         const bad = badFolder();
         if (bad !== undefined) return refused("folder", bad || undefined);
-        put(one.id, { folders });
-        return done({ restart_needed: one.state === "running" });
+        const isRestartNeeded = one.state === "running";
+        put(one.id, { folders, isRestartNeeded });
+        return done({ restart_needed: isRestartNeeded });
       }
       case "Stop":
-        put(one.id, { state: "stopped", sessions: [], ...(one.setup.kind === "fetching" && { setup: { kind: "waiting" } }) });
+        put(one.id, { state: "stopped", isRestartNeeded: false, sessions: [], ...(one.setup.kind === "fetching" && { setup: { kind: "waiting" } }) });
         return done();
       case "Remove":
         environments = environments.filter((other) => other.id !== one.id);
@@ -591,20 +595,22 @@ export async function startFakeEnvironments(
       }
       requests = changes.requests ? [...changes.requests] : requests;
       refusedFolders = changes.refusedFolders ?? refusedFolders;
+      isDeveloperModeOn = changes.isDeveloperModeOn ?? isDeveloperModeOn;
       changed();
     },
     setSetup: (environment, setup) => {
       const one = found(environment);
       if (!one) throw new Error(`the stand-in has no environment ${environment}`);
       put(environment, { setup });
-      const word = (of: EnvironmentSetup) => (of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind);
+      const word = (of: EnvironmentSetup) =>
+        of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind === "fetching" && of.isWaitingForNetwork ? `${of.kind} offline` : of.kind;
       if (word(one.setup) !== word(setup)) changed();
     },
   };
 }
 
 const FAKE_DEVELOPMENT: DevelopmentEnvironment = {
-  id: "0123456789ab", name: "Development", color: "blue", folders: ["/home/ada/user/Projects"], state: "stopped", sessions: [], ended: [],
+  id: "0123456789ab", name: "Development", color: "blue", folders: ["/home/ada/files/Projects"], state: "stopped", sessions: [], ended: [],
   image: "registry.example/development:1", setup: { kind: "ready" },
 };
 const FAKE_SERVER: DevelopmentEnvironment = { ...FAKE_DEVELOPMENT, id: "ba9876543210", name: "home-server", color: "orange" };

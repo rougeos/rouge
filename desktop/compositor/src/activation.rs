@@ -947,7 +947,7 @@ impl Comp {
             let data = client_id(w).and_then(|c| dh.backend_handle().get_client_data(c).ok());
             data.is_some_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| crate::awake::is_flatpak_app(c, app)))
         };
-        let shown = self.window_to_ask_over(app).or_else(|| self.windows().rev().filter(|w| w.toplevel().is_some()).find(is_apps).cloned());
+        let shown = self.window_to_ask_over(app, None).or_else(|| self.windows().rev().filter(|w| w.toplevel().is_some()).find(is_apps).cloned());
         let shown = shown.and_then(|w| w.toplevel().map(|t| t.wl_surface().clone()));
         let life = if shown.is_some() { self.activation.life } else { START_LIFE };
         if !self.activation.presses.asks(press, now, life) {

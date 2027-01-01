@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T06:21Z
+updated: 2027-01-01T11:44Z
 parent: T2983
 ---
 
@@ -23,8 +23,8 @@ Coordinate exact paths and cutover timing with OS (T2983) and Apps:
 
 ## Done when
 
-- [ ] Update all Kit and desktop code, tests, and prompts from ~/user + /home/.volume/<uid> to ~/files + ~/trash
-- [ ] Coordinate paired landing with OS (T2983) and Apps so images cut over cleanly
+- [x] Update all Kit and desktop code, tests, and prompts from ~/user + /home/.volume/<uid> to ~/files + ~/trash
+- [x] Coordinate paired landing with OS (T2983) and Apps so images cut over cleanly
 
 ## Log
 
@@ -48,3 +48,9 @@ Coordinate exact paths and cutover timing with OS (T2983) and Apps:
 - 2027-01-01T05:52Z Coordinator: our half is read and accepted, and joined onto the small build after the 89th: kit/joint-90k, 33869c726e. Quick checks pass but for three tests of Files and Settings, which still have the old folder name and change with Apps' half. The base system's coordinator makes the joint branch of the three halves.
 - 2027-01-01T05:52Z assigned: kit-coordinator
 - 2027-01-01T06:21Z The launchers' check said the old sentence (only what is in Home); repaired on kit/joint-90k, 9823dbb1e5. Parts launchers and launches pass on arm64 (gh-53098491940): 214 checks, 4 not judged on that runner. The joined head of framework and apps is kit/apps-90, 7c06c93ecd; the whole runs start after the small build has landed.
+- 2027-01-01T11:15Z checked: Update all Kit and desktop code, tests, and prompts from ~/user + /home/.volume/<uid> to ~/files + ~/trash
+- 2027-01-01T11:15Z On main with desktop 90 (411d25c039). No code of the framework or the desktop reads the old folders any more.
+  - The base's half comes with image 40. This closes when that image is on main and was looked at.
+- 2027-01-01T11:44Z checked: Coordinate paired landing with OS (T2983) and Apps so images cut over cleanly
+- 2027-01-01T11:44Z Both halves are on main: desktop 90 (411d25c039) and image 40 (4699e2b22a), tested together in run 53119802786. Kit's readers pass on the new base.
+  - It is done once image 40 was looked at on an installed machine.

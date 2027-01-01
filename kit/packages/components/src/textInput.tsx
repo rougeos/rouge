@@ -12,8 +12,8 @@
 // row's room after the label, at the row's height, so a click there puts the caret in it. The caret,
 // the hint and, on the first focus by Tab, the whole value selected show where typing goes. A value
 // that cannot be used is in the danger color.
-import { useState, type FC, type ReactNode } from "react";
-import type { Password } from "@rouge-kit/react";
+import { useState, type FC, type ReactNode, type Ref } from "react";
+import type { HostNode, Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
@@ -101,6 +101,8 @@ export interface TextInputProps {
   /** Show the field focused: previews, and the locked screen's, which has no keyboard (T2218). */
   readonly forceState?: ("focus")[];
   readonly testID?: string;
+  /** The input itself, for `native` calls. */
+  readonly ref?: Ref<HostNode>;
   readonly onChange?: (text: string) => void;
   /** Return in the field. */
   readonly onSubmit?: (text: string) => void;
@@ -294,7 +296,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onLeave, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, ref, onChange, onSubmit, onCancel, onLeave, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isRow = variant === "row";
   const isInToolbar = useInToolbar();
@@ -321,6 +323,7 @@ export const TextInput: FC<TextInputProps> = props => {
   return (
     <Layout $fill={isRow ? "row" : "line"}>
       <Input
+        ref={ref}
         $variant={isRow ? undefined : variant}
         $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
         $material={hasMaterial}

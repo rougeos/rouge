@@ -311,14 +311,14 @@ settings name them (`user-dirs.dirs` in `XDG_CONFIG_HOME`, the file every toolki
 
 | Field | |
 | --- | --- |
-| `documents`, `downloads`, `projects` | the folder's path from Home (`$HOME/user`), exactly as on disk: `"Documents"`, `"Work/Incoming"`; `undefined` for none |
+| `documents`, `downloads`, `projects` | the folder's path from Files (`$HOME/files`, exported as `FILES_FOLDER`), exactly as on disk: `"Documents"`, `"Work/Incoming"`; `undefined` for none |
 
-A path is given only for a directory that is there now, strictly inside Home. None is: no file, no
-line for it, a folder missing or that is not one, Home itself, a place outside Home. A folder is
-never guessed by its name: an older account with no file has none, whatever its Home holds.
+A path is given only for a directory that is there now, strictly inside Files. None is: no file, no
+line for it, a folder missing or that is not one, Files itself, a place outside Files. A folder is
+never guessed by its name: an older account with no file has none, whatever its Files holds.
 
 - **Links are followed**, and the path is the real folder's: with `Downloads` a link to
-  `Work/Incoming`, it is `"Work/Incoming"`. A link leading outside Home is none.
+  `Work/Incoming`, it is `"Work/Incoming"`. A link leading outside Files is none.
 - **A name that is not UTF-8** makes the path a `Uint8Array` of its bytes, not a string: a string
   with replacement characters would name another folder. `typeof path === "string"` tells them
   apart.
@@ -740,14 +740,14 @@ const isKept = isShown && isInDock(kept.value, standard.kind === "value" ? stand
 const result = await keepInDock(path, !isKept);
 ```
 
-- `path` is a `FolderPath` as `folders.standard` has it: from Home, the real path with every link followed,
+- `path` is a `FolderPath` as `folders.standard` has it: from Files, the real path with every link followed,
   and its bytes where it is no text. A standard folder is given by its path too. The dock keeps it by its
   word, so that it follows the account's setting.
 - `dockFolders` holds the list, in the dock's order, and tells each change. `noService` and `unknown` are no
   list: draw no line then. The check mark comes from it, not from the press.
 - `isInDock` is right for two standard folders at one path, and for a folder that was kept before it became
   Downloads. Letting it go takes away both.
-- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Home itself, outside it, on
+- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Files itself, outside it, on
   something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
   say, and the list has what is so. The dock tells the new list first and answers then, each over a connection
   of its own.
@@ -1431,7 +1431,7 @@ asked for without one, and the desktop places it. A window that closes while the
 answered `canceled` as that window goes, or the dialog is over a window of the app's that stays. Both were
 seen (`choice.same-tick`), and neither leaves a request open. Keep the window that asks.
 
-A folder that the answer names may be refused by the service that is to use it (Home as a whole, a hidden
+A folder that the answer names may be refused by the service that is to use it (Files as a whole, a hidden
 folder): `chooseFolder` promises nothing about that. For a canvas entry: `fakeFolderChooser` and
 `fakeChooseFolder` of `@rouge-kit/system/testing`.
 

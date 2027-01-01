@@ -249,6 +249,7 @@
     "windowclosed": [
       {"t":"windowclosed"},
       {"root":7,"t":"windowclosed"},
+      {"isQuit":true,"root":7,"t":"windowclosed"},
       {"hold":"asked","t":"windowclosed"},
       {"hold":"over","t":"windowclosed"}
     ],

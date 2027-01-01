@@ -278,6 +278,15 @@ pub fn is_one(a: &ClientState, b: &ClientState) -> bool {
     matches!((&a.peer, &b.peer), (Some(x), Some(y)) if Arc::ptr_eq(x, y) && !matches!(x.key, Key::Context(_))) && pid(a).is_some() && pid(a) == pid(b)
 }
 
+/// Whether the client is a program outside any sandbox that is the process `number`, and that process
+/// still runs: a connection can outlive the process that made it, and its number then be another's. No
+/// where the kernel gave no descriptor of the process. It does not wait, and reads no file.
+pub fn is_process(client: &ClientState, number: u32) -> bool {
+    let has_number = |peer: &Peer| matches!(peer.key, Key::Process(pid) if pid > 0 && u32::try_from(pid) == Ok(number));
+    client.app.is_none()
+        && client.peer.as_ref().is_some_and(|peer| has_number(peer) && peer.process.as_ref().is_some_and(awake::still_runs))
+}
+
 /// The app a client is, if it came through a sandbox's socket (sandbox.rs):
 /// as that sandbox named it, its instance too.
 pub fn app_of(client: &Client) -> Option<&App> {
@@ -783,6 +792,24 @@ mod tests {
         let second = peers.one_more(Key::Process(7), || None).unwrap();
         assert_ne!(second.number, first.number);
         assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, second.number);
+    }
+
+    #[test]
+    fn a_process_that_has_ended_is_nobodys_by_its_number() {
+        use std::os::fd::FromRawFd;
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        // SAFETY: the number of a child not waited for yet; a new descriptor, given to us.
+        let process = unsafe { OwnedFd::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, child.id(), 0) as libc::c_int) };
+        let (mut peers, number) = (Peers::new(1024), child.id());
+        let key = Key::Process(libc::pid_t::try_from(number).unwrap());
+        let of = |peer| ClientState { peer, ..ClientState::default() };
+        let running = of(peers.one_more(key.clone(), || Some(process)));
+        assert!(is_process(&running, number) && !is_process(&running, number + 1));
+        // No descriptor of it: not known.
+        assert!(!is_process(&of(Peers::new(1024).one_more(key, || None)), number));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!is_process(&running, number), "its connection is still there");
     }
 
     #[test]

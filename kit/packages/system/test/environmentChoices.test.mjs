@@ -7,7 +7,7 @@ import { ENVIRONMENT_COLORS, environmentsAt } from "../src/environments.ts";
 import { fakeDevelopmentEnvironments, fakeEnvironmentImages, fakeEnvironmentLinks, startFakeEnvironments } from "../src/testing.ts";
 
 const ID = "0123456789ab";
-const ONE = { id: ID, name: "Development", folders: ["/home/ada/user/Projects"] };
+const ONE = { id: ID, name: "Development", folders: ["/home/ada/files/Projects"] };
 const IMAGES = [
   { id: "a", name: "A 1", image: "registry.example/a:1", isDefault: false },
   { id: "b", name: "B 2", image: "registry.example/b:2", isDefault: true },

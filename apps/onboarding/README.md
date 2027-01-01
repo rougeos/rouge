@@ -38,6 +38,12 @@ Each missing answer stays off. Text in the optional city field stays in
 the draft until the person selects a place from the offline list. The
 city used to choose a time zone never supplies a location for Privacy.
 
+Each panel of computer setup takes the keyboard as it comes: its first
+control, or its button where it has none. Personal setup starts with
+nothing chosen. `test/focus/walk.py` walks the panels with real keys in a
+headless session, under sway and under our compositor; it says at its top
+how to build and run it.
+
 After Privacy the person names the account and computer. Continue saves
 the offered or edited computer name and checks the active and saved
 settings again. Only then does it send the account service the confirmed

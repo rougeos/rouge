@@ -72,9 +72,9 @@ def prepare(names, work):
         env["tasks"] = {"TASKS_DIR": folder, "TASK_TOOL": os.path.join(REPO, "tools", "task")}
     if "files" in names:
         home = os.path.join(work, "home")
-        os.makedirs(os.path.join(home, "user"))
+        os.makedirs(os.path.join(home, "files"))
         for i in range(3000):
-            open(os.path.join(home, "user", f"Document {i:04}.txt"), "w").close()
+            open(os.path.join(home, "files", f"Document {i:04}.txt"), "w").close()
         # Its launcher gives it a folder of its own, and it does not start without one (T891).
         app_id = json.load(open(os.path.join(APPS["files"][0], "package.json")))["kit"]["id"]
         data = os.path.join(work, app_id, "data")

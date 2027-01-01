@@ -16,8 +16,8 @@ screen (task T209; docs in os/docs/mac-vm.md).
                                                 to G10; G27; G44; G45; G53) on a copy of the disk
     os/tools/mac-vm test F14 [--memory MB]      the accounts test's part FP (F14 and the other
                                                 Flatpak rows), on a disk that was never started
-    os/tools/mac-vm test TR [--memory MB]       the same for its part TR (an account's Trash, and
-                                                the move of an older account)
+    os/tools/mac-vm test TR [--memory MB]       the same for its part TR (a person's Home with the
+                                                Trash in it, and an older account)
     os/tools/mac-vm test-graphics               the same as `test G1`
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
                   [--web RUN_ID] [--artifact NAME] [--apps RUN_ID]
@@ -796,7 +796,7 @@ MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
              "NC4": "NC4, NC10b and NC11: odd and damaged answers, and networkd killed under load",
              "NC12": "NC12: the service's half on a cable whose router is away for 3 minutes",
              "F14": "F14 and the other rows of the accounts test's part FP (F1 to F37 but F4), on a disk never started",
-             "TR": "TR1 to TR5 and F21, the accounts test's part TR: an account's Trash, on a disk never started"}
+             "TR": "TR1 to TR4 and F21, the accounts test's part TR: a person's Home with the Trash, on a disk never started"}
 # Those that are parts of accounts.py, by its name for the part.
 ACCOUNT_PARTS = {"F14": "FP", "TR": "TR"}
 

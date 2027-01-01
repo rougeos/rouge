@@ -1,11 +1,11 @@
 ---
 id: T2983
 title: Accounts — Unify account layout under read-only Home (~/): files, apps, config, and visible trash (supersedes D415)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T06:25Z
+updated: 2027-01-01T11:43Z
 ---
 
 ## Goal
@@ -27,9 +27,9 @@ Requirements:
 
 ## Done when
 
-- [ ] Settle exact mount layout keeping ~/files and ~/trash visible under read-only ~/ with instant same-volume rename and strict app privacy (zero hidden /home/.volume)
-- [ ] Replace ~/user with ~/files and update Trash to ~/trash across os/accounts, os/services/environments, Flatpak grants/ceiling, tests, and specs (no legacy migration needed)
-- [ ] Record the decision superseding D415 and coordinate the paired cutover image with Kit and Apps
+- [x] Settle exact mount layout keeping ~/files and ~/trash visible under read-only ~/ with instant same-volume rename and strict app privacy (zero hidden /home/.volume)
+- [x] Replace ~/user with ~/files and update Trash to ~/trash across os/accounts, os/services/environments, Flatpak grants/ceiling, tests, and specs (no legacy migration needed)
+- [x] Record the decision superseding D415 and coordinate the paired cutover image with Kit and Apps
 
 ## Log
 
@@ -61,3 +61,26 @@ Requirements:
   - Left: desktop 90 with the other two halves, one joint image, and the reset of the two computers.
 - 2027-01-01T05:55Z assigned: os-coordinator
 - 2027-01-01T06:25Z All parts are joined: the base, the desktop, the apps and Preview. A trial image of them is being built and tested (branch base/home-trial). It does not land from there; it is to find faults early, while images 38 and 39 go first.
+- 2027-01-01T08:32Z First trial of one Home on an image (run 53100295172), six jobs still running: nothing found wrong in the image so far.
+  - Six jobs red, all in the tests: five places that still named the old folders, and the harness, which asked a virtual machine before it was ready. One row needs no change of the program either: an account of the earlier layout is refused after an update with its plain sentence, and the test now also shows that the earlier image opens it again unharmed.
+  - The setup's first field has the keyboard (T2999 holds on the image).
+- 2027-01-01T08:44Z The first trial on an image is read to its end (run 53100295172): eleven rows red, each traced to its test, none to the image.
+  - Repaired: the old folder names, the order of an example, a restored snapshot put under the protected top of the folder, a changed sentence, a log line read too early, and a reading of what the apps' service may write, which now asks the file system itself.
+  - check-sources passes. The repairs have not run on an image yet: the next trial does that, with desktop 90's final head, when most of image 39's tests are through.
+- 2027-01-01T09:32Z The second trial on an image is running (53119802786, a full run on both processors). It has desktop 90's one head with Back in Settings repaired (T3013), image 39's changes, the repaired tests, and the new row for Preview's menus in the bar.
+- 2027-01-01T11:12Z The second trial on an image is read (53119802786): 72 jobs green, one group red, G7.
+  - Only two rows were red, both new: they looked for Preview's menus in the bar while another window was in front. Nothing was wrong with the image.
+  - The test now brings Preview forward first, and G7 runs again alone on the same image (53130169059).
+  - If it is green, this tree becomes image 40, once desktop 90 is on main.
+- 2027-01-01T11:43Z checked: Settle exact mount layout keeping ~/files and ~/trash visible under read-only ~/ with instant same-volume rename and strict app privacy (zero hidden /home/.volume)
+- 2027-01-01T11:43Z checked: Replace ~/user with ~/files and update Trash to ~/trash across os/accounts, os/services/environments, Flatpak grants/ceiling, tests, and specs (no legacy migration needed)
+- 2027-01-01T11:43Z checked: Record the decision superseding D415 and coordinate the paired cutover image with Kit and Apps
+- 2027-01-01T11:43Z done
+
+## Result
+
+One Home is on main with image 40 (4699e2b22a).
+- A person's Home holds files, apps, config and trash, in one mount. The hidden place for the Trash is gone, and a move to the Trash and back is one rename.
+- Home itself cannot be written in, renamed or emptied, by the person or by an app.
+- An account of the earlier layout is not opened and not changed. There is no migration, as the owner decided; the M1 Air's and the test PC's accounts are made anew when they get this image.
+- D577 replaces D415. The full run is green on both processors, G7 after a repair of two new test rows.

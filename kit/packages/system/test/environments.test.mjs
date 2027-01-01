@@ -12,7 +12,7 @@ const HOME = { id: "ba9876543210", name: "home-server", color: "green" };
 const EDITOR = "org.example.Editor";
 const IDE = "org.example.Ide";
 const START = { environments: [WORK, HOME], links: { [EDITOR]: [HOME.id, WORK.id], [IDE]: [] } };
-const EMPTY = { folders: [], state: "stopped", sessions: [], ended: [], image: "registry.example/development:1", setup: { kind: "ready" } };
+const EMPTY = { folders: [], state: "stopped", isRestartNeeded: false, sessions: [], ended: [], image: "registry.example/development:1", setup: { kind: "ready" } };
 const READ = {
   kind: "read",
   environments: [{ ...WORK, ...EMPTY }, { ...HOME, ...EMPTY }],

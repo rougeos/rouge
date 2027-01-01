@@ -33,10 +33,10 @@ interface com.rougeos.Answers
 # the second colon is the name as it is, colons and backslashes included: NAME
 # is `user` (all of the person's folders, for reading), or a folder that is or
 # is below `xdg-desktop`, `xdg-documents`, `xdg-download`, `xdg-music`,
-# `xdg-pictures` or `xdg-videos`, or one of the person's own, `~/user/...`; at
+# `xdg-pictures` or `xdg-videos`, or one of the person's own, `~/files/...`; at
 # most 64 characters, none of them a control or a direction character, no part
 # empty or beginning with a dot, and no `:ro`, `:rw` or `:create` at its end.
-# A folder below `~/user/Documents` and the other five has the `xdg-` word only.
+# A folder below `~/files/Documents` and the other five has the `xdg-` word only.
 #
 # `files` is all of the person's folders. A yes to it gives an app all of them,
 # to read and to change, when its build's first start asks about any folder of

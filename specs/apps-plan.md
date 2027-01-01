@@ -2,19 +2,45 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Desktop 87 on main.** The Apps, Kit and desktop trees at `8c1d063d72` match `538424b461`. Both full runs passed on both processors (53018120466, 53018124087). On image 38, verify the first account and personal setup with OS (T497, T2944), then try Developer Mode and linked editors in Settings (T2868, T2726). Keep the setup stand-in and leave the new sign-in entry off until the installed trial passes.
+**Now (January 1, midday UTC).** Image 39 runs on the M1 Air. Image 40, with desktop 90, is on main at `4699e2b22a`; its build for the Air is under way, and it goes on once OS has checked it. The Air is a test machine: nothing waits for a word from the owner before an image goes on it. Desktop 91 is in its last whole run and comes with image 41.
 
-**Desktop 88 on main.** It landed at `ab0611d25c`. The Files and Terminal sources match `8dec5e1668` and `d704879d53`. Files moves a whole selection to Trash with one Undo (T2885). Terminal follows the first download and then opens the shell (T2872). Kit’s new tabs are in (T2814). Nothing of this has run on an installed image. Try all three on image 38.
+**In place, and seen on an installed image:**
 
-**Desktop 89, repairs.** Image 37 was tried on x86_64 and on arm64 with 4 KiB pages. These branches went to Kit:
+- **On the M1 Air, image 39 (T3028).** 89 of 91 checks passed in two runs. The two others are repaired in desktop 91.
+- Files moves a whole selection to Trash with one Undo (T2885). Each window comes back at its own size after signing out (T2769). A folder opens from the dock by pointer (T2760).
+- Terminal follows the first download and opens the shell, or joins a download already begun (T2872, T2986). A press on a tab leaves the keyboard in the shell (T507). Its menus are in the bar (T2981).
+- Notes is finished (T496).
+- Software installs with one press, says when there is no room, and removes (T851). A person’s own press on Update is not shown yet.
+- Settings makes, names, colors and removes environments, sets their folders and links editors, on both processors (T2726).
 
-- Software keeps the Install button while a source ends its fetch and says when there is no room (T851, `dfc3e6305f`).
-- A reopened Notes has the keyboard (T496, `29451a185d`).
-- Terminal’s shell keeps the keyboard after closing the tab behind (T507, `98fdda5783`). Its context menu waits for Kit’s T2989.
+**Being checked on image 40, x86_64 first.** The personal folder is `~/files`, called Files, and Home is the account folder above it (T2985). Preview is an app of the image (T103, T2995). Setup keeps the keyboard (T2999). Back on an environment’s page takes a click (T3013). Undo in Files goes on when an item is gone from Trash (T2885). arm64 follows on the Air, with a part around a sleep.
 
-Kit brings the menus of sandboxed apps (T2981). Settings and Terminal then show an environment that is already being prepared (T2987, OS T2986).
+**In desktop 91, to be seen on image 41:**
 
-**Desktop 90, the new folders (T2985, OS T2983, Kit T2984).** The personal folder becomes `~/files`, called Files. Home is the account folder above it, which nobody can change, with `files`, `apps`, `config` and `trash`. All four are reached through one mount. Names and paths come first, then Home in a Go menu. The three parts land together. Ask the owner whether Files may change things inside `apps` and `config`.
+- Files: its windows come back after Quit (T3033). Undo selects what came back (T3017).
+- Software: menus and the usual keys (T3035). A source that still loads is not called unavailable, and pictures stay (T3037).
+- Settings: the note that an environment needs a restart (T3040), which the system then says itself (T3015).
+- From Kit: the first press on Link works (T3023).
+
+**For desktop 92, in work:**
+
+- Software: Install after Remove (T3051), the line about an unknown job (T3052), an app’s page that stays while it is read again (T3039).
+- Terminal with no environment says how to add one (T3044, Kit’s half T3047).
+- Command-F in every app with a search field (T3055).
+- From Kit: the keyboard in the dock’s card (T3048), a full battery says 100% (T3050), Alt-Left (T3054).
+
+**Ready, each waiting for the owner’s answer.** They land in this order:
+
+1. What Terminal and Settings say while an environment downloads, also with no network (T2987, `kit/t2987-offline`). It needs Kit’s T3011 and OS’s T3010.
+2. Opening a document from Files (T2992, `kit/t2992-on90`).
+3. The Trash view with Put Back (T2885, `kit/t2885-on90`). Whichever of 2 and 3 lands second comes from `kit/t2885-t2992-join`.
+4. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
+5. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`), with removing one (T3041, `kit/t3041-remove`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
+6. Open in Software, and looking for updates (T3034, `kit/t3034-t3039-join`). OS then allows Software to start an app (T3036).
+
+A design of what an installed app may use, on its page in Software, follows (T3053). Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
+
+**Still off.** Keep the setup stand-in and leave the new sign-in entry off until the installed trial of first setup passes (T497, T2944).
 
 **Files on the Air (image 34).** The owner could not delete files or use Open and Save from Helion apps. Prioritize these two paths.
 
@@ -138,7 +164,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Choose a folder (T2943, T659, T1701).** The preview uses Files with sample folders. Show each folder’s path beside its name. In Settings, enable Add under Folders only when the standard chooser is available. Cancel keeps the draft. Check that Return chooses the same folder as Choose. Verify that Settings receives the real path and that picking a folder gives no editor access.
 
-   The environment service accepts directories at or under `~/user` with no symbolic links, colons or line breaks in the path. If it refuses a folder, show the name it returns and preserve the other edits. If the chooser returns a path that cannot be represented as text, explain that the folder cannot be used. Never substitute a different spelling.
+   The environment service accepts directories at or under `~/files` with no symbolic links, colons or line breaks in the path. If it refuses a folder, show the name it returns and preserve the other edits. If the chooser returns a path that cannot be represented as text, explain that the folder cannot be used. Never substitute a different spelling.
 
    Use the system’s list of images and eligible apps (OS T2937, Kit T2940). Show the images in the order supplied and preselect the one marked as the default. For an existing environment, match its recorded image to the list. Show the recorded name in full if the image is no longer offered. Image 36 uses Debian for testing. OS is evaluating Ubuntu with Homebrew and Podman in T2939. The default remains open.
 

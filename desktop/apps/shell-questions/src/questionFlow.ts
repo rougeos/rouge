@@ -18,10 +18,12 @@
 //   at most once the watch has moved on, and the next question is said no sooner. `down` is for every
 //   end, with `saved` for a yes that is kept and lets a start go on. One to a question that stands
 //   `alone` opens no app: it runs already.
-import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
+import { IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine, WaitingPlace } from "@rouge-kit/shell-feed";
+import { nextPress } from "./pressNumber.ts";
+import { pressRefusal } from "./pressRefusal.ts";
 
 //
 // Types.
@@ -131,7 +133,6 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
    *  number here), then the service is told (`isSent`). `isUpSaid`: of its question, for when the
    *  watch moved on. */
   let sending: { readonly number: string; readonly isStart: boolean; readonly isYes: boolean; readonly isKept: boolean; readonly press: number; isSent: boolean; isUpSaid: boolean; stop?: () => void } | undefined;
-  let presses = 0;
   /** Lines of an end that could not be written yet. */
   let owed: QuestionLine[] = [];
   /** Whether the question had the keyboard as it came to be seen. */
@@ -281,8 +282,14 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     publish();
   };
 
-  const isArmed = (input: InputBegan | undefined) =>
-    isSeen() && isDrawn && isWaited && shown === "done" && !sending && countsFrom(input, armedAt);
+  const isArmed = (input: InputBegan | undefined) => {
+    const why = pressRefusal({ isSeen: isSeen(), isDrawn, isWaited, isSending: sending !== undefined }, input, armedAt)
+      ?? (shown === "done" ? undefined : "the service has not yet taken that the question is shown");
+    if (why) {
+      log(`[questions] a press was not taken: ${why}`);
+    }
+    return why === undefined;
+  };
 
   const ended = (of: object, end: PermissionEnd) => {
     if (sending !== of) {
@@ -308,13 +315,14 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   };
 
   /** The compositor's word on the press that is under way. */
-  const judged = (of: object, isCounted: boolean) => {
+  const judged = (of: object, isCounted: boolean, why = "the compositor says that it does not count") => {
     if (sending !== of || sending.isSent) {
       return;
     }
     const mine = sending;
     mine.stop?.();
     if (!isCounted) {
+      log(`[questions] a press did not count: ${why}`);
       sending = undefined;
       startAgain();
       return publish();
@@ -334,13 +342,13 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       return;
     }
     const { number } = question!;
-    const mine = { number, isStart: question!.kind !== "alone", isYes, isKept, press: ++presses, isSent: false, isUpSaid: false, stop: undefined as (() => void) | undefined };
+    const mine = { number, isStart: question!.kind !== "alone", isYes, isKept, press: nextPress(), isSent: false, isUpSaid: false, stop: undefined as (() => void) | undefined };
     sending = mine;
     isFailed = false;
-    mine.stop = after(JUDGE_WAIT, () => judged(mine, false));
+    mine.stop = after(JUDGE_WAIT, () => judged(mine, false, "no word of the compositor on it in time"));
     publish();
     if (!say({ question: "answered", number, press: mine.press })) {
-      judged(mine, false);
+      judged(mine, false, "the compositor could not be asked");
     }
   };
 

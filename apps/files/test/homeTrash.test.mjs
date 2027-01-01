@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -98,7 +99,7 @@ async function browser(t, { cache, trash, volume }) {
     const { state } = useWindowState();
     const snapshot = cache.get(state.path);
     const { byName } = folderRows(snapshot, state.direction, search);
-    app.current = useTrashSelection(state, snapshot, byName, cache);
+    app.current = useTrashSelection(state, snapshot, byName, cache, false, search);
     return null;
   };
   let root;
@@ -221,6 +222,33 @@ test("a window closed during an Undo record read cannot start Put Back", async t
   await act(async () => { reply.resolve(record); await pending; });
   assert.equal(restore.mock.callCount(), 0);
   assert.equal(app.handles.length, 2);
+});
+
+// The toolbar takes no typing while Undo runs, so only the controller can be given this.
+test("a search that arrives while Undo runs decides what it selects", async t => {
+  const home = await fixture(t);
+  const app = await browser(t, home);
+  const saved = join(home.volume, files, target.key);
+  home.trash.fs.moveToTrash = async () => {
+    await rename(home.note, saved);
+    return { kind: "trashed", name: Buffer.from(target.key) };
+  };
+  await act(() => app.current.move());
+  await act(() => app.view.update({ selected: [] }));
+  const reply = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  home.trash.fs.putBack = async () => {
+    started.resolve();
+    await reply.promise;
+    await rename(saved, home.note);
+    return { kind: "restored", isRecordLeft: false };
+  };
+  let pending;
+  await act(async () => { pending = app.current.undo(); await started.promise; });
+  await app.render("zzz");
+  await act(async () => { reply.resolve(); await pending; });
+  assert.equal(app.current.answer.kind, "restored");
+  assert.deepEqual(app.view.get().selected, []);
 });
 
 test("Undo keeps the exact numbered move through refresh, a new selection and refusal", async t => {
@@ -432,7 +460,7 @@ test("a late Put Back checks the original byte name on its borrowed handle after
   assert.equal(destination.fd, -1);
 });
 
-test("an absent private mount has no fallback", async t => {
+test("an account folder without a Trash has no fallback", async t => {
   const cache = new FolderCache(build);
   const attempts = [];
   const probe = t.mock.method(fs.promises, "open", async path => {
@@ -442,7 +470,7 @@ test("an absent private mount has no fallback", async t => {
   syncBuiltinESMExports();
   try {
     assert.equal(await cache.openHomeTrash(), undefined);
-    assert.deepEqual(attempts, process.platform === "linux" ? [`/home/.volume/${process.getuid()}`] : []);
+    assert.deepEqual(attempts, process.platform === "linux" ? [homedir()] : []);
   } finally {
     probe.mock.restore();
     syncBuiltinESMExports();
@@ -820,6 +848,9 @@ if (!skip && !process.env.CI) {
 test("Kit moves and restores in a disposable Home", { skip }, async t => {
   let unsupported = false;
   const exercise = async (t, base) => {
+    // With no watches, the cache drops a listing or reads it again by the clock.
+    // Time is the test's too: a slow disk must not decide what a check finds.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const { cache, volume, root, trash, listing, note } = await fixture(t, kit, base);
     const home = await open(root);
     const { directory } = await kit.identifyEntries(home, []).finally(() => home.close());
@@ -832,8 +863,11 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
       return;
     }
     assert.equal(directory.kind, "identified");
+    const { ino } = await stat(note);
     const first = await cache.moveToTrash(trash, "Work", listing, "note");
     assert.equal(first.kind, "trashed");
+    // One rename from files/ to trash/, never a copy.
+    assert.equal((await stat(join(volume, files, first.undo.key))).ino, ino);
     await writeFile(note, "second", { flag: "wx" });
     await cache.preload("Work");
     const second = await cache.moveToTrash(trash, "Work", cache.get("Work"), "note");
@@ -875,10 +909,20 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     await mkdir(folder);
     await writeFile(raw, "raw");
     await writeFile(literal, "literal");
+    // A window holds the folder that it shows, so the cache does not let it go.
+    const release = reopened.subscribe("\0ff", () => {});
     await reopened.preload("\0ff");
-    const moved = await reopened.moveToTrash(trash, "\0ff", reopened.get("\0ff"), "\0fe");
+    // Kit syncs the record before the move. A busy disk can hold that for longer
+    // than the cache waits before it lets a folder go (T3038).
+    const slow = { ...trash, fs: { ...kit, moveToTrash: async (...args) => {
+      const result = await kit.moveToTrash(...args);
+      t.mock.timers.tick(2_000);
+      return result;
+    } } };
+    const moved = await reopened.moveToTrash(slow, "\0ff", reopened.get("\0ff"), "\0fe");
     assert.equal(moved.kind, "trashed");
     assert.deepEqual(reopened.get("\0ff").entries.map(row => row.name), ["\\xFE"]);
+    release();
     assert.equal((await reopened.putBack(trash, moved.undo)).kind, "restored");
     assert.equal(await readFile(raw, "utf8"), "raw");
     assert.equal(await readFile(literal, "utf8"), "literal");
@@ -1042,6 +1086,40 @@ test("a taken name stops Undo, says how far it got and keeps the rest to undo", 
   assert.deepEqual(await list(), { home: ["a", "b", "c"], trash: [] });
   assert.equal(await readFile(join(work, "b"), "utf8"), "text of b");
 });
+
+for (const [what, kind] of [["item and its record", "noRecord"], ["item", "missing"], ["item, its name now another’s,", "otherItem"]]) {
+  test(`one ${what} gone from Trash does not keep Undo from the others`, async t => {
+    const { home, app, io, work, list } = await several(t);
+    await act(() => app.current.move());
+    const bin = join(home.volume, files);
+    await rm(join(bin, "b 2"));
+    const { putBack, readTrashRecord } = io;
+    if (kind === "noRecord") {
+      io.readTrashRecord = async (trash, key) => String(key) === "b 2" ? { kind: "missing" } : readTrashRecord(trash, key);
+    } else if (kind === "missing") {
+      io.putBack = async (trash, key, to) => String(key) === "b 2" ? { kind: "missing" } : putBack(trash, key, to);
+    } else {
+      await writeFile(join(bin, "b 2"), "another");
+      io.readTrashRecord = async (trash, key) => {
+        const record = await readTrashRecord(trash, key);
+        return String(key) === "b 2" ? { ...record, item: Buffer.of(99) } : record;
+      };
+    }
+    await act(() => app.current.undo());
+    assert.deepEqual(app.current.answer, {
+      kind, batch: { isRestore: true, done: 1, total: 3, name: "b", isStillInTrash: false },
+    });
+    const rest = kind === "otherItem" ? ["b 2"] : [];
+    assert.deepEqual(await list(), { home: ["c"], trash: ["a 2", ...rest] });
+    assert.equal(app.current.canUndo, true);
+    await act(() => app.current.undo());
+    assert.equal(app.current.answer.kind, "restored");
+    assert.deepEqual(await list(), { home: ["a", "c"], trash: rest });
+    assert.equal(await readFile(join(work, "a"), "utf8"), "text of a");
+    if (rest.length) assert.equal(await readFile(join(bin, "b 2"), "utf8"), "another");
+    assert.equal(app.current.canUndo, false);
+  });
+}
 
 test("several items stay where they are when Trash is unavailable", async t => {
   const { home, app, list } = await several(t);

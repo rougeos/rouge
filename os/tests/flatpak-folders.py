@@ -69,7 +69,7 @@ def enter(flatpak, work):
     os.makedirs(GRANTS, exist_ok=True)
     subprocess.run(["mount", "-t", "tmpfs", "-o", "mode=0755", "tmpfs", GRANTS], check=True)
     with open(f"{GRANTS}/org.rouge.Folders.Beside", "w") as f:
-        f.write("rouge-flatpak-grant 1\nfilesystem ~/user/Secret\n")
+        f.write("rouge-flatpak-grant 1\nfilesystem ~/files/Secret\n")
     os.chmod(f"{GRANTS}/org.rouge.Folders.Beside", 0o644)
     os.execvp("setpriv", ["setpriv", f"--reuid={uid}", f"--regid={gid}", "--init-groups",
                           "env", f"PATH={os.environ['PATH']}", sys.executable, "-I", __file__, "--inside", flatpak, work])
@@ -123,30 +123,32 @@ APPS = {
     "Inner": "xdg-documents:ro;xdg-documents/Zoom",
     "Wide": "home",
     "WideRo": "home:ro;xdg-download",
-    "Own": "~/user/Projects;~/user/Downloads",
+    "Own": "~/files/Projects;~/files/Downloads",
     "Odd": r"xdg-documents/a\:ro;xdg-documents/b\\c;xdg-documents/d\\:ro;xdg-download/e/;xdg-download/.h;~/elsewhere;xdg-videos//f",
     "Up": "xdg-download/..;xdg-documents/../x;xdg-pictures",
-    "Many": ";".join(f"xdg-download/{n}" for n in range(10)) + ";xdg-documents;~/user/Projects;xdg-pictures",
+    "Many": ";".join(f"xdg-download/{n}" for n in range(10)) + ";xdg-documents;~/files/Projects;xdg-pictures",
     "Disks": "/media",
     "DiskAndOne": "/media;xdg-download",
     "Host": "host",
-    "LinkedAll": "~/user",
+    # What stands beside the person's files in their home is given to no app.
+    "Outside": "~/trash;~/trash/files;~/config;~/apps;xdg-download",
+    "LinkedAll": "~/files",
     # The package takes back, or lowers, a part of what it names.
     "DeniedBelow": "xdg-download;!xdg-download/Sub",
     "LessBelow": "xdg-download;xdg-download/Sub:ro",
     "None": "",
     # The package denies what it names, in the same word and in another.
-    "Denied": "xdg-download;!~/user/Downloads",
-    "DeniedWord": "~/user/Documents;!xdg-documents",
+    "Denied": "xdg-download;!~/files/Downloads",
+    "DeniedWord": "~/files/Documents;!xdg-documents",
     # Names that end as a mode is written.
     "Endings": r"xdg-documents/a\:rw;xdg-documents/b\:create;xdg-documents/c\:ro:ro",
-    "Slash": "~/user/",
+    "Slash": "~/files/",
     # After the bar, what the app keeps with --persist.
-    "Kept": "xdg-download|user/cache",
+    "Kept": "xdg-download|files/cache",
     "Whole": "xdg-download|.",
     "Linked": "xdg-download",
     # One that the image grants a folder of the person's beside its own.
-    "Beside": "xdg-download;~/user/Secret",
+    "Beside": "xdg-download;~/files/Secret",
 }
 
 # Apps that are linked, or not, for what patch 0024 gives (T2970): all but the
@@ -167,15 +169,18 @@ true
 # What the sandbox sees of each place: nothing, to read, or to write.
 PLACES = ["", "Documents", "Documents/Zoom", "Downloads", "Projects", "Secret"]
 # A folder of its own in the mounts of the sandbox, not only in one of them.
-MOUNTED = 'grep -q " $HOME/user/Downloads/proj " /proc/self/mountinfo && echo "mounted=proj"\n'
+MOUNTED = 'grep -q " $HOME/files/Downloads/proj " /proc/self/mountinfo && echo "mounted=proj"\n'
 PROBE = """
 for p in %s; do
-  d="$HOME/user$p"
+  d="$HOME/files$p"
   if [ -e "$d/mark" ]; then
     if (echo x > "$d/.probe") 2>/dev/null; then echo "$p=w"; rm "$d/.probe"; else echo "$p=r"; fi
   fi
 done
-if [ -e "$HOME/user" ] && (echo x > "$HOME/user/.probe") 2>/dev/null; then echo "top=w"; rm "$HOME/user/.probe"; fi
+for o in trash trash/files trash/info config apps; do
+  if [ -e "$HOME/$o/mark" ]; then echo "$o=seen"; fi
+done
+if [ -e "$HOME/files" ] && (echo x > "$HOME/files/.probe") 2>/dev/null; then echo "top=w"; rm "$HOME/files/.probe"; fi
 """ % " ".join(f'"{"/" + p if p else ""}"' for p in PLACES)
 
 
@@ -201,15 +206,17 @@ class Machine:
     def many(self):
         """The folders that "Many" names, there to be given."""
         for n in range(10):
-            os.makedirs(f"{self.home}/user/Downloads/{n}", exist_ok=True)
+            os.makedirs(f"{self.home}/files/Downloads/{n}", exist_ok=True)
 
     def person(self):
         """The person's folders as a new account has them, and two more."""
-        shutil.rmtree(f"{self.home}/user", ignore_errors=True)
+        shutil.rmtree(f"{self.home}/files", ignore_errors=True)
         for p in PLACES:
-            os.makedirs(f"{self.home}/user/{p}", exist_ok=True)
-            open(f"{self.home}/user/{p}/mark", "w").close()
-        os.makedirs(f"{self.home}/config", exist_ok=True)
+            os.makedirs(f"{self.home}/files/{p}", exist_ok=True)
+            open(f"{self.home}/files/{p}/mark", "w").close()
+        for p in ("config", "apps", "trash", "trash/files", "trash/info"):
+            os.makedirs(f"{self.home}/{p}", exist_ok=True)
+            open(f"{self.home}/{p}/mark", "w").close()
 
     def run(self, *args, check=True):
         r = subprocess.run([self.flatpak, *args], env=self.env, capture_output=True, text=True, timeout=120)
@@ -267,7 +274,7 @@ class Machine:
         self.run("--user", "install", "-y", "test", f"org.rouge.Folders.Platform/{arch}/1",
                  *[f"org.rouge.Folders.{n}" for n in APPS], *SHELL_APPS)
         # The image's override for every app.
-        self.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/user")
+        self.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/files")
 
     def start(self, app, yes, *args):
         """What an app sees when it starts, and what was asked."""
@@ -276,7 +283,7 @@ class Machine:
                      f"org.rouge.Folders.{app}", "-c", PROBE + 'grep "^filesystems=" /.flatpak-info || true')
         seen = dict(l.split("=", 1) for l in r.stdout.splitlines())
         told = seen.pop("filesystems", "")
-        return {k.lstrip("/"): v for k, v in seen.items()}, sorted(e for e in told.split(";") if e.startswith("~/user"))
+        return {k.lstrip("/"): v for k, v in seen.items()}, sorted(e for e in told.split(";") if e.startswith("~/files"))
 
     def link(self, app, *folders, id=None, environments="0123456789ab;", refused="false", install=None):
         """The record of an app linked to these folders, as the environments'
@@ -290,7 +297,7 @@ class Machine:
         with open(f"{data}/rouge-link", "w") as f:
             install = install or f"{int(ino):x}-{int(seconds) * 10 ** 9 + int(nanoseconds):x}"
             f.write(f"[link]\ninstall={install}\nenvironments={environments}\nrefused={refused}\nfolders="
-                    + "".join(f"{os.path.realpath(self.home)}/user/{p}".rstrip("/") + ";" for p in folders) + "\n")
+                    + "".join(f"{os.path.realpath(self.home)}/files/{p}".rstrip("/") + ";" for p in folders) + "\n")
 
     def start_any(self, app):
         """A first start, at which the answers' service is asked."""
@@ -298,7 +305,7 @@ class Machine:
         self.run("run", "--user", "--no-a11y-bus", "--no-documents-portal", app, "-c", "true")
 
     def access(self, app, path):
-        return self.run("info", "--user", f"--file-access={self.home}/user/{path}", f"org.rouge.Folders.{app}").stdout.strip()
+        return self.run("info", "--user", f"--file-access={self.home}/files/{path}", f"org.rouge.Folders.{app}").stdout.strip()
 
 
 FAILED = []
@@ -325,10 +332,11 @@ def tests(m):
     every = {p: "w" for p in PLACES} | {"top": "w"}
     for app, words in [
         ("Down", [down]), ("Nested", [docs]), ("Inner", [ro("xdg-documents"), zoom]), ("Wide", ["files"]),
-        ("WideRo", [ro("user"), down]), ("Own", [down, rw("~/user/Projects")]),
+        ("WideRo", [ro("files"), down]), ("Own", [down, rw("~/files/Projects")]),
         ("Odd", [rw("xdg-documents/b\\c"), ro("xdg-documents/d\\"), rw("xdg-download/e"), rw("xdg-videos/f")]),
         ("Up", [rw("xdg-pictures")]),
-        ("Many", [docs, rw("~/user/Projects"), rw("xdg-pictures")] + [rw(f"xdg-download/{n}") for n in range(5)]),
+        ("Many", [docs, rw("~/files/Projects"), rw("xdg-pictures")] + [rw(f"xdg-download/{n}") for n in range(5)]),
+        ("Outside", [down]),
         ("Disks", []), ("DiskAndOne", [down]), ("Host", ["files"]), ("None", []),
         ("Endings", []), ("Slash", ["files"]),
     ]:
@@ -338,7 +346,7 @@ def tests(m):
 
     seen, told = m.start("Down", [down])
     check("one folder", seen, {"Downloads": "w"})
-    check("the app is told", told, ["~/user/Downloads"])
+    check("the app is told", told, ["~/files/Downloads"])
     check("info says the folder", [m.access("Down", p) for p in ("Downloads", "Documents", "")],
           ["read-write", "hidden", "hidden"])
     saw("a no to files takes away no folder", "Down", ["notifications", down], {"Downloads": "w"})
@@ -351,8 +359,8 @@ def tests(m):
     saw("nothing said, nothing given", "Down", [], {})
     saw("another folder's yes gives nothing", "Down", [docs], {})
     saw("a narrower yes than asked", "Wide", [down], {"Downloads": "w"})
-    saw("a yes to read all, cut to what is asked", "Down", [ro("user")], {"Downloads": "r"})
-    saw("no word gives all to change", "Down", [rw("user")], {})
+    saw("a yes to read all, cut to what is asked", "Down", [ro("files")], {"Downloads": "r"})
+    saw("no word gives all to change", "Down", [rw("files")], {})
     saw("outer wins at the same level", "Nested", [docs], {"Documents": "w", "Documents/Zoom": "w"})
     saw("inner is higher", "Inner", [ro("xdg-documents"), zoom], {"Documents": "r", "Documents/Zoom": "w"})
     saw("inner alone", "Inner", [zoom], {"Documents/Zoom": "w"})
@@ -363,16 +371,22 @@ def tests(m):
     saw("a folder past the eighth", "Many", [rw("xdg-download/7")], {})
     m.start("Many", [rw("xdg-download")])
     check("a wider yes is cut to the eight", [m.access("Many", f"Downloads/{n}") for n in (4, 5)], ["read-write", "hidden"])
-    saw("all to read, one to write", "WideRo", [ro("user"), down],
+    saw("all to read, one to write", "WideRo", [ro("files"), down],
         {p: "r" for p in PLACES} | {"Downloads": "w"})
     saw("all to read said no", "WideRo", [down], {"Downloads": "w"})
-    saw("a path of the person's", "Own", [down, rw("~/user/Projects")], {"Downloads": "w", "Projects": "w"})
+    saw("a path of the person's", "Own", [down, rw("~/files/Projects")], {"Downloads": "w", "Projects": "w"})
     # An old yes to all counts only where a start asks about folders.
     saw("disks alone, old yes", "Disks", ["files"], {})
     saw("a disk and a folder, old yes", "DiskAndOne", ["files"], every)
     saw("host, old yes", "Host", ["files"], every)
+    saw("home, old yes", "Wide", ["files"], every)
+    saw("a package that names the Trash, the settings and the apps", "Outside", [down], {"Downloads": "w"})
+    saw("and with a yes to all the files, the files and no more", "Outside", ["files", down], every)
+    saw("the person's own entries for them", "Down", [down], {"Downloads": "w"},
+        "--filesystem=~/trash", "--filesystem=~/trash/files", "--filesystem=~/config", "--filesystem=~/apps",
+        "--filesystem=~", "--filesystem=home", "--filesystem=host", "--filesystem=/home")
     saw("disks alone, no folder", "Disks", [down], {})
-    saw("an app that asks for nothing", "None", ["files", down, ro("user")], {})
+    saw("an app that asks for nothing", "None", ["files", down, ro("files")], {})
     saw("a sub-sandbox", "Down", [down], {}, "--sandbox")
 
     def not_given(name, app, yes, *args):
@@ -382,52 +396,52 @@ def tests(m):
         got.pop("top", None)
         check(name, got, {})
 
-    not_given("the person's no to it", "Down", [down], "--nofilesystem=~/user/Downloads")
+    not_given("the person's no to it", "Down", [down], "--nofilesystem=~/files/Downloads")
     saw("the person's no by name", "Down", [down], {}, "--nofilesystem=xdg-download")
-    saw("the person's read only", "Down", [down], {"Downloads": "r"}, "--filesystem=~/user/Downloads:ro")
-    not_given("the person's no to all", "Down", [down], "--nofilesystem=~/user")
+    saw("the person's read only", "Down", [down], {"Downloads": "r"}, "--filesystem=~/files/Downloads:ro")
+    not_given("the person's no to all", "Down", [down], "--nofilesystem=~/files")
     saw("the person's no below it", "Inner", [ro("xdg-documents"), zoom], {},
-        "--nofilesystem=~/user/Documents/Zoom/x")
+        "--nofilesystem=~/files/Documents/Zoom/x")
 
     # What the person said of a folder counts by its words, whatever stands
     # there.
     for name in (".h", "Secret", "n" * 70):
-        os.symlink("/tmp", f"{m.home}/user/Downloads/{name}")
+        os.symlink("/tmp", f"{m.home}/files/Downloads/{name}")
     os.symlink(m.home, f"{m.work}/alias")
     not_given("a no to a hidden name below, a link now", "Down", [down], "--nofilesystem=xdg-download/.h")
-    not_given("a no to a long name below, a link now", "Down", [down], f"--nofilesystem=~/user/Downloads/{'n' * 70}")
-    not_given("a no by the whole path below, a link now", "Down", [down], f"--nofilesystem={m.home}/user/Downloads/Secret")
-    not_given("a no by another name of the home", "Down", [down], f"--nofilesystem={m.work}/alias/user/Downloads")
+    not_given("a no to a long name below, a link now", "Down", [down], f"--nofilesystem=~/files/Downloads/{'n' * 70}")
+    not_given("a no by the whole path below, a link now", "Down", [down], f"--nofilesystem={m.home}/files/Downloads/Secret")
+    not_given("a no by another name of the home", "Down", [down], f"--nofilesystem={m.work}/alias/files/Downloads")
     for name in (".h", "Secret", "n" * 70):
-        os.unlink(f"{m.home}/user/Downloads/{name}")
+        os.unlink(f"{m.home}/files/Downloads/{name}")
     check("no no to / can be written",
           m.run("override", "--user", "--nofilesystem=/", "org.rouge.Folders.Down", check=False).returncode != 0, True)
 
     # What the app is told says what it is given. Asked without the reset of
     # the image's override, so that the package's own entries count.
     m.run("override", "--user", "--reset")
-    m.run("override", "--user", "--filesystem=~/user")
+    m.run("override", "--user", "--filesystem=~/files")
     for app, word, folder in (("Denied", down, "Downloads"), ("DeniedWord", docs, "Documents")):
         seen, told = m.start(app, [word])
         check(f"{app}: given", seen.get(folder), "w")
-        check(f"{app}: the app is told", told, [f"~/user/{folder}"])
+        check(f"{app}: the app is told", told, [f"~/files/{folder}"])
         check(f"{app}: info says it", m.access(app, folder), "read-write")
-    os.makedirs(f"{m.home}/user/Downloads/Sub", exist_ok=True)
+    os.makedirs(f"{m.home}/files/Downloads/Sub", exist_ok=True)
     # As an account of ours says where its Downloads is, which is what an
     # entry such as xdg-download/Sub is found by.
     os.makedirs(f"{m.home}/.config", exist_ok=True)
     with open(f"{m.home}/.config/user-dirs.dirs", "w") as f:
-        f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+        f.write('XDG_DOWNLOAD_DIR="$HOME/files/Downloads"\n')
     for app in ("DeniedBelow", "LessBelow"):
         told = m.start(app, [down])[1]
-        check(f"{app}: the app is told", told, ["~/user/Downloads"])
+        check(f"{app}: the app is told", told, ["~/files/Downloads"])
         check(f"{app}: info says it below", m.access(app, "Downloads/Sub"), "read-write")
     os.unlink(f"{m.home}/.config/user-dirs.dirs")
-    m.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/user")
+    m.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/files")
 
     # Beside another of the person's folders, too, nothing can be written
     # around them.
-    saw("beside another of the person's", "Beside", [down], {"Downloads": "w", "Secret": "w"}, "--filesystem=~/user/Secret")
+    saw("beside another of the person's", "Beside", [down], {"Downloads": "w", "Secret": "w"}, "--filesystem=~/files/Secret")
 
     # A --persist folder under the person's, over several starts.
     for _ in range(3):
@@ -437,14 +451,14 @@ def tests(m):
     # --persist=. with something else where the folders stand.
     m.start("Whole", [down])
     whole = f"{m.home}/apps/org.rouge.Folders.Whole/data"
-    shutil.rmtree(f"{whole}/user", ignore_errors=True)
-    os.symlink("nowhere", f"{whole}/user")
+    shutil.rmtree(f"{whole}/files", ignore_errors=True)
+    os.symlink("nowhere", f"{whole}/files")
     r = m.run("run", "--user", "--no-a11y-bus", "--no-documents-portal", "org.rouge.Folders.Whole", "-c", PROBE, check=False)
     check("a home kept whole: it starts", (r.returncode, "/Downloads=w" in r.stdout), (0, True))
 
     # A linked folder (patch 0021), by the same words.
-    os.makedirs(f"{m.home}/user/Downloads/proj", exist_ok=True)
-    open(f"{m.home}/user/Downloads/proj/mark", "w").close()
+    os.makedirs(f"{m.home}/files/Downloads/proj", exist_ok=True)
+    open(f"{m.home}/files/Downloads/proj/mark", "w").close()
 
     def linked(yes, *args, app="Linked"):
         m.services.yes, m.services.asked = yes, None
@@ -457,17 +471,17 @@ def tests(m):
     m.start("Linked", [])
     m.link("Linked", "Secret")
     check("linked: given", linked([]), {"Secret": "w"})
-    os.symlink("/tmp", f"{m.home}/user/Secret/.h")
-    check("linked: a no to a hidden name below, a link now", linked([], "--nofilesystem=~/user/Secret/.h"), {})
-    check("linked: a no by another name of the home", linked([], f"--nofilesystem={m.work}/alias/user/Secret"), {})
-    os.unlink(f"{m.home}/user/Secret/.h")
+    os.symlink("/tmp", f"{m.home}/files/Secret/.h")
+    check("linked: a no to a hidden name below, a link now", linked([], "--nofilesystem=~/files/Secret/.h"), {})
+    check("linked: a no by another name of the home", linked([], f"--nofilesystem={m.work}/alias/files/Secret"), {})
+    os.unlink(f"{m.home}/files/Secret/.h")
     m.link("Linked", "Downloads/proj")
     check("linked: alone it is mounted", linked([]), {"mounted": "proj"})
     check("linked: inside a given one it is not mounted again", linked([down]), {"Downloads": "w"})
     check("linked: inside one given to read it is", linked([ro("xdg-download")]), {"Downloads": "r", "mounted": "proj"})
 
     # The person's folder linked whole, with a given one inside it. A link to
-    # all of it is left out where an override says anything of ~/user, so this
+    # all of it is left out where an override says anything of ~/files, so this
     # one is of an app whose package names it, with no override.
     m.run("override", "--user", "--reset")
     m.start("LinkedAll", [])
@@ -477,7 +491,7 @@ def tests(m):
     check("linked whole: it is mounted", seen.get("Downloads"), "w")
     home = f"{m.home}/apps/org.rouge.Folders.LinkedAll/home"
     check("linked whole, over two starts: nothing is set aside", [n for n in os.listdir(home) if "set-aside" in n], [])
-    m.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/user")
+    m.run("override", "--user", "--nofilesystem=host:reset", "--filesystem=~/files")
 
     # A directory above the home, by another name (as /home is where it is a
     # link).
@@ -493,26 +507,26 @@ def tests(m):
     # What the app saved in its own home where the person's folder now goes is
     # set aside, not hidden.
     own = f"{m.home}/apps/org.rouge.Folders.Down/home"
-    shutil.rmtree(f"{own}/user", ignore_errors=True)
-    os.makedirs(f"{own}/user")
-    open(f"{own}/user/saved", "w").close()
+    shutil.rmtree(f"{own}/files", ignore_errors=True)
+    os.makedirs(f"{own}/files")
+    open(f"{own}/files/saved", "w").close()
     saw("with something of its own there", "Down", [down], {"Downloads": "w"})
     check("what the app had is set aside", sorted(os.path.relpath(os.path.join(d, n), own)
-          for d, _, names in os.walk(own) for n in names if n == "saved") != ["user/saved"]
+          for d, _, names in os.walk(own) for n in names if n == "saved") != ["files/saved"]
           and any("saved" in names for _, _, names in os.walk(own)), True)
 
-    os.rename(f"{m.home}/user/Downloads", f"{m.home}/user/Downloads.was")
+    os.rename(f"{m.home}/files/Downloads", f"{m.home}/files/Downloads.was")
     saw("a folder that is not there", "Down", [down], {})
-    check("it is not made", os.path.lexists(f"{m.home}/user/Downloads"), False)
+    check("it is not made", os.path.lexists(f"{m.home}/files/Downloads"), False)
     check("info says it is hidden", m.access("Down", "Downloads"), "hidden")
-    os.symlink("Secret", f"{m.home}/user/Downloads")
+    os.symlink("Secret", f"{m.home}/files/Downloads")
     saw("a link in its place", "Down", [down], {})
-    os.unlink(f"{m.home}/user/Downloads")
-    os.symlink(f"{m.home}/user", f"{m.home}/user/Downloads")
+    os.unlink(f"{m.home}/files/Downloads")
+    os.symlink(f"{m.home}/files", f"{m.home}/files/Downloads")
     saw("a link that leads to all", "Down", [down], {})
     m.person()
-    os.rename(f"{m.home}/user/Documents", f"{m.home}/user/Documents.was")
-    os.symlink("Secret", f"{m.home}/user/Documents")
+    os.rename(f"{m.home}/files/Documents", f"{m.home}/files/Documents.was")
+    os.symlink("Secret", f"{m.home}/files/Documents")
     saw("a link on the way", "Inner", [zoom], {})
 
 
@@ -620,7 +634,7 @@ def portal(m):
 
     def given(yes, *asks):
         m.start("Down", yes)
-        args = [w for how, p in asks for w in (how, f"{m.home}/user/{p}")]
+        args = [w for how, p in asks for w in (how, f"{m.home}/files/{p}")]
         r = subprocess.run(["dbus-run-session", "--", sys.executable, "-I", "-c", CLIENT, PORTAL,
                             "org.rouge.Folders.Down", *args], env=env, capture_output=True, text=True, timeout=60)
         return r.stdout.split() or r.stderr[-600:]
@@ -637,7 +651,7 @@ def before(m):
     """A Flatpak from before folders had words (an image gone back to), with
     what a newer one kept: nothing, never everything."""
     down = "folder:rw:xdg-download"
-    for app, yes in [("Down", [down]), ("Down", ["folder:ro:user", down]), ("Wide", [down])]:
+    for app, yes in [("Down", [down]), ("Down", ["folder:ro:files", down]), ("Wide", [down])]:
         check(f"before: {app} with {yes}", m.start(app, yes)[0], {})
         check("before: asked as before", m.services.words, ["files"])
     check("before: info says it is hidden", m.access("Down", "Downloads"), "hidden")

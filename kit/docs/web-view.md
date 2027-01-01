@@ -116,7 +116,9 @@ popover or dialog, is looked at when the pointer moves next.
 command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:
 it runs once, as from a field, and the page hears neither the press, the repeats nor the release of that key,
 whichever key is let go first. A letter that the page has already, and that Control joins while it is held, stays
-the page's. Where the app declares no Quit, or it is switched off, the chord is the page's. No other command has
+the page's. On our desktop an app that says nothing of Quit or of that key has it all the same (T3030), so the
+chord is the window's there too. Where the app switches its Quit off, gives it `"none"` or handles the key for
+something else, the chord is the page's. No other command has
 this: a page gets every other chord, and the app's commands do not run while a page has the keyboard. The window
 knows the strokes from the published commands (`quit`, [commands.md](commands.md#keys)).
 

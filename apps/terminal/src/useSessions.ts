@@ -1,6 +1,6 @@
 // A List never starts an environment. NewSession can, so send it only for a fresh press.
-import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { controller, onClosing } from "@rouge-kit/react";
+import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { addWindowSignalListener, controller, onClosing, SurfaceContext } from "@rouge-kit/react";
 import type { developmentEnvironmentsService, SetupFailure } from "@rouge-kit/system/environments";
 import type { connectTerminal, listEnvironments, newSession, Environment, Session } from "./sessions.ts";
 import type { Layout } from "./layout.ts";
@@ -30,6 +30,8 @@ interface Listing {
     & Partial<Pick<Environment, "folders" | "needsDownload">>)[];
   readonly isBusy: boolean;
   readonly problem?: "developerMode" | "unavailable" | "failed" | "missing" | "uncertain" | "uncertainUnavailable";
+  /** Left out where the system does not say. */
+  readonly isDeveloperModeOn?: boolean;
 }
 
 export interface SessionsController extends Listing {
@@ -55,9 +57,11 @@ export const useSessions = controller(function useSessions(
   const shown = useRef<Listing>(listing);
   // A list asked for before the second request for a shell must not replace its outcome.
   const turn = useRef(0);
+  const developerMode = useRef<boolean>(undefined);
+  const surface = useContext(SurfaceContext);
 
   function show(environments: Listing["environments"], problem?: Listing["problem"]) {
-    const next = { environments, problem, isBusy: false };
+    const next = { environments, problem, isBusy: false, isDeveloperModeOn: developerMode.current };
     ready.current = next;
     shown.current = next;
     setListing(next);
@@ -71,6 +75,7 @@ export const useSessions = controller(function useSessions(
     }
     const isUncertain = previous.problem === "uncertainUnavailable" || previous.problem === "uncertain";
     if (result?.kind === "done") {
+      developerMode.current = result.isDeveloperModeOn;
       onList(result.value, isFirstList.current && !isUncertain);
       isFirstList.current = false;
       show(result.value, isUncertain ? "uncertain" : undefined);
@@ -93,6 +98,40 @@ export const useSessions = controller(function useSessions(
       ready.current = undefined;
     };
   }, [service]);
+
+  // In the sandbox nothing tells of a change. With nothing listed, an environment added elsewhere, or
+  // Developer Mode switched, is read on the way back, with what is shown left up until the answer.
+  const comeBack = useEffectEvent(async () => {
+    const signal = life.current;
+    const before = ready.current;
+    if (!signal || !before || before.environments.length || before.problem) {
+      return;
+    }
+    const mine = ++turn.current;
+    const result = await service?.list(signal).catch(() => undefined);
+    if (signal.aborted || mine !== turn.current || ready.current !== before || result?.kind !== "done") {
+      return;
+    }
+    developerMode.current = result.isDeveloperModeOn;
+    if (result.value.length) {
+      onList(result.value, false);
+    }
+    show(result.value);
+  });
+  useLayoutEffect(() => {
+    if (!surface) {
+      return;
+    }
+    // A listener is told at once where the focus is already: the first list has just been asked for.
+    let isOld = true;
+    const unfocus = addWindowSignalListener(({ kind }) => {
+      if (kind === "focus" && !isOld) {
+        void comeBack();
+      }
+    }, surface);
+    isOld = false;
+    return unfocus;
+  }, [surface]);
 
   // Consume the press before scheduling React's next render. A delayed second press belongs
   // to the previous list, even when the service has answered in the meantime.

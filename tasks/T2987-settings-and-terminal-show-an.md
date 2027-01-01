@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T05:42Z
+updated: 2027-01-01T11:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2986
-preview: canvas kit/t2987-early: Apps/Settings/Downloads in the list; Apps/Settings/Download running; Apps/Settings/Download of unknown size; Apps/Settings/Download failed; Apps/Settings/Download on hold; Apps/Terminal/Download already running; Apps/Terminal/Running download of unknown size; Apps/Terminal/Failed before a press; Apps/Terminal/On hold before a press
+preview: canvas kit/t2987-early: Apps/Settings/Downloads in the list; Apps/Settings/Download running; Apps/Settings/Download of unknown size; Apps/Settings/Download failed; Apps/Settings/Download on hold; Apps/Settings/Download waits for the network; Apps/Terminal/Download already running; Apps/Terminal/Running download of unknown size; Apps/Terminal/Failed before a press; Apps/Terminal/On hold before a press; Apps/Terminal/Download waits for the network
+priority: high
 ---
 
 ## Goal
@@ -39,6 +40,12 @@ If you stop a download yourself, Settings shows nothing about it today. The next
   - In Terminal the download shows at once. One press on Start and Open Shell follows it and opens the shell.
   - On a connection that counts data, the download waits for another network. Download Anyway starts it.
   - The downloads are samples and finish by themselves. Open an entry again to start over.
+- 2027-01-01T08:26Z agent, iteration 2: One more state, in Settings and in Terminal: the network goes while a download runs. The rest is as it was.
+  - It says Waiting for the network… in place of Downloading…, and keeps how much has arrived.
+  - There is nothing to press. The download goes on by itself when the network is back.
+  - The ring stands still meanwhile.
+  - In the two new entries, Download waits for the network, set network to back to see it go on.
+  - We found it on an installed system: with the network gone, Terminal said Downloading… for minutes.
 
 ## Done when
 
@@ -85,3 +92,24 @@ If you stop a download yourself, Settings shows nothing about it today. The next
   - The held state shows once Kit's reader gives isMetered. A download that starts elsewhere while Terminal is open shows when its window is used again.
   - Installed check on the first image with T2986 and this: a fresh account, Developer Mode on, progress in both apps without a press, one shell, no network at the creation, and no calls once it is done.
 - 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Settings no longer reads an environment's links again and again. The download states still wait for the owner.
+- 2027-01-01T07:16Z The built version is brought onto desktop 90 (kit/apps-90) tonight, on a branch of its own, so that it can land soon after the owner's answer. The preview stays as it is and nothing lands before that.
+- 2027-01-01T07:32Z carry-90: kit/t2987-on90 at 86b306a5bb. Both apps read a held download from Kit's isMetered itself, with tests over Kit's stand-in service. Settings 163 and Terminal 97 tests pass on the Mac. Window checks going on both processors. Nothing lands.
+- 2027-01-01T07:35Z carry-90: pictures of the preview's entries drawn on kit/t2987-on90. Terminal and the Settings list match the preview's. The four environment pages differ in one word: the sample folder reads ~/files/Projects. The Terminal window check passed on both processors (53106567671, 53106576348).
+- 2027-01-01T07:40Z carry-90: kit/t2987-on90 is ready for review at 86b306a5bb, not to land before the owner's answer.
+  - Settings 163 and Terminal 97 tests and the Settings window check passed on arm64 (53106585732) and x86_64 (53106594392).
+  - Not checked: an installed image, and a running Settings window during a download.
+- 2027-01-01T07:45Z Ready on desktop 90 for the owner's answer: kit/t2987-on90 at 86b306a5bb. A download held back to save data is now read from Kit and shows its sentence.
+  - Settings 163 and Terminal 97 tests pass, and both apps' window checks, on both processors (53106567671, 53106576348, 53106585732, 53106594392).
+  - Not tried with a real download.
+- 2027-01-01T07:58Z This matters more from image 39 on. Downloads then start by themselves (T2986), so most people open Terminal while one runs. Terminal on main then says “The first shell needs a download.” A press works and shows the progress. Seen on image 38 with a window reopened during a download.
+  - kit/t2987-on90 repairs it: the row shows the running download, and a press joins it.
+  - A lost network needs the service first (T3010).
+- 2027-01-01T07:58Z priority: high
+- 2027-01-01T07:59Z A lost network during a download will be said by the service from the image after 39 (T3010), and by Kit’s reader with T3011. Terminal and Settings then need one more state: the running download waits for the network, with nothing to press. It is added to the preview when the owner has answered on the present states, or with that round.
+- 2027-01-01T08:11Z t2987-offline: the state of a download that waits for the network is drawn. The running line says Waiting for the network… and keeps the amount; the ring keeps its share, or stops where the size is unknown. Two new entries on kit/t2987-early; the nine others are unchanged. Product on kit/t2987-offline at d7d291b192, hosted checks running.
+- 2027-01-01T08:25Z t2987-offline: kit/t2987-offline at d7d291b192 passed on hosted arm64 and x86_64 (Settings 165 and Terminal 103 tests; window runs 53111121305, 53111131333, 53111136520, 53111146061). The preview with the two new entries is kit/t2987-early at 66885dabb0. Stills in light and dark were looked at. Nothing lands.
+- 2027-01-01T08:26Z preview: canvas kit/t2987-early: Apps/Settings/Downloads in the list; Apps/Settings/Download running; Apps/Settings/Download of unknown size; Apps/Settings/Download failed; Apps/Settings/Download on hold; Apps/Settings/Download waits for the network; Apps/Terminal/Download already running; Apps/Terminal/Running download of unknown size; Apps/Terminal/Failed before a press; Apps/Terminal/On hold before a press; Apps/Terminal/Download waits for the network
+- 2027-01-01T08:26Z I looked at the new state in both apps, light and dark, and read the code. The product’s version is kit/t2987-offline at d7d291b192: Settings 165 and Terminal 103 tests, and both apps’ window checks, on both processors (53111121305, 53111131333, 53111136520, 53111146061).
+  - It holds all of T2987 on desktop 90, and replaces kit/t2987-on90 for landing.
+  - It needs Kit’s reader (T3011) and, to be seen for real, the service (T3010).
+- 2027-01-01T11:37Z For image 41 the system says that a download waits for the network, and goes on by itself when it is back. On a metered connection it says so, and no longer that it failed. The design that waits for the owner already has words for both.

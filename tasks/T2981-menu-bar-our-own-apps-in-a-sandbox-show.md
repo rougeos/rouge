@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T07:52Z
+updated: 2027-01-01T11:11Z
 parent: T741
 ---
 
@@ -53,3 +53,10 @@ T2300 is the same for apps from the store, made with other toolkits. This task i
 - 2027-01-01T07:52Z checked: An app in a sandbox cannot say menus for another app's window, and cannot read or press another app's menus: each tried and refused
 - 2027-01-01T07:52Z checked: Both outside readings of the compositor's opening are read and judged before it lands
 - 2027-01-01T07:52Z On main in the small build after the 89th (58d9383cfd), green on both processors. Left: its commands in the launcher, and Terminal's Edit, Clear History, both seen on image 39 with the base's lines.
+- 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).
+- 2027-01-01T10:02Z On main with image 39 (523e09fb31), after a full run with every job green. Left: seen on an image, Terminal, Edit, Clear History.
+- 2027-01-01T10:35Z i39-files, TEST image 39 x86_64 (run 53124695529): Files runs in no sandbox. Its bar (Files, File, Edit) is there while it is in front and returns after another app; New Window, Close Window, New Folder, Move to Trash and Edit Undo from the bar do what they say; the launcher finds New Folder in Files. arm64 not run yet.
+- 2027-01-01T10:39Z Image 39, x86_64: Terminal's and Notes' menus are in the bar while in front, go when another app is in front and come back; New Tab, Copy, Clear History, New Note from the bar work; the launcher offers New Tab under In Terminal (gh-53125607587, gh-53124970987). Seen: the bar shows the app's name twice (name, then a first menu of the same name); Notes has no Edit menu. arm64 not checked yet.
+- 2027-01-01T10:39Z Correction to the entry just above: menus going away with another app in front was checked for Terminal only, not for Notes.
+- 2027-01-01T11:08Z Image 39 is checked in a virtual Mac with 16 KiB pages (start, file dialogs, Trash, web engine: all pass) and goes on the M1 Air now.
+- 2027-01-01T11:11Z Image 39 runs on the M1 Air since 11:10Z: started in 20.9 s, no failed unit, both parts of the data disk mounted; image 36 is kept as the way back.

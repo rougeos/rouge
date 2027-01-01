@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T01:58Z
+updated: 2027-01-01T12:17Z
 blocked: Verify two different sizes with the menu, shortcut and dock on both processors. Check both close orders and the restored sizes. The Mac team has the Air steps.
 parent: T1709
 ---
@@ -56,3 +56,14 @@ The Mac coordinator reported this on the M1 Air with image 28. A person who resi
 - 2027-01-01T01:58Z I read both logs of TEST image 37. On x86_64 (53069755009) a new window took the front window’s size from the menu, the shortcut and the dock. Each window kept its own size, and after both close orders the last closed size came back.
   - On arm64 the menu and the shortcut passed. The dock step did not run: an earlier step of the script had stopped and left Downloads unreadable, as the picture shows. That is the script, not Files.
   - Left: the dock on arm64, on the first image with desktop 88, and the Air.
+- 2027-01-01T08:38Z i38-files: TEST image 38: menu, Ctrl+N and dock give a new window the front window's size, and both close orders restore the last size, on arm64 (local VM) and x86_64 (run 53102511466). Not seen installed: two open windows coming back at their own sizes after a restart; the M1 Air.
+- 2027-01-01T08:39Z The cases that are left on a test machine are on the list for image 39 (build/apps/image39-plan.md). The M1 Air steps stay with the Mac team.
+- 2027-01-01T10:06Z i39-files: checking Files and Software on TEST image 39 (run 53109605417, same tree as main 523e09fb31 but for task files), x86_64 hosted first.
+- 2027-01-01T10:47Z i39-files, TEST image 39 x86_64: sign-out and sign-in bring both windows back with folder, size and place (twice); new window size and both close orders pass (run 53126483119).
+  - Fails: after Quit (Ctrl+Q or the Files menu) the dock opens one Home window, and the saved rows are gone (4 times, runs 53123339157, 53124692306). The Files README says a quit keeps them.
+  - arm64 not run yet. Report: build/apps/image39-files.md.
+- 2027-01-01T10:48Z Image 39, x86_64: sign-out and sign-in bring both windows back with folder, size and place. A new window takes the size of the one in front, and both close orders keep the last closed size.
+  - After Quit the windows do not come back. That is a task of its own (T3033), and needs a word from Kit (T3032).
+- 2027-01-01T12:12Z Seen on the M1 Air with image 39: two windows of Files keep two sizes side by side. After Quit they do not come back (T3033), which is repaired in desktop 91; the rest of this check waits for image 41.
+- 2027-01-01T12:16Z i39-files, TEST image 39 arm64: same as x86_64. Sign-out and sign-in bring both windows back (twice), new window size and both close orders pass; after Quit one Home window (known, T3033).
+- 2027-01-01T12:17Z arm64 is checked on image 39 too, in a virtual Mac: after signing out and in, both windows of Files come back with their folder, size and place, twice. What is left is the return after Quit (T3033), on image 41.

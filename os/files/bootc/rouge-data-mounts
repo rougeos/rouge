@@ -9,6 +9,9 @@
 # filesystem is the one bootc's root setup mounted at /sysroot. These are the
 # only places outside the ESP where anything written persists (spec 21
 # section 2.6). Encryption of either is not built yet.
+# The two under /var/lib come after bootc-early-tmpfiles.service, which makes
+# /var/lib in the empty /var: systemd makes the folders above a mount point
+# itself, and the unit fails ("File exists") where one is made meanwhile.
 set -eu
 out="${1:-/run/systemd/generator}"
 # /proc/self/mountinfo: ... mountpoint ... - fstype source superopts
@@ -27,6 +30,7 @@ unit() {  # unit NAME WHERE SUBVOL OPTIONS DESCRIPTION
 [Unit]
 Description=$5
 Before=local-fs.target
+After=bootc-early-tmpfiles.service
 
 [Mount]
 What=${src}

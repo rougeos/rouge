@@ -237,6 +237,25 @@ test("a refused path is preserved, and a folder change needing a restart follows
   assert.deepEqual(state.page.restartNeeded, []);
 });
 
+test("a list that says which need a restart gives the note to a page opened anew, and takes it away", async (t) => {
+  const state = await open(t);
+  await act(async () => state.list({ ...tools, isRestartNeeded: true }));
+  assert.deepEqual(state.page.restartNeeded, ["a"]);
+  await act(async () => state.list({ ...tools, isRestartNeeded: false }));
+  assert.deepEqual(state.page.restartNeeded, []);
+});
+
+test("where the list says it, an earlier answer to a folder change does not keep the note", async (t) => {
+  const state = await open(t, { result: { kind: "done", isRestartNeeded: true } });
+  await act(async () => state.list({ ...tools, isRestartNeeded: false }));
+  await act(async () => state.page.setFolders(tools, ["/user/New"]));
+  await act(async () =>
+    state.list({ ...tools, folders: ["/user/New"], isRestartNeeded: false }),
+  );
+  assert.equal(state.writes.length, 1);
+  assert.deepEqual(state.page.restartNeeded, []);
+});
+
 test("a missing reply reads again without retrying or claiming it was saved", async (t) => {
   const state = await open(t, { result: { kind: "notKnown" } });
   const before = state.reads;

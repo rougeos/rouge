@@ -104,7 +104,7 @@ class Rows:
     def __init__(self, v, guest, judged, checks):
         self.v, self.guest, self.judged, self.checks = v, guest, judged, checks
         self.asked = 0
-        self.home = f"/home/{USER}/user"
+        self.home = f"/home/{USER}/files"
 
     # --- the machine's keyboard ---
 
