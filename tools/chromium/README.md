@@ -132,6 +132,16 @@ The package: 4,867 files, 757 MB unpacked, 212 MB compressed. The link of `chrom
 
 **Step 4 in all:** $43.41 for five paid runs, one of them failed ($5.83). The four that passed cost $37.58.
 
+### The built browser, started (2027-01-01)
+
+On free runners with Ubuntu 24.04, from the kept packages of the second builds: x86_64 (run 53096812683) and arm64 on an arm64 runner (run 53096814985). Both said `Chromium 159.0.8154.112`, and neither runner lacked a library. The page was written by the job; no name resolved, so nothing came from the network.
+
+- **Shown**, headless and in a window on a virtual display with drawing in software (looked at in the pictures): text, a picture, a heading changed by a script, and a 3-second VP9 video, which played in the window.
+- **Codecs**, as the browser answers `canPlayType`: plays VP8, VP9, AV1, MP3, Opus, Vorbis, FLAC, WAV; not H.264, HEVC, AAC, Theora. Only VP9 was really played.
+- **Sandbox:** its own, on; `--no-sandbox` was never given. The runner as it is stops it ("No usable sandbox!"), because Ubuntu 24.04 bars unprivileged user namespaces for a program without an AppArmor profile. With that bar lifted (`kernel.apparmor_restrict_unprivileged_userns=0`), the renderers ran with seccomp filtering and in user, process and network namespaces other than the browser's; the GPU process with seccomp. The SUID helper was not tried.
+
+Not tried: a real graphics card, Wayland, sound, our own system and its sandbox.
+
 ### Estimate for the whole browser, not measured
 
 Time = (compiles × mean + other steps × mean) ÷ processors + linking + 6 minutes to get ready and package. That is 43 processor-hours for x86_64 and 65 for arm64. It assumes a larger runner's processor is as fast as the free runner's and that all of them stay busy.
