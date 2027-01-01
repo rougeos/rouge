@@ -71,6 +71,11 @@ Which window comes forward (ours; `a` and `b`, with another app's window in fron
 - `.bring.pressed`: after a press in `b`, `bringForward` brings `a`. `.bring.again`: and then `b`, with no
   press since. `.bring.elsewhere`: while the person is in the other app it takes nothing from it: `b` asks
   for attention.
+- `.bring.order`: asked for one after the other in one go, the windows end in that order, the last with the
+  keyboard, also where that one is in front and has not heard yet that another was asked (T3057).
+  `.bring.order.no-press`: the same with no press since. `.bring.order.three`: three of them, the one in
+  front asked for last, and `.three.back`: first. `.bring.front`: asked for alone, the window in front
+  already is left as it is, and no press is spent.
 
 An app that ends with its last window (`plain`):
 
@@ -963,7 +968,45 @@ def comes_forward(work, side):
         wait_for(lambda: is_at("b"), 3, 0.02)
         judge_front("bring.pressed", "a", s.cmd("bring", id="a").get("isOpen"), True)
         judge_front("bring.again", "b", s.cmd("bring", id="b").get("isOpen"), True)
-        s.cmd("bring", id="a")
+        def order():
+            return [w["title"].removeprefix("Window ") for w in ask(side.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+
+        def press(id):
+            """The person's press in the window's bottom right corner, which none of the others covers."""
+            w = s.window(id)
+            side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
+
+        def judge_order(name, ids):
+            """`ids`, back to front, asked for in one go."""
+            ready = s.cmd("bring", ids=ids).get("isOpen")
+            came = wait_for(lambda: order()[-len(ids):] == ids and is_at(ids[-1]), 3, 0.01)
+            time.sleep(QUIET_S)
+            seen = {"ready": bool(ready), "order": order(), "state": state(), "wanted": ids}
+            judge(f"{at}.{name}", ready and came and seen["order"][-len(ids):] == ids and seen["state"]["keyboard"] == [ids[-1]], seen, s)
+
+        press("b")
+        s.rest("a", "b")
+        judge_order("bring.order", ["a", "b"])
+        judge_order("bring.order.no-press", ["a", "b"])
+
+        def tokens():
+            return sum("get_activation_token" in l for l in open(s.a.err_path, errors="replace"))
+
+        press("b")
+        time.sleep(QUIET_S)
+        before = tokens()
+        s.cmd("bring", id="b")
+        time.sleep(QUIET_S)
+        judge(f"{at}.bring.front", is_at("b") and tokens() == before, {"tokens": [before, tokens()], "state": state()}, s)
+
+        s.set("a", "b", "c")
+        s.rest("a", "b", "c")
+        judge_order("bring.order.three.back", ["c", "b", "a"])
+        press("a")
+        judge_order("bring.order.three", ["b", "c", "a"])
+        judge_order("bring.order.three.back-again", ["a", "c", "b"])
+        s.set("a", "b")
+        s.cmd("bring", ids=["b", "a"])
         wait_for(lambda: is_at("a"), 3, 0.02)
         ready = away()
         judge_front("bring.elsewhere", "other", ready and s.cmd("bring", id="b").get("isOpen") and not s.cmd("bring", id="gone").get("isOpen"), True, attention=["b"])
