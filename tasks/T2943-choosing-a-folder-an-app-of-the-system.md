@@ -1,11 +1,11 @@
 ---
 id: T2943
 title: Choosing a folder: an app of the system asks for one with the standard dialog
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T19:58Z
+updated: 2027-01-01T11:59Z
 parent: T2726
 ---
 
@@ -25,7 +25,7 @@ It can be built and used with a fake now. On a computer it works once the dialog
 - [x] Only a program outside a sandbox gets a real path; one inside is told so, and never gets a path that a service cannot use
 - [x] A window that closes, a second request and a dialog service that ends are handled, each with a check that was red before
 - [x] A fake for the canvas, a page in the docs, and Apps is told
-- [ ] Tried once from Settings on an image that has the dialogs
+- [x] Tried once from Settings on an image that has the dialogs
 
 ## Log
 
@@ -54,3 +54,7 @@ It can be built and used with a fake now. On a computer it works once the dialog
 - 2026-12-31T19:21Z assigned: kit-coordinator
 - 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
   - Left: tried once from Settings on image 38.
+- 2027-01-01T11:57Z Tried on the test PC with image 39: Settings, Environments, Add a Folder opens the folder dialog in front of Settings with the keyboard. The chosen folder was in the list, and Settings in front again.
+- 2027-01-01T11:59Z checked: Tried once from Settings on an image that has the dialogs
+- 2027-01-01T11:59Z Closed by the coordinator: seen working on the test PC with image 39 by the base system's coordinator, with the real programs.
+- 2027-01-01T11:59Z done

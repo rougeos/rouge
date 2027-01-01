@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T08:47Z
+updated: 2027-01-01T11:43Z
 parent: T103
 ---
 
@@ -21,8 +21,8 @@ The app is on kit/t103-land at 212fc81559, for desktop 90. Files opens documents
 
 ## Done when
 
-- [ ] The image builds Preview from the same revision as its framework and refuses a right that is not on its list, on arm64 and x86_64.
-- [ ] It is the default for image/jpeg, image/png and application/pdf where the person has not chosen another app.
+- [x] The image builds Preview from the same revision as its framework and refuses a right that is not on its list, on arm64 and x86_64.
+- [x] It is the default for image/jpeg, image/png and application/pdf where the person has not chosen another app.
 - [ ] On an installed image a double click in Files opens a picture and a PDF in it, and the file cannot be changed from there.
 
 ## Log
@@ -36,3 +36,6 @@ The app is on kit/t103-land at 212fc81559, for desktop 90. Files opens documents
   - A test opens a picture and a PDF as Files does, looks for them on the screen, and tries to change them from Preview's sandbox.
   - A trial image with it and one Home is being built and tested now.
 - 2027-01-01T08:47Z The image's test has a new row: while a picture or a PDF is open, the desktop's menu bar has Preview's name and then File and View, and no longer Preview's name once it is closed. The reader was tried on the test PC's desktop with another app in front; the row itself runs for the first time with the next trial of one Home.
+- 2027-01-01T11:43Z checked: The image builds Preview from the same revision as its framework and refuses a right that is not on its list, on arm64 and x86_64.
+- 2027-01-01T11:43Z checked: It is the default for image/jpeg, image/png and application/pdf where the person has not chosen another app.
+- 2027-01-01T11:43Z On main with image 40 (4699e2b22a). G7 is green: a picture and a PDF open in Preview as Files opens them, its menus are in the bar while it is in front, and its sandbox can only read the document. Left: a real double click in Files, seen on the test PC with image 40.

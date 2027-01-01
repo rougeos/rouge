@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:48Z
+updated: 2027-01-01T11:23Z
 parent: T385
 ---
 
@@ -42,3 +42,4 @@ Owner (2027-01-01): "Other thing to look into again: whether it's going to be ti
   - Long lists, the last open condition, are measured next, on the plain old and new versions.
 - 2027-01-01T10:45Z t3025-measure: begun. Read the upstream report; writing a small headless program of our own to time switching between long lists on 3df762515, fe9b5cfd5 and d76f10546, on hosted arm64 and x86_64.
 - 2027-01-01T10:48Z t3025-measure: program written (build/rune-measure-0101); first trial started on hosted arm64 (gh-53127732159) and x86_64.
+- 2027-01-01T11:23Z t3025-measure: first arm64 run (gh-53128578219) builds and runs all three versions; two gaps in the program (no typing, no second layout pass on a switch), fixed; full runs started on arm64 (gh-53131456466) and x86_64.
