@@ -1330,7 +1330,13 @@ def plain(work, side):
             w = s.window("b")
             side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
             wait_for(lambda: (s.window("b") or {}).get("focused"), 3, 0.02)
-            s.cmd("bring-close", id="a", ids=["b"])
+            # The desktop stands still until the window is gone, so that its answer comes after.
+            side.comp.send_signal(signal.SIGSTOP)
+            try:
+                s.cmd("bring-close", id="a", ids=["b"])
+                time.sleep(1)
+            finally:
+                side.comp.send_signal(signal.SIGCONT)
             gone = s.opened("b")
             time.sleep(1)
             judge(f"{at}.bring-then-close", gone and sorted(s.windows()) == ["Window b"] and s.alive(), {"windows": s.windows()}, s)
