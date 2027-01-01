@@ -203,3 +203,39 @@ test("T3037 a picture of another catalogue or another bundle replaces the held o
   assert.ok(icons().every((icon, i) => icon === images[i + 2]));
   assert.match(images[3].bundle, /Map1\/.*\/next$/);
 });
+
+// T3063: a press is down on a result while the results arrive anew. A click reaches a button only
+// when the one it went down on is still there at the release.
+async function pressed(t, name, read) {
+  const s = await open(t, name, undefined, read);
+  await s.watch("v1");
+  await s.list([source], "v1");
+  const row = () => s.screen.root.findAll(n => typeof n.type === "string" && n.props.role === "button" &&
+    (n.props["aria-label"] ?? n.props.label) === "Map 1")[0];
+  const down = row()._fiber.stateNode;
+  const release = async () => {
+    assert.ok(row()?._fiber.stateNode === down, "the row that was pressed is still there");
+    await act(() => (row().props.onPress ?? row().props.onClick)());
+  };
+  const opened = () => s.screen.root.findAllByType(AppTile).length === 0 && s.page()?.props["aria-label"] === "Map 1";
+  const edition = mark => [{ ...source, catalogue: { ...source.catalogue, mark } }];
+  return { s, row, release, opened, edition };
+}
+
+test("T3063 a press holds while a new edition of the catalogue replaces the results", async t => {
+  const importing = Promise.withResolvers();
+  const maps = (arch) => Array.from({ length: 3 }, (_, n) =>
+    ({ bundle: `app/org.example.Map${n}/${arch}/stable`, name: "Map " + n }));
+  const p = await pressed(t, "press-edition", async (from, arch) => {
+    if (from.catalogue.value.mark.value !== "edition") {
+      await importing.promise;
+    }
+    return maps(arch);
+  });
+  await p.s.watch("v2");
+  await p.s.list(p.edition("next"), "v2");
+  assert.ok(p.row(), "the results stay while the edition is read");
+  await act(async () => importing.resolve());
+  await p.release();
+  assert.ok(p.opened());
+});

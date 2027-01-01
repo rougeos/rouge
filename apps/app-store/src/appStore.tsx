@@ -500,7 +500,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                     )}
                     {count > 0 && <Grid>
                       {matches.slice(0, limit).map((firstApp, i) => i % columns === 0 && (
-                        <Pair key={firstApp.row?.indexKey ?? firstApp.id}>
+                        <Pair key={firstApp.id}>
                           {matches.slice(i, i + columns).map((app, j) => {
                             const job = jobs.find(job => job.id === app.id && job.source === app.source);
                             const currentState = stateOf(app);
@@ -516,7 +516,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                               : currentState === "installed" ? t`Installed` : undefined;
                             return (
                               <AppTile
-                                key={app.row?.indexKey ?? app.id}
+                                key={app.id}
                                 app={app}
                                 rank={section === "chart" || showsChart ? i + j + 1 : undefined}
                                 isBusy={!!job}
