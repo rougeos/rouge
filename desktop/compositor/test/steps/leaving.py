@@ -55,7 +55,7 @@ def leaves(hc, renderer, target, work, how):
         there("toplevel 300 200 33aa55")
         other("sync")
         time.sleep(0.3)
-        before = shown(hc.ask(ctl, {"cmd": "screenshot"}))
+        before = shown(hc.ask(ctl, {"cmd": "picture"}))
         hc.ask(ctl, {"cmd": "test_key", "code": HELD, "state": "pressed"})
         keys = count(there)
         say(before == ([OLD] if how == "open" else []) and keys == ((1, 0) if how == "open" else (0, 0)),
@@ -89,7 +89,7 @@ def leaves(hc, renderer, target, work, how):
 
         mapped = other("toplevel 300 200 c03090", 0.3)
         time.sleep(0.05)
-        picture = asked({"cmd": "screenshot"})
+        picture = asked({"cmd": "picture"})
         seen = shown(picture) if picture and picture.get("ok") else []
         say(NEW not in seen, f"a window that maps is not shown: {mapped}, seen {seen}")
         if how == "locked":
