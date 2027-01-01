@@ -15,6 +15,9 @@ ours whose windows say what has run in them (packages/components/test/app/export
 - `.follows` (T3007): with a menu of the bar's start open (the mark's, the name's, a title's), the pointer on
   another of the three opens that one, alone. `.follows-from-the-keys`: also where the keys opened it; a press
   switches, and on the open one's title closes. `.follows-held`: a press held goes along them too.
+- `.held-row` (T3019): a press held from a title to a row, also after other titles, runs the row once and closes the
+  menu, and the next press opens. `.held-row-system-menu`: so does a row of the system menu; `name-menu.held-row`:
+  and one of the menu under the name.
 - `.another-in-front`: another window comes to the front while a menu is open: it closes, and nothing runs.
   `.where-its-row-was`: nor by a press on that place at once. `.window-went`: so too where the window itself goes.
 - `.none`: a window without menus has its app's name alone.
@@ -205,9 +208,7 @@ def follows(d, w):
 
     ran = len(w.ran())
     # A press on the mark, held and dragged along the titles: each one's menu opens, and where it is let go on a
-    # title that menu stays. (A row chosen by the same press is not looked at here: on the bar no held press
-    # chooses a row, also among a MenuBar's own titles. The handle that the group's menus share for it:
-    # kit/packages/components/test/menuGroup.test.mjs.)
+    # title that menu stays. (A row chosen by the same press: `held_row`.)
     x, y = middle(d, MARK)
     button(d, x, y, "press")
     said = [("mark", becomes(d, "mark"))]
@@ -239,6 +240,67 @@ def follows(d, w):
     away = d.is_shut("Window a")
     check("app-menus.follows-held", all(one[1] is None for one in said) and shut and stayed and away_from is None and away and len(w.ran()) == ran,
           {"said": said, "shut": [shut, stayed], "let go on nothing": [away_from, away], "ran": w.ran()[ran:], "open": left_open(d)})
+
+
+def a_row(d, label):
+    """The row of the open menu that says this, also of the system menu and the name's."""
+    return next((n for n in walk(d.tree()) if n.get("label") == label and (n.get("role") or "") == "menuitem"), None)
+
+
+def holds_to(d, press, row, over=()):
+    """A press on `press`, held over the titles `over` and on to this row, and let go there. Whether the row was there."""
+    x, y = middle(d, left_id(d, press))
+    button(d, x, y, "press")
+    becomes(d, press)
+    for what in over:
+        point(d, *middle(d, left_id(d, what)))
+        becomes(d, what)
+    found = wait_for(lambda: a_row(d, row), 3, 0.01)
+    if not found:
+        button(d, x, y, "release")
+        return False
+    x, y = middle(d, found["id"])
+    point(d, x, y)
+    time.sleep(QUIET_S)
+    button(d, x, y, "release")
+    return True
+
+
+def held_row(d, w):
+    """A press held from a title to a row runs the row, and the menu is away (T3019)."""
+    settled(d)
+    ran = len(w.ran())
+    said = []
+    for press, over, row, runs in (("Text", (), "Bold", "a bold"), ("Edit", (), "Erase_All", "a erase"),
+                                    ("Edit", ("Text",), "Bold", "a bold"), ("mark", ("name", "Edit"), "Erase_All", "a erase")):
+        before = len(w.ran())
+        found = holds_to(d, press, row, over)
+        shut = d.is_shut("Window a")
+        wait_for(lambda: len(w.ran()) > before, 3, 0.02)
+        time.sleep(QUIET_S)
+        said.append((press, over, row, found and shut and w.ran()[before:] == [runs], w.ran()[before:], left_open(d)))
+        d.key(ESC)
+        d.is_shut("Window a")
+    # The press after such a one opens, and does not only close what was left.
+    opened = d.opens_menu("Text", "Bold")
+    d.key(ESC)
+    d.is_shut("Window a")
+    check("app-menus.held-row", all(one[3] for one in said) and opened and len(w.ran()) == ran + 4, {"said": said, "the next press opens": opened, "open": left_open(d)})
+
+    # The system menu's too: Settings, which here only says that it was started.
+    command, told = d.marks("com.rougeos.Settings")
+    d.install("com.rougeos.Settings", "Settings", command)
+    said = []
+    for press, over in (("mark", ()), ("Text", ("name", "mark"))):
+        if os.path.exists(told):
+            os.remove(told)
+        found = holds_to(d, press, "Settings…", over)
+        started = bool(found) and bool(wait_for(lambda: os.path.exists(told), 5, 0.02))
+        said.append((press, over, bool(found), started, left_open(d)))
+        d.key(ESC)
+        d.is_shut("Window a")
+        time.sleep(QUIET_S)
+    check("app-menus.held-row-system-menu", all(one[2] and one[3] and one[4] == [] for one in said), {"said": said})
 
 
 def along_the_bar(d, first, *then):
@@ -356,6 +418,7 @@ def an_app(d):
         check("app-menus.escape", shut and len(w.ran()) == 4, {"shut": shut, "ran": w.ran()})
 
         follows(d, w)
+        held_row(d, w)
         # (What has run up to here: how much of it was follows' does not matter from now on.)
         before = len(w.ran())
 
@@ -482,6 +545,23 @@ def name_menu(d):
         time.sleep(QUIET_S)
         check("name-menu.rows", rows == ["Hide Writer", "Hide Others", "Show All", "Quit Writer"] and d.titles() == []
               and becomes(a="there", b="there", c="there"), {"rows": rows, "windows": state()})
+
+        # The same by a press held from the name to the row (T3019).
+        settled(d)
+        x, y = middle(d, "menu-bar-app-menu-name")
+        button(d, x, y, "press")
+        row = wait_for(lambda: a_row(d, "Hide Writer"), 3, 0.01)
+        if row:
+            x, y = middle(d, row["id"])
+            point(d, x, y)
+            time.sleep(QUIET_S)
+        button(d, x, y, "release")
+        held = becomes(a="hidden", b="hidden", c="there")
+        check("name-menu.held-row", bool(row) and held, {"row": row, "windows": state()})
+        d.key(ESC)
+        front("Window c")
+        chooses("Once", "Show All")
+        becomes(a="there", b="there", c="there")
 
         front("Window b")
         d.hold(LOGO, KEY_M)
