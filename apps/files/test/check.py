@@ -659,14 +659,27 @@ def through_the_clipboard(account, bundle):
         key("ctrl+n")
         check("files-home.second-window", wait_for(lambda: len(app.inspect.call("window")["windows"]) == 2, 50),
               app.inspect.call("window")["windows"])
-        time.sleep(1)
+        second, = [window for window in app.inspect.call("window")["windows"] if window != first]
+
+        def shown():
+            tree = app.inspect.call("tree", surface=second)
+            listing = find(tree, "files-table-list") or {}
+            return ([item["id"].removeprefix("files-table-") for item in walk(listing) if item.get("role") == "row"],
+                    [item.get("id") for item in walk(tree) if "focused" in (item.get("states") or [])])
+
+        wait_for(lambda: "Guide.md" in shown()[0], 40)
+        opened = shown()
         key("ctrl+Up")
-        time.sleep(1)
+        wait_for(lambda: "Documents" in shown()[0], 40)
+        above = shown()
         key("ctrl+v")
         check("files-home.paste-second-window", wait_for(lambda: (home / "Guide.md").is_file()
               and (home / "Trip" / "plan.txt").is_file() and (home / "Trip" / "latest").is_symlink(), 60)
-              and os.readlink(home / "Trip" / "latest") == "plan.txt", os.listdir(home))
-        capture(app, "paste-second-window")
+              and os.readlink(home / "Trip" / "latest") == "plan.txt",
+              [opened, above, shown(), os.listdir(home), os.listdir(home / "Documents")])
+        app.inspect.idle(5, surface=second)
+        app.inspect.call("snapshot", path=str(KIT.parent / "build/ci-logs/files-home/paste-second-window.png"),
+                         surface=second)
         app.stop()
 
         # Files quit: the clipboard was its own, and nothing is kept of it (what the system does).
