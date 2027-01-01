@@ -1033,7 +1033,7 @@ def comes_forward(work, side):
             want = ([front], {behind: "blur", front: "focus"})
             if not came or told([behind, front]) != want:
                 wrong.append({"round": n, "front": front, "told": told([behind, front]), "state": state()})
-        judge(f"{at}.bring.told", not wrong, wrong[:3], s)
+        judge(f"{at}.bring.told", not wrong, {"wrong": wrong[:3]}, s)
 
         # The keyboard goes back and forth with nothing pressed in either window: each field takes
         # what is typed at once, and the app is told of the one that has it.
