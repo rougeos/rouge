@@ -1,10 +1,11 @@
 // A notice as it is drawn: its row made into words, in the language of this moment, with its app's
 // name and icon and what a press on it does.
 import { formatDate, formatTime, plural, select, t, type Text } from "@rouge-kit/intl";
+import { BUILT_SETTINGS_PAGES } from "@rouge-kit/apps";
 import type { AppIconFile } from "@rouge-kit/system";
 import { DiskText, diskName } from "@rouge-kit/system/disks";
 import type { NoticeCardAction } from "./noticeCard.tsx";
-import { CRITICAL, dataOf, type NoticeData, type NoticeKind, type NoticeRow } from "./rules.ts";
+import { CRITICAL, dataOf, settingsPageOf, type NoticeData, type NoticeKind, type NoticeRow } from "./rules.ts";
 
 //
 // Types.
@@ -134,6 +135,7 @@ export function noticeView(row: NoticeRow, names: ReadonlyMap<string, string>, i
       : [],
     isCritical: CRITICAL.has(row.kind),
     isUnread: row.isSeen === 0,
-    isOpenable: hasApp,
+    // One of the desktop's own that leads to Settings only on a computer that has Settings.
+    isOpenable: hasApp || (settingsPageOf(row.kind, BUILT_SETTINGS_PAGES) !== undefined && names.has("com.rougeos.Settings")),
   };
 }
