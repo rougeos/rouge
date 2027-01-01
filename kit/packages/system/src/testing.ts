@@ -381,7 +381,8 @@ export interface FakeEnvironmentsStart {
   readonly linkableApps?: readonly string[];
   /** Whether the person has Developer Mode on; not told where left out. */
   readonly isDeveloperModeOn?: boolean;
-  /** A service from before image 37: no images, no apps, no colors. `set` does not change it. */
+  /** A service from before image 37: no images, no apps, no colors, no `Watch`. `set` does not change
+   *  it. */
   readonly isOlder?: boolean;
 }
 
@@ -419,7 +420,8 @@ const FAKE_IMAGES: readonly EnvironmentImage[] = [
 const WIRE_CAUSES = { networkRestarted: "network_restarted", stoppedByPerson: "stopped_by_person", engineFailed: "engine_failed", other: "other" } as const;
 
 /** A stand-in for the environments service: it keeps the environments, their sessions, the links and
- *  the requests, and replaces the `requests` file at each change, as the service does. A new session
+ *  the requests, and at each change replaces the `requests` file and answers those that called
+ *  `Watch`, as the service does (`isOlder`: it has no `Watch`). A new session
  *  where the image is not ready starts the download (`fetching`, from 0 bytes) and is refused
  *  "preparing"; the test moves it on with `setSetup`. It asks nothing of dev mode or of the caller: a
  *  test that wants another end of a call takes it in `onCall` (`call.fail("Refused", { reason:
@@ -447,7 +449,15 @@ export async function startFakeEnvironments(
   let written = 0;
   let made = 0;
   let file = "";
+  /** Those that called `Watch` and are still there. */
+  const watchers = new Set<FakeCall>();
+  let changes = 0;
+  const told = () => {
+    changes++;
+    for (const watcher of watchers) watcher.progress({ change: changes });
+  };
   const changed = () => {
+    told();
     writeFileSync(`${file}.new`, String(++written));
     renameSync(`${file}.new`, file);
   };
@@ -485,10 +495,15 @@ export async function startFakeEnvironments(
     const isBadName = () => name === undefined || name.length === 0 || [...name].length > 64 || /\p{Cc}/u.test(name);
     /** The first folder that is refused, "" for none given. */
     const badFolder = () => (folders?.length ? folders.find((folder) => refusedFolders.includes(folder)) : "");
-    if (start.isOlder && ["Images", "Apps", "SetColor"].includes(call.method)) {
+    if (start.isOlder && ["Images", "Apps", "SetColor", "Watch"].includes(call.method)) {
       return call.write(`${JSON.stringify({ error: "org.varlink.service.MethodNotFound", parameters: { method: `com.rougeos.Environments.${call.method}` } })}\0`);
     }
     switch (call.method) {
+      case "Watch":
+        if (!call.isFollowed) return call.fail("BadRequest");
+        watchers.add(call);
+        void call.left.then(() => watchers.delete(call));
+        return call.progress({ change: changes });
       case "Images":
         return call.answer({ images: images.map(({ isDefault, ...one }) => ({ ...one, default: isDefault })) });
       case "Apps":
@@ -606,7 +621,9 @@ export async function startFakeEnvironments(
       put(environment, { setup });
       const word = (of: EnvironmentSetup) =>
         of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind === "fetching" && of.isWaitingForNetwork ? `${of.kind} offline` : of.kind;
+      // The bytes alone change what is answered, and not the file.
       if (word(one.setup) !== word(setup)) changed();
+      else told();
     },
   };
 }

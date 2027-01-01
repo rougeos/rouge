@@ -18,6 +18,7 @@
 //
 // No service, no file and no environment are ordinary. No app's, folder's and environment's name is in a
 // log line.
+import { changesOf } from "./environmentsChanges.ts";
 import { environmentsListOf } from "./environmentsList.ts";
 import { CLOCK, pause, retries, type Clock } from "./retry.ts";
 import { followStateFile, reread, type Followed } from "./stateFile.ts";
@@ -194,7 +195,8 @@ export type EnvironmentsRead =
 export interface DevelopmentEnvironments {
   /** All environments, read again at each change of the service's `requests` file, and about once a
    *  second while an image is being downloaded. Nothing is asked while nothing watches it. In a
-   *  sandbox the file is not there: read again with `refresh` when the window becomes active. */
+   *  sandbox the file is not there: the service says when to read (`Watch`). An older image has no
+   *  such word: there, read again with `refresh` when the window becomes active. */
   readonly list: OwnSource<EnvironmentsState>;
   /** As `EnvironmentLinks.refresh`. */
   readonly refresh: () => Promise<{ readonly isCurrent: boolean }>;
@@ -390,6 +392,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
     return result.kind === "failed" && result.error === METHOD_NOT_FOUND ? { kind: "unsupported" } : notRead(result);
   };
   const fetched = method("Fetch", () => ({}));
+  const changes = changesOf({ ...method("Watch", () => null), timeoutMs: Infinity }, clock);
   const following = new Set<Followed>();
   const listFollowing = new Set<Followed>();
   const rereadAll = () => reread([...following, ...listFollowing]);
@@ -458,11 +461,11 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 
   return {
     links: {
-      list: environmentsListOf("environments.links", file, () => readLinks(), following, clock),
+      list: environmentsListOf("environments.links", file, () => readLinks(), following, clock, changes),
       refresh: refreshOf(following),
     },
     developmentEnvironments: {
-      list: environmentsListOf("environments.list", file, () => readEnvironments(), listFollowing, clock),
+      list: environmentsListOf("environments.list", file, () => readEnvironments(), listFollowing, clock, changes),
       refresh: refreshOf(listFollowing),
     },
     developmentEnvironmentsService: {
