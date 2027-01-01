@@ -48,7 +48,8 @@ use std::time::{Duration, Instant};
 
 /// The one place that names the images a new environment can start from: the
 /// header line, a line `ID IMAGE NAME` for each, in the order to show them, and
-/// one line `default ID`. IMAGE is the full name with its registry.
+/// one line `default ID`. IMAGE is the full name with its registry. A line
+/// `past IMAGE NAME` keeps the name of one that is no longer offered.
 pub const NAMED: &str = "/usr/share/rouge-environments/image";
 const HEADER: &str = "rouge-environment-image 2";
 /// Where the network's service says what the line is.
@@ -92,6 +93,13 @@ pub struct Image {
     pub default: bool,
 }
 
+/// An image that was offered once: what environments made from it are called by.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Past {
+    pub name: String,
+    pub image: String,
+}
+
 fn is_image(name: &str) -> bool {
     let plain = !name.starts_with('-') && !name.chars().any(|c| c.is_control() || c.is_whitespace());
     // With its registry: a short name would be looked for wherever Podman likes.
@@ -99,16 +107,20 @@ fn is_image(name: &str) -> bool {
     plain && registry.is_some_and(|r| r == "localhost" || r.contains(['.', ':']))
 }
 
-/// The list in the file's text. Strict: anything that is not as said above is
-/// an error, and so is a list without exactly one default.
-fn listed(text: &str) -> Res<Vec<Image>> {
+fn is_name(name: &str) -> bool {
+    name == name.trim() && !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control)
+}
+
+/// The list in the file's text, and the images of before. Strict: anything that
+/// is not as said above is an error, and so is a list without exactly one default.
+fn listed(text: &str) -> Res<(Vec<Image>, Vec<Past>)> {
     let mut lines = text.lines();
     if lines.next() != Some(HEADER) {
         return Err(format!("line 1 is not \"{HEADER}\""));
     }
-    let (mut found, mut default): (Vec<Image>, Option<&str>) = (Vec::new(), None);
+    let (mut found, mut past, mut default): (Vec<Image>, Vec<Past>, Option<&str>) = (Vec::new(), Vec::new(), None);
     for line in lines.filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let wrong = || format!("not \"ID IMAGE NAME\" or one \"default ID\": {line:?}");
+        let wrong = || format!("not \"ID IMAGE NAME\", \"past IMAGE NAME\" or one \"default ID\": {line:?}");
         if let Some(id) = line.strip_prefix("default ") {
             if default.replace(id).is_some() {
                 return Err("two default lines".into());
@@ -119,25 +131,39 @@ fn listed(text: &str) -> Res<Vec<Image>> {
         let (Some(id), Some(image), Some(name)) = (words.next(), words.next(), words.next()) else {
             return Err(wrong());
         };
+        if id == "past" {
+            if !is_image(image) || !is_name(name) || past.iter().any(|i| i.image == image) || past.len() == IMAGES {
+                return Err(wrong());
+            }
+            past.push(Past { name: name.into(), image: image.into() });
+            continue;
+        }
         let is_id = id.starts_with(|c: char| c.is_ascii_lowercase())
             && id.len() <= 32
             && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
             && id != "default";
-        let is_name = name == name.trim() && !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control);
-        if !is_id || !is_image(image) || !is_name || found.iter().any(|i| i.id == id) || found.len() == IMAGES {
+        if !is_id || !is_image(image) || !is_name(name) || found.iter().any(|i| i.id == id) || found.len() == IMAGES {
             return Err(wrong());
         }
         found.push(Image { id: id.into(), name: name.into(), image: image.into(), default: false });
     }
     let chosen = found.iter_mut().find(|i| Some(i.id.as_str()) == default);
     chosen.ok_or("no default line that names an entry")?.default = true;
-    Ok(found)
+    if let Some(both) = past.iter().find(|p| found.iter().any(|i| i.image == p.image)) {
+        return Err(format!("offered and past: {}", both.image));
+    }
+    Ok((found, past))
 }
 
-/// The images to choose from, in the order to show them.
-pub fn images() -> Res<Vec<Image>> {
+/// The images to choose from, in the order to show them, and those of before.
+pub fn images_and_past() -> Res<(Vec<Image>, Vec<Past>)> {
     let text = std::fs::read_to_string(NAMED).map_err(|e| format!("{NAMED}: {e}"))?;
     listed(&text).map_err(|e| format!("{NAMED}: {e}"))
+}
+
+/// The images to choose from.
+pub fn images() -> Res<Vec<Image>> {
+    images_and_past().map(|(images, _)| images)
 }
 
 /// The full name of the entry `id`, or of the default where none is asked for.
@@ -992,7 +1018,8 @@ mod tests {
 
     #[test]
     fn the_list_has_ids_names_and_exactly_one_default() {
-        let of = |text: &str| listed(&format!("{HEADER}\n{text}"));
+        let both = |text: &str| listed(&format!("{HEADER}\n{text}"));
+        let of = |text: &str| both(text).map(|(images, _)| images);
         let two = "# why\ndebian quay.io/a/d:1 Debian 1\nfedora 127.0.0.1:5000/f Fedora\n";
         let list = of(&format!("{two}default fedora\n")).unwrap();
         assert_eq!(list.iter().map(|i| (&*i.id, &*i.name, i.default)).collect::<Vec<_>>(),
@@ -1006,6 +1033,11 @@ mod tests {
         assert_eq!(chosen(Some("debian")).as_deref(), Some("quay.io/a/d:1"));
         assert_eq!(chosen(Some("ubuntu")), None);
         assert_eq!(chosen(Some("")), None);
+        // One of before has a name, and is not among those to choose from.
+        let (list, past) = both("d a.io/new:1 D 1\npast a.io/old:1 D 1\npast b.io/old E 2\ndefault d\n").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(past.iter().map(|p| (&*p.image, &*p.name)).collect::<Vec<_>>(), [("a.io/old:1", "D 1"), ("b.io/old", "E 2")]);
+        assert_eq!(of_list(list, Some("past")), None);
         for bad in [
             "".into(),
             "default debian\n".into(),
@@ -1022,6 +1054,11 @@ mod tests {
             "d a.io/x Bell\u{7}\ndefault d\n".into(),
             "D a.io/x Upper\ndefault D\n".into(),
             "default a.io/x Reserved\n".into(),
+            "past a.io/x Reserved\ndefault past\n".into(),
+            "d a.io/x N\npast a.io/x Offered too\ndefault d\n".into(),
+            "d a.io/x N\npast a.io/y Y\npast a.io/y Twice\ndefault d\n".into(),
+            "d a.io/x N\npast a.io/y\ndefault d\n".into(),
+            "d a.io/x N\npast library/y No registry\ndefault d\n".into(),
             (0..=IMAGES).map(|i| format!("i{i} a.io/x N\n")).collect::<String>() + "default i0\n",
         ] {
             assert!(of(&bad).is_err(), "{bad:?}");

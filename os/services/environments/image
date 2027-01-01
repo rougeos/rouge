@@ -7,4 +7,8 @@ rouge-environment-image 2
 debian ghcr.io/rougeos/rouge-toolbox-debian:13 Debian 13
 ubuntu ghcr.io/rougeos/rouge-toolbox-ubuntu:26.04 Ubuntu 26.04 LTS
 fedora ghcr.io/rougeos/rouge-toolbox-fedora:45 Fedora 45
+# What was offered before image 44: for the name of an environment made from one.
+past mcr.microsoft.com/devcontainers/base:trixie Debian 13
+past mcr.microsoft.com/devcontainers/base:resolute Ubuntu 26.04 LTS
+past registry.fedoraproject.org/fedora-toolbox:45 Fedora 45
 default debian
