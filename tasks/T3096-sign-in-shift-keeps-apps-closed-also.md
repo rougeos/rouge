@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T20:22Z
+updated: 2027-01-01T21:48Z
 parent: T3092
 ---
 
@@ -40,3 +40,4 @@ Found by OS while bringing that piece up to date. It is wanted on main before im
 - 2027-01-01T19:45Z checked: Everything else that asks whether this is a sign-in is looked at for the same
 - 2027-01-01T19:46Z Read by the coordinator at c765824980, every line: no condition of what opens the lock is changed. Joined into desktop 94. To be seen with the real account service on image 44
 - 2027-01-01T20:22Z Desktop 94's whole desktop run is green on both processors, with the new cases of Shift (53192874973)
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T20:30Z
+updated: 2027-01-01T21:48Z
 ---
 
 ## Goal
@@ -51,3 +51,4 @@ Found by Apps while building Copy and Paste in Files (T3072).
   - On macOS a written copy does not keep holes; the docs say so
   - Apps: Files' folder copy should call copyAttributes and set no folder mode itself, and read notKept
 - 2027-01-01T20:30Z The whole run on both processors and on macOS is read by the coordinator: no red. The three rules that go beyond the brief are accepted, as each makes a copy stricter and none more open. Lands with desktop 94
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
