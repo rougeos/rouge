@@ -1097,6 +1097,34 @@ def pasted_now(box, name):
     return (box.read(name) or b"").decode("utf-8", "replace").strip()
 
 
+def clear_history(box):
+    """Edit, Clear History takes what has scrolled off the screen; the screen itself stays."""
+    box.measure()
+    box.script("r", "for i in $(seq 100 250); do echo row-$i; done\n")
+    box.line(". ./r")
+    time.sleep(2)
+    before = [l.rstrip() for l in box.history("before-clear")]
+    if not check("menus: before Clear History the history holds the first row", "row-100" in before, before[:4]):
+        return
+    into_shell(box)
+    if not pick(box, 4, 3, "edit-clear", 4):
+        return
+    box.v.run(f"rm -f {box.folder}/cl")
+    box.line(":>cl")
+    time.sleep(0.8)
+    kept = box.read("cl") is not None
+    if not kept:
+        into_shell(box)
+    after = [l.rstrip() for l in box.history("after-clear")]
+    check("menus: Edit, Clear History in the bar empties the history; the keyboard stays",
+          kept and "row-100" not in after and "row-250" in after, (kept, len(before), len(after), after[:4]))
+
+
+def menus39(box):
+    box.start_terminal()
+    menus(box)
+
+
 def menus(box):
     """T2981 and T507: the bar's menus and the menu over the shell."""
     drag_to(box, 800, 520)
@@ -1124,35 +1152,24 @@ def menus(box):
         if marked(box, "from-the-bar") and pick(box, 4, 0, "edit-copy", 4):
             got = pasted_now(box, "mc")
             check("menus: Edit, Copy in the bar copies the selection; the keyboard stays", got == "from-the-bar", got)
-        box.line("echo keep-one; echo keep-two")
-        if pick(box, 4, 3, "edit-clear", 4):
-            box.v.run(f"rm -f {box.folder}/cl")
-            box.line(":>cl")
-            time.sleep(0.8)
-            kept = box.read("cl") is not None
-            if not kept:
-                into_shell(box)
-            lines = box.history("cleared")
-            check("menus: Edit, Clear History in the bar empties the history; the keyboard stays",
-                  kept and "keep-one" not in [l.rstrip() for l in lines], (kept, lines[:6]))
+        clear_history(box)
     # Another app in front, and back.
     box.launch(SETTINGS, "settings")
     time.sleep(2)
     other = bar(box, "bar-settings")
     check("menus: with another app in front the bar holds that app's menus", other != words and len(other) != 5, (words, other))
-    box.v.run(f"{box.mgr} flatpak kill {SETTINGS} 2>&1")
-    time.sleep(3)
-    f = box.frame()
-    if f:
-        box.click(f["x"] + f["width"] // 2, f["y"] + f["height"] - 40)
-        time.sleep(1)
+    # Settings' window closed as a person closes it; Terminal's is then the one in front.
+    box.chord("ctrl", "w")
+    closed = wait_for(lambda: not box.windows(SETTINGS), 20, 1)
+    say("Settings closed by Control-W", closed)
+    time.sleep(2)
     back = bar(box, "bar-back")
     check("menus: Terminal in front again, its menus are back", len(back) == 5, back)
     box.chord("meta_l", "spc")
     time.sleep(1.5)
-    box.type("clear history")
+    box.type("new tab")
     time.sleep(2)
-    box.shot("launcher-clear-history")
+    box.shot("launcher-new-tab")
     box.chord("esc")
     time.sleep(1)
     context(box)
@@ -1291,7 +1308,7 @@ def all39(box):
             box.shot(f"failed-{step.__name__}")
 
 
-PARTS = {"all39": all39, "early": early, "behind": behind_drags, "joined": joined_part, "reopen": lambda box: close_midway(box, True), "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
+PARTS = {"menus39": menus39, "all39": all39, "early": early, "behind": behind_drags, "joined": joined_part, "reopen": lambda box: close_midway(box, True), "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
 
 
 class Scrub:
