@@ -1698,8 +1698,9 @@ mod undrawn_tests {
         rune::credentials::scoped_headless(|| {
             let mut rt = open();
             rt.frame(0.0);
-            rt.a11y_activate("undrawn");
-            let sent = rt.a11y_update().expect("the first tree");
+            let mut client = rune_runtime::runtime::semantic::AccessibilityLink::new();
+            client.activate();
+            let sent = client.service(&mut rt, "undrawn").expect("the first tree");
             let line = sent.nodes.iter().find(|(_, n)| n.role() == Role::TextRun).expect("the field's line").0;
             let field = sent.nodes.iter().find(|(_, n)| n.children().contains(&line)).expect("the field").0;
             // The field moves past the boxes of the last frame.
