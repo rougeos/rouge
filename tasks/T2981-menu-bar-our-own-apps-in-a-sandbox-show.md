@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T05:30Z
+updated: 2027-01-01T07:52Z
 parent: T741
 ---
 
@@ -24,10 +24,10 @@ T2300 is the same for apps from the store, made with other toolkits. This task i
 
 ## Done when
 
-- [ ] An app of ours in a real sandbox shows its menus in the bar, and an item chosen there runs, seen on both processors
+- [x] An app of ours in a real sandbox shows its menus in the bar, and an item chosen there runs, seen on both processors
 - [ ] Its commands are found in the launcher while it is in front
-- [ ] An app in a sandbox cannot say menus for another app's window, and cannot read or press another app's menus: each tried and refused
-- [ ] Both outside readings of the compositor's opening are read and judged before it lands
+- [x] An app in a sandbox cannot say menus for another app's window, and cannot read or press another app's menus: each tried and refused
+- [x] Both outside readings of the compositor's opening are read and judged before it lands
 - [ ] Seen on an image: Terminal, Edit, Clear History
 
 ## Log
@@ -49,3 +49,7 @@ T2300 is the same for apps from the store, made with other toolkits. This task i
 - 2027-01-01T05:29Z The repairs are green on both processors, the sandbox script included (its launcher-start check left out; the part launcher-commands passes it). Pushed on kit/sandbox-menus, ready for the coordinator to take.
 - 2027-01-01T05:30Z Coordinator: all green on both processors, also by hand in a real Flatpak sandbox (gh-53093208158, gh-53093211546). That check leaves out the start of an app from the launcher, which another check covers and which passes there. Whole runs of the small build are going. Left: the image with the base's lines (39).
 - 2027-01-01T05:30Z assigned: kit-coordinator
+- 2027-01-01T07:52Z checked: An app of ours in a real sandbox shows its menus in the bar, and an item chosen there runs, seen on both processors
+- 2027-01-01T07:52Z checked: An app in a sandbox cannot say menus for another app's window, and cannot read or press another app's menus: each tried and refused
+- 2027-01-01T07:52Z checked: Both outside readings of the compositor's opening are read and judged before it lands
+- 2027-01-01T07:52Z On main in the small build after the 89th (58d9383cfd), green on both processors. Left: its commands in the launcher, and Terminal's Edit, Clear History, both seen on image 39 with the base's lines.

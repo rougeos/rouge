@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T05:52Z
+updated: 2027-01-01T06:21Z
 parent: T2983
 ---
 
@@ -47,3 +47,4 @@ Coordinate exact paths and cutover timing with OS (T2983) and Apps:
 - 2027-01-01T05:49Z Head a90f14213c. Framework parts (dialogs, folders, dock, file requests) green on arm64 gh-53094190224 and x86_64 gh-53094200585; kit-core, portal and compositor greeter checks in gh-53088092109 and gh-53088102073. Not a whole workflow run: to be joined with the base's and the apps' halves.
 - 2027-01-01T05:52Z Coordinator: our half is read and accepted, and joined onto the small build after the 89th: kit/joint-90k, 33869c726e. Quick checks pass but for three tests of Files and Settings, which still have the old folder name and change with Apps' half. The base system's coordinator makes the joint branch of the three halves.
 - 2027-01-01T05:52Z assigned: kit-coordinator
+- 2027-01-01T06:21Z The launchers' check said the old sentence (only what is in Home); repaired on kit/joint-90k, 9823dbb1e5. Parts launchers and launches pass on arm64 (gh-53098491940): 214 checks, 4 not judged on that runner. The joined head of framework and apps is kit/apps-90, 7c06c93ecd; the whole runs start after the small build has landed.

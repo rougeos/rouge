@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T06:10Z
+updated: 2027-01-01T07:14Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1656
@@ -56,3 +56,4 @@ Lean: 1
 - 2027-01-01T06:09Z asked: Where do we build our changes to Chromium while we try them out? Today every try is a whole build: 52 minutes and $8.42. What a build leaves behind turned out to be small, 11 to 14 GB, so it can be kept and used again. I lean to the first. It rents nothing, and the trial shows within a day whether it works. If it does not, or if we come to more than about three tries an hour, the machine by the hour is next. (1: Keep the finished build online and go on with the machine we have: a trial of about $10, then about $1 to $2.50 a try, at most $100 in the first month; 2: Rent a large machine by the hour: $3.45 an hour while it runs, about $24 a month for its disk, a new account; 3: Rent a small machine by the month: 259 euros a month and 129 once, slower)
 - 2027-01-01T06:10Z A correction to the last item: how the pages are shut in is the plan's own proposal (A+, section 3 of the web engine's plan), not yet a decision of its own. D255 is the one that says web pages run in a program beside the app.
 - 2027-01-01T06:10Z priority: high
+- 2027-01-01T07:14Z A hard requirement from the owner (T3006): over a page of our own Chromium every cursor is one of ours, at the right size and point, and a page's own picture is shown truly.

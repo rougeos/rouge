@@ -1,11 +1,11 @@
 ---
 id: T2998
 title: Kit: a second double click in a row opens an item again and again (Table, IconGrid)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T05:12Z
+updated: 2027-01-01T07:52Z
 parent: T2992
 ---
 
@@ -19,7 +19,7 @@ Suggested: open on a count of 2 only, so a longer run of clicks opens once.
 
 ## Done when
 
-- [ ] Four quick clicks on a row or an icon call onOpen once
+- [x] Four quick clicks on a row or an icon call onOpen once
 
 ## Log
 
@@ -32,3 +32,9 @@ Suggested: open on a count of 2 only, so a longer run of clicks opens once.
   - Not changed: the compositor's title bar pairs presses, so four quick presses zoom and unzoom; left for the coordinator to judge.
 - 2027-01-01T05:12Z Coordinator: read and joined into the small build after the 89th (kit/joint-89b). The icon grid's own window check runs with that build's whole run.
 - 2027-01-01T05:12Z assigned: kit-coordinator
+- 2027-01-01T07:52Z checked: Four quick clicks on a row or an icon call onOpen once
+- 2027-01-01T07:52Z done
+
+## Result
+
+On main in the small build after the 89th (58d9383cfd). Four quick presses open once, in a table, a list and an icon grid; the grid's check ran in the whole run and passes. The compositor's title bar still pairs presses, so four quick ones zoom and zoom back.

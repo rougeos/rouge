@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T05:14Z
+updated: 2027-01-01T07:52Z
 parent: T625
 ---
 
@@ -44,3 +44,4 @@ The dialog has its look and is used for links (T2658). Nothing calls it for a fi
 - 2027-01-01T05:13Z checked: Only the apps that are allowed to may have the dialog shown, and it stands above the window that asked
 - 2027-01-01T05:14Z Coordinator: read whole, looked at the pictures, and joined into the small build after the 89th (kit/joint-89b). Left: with Files' half by Apps, on the image (T2992). The apps that do not list the kind are T2996.
 - 2027-01-01T05:14Z assigned: kit-coordinator
+- 2027-01-01T07:52Z On main in the small build after the 89th (58d9383cfd), green on both processors. Left: Files' half (T2992), and seen on image 39.

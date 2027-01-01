@@ -1,11 +1,11 @@
 ---
 id: T2997
 title: Kit: a double click on a row of a plain List opens it
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T05:23Z
+updated: 2027-01-01T07:52Z
 parent: T2992
 ---
 
@@ -19,8 +19,8 @@ Smallest case: `<List items={items} selectionMode="multiple" selected={selected}
 
 ## Done when
 
-- [ ] A plain List calls onOpen on a double press, and offers Open to assistive technology
-- [ ] Return stays the window's
+- [x] A plain List calls onOpen on a double press, and offers Open to assistive technology
+- [x] Return stays the window's
 
 ## Log
 
@@ -32,3 +32,10 @@ Smallest case: `<List items={items} selectionMode="multiple" selected={selected}
   - Not checked: a double tap by touch, a screen reader on a real desktop, Files' Columns view itself.
 - 2027-01-01T05:23Z Coordinator: read and joined into the small build after the 89th (kit/joint-89b). Left: seen in Files' Columns view, by Apps.
 - 2027-01-01T05:23Z assigned: kit-coordinator
+- 2027-01-01T07:52Z checked: A plain List calls onOpen on a double press, and offers Open to assistive technology
+- 2027-01-01T07:52Z checked: Return stays the window's
+- 2027-01-01T07:52Z done
+
+## Result
+
+On main in the small build after the 89th (58d9383cfd), green on both processors. A plain List has onOpen and isOpenable, and offers Open to assistive technology. Return stays the window's. Left to Apps: the Columns view of Files uses it.
