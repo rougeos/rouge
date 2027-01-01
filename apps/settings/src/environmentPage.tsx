@@ -23,7 +23,7 @@ import { EnvironmentDownload } from "./environmentDownload.tsx";
 import { EnvironmentFolders } from "./environmentFolders.tsx";
 import { EnvironmentStopDialog } from "./environmentStopDialog.tsx";
 import { EnvironmentStopRow } from "./environmentStopRow.tsx";
-import { endsSomething, whatStops } from "./environmentStop.ts";
+import { whatStops } from "./environmentStop.ts";
 import { setupSummary } from "./environmentSetup.ts";
 import { SettingsPage } from "./settingsPage.tsx";
 import { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
@@ -259,10 +259,9 @@ export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
                 <EnvironmentStopRow
                   name={environmentName}
                   state={stopState}
-                  isAsked={endsSomething(ending)}
                   isDisabled={isBusy}
                   testID={`${testID}-stop`}
-                  onStop={() => (endsSomething(ending) ? setAsking(true) : stop(item.id))}
+                  onStop={() => setAsking(true)}
                 />
               )}
             </EnvironmentFolders>
@@ -345,7 +344,7 @@ export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
           </Section>
         )}
       </SettingsPage>
-      {isAsking && item?.isRestartNeeded && environmentName && ending && endsSomething(ending) && (
+      {isAsking && item?.isRestartNeeded && environmentName && ending && (
         <EnvironmentStopDialog
           name={environmentName}
           ending={ending}

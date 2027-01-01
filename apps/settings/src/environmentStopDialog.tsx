@@ -1,4 +1,4 @@
-// T3016. The question before stopping an environment where something would end.
+// T3016. The question before stopping an environment. It names what it can, and claims no more.
 import type { FC } from "react";
 import { Dialog } from "@rouge-kit/components";
 import { plural, t } from "@rouge-kit/intl";
@@ -31,6 +31,7 @@ export const EnvironmentStopDialog: FC<EnvironmentStopDialogProps> = (props) => 
   const { shells, apps } = ending;
   const count = apps?.length;
   const app = apps?.[0];
+  const canName = shells > 0 || !!count;
 
   return (
     <Dialog
@@ -40,7 +41,8 @@ export const EnvironmentStopDialog: FC<EnvironmentStopDialogProps> = (props) => 
         t.string`${name} will stop.`,
         shells > 0 &&
           t.string`${plural(shells, { one: "# shell will end, with what runs in it.", other: "# shells will end, with what runs in them." })}`,
-        apps === undefined && t.string`Commands that linked apps run there will stop.`,
+        !canName && t.string`Programs that still run there will stop.`,
+        canName && apps === undefined && t.string`Commands that linked apps run there will stop.`,
         count === 1 && t.string`Commands that ${app} runs there will stop.`,
         count !== undefined &&
           count > 1 &&

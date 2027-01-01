@@ -1,6 +1,7 @@
 // T3016. What stopping an environment ends, as far as Settings can tell: its shells, and the linked
-// apps that are open and run their commands there (the first environment of a link, D457). The
-// service says nothing of other programs left running in it.
+// apps that are open and run their commands there (the first environment of a link, D457). It asks
+// before every stop: the service wants a restart where something is there that Settings cannot name
+// (T2986), such as a server left in the background.
 import type { SettingsEnvironment } from "./useEnvironments.ts";
 import type { EnvironmentLinksController } from "./useEnvironmentLinks.ts";
 
@@ -27,9 +28,4 @@ export function whatStops(
           ? []
           : undefined,
   };
-}
-
-/** Whether to ask before stopping. */
-export function endsSomething({ shells, apps }: Ending) {
-  return shells > 0 || apps === undefined || apps.length > 0;
 }

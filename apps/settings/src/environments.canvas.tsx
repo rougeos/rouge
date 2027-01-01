@@ -165,6 +165,13 @@ const FailedSample: FC = () => {
     selected="development" />;
 };
 
+const QuestionSample: FC = () => {
+  const { runs } = useKnobs({ runs: knob("shellsAndApp", ["shellsAndApp", "backgroundOnly"]) });
+  const isBackground = runs === "backgroundOnly";
+  return <Sample key={runs} environments={[isBackground ? { ...CHANGED, sessions: [] } : CHANGED]} selected="website"
+    apps={isBackground ? APPS : OPEN_APPS} isInitiallyAsking />;
+};
+
 //
 // Entries.
 //
@@ -192,9 +199,7 @@ export const FoldersWaiting = entry("Folder changes waiting", () => (
   <Sample environments={[CHANGED]} selected="website" apps={OPEN_APPS} />
 ), moving);
 
-export const StopQuestion = entry("Question before stopping", () => (
-  <Sample environments={[CHANGED]} selected="website" apps={OPEN_APPS} isInitiallyAsking />
-), moving);
+export const StopQuestion = entry("Question before stopping", () => <QuestionSample />, moving);
 
 export const Stopping = entry("Stopping", () => (
   <Sample environments={[CHANGED]} selected="website" apps={OPEN_APPS}

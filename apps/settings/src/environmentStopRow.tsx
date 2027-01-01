@@ -13,8 +13,6 @@ interface EnvironmentStopRowProps {
   readonly name: string;
   /** Undefined before a press. */
   readonly state: EnvironmentStopRequest["state"] | undefined;
-  /** A press asks first. */
-  readonly isAsked: boolean;
   readonly isDisabled: boolean;
   readonly testID: string;
   readonly onStop: () => void;
@@ -31,7 +29,7 @@ interface EnvironmentStopRowProps {
 //
 
 export const EnvironmentStopRow: FC<EnvironmentStopRowProps> = (props) => {
-  const { name, state, isAsked, isDisabled, testID, onStop } = props;
+  const { name, state, isDisabled, testID, onStop } = props;
 
   if (state === "stopping") {
     return (
@@ -68,17 +66,7 @@ export const EnvironmentStopRow: FC<EnvironmentStopRowProps> = (props) => {
         testID={`${testID}-button`}
         onPress={onStop}
       >
-        {state === "failed" ? (
-          isAsked ? (
-            <Tr>Try Again…</Tr>
-          ) : (
-            <Tr>Try Again</Tr>
-          )
-        ) : isAsked ? (
-          <Tr>Stop…</Tr>
-        ) : (
-          <Tr>Stop</Tr>
-        )}
+        {state === "failed" ? <Tr>Try Again…</Tr> : <Tr>Stop…</Tr>}
       </Button>
     </SectionRow>
   );
