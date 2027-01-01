@@ -87,7 +87,10 @@ try {
     });
   }
   await picture("empty");
-  for (const id of ["files", "software", "notes", "terminal", "preview", "taskManager"]) {
+  // Terminal is on the desktop only with a module that has the terminal's engine.
+  const hasTerminal = !!(await node("dock-terminal"));
+  console.log(`terminal's engine: ${hasTerminal ? "yes" : "no, Terminal is left out"}`);
+  for (const id of ["files", "software", "notes", ...(hasTerminal ? ["terminal"] : []), "preview", "taskManager"]) {
     await check(`open.${id}`, async () => {
       await click(`dock-${id}`);
       await sleep(800);
@@ -144,8 +147,9 @@ try {
   });
   await check("launcher.starts", async () => {
     await click("dock-launcher");
-    await click("launcher-terminal");
-    return !(await node("launcher")) && (await isFront("terminal"));
+    const last = hasTerminal ? "terminal" : "preview";
+    await click(`launcher-${last}`);
+    return !(await node("launcher")) && (await isFront(last));
   });
 
   await check("column.open", async () => {

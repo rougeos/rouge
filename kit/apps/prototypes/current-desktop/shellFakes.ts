@@ -130,7 +130,7 @@ export const barFakes = (desktop: CurrentDesktopController): readonly Fake[] => 
 
 export const dockFakes = (desktop: CurrentDesktopController): readonly Fake[] => {
   const { front, windows, open, close, minimize, setLauncherOpen, isLauncherOpen } = desktop;
-  const apps = DESKTOP_APPS.map((app): DockApp => ({
+  const apps = desktop.apps.map((app): DockApp => ({
     id: app.id, name: app.name, icon: app.icon, condition: windows.some(window => window.id === app.id) ? "running" : "closed",
     isKept: true, isSystem: true, isInFront: front === app.id, state: undefined, windows: [],
   }));
@@ -162,7 +162,7 @@ export const dockFakes = (desktop: CurrentDesktopController): readonly Fake[] =>
 export const launcherFakes = (desktop: CurrentDesktopController): readonly Fake[] => [
   ...ICONS,
   fake(useLauncherApps, () => ({
-    apps: DESKTOP_APPS.toSorted((a, b) => a.name.localeCompare(b.name)).map(({ id, name, icon }) => ({ id, name, icon })),
+    apps: desktop.apps.toSorted((a, b) => a.name.localeCompare(b.name)).map(({ id, name, icon }) => ({ id, name, icon })),
     failed: undefined,
     start: app => desktop.open(app.id as DesktopAppId),
   })),

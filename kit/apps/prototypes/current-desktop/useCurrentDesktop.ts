@@ -2,7 +2,8 @@
 // launcher and the Control Center are open. Only what a showcase needs, not what a compositor does.
 import { useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { DESKTOP_APPS, type DesktopAppId } from "./desktopApps.ts";
+import { DESKTOP_APPS, type DesktopAppId, type DesktopAppInfo } from "./desktopApps.ts";
+import { useTerminalEngine } from "./useTerminalEngine.ts";
 
 //
 // Types.
@@ -17,6 +18,8 @@ export interface OpenWindow {
 }
 
 export interface CurrentDesktopController {
+  /** Those that can be opened, in the dock's order: Terminal only where its panes can draw. */
+  readonly apps: readonly DesktopAppInfo[];
   /** Back to front. */
   readonly windows: readonly OpenWindow[];
   /** The app whose window is in front; undefined with none shown. */
@@ -61,11 +64,14 @@ export const useCurrentDesktop = controller(function useCurrentDesktop(): Curren
   const [isColumnOpen, setColumnOpen] = useState(false);
   const [appearance, setAppearance] = useState<"dark" | "light">();
 
+  const hasEngine = useTerminalEngine();
+  const apps = DESKTOP_APPS.filter(app => app.id !== "terminal" || hasEngine);
+
   const front = windows.findLast(window => !window.isMinimized)?.id;
   const change = (id: DesktopAppId, part: Partial<OpenWindow>) => setWindows(all => all.map(window => (window.id === id ? { ...window, ...part } : window)));
 
   return {
-    windows, front, isLauncherOpen, isColumnOpen, appearance, setLauncherOpen, setAppearance,
+    apps, windows, front, isLauncherOpen, isColumnOpen, appearance, setLauncherOpen, setAppearance,
     // The launcher does not stay over the Control Center.
     setColumnOpen: isOpen => {
       setColumnOpen(isOpen);

@@ -141,7 +141,16 @@ export const CurrentDesktop: FC = () => {
         {isColumnOpen ? (
           <Column role="none" appearance="dark">
             <Fakes fakes={columnFakes(desktop)}>
-              <ControlColumn isTakingFocus testID="control-center" onClose={() => setColumnOpen(false)} />
+              <ControlColumn
+                isTakingFocus
+                testID="control-center"
+                onClose={() => setColumnOpen(false)}
+                onKey={({ key }) => {
+                  if (key === "Escape") {
+                    setColumnOpen(false);
+                  }
+                }}
+              />
             </Fakes>
           </Column>
         ) : null}
