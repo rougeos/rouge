@@ -5,8 +5,8 @@ import { Notes } from "../../../../apps/notes/src/notes.tsx";
 import { MANY } from "../../../../apps/app-store/src/appStore.canvas.tsx";
 import { AppStore } from "../../../../apps/app-store/src/appStore.tsx";
 import { LIST, SampleFiles } from "../../../../apps/files/src/files.canvas.tsx";
-import { IMAGE } from "../../../../apps/preview/src/motion/preview.canvas.tsx";
-import { Preview } from "../../../../apps/preview/src/motion/preview.tsx";
+import { IMAGE } from "../../../../apps/preview/src/preview.canvas.tsx";
+import { Preview } from "../../../../apps/preview/src/preview.tsx";
 import { RUNNING } from "../../../../apps/task-manager/src/taskManager.canvas.tsx";
 import { TaskManager } from "../../../../apps/task-manager/src/taskManager.tsx";
 import { SAMPLE, SESSIONS } from "../../../../apps/terminal/src/terminal.canvas.tsx";
@@ -52,6 +52,6 @@ export const DesktopApp: FC<DesktopAppProps> = props => {
     case "taskManager":
       return <Fakes fakes={RUNNING}><TaskManager testID="taskManager" /></Fakes>;
     case "preview":
-      return <Fakes fakes={IMAGE}><Preview availableSize={[920, 620]} testID="preview-image" /></Fakes>;
+      return <Fakes fakes={IMAGE}><Preview path="/Pictures/Last light.svg" contentSize={{ width: 864, height: 540 }} testID="preview-image" /></Fakes>;
   }
 };
