@@ -863,7 +863,7 @@ mod tests {
                     assert_eq!(get(&b, name).as_deref(), Some(value), "{way:?}: {}", String::from_utf8_lossy(name));
                 }
                 many.iter().for_each(|name| assert_eq!(get(&b, name.as_bytes()).as_deref(), Some(&b"x"[..])));
-                assert_eq!(get(&b, b"user.document-portal.host-path").is_some(), cfg!(not(target_os = "linux")) || copied.is_shared);
+                assert_eq!(get(&b, b"user.document-portal.host-path").is_some(), cfg!(not(target_os = "linux")));
                 assert_eq!(mode(&b), permissions);
             }
         }
