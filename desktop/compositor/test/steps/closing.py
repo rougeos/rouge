@@ -530,6 +530,13 @@ def quitting(hc, renderer, target, work):
     FILM, DRAW, TERM = ("org.example." + n for n in ("Film", "Draw", "Term"))
     for app in (FILM, DRAW, TERM):
         open(os.path.join(entries, app + ".desktop"), "w").close()
+    # Two that the image declares and has no desktop entry for (T3083): an app, and a piece of the desktop.
+    BARE, PIECE = "org.example.Bare", "org.example.Piece"
+    declarations = os.path.join(rt, "declared")
+    for app, has_window in ((BARE, True), (PIECE, False)):
+        os.makedirs(os.path.join(declarations, app))
+        with open(os.path.join(declarations, app, "package.json"), "w") as f:
+            json.dump({"kit": {"id": app, "hasWindow": has_window}}, f)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     path = os.path.join(rt, "desk.sock")
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -568,7 +575,7 @@ def quitting(hc, renderer, target, work):
 
     def window(app):
         group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{app}.service"
-        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group})
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "declarations": declarations, "group": group})
         p = hc.Probe(target, cenv)
         probes.append(p)
         p(f"toplevel 300 200 3355aa app={app}")
@@ -832,6 +839,18 @@ def quitting(hc, renderer, target, work):
         quit_apps()
         got = was_away, in_front, minimized()
         say(got == (True, of_film, False), f"one that was minimized comes forward too, and stays when the order is taken back: {got}, {of_film}")
+
+        # An app that the image only declares is quit by its id; a declared piece of the desktop is a program
+        # with none, which no order names (T3083).
+        bare, piece = window(BARE), window(PIECE)
+        time.sleep(0.3)
+        row = [v for v in map(json.loads, json.loads(desk("feed"))["lines"]) if "apps" in v][-1]
+        ids, programs = [a["id"] for a in row["apps"]], [p["app_id"] for p in row["programs"]]
+        say(BARE in ids and PIECE not in ids and programs == [PIECE], f"a declared app is an app and a declared piece a program: {ids}, {programs}")
+        press()
+        quit_apps(BARE, PIECE)
+        say(closes(bare, piece) == [1, 0], f"an order to quit asks the declared app and not the piece: {closes(bare, piece)}")
+        quit_apps()
 
         asked_about(term)
         before = closes(term)
