@@ -180,12 +180,86 @@ def columns(app, home, log):
           [got, before, node(app, "files-columns-3-Deep.png").get("bounds")])
     # The same from a left column of a scrolled strip.
     time.sleep(0.6)
+    before = node(app, "files-columns-2-Side.png").get("bounds")
     count = len(received(log))
     double(app, "files-columns-2-Side.png")
     got = after(log, count)
     side = str(home / "Music" / "Albums" / "Side.png")
-    check("files-open.columns-deep-left-column", got == [["Viewer", side, "side"]],
-          [got, node(app, "files-columns-2-Side.png").get("bounds")])
+    there = node(app, "files-columns-2-Side.png").get("bounds")
+    check("files-open.columns-deep-left-column", got == [["Viewer", side, "side"]] and there == before,
+          [got, before, there])
+
+
+def in_columns(app, home, log):
+    """What a column does right after the press that made its folder the window's, what a column of
+    another folder does, and where the strip and the lists stand. Follows `columns`."""
+    # The window is in Albums, with Side.png chosen. A right press at once, in a column just pressed.
+    time.sleep(0.6)
+    point(app, "files-columns-1-" + PICTURE)
+    pointer("rclick")
+    check("files-open.columns-right-press-at-once", wait_for(lambda: node(app, "files-columns-1-context-menu-rename"), 20),
+          focused(app))
+    key("Escape")
+    wait_for(lambda: not node(app, "files-columns-1-context-menu-rename"))
+    # Another column's right press shows nothing and changes nothing, as before.
+    time.sleep(0.6)
+    point(app, "files-columns-0-" + PICTURE, "rclick")
+    time.sleep(0.8)
+    check("files-open.columns-right-press-elsewhere", not node(app, "files-columns-0-context-menu-rename")
+          and not node(app, "files-columns-0-context-menu-open") and selected(app, "files-columns-1", PICTURE)
+          and not selected(app, "files-columns-0", PICTURE), focused(app))
+    # Return at once, in a column just pressed.
+    time.sleep(0.6)
+    point(app, "files-columns-0-Table.csv")
+    key("Return")
+    check("files-open.columns-return-at-once", wait_for(lambda: node(app, "files-columns-0-edit"), 20), focused(app))
+    key("Escape")
+    wait_for(lambda: not node(app, "files-columns-0-edit"))
+    # A scrolled column keeps its place when the window leaves its folder and comes back.
+    double(app, "files-columns-0-Music")
+    wait_for(lambda: node(app, "files-columns-1-Albums"))
+    double(app, "files-columns-1-Albums")
+    wait_for(lambda: node(app, "files-columns-2-Z00.txt"))
+    x, y = centre(app, "files-columns-2-Z00.txt")
+    pointer("move", int(x), int(y))
+    pointer("scroll", 240)
+    app.inspect.idle(5)
+    time.sleep(0.6)
+    where = lambda: node(app, "files-columns-2-Z12.txt").get("bounds")
+    before = where()
+    point(app, "files-columns-2-Z12.txt")
+    time.sleep(0.6)
+    point(app, "files-columns-1-" + PICTURE)
+    time.sleep(0.8)
+    check("files-open.columns-scroll-kept", before and where() == before, [before, where()])
+    for dark in (True, False):
+        app.inspect.call("appearance", dark=dark)
+        app.inspect.idle(5)
+        capture(app, f"open-columns-{'dark' if dark else 'light'}")
+    # The pressed column is the last one in view: the preview scrolls the strip, and the second press
+    # lands on a row of it. That row is not opened.
+    double(app, "files-columns-0-Music")
+    wait_for(lambda: node(app, "files-columns-1-Albums"))
+    double(app, "files-columns-1-Albums")
+    wait_for(lambda: node(app, "files-columns-2-Side.png"))
+    pointer("scroll", -4000)
+    time.sleep(0.6)
+    point(app, "files-columns-2-Side.png")
+    time.sleep(0.6)
+    x, y = centre(app, "files-columns-2-Live")
+    pointer("move", int(x), int(y))
+    pointer("hscroll", -4000)
+    app.inspect.idle(5)
+    time.sleep(0.6)
+    before = node(app, "files-columns-2-Live").get("bounds")
+    count = len(received(log))
+    double(app, "files-columns-2-Live")
+    got = after(log, count, 20)
+    there = node(app, "files-columns-2-Live").get("bounds")
+    under = node(app, "files-columns-3-Deep.png").get("bounds")
+    x, y = before[0] + before[2] / 2, before[1] + before[3] / 2
+    landed = under and under[0] <= x <= under[0] + under[2] and under[1] <= y <= under[1] + under[3]
+    check("files-open.columns-second-press-elsewhere", landed and got == [], [got, before, there, under])
 
 
 def several(app, home, log):
@@ -299,6 +373,8 @@ def main():
         (home / "Music" / "Albums" / "Live").mkdir(parents=True)
         (home / "Music" / PICTURE).write_text("the other picture")
         (home / "Music" / "Albums" / "Side.png").write_text("side")
+        for number in range(40):
+            (home / "Music" / "Albums" / f"Z{number:02}.txt").write_text("z")
         (home / "Music" / "Albums" / "Live" / "Deep.png").write_text("deep")
         for name, text in ((PICTURE, "picture"), (ODD, "words"), ("Sound.zip", "sound"), ("Table.csv", "a,b"),
                            ("Tool.AppImage", "#!/bin/sh\ntouch ran\n"), ("Secret.txt", "secret")):
@@ -322,6 +398,7 @@ def main():
             messages(app, home, log)
             open_with(app, home, log, account)
             columns(app, home, log)
+            in_columns(app, home, log)
         finally:
             app.stop()
             account.chmod(0o755)
