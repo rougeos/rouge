@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
-import { CommandPlaceContext, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -195,8 +195,6 @@ export const AppStore: FC<AppStoreProps> = props => {
   const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
   const body = useRef<HostNode>(null);
   const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
-  // The search field handles Find from outside the window of the commands, which stays a child (below).
-  const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
   const measured = useViewSize(body, { when: "settled" });
   function stateOf(app: Listing) {
     return live ? live.stateOf(app.id, app.source) : state[app.id];
@@ -413,6 +411,7 @@ export const AppStore: FC<AppStoreProps> = props => {
     />
   );
   return (
+    <CommandWindow registry={registry}>
     <WindowFrame
       title={t`Software`}
       isAppWindow={isAppWindow}
@@ -432,10 +431,8 @@ export const AppStore: FC<AppStoreProps> = props => {
           {live && <IconButton label={t`Reload`} icon={refreshCw}
             isDisabled={live.store.isLoading} onPress={live.store.reload} />}
           <SearchBox>
-            <CommandPlaceContext value={place}>
               <SearchField findCommand={isCovered ? undefined : FindApps} isDisabled={isEmpty} value={query}
                 label={t`Search apps`} variant="light" testID={`${testID}-search`} onChange={search} />
-            </CommandPlaceContext>
           </SearchBox>
         </Toolbar>
       }
@@ -618,10 +615,8 @@ export const AppStore: FC<AppStoreProps> = props => {
           onCancel={() => setConfirmation(undefined)}
         />
       )}
-      {/* A child, not a wrapper: nothing else reads a command, and the window is drawn as before. */}
-      <CommandWindow registry={registry}>
-        <StoreCommands canGoBack={canGoBack && !isCovered} onBack={back} />
-      </CommandWindow>
+      <StoreCommands canGoBack={canGoBack && !isCovered} onBack={back} />
     </WindowFrame>
+    </CommandWindow>
   );
 };
