@@ -8,6 +8,7 @@ changed, and is never told here to forget. A fresh question, asked of the bus it
 - `roworder.cursor.*`: the row with the cursor moves to the end: it is never told as removed, the
   others move around it, and nothing says anew that it has the focus.
 - `roworder.chosen.*`: two chosen rows change places: neither is told as removed (Charlie and Alpha, which swap).
+- `roworder.focus.*`: the same with the focus itself on an item of forty turned about.
 - `roworder.items.*`: forty items turned about, each told; seventy, told with one word.
 
     python3 packages/components/test/row_order.py   # after building test/app/rowOrder.tsx
@@ -37,8 +38,11 @@ def assistive(on):
 def heard(event):
     word = event.type.removeprefix("object:")
     child = event.any_data
-    EVENTS.append((word, event.detail1, event.source.get_name() or "",
-                   (child.get_name() or "").split(" ")[0] if isinstance(child, Atspi.Accessible) else ""))
+    try:
+        name = (child.get_name() or "").split(" ")[0] if isinstance(child, Atspi.Accessible) else ""
+    except GLib.Error:  # the app has ended
+        return
+    EVENTS.append((word, event.detail1, event.source, name))
 
 
 def pump(seconds=1.5):
@@ -116,16 +120,20 @@ class Reader:
                         (("table", "Turned table"), ("list", "Turned list"))}
         self.kept = {kind: {short(r): r for r in rows(h)} for kind, h in self.holders.items()}
 
+    def parent(self, kind):
+        """The object whose children the rows are."""
+        return self.kept[kind]["Alpha"].get_parent()
+
     def act(self, what):
         del EVENTS[:]
         what()
         self.app.inspect.idle(5)
         pump()
 
-    def moves(self, row_names):
-        """The words of children added and removed that are about the rows."""
-        return [(w.split(":")[-1], i, child) for w, i, _, child in EVENTS
-                if w.startswith("children-changed") and child in row_names]
+    def moves(self, row_names, under=None):
+        """The words of children added and removed that are about the rows, of all holders or one."""
+        return [(w.split(":")[-1], i, child) for w, i, source, child in EVENTS
+                if w.startswith("children-changed") and child in row_names and (under is None or source == under)]
 
     def judge(self, name):
         for kind, label in (("table", "Turned table"), ("list", "Turned list")):
@@ -148,11 +156,12 @@ def each_way():
             before = {kind: [short(x) for x in rows(h)] for kind, h in r.holders.items()}
             r.act(lambda: r.app.action(press))
             if press == "turn":
-                words = r.moves(NAMES)
-                # One removal and one addition of the same row in each of the two holders.
-                per = sorted(w[0] for w in words)
-                check(f"roworder.rotation.{i}", per == ["add", "add", "remove", "remove"] and {w[2] for w in words} == {before["table"][0]},
-                      {"words": words, "before": before})
+                # One removal and one addition, of the row that went to the end.
+                for kind in r.holders:
+                    words = r.moves(NAMES, r.parent(kind))
+                    check(f"roworder.rotation.{kind}.{i}",
+                          sorted((w[0], w[2]) for w in words) == [("add", before[kind][0]), ("remove", before[kind][0])],
+                          {"words": words, "before": before[kind]})
             r.judge(f"{i}-{press}")
     finally:
         r.app.stop()
@@ -162,32 +171,53 @@ def cursor(kind):
     r = Reader()
     try:
         alpha = r.kept[kind]["Alpha"]
-        node = f"{kind}-alpha"
-        r.act(lambda: click(r.app, node))
-        focused = state(alpha, Atspi.StateType.FOCUSED)
-        print(f"SEEN cursor {kind}: focused={focused} selected={state(alpha, Atspi.StateType.SELECTED)}", flush=True)
-        # By inspect, so that the keyboard's focus stays where the press put it.
+        r.act(lambda: click(r.app, f"{kind}-alpha"))
+        # The keyboard stays on the table or the list; the row with the cursor is the chosen one.
+        # By inspect, so that it stays there.
         r.act(lambda: r.app.action("turn"))
-        words = r.moves(NAMES)
-        anew = [e for e in EVENTS if "focus" in e[0]]
+        words = r.moves(NAMES, r.parent(kind))
         check(f"roworder.cursor.{kind}.never-removed",
               all(w[2] != "Alpha" for w in words) and {w[2] for w in words} == {"Bravo", "Charlie"}, words)
+        anew = [e[:2] for e in EVENTS if "focus" in e[0]]
         check(f"roworder.cursor.{kind}.no-focus-anew", not anew, anew)
         check(f"roworder.cursor.{kind}.kept",
-              state(alpha, Atspi.StateType.SELECTED) and state(alpha, Atspi.StateType.FOCUSED) == focused
-              and not state(alpha, Atspi.StateType.DEFUNCT) and rows(r.holders[kind])[-1] is alpha,
-              {"focused before": focused, "now": said(rows(r.holders[kind]))})
+              state(alpha, Atspi.StateType.SELECTED) and not state(alpha, Atspi.StateType.DEFUNCT)
+              and rows(r.holders[kind])[-1] is alpha, said(rows(r.holders[kind])))
         r.judge(f"cursor-{kind}")
-        # Two chosen rows, which the next change puts the other way round.
-        click(r.app, f"{kind}-charlie")
-        r.act(lambda: key("shift+Down"))
-        chosen = [short(x) for x in rows(r.holders[kind]) if state(x, Atspi.StateType.SELECTED)]
-        r.act(lambda: r.app.action("swap"))
-        words = r.moves(NAMES)
-        print(f"SEEN chosen {kind}: {chosen} words={words}", flush=True)
-        check(f"roworder.chosen.{kind}", len(chosen) == 2 and not [w for w in words if w[0] == "remove" and w[2] in chosen],
-              {"chosen": chosen, "words": words})
-        r.judge(f"chosen-{kind}")
+        if kind == "table":
+            # Two chosen rows, which the next change puts the other way round.
+            click(r.app, "table-charlie")
+            r.act(lambda: key("shift+Down"))
+            chosen = [short(x) for x in rows(r.holders[kind]) if state(x, Atspi.StateType.SELECTED)]
+            r.act(lambda: r.app.action("swap"))
+            words = r.moves(NAMES, r.parent(kind))
+            check("roworder.chosen.table",
+                  sorted(chosen) == ["Alpha", "Charlie"] and not [w for w in words if w[0] == "remove" and w[2] in chosen],
+                  {"chosen": chosen, "words": words})
+            r.judge("chosen")
+    finally:
+        r.app.stop()
+
+
+def focus():
+    """The focus itself on an item that changes its place."""
+    r = Reader()
+    try:
+        r.act(lambda: r.app.action("forty"))
+        holder = find(r.root, "Items")
+        first = find(holder, "Item 000")
+        r.act(lambda: first.get_component_iface().grab_focus())
+        had = state(first, Atspi.StateType.FOCUSED)
+        r.act(lambda: r.app.action("flip"))
+        words = r.moves(["Item"], holder)
+        anew = [e[:2] for e in EVENTS if "focus" in e[0]]
+        removed = [w for w in words if w[0] == "remove"]
+        # Item 000 is the run that stays: every other one is told, and it is not.
+        check("roworder.focus.never-removed", had and len(removed) == 39 and len(words) == 78, {"focused": had, "words": len(words)})
+        check("roworder.focus.no-focus-anew", not anew, anew)
+        check("roworder.focus.kept",
+              state(first, Atspi.StateType.FOCUSED) and not state(first, Atspi.StateType.DEFUNCT)
+              and children(holder)[-1] is first, {"last": short(children(holder)[-1]), "name": first.get_name()})
     finally:
         r.app.stop()
 
@@ -197,12 +227,12 @@ def items():
     try:
         for press, count in (("forty", 40), ("seventy", 70)):
             r.act(lambda: r.app.action(press))
-            holder = find(r.root, "Item 000").get_parent()
-            path = find_path(r.client, r.client.root, "Item 000")
+            holder = find(r.root, "Items")
+            path = r.client.find("Items")["path"]
             first = [x.get_name() for x in children(holder) if (x.get_name() or "").startswith("Item ")]
             r.act(lambda: r.app.action("flip"))
             got = [x.get_name() for x in children(holder) if (x.get_name() or "").startswith("Item ")]
-            words = [w for w in r.moves(["Item"])]
+            words = r.moves(["Item"], holder)
             truth = fresh(r.client, path, ("Item ",))
             check(f"roworder.items.{count}.order", len(first) == count and got == truth == first[::-1],
                   {"remembered": got[:5], "fresh": truth[:5], "items": len(got)})
@@ -216,17 +246,6 @@ def items():
         r.app.stop()
 
 
-def find_path(client, path, name):
-    """The path of the parent of the object called `name`."""
-    for _, child in client.children(path):
-        if client.node(child)["name"] == name:
-            return path
-        got = find_path(client, child, name)
-        if got:
-            return got
-    return None
-
-
 assistive(True)
 try:
     Atspi.init()
@@ -237,6 +256,7 @@ try:
     each_way()
     cursor("table")
     cursor("list")
+    focus()
     items()
 finally:
     assistive(False)

@@ -85,7 +85,7 @@ const App: FC = () => {
         <Half><Table testID="table" label="Turned table" rows={rows} rowKey={(r) => r.id} columns={COLUMNS} className="grow" /></Half>
         <Half><List testID="list" label="Turned list" items={rows.map((r) => ({ id: r.id, title: r.name, subtitle: `${r.load}` }))} /></Half>
       </Both>
-      <Many>
+      <Many role="group" aria-label="Items">
         {(isFlipped ? [...items].reverse() : items).map((item) => <Button key={item}>{item}</Button>)}
       </Many>
     </Layout>
