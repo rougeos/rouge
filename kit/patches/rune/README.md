@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end). And the end of a drag whose element has gone (`drag-out-ends-with-its-element-gone.patch`, against `eace46eb`; note at the end). And a new order of rows told to screen readers (`children-new-order-is-told.patch`, against `d92bb6bf`; note at the end).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), what is scaled in a box with a fractional offset (`scaled-in-an-offset.patch`; its note is at the end), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end. And a sideways reveal that glides (`sideways-reveal-glides.patch`, against `eace46eb`; note at the end). And the end of a drag whose element has gone (`drag-out-ends-with-its-element-gone.patch`, against `eace46eb`; note at the end).
 
 ## Building with a proposed patch
 
@@ -4046,7 +4046,7 @@ of them has a check of its own here. The renderer's tests that came with them ar
 - **Status**: on the fork and in the pin since 2027-01-01: `d92bb6bf` (tag `pin-2027-01-01b`, the fork's branch
   `patched-2027-01-01b`). Only the accessibility tree's code differs from the pin before it, `a9c91521`.
 
-## proposed/children-new-order-is-told.patch
+## children-new-order-is-told.patch
 
 - **What**: the Linux accessibility bridge (`rune-a11y/src/linux/wrapper.rs`,
   `notify_children_changes`) tells of the same children in another order. Each child that changes
@@ -4069,7 +4069,8 @@ of them has a check of its own here. The renderer's tests that came with them ar
   The Windows bridge tells of it; this one still does not.
 - **macOS**, by reading: the bridge answers with the children as they are each time it is asked,
   and posts nothing for a new order. Whether VoiceOver keeps the old one was not tried.
-- **Status**: proposed, not in the pin. Against `d92bb6bf`.
+- **Status**: on the fork and in the pin since 2027-01-01: `2318bb0f` (tag `pin-2027-01-01c`, the fork's branch
+  `patched-2027-01-01c`). Only the accessibility tree's code differs from the pin before it, `d92bb6bf`.
 - **Check**: part `row-order` (packages/components/test/row_order.py), with libatspi's cache on.
   Without the patch 32 of its checks fail; with it all 52 pass (hosted arm64 and x86_64,
-  2027-01-01). It is red until the pin has the patch: they land together.
+  2027-01-01).
