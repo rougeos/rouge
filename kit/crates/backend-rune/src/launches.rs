@@ -617,7 +617,13 @@ fn bring_slot(slot: Slot) {
                 crate::trace_window("show-window", "");
                 match take_token() {
                     Some(t) => window.activate(t),
-                    None => window.open(),
+                    // Not `open()` alone, by which each window asks for a token of its own and
+                    // takes the answers window by window. The app's own requests are answered in
+                    // the order made. With no press, or none off Wayland, it is `open()` at once.
+                    None => ask_token(None, move |token| match token {
+                        Some(t) => window.activate(t),
+                        None => window.open(),
+                    }),
                 }
             }
             // Not made yet: it comes on screen after this turn.
