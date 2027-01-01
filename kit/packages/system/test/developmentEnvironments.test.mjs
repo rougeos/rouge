@@ -186,8 +186,12 @@ test("a reading lost during a download is tried after 1, 2 and 4 s, and after 1 
   const { fake, state } = await started(t, [{ ...ONE, setup: { kind: "fetching" } }]);
   const clock = testClock();
   const at = environmentsAt({ file: "/nonexistent/requests", socket: { path: fake.path }, clock });
+  // A service without `Watch`, so that nothing but the clock has the list read.
+  const noWatch = (end) => (call, serve) => (call.method === "Watch" ? call.fail("MethodNotFound") : end(call, serve));
+  const served = noWatch((call, serve) => serve());
+  const unreadably = noWatch((call) => call.answer({ environments: "no list" }));
+  state.end = served;
   const list = followed(t, at.developmentEnvironments.list);
-  const unreadably = (call) => call.answer({ environments: "no list" });
   /** The pause before the next look is `ms`; it is taken. */
   const next = async (ms) => {
     await until(() => clock.waiting().length > 0, "a look that waits");
@@ -200,7 +204,7 @@ test("a reading lost during a download is tried after 1, 2 and 4 s, and after 1 
   await next(1000);
   await next(2000);
   await until(() => clock.waiting()[0] === 4000, "the third");
-  state.end = undefined;
+  state.end = served;
   await next(4000);
   await until(() => list.setup()?.kind === "fetching", "read again");
   state.end = unreadably;

@@ -132,7 +132,7 @@ function openingFake(
 }
 
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
-const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
+export const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
 const MINIMUM = [680, 360] as const;
 const COMPACT = { ...WINDOW, size: [728, 408] } as const;
@@ -421,7 +421,7 @@ const Rows = tiwi(Column)`
 
 // Each preview owns a tree shared by the Files folder and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
-const SampleFiles: FC<SampleFilesProps> = props => {
+export const SampleFiles: FC<SampleFilesProps> = props => {
   const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations, world } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);

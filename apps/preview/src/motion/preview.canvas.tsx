@@ -140,7 +140,7 @@ function print(sheet: number, width: number, height: number) {
 
 const LANDSCAPE = picture(864, 540, `<g transform="scale(.6)">${COAST[2]}</g>`);
 const POSTCARD = picture(320, 200, `<g transform="scale(${320 / 1440})">${COAST[1]}</g>`);
-const IMAGE: readonly Fake[] = [
+export const IMAGE: readonly Fake[] = [
   fake(usePreview, () => ({ document: { name: "Last light.svg", kind: "image", picture: LANDSCAPE } })),
 ];
 const SMALL_IMAGE: readonly Fake[] = [
