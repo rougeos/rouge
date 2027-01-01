@@ -19,17 +19,29 @@ import {
 //
 
 type Status = "loading" | "ready" | "refused" | "unavailable" | "failed";
-type Writer = Pick<DevelopmentEnvironmentsService, "create" | "rename" | "setColor" | "setFolders" | "fetch">;
+type Writer = Pick<DevelopmentEnvironmentsService, "create" | "rename" | "setColor" | "setFolders" | "fetch" | "stop">;
+
+export interface SettingsEnvironment extends DevelopmentEnvironment {
+  /** What runs there has other folders than are set. Until the list says so itself (T3015), it is
+   *  known only from the answer to a change made on this visit. */
+  readonly isRestartNeeded: boolean;
+}
+
+/** The last press on an environment's Stop button. */
+export interface EnvironmentStopRequest {
+  readonly environment: string;
+  readonly state: "stopping" | "stopped" | "failed";
+}
 
 export interface EnvironmentsController {
   readonly status: Status;
   readonly imagesStatus: Status | "unsupported";
-  readonly environments: readonly DevelopmentEnvironment[];
+  readonly environments: readonly SettingsEnvironment[];
   readonly images: readonly EnvironmentImage[];
   readonly isSaving: boolean;
   readonly problem: EnvironmentRefusal["reason"] | "changed" | "notKnown" | "download" | undefined;
   readonly refusedFolder: string | undefined;
-  readonly restartNeeded: readonly string[];
+  readonly stopRequest: EnvironmentStopRequest | undefined;
   readonly create: (
     name: string,
     image: string,
@@ -38,6 +50,8 @@ export interface EnvironmentsController {
   readonly rename: (before: DevelopmentEnvironment, name: string) => Promise<boolean>;
   readonly setColor: (before: DevelopmentEnvironment, color: EnvironmentColor) => void;
   readonly setFolders: (before: DevelopmentEnvironment, folders: readonly string[]) => void;
+  /** Ends what runs in an environment. The next use starts it with its folders as they are set. */
+  readonly stop: (environment: string) => void;
   readonly refresh: () => void;
   /** Downloads an environment's software, after a failure or while it is held back. One call a
    *  press: the list says how it goes. */
@@ -62,11 +76,12 @@ const loading: EnvironmentsController = {
   isSaving: false,
   problem: undefined,
   refusedFolder: undefined,
-  restartNeeded: [],
+  stopRequest: undefined,
   create: async () => undefined,
   rename: async () => false,
   setColor: () => {},
   setFolders: () => {},
+  stop: () => {},
   refresh: () => {},
   download: () => {},
   clearProblem: () => {},
@@ -83,6 +98,7 @@ export const useEnvironments = controller(function useEnvironments(
     let isClosed = false;
     let reading = 0;
     let scan: AbortController | undefined;
+    const restarts = new Set<string>();
     // The same handlers can be called several times before the next render.
     let live: EnvironmentsController = {
       ...loading,
@@ -115,6 +131,27 @@ export const useEnvironments = controller(function useEnvironments(
             : result;
         });
       },
+      stop: async (environment) => {
+        if (isClosed || live.isSaving || live.status !== "ready") {
+          return;
+        }
+        show({
+          isSaving: true,
+          problem: undefined,
+          refusedFolder: undefined,
+          stopRequest: { environment, state: "stopping" },
+        });
+        const result = await writer.stop(environment).catch(() => ({ kind: "notKnown" }) as const);
+        if (isClosed) {
+          return;
+        }
+        if (result.kind === "done") {
+          restarts.delete(environment);
+        }
+        await refreshList();
+        const state = result.kind === "done" ? "stopped" : "failed";
+        show({ isSaving: false, stopRequest: { environment, state } });
+      },
       refresh: () => {
         if (!isClosed && !live.isSaving) {
           void readImages();
@@ -122,8 +159,12 @@ export const useEnvironments = controller(function useEnvironments(
         }
       },
       clearProblem: () => {
-        if (live.problem) {
-          show({ problem: undefined, refusedFolder: undefined });
+        if (live.problem || (live.stopRequest && live.stopRequest.state !== "stopping")) {
+          show({
+            problem: undefined,
+            refusedFolder: undefined,
+            stopRequest: live.stopRequest?.state === "stopping" ? live.stopRequest : undefined,
+          });
         }
       },
     };
@@ -158,10 +199,24 @@ export const useEnvironments = controller(function useEnvironments(
         show({ status: "refused", environments: [] });
       } else {
         const { environments } = list.value;
-        const restartNeeded = live.restartNeeded.filter((id) =>
-          environments.some((one) => one.id === id && one.state === "running"),
-        );
-        show({ status: "ready", environments, restartNeeded });
+        const isRunning = (id: string) =>
+          environments.some((one) => one.id === id && one.state === "running");
+        restarts.forEach((id) => {
+          if (!isRunning(id)) {
+            restarts.delete(id);
+          }
+        });
+        // One that runs again is no longer said to be stopped.
+        const request = live.stopRequest;
+        show({
+          status: "ready",
+          environments: environments.map((one) => ({
+            ...one,
+            isRestartNeeded: restarts.has(one.id),
+          })),
+          stopRequest:
+            request?.state === "stopped" && isRunning(request.environment) ? undefined : request,
+        });
       }
     }
 
@@ -215,7 +270,7 @@ export const useEnvironments = controller(function useEnvironments(
         show({ problem: "changed", refusedFolder: undefined });
         return;
       }
-      show({ isSaving: true, problem: undefined, refusedFolder: undefined });
+      show({ isSaving: true, problem: undefined, refusedFolder: undefined, stopRequest: undefined });
       const result = await send().catch(() => ({ kind: "notKnown" }) as const);
       if (isClosed) {
         return;
@@ -228,8 +283,11 @@ export const useEnvironments = controller(function useEnvironments(
       } else if (result.kind === "notKnown" || result.kind === "download") {
         show({ problem: result.kind });
       } else if (foldersOf && "isRestartNeeded" in result) {
-        const others = live.restartNeeded.filter((id) => id !== foldersOf);
-        show({ restartNeeded: result.isRestartNeeded ? [...others, foldersOf] : others });
+        if (result.isRestartNeeded) {
+          restarts.add(foldersOf);
+        } else {
+          restarts.delete(foldersOf);
+        }
       }
       // A refresh can time out independently of the write. A known success
       // still closes the dialog. A missing reply never repeats the change.
