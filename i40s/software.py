@@ -176,6 +176,23 @@ def software():
         click(find("Reload", "button"), 4)
     install = page()
     see("s-page-again")
+    # A request that is sent and never answered: the service stands still, then dies.
+    say("stand still:", p.sh("systemctl --user kill -s STOP rouge-apps.service 2>&1; true"))
+    click(install, 4)
+    see("s-unanswered")
+    say("unanswered:", words()[:30])
+    p.sh("systemctl --user kill -s KILL rouge-apps.service 2>&1; true")
+    time.sleep(10)
+    see("s-answer-lost")
+    lost = words()
+    verdict("T851 a request whose answer is lost: the page says it cannot confirm, and offers no blind second Install",
+            any("confirm the result" in str(x) or "couldn" in str(x) for x in lost) and not find("Install", "button"),
+            installed=installed(), words=lost[:30], journal=jobs("install", now() + "-30" if False else str(int(now()) - 30)))
+    click(find("Reload", "button"), 6)
+    see("s-answer-lost-reload")
+    say("after Reload:", installed(), words()[:30])
+    install = wait(lambda: find("Install", "button"), 30) or page()
+    see("s-page-third")
     root("systemctl kill -s STOP g7-software-source")
     click(install, 3)
     say("service:", p.sh("systemctl --user kill -s KILL rouge-apps.service 2>&1; sleep 2; systemctl --user is-active rouge-apps.service; true"))
@@ -210,6 +227,7 @@ def software():
     say("launch keeper:", launch(p, KEEPER, "aardvark", 60))
     time.sleep(4)
     p.shot("keeper-running")
+    say("running:", p.sh("flatpak ps --columns=application,pid 2>&1; true"))
     before = version()
     say("before:", before, [w["app_id"] for w in p.ui()["windows"]])
     say(p.d.call("root", "python3 -I /run/g7/repo.py publish 2 2>&1 | tail -2", timeout=700))
@@ -229,7 +247,9 @@ def software():
         see("u-pressed")
         time.sleep(20)
         see("u-later")
-        still = bool(windows(p, KEEPER)) if p.ui() else False
+        running = p.sh("flatpak ps --columns=application,pid 2>&1; true")
+        say("running after the press:", running)
+        still = KEEPER in running
         log = jobs("update", since)
         say("journal:", log)
         verdict("T851 a press on Update while the app runs: the app stays open and the page says what happens",
@@ -254,6 +274,12 @@ def software():
     see("r-removed")
     verdict("T851 removal keeps the app's document",
             not installed() and p.sh(f"sha256sum ~/apps/{KEEPER}/data/document.txt", check=False) == kept, kept=kept, words=words()[:30])
+
+    # A Flatport app's page: what is said of it before anything is installed.
+    click(find("Discover") or starts("Discover"), 4)
+    click(wait(lambda: starts("LM Studio"), 30), 6)
+    see("f-flatport-page")
+    say("Flatport page:", words())
 
 
 for name, fn in (("sleep read-only", sleep_read_only), ("software", software)):

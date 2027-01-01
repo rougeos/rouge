@@ -466,11 +466,14 @@ def force():
     p.until("Task Manager's rows", lambda u: notes_row(), 30)
     time.sleep(3)
     outcomes, quits = {}, []
-    for n in range(1, 13):
+    for n in range(1, 21):
         # Quit in Task Manager, as the Air's steps have it.
         to_front(TM, "task manager")
         if not select_notes():
-            say("could not select Notes", n, tm_state())
+            p.ui()
+            say("could not select Notes", n, tm_state(), "Notes windows:", windows(p, NOTES),
+                "table:", [[x[0], x[2], x[3], x[4]] for x in p.nodes("TaskManager") if "table" in str(x[0])][:24])
+            p.shot(f"tm-cannot-select-{n}")
             break
         press(p, TM, "taskManager-quit")
         quits.append(gone(p, NOTES))
@@ -494,7 +497,7 @@ def force():
             p.d.key("esc")
             time.sleep(1.5)
     verdict("T2895 Quit in Task Manager ends Notes, each time", quits and all(quits), quits=quits)
-    verdict("T2895 quit, started again, picked at once: Force Quit asks, 12 tries", outcomes.get("asks") == 12, outcomes=outcomes)
+    verdict("T2895 quit, started again, picked at once: Force Quit asks, 20 tries", outcomes.get("asks") == 20, outcomes=outcomes)
     to_front(TM, "task manager")
     if select_notes():
         press(p, TM, "taskManager-force")
