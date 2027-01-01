@@ -106,6 +106,13 @@ def focus(app):
     w = editor_window(app)
     if w and not w["focused"]:
         p.dock(app)
+        w = editor_window(app)
+    if w and not w["focused"]:
+        p.shot("dock-did-not-raise")
+        say("the dock press did not bring", app, "forward; windows:", [(x["box"] or x["app_id"], x["focused"]) for x in p.u["windows"]])
+        p.d.click(w["x"] + 60, w["y"] + w["height"] * 0.55)  # a part of it that shows
+        time.sleep(2)
+        say(app, "focused now:", editor_window(app)["focused"])
 
 
 def terminal_run(app, tag, words="sh w", new=True):
@@ -437,6 +444,46 @@ def alpha_switch():
     return None if not n else ("checked" in (n[4] or []))
 
 
+def palette(text):
+    p.d.key("ctrl+shift+p")
+    time.sleep(2)
+    p.type(text)
+    time.sleep(2)
+    p.d.key("ret")
+    time.sleep(4)
+
+
+def b8():
+    # T2988: what runs in a linked app's terminal that is gone is hung up on.
+    no_card()
+    p.open_settings()
+    p.open_environment(S["Alpha"]["id"])
+    if "checked" not in (p.node(f"{ENVS}-{CODE}")[4] or []):
+        switch("Alpha", CODE, "link-hangup")
+        confirm("Alpha", CODE, "link-hangup")
+    launch(CODE, f"{U}/Alpha")
+    got = terminal_run(CODE, "hang-before", new=False)
+    focus(CODE)
+    p.type("sh s\n")
+    long_plain(CODE)
+    verdict("control: a command runs in the terminal and one with none", got.startswith("Alpha: Alpha") and beating() and beating2(),
+            got=got, terminal=beating(), plain=beating2())
+    palette("Terminal: Kill All Terminals")
+    p.shot("hang-killed")
+    time.sleep(5)
+    verdict("39 a terminal that is closed hangs up what ran in it; the command with none goes on", not beating() and beating2(),
+            terminal=beating(), plain=beating2())
+    p.d.key("ctrl+grave_accent")
+    time.sleep(15)
+    p.type("sh s\n")
+    time.sleep(6)
+    again = beating()
+    quit_app(CODE)
+    time.sleep(8)
+    verdict("39 an editor that is gone leaves nothing running from its terminal", again and not beating(), ran=again, after=beating(), plain=beating2())
+    p.d.call("root", "systemctl stop i38-long 2>/dev/null; true")
+
+
 def b7():
     # Developer Mode off while a linked editor runs, and on again.
     no_card()
@@ -508,7 +555,7 @@ WANT = os.environ.get("I38_PARTS", "b1 b2 b3 b4 b5 b6 b7").split()
 
 
 for name, fn in (("b1 environments", b1), ("b2 editors installed", b2), ("b3 link both", b3), ("b4 unlink one", b4),
-                 ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6), ("b7 Developer Mode off with an editor open", b7)):
+                 ("b5 unlink the last and Start Again", b5), ("b6 Zed", b6), ("b8 hang up", b8), ("b7 Developer Mode off with an editor open", b7)):
     if name.split()[0] in WANT:
         part(p, name, fn)
 summary()

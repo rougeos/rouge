@@ -24,6 +24,19 @@ def guest(cmd, timeout=240):
     return r.stdout
 
 
+class Hidden:
+    """Standard output without the account's password, whatever prints it."""
+
+    def __init__(self, inner, word):
+        self.inner, self.word = inner, word
+
+    def write(self, text):
+        return self.inner.write(text.replace(self.word, "***"))
+
+    def flush(self):
+        self.inner.flush()
+
+
 password = "p" + secrets.token_hex(6)
 guest("mkdir -p /run/g7 && chmod 755 /run/g7")
 for src, dst in ((f"{HERE}/guest.py", "probe.py"), (f"{TREE}/os/tests/first-question-guest.py", "g38.py"), (f"{TREE}/os/tests/guest_lib.py", "guest_lib.py")):
@@ -35,10 +48,11 @@ try:
 except Exception:  # noqa: BLE001
     raise SystemExit("the guest did not take the password file") from None
 
+sys.stdout, sys.stderr = Hidden(sys.stdout, password), Hidden(sys.stderr, password)
 out = f"{TREE}/build/arm"
 os.makedirs(out, exist_ok=True)
 D = Desk(guest, f"{VM}/qmp.sock", out)
-D.size, D.password, D.account_size = (1280, 800), password, "18G"
+D.size, D.password, D.account_size, D.pin = (1280, 800), password, "18G", "58d9383cfd"
 for scenario in sys.argv[1:]:
     print(f"######## {scenario}", flush=True)
     try:

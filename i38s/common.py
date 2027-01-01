@@ -191,6 +191,8 @@ class Person:
 
     def developer_mode_on(self):
         self.area("account")
+        if self.node("settings-area-environments"):
+            return
         say("account page:", self.texts())
         self.shot("account-before")
         self.press("settings-developer-mode")
@@ -289,7 +291,8 @@ def start(d):
     p = Person(d)
     d.call("setup", getattr(d, "account_size", "24G"), timeout=900)
     f = d.call("facts")
-    verdict("the image is image 38 (desktop 88, kit ab0611d25c)", f["pin"].startswith("ab0611d25c"), **f)
+    pin = getattr(d, "pin", "ab0611d25c")
+    verdict(f"the image is the one under test (kit {pin})", f["pin"].startswith(pin), **f)
     p.sh("mkdir -p Projects Alpha Beta Gamma Beside && echo project-file > Projects/projects.txt && echo alpha-file > Alpha/alpha.txt "
          "&& mkdir -p Alpha/deep && echo deep-file > Alpha/deep/deep.txt && echo beta-file > Beta/beta.txt && echo gamma-file > Gamma/gamma.txt "
          "&& echo secret-beside > Beside/secret.txt && echo secret-home > secret-at-home.txt")

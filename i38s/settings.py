@@ -303,7 +303,7 @@ def add_environment_image(name, folders):
 
 p.add_environment_image = add_environment_image
 
-part(p, "a1 Developer Mode", a1)
+part(p, "a1 Developer Mode", a1)  # the parts for both images
 part(p, "a2 add with image and folders", a2)
 part(p, "a2b the Back button", back)
 part(p, "a3 inside", a3)
