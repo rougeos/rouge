@@ -15,7 +15,7 @@
 // and versions of installed and removed apps come here already on one line, without the characters
 // that turn the direction of writing, and cut to 200 characters.
 import { callService, type ServiceAddress, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
-import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
+import { countOf, fieldsOf, foldersOf, listOf, oneOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
 import { cleaned } from "./strangerName.ts";
 
 /** A value, or why there is none. `not-known`: the service cannot tell, or gives a reason that this
@@ -250,6 +250,20 @@ export interface AppPermissions {
   readonly refused: readonly RefusedPermission[];
 }
 
+/** A folder that a build asks for with `files`: what is asked, not what the person granted. */
+export interface OfferedFolder {
+  readonly name: string;
+  readonly level: "read" | "write";
+}
+
+/** The same of the installed build, which also says whether the person has it. The build offered
+ *  online never does: the store is not told which folders a person has. */
+export interface InstalledFolder extends OfferedFolder {
+  /** The person has no such folder now, or something else stands in its place. Left out: it is there,
+   *  or that is not known. */
+  readonly isMissing?: boolean;
+}
+
 export interface InstalledAccess {
   readonly id: string;
   readonly place: "account" | "image";
@@ -266,6 +280,9 @@ export interface InstalledAccess {
   readonly isFirstStart: Given<boolean, "answers-not-readable">;
   /** The permissions this build declares for the first start, in order. An empty list means none. */
   readonly asks: Given<readonly string[], "not-readable">;
+  /** The folders this build asks for, where `asks` has `files`. Left out: all of them to see and
+   *  change, also from a service that does not say folders. */
+  readonly folders?: readonly InstalledFolder[] | "not-known";
 }
 
 export interface AppAbout {
@@ -324,6 +341,9 @@ export interface OfferedApp {
    *  question (unlike `InstalledAccess.asks`): no permission is asked about. Whether the publisher is
    *  confirmed is a question of its own and may still come. */
   readonly asks: Given<readonly string[], "not-given" | "not-readable">;
+  /** The folders this build asks for, where `asks` has `files`. Left out: all of them to see and
+   *  change, also from a service that does not say folders. */
+  readonly folders?: readonly OfferedFolder[] | "not-known";
 }
 
 export type CatalogueRefresh =
@@ -654,6 +674,17 @@ function readSource(item: unknown): AppSource {
 
 const CAN = ["yes", "AlreadyInstalled", "OtherSource", "Reserved", "NoRuntime"] as const;
 
+/** The `folders` of an answer, as a part of what is read: nothing where it has none. */
+function foldersIn<T extends OfferedFolder>(o: Fields, read: (folder: OfferedFolder, item: Fields) => T): { readonly folders?: readonly T[] | "not-known" } {
+  if (o.folders === undefined || o.folders === null) return {};
+  return { folders: foldersOf<T>(o.folders, (name, level, item) => read({ name, level }, item)) };
+}
+
+/** Of the installed build alone. */
+function readInstalledFolder(folder: OfferedFolder, item: Fields): InstalledFolder {
+  return item.missing === undefined || item.missing === null ? folder : { ...folder, isMissing: truthOf(item.missing) };
+}
+
 function readOffered(answer: unknown): OfferedApp {
   const o = fieldsOf(answer);
   const can = given(o, "can", (v) => oneOf(v, CAN), []);
@@ -671,6 +702,7 @@ function readOffered(answer: unknown): OfferedApp {
     can: can.kind === "value" ? can.value : can.reason,
     permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
     asks: given(o, "asks", readWords, ["not-given", "not-readable"]),
+    ...foldersIn<OfferedFolder>(o, (folder) => folder),
   };
 }
 
@@ -685,6 +717,7 @@ function readAccess(answer: unknown): InstalledAccess {
     access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "answers-not-readable", "too-many"]),
     isFirstStart: given(o, "first_start", truthOf, ["answers-not-readable"]),
     asks: given(o, "asks", readWords, ["not-readable"]),
+    ...foldersIn(o, readInstalledFolder),
   };
 }
 

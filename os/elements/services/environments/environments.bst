@@ -66,6 +66,8 @@ config:
     if grep -q INTERP headers; then echo "rouge-session is not static"; exit 1; fi
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env static/release/rouge-session
+  # A linked app's SHELL, which our Flatpak puts in its sandbox (patch 0024).
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/linked-shell
   # Nothing is linked into a target: the bus starts the service, and the
   # service wants the certificate socket and its server.
   - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service services/environments/units/rouge-environments-sessions.socket services/environments/units/rouge-environments-sessions.service services/environments/units/rouge-environments-commands.socket "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket" services/environments/units/rouge-environments-first.service

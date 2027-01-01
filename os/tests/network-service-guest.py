@@ -669,6 +669,14 @@ def secrets(check):
     check("no reply ever held one", REPLIES and not holds("\n".join(REPLIES).encode()), len(REPLIES))
 
 
+def what_happened(since):
+    """What NetworkManager, the login service and ours wrote from `since` on, by
+    the computer's monotonic clock: did the sleep reach who has to hear it."""
+    units = ["NetworkManager", "systemd-logind", "rouge-network", "systemd-suspend"]
+    _, log = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager", *[f"--unit={u}.service" for u in units])
+    print("restarts: from just before the join:", *[line[:200] for line in log.splitlines()[:120]], sep="\n  ", flush=True)
+
+
 def restarts(check):
     home = at_home()
     drop = f"/run/systemd/system/{UNIT}.d"
@@ -734,10 +742,15 @@ def restarts(check):
     with open(f"{sleep}/99-nw.conf", "w") as f:
         f.write("[Service]\nExecStart=\nExecStart=/usr/bin/sleep 4\n")
     must("systemctl", "daemon-reload")
+    since = time.time()
     pending = POOL.submit(join, "ann", WORK, RIGHT)
     until(lambda: wifi().get("joining") and "joined" not in wifi(), 20)
-    must("systemctl", "suspend")
-    check("a join that a sleep cuts", end(pending.result()) == "NotJoined interrupted", pending.result()["said"])
+    asked, answer = time.monotonic(), sh("systemctl", "suspend")
+    got = pending.result()
+    is_cut = answer[0] == 0 and end(got) == "NotJoined interrupted"
+    if not is_cut:
+        what_happened(since)
+    check("a join that a sleep cuts", is_cut, {"reply": got["said"], "suspend asked at": round(asked, 3), "it answered": answer})
     check("and the network is back after it", until(lambda: is_in_order() and on() == HOME, 90, 0.5), [state(), saved(), tried()])
     os.unlink(f"{sleep}/99-nw.conf")
     must("systemctl", "daemon-reload")

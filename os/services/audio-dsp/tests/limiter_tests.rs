@@ -23,6 +23,7 @@ fn j313_limiter_cfg() -> LimiterConfig {
         idle_release_ms: J313_MODEL_BOUNDS.idle_release_ms,
         dsp: None,
         protection: None,
+        thermal_sense: None,
     }
 }
 
@@ -653,6 +654,7 @@ fn stage2a_j313_cap_cfg(dsp: Option<DspConfig>) -> LimiterConfig {
             verifier_headroom_cdb: 50, // 0.50 dB governor-to-verifier headroom
             sub_hp_ceiling_cdb: -2200, // -22.00 dBFS sub-HP band cap
         }),
+        thermal_sense: None,
     }
 }
 

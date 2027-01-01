@@ -5,10 +5,11 @@ status: in-progress
 owner: t2939-research
 area: os
 created: 2026-12-31
-updated: 2026-12-31T13:06Z
+updated: 2026-12-31T22:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2353
+priority: high
 ---
 
 ## Goal
@@ -109,3 +110,4 @@ Lean: 1
   - Still open: x86_64 (one public run is started), and what happens to an environment that exists already.
 - 2026-12-31T13:06Z The run on x86_64 passed whole (gh-52968980204): the default environment set up twice in 82 and 70 seconds with the same packages, Homebrew and its 12 tools ready-made, containers inside, and a build of ours with its privileged container.
   - It used the test computer's own Podman and not our system, so it shows the design on that processor and not our image.
+- 2026-12-31T22:31Z priority: high

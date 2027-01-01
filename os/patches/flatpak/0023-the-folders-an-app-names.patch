@@ -1,0 +1,1494 @@
+Subject: Give an app the folders it names, not all of the person's
+
+An app that names Downloads is asked about Downloads and given Downloads.
+Each folder of the person's that a package names is a word of its own,
+"folder:rw:xdg-download" or "folder:ro:xdg-pictures", kept by
+rouge-answers as the other words are; "files" stays for all of them, and
+a yes to it given before these words still gives them all to a build
+that is asked about any folder, and to no other. One list of a
+build's folders, cut and in the order shown, is what is asked and what is
+given (flatpak-folders.c).
+
+A folder is opened beneath ~/user through no link, after the ceiling and
+the person's overrides, held, and mounted by that, in an empty ~/user
+that cannot be written. It is never made. .flatpak-info and "flatpak
+info" name the folders, so that the documents portal knows the app sees
+them; the sandbox is not made from those lines. Against Flatpak 1.18.6,
+after 0022.
+
+diff --git a/common/flatpak-answers-private.h b/common/flatpak-answers-private.h
+index 86696e8..54954ff 100644
+--- a/common/flatpak-answers-private.h
++++ b/common/flatpak-answers-private.h
+@@ -55,5 +55,8 @@ void     flatpak_answers_apply        (FlatpakCeiling     *ceiling,
+                                        const char * const *yes);
+ GStrv    flatpak_answers_declared     (GKeyFile           *metakey,
+                                        GError            **error);
++GStrv    flatpak_answers_folders_declared (GKeyFile       *metakey,
++                                           GStrv          *out_missing,
++                                           GError        **error);
+ 
+ #endif /* __FLATPAK_ANSWERS_H__ */
+diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
+index cab2b29..26f94aa 100644
+--- a/common/flatpak-answers.c
++++ b/common/flatpak-answers.c
+@@ -43,6 +43,7 @@
+ #include "libglnx.h"
+ 
+ #include "flatpak-answers-private.h"
++#include "flatpak-folders-private.h"
+ #include "flatpak-run-private.h"
+ #include "flatpak-utils-private.h"
+ 
+@@ -67,25 +68,6 @@ static const char *user_folders[] = {
+   "/home", "/var/home", "/media", "/run/media", "/mnt", NULL
+ };
+ 
+-/* Whether an entry of an app's filesystems is about the person's own files:
+- * all of them, a folder of theirs, or a disk they plug in. Hidden folders are
+- * not: those are other programs'. */
+-static gboolean
+-is_of_the_person (const char *fs)
+-{
+-  if (strcmp (fs, "host") == 0 || strcmp (fs, "host-root") == 0 || strcmp (fs, "home") == 0)
+-    return TRUE;
+-  if (g_str_has_prefix (fs, "~/"))
+-    return fs[2] != '\0' && fs[2] != '.';
+-  for (int i = 0; user_folders[i] != NULL; i++)
+-    {
+-      gsize l = strlen (user_folders[i]);
+-      if (strncmp (fs, user_folders[i], l) == 0 && (fs[l] == '\0' || fs[l] == '/'))
+-        return TRUE;
+-    }
+-  return FALSE;
+-}
+-
+ /* Whether a name, or the family NAME.*, which has the name itself too, is
+  * about this other name. */
+ static gboolean
+@@ -105,11 +87,11 @@ names (const char *name, const char *other)
+ /* What the app itself asks for. Its package says it: an override or the
+  * command line asks nothing. */
+ static gboolean
+-declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out,
+-          gboolean *reauthentication_out, GError **error)
++declares (GKeyFile *metakey, gboolean *notifications_out,
++          gboolean *reauthentication_out, GPtrArray **folders_out,
++          gboolean *all_folders_out, GError **error)
+ {
+   g_autoptr(FlatpakContext) own = flatpak_app_compute_permissions (metakey, NULL, error);
+-  gboolean files = FALSE;
+   gboolean notifications = FALSE;
+   gboolean reauthentication = FALSE;
+   GHashTableIter iter;
+@@ -118,10 +100,6 @@ declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out,
+   if (own == NULL)
+     return FALSE;
+ 
+-  g_hash_table_iter_init (&iter, own->filesystems);
+-  while (g_hash_table_iter_next (&iter, &key, &value))
+-    files |= GPOINTER_TO_INT (value) != FLATPAK_FILESYSTEM_MODE_NONE && is_of_the_person (key);
+-
+   g_hash_table_iter_init (&iter, own->session_bus_policy);
+   while (g_hash_table_iter_next (&iter, &key, &value))
+     notifications |= GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK && names (key, "org.freedesktop.Notifications");
+@@ -130,25 +108,44 @@ declares (GKeyFile *metakey, gboolean *files_out, gboolean *notifications_out,
+   while (g_hash_table_iter_next (&iter, &key, &value))
+     reauthentication |= GPOINTER_TO_INT (value) >= FLATPAK_POLICY_TALK && names (key, POLKIT_NAME);
+ 
+-  *files_out = files;
+   *notifications_out = notifications;
+   *reauthentication_out = reauthentication;
++  *folders_out = flatpak_folders_declared (own->filesystems, all_folders_out);
+   return TRUE;
+ }
+ 
++/* What of the person's folders is asked about, as it is shown: "files" for all
++ * of them, one word for each where the app names some, nothing for an app that
++ * names none. The one list: what a start asks and what an app of ours that
++ * shows it says (flatpak_get_folders_declared) are this. */
++static GStrv
++folder_words (GPtrArray *folders, gboolean all_folders)
++{
++  if (all_folders)
++    {
++      static const char *all[] = { "files", NULL };
++
++      return g_strdupv ((char **) all);
++    }
++  return flatpak_folders_words (folders);
++}
++
+ /* The words that it declares, in the order of the image's list
+  * (os/services/answers/words), whether this image asks about them or not. */
+ GStrv
+ flatpak_answers_declared (GKeyFile *metakey, GError **error)
+ {
+   g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
+-  gboolean files, notifications, reauthentication;
++  g_autoptr(GPtrArray) folders = NULL;
++  g_auto(GStrv) asked = NULL;
++  gboolean notifications, reauthentication, all_folders;
+ 
+-  if (!declares (metakey, &files, &notifications, &reauthentication, error))
++  if (!declares (metakey, &notifications, &reauthentication, &folders, &all_folders, error))
+     return NULL;
++  asked = folder_words (folders, all_folders);
+   if (notifications)
+     g_ptr_array_add (words, g_strdup ("notifications"));
+-  if (files)
++  if (asked[0] != NULL)
+     g_ptr_array_add (words, g_strdup ("files"));
+   if (reauthentication)
+     g_ptr_array_add (words, g_strdup ("reauthentication"));
+@@ -156,17 +153,39 @@ flatpak_answers_declared (GKeyFile *metakey, GError **error)
+   return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
+ }
+ 
++GStrv
++flatpak_answers_folders_declared (GKeyFile *metakey, GStrv *out_missing,
++                                  GError **error)
++{
++  g_autoptr(GPtrArray) folders = NULL;
++  gboolean notifications, reauthentication, all_folders;
++  GStrv words;
++
++  if (!declares (metakey, &notifications, &reauthentication, &folders, &all_folders, error))
++    return NULL;
++  words = folder_words (folders, all_folders);
++  if (out_missing != NULL)
++    *out_missing = flatpak_context_folders_missing ((const char * const *) words);
++  return words;
++}
++
+ /* Those of them that this image asks the person about. */
+ static GStrv
+ words_asked (FlatpakCeiling *ceiling, GKeyFile *metakey, GError **error)
+ {
+   g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
+-  gboolean files, notifications, reauthentication;
++  g_autoptr(GPtrArray) folders = NULL;
++  gboolean notifications, reauthentication, all_folders;
+ 
+-  if (!declares (metakey, &files, &notifications, &reauthentication, error))
++  if (!declares (metakey, &notifications, &reauthentication, &folders, &all_folders, error))
+     return NULL;
+-  if (files && flatpak_ceiling_asks (ceiling, "files"))
+-    g_ptr_array_add (words, g_strdup ("files"));
++  if (flatpak_ceiling_asks (ceiling, "files"))
++    {
++      g_auto(GStrv) named = folder_words (folders, all_folders);
++
++      for (int i = 0; named[i] != NULL; i++)
++        g_ptr_array_add (words, g_strdup (named[i]));
++    }
+   if (notifications && flatpak_ceiling_asks (ceiling, "notifications"))
+     g_ptr_array_add (words, g_strdup ("notifications"));
+   if (reauthentication && flatpak_ceiling_asks (ceiling, "reauthentication"))
+@@ -558,18 +577,36 @@ wait_for_go (const char *app_id, JsonNode *parameters, gboolean was_asked, Flatp
+ }
+ 
+ /* Lets the ceiling pass what the person allowed, as far as the app itself asks
+- * for it. Of the words "files" and "reauthentication" give something here: at
+- * each notification the portal asks rouge-answers itself. */
++ * for it. The words "files", those of folders and "reauthentication" give
++ * something here: at each notification the portal asks rouge-answers itself.
++ * A yes to "files" gives all of the person's folders to a build whose first
++ * start asks about some of them: it names all, or one that has a word. To one
++ * that names only what has none (a disk, say) it gives nothing, and it counts
++ * again for a later build that names a folder. */
+ void
+ flatpak_answers_apply (FlatpakCeiling *ceiling, GKeyFile *metakey, const char * const *yes)
+ {
+-  g_auto(GStrv) asked = words_asked (ceiling, metakey, NULL);
++  g_autoptr(GPtrArray) folders = NULL;
++  gboolean notifications, reauthentication, all_folders;
++
++  if (yes == NULL ||
++      !declares (metakey, &notifications, &reauthentication, &folders, &all_folders, NULL))
++    return;
++  if (flatpak_ceiling_asks (ceiling, "files"))
++    {
++      g_auto(GStrv) asked = folder_words (folders, all_folders);
+ 
+-  if (asked != NULL && yes != NULL &&
+-      g_strv_contains ((const char * const *) asked, "files") && g_strv_contains (yes, "files"))
+-    flatpak_ceiling_add_user_folder (ceiling);
+-  if (asked != NULL && yes != NULL &&
+-      g_strv_contains ((const char * const *) asked, "reauthentication") && g_strv_contains (yes, "reauthentication"))
++      if (asked[0] != NULL && g_strv_contains (yes, "files"))
++        flatpak_ceiling_add_user_folder (ceiling);
++      else
++        {
++          g_autoptr(GPtrArray) allowed = flatpak_folders_allowed (folders, yes);
++
++          flatpak_ceiling_add_folders (ceiling, allowed);
++        }
++    }
++  if (reauthentication && flatpak_ceiling_asks (ceiling, "reauthentication") &&
++      g_strv_contains (yes, "reauthentication"))
+     flatpak_ceiling_add_reauthentication (ceiling);
+ }
+ 
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index f2e1b92..c94e014 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -120,6 +120,9 @@ struct FlatpakContext
+   GStrv                  ceiling_portal_services;  /* portals' own bus names */
+   /* Folders of a link to a dev environment, mounted after all else (Rouge). */
+   GPtrArray *linked;
++  /* The person's folders that this app is given one by one (Rouge):
++   * FlatpakFolder, the outer before the inner. Set by the ceiling. */
++  GPtrArray *folders;
+ };
+ 
+ /* Gets a single condition as param and returns whether the condition is true. */
+@@ -240,6 +243,8 @@ gboolean        flatpak_ceiling_asks          (FlatpakCeiling *ceiling,
+                                                const char     *word);
+ void            flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling);
+ void            flatpak_ceiling_add_reauthentication (FlatpakCeiling *ceiling);
++void            flatpak_ceiling_add_folders   (FlatpakCeiling *ceiling,
++                                               GPtrArray      *folders);
+ void            flatpak_context_apply_ceiling (FlatpakContext *context,
+                                                FlatpakCeiling *ceiling);
+ 
+@@ -253,6 +258,19 @@ void            flatpak_context_open_link           (FlatpakContext *context,
+                                                      const char     *app_id,
+                                                      const char     *install);
+ 
++/* The person's folders given one by one (Rouge). */
++void            flatpak_context_open_folders        (FlatpakContext *context,
++                                                     FlatpakContext *said);
++void      flatpak_context_apply_said (FlatpakContext *context,
++                                      FlatpakContext *person);
++GStrv     flatpak_context_folders_missing (const char * const *words);
++GPtrArray      *flatpak_context_say_folders         (FlatpakContext *context);
++void            flatpak_context_unsay_folders       (FlatpakContext *context,
++                                                     GPtrArray      *added);
++void            flatpak_context_append_bwrap_folders (FlatpakContext *context,
++                                                      FlatpakBwrap   *bwrap,
++                                                      FlatpakExports *exports);
++
+ /* The ids kept for what the image itself carries (Rouge). */
+ gboolean        flatpak_id_is_reserved        (const char     *id,
+                                                char          **list_error_out);
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index df81676..d61a60f 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -23,6 +23,7 @@
+ 
+ #include "config.h"
+ #include "flatpak-context-private.h"
++#include "flatpak-folders-private.h"
+ #include "flatpak-dir-private.h"
+ 
+ #include <string.h>
+@@ -1191,6 +1192,7 @@ flatpak_context_free (FlatpakContext *context)
+   g_strfreev (context->ceiling_portals);
+   g_strfreev (context->ceiling_portal_services);
+   g_clear_pointer (&context->linked, g_ptr_array_unref);
++  g_clear_pointer (&context->folders, g_ptr_array_unref);
+   g_slice_free (FlatpakContext, context);
+ }
+ 
+@@ -4780,6 +4782,21 @@ clear_home_place (int                home_fd,
+   return TRUE;
+ }
+ 
++static gboolean has_empty_around (FlatpakContext *context,
++                                  FlatpakExports *exports,
++                                  const char     *user);
++
++/* Whether a --persist path is in the person's folder where folders are given
++ * one by one: they stand in its place, and it is not mounted. */
++static gboolean
++is_persist_under_folders (FlatpakContext *context, const char *persist)
++{
++  g_autofree char *path = tidy_persist_path (persist);
++
++  return context->folders != NULL && context->folders->len > 0 && path != NULL &&
++         strncmp (path, "user", 4) == 0 && (path[4] == '\0' || path[4] == '/');
++}
++
+ /* With FLATPAK_APP_DATA_DIR an app's home is a directory of its own, "home"
+  * in its data directory, and no longer one in memory: what the app saves
+  * there is there at the next start. To be called before
+@@ -4816,6 +4833,7 @@ flatpak_context_append_bwrap_home (FlatpakContext  *context,
+   glnx_autofd int home_fd = -1;
+   GHashTableIter iter;
+   gpointer key, value;
++  gboolean is_kept_whole = FALSE;
+ 
+   if (app_id_dir == NULL || flatpak_get_data_dir_mounts () == NULL ||
+       home == NULL || home_access || flatpak_exports_path_is_visible (exports, home))
+@@ -4831,10 +4849,13 @@ flatpak_context_append_bwrap_home (FlatpakContext  *context,
+       g_autofree char *name = NULL;
+       g_autofree char *in_home = NULL;
+ 
+-      if (path == NULL)
++      if (path == NULL || is_persist_under_folders (context, path))
+         continue;
+       if (*path == 0)
+-        return TRUE;
++        {
++          is_kept_whole = TRUE;
++          continue;
++        }
+ 
+       /* flatpak_bwrap_add_bind_arg leaves out a mount whose parent is not in
+        * the person's home. Such a path is then an ordinary one of the app's
+@@ -4855,6 +4876,26 @@ flatpak_context_append_bwrap_home (FlatpakContext  *context,
+   if (app_id_dir_fd < 0)
+     return FALSE;
+ 
++  /* The app's home is a directory of its own already; the folders given one
++   * by one need a directory there. */
++  if (is_kept_whole)
++    {
++      glnx_autofd int data_fd = -1;
++      struct stat stbuf;
++
++      if (context->folders == NULL || context->folders->len == 0)
++        return TRUE;
++      data_fd = glnx_chase_and_mkdirat (app_id_dir_fd, "data",
++                                        GLNX_CHASE_RESOLVE_BENEATH |
++                                        GLNX_CHASE_RESOLVE_NO_SYMLINKS,
++                                        0700, error);
++      if (data_fd < 0)
++        return glnx_prefix_error (error, "Unable to open the app's home");
++      if (fstatat (data_fd, "user", &stbuf, AT_SYMLINK_NOFOLLOW) == 0 && !S_ISDIR (stbuf.st_mode))
++        return set_aside_in_home (data_fd, "user", error);
++      return TRUE;
++    }
++
+   /* Opened as the other directories of the app are: a link is not followed */
+   home_fd = glnx_chase_and_mkdirat (app_id_dir_fd, "home",
+                                     GLNX_CHASE_RESOLVE_BENEATH |
+@@ -4920,6 +4961,16 @@ flatpak_context_append_bwrap_home (FlatpakContext  *context,
+         return FALSE;
+     }
+ 
++  /* Folders given one by one are mounted later, in an empty one of its own
++   * that would hide what the app has there. */
++  if (context->folders != NULL && context->folders->len > 0)
++    {
++      g_hash_table_add (persistent_names, g_strdup ("user"));
++      if (!g_hash_table_contains (places, "user") &&
++          !clear_home_place (home_fd, "user", FLATPAK_EXPORT_PLACE_DIRECTORY, per_app_dir_lock_fd, error))
++        return FALSE;
++    }
++
+   for (size_t i = 0; i < G_N_ELEMENTS (person_dirs); i++)
+     {
+       const char *name = person_dirs[i];
+@@ -4958,6 +5009,10 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+       while (g_hash_table_iter_next (&iter, &key, NULL))
+         {
+           const char *persist = key;
++
++          if (is_persist_under_folders (context, persist))
++            continue;
++
+           g_autoptr(GFile) app_data_dir = flatpak_get_data_dir (app_id);
+           /* Beneath "data" when the app does not see the whole directory:
+            * --persist=. must not show it the rest */
+@@ -5012,6 +5067,15 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+ 
+   /* This actually outputs the args for the hide/expose operations
+    * in the exports */
++  {
++    g_autofree char *home = realpath (g_get_home_dir (), NULL);
++    g_autofree char *user = home != NULL ? g_build_filename (home, "user", NULL) : NULL;
++
++    /* Closed by flatpak_context_append_bwrap_folders. */
++    if (has_empty_around (context, exports, user))
++      flatpak_bwrap_add_args (bwrap, "--tmpfs", user, NULL);
++  }
++
+   flatpak_exports_append_bwrap_args (exports, bwrap);
+ 
+   /* Special case subdirectories of the cache, config and data xdg
+@@ -5072,7 +5136,8 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
+    * Else it takes them to be folders of its own home, which is lost when it
+    * ends. context is what is left after the overrides and the ceiling. */
+   gboolean person_folder =
+-    GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/user")) != FLATPAK_FILESYSTEM_MODE_NONE &&
++    (GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/user")) != FLATPAK_FILESYSTEM_MODE_NONE ||
++     (context->folders != NULL && context->folders->len > 0)) &&
+     g_file_test (user_dirs, G_FILE_TEST_EXISTS);
+ 
+   if ((home_access || person_folder) && app_id_dir != NULL)
+@@ -5350,6 +5415,7 @@ struct FlatpakCeiling
+   char       *app_id;
+   char       *error;
+   gboolean    reauthentication; /* the person's yes */
++  GPtrArray  *folders;          /* the person's yes, folder by folder */
+   gboolean    any[CEILING_N_KINDS];
+   GHashTable *values[CEILING_N_KINDS]; /* value => GINT (a mode for filesystems, else 1) */
+   GPtrArray  *installed; /* the other installed apps' ids, lowercase; NULL until asked */
+@@ -5366,6 +5432,7 @@ flatpak_ceiling_free (FlatpakCeiling *ceiling)
+     g_hash_table_destroy (ceiling->values[k]);
+   g_free (ceiling->error);
+   g_clear_pointer (&ceiling->installed, g_ptr_array_unref);
++  g_clear_pointer (&ceiling->folders, g_ptr_array_unref);
+   g_free (ceiling);
+ }
+ 
+@@ -5456,6 +5523,14 @@ flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling)
+                        GINT_TO_POINTER (FLATPAK_FILESYSTEM_MODE_READ_WRITE));
+ }
+ 
++/* The person said yes to some of the folders that the app names. */
++void
++flatpak_ceiling_add_folders (FlatpakCeiling *ceiling, GPtrArray *folders)
++{
++  g_clear_pointer (&ceiling->folders, g_ptr_array_unref);
++  ceiling->folders = g_ptr_array_ref (folders);
++}
++
+ static char *
+ ceiling_name_base (const char *name)
+ {
+@@ -6144,6 +6219,27 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+ {
+   GHashTableIter iter;
+   gpointer key, value;
++  /* What the layers offer of the person's folder, before the cap. */
++  FlatpakFilesystemMode offered = GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/user"));
++
++  /* Folder by folder: only where all of it was on offer (the image's override,
++   * which the person can take back), and no higher than that. */
++  g_clear_pointer (&context->folders, g_ptr_array_unref);
++  if (ceiling->error == NULL && ceiling->folders != NULL && offered != FLATPAK_FILESYSTEM_MODE_NONE)
++    {
++      context->folders = g_ptr_array_new_with_free_func (flatpak_folder_free);
++      for (guint i = 0; i < ceiling->folders->len; i++)
++        {
++          const FlatpakFolder *given = ceiling->folders->pdata[i];
++          FlatpakFolder *folder = g_new0 (FlatpakFolder, 1);
++
++          folder->name = g_strdup (given->name);
++          folder->path = g_strdup (given->path);
++          folder->is_write = given->is_write && offered != FLATPAK_FILESYSTEM_MODE_READ_ONLY;
++          folder->fd = -1;
++          g_ptr_array_add (context->folders, folder);
++        }
++    }
+ 
+   /* "All devices" becomes the graphics card when the ceiling has dri and
+    * not all (an app that asks for all would otherwise lose the GPU too);
+@@ -6363,15 +6459,20 @@ link_below (const char *path, const char *parent)
+   return path + l + (path[l] == '/');
+ }
+ 
+-/* Where an entry of filesystems leads, by whatever name it was given. NULL
+- * for one that names no folder of its own: "host" and its kin, which in every
+- * context are the system's own reset, and take no more specific grant away. */
++/* Where an entry of filesystems points, by its words alone, never by what
++ * stands there. Only the way to the home is resolved, which is the system's
++ * (/home may be a link, and the home be written either way). NULL for one that
++ * names no folder of its own: "host" and its kin, which in every context are
++ * the system's own reset, and take no more specific grant away. */
+ static char *
+-link_path_of (const char *entry, const char *home)
++said_path_of (const char *entry, const char *home)
+ {
+   g_autofree char *path = NULL;
+-  g_autofree char *real = NULL;
++  g_autofree char *whole = NULL;
++  g_autofree char *standard = flatpak_folder_standard_path (entry);
+ 
++  if (standard != NULL)
++    return g_build_filename (home, "user", standard, NULL);
+   if (strcmp (entry, "home") == 0)
+     path = g_strdup (home);
+   else if (g_str_has_prefix (entry, "~/"))
+@@ -6389,32 +6490,28 @@ link_path_of (const char *entry, const char *home)
+ 
+   if (path == NULL)
+     return NULL;
+-  real = realpath (path, NULL);
+-  if (real != NULL)
+-    return g_strdup (real);
+-
+-  /* Not there yet: the way to it is resolved as far as it goes, as a folder
+-   * below a linked /home is one by either name. */
+-  {
+-    g_autofree char *whole = g_canonicalize_filename (path, "/");
+-    g_autofree char *parent = g_strdup (whole);
+-    g_autofree char *resolved = NULL;
+-
+-    while (resolved == NULL && strcmp (parent, "/") != 0)
+-      {
+-        g_autofree char *up = g_path_get_dirname (parent);
++  whole = g_canonicalize_filename (path, "/");
++  if (link_below (whole, home) != NULL)
++    return g_steal_pointer (&whole);
++  /* The home by another name: the shortest start of the path that is it. */
++  for (char *end = strchr (whole + 1, '/'); ; end = strchr (end + 1, '/'))
++    {
++      g_autofree char *start = end != NULL ? g_strndup (whole, end - whole) : g_strdup (whole);
++      g_autofree char *real = realpath (start, NULL);
+ 
+-        g_free (parent);
+-        parent = g_steal_pointer (&up);
+-        resolved = realpath (parent, NULL);
+-      }
+-    if (resolved == NULL || strcmp (parent, "/") == 0)
+-      return g_steal_pointer (&whole);
+-    /* A link that leads to "/". */
+-    if (strcmp (resolved, "/") == 0)
+-      return g_strdup (whole + strlen (parent));
+-    return g_strconcat (resolved, whole + strlen (parent), NULL);
+-  }
++      if (real == NULL)
++        break;
++      if (strcmp (real, home) == 0)
++        return g_strconcat (home, whole + strlen (start), NULL);
++      if (end == NULL)
++        {
++          /* One above the home, by another name. */
++          if (link_below (home, real) != NULL)
++            return g_steal_pointer (&real);
++          break;
++        }
++    }
++  return g_steal_pointer (&whole);
+ }
+ 
+ /* The entry, if any, that keeps FOLDER out: anything said of the folder
+@@ -6429,7 +6526,7 @@ link_said (FlatpakContext *context, const char *folder, const char *home)
+   g_hash_table_iter_init (&iter, context->filesystems);
+   while (g_hash_table_iter_next (&iter, &key, &value))
+     {
+-      g_autofree char *path = link_path_of (key, home);
++      g_autofree char *path = said_path_of (key, home);
+       FlatpakFilesystemMode mode = GPOINTER_TO_INT (value);
+ 
+       if (path == NULL)
+@@ -6529,3 +6626,302 @@ flatpak_context_open_link (FlatpakContext *context,
+   g_clear_pointer (&context->linked, g_ptr_array_unref);
+   context->linked = g_steal_pointer (&opened);
+ }
++
++/* What the person's overrides and the command line leave of PATH: a no to it
++ * or to a folder above takes it away, read only there lowers it, and a no or
++ * read only for one below takes it away too, as mounting it would cover
++ * that. */
++static FlatpakFilesystemMode
++folder_said (FlatpakContext *person, const char *path, const char *user,
++             const char *home, FlatpakFilesystemMode mode)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, person->filesystems);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      FlatpakFilesystemMode said = GPOINTER_TO_INT (value);
++      g_autofree char *other = NULL;
++
++      if (said != FLATPAK_FILESYSTEM_MODE_NONE && said != FLATPAK_FILESYSTEM_MODE_READ_ONLY)
++        continue;
++      other = said_path_of (key, home);
++      if (other == NULL)
++        continue;
++      if (link_below (path, other) != NULL)
++        {
++          if (said == FLATPAK_FILESYSTEM_MODE_NONE)
++            return said;
++          mode = said;
++        }
++      else if (link_below (other, path) != NULL)
++        return FLATPAK_FILESYSTEM_MODE_NONE;
++    }
++  return mode;
++}
++
++/* A folder of the person's, opened beneath their folder through no link, and
++ * held: what is mounted is what was looked at. -1: it is not given. A folder
++ * that is not there is not made; this is where it would be. */
++static int
++folder_open (int user_fd, const char *below)
++{
++  return link_openat (user_fd, *below != '\0' ? below : ".", RESOLVE_BENEATH);
++}
++
++/* Takes from context->folders those that the person's other word keeps out,
++ * and lowers those that it makes read only. By the words alone: none of the
++ * person's folders is looked at. */
++void
++flatpak_context_apply_said (FlatpakContext *context, FlatpakContext *person)
++{
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  g_autofree char *user = home != NULL ? g_build_filename (home, "user", NULL) : NULL;
++
++  for (guint i = 0; user != NULL && context->folders != NULL && i < context->folders->len; )
++    {
++      FlatpakFolder *folder = context->folders->pdata[i];
++      FlatpakFilesystemMode mode = folder->is_write ? FLATPAK_FILESYSTEM_MODE_READ_WRITE : FLATPAK_FILESYSTEM_MODE_READ_ONLY;
++      g_autofree char *path = *folder->path == '\0' ? g_strdup (user) : g_build_filename (user, folder->path, NULL);
++
++      mode = folder_said (person, path, user, home, mode);
++      if (mode == FLATPAK_FILESYSTEM_MODE_NONE)
++        {
++          g_message ("The folder \"%s\" is not given: your overrides say otherwise", folder->name);
++          g_ptr_array_remove_index (context->folders, i);
++          continue;
++        }
++      folder->is_write = mode != FLATPAK_FILESYSTEM_MODE_READ_ONLY;
++      i++;
++    }
++}
++
++/* Takes from context->folders those that the person's other word keeps out and
++ * those that are not there, and holds the others open. */
++void
++flatpak_context_open_folders (FlatpakContext *context, FlatpakContext *person)
++{
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  g_autofree char *user = NULL;
++  glnx_autofd int user_fd = -1;
++
++  if (context->folders == NULL)
++    return;
++  flatpak_context_apply_said (context, person);
++  if (home != NULL)
++    {
++      user = g_build_filename (home, "user", NULL);
++      user_fd = link_openat (AT_FDCWD, user, 0);
++    }
++
++  for (guint i = 0; i < context->folders->len; )
++    {
++      FlatpakFolder *folder = context->folders->pdata[i];
++
++      if (user_fd >= 0)
++        folder->fd = folder_open (user_fd, folder->path);
++      if (folder->fd < 0)
++        {
++          g_message ("The folder \"%s\" is not given: it is not there", folder->name);
++          g_ptr_array_remove_index (context->folders, i);
++          continue;
++        }
++      i++;
++    }
++
++  /* A linked folder that one of them holds, to be written, is there already. */
++  for (guint i = 0; user_fd >= 0 && context->linked != NULL && i < context->linked->len; )
++    {
++      FlatpakLinkFolder *linked = context->linked->pdata[i];
++      gboolean is_held = FALSE;
++
++      for (guint n = 0; n < context->folders->len; n++)
++        {
++          FlatpakFolder *folder = context->folders->pdata[n];
++          g_autofree char *path = *folder->path == '\0' ? g_strdup (user) : g_build_filename (user, folder->path, NULL);
++
++          is_held |= folder->is_write && link_below (linked->path, path) != NULL;
++        }
++      if (is_held)
++        g_ptr_array_remove_index (context->linked, i);
++      else
++        i++;
++    }
++}
++
++/* Which of these words name a folder that is not there for a start to give:
++ * nothing of that name, or a file or a link in its place. Looked at as a start
++ * looks. What cannot be told is not named. */
++GStrv
++flatpak_context_folders_missing (const char * const *words)
++{
++  g_autoptr(GPtrArray) missing = g_ptr_array_new_with_free_func (g_free);
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  glnx_autofd int user_fd = -1;
++  gboolean is_none = FALSE;
++
++  if (home != NULL)
++    {
++      g_autofree char *user = g_build_filename (home, "user", NULL);
++
++      user_fd = link_openat (AT_FDCWD, user, 0);
++      /* No folder of the person's, or something else in its place: none of
++       * them is there. */
++      is_none = user_fd < 0 && (errno == ENOENT || errno == ENOTDIR || errno == ELOOP);
++    }
++  for (int i = 0; (user_fd >= 0 || is_none) && words[i] != NULL; i++)
++    {
++      FlatpakFolder *folder = flatpak_folder_of_word (words[i]);
++      glnx_autofd int fd = -1;
++
++      if (folder == NULL)
++        continue;
++      if (!is_none)
++        fd = folder_open (user_fd, folder->path);
++      if (is_none || (fd < 0 && (errno == ENOENT || errno == ENOTDIR || errno == ELOOP)))
++        g_ptr_array_add (missing, g_strdup (words[i]));
++      flatpak_folder_free (folder);
++    }
++  g_ptr_array_add (missing, NULL);
++  return (GStrv) g_ptr_array_free (g_steal_pointer (&missing), FALSE);
++}
++
++/* An entry of filesystems as it was. */
++typedef struct
++{
++  char    *entry;
++  gboolean was_there;
++  gpointer mode;
++} SaidBefore;
++
++static void
++said_before_free (gpointer data)
++{
++  SaidBefore *before = data;
++
++  g_free (before->entry);
++  g_free (before);
++}
++
++static void
++said_change (FlatpakContext *context, GPtrArray *changed, const char *entry, const int *mode)
++{
++  SaidBefore *before = g_new0 (SaidBefore, 1);
++
++  before->entry = g_strdup (entry);
++  before->was_there = g_hash_table_lookup_extended (context->filesystems, entry, NULL, &before->mode);
++  if (mode != NULL)
++    g_hash_table_insert (context->filesystems, g_strdup (entry), GINT_TO_POINTER (*mode));
++  else
++    g_hash_table_remove (context->filesystems, entry);
++  g_ptr_array_add (changed, before);
++}
++
++/* Puts the folders among the filesystems, for what the app is told of itself
++ * (.flatpak-info) and "flatpak info", which the documents portal reads. Never
++ * while the sandbox is made from them: they are mounted as they are held. An
++ * entry that says less of a given folder, in any spelling, is not said
++ * meanwhile. */
++GPtrArray *
++flatpak_context_say_folders (FlatpakContext *context)
++{
++  GPtrArray *changed = g_ptr_array_new_with_free_func (said_before_free);
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++
++  for (guint i = 0; context->folders != NULL && i < context->folders->len; i++)
++    {
++      const FlatpakFolder *folder = context->folders->pdata[i];
++      g_autofree char *entry = *folder->path == '\0' ? g_strdup ("~/user") : g_strconcat ("~/user/", folder->path, NULL);
++      int mode = folder->is_write ? FLATPAK_FILESYSTEM_MODE_READ_WRITE : FLATPAK_FILESYSTEM_MODE_READ_ONLY;
++      g_autofree char *path = home != NULL ? said_path_of (entry, home) : NULL;
++      g_autoptr(GPtrArray) less = g_ptr_array_new_with_free_func (g_free);
++      gpointer said = NULL;
++      GHashTableIter iter;
++      gpointer key, value;
++
++      g_hash_table_iter_init (&iter, context->filesystems);
++      while (path != NULL && g_hash_table_iter_next (&iter, &key, &value))
++        {
++          g_autofree char *other = said_path_of (key, home);
++
++          /* Below it too: the package's own, as the person's words there have
++           * taken the folder away already. */
++          if (GPOINTER_TO_INT (value) < mode && other != NULL && link_below (other, path) != NULL)
++            g_ptr_array_add (less, g_strdup (key));
++        }
++      for (guint n = 0; n < less->len; n++)
++        said_change (context, changed, less->pdata[n], NULL);
++      if (!g_hash_table_lookup_extended (context->filesystems, entry, NULL, &said) ||
++          GPOINTER_TO_INT (said) < mode)
++        said_change (context, changed, entry, &mode);
++    }
++  return changed;
++}
++
++void
++flatpak_context_unsay_folders (FlatpakContext *context, GPtrArray *changed)
++{
++  for (guint i = changed->len; i > 0; i--)
++    {
++      const SaidBefore *before = changed->pdata[i - 1];
++
++      if (before->was_there)
++        g_hash_table_insert (context->filesystems, g_strdup (before->entry), before->mode);
++      else
++        g_hash_table_remove (context->filesystems, before->entry);
++    }
++}
++
++/* Whether the person's folder around the given ones is an empty one that
++ * cannot be written: where the app has nothing of it otherwise, what it would
++ * save beside them does not seem kept. */
++static gboolean
++has_empty_around (FlatpakContext *context, FlatpakExports *exports, const char *user)
++{
++  if (user == NULL || context->folders == NULL || context->folders->len == 0 ||
++      flatpak_exports_path_is_visible (exports, user))
++    return FALSE;
++  for (guint i = 0; i < context->folders->len; i++)
++    if (*((FlatpakFolder *) context->folders->pdata[i])->path == '\0')
++      return FALSE;
++  for (guint i = 0; context->linked != NULL && i < context->linked->len; i++)
++    if (strcmp (((FlatpakLinkFolder *) context->linked->pdata[i])->path, user) == 0)
++      return FALSE;
++  return TRUE;
++}
++
++/* The folders and the linked ones, after all else that is mounted: nothing
++ * covers them. The empty one around them was mounted before what the app has
++ * of the person's otherwise, and is closed here. */
++void
++flatpak_context_append_bwrap_folders (FlatpakContext *context, FlatpakBwrap *bwrap, FlatpakExports *exports)
++{
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  g_autofree char *user = home != NULL ? g_build_filename (home, "user", NULL) : NULL;
++  gboolean has_around = has_empty_around (context, exports, user);
++
++  for (guint i = 0; user != NULL && context->folders != NULL && i < context->folders->len; i++)
++    {
++      FlatpakFolder *folder = context->folders->pdata[i];
++      g_autofree char *path = *folder->path == '\0' ? g_strdup (user) : g_build_filename (user, folder->path, NULL);
++      gboolean is_covered = FALSE;
++
++      /* A linked folder that holds it is mounted over it, to be written. */
++      for (guint n = 0; context->linked != NULL && n < context->linked->len; n++)
++        is_covered |= link_below (path, ((FlatpakLinkFolder *) context->linked->pdata[n])->path) != NULL;
++      if (is_covered)
++        continue;
++
++      flatpak_bwrap_add_args_data_fd (bwrap, folder->is_write ? "--bind-fd" : "--ro-bind-fd",
++                                      g_steal_fd (&folder->fd), path);
++    }
++  for (guint i = 0; context->linked != NULL && i < context->linked->len; i++)
++    {
++      FlatpakLinkFolder *folder = context->linked->pdata[i];
++
++      flatpak_bwrap_add_args_data_fd (bwrap, "--bind-fd", g_steal_fd (&folder->fd), folder->path);
++    }
++  if (has_around)
++    flatpak_bwrap_add_args (bwrap, "--remount-ro", user, NULL);
++}
+diff --git a/common/flatpak-folders-private.h b/common/flatpak-folders-private.h
+new file mode 100644
+index 0000000..24c93d4
+--- /dev/null
++++ b/common/flatpak-folders-private.h
+@@ -0,0 +1,65 @@
++/*
++ * The folders of the person's that an app names, one by one (Rouge).
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef __FLATPAK_FOLDERS_H__
++#define __FLATPAK_FOLDERS_H__
++
++#include <glib.h>
++
++/* A folder of the person's, at or below ~/user. */
++typedef struct
++{
++  char    *name;     /* as it is asked: "user", "xdg-download/x", "~/user/Projects" */
++  char    *path;     /* below ~/user: "", "Downloads/x" */
++  gboolean is_write;
++  int      fd;       /* held open once it was looked at; else -1 */
++} FlatpakFolder;
++
++void       flatpak_folder_free (gpointer data);
++
++/* What the filesystems of an app's package name. all_out: it asks for all of
++ * the person's folders, to change them, and then the list is empty. */
++GPtrArray *flatpak_folders_declared (GHashTable *filesystems,
++                                     gboolean   *all_out);
++/* The words for them, as they are asked and kept: each folder once, none that
++ * another holds at the same level, at most eight, in the order they are
++ * shown. */
++GStrv      flatpak_folders_words (GPtrArray *declared);
++/* What an app gets: what it declares and the person said yes to, both. */
++GPtrArray *flatpak_folders_allowed (GPtrArray          *declared,
++                                    const char * const *yes);
++/* Whether this one holds the other, at its level or a higher one. */
++gboolean   flatpak_folder_covers (const FlatpakFolder *folder,
++                                  const FlatpakFolder *other);
++/* The folder that an entry of filesystems is about; NULL for none of the
++ * person's folders. */
++FlatpakFolder *flatpak_folder_of (const char *entry,
++                                  gboolean    is_write);
++
++/* Where below ~/user a standard folder's word leads ("xdg-download/x"), by
++ * the table and never by user-dirs.dirs; NULL for another entry. Any name. */
++char *flatpak_folder_standard_path (const char *entry);
++
++/* The folder that a word of them is about; NULL for another word. */
++FlatpakFolder *flatpak_folder_of_word (const char *word);
++
++/* Takes from filesystems the entries of an app that the folders it is given
++ * answer: it does not go without them. */
++void           flatpak_folders_drop_given (GHashTable *filesystems,
++                                           GPtrArray  *given);
++
++#endif /* __FLATPAK_FOLDERS_H__ */
+diff --git a/common/flatpak-folders.c b/common/flatpak-folders.c
+new file mode 100644
+index 0000000..0f4bec6
+--- /dev/null
++++ b/common/flatpak-folders.c
+@@ -0,0 +1,387 @@
++/*
++ * The folders of the person's that an app names, one by one (Rouge).
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
++ */
++
++/* An app that names Downloads is asked about Downloads and given that, and no
++ * more. Which folder a name means is this table's to say, never
++ * user-dirs.dirs: any program of the person's can write that file. Their names
++ * on disk are the same in every language (decision D407). */
++
++#include "config.h"
++
++#include <string.h>
++
++#include "libglnx.h"
++
++#include "flatpak-context-private.h"
++#include "flatpak-folders-private.h"
++
++/* The most that one app is asked about; the longest name, in characters. */
++#define FOLDERS_MAX 8
++#define NAME_MAX_CHARS 64
++
++#define OWN_PREFIX "~/user/"
++
++static const struct { const char *word; const char *disk; } standard[] = {
++  { "xdg-documents", "Documents" },
++  { "xdg-download", "Downloads" },
++  { "xdg-pictures", "Pictures" },
++  { "xdg-music", "Music" },
++  { "xdg-videos", "Videos" },
++  { "xdg-desktop", "Desktop" },
++};
++
++/* The order in which they are shown; all others follow by name. */
++static const char *shown_first[] = {
++  "user", "xdg-documents", "xdg-download", OWN_PREFIX "Projects",
++  "xdg-pictures", "xdg-music", "xdg-videos", "xdg-desktop",
++};
++
++void
++flatpak_folder_free (gpointer data)
++{
++  FlatpakFolder *folder = data;
++
++  glnx_close_fd (&folder->fd);
++  g_free (folder->name);
++  g_free (folder->path);
++  g_free (folder);
++}
++
++static FlatpakFolder *
++folder_new (char *name, char *path, gboolean is_write)
++{
++  FlatpakFolder *folder = g_new0 (FlatpakFolder, 1);
++
++  folder->name = name;
++  folder->path = path;
++  folder->is_write = is_write;
++  folder->fd = -1;
++  return folder;
++}
++
++/* Whether a name may be shown and kept, as rouge-answers takes one: not too
++ * long, nothing that controls a line or turns it round, and no part that is
++ * empty or hidden ("." and ".." with them). */
++static gboolean
++is_name (const char *name)
++{
++  g_auto(GStrv) parts = NULL;
++
++  if (!g_utf8_validate (name, -1, NULL) || g_utf8_strlen (name, -1) > NAME_MAX_CHARS)
++    return FALSE;
++  /* What says of an entry how it is given would read these endings as that. */
++  if (g_str_has_suffix (name, ":ro") || g_str_has_suffix (name, ":rw") ||
++      g_str_has_suffix (name, ":create"))
++    return FALSE;
++  for (const char *p = name; *p != '\0'; p = g_utf8_next_char (p))
++    {
++      gunichar c = g_utf8_get_char (p);
++
++      if (g_unichar_iscntrl (c) || c == 0x61c || c == 0x200e || c == 0x200f ||
++          (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069))
++        return FALSE;
++    }
++  parts = g_strsplit (name, "/", -1);
++  /* The first part is a word of the table's, or "~". */
++  for (int i = 1; parts[0] != NULL && parts[i] != NULL; i++)
++    if (parts[i][0] == '\0' || parts[i][0] == '.')
++      return FALSE;
++  return TRUE;
++}
++
++/* What is below the first part of PATH, "" for none; NULL where PATH does not
++ * begin with FIRST. */
++static const char *
++below_of (const char *path, const char *first)
++{
++  gsize l = strlen (first);
++
++  if (strncmp (path, first, l) != 0 || (path[l] != '\0' && path[l] != '/'))
++    return NULL;
++  return path + l + (path[l] == '/');
++}
++
++static char *
++join (const char *first, const char *below)
++{
++  return *below == '\0' ? g_strdup (first) : g_strconcat (first, "/", below, NULL);
++}
++
++char *
++flatpak_folder_standard_path (const char *entry)
++{
++  for (gsize i = 0; i < G_N_ELEMENTS (standard); i++)
++    {
++      const char *below = below_of (entry, standard[i].word);
++
++      if (below != NULL)
++        return join (standard[i].disk, below);
++    }
++  return NULL;
++}
++
++FlatpakFolder *
++flatpak_folder_of (const char *entry, gboolean is_write)
++{
++  g_autofree char *name = NULL;
++  g_autofree char *path = NULL;
++  const char *own = below_of (entry, "~/user");
++
++  if (own != NULL && *own == '\0')
++    return folder_new (g_strdup ("user"), g_strdup (""), is_write);
++
++  for (gsize i = 0; i < G_N_ELEMENTS (standard); i++)
++    {
++      /* A standard folder written as a path is the same folder. */
++      const char *below = own != NULL ? below_of (own, standard[i].disk) : below_of (entry, standard[i].word);
++
++      if (below != NULL)
++        {
++          name = join (standard[i].word, below);
++          path = join (standard[i].disk, below);
++          break;
++        }
++    }
++  if (name == NULL)
++    {
++      if (own == NULL)
++        return NULL;
++      name = g_strdup (entry);
++      path = g_strdup (own);
++    }
++  if (!is_name (name))
++    {
++      g_message ("A folder of this name is neither asked about nor given");
++      return NULL;
++    }
++  return folder_new (g_steal_pointer (&name), g_steal_pointer (&path), is_write);
++}
++
++/* Whether an entry is all of the person's folders. */
++static gboolean
++is_all (const char *entry)
++{
++  const char *own = below_of (entry, "~/user");
++
++  return strcmp (entry, "host") == 0 || strcmp (entry, "host-root") == 0 ||
++         strcmp (entry, "home") == 0 || (own != NULL && *own == '\0') ||
++         below_of (entry, "/home") != NULL || below_of (entry, "/var/home") != NULL;
++}
++
++gboolean
++flatpak_folder_covers (const FlatpakFolder *folder, const FlatpakFolder *other)
++{
++  return (*folder->path == '\0' || below_of (other->path, folder->path) != NULL) &&
++         (folder->is_write || !other->is_write);
++}
++
++static int
++rank_of (const FlatpakFolder *folder)
++{
++  for (gsize i = 0; i < G_N_ELEMENTS (shown_first); i++)
++    if (strcmp (folder->name, shown_first[i]) == 0)
++      return i;
++  return G_N_ELEMENTS (shown_first);
++}
++
++static int
++compare_shown (gconstpointer a, gconstpointer b)
++{
++  const FlatpakFolder *x = *(const FlatpakFolder * const *) a;
++  const FlatpakFolder *y = *(const FlatpakFolder * const *) b;
++  int by_rank = rank_of (x) - rank_of (y);
++
++  return by_rank != 0 ? by_rank : strcmp (x->name, y->name);
++}
++
++/* Takes away each that another one holds, at its level or higher: doubles are
++ * one, and the higher level stays. */
++static void
++collapse (GPtrArray *folders)
++{
++  for (guint i = 0; i < folders->len; )
++    {
++      gboolean is_held = FALSE;
++
++      for (guint n = 0; n < folders->len && !is_held; n++)
++        is_held = n != i && flatpak_folder_covers (folders->pdata[n], folders->pdata[i]);
++      if (is_held)
++        g_ptr_array_remove_index (folders, i);
++      else
++        i++;
++    }
++}
++
++GPtrArray *
++flatpak_folders_declared (GHashTable *filesystems, gboolean *all_out)
++{
++  g_autoptr(GPtrArray) folders = g_ptr_array_new_with_free_func (flatpak_folder_free);
++  gboolean is_all_written = FALSE;
++  gboolean is_all_read = FALSE;
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, filesystems);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      FlatpakFilesystemMode mode = GPOINTER_TO_INT (value);
++      gboolean is_write = mode != FLATPAK_FILESYSTEM_MODE_READ_ONLY;
++      FlatpakFolder *folder;
++
++      if (mode == FLATPAK_FILESYSTEM_MODE_NONE)
++        continue;
++      if (is_all (key))
++        {
++          is_all_written |= is_write;
++          is_all_read |= !is_write;
++          continue;
++        }
++      folder = flatpak_folder_of (key, is_write);
++      if (folder != NULL)
++        g_ptr_array_add (folders, folder);
++    }
++
++  if (all_out != NULL)
++    *all_out = is_all_written;
++  /* All of them holds each one: a folder that the person said yes to under an
++   * earlier build is still given. */
++  if (is_all_written)
++    g_ptr_array_set_size (folders, 0);
++  if (is_all_written || is_all_read)
++    g_ptr_array_add (folders, folder_new (g_strdup ("user"), g_strdup (""), is_all_written));
++  g_ptr_array_sort (folders, compare_shown);
++  return g_steal_pointer (&folders);
++}
++
++static char *
++word_of (const FlatpakFolder *folder, gboolean is_write)
++{
++  return g_strconcat (is_write ? "folder:rw:" : "folder:ro:", folder->name, NULL);
++}
++
++/* The folders of a build that count: collapsed, in the order they are shown,
++ * and no more than the most. What is asked and what is given both come from
++ * here, so that what is shown is what is given. The entries are declared's. */
++static GPtrArray *
++folders_counted (GPtrArray *declared)
++{
++  GPtrArray *folders = g_ptr_array_new ();
++
++  for (guint i = 0; i < declared->len; i++)
++    g_ptr_array_add (folders, declared->pdata[i]);
++  collapse (folders);
++  if (folders->len > FOLDERS_MAX)
++    {
++      g_message ("It names more than %d folders: the others are neither asked about nor given", FOLDERS_MAX);
++      g_ptr_array_set_size (folders, FOLDERS_MAX);
++    }
++  return folders;
++}
++
++GStrv
++flatpak_folders_words (GPtrArray *declared)
++{
++  g_autoptr(GPtrArray) folders = folders_counted (declared);
++  g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func (g_free);
++
++  for (guint i = 0; i < folders->len; i++)
++    {
++      FlatpakFolder *folder = folders->pdata[i];
++
++      /* All of them, to change them, is the word "files" and no other. */
++      if (folder->is_write && strcmp (folder->name, "user") == 0)
++        continue;
++      g_ptr_array_add (words, word_of (folder, folder->is_write));
++    }
++  g_ptr_array_add (words, NULL);
++  return (GStrv) g_ptr_array_free (g_steal_pointer (&words), FALSE);
++}
++
++/* The folder of a word, or NULL for another word. */
++FlatpakFolder *
++flatpak_folder_of_word (const char *word)
++{
++  gboolean is_write = g_str_has_prefix (word, "folder:rw:");
++  FlatpakFolder *folder;
++
++  if (!is_write && !g_str_has_prefix (word, "folder:ro:"))
++    return NULL;
++  word += strlen ("folder:rw:");
++  if (strcmp (word, "user") == 0)
++    return is_write ? NULL : folder_new (g_strdup ("user"), g_strdup (""), FALSE);
++  folder = flatpak_folder_of (word, is_write);
++  /* Only the one way of writing it. */
++  if (folder != NULL && strcmp (folder->name, word) != 0)
++    g_clear_pointer (&folder, flatpak_folder_free);
++  return folder;
++}
++
++GPtrArray *
++flatpak_folders_allowed (GPtrArray *declared, const char * const *yes)
++{
++  g_autoptr(GPtrArray) allowed = g_ptr_array_new_with_free_func (flatpak_folder_free);
++  g_autoptr(GPtrArray) counted = folders_counted (declared);
++
++  for (int i = 0; yes != NULL && yes[i] != NULL; i++)
++    {
++      g_autoptr(GPtrArray) said = g_ptr_array_new_with_free_func (flatpak_folder_free);
++      FlatpakFolder *word = flatpak_folder_of_word (yes[i]);
++
++      if (word == NULL)
++        continue;
++      g_ptr_array_add (said, word);
++      /* What both name: the narrower of the two folders, at the lower level. */
++      for (guint n = 0; n < counted->len; n++)
++        {
++          const FlatpakFolder *asks = counted->pdata[n];
++          const FlatpakFolder *inner = NULL;
++
++          if (*word->path == '\0' || below_of (asks->path, word->path) != NULL)
++            inner = asks;
++          else if (*asks->path == '\0' || below_of (word->path, asks->path) != NULL)
++            inner = word;
++          if (inner != NULL)
++            g_ptr_array_add (allowed, folder_new (g_strdup (inner->name), g_strdup (inner->path),
++                                                  asks->is_write && word->is_write));
++        }
++    }
++  collapse (allowed);
++  /* The outer before the inner, which is mounted over it. */
++  g_ptr_array_sort (allowed, compare_shown);
++  return g_steal_pointer (&allowed);
++}
++
++void
++flatpak_folders_drop_given (GHashTable *filesystems, GPtrArray *given)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, filesystems);
++  while (given != NULL && g_hash_table_iter_next (&iter, &key, &value))
++    {
++      FlatpakFolder *asks = flatpak_folder_of (key, GPOINTER_TO_INT (value) != FLATPAK_FILESYSTEM_MODE_READ_ONLY);
++
++      for (guint i = 0; asks != NULL && i < given->len; i++)
++        if (flatpak_folder_covers (given->pdata[i], asks))
++          {
++            g_hash_table_iter_remove (&iter);
++            break;
++          }
++      g_clear_pointer (&asks, flatpak_folder_free);
++    }
++}
+diff --git a/common/flatpak-installation.c b/common/flatpak-installation.c
+index 940087f..405f6c7 100644
+--- a/common/flatpak-installation.c
++++ b/common/flatpak-installation.c
+@@ -252,6 +252,30 @@ flatpak_get_words_declared (GKeyFile *metadata,
+   return flatpak_answers_declared (metadata, error);
+ }
+ 
++/**
++ * flatpak_get_folders_declared:
++ * @metadata: the metadata of the app, installed or not
++ * @out_missing: (out) (optional) (transfer full): those of them whose folder
++ *   is not there for this person; %NULL to not look
++ * @error: return location for a #GError
++ *
++ * Tells what of the person's folders the person is asked about for this
++ * package: "files" alone for all of them; else one word for each folder,
++ * "folder:rw:NAME" or "folder:ro:NAME", in the order to show them, at most
++ * eight; empty for a package that names none. The words are the same on every
++ * machine; only @out_missing looks at the person's folders, as a start does:
++ * beneath them and through no link.
++ *
++ * Returns: (transfer full) (array zero-terminated=1): the words, or %NULL on error
++ */
++char **
++flatpak_get_folders_declared (GKeyFile *metadata,
++                              char   ***out_missing,
++                              GError  **error)
++{
++  return flatpak_answers_folders_declared (metadata, out_missing, error);
++}
++
+ /**
+  * flatpak_get_default_arch:
+  *
+diff --git a/common/flatpak-installation.h b/common/flatpak-installation.h
+index ca8129f..f8cc0a3 100644
+--- a/common/flatpak-installation.h
++++ b/common/flatpak-installation.h
+@@ -181,6 +181,10 @@ FLATPAK_EXTERN gboolean     flatpak_get_permissions_with (const char *app_id,
+ FLATPAK_EXTERN char       **flatpak_get_words_declared (GKeyFile *metadata,
+                                                         GError  **error);
+ 
++FLATPAK_EXTERN char       **flatpak_get_folders_declared (GKeyFile *metadata,
++                                                          char   ***out_missing,
++                                                          GError  **error);
++
+ FLATPAK_EXTERN const char *const *flatpak_get_supported_arches (void);
+ 
+ FLATPAK_EXTERN GPtrArray *flatpak_get_system_installations (GCancellable *cancellable,
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 39557dc..19bb04c 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -64,6 +64,7 @@
+ #include "flatpak-dbus-generated.h"
+ #include "flatpak-run-dbus-private.h"
+ #include "flatpak-run-private.h"
++#include "flatpak-folders-private.h"
+ #include "flatpak-run-sockets-private.h"
+ #include "flatpak-run-wayland-private.h"
+ #include "flatpak-run-x11-private.h"
+@@ -3337,6 +3338,13 @@ context_load_capped (const char          *app_id,
+   else if (app_id != NULL)
+     flatpak_answers_apply (ceiling, metakey, allowed);
+   flatpak_context_apply_ceiling (context, ceiling);
++  /* Folders given one by one. The person's words hold for each; of an installed
++   * app those that would be mounted, of one that is not without looking. */
++  if (deploy != NULL)
++    flatpak_context_open_folders (context, overrides);
++  else
++    flatpak_context_apply_said (context, overrides);
++  g_autoptr(GPtrArray) folders_said = flatpak_context_say_folders (context);
+ 
+   if (refused_out != NULL)
+     {
+@@ -3344,6 +3352,7 @@ context_load_capped (const char          *app_id,
+       if (refused == NULL)
+         return NULL;
+       flatpak_context_subtract (refused, context, app_id);
++      flatpak_folders_drop_given (refused->filesystems, context->folders);
+       *refused_out = g_steal_pointer (&refused);
+     }
+ 
+@@ -4100,6 +4109,12 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+       flatpak_context_open_link (app_context, said, app_id, install);
+     }
+ 
++  /* Folders given one by one: an app's own start alone, never a sub-sandbox. */
++  if (app_deploy == NULL || sandboxed)
++    g_clear_pointer (&app_context->folders, g_ptr_array_unref);
++  else
++    flatpak_context_open_folders (app_context, said);
++
+   flatpak_context_dump (app_context, "Final context");
+ 
+   shares = flatpak_run_compute_allowed_shares (app_context);
+@@ -4504,6 +4519,8 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+       flatpak_bwrap_add_arg (bwrap, "/etc/ld.so.cache");
+     }
+ 
++  g_autoptr(GPtrArray) folders_said = flatpak_context_say_folders (app_context);
++
+   if (!flatpak_run_add_app_info_args (bwrap,
+                                       app_files, original_app_files, app_deploy_data, app_install, app_extensions,
+                                       runtime_files, original_runtime_files, runtime_deploy_data, runtime_extensions,
+@@ -4517,6 +4534,8 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+                                       &instance_id, error))
+     return FALSE;
+ 
++  flatpak_context_unsay_folders (app_context, folders_said);
++
+   if (!flatpak_run_save_environ (run_environ,
+                                  instance_id_host_private_dir,
+                                  cancellable,
+@@ -4617,13 +4636,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+         return FALSE;
+     }
+ 
+-  /* After everything else that is mounted: nothing covers a linked folder. */
+-  for (i = 0; app_context->linked != NULL && i < app_context->linked->len; i++)
+-    {
+-      FlatpakLinkFolder *folder = app_context->linked->pdata[i];
+-
+-      flatpak_bwrap_add_args_data_fd (bwrap, "--bind-fd", g_steal_fd (&folder->fd), folder->path);
+-    }
++  /* After everything else that is mounted: nothing covers a folder given one
++   * by one, or a linked one. */
++  flatpak_context_append_bwrap_folders (app_context, bwrap, exports);
+ 
+   if (cwd)
+     flatpak_bwrap_add_args (bwrap, "--chdir", cwd, NULL);
+diff --git a/common/meson.build b/common/meson.build
+index b315777..f390c79 100644
+--- a/common/meson.build
++++ b/common/meson.build
+@@ -184,6 +184,7 @@ sources = [
+   'flatpak-bwrap.c',
+   'flatpak-chain-input-stream.c',
+   'flatpak-context.c',
++  'flatpak-folders.c',
+   'flatpak-dir.c',
+   'flatpak-dir-utils.c',
+   'flatpak-docker-reference.c',
+diff --git a/doc/reference/flatpak-sections.txt b/doc/reference/flatpak-sections.txt
+index 975b3fe..8177852 100644
+--- a/doc/reference/flatpak-sections.txt
++++ b/doc/reference/flatpak-sections.txt
+@@ -64,6 +64,7 @@ flatpak_installation_run_triggers
+ flatpak_get_default_arch
+ flatpak_get_permissions_with
+ flatpak_get_words_declared
++flatpak_get_folders_declared
+ flatpak_get_supported_arches
+ flatpak_get_system_installations
+ FlatpakProgressCallback

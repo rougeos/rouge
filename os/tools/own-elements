@@ -307,6 +307,8 @@ END
     rouge/noto-semibold.bst
     rouge/locales-left-out.bst
     rouge/desktop-fonts.bst
+    # The list of towns, with Settings (task T2948).
+    rouge/cities.bst
     rouge/emoji-font.bst
     rouge/not-opened.bst
     rouge/esp-pieces.bst

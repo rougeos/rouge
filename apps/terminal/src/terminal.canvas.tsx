@@ -120,7 +120,7 @@ const Sizes = tiwi(Row)`
 const Sample: FC<SampleProps> = props => {
   const { size } = props;
   const shell = useShell(TEST_RUN, undefined);
-  return <Shell shell={shell} environment="Web" testID={`terminal-size-${size}`} textSize={size} />;
+  return <Shell shell={shell} environment="Web" testID={`terminal-size-${size}`} textSize={size} focusRequest={0} />;
 };
 
 //

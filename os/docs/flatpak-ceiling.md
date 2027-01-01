@@ -401,11 +401,11 @@ socket is never given.
   person's service manager (`50-rouge-session`); started without it, an app
   gets neither.
 - **The standard folders** (D407, patch `0012`): an app that is given
-  `~/user`, after the overrides and the ceiling, is also given the
+  `~/user`, or a folder of it (patch `0023`), after the overrides and the ceiling, is also given the
   person's `user-dirs.dirs`, read only, at its own `XDG_CONFIG_HOME`, so
   that its Downloads, Documents and the others are the person's. Flatpak
-  does this for apps with the whole home only. An app without `~/user`,
-  or with only a folder below it, is told nothing, and what it saves to
+  does this for apps with the whole home only. An app without `~/user`
+  and without a folder given one by one is told nothing, and what it saves to
   its own idea of Downloads is lost when it ends. F26.
 - **Product image**: no ceiling file yet, so no app is granted anything,
   and every start prints the "Nothing is granted" line. Its list is
@@ -568,7 +568,8 @@ does not open an app by accident.
 
 | Word | The app's package has | A yes gives |
 | --- | --- | --- |
-| `files` | `host`, `home`, a folder of the person's that is not hidden, one of the `xdg-` user folders, `/home`, `/media`, `/run/media` or `/mnt` | `filesystem ~/user`, to read and write |
+| `files` | `host`, `host-root`, `home`, `/home` or `~/user`, to write | `filesystem ~/user`, to read and write |
+| `folder:rw:NAME`, `folder:ro:NAME` | a folder of the person's ([below](#folders-one-by-one)) | that folder alone |
 | `notifications` | `talk` or `own` for `org.freedesktop.Notifications` | nothing here: whoever shows notices reads the answer at each one |
 | `reauthentication` | `talk` or `own` for `org.freedesktop.PolicyKit1` on the system bus | the right to ask polkit, and no more ([below](#whether-it-is-you)) |
 
@@ -578,6 +579,48 @@ something that the app does not declare gives nothing.
 Another word, `microphone`, is kept with them and is no part of a start yet:
 Flatpak does not send it. The person is asked about it alone, once the app
 wants to record.
+
+### Folders one by one
+
+An app that names Downloads is asked about Downloads, and given Downloads
+(T2882, patch `0023`).
+
+- **What has a word:** `xdg-documents`, `xdg-download`, `xdg-pictures`,
+  `xdg-music`, `xdg-videos`, `xdg-desktop` and folders below them, and the
+  person's own, `~/user/NAME`. A standard folder written as a path is the
+  same word. All of the person's folders to read is `folder:ro:user`.
+  To write them all there is one word only, `files`.
+- **Not asked and not given:** disks and other places outside the person's
+  folders, `xdg-templates`, `xdg-public-share`, hidden folders, a name of more
+  than 64 characters, with control or direction characters, or ending in
+  `:ro`, `:rw` or `:create`.
+- **One list of a build's folders** is asked and given: a folder inside
+  another of the same or a higher level is left out; the order is Documents,
+  Downloads, Projects, Pictures, Music, Videos, Desktop, then by name; the
+  first eight count.
+- **A yes to `files`** gives all of `~/user`, to read and write, to a build
+  whose first start asks about folders: all of them, or a list. A build that
+  names only disks or other places with no word gets nothing from it; the yes
+  stays kept, and counts again for a later build that names a folder. A
+  folder's yes gives what both it and the build name, at the lower level.
+  A no to `files` takes away no folder.
+- **The folder is opened** beneath `~/user` through no link, held, and mounted
+  by that. One that is not there, or is a link, is not given and not made.
+  Which folder a name means is the patch's table, never `user-dirs.dirs`.
+- **The person's overrides** still take away: `--nofilesystem` for the folder,
+  one above or one below it leaves it out; `:ro` there makes it read only.
+  They count by their words; so it is for linked folders too (patch `0021`).
+  One of a directory above the home counts by any name of that directory.
+  They count for an app that is not installed yet too.
+- **Around them** `~/user` is empty and cannot be written, but for what else
+  the app has there.
+- **`--persist` under `user`** is not mounted for an app that has a folder.
+- **A linked folder** inside a folder that is given to be written is not
+  mounted again, and neither is a folder inside a linked one.
+- **Only where `~/user` was on offer** (the image's override for every app),
+  and never in a sub-sandbox.
+
+`os/tests/flatpak-folders.py` checks this against a built Flatpak.
 
 ### Whether it is you
 

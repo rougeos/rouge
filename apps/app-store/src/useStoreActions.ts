@@ -174,7 +174,7 @@ export function storeRequests() {
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
-  const { inventory, selectedId, page, restartCheckId, isLoading, failure, rereadLocal } = store;
+  const { inventory, selectedId, page, restartCheckId, isLoading, failure, rereadLocal, recheckLocal } = store;
   const snapshot = useSystemValue(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
   const id = page?.selection.id ?? restartCheckId;
@@ -241,7 +241,12 @@ export const useStoreActions = controller(function useStoreActions(
     const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
     if (shouldRead && request?.isPending && job && finished(job)) {
       requests.revise(request, { isPending: false });
-      reconcile();
+      // Nothing changed where there was no room: the offer still fits, and
+      // the person may try again once they have made some.
+      if (job.step === "failed" && job.error === "NoRoom") {
+        affected.current = new Set();
+        recheckLocal();
+      } else reconcile();
     } else if ((didReconnect && !id) || (shouldRead && !request?.isPending)) {
       reconcile();
     } else if (pending instanceof Set && pending.size > (inventory?.apps.length ?? jobs.length)) {
@@ -249,7 +254,7 @@ export const useStoreActions = controller(function useStoreActions(
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, requests]);
+  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, recheckLocal, requests]);
 
   // Watch samples the whole account. A short start and exit may show
   // up only in List, so compare both readings, even on an unchanged Watch.
@@ -279,15 +284,15 @@ export const useStoreActions = controller(function useStoreActions(
     const lost = lostMark(snapshot);
     if (snapshot.kind === "value" && watching === undefined) sourceCheck.current = "checked";
     if (lost) {
-      rereadLocal();
+      recheckLocal();
     } else if (failure) {
       if (last?.failed && ((watching !== undefined && last.watching !== watching) ||
-          (selectedId && now !== undefined && last.now !== now))) rereadLocal();
+          (selectedId && now !== undefined && last.now !== now))) recheckLocal();
     } else if (disagrees(watching, saved, last?.watching, last?.saved) ||
         (selectedId && disagrees(now, listed, last?.now, last?.listed))) {
-      rereadLocal();
+      recheckLocal();
     }
-  }, [selectedId, now, listed, watching, saved, snapshot, source, isLoading, failure, store.isCurrent, rereadLocal]);
+  }, [selectedId, now, listed, watching, saved, snapshot, source, isLoading, failure, store.isCurrent, recheckLocal]);
 
   // No aggregate mark: List can still prove individual sources. A known
   // mismatch retires the old page, including a press before React runs.

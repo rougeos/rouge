@@ -235,7 +235,7 @@ export const Product: FC<ProductProps> = props => {
           ? t`This app comes with the system and can’t be installed separately.`
           : t`This app or a component it needs comes with the system and can’t be installed separately.`}</Body>
       ) : actions && (!actions.request || !app.source || actions.request.build.source === app.source) &&
-        <JobNotice controller={actions} />}
+        <JobNotice controller={actions} isStillOpen={!!live?.isRemovedButOpen} />}
       {actions?.installSource === "changed" && <Body role="status"><Tr>The source changed since you chose this app. Check the installed copy in Library.</Tr></Body>}
       {choices?.status === "lost" && (
         <Body role="status">{canChoose

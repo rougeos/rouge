@@ -24,10 +24,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-/// The one place that names the image of a new environment: the header line,
-/// then the image's full name with its registry.
+/// The one place that names the images a new environment can start from: the
+/// header line, a line `ID IMAGE NAME` for each, in the order to show them, and
+/// one line `default ID`. IMAGE is the full name with its registry.
 pub const NAMED: &str = "/usr/share/rouge-environments/image";
-const HEADER: &str = "rouge-environment-image 1";
+const HEADER: &str = "rouge-environment-image 2";
+/// The most entries of the list.
+const IMAGES: usize = 16;
 /// How long the engine may say nothing: unpacking a large layer is silent.
 const SILENCE: Duration = Duration::from_secs(600);
 /// How often how far it is, is written down.
@@ -39,28 +42,76 @@ const HEADERS: usize = 64;
 const LAYERS: usize = 512;
 const ID: usize = 128;
 
-/// The name in the file's text.
-fn named(text: &str) -> Option<String> {
-    let mut lines = text.lines();
-    if lines.next() != Some(HEADER) {
-        return None;
-    }
-    let mut names = lines.filter(|l| !l.is_empty() && !l.starts_with('#'));
-    let (name, more) = (names.next()?, names.next());
-    let (registry, _) = name.split_once('/')?;
-    let plain = !name.starts_with('-') && !name.chars().any(|c| c.is_control() || c.is_whitespace());
-    // With its registry: a short name would be looked for wherever Podman likes.
-    let full = registry == "localhost" || registry.contains(['.', ':']);
-    (more.is_none() && plain && full).then(|| name.to_owned())
+/// One entry of the list, as `Images` gives it.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Image {
+    /// Short and lasting.
+    pub id: String,
+    /// What a person reads, with its version.
+    pub name: String,
+    /// The full name; a record keeps it.
+    pub image: String,
+    pub default: bool,
 }
 
-/// The image that a new environment starts from.
+fn is_image(name: &str) -> bool {
+    let plain = !name.starts_with('-') && !name.chars().any(|c| c.is_control() || c.is_whitespace());
+    // With its registry: a short name would be looked for wherever Podman likes.
+    let registry = name.split_once('/').map(|(registry, _)| registry);
+    plain && registry.is_some_and(|r| r == "localhost" || r.contains(['.', ':']))
+}
+
+/// The list in the file's text. Strict: anything that is not as said above is
+/// an error, and so is a list without exactly one default.
+fn listed(text: &str) -> Res<Vec<Image>> {
+    let mut lines = text.lines();
+    if lines.next() != Some(HEADER) {
+        return Err(format!("line 1 is not \"{HEADER}\""));
+    }
+    let (mut found, mut default): (Vec<Image>, Option<&str>) = (Vec::new(), None);
+    for line in lines.filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let wrong = || format!("not \"ID IMAGE NAME\" or one \"default ID\": {line:?}");
+        if let Some(id) = line.strip_prefix("default ") {
+            if default.replace(id).is_some() {
+                return Err("two default lines".into());
+            }
+            continue;
+        }
+        let mut words = line.splitn(3, ' ');
+        let (Some(id), Some(image), Some(name)) = (words.next(), words.next(), words.next()) else {
+            return Err(wrong());
+        };
+        let is_id = id.starts_with(|c: char| c.is_ascii_lowercase())
+            && id.len() <= 32
+            && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+            && id != "default";
+        let is_name = name == name.trim() && !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control);
+        if !is_id || !is_image(image) || !is_name || found.iter().any(|i| i.id == id) || found.len() == IMAGES {
+            return Err(wrong());
+        }
+        found.push(Image { id: id.into(), name: name.into(), image: image.into(), default: false });
+    }
+    let chosen = found.iter_mut().find(|i| Some(i.id.as_str()) == default);
+    chosen.ok_or("no default line that names an entry")?.default = true;
+    Ok(found)
+}
+
+/// The images to choose from, in the order to show them.
+pub fn images() -> Res<Vec<Image>> {
+    let text = std::fs::read_to_string(NAMED).map_err(|e| format!("{NAMED}: {e}"))?;
+    listed(&text).map_err(|e| format!("{NAMED}: {e}"))
+}
+
+/// The full name of the entry `id`, or of the default where none is asked for.
+/// `None`: there is no such entry.
+pub fn of_list(list: Vec<Image>, id: Option<&str>) -> Option<String> {
+    let mut list = list.into_iter();
+    list.find(|i| id.map_or(i.default, |id| i.id == id)).map(|i| i.image)
+}
+
+/// The image that a new environment starts from where none is chosen.
 pub fn default_image() -> Res<String> {
-    std::fs::read_to_string(NAMED)
-        .ok()
-        .as_deref()
-        .and_then(named)
-        .ok_or_else(|| format!("{NAMED}: names no image"))
+    of_list(images()?, None).ok_or_else(|| format!("{NAMED}: names no image"))
 }
 
 fn state_of(person: &Person, id: &str) -> PathBuf {
@@ -471,16 +522,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_image_is_named_once_and_with_its_registry() {
-        let of = |text: &str| named(&format!("{HEADER}\n{text}"));
-        assert_eq!(of("# why\nquay.io/a/b:1\n").as_deref(), Some("quay.io/a/b:1"));
-        assert_eq!(of("127.0.0.1:5000/b\n").as_deref(), Some("127.0.0.1:5000/b"));
-        for bad in ["", "debian:trixie\n", "library/debian\n", "quay.io/a b\n", "a.io/x\nb.io/y\n", "-x.io/a\n"] {
-            assert_eq!(of(bad), None, "{bad:?}");
+    fn the_list_has_ids_names_and_exactly_one_default() {
+        let of = |text: &str| listed(&format!("{HEADER}\n{text}"));
+        let two = "# why\ndebian quay.io/a/d:1 Debian 1\nfedora 127.0.0.1:5000/f Fedora\n";
+        let list = of(&format!("{two}default fedora\n")).unwrap();
+        assert_eq!(list.iter().map(|i| (&*i.id, &*i.name, i.default)).collect::<Vec<_>>(),
+                   [("debian", "Debian 1", false), ("fedora", "Fedora", true)]);
+        assert_eq!(of_list(list, None).as_deref(), Some("127.0.0.1:5000/f"));
+        // An image of any registry, one of our own later too, and by digest.
+        let pinned = format!("ghcr.io/o/n@sha256:{}", "a".repeat(64));
+        let list = of(&format!("own {pinned} Own 1\ndefault own\n")).unwrap();
+        assert_eq!(of_list(list, None), Some(pinned));
+        let chosen = |id| of_list(of(&format!("{two}default fedora\n")).unwrap(), id);
+        assert_eq!(chosen(Some("debian")).as_deref(), Some("quay.io/a/d:1"));
+        assert_eq!(chosen(Some("ubuntu")), None);
+        assert_eq!(chosen(Some("")), None);
+        for bad in [
+            "".into(),
+            "default debian\n".into(),
+            two.to_owned(),
+            format!("{two}default debian\ndefault debian\n"),
+            format!("{two}default debian\ndefault fedora\n"),
+            format!("{two}default ubuntu\n"),
+            format!("{two}debian a.io/x Again\ndefault debian\n"),
+            "d debian:1 Short\ndefault d\n".into(),
+            "d library/debian No registry\ndefault d\n".into(),
+            "d -x.io/a Option\ndefault d\n".into(),
+            "d a.io/x\ndefault d\n".into(),
+            "d a.io/x  Two spaces\ndefault d\n".into(),
+            "d a.io/x Bell\u{7}\ndefault d\n".into(),
+            "D a.io/x Upper\ndefault D\n".into(),
+            "default a.io/x Reserved\n".into(),
+            (0..=IMAGES).map(|i| format!("i{i} a.io/x N\n")).collect::<String>() + "default i0\n",
+        ] {
+            assert!(of(&bad).is_err(), "{bad:?}");
         }
-        assert_eq!(named("quay.io/a/b\n"), None, "no header");
+        // A file of before has one name and no list: not read.
+        assert!(listed("rouge-environment-image 1\nquay.io/a/b:1\n").is_err());
+        assert!(listed("d a.io/x N\ndefault d\n").is_err(), "no header");
         // The file that goes into the image.
-        assert!(named(include_str!("../../image")).is_some());
+        assert!(listed(include_str!("../../image")).is_ok());
     }
 
     #[test]
@@ -541,7 +622,7 @@ mod tests {
     fn someone() -> (PathBuf, Person, Record) {
         let top = std::env::temp_dir().join(format!("rouge-env-fetch-{}", new_id().unwrap()));
         let person = Person { uid: 0, home: top.join("home"), runtime: top.join("run") };
-        let record = Record { id: new_id().unwrap(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new() };
+        let record = Record { id: new_id().unwrap(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new(), color: String::new() };
         std::fs::create_dir_all(person.folder_of(&record.id)).unwrap();
         std::fs::create_dir_all(person.run_of(&record.id).parent().unwrap()).unwrap();
         (top, person, record)

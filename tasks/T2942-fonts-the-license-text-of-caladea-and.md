@@ -1,11 +1,11 @@
 ---
 id: T2942
 title: Fonts: the license text of Caladea, and the SemiBold of three rare scripts
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T14:31Z
+updated: 2027-01-01T02:30Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ It goes with the next change of the image's fonts (T2934 or T2941), so that comp
 
 ## Done when
 
-- [ ] Every font set in the image has its license text
-- [ ] Weight 600 of the three scripts gives their SemiBold, or os/docs/fonts.md says why not
+- [x] Every font set in the image has its license text
+- [x] Weight 600 of the three scripts gives their SemiBold, or os/docs/fonts.md says why not
 
 ## Log
 
@@ -30,3 +30,10 @@ It goes with the next change of the image's fonts (T2934 or T2941), so that comp
   - Caladea: its license text (Apache 2.0, as the font files themselves say) comes with the image.
   - The three scripts keep Bold for weight 600. The release has their SemiBold files, but each names itself a family of its own, so no program that asks for the family would get it. The one we had, Sora Sompeng's, is left out; os/docs/fonts.md says why.
   - The check of the image now asks for each family by its own name. On the test PC that finds this one file and passes the other 51.
+- 2027-01-01T02:30Z checked: Every font set in the image has its license text
+- 2027-01-01T02:30Z checked: Weight 600 of the three scripts gives their SemiBold, or os/docs/fonts.md says why not
+- 2027-01-01T02:30Z done
+
+## Result
+
+Caladea's licence text is in the image. Gunjala Gondi, New Tai Lue and Sora Sompeng draw the weight 600 as Bold, and os/docs/fonts.md says why: their files name a family of their own. On main with image 37.

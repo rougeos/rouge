@@ -1,11 +1,11 @@
 ---
 id: T1974
 title: Sidebar — Keep the folder name and action visible beside a long badge
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-31T19:58Z
+updated: 2026-12-31T22:13Z
 parent: T1690
 preview: canvas kit/t1974-today: Sidebar: a long badge
 ---
@@ -41,8 +41,8 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 
 ## Done when
 
-- [ ] Compare the selected and unselected rows at 160 and 200 points in English, German and Korean. Ensure the name, status and action can be identified and the action stays inside the row.
-- [ ] Agree on the visual treatment with the owner, check the shared control and tell Apps how to use it.
+- [x] Compare the selected and unselected rows at 160 and 200 points in English, German and Korean. Ensure the name, status and action can be identified and the action stays inside the row.
+- [x] Agree on the visual treatment with the owner, check the shared control and tell Apps how to use it.
 
 ## Log
 
@@ -91,3 +91,12 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-31T19:21Z assigned: kit-coordinator
 - 2026-12-31T19:58Z On main with the desktop's 87th build (8c1d063d72), green on both processors.
   - Left: Files takes the word out of the row and gives the tooltip (Apps), then a look on an image.
+- 2026-12-31T22:13Z checked: Compare the selected and unselected rows at 160 and 200 points in English, German and Korean. Ensure the name, status and action can be identified and the action stays inside the row.
+- 2026-12-31T22:13Z checked: Agree on the visual treatment with the owner, check the shared control and tell Apps how to use it.
+- 2026-12-31T22:13Z done
+
+## Result
+
+On main with the desktop's 87th build (8c1d063d72): a sidebar's row can carry a tooltip, a count always shows whole and the name fades, and the action stays inside the row. The pictures show it at three widths in English, German and Korean.
+The owner settled the look on 2026-12-31: for a folder that is away, the changed icon and the button, with a tooltip that explains.
+Files uses it with its favorites (T1690), once the owner has answered there. Known gap: on a row that expands, the tooltip also shows over its arrow.

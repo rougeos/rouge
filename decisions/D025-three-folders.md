@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D114]
+refined_by: [D114, D577]
 specs:
   - specs/04-state-model.md
   - specs/03-app-model.md
@@ -17,7 +17,7 @@ specs:
 
 Each user's home folder contains exactly three folders: `apps`, `config` and `user`. `user` holds everything the person thinks of as theirs, such as documents and downloads. Nothing can write directly into the home folder itself.
 
-**Status:** decided on 2026-12-10 by the owner. The first version of this decision, the same day, placed the user's files directly beside `apps` and `config` and left the choice of level open (Q44); this version settled it. On 2026-12-11 [D114](D114-homed-behind-our-front-end.md) added two stated exceptions, which come with using systemd-homed: the root is briefly writable while an account change or sign-out is in progress, and it holds homed's two small files beside the three folders.
+**Status:** decided on 2026-12-10 by the owner. On 2026-12-31 [D577](D577-home-holds-files-apps-config-and-trash.md) made the folders four: `user` becomes `files`, and `trash` stands beside it. The first version of this decision, the same day, placed the user's files directly beside `apps` and `config` and left the choice of level open (Q44); this version settled it. On 2026-12-11 [D114](D114-homed-behind-our-front-end.md) added two stated exceptions, which come with using systemd-homed: the root is briefly writable while an account change or sign-out is in progress, and it holds homed's two small files beside the three folders.
 
 ## Context
 

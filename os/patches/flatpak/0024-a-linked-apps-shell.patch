@@ -1,0 +1,161 @@
+Subject: Give a linked app a shell in its environment
+
+A linked app (0021) that may send host commands is given SHELL, a program of
+the image mounted read only at /run/flatpak/environment-shell
+(os/services/environments/linked-shell): at a terminal it runs the
+environment's shell through flatpak-spawn, without one the app's own. So an
+editor's terminal and tasks open in the environment with no setting of the
+app's own. Zed is also given ZED_FLATPAK_NO_ESCAPE, without which it ends at
+its start once it may run host commands. What the package, the person's
+overrides or the command line say of a variable wins. An app with no link, a
+sub-sandbox and an account with dev mode off get nothing (T2970). Against
+Flatpak 1.18.6, after 0023.
+
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index c94e014..311ef75 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -253,7 +253,7 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakCeiling, flatpak_ceiling_free)
+ /* A link of an app to a dev environment (Rouge). */
+ void            flatpak_ceiling_allow_host_commands (FlatpakCeiling *ceiling);
+ 
+-void            flatpak_context_open_link           (FlatpakContext *context,
++gboolean        flatpak_context_open_link           (FlatpakContext *context,
+                                                      FlatpakContext *said,
+                                                      const char     *app_id,
+                                                      const char     *install);
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index d61a60f..79d6ecf 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -6545,8 +6545,11 @@ link_said (FlatpakContext *context, const char *folder, const char *home)
+  * so that what is mounted is what was looked at. A folder inside another of
+  * them is left out: it is there already. The file is the person's own, in the
+  * app's record, which no app is shown; any program of theirs could as well
+- * answer "yes" to the question about ~/user, which holds all of these. */
+-void
++ * answer "yes" to the question about ~/user, which holds all of these.
++ *
++ * Whether the app is linked: dev mode is on, and the link is for this install,
++ * is not refused and names an environment, with or without a folder given. */
++gboolean
+ flatpak_context_open_link (FlatpakContext *context,
+                            FlatpakContext *person,
+                            const char     *app_id,
+@@ -6561,26 +6564,27 @@ flatpak_context_open_link (FlatpakContext *context,
+   g_autofree char *linked_install = NULL;
+   g_autoptr(GKeyFile) keys = g_key_file_new ();
+   g_auto(GStrv) folders = NULL;
++  g_auto(GStrv) environments = NULL;
+   glnx_autofd int fd = -1;
+   glnx_autofd int user_fd = -1;
+   struct stat st;
+   gssize len;
+ 
+   if (install == NULL || home == NULL || !link_dev_mode ())
+-    return;
++    return FALSE;
+ 
+   fd = ceiling_openat (AT_FDCWD, path, O_RDONLY, 0);
+   if (fd < 0 || fstat (fd, &st) != 0 || !S_ISREG (st.st_mode) || st.st_uid != getuid ())
+-    return;
++    return FALSE;
+   len = TEMP_FAILURE_RETRY (read (fd, data, LINK_MAX_SIZE));
+   if (len <= 0 || len == LINK_MAX_SIZE ||
+       !g_key_file_load_from_data (keys, data, len, G_KEY_FILE_NONE, NULL))
+-    return;
++    return FALSE;
+ 
+   linked_install = g_key_file_get_string (keys, "link", "install", NULL);
+   if (g_strcmp0 (linked_install, install) != 0 ||
+       g_key_file_get_boolean (keys, "link", "refused", NULL))
+-    return;
++    return FALSE;
+ 
+   user = g_build_filename (home, "user", NULL);
+   user_fd = link_openat (AT_FDCWD, user, 0);
+@@ -6625,6 +6629,9 @@ flatpak_context_open_link (FlatpakContext *context,
+ 
+   g_clear_pointer (&context->linked, g_ptr_array_unref);
+   context->linked = g_steal_pointer (&opened);
++
++  environments = g_key_file_get_string_list (keys, "link", "environments", NULL, NULL);
++  return environments != NULL && environments[0] != NULL && *environments[0] != '\0';
+ }
+ 
+ /* What the person's overrides and the command line leave of PATH: a no to it
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 19bb04c..86e600e 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -3787,6 +3787,30 @@ flatpak_run_network_launcher (FlatpakContextShares   shares,
+   return TRUE;
+ }
+ 
++/* A linked app (Rouge). Its SHELL is a program of the image that opens the
++ * environment's shell, so that the app's terminal and tasks are in the
++ * environment with no setting of the app's own. What the package, the person's
++ * overrides or the command line say of a variable wins. */
++#define LINKED_SHELL "/usr/libexec/rouge-environments/linked-shell"
++#define LINKED_SHELL_IN_APP "/run/flatpak/environment-shell"
++
++static const struct { const char *app_id, *name, *value; } linked_variables[] = {
++  /* Zed, once it may run host commands, starts itself again outside its
++   * sandbox, and ends when that is refused. This is its own switch. */
++  { "dev.zed.Zed", "ZED_FLATPAK_NO_ESCAPE", "1" },
++};
++
++static void
++apply_env_linked (FlatpakBwrap *bwrap, FlatpakContext *context, const char *app_id)
++{
++  if (!g_hash_table_contains (context->env_vars, "SHELL"))
++    flatpak_bwrap_set_env (bwrap, "SHELL", LINKED_SHELL_IN_APP, TRUE);
++  for (gsize i = 0; i < G_N_ELEMENTS (linked_variables); i++)
++    if (strcmp (app_id, linked_variables[i].app_id) == 0 &&
++        !g_hash_table_contains (context->env_vars, linked_variables[i].name))
++      flatpak_bwrap_set_env (bwrap, linked_variables[i].name, linked_variables[i].value, TRUE);
++}
++
+ gboolean
+ flatpak_run_app (FlatpakDecomposed   *app_ref,
+                  FlatpakDeploy       *app_deploy,
+@@ -3857,6 +3881,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   gboolean use_ld_so_cache = TRUE;
+   gboolean sandboxed = (flags & FLATPAK_RUN_FLAG_SANDBOX) != 0;
+   gboolean is_linkable = FALSE;
++  gboolean is_linked = FALSE;
+   gboolean parent_expose_pids = (flags & FLATPAK_RUN_FLAG_PARENT_EXPOSE_PIDS) != 0;
+   gboolean parent_share_pids = (flags & FLATPAK_RUN_FLAG_PARENT_SHARE_PIDS) != 0;
+   FlatpakContextShares shares;
+@@ -4106,7 +4131,11 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   if (is_linkable)
+     {
+       g_autofree char *install = flatpak_answers_installation_of (app_deploy, NULL);
+-      flatpak_context_open_link (app_context, said, app_id, install);
++      /* Only an app that may send host commands: another has no way there. */
++      is_linked = flatpak_context_open_link (app_context, said, app_id, install) &&
++                  GPOINTER_TO_INT (g_hash_table_lookup (app_context->session_bus_policy,
++                                                        "org.freedesktop.Flatpak")) >= FLATPAK_POLICY_TALK &&
++                  g_file_test (LINKED_SHELL, G_FILE_TEST_IS_EXECUTABLE);
+     }
+ 
+   /* Folders given one by one: an app's own start alone, never a sub-sandbox. */
+@@ -4341,6 +4370,8 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   flatpak_run_apply_env_clear (bwrap, !!(flags & FLATPAK_RUN_FLAG_CLEAR_ENV));
+   flatpak_run_apply_env_default (bwrap, use_ld_so_cache);
+   flatpak_run_apply_env_vars (bwrap, app_context);
++  if (is_linked)
++    apply_env_linked (bwrap, app_context, app_id);
+   flatpak_run_apply_env_prompt (bwrap, app_id);
+ 
+   if (real_app_id_dir)
+@@ -4639,6 +4670,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   /* After everything else that is mounted: nothing covers a folder given one
+    * by one, or a linked one. */
+   flatpak_context_append_bwrap_folders (app_context, bwrap, exports);
++  /* Under /run/flatpak, where no permission of an app's can put anything. */
++  if (is_linked)
++    flatpak_bwrap_add_args (bwrap, "--ro-bind", LINKED_SHELL, LINKED_SHELL_IN_APP, NULL);
+ 
+   if (cwd)
+     flatpak_bwrap_add_args (bwrap, "--chdir", cwd, NULL);

@@ -135,6 +135,7 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
   const props = type => root.root.findByType(type).props;
   const control = (type, id) => root.root.findAllByType(type).find(item => item.props.testID === id)?.props;
   return {
+    root: () => root.root,
     sessions, service, detached, waits, shown, actions, output, closed, stop, start, props, control, tell, answers, measure,
     has: id => root.root.findAll(node => node.props.testID === id).length > 0,
     screens: () => root.root.findAllByType(TerminalView).map(node => node.props.testID),
@@ -546,6 +547,24 @@ test("a lost reply after the download is never asked again", async t => {
   assert.equal(ui.control(Button, "terminal-new-web").isDisabled, true);
   assert.equal(ui.has("terminal-download-row"), false);
   assert.equal(ui.waits.length, 1);
+});
+
+test("closing a tab, pressing the selected tab and closing the menu ask for the keyboard back", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.add();
+  // The test renderer has no element to focus: read what the panes are asked.
+  const asked = () => ui.root().findAll(node => typeof node.type === "function" && node.props.focusRequest !== undefined)[0].props.focusRequest;
+  let before = asked();
+  await act(() => ui.props(Tabs).onClose("one", "new1"));
+  assert.equal(asked(), before + 1);
+  before = asked();
+  await ui.select("new1");
+  assert.equal(asked(), before + 1);
+  before = asked();
+  await act(() => ui.props(Menu).onOpenChange(true));
+  assert.equal(asked(), before);
+  await act(() => ui.props(Menu).onOpenChange(false));
+  assert.equal(asked(), before + 1);
 });
 
 // What the person is looking at and typing into: the saved selection, the terminals on screen

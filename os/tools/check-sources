@@ -114,6 +114,9 @@ CHECKS = [
     # The installer's service and the stick's mode (T1561).
     check("unit tests of the installer's service", ["python3", "-B", "os/tests/rouge-installer-unit.py"],
           timed=True),
+    # The program that is a linked app's SHELL, at a terminal and without
+    # (T2970).
+    check("self-test of a linked app's shell (test_linked_shell.py)", PY + ["os/tests/test_linked_shell.py"]),
     # What the stick says when its screen cannot be shown (T2512).
     check("unit tests of the stick's text without a screen", ["python3", "-B", "os/tests/test_setup_screen_failed.py"]),
     # Every part of the accounts test has its row in the table (T1498).
