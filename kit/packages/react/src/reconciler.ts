@@ -16,7 +16,7 @@ import { runClosing } from "./closing.ts";
 import { endRun, noteWindows } from "./runs.ts";
 import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
-import { runQuitRequest } from "./unfinishedWork.ts";
+import { quitByKey, runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
 import { accentChanged, PictureAccent } from "./accent.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
@@ -1123,6 +1123,7 @@ export interface KeyPress {
 interface KeyListener {
   readonly hear: (e: KeyPress) => boolean | void;
   readonly surface: Surface | undefined;
+  readonly decidesQuit: boolean;
 }
 const keyListeners = new Set<KeyListener>();
 
@@ -1132,9 +1133,10 @@ const isFor = (own: Surface | undefined, surface: Surface | undefined) => !surfa
 
 /** Listen to window-level keys; returns the function that stops listening. `surface`: the window or
  *  the surface that the listener is for (`SurfaceContext`): it hears a key only when that one has the
- *  keyboard. A listener for none hears every key. */
-export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: Surface): () => void {
-  const listener = { hear, surface };
+ *  keyboard. A listener for none hears every key. `decidesQuit`: it says itself what Command-Q does
+ *  there (a window's commands); where no listener does, a Command-Q that none takes quits the app. */
+export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: Surface, decidesQuit = false): () => void {
+  const listener = { hear, surface, decidesQuit };
   keyListeners.add(listener);
   return () => {
     keyListeners.delete(listener);
@@ -1143,7 +1145,8 @@ export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: 
 
 /** A key that no element of `surface` used. Returns whether a listener says it did something. */
 function hearKey(e: KeyPress, surface: Surface | undefined): boolean {
-  return [...keyListeners].filter(l => isFor(l.surface, surface)).map(l => l.hear(e)).includes(true);
+  const heard = [...keyListeners].filter(l => isFor(l.surface, surface));
+  return heard.map(l => l.hear(e)).includes(true) || (!heard.some(l => l.decidesQuit) && quitByKey(e, surface));
 }
 
 /** Hands a key that an element took on to the window, or to the surface the element is in, as if

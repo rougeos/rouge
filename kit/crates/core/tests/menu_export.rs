@@ -111,3 +111,16 @@ fn a_menu_with_other_items_is_read_otherwise() {
         assert!(!old.is_read_otherwise(&new));
     }
 }
+
+#[test]
+fn a_menu_that_holds_only_quit_is_no_menu_of_the_bar() {
+    let quit = |number| command(number, "Quit", json!({ "id": "app.quit" }));
+    let line = |number: u32| json!({ "number": number, "kind": "separator" });
+    let other = command(9, "New", json!({}));
+    let menu = |number: u32, items: Vec<Value>| json!({ "number": number, "title": "Notes", "items": items });
+    let titles = |menus: Vec<Value>| Item::read(&doc("mac", Value::Array(menus))).items.iter().map(|menu| menu.id).collect::<Vec<_>>();
+    assert_eq!(titles(vec![menu(1, vec![quit(2)]), menu(3, vec![line(4), quit(5), line(6)])]), Vec::<i32>::new());
+    // With an item more it is one, whole; and so is a menu of lines alone, or an empty one.
+    assert_eq!(titles(vec![menu(1, vec![other.clone(), line(4), quit(2)]), menu(3, vec![line(4)]), menu(5, vec![])]), vec![1, 3, 5]);
+    assert_eq!(Item::read(&doc("mac", json!([menu(1, vec![other, quit(2)])]))).items[0].items.len(), 2);
+}
