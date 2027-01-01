@@ -4,7 +4,7 @@ import type { WindowStateController } from "./useWindowState.ts";
 import type { WindowState } from "./windowState.ts";
 
 // A disk visit belongs to one opening. Never persist its relative paths,
-// selections or sort changes as if they were locations in Home.
+// selections or sort changes as if they were locations in the Files folder.
 export const useVolumeWindow = controller(function useVolumeWindow(
   home: WindowStateController, initialPath: string | undefined,
 ): WindowStateController {

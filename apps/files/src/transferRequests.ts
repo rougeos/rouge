@@ -48,7 +48,7 @@ export class TransferRequests {
     this.db = db;
   }
 
-  // Exact Home-relative keys, including the NUL tag for raw bytes, travel
+  // Exact Files-relative keys, including the NUL tag for raw bytes, travel
   // as JSON. A display label must never be decoded into a source or target.
   read(): readonly SavedTransfer[] {
     const rows: Row[] = this.db.current(this.db.entry(READ, [], TABLES));

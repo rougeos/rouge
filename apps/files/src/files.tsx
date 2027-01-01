@@ -74,7 +74,7 @@ export const Files: FC<FilesProps> = props => {
   const locations = external?.disks;
   const active = external?.active;
 
-  // A desktop reveal always names something in Home. Let its original
+  // A desktop reveal always names something in the Files folder. Let its original
   // browser handle it, even if a disk request is still pending.
   const lastVisit = useRef(onVisit);
   useLayoutEffect(() => {

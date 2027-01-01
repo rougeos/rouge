@@ -34,7 +34,7 @@ function destination(kind: Destination["kind"], path: FolderPath): Destination {
 }
 
 // Kit observes the account once across browser windows and dialogs. It
-// supplies only existing destinations inside Home, following redirects.
+// supplies only existing destinations inside the Files folder, following redirects.
 export const useStandardFolders = controller(function useStandardFolders(): StandardFoldersController {
   const source = useSystemValue(folders.standard);
   return useMemo(() => {
