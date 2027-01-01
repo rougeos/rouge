@@ -677,6 +677,7 @@ mod sys {
 #[cfg(test)]
 mod tests {
     use super::super::tests::Scratch;
+    use super::super::copy_attributes;
     use super::*;
     use std::fs;
     use std::os::fd::AsFd;
@@ -807,7 +808,7 @@ mod tests {
 
     /// Names and values of a person's file; one name is no text, one value empty.
     const ATTRIBUTES: [(&[u8], &[u8]); 4] =
-        [(b"user.xdg.origin.url", b"https://example.org/film"), (b"user.\xff", b"\0\x01"), (b"user.xdg.tags", b""), (b"user.comment", &[7; 2000])];
+        [(b"user.xdg.origin.url", b"https://example.org/film"), (b"user.\xff", b"\0\x01"), (b"user.xdg.tags", b""), (b"user.comment", &[7; 500])];
 
     #[test]
     fn a_copy_has_the_attributes_of_its_file() {
@@ -816,9 +817,9 @@ mod tests {
                 let (work, archive) = folders("attributes");
                 work.write(b"a", "mine");
                 ATTRIBUTES.iter().for_each(|(name, value)| set(&work.path(b"a"), name, value));
-                // Enough names that their list is a long one.
-                let many: Vec<String> = (0..40).map(|i| format!("user.a-name-that-takes-some-room-{i}")).collect();
-                many.iter().for_each(|name| set(&work.path(b"a"), name.as_bytes(), name.as_bytes()));
+                // Enough names that their list is a long one, and no more than ext4 has room for.
+                let many: Vec<String> = (0..30).map(|i| format!("user.a-name-that-takes-some-room-{i}")).collect();
+                many.iter().for_each(|name| set(&work.path(b"a"), name.as_bytes(), b"x"));
                 set(&work.path(b"a"), b"user.document-portal.host-path", b"/somewhere");
                 fs::set_permissions(work.path(b"a"), Permissions::from_mode(permissions)).unwrap();
                 let copied = go(&work, b"a", &archive, b"b", way, |_| ()).unwrap();
@@ -827,7 +828,7 @@ mod tests {
                 for (name, value) in ATTRIBUTES {
                     assert_eq!(get(&b, name).as_deref(), Some(value), "{way:?}: {}", String::from_utf8_lossy(name));
                 }
-                many.iter().for_each(|name| assert_eq!(get(&b, name.as_bytes()).as_deref(), Some(name.as_bytes())));
+                many.iter().for_each(|name| assert_eq!(get(&b, name.as_bytes()).as_deref(), Some(&b"x"[..])));
                 assert_eq!(get(&b, b"user.document-portal.host-path").is_some(), cfg!(not(target_os = "linux")) || copied.is_shared);
                 assert_eq!(mode(&b), permissions);
             }
@@ -888,6 +889,57 @@ mod tests {
                 assert_eq!(mode(&b), u32::from(owner) << 6 | 0o60);
             }
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_is_given_what_the_first_one_has() {
+        let (work, archive) = folders("folder");
+        let (from, to) = (work.path(b"Trips"), archive.path(b"Trips"));
+        fs::create_dir(&from).unwrap();
+        fs::create_dir(&to).unwrap();
+        set(&from, b"user.xdg.tags", b"red");
+        // The mask is more than the owning group's: the mode alone would give the group that.
+        let (list, default) = (access_list(5, 7, 0, 7, 0), access_list(7, 5, 4, 5, 0));
+        set(&from, b"system.posix_acl_default", &default);
+        set(&from, b"system.posix_acl_access", &list);
+        fs::set_permissions(&to, Permissions::from_mode(0o2700)).unwrap();
+        let not_kept = copy_attributes(File::open(&from).unwrap().as_fd(), File::open(&to).unwrap().as_fd()).unwrap();
+        assert_eq!(not_kept, NotKept::default());
+        assert_eq!(get(&to, b"user.xdg.tags").as_deref(), Some(&b"red"[..]));
+        assert_eq!(get(&to, b"system.posix_acl_access"), Some(list));
+        assert_eq!(get(&to, b"system.posix_acl_default"), Some(default));
+        assert_eq!(fs::metadata(&to).unwrap().permissions().mode() & 0o7777, 0o2570);
+        // Without any: the permissions, and the sticky bit.
+        fs::create_dir(work.path(b"plain")).unwrap();
+        fs::set_permissions(work.path(b"plain"), Permissions::from_mode(0o1751)).unwrap();
+        fs::create_dir(archive.path(b"plain")).unwrap();
+        let open = |path: PathBuf| File::open(path).unwrap();
+        copy_attributes(open(work.path(b"plain")).as_fd(), open(archive.path(b"plain")).as_fd()).unwrap();
+        assert_eq!(fs::metadata(archive.path(b"plain")).unwrap().permissions().mode() & 0o7777, 0o1751);
+        // Neither a file's nor to a file.
+        work.write(b"a", "mine");
+        let refused = copy_attributes(open(work.path(b"a")).as_fd(), open(to.clone()).as_fd()).unwrap_err();
+        assert_eq!((refused.0, refused.1.raw_os_error()), (Side::Source, Some(libc::ENOTDIR)));
+        let refused = copy_attributes(open(from.clone()).as_fd(), open(work.path(b"a")).as_fd()).unwrap_err();
+        assert_eq!((refused.0, refused.1.raw_os_error()), (Side::Destination, Some(libc::ENOTDIR)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_a_volume_cannot_hold_of_a_folder_is_told() {
+        let Some(volume) = std::env::var_os("KIT_FS_PLAIN").map(PathBuf::from) else { return };
+        let (work, to) = (Scratch::new("plain-folder"), Scratch::within(&volume, "plain-folder"));
+        for (name, list) in [("access", "system.posix_acl_access"), ("default", "system.posix_acl_default")] {
+            fs::create_dir(work.path(name.as_bytes())).unwrap();
+            fs::create_dir(to.path(name.as_bytes())).unwrap();
+            set(&work.path(name.as_bytes()), list.as_bytes(), &access_list(7, 7, 0, 7, 0));
+            let open = |path: PathBuf| File::open(path).unwrap();
+            let not_kept = copy_attributes(open(work.path(name.as_bytes())).as_fd(), open(to.path(name.as_bytes())).as_fd()).unwrap();
+            assert_eq!(not_kept, NotKept { attributes: false, access_list: true }, "{name}");
+        }
+        assert_eq!(mode(&to.path(b"access")), 0o700);
+        println!("on a stick or a plain volume: folders told");
     }
 
     /// On a volume that keeps modes and nothing else (tests/ci/fs-volumes.sh), and on a stick.

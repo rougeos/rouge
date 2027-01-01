@@ -1,6 +1,6 @@
 //! What a file has beside its content, mode and times, carried to its copy
 //! (packages/fs/README.md, "What comes with a copy"): the attributes that people and apps attach,
-//! and the access list.
+//! and the access list, with a folder's default one.
 //!
 //! Read from the file that is open and set on the file that is open, names and values as bytes. What
 //! the copy cannot take is told, never an error that loses the copy.
@@ -11,9 +11,12 @@
 //! no such kinds of names, and every one is carried: the mark of a download among them.
 
 use std::ffi::CStr;
-use std::fs::File;
+use std::fs::{File, Permissions};
 use std::io;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, BorrowedFd};
+use std::os::unix::fs::PermissionsExt;
+
+use super::Side;
 
 /// The kernel's own limit for the list of names and for one value.
 const LARGEST: usize = 64 << 10;
@@ -23,6 +26,8 @@ const MOST: usize = 1 << 20;
 
 /// The access list's name; macOS keeps its lists apart from the attributes and the mode.
 const ACCESS_LIST: &CStr = c"system.posix_acl_access";
+/// The list that a folder gives to what is made in it.
+const DEFAULT_LIST: &CStr = c"system.posix_acl_default";
 
 /// What did not come with a copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -32,6 +37,30 @@ pub struct NotKept {
     /// The copy has no access list like the file's: it is open to nobody more than the file was, and
     /// can be to fewer.
     pub access_list: bool,
+}
+
+/// Gives the folder `to` what the folder `from` has beside its content and its times: its
+/// attributes, its permissions, its access list and its default one. Both are open for reading. The
+/// bit that has new items take the folder's group stays as `to` has it: that group is not carried.
+/// Permissions that the volume does not hold are left as they are, as for a file.
+///
+/// An error is a folder that could not be looked at, or an item that is not a folder.
+pub fn copy_attributes(from: BorrowedFd<'_>, to: BorrowedFd<'_>) -> Result<NotKept, (Side, io::Error)> {
+    let open = |side: Side, fd: BorrowedFd<'_>| {
+        let file = File::from(fd.try_clone_to_owned().map_err(|e| (side, e))?);
+        let facts = file.metadata().map_err(|e| (side, e))?;
+        if !facts.is_dir() {
+            return Err((side, io::Error::from_raw_os_error(libc::ENOTDIR)));
+        }
+        Ok((file, facts.permissions().mode()))
+    };
+    let (from, mode) = open(Side::Source, from)?;
+    let (to, mode_there) = open(Side::Destination, to)?;
+    let (not_kept, permissions) = carry(&from, &to, mode);
+    // The sticky bit only takes rights away.
+    let permissions = permissions | mode & 0o1000 | mode_there & 0o2000;
+    let _ = to.set_permissions(Permissions::from_mode(permissions));
+    Ok(not_kept)
 }
 
 /// Sets on `to`, which is still writable for its owner, the attributes and the access list of `from`,
@@ -50,16 +79,17 @@ pub(super) fn carry(from: &File, to: &File, mode: u32) -> (NotKept, u32) {
         }
         answer => answer.map(|n| &short[..n]),
     };
-    // Whether the file may have an access list: asked for if the names could not be read.
-    let has_list = match listed {
+    // Whether the item may have each list: asked for if the names could not be read.
+    let (has_list, has_default) = match listed {
         Ok(names) => {
             let mut value = Vec::new();
             let mut left = MOST;
-            let mut has_list = false;
-            // Before the list, which can take the owner's own right to write.
+            let (mut has_list, mut has_default) = (false, false);
+            // Before the access list, which can take the owner's own right to write.
             for name in names.split_inclusive(|&b| b == 0).filter_map(|n| CStr::from_bytes_with_nul(n).ok()) {
-                if name == ACCESS_LIST {
-                    has_list = true;
+                if name == ACCESS_LIST || name == DEFAULT_LIST {
+                    has_list |= name == ACCESS_LIST;
+                    has_default |= name == DEFAULT_LIST;
                     continue;
                 }
                 if !is_carried(name.to_bytes()) {
@@ -76,19 +106,27 @@ pub(super) fn carry(from: &File, to: &File, mode: u32) -> (NotKept, u32) {
                     _ => not_kept.attributes = true,
                 }
             }
-            has_list
+            (has_list, has_default)
         }
         // A file system that has neither.
-        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOTSUP | libc::ENOSYS)) => false,
+        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOTSUP | libc::ENOSYS)) => (false, false),
         Err(_) => {
             not_kept.attributes = true;
-            true
+            // Only a folder has a default list.
+            (true, from.metadata().is_ok_and(|facts| facts.is_dir()))
         }
     };
+    if has_default {
+        not_kept.access_list |= match list_of(from, DEFAULT_LIST) {
+            Ok(None) => false,
+            Ok(Some(list)) => sys::set(to, DEFAULT_LIST, &list).is_err(),
+            Err(_) => true,
+        };
+    }
     if !has_list {
         return (not_kept, mode);
     }
-    let permissions = match access_list(from) {
+    let permissions = match list_of(from, ACCESS_LIST) {
         Ok(None) => mode,
         Ok(Some(list)) => {
             if sys::set(to, ACCESS_LIST, &list).is_ok() {
@@ -108,10 +146,10 @@ pub(super) fn carry(from: &File, to: &File, mode: u32) -> (NotKept, u32) {
     (not_kept, permissions)
 }
 
-/// The access list of `file`; None where it has none, or its file system keeps none.
-fn access_list(file: &File) -> io::Result<Option<Vec<u8>>> {
+/// The access list of `file` of this name; None where it has none, or its file system keeps none.
+fn list_of(file: &File, name: &CStr) -> io::Result<Option<Vec<u8>>> {
     let mut list = vec![0; LARGEST];
-    match sys::get(file, ACCESS_LIST, &mut list) {
+    match sys::get(file, name, &mut list) {
         Ok(n) => {
             list.truncate(n);
             Ok(Some(list))
