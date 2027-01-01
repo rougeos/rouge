@@ -50,6 +50,12 @@ function partialOutcome(result: TransferResult) {
   return total === undefined ? t`Incomplete · ${copied} copied` : t`Incomplete · ${copied} of ${total} copied`;
 }
 
+/** For the sidebar, where a folder's counts do not fit: why it is not whole. */
+export function briefOutcome(result: TransferResult, operation: QueuedTransfer["operation"]) {
+  if (!isPartial(result)) { return outcome(result, operation); }
+  return result.kind === "canceled" ? t`Stopped` : result.kind === "noSpace" ? t`Not enough space` : t`Incomplete`;
+}
+
 /** The first thing a folder copy could not put there, and how many more. */
 export function missingText(result: TransferResult | undefined) {
   const first = result?.folder?.missing[0];

@@ -65,6 +65,22 @@ const Track = tiwi(Column)`
   flex-1
 `;
 
+// A row that has ended or asks something: its text, then its buttons in a column of their own.
+const Ended = tiwi(Row)`
+  items-start
+  gap-2
+`;
+
+const Texts = tiwi(Column)`
+  flex-1
+  min-w-0
+`;
+
+const Below = tiwi(Row)`
+  items-center
+  h-[18px]
+`;
+
 const StopSlot = tiwi(Column)`
   w-6
   h-6
@@ -84,7 +100,7 @@ const Details = tiwi(Row)`
 const Amount = tiwi.text`
   flex-1
   min-w-0
-  truncate
+  truncate-fade
   text-secondary-material
   text-xs
 
@@ -197,12 +213,23 @@ export const TransferRow: FC<TransferRowProps> = props => {
             </Details>
           </>
         ) : (
-          <>
+          <Ended role="none">
+            <Texts role="none">
+              <Line role="none">
+                <Name $failed={isFailed} role="status" aria-description={choice?.title}>
+                  {notice?.status === "unstarted" ? t`Not started`
+                    : notice?.status === "uncertain" ? t`Result unknown` : choice?.status ?? detail}
+                </Name>
+              </Line>
+              <Below role="none">
+                <Amount $proposal={!!alternative}>
+                  {alternative ? keepBothLabel(alternative)
+                    : missing ?? (!isStopped ? t`From ${original}/${file}`
+                      : result?.folder ? t`The original folder is unchanged.` : t`The original file is unchanged.`)}
+                </Amount>
+              </Below>
+            </Texts>
             <Line role="none">
-              <Name $failed={isFailed} role="status" aria-description={choice?.title}>
-                {notice?.status === "unstarted" ? t`Not started`
-                  : notice?.status === "uncertain" ? t`Result unknown` : choice?.status ?? detail}
-              </Name>
               {row && choice ? (
                 <>
                   <Button size="regular" description={choice.skip} testID={`skip-${id}`} onPress={() => onAction(row, "skip")}>
@@ -240,14 +267,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </>
               )}
             </Line>
-            <Details role="none">
-              <Amount $proposal={!!alternative}>
-                {alternative ? keepBothLabel(alternative)
-                  : missing ?? (!isStopped ? t`From ${original}/${file}`
-                    : result?.folder ? t`The original folder is unchanged.` : t`The original file is unchanged.`)}
-              </Amount>
-            </Details>
-          </>
+          </Ended>
         )}
       </Content>
     </Layout>
