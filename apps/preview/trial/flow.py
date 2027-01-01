@@ -58,7 +58,7 @@ class Check:
         Files itself opens folders only on this image."""
         paths = json.dumps([f"/home/{USER}/user/t103/{n}" for n in names])
         script = ("const host=require('/usr/lib/rouge/kit/kit_node_host.node');"
-                  "host.openFiles(" + paths + ".map(p=>Buffer.from(p)),undefined,new host.OpenRequest(1))"
+                  "host.openFiles(" + paths + ".map(p=>Buffer.from(p)),undefined,new host.OpenRequest(" + str(len(names)) + "))"
                   ".then(a=>{console.log(JSON.stringify(a));process.exit(0)})")
         said = self.guest("bus", USER, "systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--slice=app.slice",
                           f"--unit=app-org.example.opener@{time.monotonic_ns()}.service", "node", "-e", script)
@@ -122,6 +122,21 @@ def journal(check, what):
     check.note(f"--- journal:\n{said}")
 
 
+def pdf(check):
+    check.tree(PREVIEW, "pages.pdf")
+    check.click(640, 450)
+    check.key("pgdn")
+    time.sleep(4)
+    check.shot("13-pdf-page-down")
+    check.key("pgdn")
+    time.sleep(4)
+    check.shot("13-pdf-page-down-again")
+    for code, name in (("equal", "14-pdf-zoom-in"), ("0", "15-pdf-zoom-0"), ("1", "16-pdf-zoom-1")):
+        check.key("ctrl", code)
+        time.sleep(4)
+        check.shot(name)
+
+
 def essentials(check):
     check.open("photo.jpg")
     check.shot("03-consent")
@@ -151,9 +166,11 @@ def essentials(check):
     check.processes()
     close_front(check)
     check.processes()
-    for name in ("photo.png", "pages.pdf", "wide.pdf"):
+    for name in ("photo.png", "wide.pdf", "pages.pdf"):
         check.open(name)
         check.shot(f"10-{name.replace('.', '-')}")
+        if name == "pages.pdf":
+            pdf(check)
         close_front(check)
     check.guest("bus", USER, "systemd-run", "--user", "--quiet", "--collect", "--slice=app.slice",
                 f"--unit=app-{APP}@empty.service", "--setenv=WAYLAND_DISPLAY=wayland-1", "flatpak", "run", APP)
@@ -161,38 +178,6 @@ def essentials(check):
     check.shot("11-no-document")
     close_front(check)
     check.processes()
-
-
-def diagnose(check):
-    """Why a read fails: the installed bundle with three lines of logging added, in this machine only."""
-    where = check.person(f"flatpak info --user --show-location {APP}").split("\n")[-1]
-    bundle = f"{where}/files/lib/app/dist/app.mjs"
-    patch = (
-        "import re,sys\n"
-        "p=sys.argv[1]; s=open(p).read(); n=[]\n"
-        "def sub(a,b):\n global s; n.append(len(re.findall(a,s))); s=re.sub(a,b,s,count=1)\n"
-        "sub(r'\\.catch\\(\\(\\)=>\\(\\{kind:\"failed\"\\}\\)\\)', '.catch(e=>(console.error(\"T103 threw\",e),{kind:\"failed\"}))')\n"
-        "sub(r'catch\\((\\w+)\\)\\{return (\\1 instanceof)', r'catch(\\1){console.error(\"T103 open\",\\1);return \\2')\n"
-        "sub(r'return (\\w+)\\((\\w+),(\\w+)\\)\\?\\((\\w+)=\\2,(\\w+)\\):\\{kind:\"failed\"\\}', "
-        "r'return console.error(\"T103 read\",\\5.kind,\\1(\\2,\\3),\\2.ino===\\3.ino,\\2.ctimeNs===\\3.ctimeNs),\\1(\\2,\\3)?(\\4=\\2,\\5):{kind:\"failed\"}')\n"
-        "print('replaced',n); open(p+'.new','w').write(s)\n")
-    with open(os.path.join(check.out, "patch.py"), "w") as f:
-        f.write(patch)
-    check.box.push(check.out, f"{FOLDER}/patch")
-    check.note(check.root(f"python3 {FOLDER}/patch/patch.py {bundle} && cat {bundle}.new > {bundle} && rm {bundle}.new"))
-    for name in ("photo.jpg", "photo.png", "pages.pdf"):
-        check.open(name)
-        check.shot(f"12-{name.replace('.', '-')}")
-        journal(check, "T103|\\[pictures\\]|Error|error:")
-        if name.endswith("pdf"):
-            check.click(640, 450)
-            check.key("pgdn")
-            time.sleep(3)
-            check.shot("13-pdf-page-down")
-            check.key("ctrl", "equal")
-            time.sleep(4)
-            check.shot("14-pdf-zoom")
-        close_front(check)
 
 
 def dialog(check):
@@ -209,14 +194,14 @@ def dialog(check):
     check.guest("bus", USER, "systemd-run", "--user", "--quiet", "--collect", "--unit=t103-ask", "--", "sh", "-c",
                 f"flatpak run --command=python3 {APP} -c \"$(cat {FOLDER}/patch/client.py)\" '{job}' >/tmp/t103-ask.log 2>&1")
     time.sleep(10)
-    check.shot("15-open-dialog")
+    check.shot("17-open-dialog")
     for code in "photo.png":
         check.key("dot" if code == "." else code)
     time.sleep(1)
-    check.shot("16-open-dialog-typed")
+    check.shot("18-open-dialog-typed")
     check.key("ret")
     time.sleep(6)
-    check.shot("17-open-dialog-done")
+    check.shot("19-open-dialog-done")
     check.note("--- the app was told:\n" + check.root("cat /tmp/t103-ask.log"))
 
 
