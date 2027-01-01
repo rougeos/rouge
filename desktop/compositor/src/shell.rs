@@ -49,13 +49,10 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::{Client, Display, Resource, backend::ClientId, protocol::wl_surface::WlSurface},
+    wayland_server::{Client, Display, Resource, backend::ClientId},
 };
 
-use smithay::{
-    desktop::{Window, layer_map_for_output},
-    wayland::{compositor::SurfaceData, shell::wlr_layer::ExclusiveZone},
-};
+use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
 
 use crate::{
     backend::Backend,
@@ -808,24 +805,6 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
 /// The event loop's source of what the programs ask of us.
 pub type Clients = Dispatcher<'static, Generic<Display<Comp>>, Comp>;
 
-/// A piece closes only once the frame it drew has been answered: its surfaces
-/// are told to draw the next one, though nothing is drawn any more.
-fn answer_frames(state: &Comp) {
-    let time = state.start.elapsed();
-    for screen in state.screens.ids() {
-        let output = state.screens[screen].output.clone();
-        let to = |_: &WlSurface, _: &SurfaceData| Some(output.clone());
-        for l in layer_map_for_output(&output).layers().filter(|l| l.wl_surface().client().is_some_and(|c| is_shell(&c))) {
-            l.send_frame(&output, time, None, to);
-        }
-        for w in state.windows().chain(state.unmapped.iter()) {
-            if w.toplevel().and_then(|t| t.wl_surface().client()).is_some_and(|c| is_shell(&c)) {
-                w.send_frame(&output, time, None, to);
-            }
-        }
-    }
-}
-
 /// Answers what the programs that are there ask, once something has come or
 /// `within` has passed, and does nothing else that a turn of the loop does: no
 /// device is read, no new program is taken, no timer runs and nothing is drawn.
@@ -840,7 +819,6 @@ fn serve(clients: &Clients, state: &mut Comp, within: Duration) {
         tracing::warn!("answering the programs while leaving: {e}");
         std::thread::sleep(within);
     }
-    answer_frames(state);
     let _ = state.dh.flush_clients();
 }
 
