@@ -5,9 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2027-01-01T20:56Z
+updated: 2027-01-01T21:26Z
+waiting: the owner
 parent: T503
-preview: canvas kit/t2058-cosmos: Apps/Cosmos/Left Tabs and Command Palette; Apps/Cosmos/Top Tabs and Address Bar; Apps/Cosmos/Left Tabs and Address Bar; Apps/Cosmos/Top Tabs and Command Palette
+preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
 priority: high
 ---
 
@@ -37,6 +38,19 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - In left mode, display the URL pill in the sidebar, the content needs to be full height.
   - Check ardia for reference of how this whole things should work.
 - 2027-01-01T20:53Z agent, state: Seen, all five points. The next version follows them: top tabs with the address, left tabs with the palette, the standard tabs, and a page of full height.
+- 2027-01-01T21:26Z agent, iteration 2: Does this second design of Cosmos feel right in both layouts?
+  - It follows what you wrote here and about pinned tabs and bookmarks. In Open Preview, start with “Cosmos: Try it”. You switch between the two layouts with the canvas’s own control “tabs”, outside the browser’s window. The page, the tabs and their history stay.
+  - Try this on the left:
+  - Press the address in the sidebar. The palette opens with the whole address selected. Command-T opens it empty, for a new tab.
+  - Press Journal, one of the pinned tabs at the top, then the button Next story in the page. Journal stays selected, as it is the tab. Close it with Command-W and press it again: it starts from its saved page. The house beside the address goes back to the saved page without closing. A bookmark does all of this too.
+  - Swipe with two fingers across the sidebar to change from the profile Personal to Studio. The two names at the bottom of the sidebar do the same.
+  - Then switch to the top. The pinned tabs are small icons before the others. Bookmarks are a bar with a menu for each folder, and a press on one opens a new tab.
+  - Three choices:
+  - Should the sidebar be able to hide? In Ardia, Command-S hides it, and it comes back when the pointer touches the window’s edge. I left it out, as we avoid things that appear only under the pointer. I’d leave it out of the first version.
+  - Should the bookmarks bar at the top show from the start? Shift-Command-B hides it. I’d show it: without it, bookmarks are out of sight in this layout.
+  - Which layout should a new person start with? I’d preselect the left one at first setup, with the top one beside it, as the left one is what sets Cosmos apart from Chrome.
+  - One thing I’m not sure about: a bookmark whose page is open, but not in front, looks like one that is closed. Should it have a small mark?
+  - The pages are made up. Downloads and two pages side by side are not in this design yet.
 
 ## Done when
 
@@ -84,3 +98,9 @@ Compare the four combinations in one interactive window using sample pages. Keep
 - 2027-01-01T20:56Z started
 - 2027-01-01T20:56Z The second design is being made on today's main (kit/t2058-cosmos-2): two layouts, the standard tabs, the address as a pill in the sidebar, a page of full height. The two layouts are recorded as D581, which replaces D555.
 - 2027-01-01T20:56Z unblocked
+- 2027-01-01T21:05Z Built the second design on kit/t2058-cosmos-2: two layouts, pinned tabs and bookmarks as decided in T2064. Stills drawn in light and dark; style, structure and motion tests pass. Next: one hosted run with real keys and presses.
+- 2027-01-01T21:24Z Second design ready on kit/t2058-cosmos-2 at cb96686a7e. Driven with real keys and presses on hosted runners: back and forward, layout switch keeps history, palette, profiles by keys, press and swipe, pinned tab and bookmark closed and opened again. Types, style and prototype tests pass; stills drawn in light and dark.
+- 2027-01-01T21:26Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-01T21:26Z The second design was looked at by the coordinator: every entry in pictures at double size, and the runs with real keys, presses and swipes on Linux (gh-53200182333, gh-53200610575, gh-53201438531, gh-53201681710). Repaired after that: letters such as g and p were cut off in the palette, the address and the cards.
+  - Not tried: a swipe on a Mac, and how the swipe looks while it moves.
+  - What the library lacks for this design goes to Kit once the owner has seen it: a pinned tab with only a picture, window buttons in a sidebar, and a sidebar that swipes between pages (T2061).
