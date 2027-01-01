@@ -152,8 +152,11 @@ for (const [where, isFileThere] of [["beside the file", true], ["without the fil
     }
     if (isFileThere) fake.setSetup(ID, { kind: "ready" });
     else fake.setSetup(ID, { kind: "failed", reason: "broken" });
-    await nextLook(clock);
-    await until(() => list.setup()?.kind !== "fetching", "the end");
+    // The end replaces the file, so it may be read for that before the look comes due.
+    await until(() => {
+      clock.advance(1000);
+      return list.setup()?.kind !== "fetching";
+    }, "the end");
     assert.deepEqual(clock.waiting(), [], "no look waits");
   });
 }

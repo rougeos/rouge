@@ -24,6 +24,14 @@ async function until(isSo, what) {
   }
 }
 
+/** `answersAt` on a test's clock, over a revision's file that is there from the start and holds what
+ *  the stand-in's first reading would write: the watch hears it first and nothing of it later, so that
+ *  no test has to wait for that. */
+function timed(fake, clock) {
+  writeFileSync(join(fake.folder, `${process.getuid()}.json`), '{"version":1,"revision":41}\n');
+  return answersAt(fake.path, fake.folder, clock);
+}
+
 /** A stand-in and a watch of its list. `end`, when set, is how a reading ends. */
 async function watched(t, answers = { [MAPS]: false }, at) {
   const state = { end: undefined };
@@ -311,8 +319,8 @@ test("another person's file is not heeded", async (t) => {
 test("a reading that the service fails leaves unknown, is not tried again, and the file or `refresh` ends it", async (t) => {
   const clock = testClock();
   let answers;
-  const { fake, list, told, reads, state, word, settled } = await watched(t, undefined, (fake) => (answers = answersAt(fake.path, fake.folder, clock)));
-  await settled();
+  const { fake, list, told, reads, state, word } = await watched(t, undefined, (fake) => (answers = timed(fake, clock)));
+  await until(() => told.length > 0, "the first value");
   // The service starts again: the file goes, and the one reading fails.
   state.end = (call) => call.fail("Failed");
   const lines = [];
@@ -335,8 +343,8 @@ test("a reading that the service fails leaves unknown, is not tried again, and t
 test("a reading that is closed with no answer comes back by itself, after 1, 2 and 4 s", async (t) => {
   const clock = testClock();
   let answers;
-  const { list, reads, state, settled } = await watched(t, undefined, (fake) => (answers = answersAt(fake.path, fake.folder, clock)));
-  await settled();
+  const { list, told, reads, state } = await watched(t, undefined, (fake) => (answers = timed(fake, clock)));
+  await until(() => told.length > 0, "the first value");
   let closed = 3;
   state.end = (call) => {
     if (closed-- > 0) return call.close();
