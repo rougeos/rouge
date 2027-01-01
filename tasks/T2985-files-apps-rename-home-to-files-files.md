@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:30Z
-blocked: waiting for the owner's answer
+updated: 2027-01-01T21:34Z
 waiting: the owner
 parent: T2983
 preview: canvas kit/t2985-home: Apps/Files/Home and Go menu
@@ -41,6 +40,10 @@ In Open Preview, press Go, then Home, and open Apps or Config. You can also say 
 
 Lean: 1
 
+## Answer
+
+- 2027-01-01T21:32Z wrote: I need to see the preview first.
+
 ## Thread
 
 - 2027-01-01T03:00Z agent, iteration 1: Home is one level up from Files, in a new Go menu. Look, but nothing there can be changed.
@@ -48,6 +51,14 @@ Lean: 1
   - Home shows four folders: Apps, Config, Files and Trash. Trash opens the view you know, with Put Back.
   - Apps is also in the sidebar. Apps and Config only open for looking; the switch appsAndConfigReadOnly shows them the other way.
   - The files are samples. The list inside Apps is plain for now; its own design is T771.
+- 2027-01-01T21:32Z owner: Could not open preview.
+- 2027-01-01T21:34Z agent, state: You’re right, it failed. The cause is found: your press was taken for an agent’s, and agents may not open windows here. The repair is being put in place now. I’ll write here when you can press Open Preview again.
+- 2027-01-01T21:34Z agent, iteration 2: Open Preview works again, please press it once more. It was our fault: your press was taken for an agent’s, and agents may not open windows on your Mac.
+  - Is Home one level up from Files right like this, and may people change things inside Apps and Config?
+  - In the preview, press Go in the bar above the window, then Home. It shows Apps, Config, Files and Trash, and nothing at that level can be changed, as you said.
+  - Open Apps or Config. There you can only look. The switch appsAndConfigReadOnly in the canvas’s controls shows them as folders like any other.
+  - I’d keep them for looking only: deleting something there can break an app or lose what it saved. Changes are made in the apps and in Settings.
+  - The files are samples. How the list inside Apps looks is a design of its own (T771).
 
 ## Done when
 
@@ -119,3 +130,7 @@ Lean: 1
 - 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
 - 2027-01-01T12:46Z Checked on TEST image 40 (x86_64): Files opens on Files, the sidebar and the Downloads tile lead into ~/files, Open and Save start there, and Home takes nothing directly. A test app's ask for ~/trash is answered as delivered but shows nothing.
 - 2027-01-01T19:30Z priority: high
+- 2027-01-01T21:32Z answered: I need to see the preview first.
+- 2027-01-01T21:34Z Open Preview failed for the owner, and not because of this design. Since December 31 agents may open no window on the owner’s Mac; the owner’s own press was taken for an agent’s, as their Tasks app has been open since before that rule. It hits every preview with the rule in its branch.
+  - Repaired at 85199e2de9 on kit/preview-press and with Kit to land. Nothing has to be restarted.
+- 2027-01-01T21:34Z The repair of Open Preview is on main (85199e2de9). The preview is asked for again, with the one question that was open: whether Apps and Config are for looking only.

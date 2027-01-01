@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:57Z
+updated: 2027-01-01T21:34Z
 waiting: the owner
 preview: canvas kit/files-copy-open: Try Copy and Paste; Try it with no window for a quick paste; A folder copy cut off by a sign-out, at the next start; A folder stopped, incomplete and out of space; Proposed: when the clipboard refuses
 ---
@@ -104,3 +104,7 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
 - 2027-01-01T20:57Z Repaired what the second reading of the permissions work listed: Stop is heard while permissions are set, an incomplete copy sets them on its whole folders, and what was not kept is said once for each paste and not called just finished in the sidebar (fa9e10c138). Hosted checks are running.
 - 2027-01-01T20:57Z preview: canvas kit/files-copy-open: Try Copy and Paste; Try it with no window for a quick paste; A folder copy cut off by a sign-out, at the next start; A folder stopped, incomplete and out of space; Proposed: when the clipboard refuses
 - 2027-01-01T20:57Z Seen by the coordinator with real keys and presses at a71595f961 (hosted run 53197603675): every example the owner opens does what its text says. Before that a finished row stayed too long in the preview while another copy went on; repaired there, Files itself had it right.
+- 2027-01-01T21:30Z A drive's number and the Files folder's name now follow a change of language. All checks pass at 5aee34760a on both processors: Files' tests and types, the window's check, and btrfs and ext4.
+- 2027-01-01T21:31Z The four smaller faults from the review are repaired at 5aee34760a on kit/files-copy, and two names now follow a change of language. Files 1,147 tests pass on both processors, 8 skipped (53200127803, 53200156258), the window check 242 (53200140826, 53200168459), and the copies on btrfs and ext4 266 each (53200172350, 53200175092).
+  - I read the change. The reader who found the faults now checks the repair; after that it goes to Kit for desktop 95.
+- 2027-01-01T21:34Z Clipboard part taken up on kit/files-clipboard, from kit/files-copy with Kit's T3076 merged in.
