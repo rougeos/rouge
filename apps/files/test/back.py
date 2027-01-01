@@ -102,7 +102,7 @@ def two_windows(root, desk, app):
 
 
 def run(root, multiple):
-    work = root / "user/Work"
+    work = root / "files/Work"
     work.mkdir(parents=True)
     (work / "first").touch()
     (root / "entries").mkdir()
