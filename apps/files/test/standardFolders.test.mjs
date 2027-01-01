@@ -46,7 +46,7 @@ async function until(ready) {
 
 async function account(t) {
   const base = await mkdtemp(join(dir, "account-"));
-  const home = join(base, "user");
+  const home = join(base, "files");
   const config = join(base, "config/xdg/config");
   await mkdir(config, { recursive: true });
   await mkdir(home);
@@ -123,7 +123,7 @@ test("a fresh account supplies all three exact destinations after the initial un
   const { home, configure, mount, seen, viewers, cache } = await account(t);
   const names = ["Documents", "Downloads", "Projects"];
   for (const name of names) await mkdir(join(home, name));
-  await configure('XDG_DOCUMENTS_DIR="$HOME/user/Documents"\nXDG_DOWNLOAD_DIR="$HOME/user/Downloads"\nXDG_PROJECTS_DIR="$HOME/user/Projects"\n');
+  await configure('XDG_DOCUMENTS_DIR="$HOME/files/Documents"\nXDG_DOWNLOAD_DIR="$HOME/files/Downloads"\nXDG_PROJECTS_DIR="$HOME/files/Projects"\n');
   await mount();
   assert.equal(seen[0].isPending, true);
   assert.equal(seen[0].hints, undefined);
@@ -135,7 +135,7 @@ test("a fresh account supplies all three exact destinations after the initial un
 test("an ordinary Projects or Desktop is preserved with no inferred settings", async t => {
   const { home, configure, mount, viewers, cache } = await account(t);
   for (const name of ["Desktop", "Documents", "Projects"]) await mkdir(join(home, name));
-  await configure('XDG_DOCUMENTS_DIR="$HOME/user/Documents"\nXDG_DOWNLOAD_DIR="$HOME/user"\n');
+  await configure('XDG_DOCUMENTS_DIR="$HOME/files/Documents"\nXDG_DOWNLOAD_DIR="$HOME/files"\n');
   await mount();
   await until(() => cache.get("Documents"));
   assert.deepEqual(viewers[0].hints, ["Documents"]);
@@ -161,7 +161,7 @@ test("two readers follow a nested redirect through one observer and one listing,
   await mkdir(join(base, "outside"));
   await symlink("../outside", join(home, "Outside"));
   await symlink("Archive/Incoming", join(home, "Alias"));
-  await configure('XDG_DOCUMENTS_DIR="$HOME/user/Alias"\nXDG_DOWNLOAD_DIR="$HOME/user/Archive/Incoming"\nXDG_PROJECTS_DIR="$HOME/user/Outside"\n');
+  await configure('XDG_DOCUMENTS_DIR="$HOME/files/Alias"\nXDG_DOWNLOAD_DIR="$HOME/files/Archive/Incoming"\nXDG_PROJECTS_DIR="$HOME/files/Outside"\n');
   const observe = t.mock.method(folders.standard, "observe");
   const read = fs.readdir;
   const paths = [];
@@ -179,13 +179,13 @@ test("two readers follow a nested redirect through one observer and one listing,
   assert.equal(viewers[0].destinations.length, 1);
   await until(() => cache.get("Archive/Incoming"));
   assert.deepEqual(paths, [home, join(home, "Archive/Incoming")]);
-  await configure('XDG_DOWNLOAD_DIR="$HOME/user/Archive/Next"\nXDG_PROJECTS_DIR="$HOME/user/Archive/Missing"\n');
+  await configure('XDG_DOWNLOAD_DIR="$HOME/files/Archive/Next"\nXDG_PROJECTS_DIR="$HOME/files/Archive/Missing"\n');
   await until(() => cache.get("Archive/Next"));
   assert.deepEqual(viewers[0], viewers[1]);
   assert.deepEqual(viewers[0].hints, ["Archive/Next"]);
   assert.deepEqual(paths, [home, join(home, "Archive/Incoming"), join(home, "Archive/Next")]);
   await stop();
-  await configure('XDG_DOWNLOAD_DIR="$HOME/user/Outside"\n');
+  await configure('XDG_DOWNLOAD_DIR="$HOME/files/Outside"\n');
   await until(() => viewers[1].hints.length === 0);
   assert.equal(observe.mock.callCount(), 1);
   assert.equal(paths.length, 3);
@@ -199,7 +199,7 @@ test("the exact byte key opens the nested configured folder beside a literal loo
   await mkdir(raw, { recursive: true });
   await mkdir(join(home, "Work", "\\xFF"));
   await writeFile(Buffer.concat([raw, Buffer.from("/exact")]), "");
-  await configure(Buffer.concat([Buffer.from('XDG_PROJECTS_DIR="$HOME/user/Work/'), Buffer.of(255), Buffer.from('"\n')]));
+  await configure(Buffer.concat([Buffer.from('XDG_PROJECTS_DIR="$HOME/files/Work/'), Buffer.of(255), Buffer.from('"\n')]));
   await mount();
   await until(() => cache.get("Work/\0ff"));
   assert.deepEqual(viewers[0].destinations, [{ kind: "projects", path: "Work/\0ff", displayPath: "Work/\\xFF" }]);
