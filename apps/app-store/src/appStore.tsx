@@ -620,7 +620,7 @@ export const AppStore: FC<AppStoreProps> = props => {
               ? t`“${name}” will be removed. Its data and settings will stay on this device.`
               : t`“${name}” needs to close to install the update. Save your work before continuing.`}
             confirmLabel={isRemoving ? t`Remove` : t`Close and Update`}
-            isDestructive
+            loss={isRemoving ? "chosen" : "warned"}
             onConfirm={() => {
               change(confirmation.app.id, confirmation.action);
               setConfirmation(undefined);

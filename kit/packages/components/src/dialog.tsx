@@ -34,6 +34,16 @@
 // it does not get it, since Space would press what nobody sees. The scrolling part has it: Space and
 // the paging keys scroll, and Tab goes to the control and brings it into view.
 //
+// Which button is the main one (the owner, 2027-01-01, T3097: Cancel is none). The default button,
+// drawn primary, is the one that does what the dialog is about. Where pressing it loses something, the
+// caller says so with `loss`:
+//   - "chosen": the person asked for it by name ("Empty the Trash", "Force Quit") and the dialog only
+//     confirms it. The button stays the default, as the Mac's guidelines say, and does not turn red.
+//   - "warned": they did not ask for the loss (a save that would replace a file, an app closed to be
+//     updated). No button is the default, Return does nothing, and the button is red.
+// With either, the button's first press in a window behind only brings the window forward (D213).
+// Cancel is never the default and never drawn as the main button; Escape presses it.
+//
 // A dialog may offer a second choice beside its default (T1664): at the left end of the row,
 // Cancel and the default together at the right. In a row too narrow for that the second choice has
 // a line of its own above them; the layout decides it in the first frame. The focus at the opening
@@ -93,8 +103,10 @@ export interface DialogProps {
   readonly cancelLabel?: Text;
   /** The default button cannot be pressed (an incomplete form). */
   readonly isConfirmDisabled?: boolean;
-  /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
-  readonly isDestructive?: boolean;
+  /** What pressing the main button loses, and whether the person asked for that by name (see above).
+   *  Absent: nothing is lost. "warned" leaves the dialog without a default button, as
+   *  `hasNoDefaultButton` does. */
+  readonly loss?: "chosen" | "warned";
   /** The size of every control in the dialog that is given none, its own buttons included. Large unless given (T286). */
   readonly size?: "regular" | "large";
   readonly isWide?: boolean;
@@ -280,10 +292,13 @@ const Pair = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, size, isWide, shouldFocusButtons, hasNoDefaultButton, isUnasked, hasOwnSurface, alternate, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, loss, size, isWide, shouldFocusButtons, hasNoDefaultButton, isUnasked, hasOwnSurface, alternate, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
+  // With the other answer to whether a warning highlights its button (T2938), false.
+  const isWarning = loss === "warned";
+  const isUndefaulted = hasNoDefaultButton || isWarning;
   // A window with no commands has none to take.
   const hasCommands = !!useContext(CommandPlaceContext);
   const hasMiddle = !!description || !!children;
@@ -293,7 +308,7 @@ export const Dialog: FC<DialogProps> = props => {
   const [isReading, setIsReading] = useState(false);
   // With no default button the row of the buttons takes the focus, and gives up being a Tab stop as
   // the focus leaves it.
-  const [isResting, setIsResting] = useState(!!hasNoDefaultButton && !isPreview);
+  const [isResting, setIsResting] = useState(!!isUndefaulted && !isPreview);
   const isSentBack = useRef(false);
   /** When the first frame with the dialog was on the screen. */
   const shownAt = useRef<number>(undefined);
@@ -320,7 +335,7 @@ export const Dialog: FC<DialogProps> = props => {
     if (isReading && middle.current) native.focus(middle.current);
   }, [isReading]);
   const toButtons = useCallback(() => {
-    if (!hasNoDefaultButton) {
+    if (!isUndefaulted) {
       if (pair.current) void native.focusFirst(pair.current);
     } else if (isResting) {
       if (actions.current) native.focus(actions.current);
@@ -329,7 +344,7 @@ export const Dialog: FC<DialogProps> = props => {
       isSentBack.current = true;
       setIsResting(true);
     }
-  }, [hasNoDefaultButton, isResting]);
+  }, [isUndefaulted, isResting]);
   useLayoutEffect(() => {
     if (isResting && isSentBack.current && actions.current) native.focus(actions.current);
     isSentBack.current = false;
@@ -347,7 +362,7 @@ export const Dialog: FC<DialogProps> = props => {
   };
   const scrim = (
     <Scrim $ground={hasOwnSurface ? "surface" : "window"} overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ? counted(onCancel) : isConfirmDisabled ? undefined : counted(onConfirm)} testID={testID && `${testID}-scrim`}>
-      <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
+      <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} aria-description={description} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
           <ControlSizeContext.Provider value={size ?? DIALOG_SIZE}>
@@ -372,8 +387,8 @@ export const Dialog: FC<DialogProps> = props => {
                 </Second>
               ) : undefined}
               <Pair ref={pair}>
-                {onCancel ? <Button isCancel isDefault={isDestructive && !hasNoDefaultButton} onPress={counted(onCancel)} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button> : undefined}
-                <Button variant={hasNoDefaultButton || (isDestructive && onCancel) ? "base" : "primary"} isDestructive={isDestructive} isDefault={!hasNoDefaultButton && (!isDestructive || !onCancel)} isDisabled={isConfirmDisabled} onPress={counted(onConfirm)} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+                {onCancel ? <Button isCancel onPress={counted(onCancel)} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button> : undefined}
+                <Button variant={isWarning ? "danger" : isUndefaulted ? "base" : "primary"} isDestructive={!!loss} isDefault={!isUndefaulted} isDisabled={isConfirmDisabled} onPress={counted(onConfirm)} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
               </Pair>
             </Actions>
           </ControlSizeContext.Provider>
