@@ -78,7 +78,7 @@ const folderRows = (transfers: readonly QueuedTransfer[]) =>
 
 // Whole, but on a disk that could not hold everything about it (T3079).
 const FOLDERS = folderRows([...ROWS, {
-  ...BASE, id: "plain", name: "Invoices", targetName: "Invoices", phase: "completed", completedBytes: 0,
+  ...BASE, id: "plain", name: "Invoices", targetName: "Invoices", isFolder: true, phase: "completed", completedBytes: 0,
   result: { kind: "copied", completedBytes: 0, isShared: false, notKept: ["accessList"] },
 }]);
 
