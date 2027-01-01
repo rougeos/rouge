@@ -13,6 +13,8 @@ def run(m):
     u = m.user
     db = f"/home/{u}/apps/{APP}/data/notes.sqlite"
 
+    last = {}
+
     def state(label):
         w = m.window(APP) or {}
         ed = m.node(APP, "notes-editor") or {}
@@ -33,7 +35,18 @@ def run(m):
         x, y, wd, ht = ed["bounds"]
         x0, y0 = int(w["x"] + x), int(w["y"] + y)
         # The left 250 points of the editor, without its edges: short lines never wrap.
-        return [px[(r * W + x0 + 2) * 3:(r * W + x0 + 250) * 3] for r in range(y0 + 2, min(H, y0 + int(ht) - 8))]
+        # Only what is inside the window below its toolbar.
+        last["x0"] = x0
+        top, end = max(y0 + 2, w["y"] + 46), min(H, y0 + int(ht) - 8, w["y"] + w["h"] - 14)
+        return [px[(r * W + x0 + 2) * 3:(r * W + x0 + 250) * 3] for r in range(top, end)]
+
+    def pic_at(name):
+        m.move(1270, 400)
+        time.sleep(1.5)
+        w = m.window(APP)
+        W, H, px = m.shot(name)
+        x0, top, end = last["x0"], w["y"] + 46, w["y"] + w["h"] - 14
+        return [px[(r * W + x0 + 2) * 3:(r * W + x0 + 250) * 3] for r in range(top, end)]
 
     def same(a, b, label):
         n = min(len(a), len(b))
@@ -132,31 +145,39 @@ def run(m):
     m.key("w", "ctrl")
     say("closed:", bool(m.gone(APP)))
     def cycle(how):
-        m.signout()
+        # Sign Out from the system menu, as a person does: "*" at the left of the bar, its last row.
+        m.click(23, 14)
+        time.sleep(1.5)
+        m.click(64, 182)
+        say("signed out by the menu:", bool(m.wait(lambda: m.run(f"findmnt -rn /home/{u} | wc -l")[1].strip().endswith("0"), 60, 2)))
+        time.sleep(3)
         m.signin()
         time.sleep(15)
         w = m.window(APP)
-        say(f"RESTORE after {how}, sign-out and sign-in, nothing pressed: Notes window", json.dumps(w),
-            "| flatpak:", m.run(f"{m.mgr} flatpak ps --columns=application 2>&1")[1].split())
-        m.shot("restore-" + how.split()[0])
-        if w:
-            # Started by the desktop without the inspect socket: closed, and opened again with it.
-            m.move(w["x"] + w["w"] / 2, w["y"] + 22)
-            m.click(w["x"] + w["w"] / 2, w["y"] + 22)
-            m.key("w", "ctrl")
-            say("closed the restored window:", bool(m.gone(APP)))
+        say(f"RESTORE after {how}, Sign Out and sign-in, nothing pressed: Notes window", json.dumps(w))
+        m.shot("restore-" + how.replace(" ", "-"))
         return w
 
+    # Open at Sign Out: it should come back where the person was.
+    w = m.launch(APP, "notes")
+    if cycle("Notes open"):
+        same(before, pic_at("r1-came-back"), "came back by itself, narrower (selection not drawn without the keyboard)")
+        m.click(w["x"] + w["w"] / 2, w["y"] + 22)
+        m.key("w", "ctrl")
+    else:
+        m.key("w", "ctrl")
+    say("closed by Control-W:", bool(m.gone(APP)))
+    time.sleep(1)
     cycle("Control-W")
     w = m.launch(APP, "notes")
-    s3 = state("after sign-out and sign-in")
-    same(before, pic("n6-signed-in"), "after sign-out, sign-in, narrower")
+    s3 = state("opened after sign-in")
+    say("focus by accessibility:", m.guest("op", m.sock(APP), json.dumps({"op": "act", "id": "notes-editor", "action": "focus"})))
+    time.sleep(2)
+    pic("n6-signed-in")
     say("window width before narrowing / narrowed / after sign-in:", s1["w"].get("w"), s2["w"].get("w"), s3["w"].get("w"))
-    m.key("q", "ctrl")
-    say("quit by Control-Q:", bool(m.gone(APP)))
-    cycle("Control-Q")
+    m.key("w", "ctrl")
+    m.gone(APP)
     m.launch(APP, "notes")
-    state("opened after the Control-Q cycle")
 
     # The selection as the editor really holds it: give the editor the keyboard without a pointer and type one letter.
     v0 = m.value(APP, "notes-editor")
@@ -175,7 +196,7 @@ def run(m):
     time.sleep(1.5)
     m.type("kept after kill one two three four five")
     time.sleep(2)
-    rc, out = m.run(f"{m.mgr} systemctl --user kill --signal=KILL 'app-{APP}@*.service' 2>&1; sleep 1; {m.mgr} flatpak ps --columns=application")
+    rc, out = m.run(f"{m.mgr} flatpak kill {APP} 2>&1; sleep 2; echo left: $({m.mgr} flatpak ps --columns=application)")
     say("killed 2 s after the last key: rc", rc, out.strip()[-200:], "| window gone:", bool(m.gone(APP)))
     say("   db after kill", json.dumps(m.guest("notesdb", db)))
     w = m.launch(APP, "notes")
