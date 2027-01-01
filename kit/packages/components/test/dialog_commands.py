@@ -180,6 +180,8 @@ def quits(name, env):
         key("ctrl+q")
         if env:
             check(f"dialog-commands.quit.{name}", becomes(a, "quit", 1) == 1, state(a, "quit"))
+            choose(a, "app.quit")
+            check(f"dialog-commands.quit.{name}-item", becomes(a, "quit", 2) == 2, state(a, "quit"))
         else:
             wait_for(lambda: a.p.poll() is not None, 30)
             check(f"dialog-commands.quit.{name}", a.p.poll() is not None, a.p.poll())

@@ -194,6 +194,20 @@ test("quitting, hiding, minimizing and zooming are not the window's: a modal sco
   assert.equal(quits, 1);
 });
 
+test("an app's own Quit runs behind a modal scope by its key and its menu item, and its own Close Window by neither", () => {
+  const { r, ran, open } = behindDialog();
+  r.register(r.root, Quit, () => ran.push("own quit"), on);
+  r.register(r.root, CloseWindow, () => ran.push("own close"), on);
+  open();
+  // The menu bar's numbers, as the desktop's bar sends them back.
+  const number = (id) => r.snapshot().menus[0].items.find((i) => i.id === id).number;
+  assert.equal(r.key(cmd("q")), true);
+  assert.equal(r.runMenuItem(number("app.quit")), true);
+  assert.equal(r.key(cmd("w")), false);
+  assert.equal(r.runMenuItem(number("window.close")), false);
+  assert.deepEqual(ran, ["own quit", "own quit"], "the platform's quit and close never ran");
+});
+
 test("from a control inside a modal scope the walk up stops at it", () => {
   const { r, ran, dialog, open } = behindDialog();
   r.register(r.root, NewFile, () => ran.push("window"), on);
