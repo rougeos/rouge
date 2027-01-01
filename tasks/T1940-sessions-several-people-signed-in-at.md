@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2027-01-01T19:46Z
+updated: 2027-01-01T20:37Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -281,3 +281,4 @@ What is missing:
   - Updates and restarts with somebody else signed in ask an administrator's password; on a developer machine the dev account counts as signed in.
   - Image run words: a full run before landing; to try first, [lint] [integrity:G3,G7,G20,G26,G27,G44,G45,G49].
 - 2027-01-01T19:46Z Shift at a sign-in (T3096) is ready and comes with desktop 94, for image 44. To be tried there with two accounts: only the first sign-in of a session may set the apps aside.
+- 2027-01-01T20:37Z The image tests of the branch are green (run 53184688518), the one with two people signed in too. It is in image 44, whose full run comes next.

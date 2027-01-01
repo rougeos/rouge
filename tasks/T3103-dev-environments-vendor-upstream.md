@@ -5,7 +5,7 @@ status: in-progress
 owner: agent-env-images
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:23Z
+updated: 2027-01-01T20:51Z
 parent: T2937
 ---
 
@@ -30,3 +30,4 @@ The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a 
 - 2027-01-01T19:35Z Read the sources: Debian and Ubuntu are a Dockerfile plus two devcontainers features; Fedora 45 toolbox is built with KIWI, not from a Containerfile. Names: rouge-toolbox-debian, -ubuntu, -fedora.
 - 2027-01-01T19:43Z Definitions, test script and workflow written on base/env-images; arm64 builds wait for a build slot.
 - 2027-01-01T20:23Z Waiting for the one build slot: other jobs hold it and stand before us. One earlier turn was lost to an error in our own trial script, now repaired.
+- 2027-01-01T20:51Z On base/env-images: definitions, workflow and test; all three built and passed the test on arm64, x86_64 not yet run. Packages are those of the published images (Fedora has one more). The change of the service's list is the last commit, to land only once the images are public. Waiting for the coordinator to read and push.

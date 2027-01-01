@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2027-01-01T19:50Z
+updated: 2027-01-01T20:45Z
 parent: T2071
 ---
 
@@ -195,3 +195,7 @@ Whoever writes it has not read the source of the existing one, and does not read
 - 2027-01-01T19:37Z The decoder's repairs for the next kernel are read by the coordinator; they are pushed after two small changes in the other half. The report for the driver's own project is ready for the owner to read.
 - 2027-01-01T19:40Z The driver is packaged for the dev image for Macs (base/video-driver, 64e3fcf29b): for the image's own players and for apps in a sandbox, with no new right for an app. The build refuses a product image that holds it. Its image is being built (run 53188011064); then it is tried on the M1 Air.
 - 2027-01-01T19:50Z The kernel with the decoder's repairs is published (rev11) and pinned. One image for Macs with it, the video driver and the Neural Engine is being built (run 53190524253); films are tried on the M1 Air with that one.
+- 2027-01-01T20:45Z Run 53188011064 passed on base/video-driver (64e3fcf29b).
+  - On the built image the driver loads through the image's libva and from a sandbox: it refuses cleanly with no decoder, and opens the kernel's virtual decoder with H.264 and HEVC.
+  - The product check refuses an image that holds it. Waiting for review and merge; nothing is published, and nothing has run on a Mac from this image.
+- 2027-01-01T20:45Z The driver is packaged for the development image of the Mac and that image is built and green (run 53188011064). It reaches the image itself and sandboxed apps without any change to an app. No film has been played with it on a Mac yet: that comes with the image that also holds the new kernel, which is being built.
