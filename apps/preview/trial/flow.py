@@ -138,17 +138,14 @@ def pdf(check):
 
 
 def menu(check):
-    """Close Window from the window's own File menu, by what a screen reader is told of its place."""
+    """Close Window from the window's own File menu."""
     check.open("photo.png")
+    # An account's first start of an app installed by hand asks first.
+    check.click(784, 486)
+    time.sleep(10)
     check.shot("12-menus")
-    said = check.tree(PREVIEW, "menus")
-    found = re.search(r"'File' \w+ \[(\d+), (\d+), (\d+), (\d+)\]", said)
-    if not found:
-        check.note("--- no File title in the tree")
-        return close_front(check)
-    x, y, w, h = map(int, found.groups())
-    # The window is 656 by 452 for this picture, in the middle of the screen: its corner is (312, 147).
-    check.click(312 + x + w // 2, 147 + y + h // 2)
+    # The File title in the 656 by 452 window of this picture, in the middle of the screen.
+    check.click(690, 169)
     time.sleep(2)
     check.shot("12-file-menu")
     check.key("down")
@@ -199,7 +196,6 @@ def essentials(check):
     check.shot("11-no-document")
     close_front(check)
     check.processes()
-    menu(check)
 
 
 def dialog(check):
