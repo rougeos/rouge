@@ -11,7 +11,7 @@ import { isInDock, type DockFolder } from "@rouge-kit/system/dock-folders";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import type { FolderCopyResult } from "./folderCopy.ts";
-import { isConfirmed, numberedName, TransferQueue, type TransferProducer } from "./transferQueue.ts";
+import { isConfirmed, numberedName, TransferQueue, type QueuedTransfer, type TransferProducer } from "./transferQueue.ts";
 import { TransferRow } from "./transferRow.tsx";
 import { transferCount } from "./transferText.ts";
 import { useIsTransferWindowDue } from "./useIsTransferWindowDue.ts";
@@ -547,13 +547,22 @@ const TryTransfers: FC<TryTransfersProps> = props => {
   const { transfers } = useTransfers(queue);
   const { act, clearFinished } = useTransferWindow(queue, false);
   const isDue = useIsTransferWindowDue(transfers, true, notices.length > 0, delay);
+  // As in Files, another copy's progress does not restart a finished row's pause.
+  const deadlines = useRef(new Map<QueuedTransfer["id"], number>());
   useEffect(() => {
     transfers.filter(row => row.conflict && !row.conflict.proposal).forEach(row => act(row, "suggest"));
     const done = transfers.filter(row => isConfirmed(row.result));
+    const now = performance.now();
+    const pending = new Map(done.map(row => [row.id, deadlines.current.get(row.id) ?? now + 3000]));
+    deadlines.current = pending;
     if (!done.length) {
       return;
     }
-    const timer = setTimeout(() => clearFinished(done), 3000);
+    const earliest = Math.min(...pending.values());
+    const timer = setTimeout(() => {
+      const elapsed = Math.max(earliest, performance.now());
+      clearFinished(done.filter(row => (pending.get(row.id) ?? 0) <= elapsed));
+    }, Math.max(0, Math.ceil(earliest - now)));
     return () => clearTimeout(timer);
   }, [transfers, act, clearFinished]);
   const rows = [...transfers, ...notices];
