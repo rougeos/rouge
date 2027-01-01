@@ -378,11 +378,12 @@ report=$XDG_DATA_HOME/$stem
   line=; { IFS= read -r line <"$HOME/files/g12-$stem/beside"; } 2>/dev/null; echo "beside_in_folder=$line"
   case $stem in
     probe-*)
+      append=no; { echo more >>"$given"; } 2>/dev/null && append=yes
       write=no; { echo changed >"$given"; } 2>/dev/null && write=yes
       truncate=no; { : >"$given"; } 2>/dev/null && truncate=yes
       replace=no; { echo other >"${given%/*}/.new"; } 2>/dev/null && mv "${given%/*}/.new" "$given" 2>/dev/null && replace=yes
       remove=no; rm "$given" 2>/dev/null && remove=yes
-      printf '%s\n' "write=$write" "truncate=$truncate" "replace=$replace" "remove=$remove" ;;
+      printf '%s\n' "append=$append" "write=$write" "truncate=$truncate" "replace=$replace" "remove=$remove" ;;
     *)
       save=no; { echo saved >"$given"; } 2>/dev/null && save=yes
       echo "save=$save" ;;

@@ -30,6 +30,7 @@ What each patch changes, and why, is written at its head. In short:
   0022  before an app's first copy starts, lock files that an ended one left in its /tmp are removed
   0023  an app that names folders of the person's is asked about each, and given those alone
   0024  an app linked to a dev environment has its terminal and tasks there
+  0025  an app that only shows files is forwarded a document for reading alone
 
 They are applied when the image is built (os/elements/rouge/flatpak.bst), so the source of the
 Flatpak in the image is that version of Flatpak with these files.
