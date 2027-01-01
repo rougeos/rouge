@@ -231,13 +231,16 @@ async fn read(conn: &Connection) -> Result<(Json, Battery), Failure> {
     let got = bus::step("read the battery", async { Ok(reading(conn).await) }).await?;
     let mut read = Battery::NotRead;
     let line = match got {
-        Ok((r, battery)) => match { read = battery; battery_value(&r) } {
-            Some(value) => json!({ "source": SOURCE, "state": "value", "value": value }),
-            None => {
-                eprintln!("kit-system: power: the service does not say whether there is a battery");
-                json!({ "source": SOURCE, "state": "unknown" })
+        Ok((r, battery)) => {
+            read = battery;
+            match battery_value(&r) {
+                Some(value) => json!({ "source": SOURCE, "state": "value", "value": value }),
+                None => {
+                    eprintln!("kit-system: power: the service does not say whether there is a battery");
+                    json!({ "source": SOURCE, "state": "unknown" })
+                }
             }
-        },
+        }
         Err(e) if is_no_service(&e) => json!({ "source": SOURCE, "state": "noService" }),
         Err(e) => {
             eprintln!("kit-system: power: {e}");
