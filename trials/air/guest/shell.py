@@ -1,8 +1,15 @@
 """The desktop's own program (menu bar, dock) as a screen reader meets it, asked over the test
 account's accessibility bus, after os/tests/system-menu-guest.py. Read only."""
 import json
+import re
 
 from session import until
+
+
+def said(names):
+    """The names as a line may hold them: what follows "Wi-Fi" or "Bluetooth" is a network's or a
+    device's name."""
+    return sorted({re.sub(r"(Wi-Fi|Bluetooth)\b.*", r"\1", n, flags=re.S) for n in names if n})
 
 SHELL = "/usr/lib/rouge/apps/shell"
 ACCESSIBLE = "org.a11y.atspi.Accessible"

@@ -38,7 +38,8 @@ def before(box):
         said = envs.developer_mode(person, True)
         ids = until(lambda: envs.listed(person) and envs.records(person), 30, 2)
     if not ids:
-        rc, said = person.in_manager(envs.RE, "create", "--name", "air", timeout=120)
+        person.run("mkdir", "-p", f"{person.user}/Projects")
+        rc, said = person.in_manager(envs.RE, "create", "--name", "air", "--folder", f"{person.user}/Projects", timeout=120)
         ids = envs.records(person)
     if not check("G.before: an environment to run a command in", ids, "" if ids else said[-300:]):
         return

@@ -89,8 +89,19 @@ def software(box):
         if not check("D.software: the app is found in the catalog", found, wanted):
             desk.shot("D-software-search")
             return
-        press_node(box, app, found)
-        install = until(lambda: button(app, "Install"), 90, 2)
+        def open_page(wanted_button):
+            """How many presses on the result it took to reach the page with that button; 0: never."""
+            for n in range(1, 4):
+                node = until(result, 30, 2)
+                if node:
+                    press_node(box, app, node)
+                if until(lambda: button(app, wanted_button), 30, 2):
+                    return n
+            return 0
+
+        presses = open_page("Install")
+        fact("D.software: presses on the result until its page showed", presses)
+        install = button(app, "Install")
         if not check("D.software: its page offers Install", install, "" if install else app.texts()[:40]):
             desk.shot("D-software-page")
             return
@@ -138,10 +149,12 @@ def software(box):
         if not until(lambda: button(app, "Remove…"), 8, 1):
             app.press("software-search")
             desk.type(wanted)
-            found = until(result, 90, 2)
-            if found:
-                press_node(box, app, found)
+            open_page("Remove…")
         remove = until(lambda: button(app, "Remove…"), 20, 1)
+        if not remove:
+            check("D.software: its page offers Remove", False, app.texts()[:40])
+            desk.shot("D-software-no-remove")
+            return
         press_node(box, app, remove)
         confirm = until(lambda: button(app, "Remove", "Remove App"), 10, 1)
         if confirm:

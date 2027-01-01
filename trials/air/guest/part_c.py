@@ -5,7 +5,7 @@ import time
 
 from report import check, fact, say, skip
 from session import App, until
-from shell import Shell
+from shell import Shell, said
 
 APP = "com.rougeos.Files"
 NAMES = ["air-one.txt", "air-two.txt", "air-three.bin"]
@@ -127,6 +127,31 @@ def named(shell, want):
     return None
 
 
+def keyboard_open_folder(box, shell, button):
+    """Open Folder by Return, and whether the card answers any key (T2760)."""
+    desk = box.desk
+    focused = False
+    for _ in range(12):
+        if shell.focused(button[1]):
+            focused = True
+            break
+        desk.key("tab")
+        time.sleep(0.3)
+    desk.key("ret")
+    opened = bool(until(lambda: desk.windows(APP), 10))
+    tab_moved = closed = None
+    if not opened:
+        had = shell.focused(button[1])
+        desk.key("tab")
+        time.sleep(0.5)
+        tab_moved = had != shell.focused(button[1])
+        desk.key("esc")
+        closed = bool(until(lambda: not named(shell, "Open Folder"), 5, 0.5))
+    if not check("C.dock: Open Folder by Return (known fault of the desktop: T2760)", opened,
+                 {"button had the focus": focused, "Tab moved the focus off it or onto it": tab_moved, "Escape closed the card": closed}):
+        desk.shot("C-open-folder-keys")
+
+
 def open_folder(box, app):
     desk = box.desk
     try:
@@ -136,7 +161,8 @@ def open_folder(box, app):
         return
     app.quit_hard()
     tile = named(shell, "Downloads")
-    if not check("C.dock: the Downloads tile is in the dock", tile, [n for _, items in shell.surfaces() for n, _ in items if n][:30]):
+    dock = said(n for _, items in shell.surfaces() if any(n == "Dock" for n, _ in items) for n, _ in items)
+    if not check("C.dock: the Downloads tile is in the dock", tile, dock):
         return
     desk.click(*dock_place(desk, shell, *tile))
     button = until(lambda: named(shell, "Open Folder"), 10, 1)
@@ -144,34 +170,25 @@ def open_folder(box, app):
         desk.shot("C-dock-card")
         desk.key("esc")
         return
-    focused = False
-    for _ in range(12):
-        if shell.focused(button[1]):
-            focused = True
-            break
-        desk.key("tab")
-        time.sleep(0.3)
-    if focused:
-        fact("C.dock: Open Folder pressed by", "the keyboard")
-        desk.key("ret")
-    else:
-        # Centred over its tile, 8 points above it.
-        middle, _ = dock_place(desk, shell, *tile)
-        top = desk.usable[1] + desk.usable[3] - 28 + shell.extents(tile[1])[1]
-        card, (bx, by, bw, bh) = shell.extents(button[0]), shell.extents(button[1])
-        fact("C.dock: Open Folder pressed by", {"the pointer": {"card": card, "button": [bx, by, bw, bh], "tile": [middle, top]}})
-        desk.click(middle - card[2] / 2 + bx + bw / 2, top - 8 - card[3] + by + bh / 2)
+    keyboard_open_folder(box, shell, button)
+    # By the pointer, as image 39's own check did: the card is centred over its tile, 8 points above it.
+    app.quit_hard()
+    if not named(shell, "Open Folder"):
+        desk.click(*dock_place(desk, shell, *tile))
+    button = until(lambda: named(shell, "Open Folder"), 10, 1)
+    if not check("C.dock: its card opens again", button):
+        return
+    middle, _ = dock_place(desk, shell, *tile)
+    top = desk.usable[1] + desk.usable[3] - 28 + shell.extents(tile[1])[1]
+    card, (bx, by, bw, bh) = shell.extents(button[0]), shell.extents(button[1])
+    desk.click(middle - card[2] / 2 + bx + bw / 2, top - 8 - card[3] + by + bh / 2)
     came = until(lambda: desk.windows(APP), 30)
     time.sleep(2)
     titles = [w.get("title") for w in desk.windows(APP)]
-    if not came:
-        # Not settled here: image 39's own check pressed it by pointer and passed (run 53123342089).
+    if not check("C.dock: Open Folder, pressed by the pointer, opens one window at Downloads with the keyboard",
+                 came and titles == ["Downloads"] and desk.window(APP).get("focused"), titles):
         desk.shot("C-open-folder")
-        skip("C.dock: Open Folder opens one window at Downloads", "this script's press of the card did nothing; see the picture")
         desk.key("esc")
-    elif not check("C.dock: Open Folder opens one window at Downloads, with the keyboard",
-                   titles == ["Downloads"] and desk.window(APP).get("focused"), titles):
-        desk.shot("C-open-folder")
     app.quit_hard()
 
 

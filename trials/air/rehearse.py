@@ -89,6 +89,10 @@ def stop_case(name, act, undo=None):
         undo()
 
 
+LOCK = ("python3 -I -c 'import glob,socket; s=socket.socket(socket.AF_UNIX); "
+        "s.connect(glob.glob(\"/run/user/*/wayland-*.control\")[0]); s.sendall(b\"{\\\"cmd\\\":\\\"lock\\\"}\\n\"); print(s.recv(999))'")
+
+
 def stops():
     batch(["account-open"])
     # 1. Interrupted: the caller gets Control-C, as a person's terminal gives it to it and its ssh.
@@ -97,9 +101,7 @@ def stops():
     tty = guest("cat /sys/class/tty/tty0/active").split()[-1].removeprefix("tty")
     stop_case("another session in front", lambda p: guest("chvt 1"), lambda: guest(f"chvt {tty}"))
     # 3. The screen locks. It is opened again by a new session of the account.
-    lock = ("python3 -I -c 'import glob,socket; s=socket.socket(socket.AF_UNIX); "
-            "s.connect(glob.glob(\"/run/user/*/wayland-*.control\")[0]); s.sendall(b\"{\\\"cmd\\\":\\\"lock\\\"}\\n\"); print(s.recv(999))'")
-    stop_case("the screen locks", lambda p: print(guest(lock), flush=True),
+    stop_case("the screen locks", lambda p: print(guest(LOCK), flush=True),
               lambda: guest("rouge-session stop qa >/dev/null 2>&1; true", timeout=90))
     batch(["account-open", "clean"])
 
@@ -125,6 +127,12 @@ try:
     for what in whats:
         if what == "stops":
             stops()
+        elif what == "sleep":
+            # The first half, then the screen locked as after a wake, then the second.
+            batch(["g-before"])
+            guest(LOCK)
+            time.sleep(3)
+            batch(["g-after", "clean"])
         elif what == "command":
             batch(["account-open"])
             guest("install -d -o qa -g qa /home/qa/config/desktop && echo '{\"shortcutKey\":\"command\"}' > /home/qa/config/desktop/keyboard.json && "

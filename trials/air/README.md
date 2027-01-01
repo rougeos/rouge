@@ -45,8 +45,9 @@ The times are a virtual machine's. A part has its own time limit.
 
 A computer with no battery, Wi-Fi, Bluetooth or sound output gets `SKIP` with the reason.
 
-Known on image 40, both failures until image 41: Software ignores Quit by keys (T3035), and Files
-opens one window after Quit (T3033).
+Known on image 40, as failures: Software ignores Quit by keys (T3035) and Files opens one window
+after Quit (T3033), both until image 41; Open Folder on a dock card does nothing by Return (T2760).
+No line holds the name of a network or of a Bluetooth device; pictures can show one.
 
 ### Sleep
 

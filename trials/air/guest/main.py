@@ -9,8 +9,10 @@ nothing more is to be run."""
 import argparse
 import importlib
 import os
+import re
 import select
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -107,6 +109,19 @@ class Stopper:
             time.sleep(0.2)
 
 
+def hide_names():
+    for ask in (["nmcli", "-t", "-g", "NAME", "connection", "show"], ["nmcli", "-t", "-g", "SSID", "device", "wifi", "list", "--rescan", "no"],
+                ["bluetoothctl", "devices"]):
+        try:
+            out = subprocess.run(ask, capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        for name in out.split("\n"):
+            name = re.sub(r"^Device [0-9A-F:]{17} ", "", name).replace("\\:", ":").strip()
+            if len(name) >= 3 and name != "lo":
+                report.hide(name)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--account", required=True)
@@ -122,6 +137,7 @@ def main():
         for d in (OUT, STATE):
             d.mkdir(mode=0o700, parents=True, exist_ok=True)
         signal.alarm(LIMITS[a.part])
+        hide_names()
         if a.part == "account-open":
             account.open_(a.account)
         elif a.part == "account-close":

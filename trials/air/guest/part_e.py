@@ -83,7 +83,7 @@ def wifi(box, app):
     if not check("E.wifi: the page says connected exactly where the system is", has("settings-wifi-connected") == up,
                  {"system connected": up, "rows": sorted(i for i in ids if i.startswith("settings-wifi") and not re.search(r"\d$", i))}):
         box.desk.shot("E-wifi")
-    fact("E.wifi: nearby networks listed", len([i for i in ids if re.match(r"settings-wifi-network-\d+$", i)]))
+    fact("E.wifi: nearby networks listed", len({m.group(1) for i in app.ids() if (m := re.match(r"settings-wifi-network-(\d+)(-|$)", i))}))
 
 
 def bluetooth(box, app):
