@@ -74,7 +74,8 @@ def one(box, short, ident, word):
     quit_chord = "ctrl+shift+q" if short == "terminal" and desk.shortcut == "ctrl" else f"{desk.shortcut}+q"
     desk.key(quit_chord)
     gone = until(lambda: not desk.windows(ident), 20)
-    if not check(f"A.{short}.quit: Quit closes its window", gone, quit_chord):
+    known = " (known on image 39: T3035)" if short == "software" else ""
+    if not check(f"A.{short}.quit: Quit closes its window{known}", gone, quit_chord):
         desk.shot(f"A-{short}-not-quit")
         desk.key("mod+w")
         closed = bool(until(lambda: not desk.windows(ident), 10))

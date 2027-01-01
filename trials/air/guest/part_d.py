@@ -83,8 +83,8 @@ def software(box):
         desk.type(wanted)
 
         def result():
-            return next((n for n in app.nodes() if str(n.get("label", "")).startswith(wanted) and n.get("bounds")
-                         and n.get("role") not in ("text", "window", "heading", "textbox", "searchbox")), None)
+            # The result's tile: a button under the app's name.
+            return next((n for n in app.nodes() if n.get("label") == wanted and n.get("bounds") and n.get("role") == "button"), None)
         found = until(result, 90, 2)
         if not check("D.software: the app is found in the catalog", found, wanted):
             desk.shot("D-software-search")
