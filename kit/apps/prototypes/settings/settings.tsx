@@ -40,6 +40,9 @@ import { RoomPage } from "./roomPage.tsx";
 import { ScreenViewContext } from "./screen-view.ts";
 import { SearchResults } from "./searchResults.tsx";
 import { strings } from "./strings.ts";
+import { StorageRoom } from "./storageRoom.tsx";
+import { storageTitle } from "../../../../apps/settings/src/storageTitle.ts";
+import { useStorage } from "../../../../apps/settings/src/useStorage.ts";
 
 //
 // Types.
@@ -189,6 +192,9 @@ export const Settings: FC<SettingsProps> = props => {
     if (at.agent != null) {
       return [{ area: at.area }, at];
     }
+    if (at.storage != null) {
+      return [{ area: at.area }, at];
+    }
     if (at.screen != null || (at.thing != null && (layout === "rows" || holder == null || tabHolding(holder, at.thing) == null))) {
       return [{ area: at.area }, at];
     }
@@ -200,6 +206,8 @@ export const Settings: FC<SettingsProps> = props => {
   const [query, setQuery] = useState(initialQuery);
   const [mark, setMark] = useState<string | undefined>(initialMark);
   const keysRef = useRef<HostNode>(null);
+  const overviewOffset = useRef(0);
+  const [keptOffset, setKeptOffset] = useState(0);
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH);
 
   const hits = useMemo(() => searchSettings(query).filter((h) => isShown(h.placed.setting, battery, system) && homeOf(structure, h.placed.setting.id) != null), [query, structure, battery, system]);
@@ -291,6 +299,7 @@ export const Settings: FC<SettingsProps> = props => {
   };
 
   const openArea = (id: string) => {
+    setKeptOffset(0);
     setQuery("");
     setMark(undefined);
     pages.show({ area: id });
@@ -344,12 +353,17 @@ export const Settings: FC<SettingsProps> = props => {
   };
   // Going from one part to another is no step to come back from.
   const showPart = (thing: ThingId) => {
+    setKeptOffset(0);
     setMark(undefined);
     pages.swap({ area: place.area, thing });
   };
 
+  // Storage's overview, and what is gone into from it. Back to the overview finds it where it was left.
+  const { report } = useStorage();
+  const isStorage = !isSearching && (place.storage != null || (area?.id === "storage" && part?.thing === "storage" && place.app == null && place.agent == null));
+
   const agent = place.agent == null ? undefined : system.agentAccounts.find((a) => a.id === place.agent);
-  const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : agent != null ? `${agent.program}, ${agent.name}` : (screenIn?.name ?? page?.title ?? strings.appName);
+  const title = isSearching ? strings.search : place.storage != null ? storageTitle(place.storage, report) : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : agent != null ? `${agent.program}, ${agent.name}` : (screenIn?.name ?? page?.title ?? strings.appName);
   const search = (
     <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : undefined} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
       onChange={(q) => { setQuery(q); setMark(undefined); }} onSubmit={() => { if (hits[0]) { open(hits[0].placed.setting.id); } }} />
@@ -362,6 +376,12 @@ export const Settings: FC<SettingsProps> = props => {
     <AppPage appId={place.app} values={values} markedId={mark} testID={`${testID}-app`} onChange={setValue} />
   ) : agent != null ? (
     <AgentPage accountId={agent.id} values={values} testID={`${testID}-agent`} onChange={setValue} />
+  ) : isStorage ? (
+    <StorageRoom page={place.storage ?? { kind: "overview" }} testID={`${testID}-page`} onOpen={(next) => {
+      setMark(undefined);
+      setKeptOffset(overviewOffset.current);
+      pages.show({ area: place.area, thing: "storage", storage: next });
+    }} />
   ) : page != null ? (
     <RoomPage key={place.screen ?? page.id} area={page} values={values} markedId={mark} testID={`${testID}-page`} onChange={setValue}
       onOpenThing={(id) => { setMark(undefined); pages.show({ area: place.area, thing: id as ThingId }); }} onOpenApp={(id) => { setMark(undefined); pages.show({ ...place, app: id }); }} />
@@ -369,12 +389,13 @@ export const Settings: FC<SettingsProps> = props => {
     <HomePage structure={structure} values={values} testID={`${testID}-home`} onChange={setValue} onOpenArea={(id) => pages.show({ area: id })} />
   );
 
-  const hasTabs = layout === "tabs" && part != null && place.app == null && place.agent == null && !isSearching;
+  const hasTabs = layout === "tabs" && part != null && place.app == null && place.agent == null && place.storage == null && !isSearching;
   // Each page starts at its top: its own scroller, and nothing is under the tabs until it is scrolled.
   // `initialScroll` is for the page the window opens on, the first time only (a canvas entry's). Given to
   // every page's scroller, it opened each page scrolled (owner, 2026-12-31: "When I open settings pages
   // they scroll the content to the bottom.").
-  const pageKey = `${isSearching ? "search" : ""}/${place.area}/${part?.thing ?? place.thing}/${place.app}/${place.agent}/${place.screen}`;
+  const pageKey = `${isSearching ? "search" : ""}/${place.area}/${part?.thing ?? place.thing}/${place.app}/${place.agent}/${place.screen}/${JSON.stringify(place.storage)}`;
+  const isStorageOverview = isStorage && place.storage == null;
   const [scrolled, setScrolled] = useState(() => (initialScroll == null ? undefined : pageKey));
   const [openedKey, setOpenedKey] = useState<string | undefined>(pageKey);
   if (openedKey !== undefined && openedKey !== pageKey) {
@@ -387,8 +408,13 @@ export const Settings: FC<SettingsProps> = props => {
   ) : null;
 
   const scroller = (
-    <PageScroll key={pageKey} role="none" $under={hasTabs} testID={`${testID}-scroll`} initialScroll={initialScroll == null || openedKey !== pageKey ? undefined : { offset: initialScroll }}
-      onScroll={({ y }) => setScrolled(y > 0 ? pageKey : undefined)}>
+    <PageScroll key={pageKey} role="none" $under={hasTabs} testID={`${testID}-scroll`} initialScroll={initialScroll != null && openedKey === pageKey ? { offset: initialScroll } : isStorageOverview && keptOffset > 0 ? { offset: keptOffset } : undefined}
+      onScroll={({ y }) => {
+        if (isStorageOverview) {
+          overviewOffset.current = y;
+        }
+        setScrolled(y > 0 ? pageKey : undefined);
+      }}>
       {hasTabs ? <TabsRoom role="none" /> : null}
       {content}
     </PageScroll>

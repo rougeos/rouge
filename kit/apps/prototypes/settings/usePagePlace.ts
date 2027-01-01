@@ -2,6 +2,7 @@
 // pages"). The preview keeps it in memory, as it keeps every value; the app keeps it in its database.
 import { useState } from "react";
 import { controller } from "@rouge-kit/react";
+import type { StoragePage } from "../../../../apps/settings/src/storageBreakdown.tsx";
 import type { ThingId } from "./catalog.ts";
 
 export interface Place {
@@ -15,6 +16,8 @@ export interface Place {
   readonly agent?: string;
   /** The screen gone into, where there are several (screen-view.ts). */
   readonly screen?: string;
+  /** A page of Storage gone into from its overview: an app, a folder, all files. */
+  readonly storage?: StoragePage;
 }
 
 export interface PagePlaceController {
@@ -32,7 +35,7 @@ export interface PagePlaceController {
 /** The places a window keeps; older ones are dropped. */
 const KEPT = 50;
 
-const isSame = (a: Place, b: Place) => a.area === b.area && a.thing === b.thing && a.app === b.app && a.agent === b.agent && a.screen === b.screen;
+const isSame = (a: Place, b: Place) => a.area === b.area && a.thing === b.thing && a.app === b.app && a.agent === b.agent && a.screen === b.screen && JSON.stringify(a.storage) === JSON.stringify(b.storage);
 
 export const usePagePlace = controller(function usePagePlace(start: readonly Place[]): PagePlaceController {
   const [{ stack, at }, setKept] = useState(() => ({ stack: start, at: start.length - 1 }));
