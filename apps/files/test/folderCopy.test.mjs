@@ -324,8 +324,9 @@ test("a destination folder moved away takes the writes with it, and nothing goes
       },
     }),
   });
-  assert.equal(result.kind, "failed", JSON.stringify(result));
-  assert.deepEqual(reasons(result), ["sub:changed"]);
+  // No failure of the copy's, and not called plainly copied either.
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.equal(result.isFolderUnverified, true);
   assert.deepEqual(await names(join(s.to, "A/sub")), []);
   assert.deepEqual(await names(join(s.home, "aside")), ["f", "g"]);
 });
@@ -677,7 +678,7 @@ async function enqueue(s, name, targetName = name) {
   try {
     const { directory: sourceParent, entries: [item] } = await fs.identifyEntries(from, [name]);
     const { directory: destinationParent } = await fs.identifyEntries(to, []);
-    return s.queue.enqueue({ operation: "copy", source: "From", destination: "To", name, targetName }, {
+    return s.queue.enqueue({ operation: "copy", source: "From", destination: "To", name, targetName, isFolder: true }, {
       sourceParent: sourceParent.identity, item: item.identity, destinationParent: destinationParent.identity,
     });
   } finally {

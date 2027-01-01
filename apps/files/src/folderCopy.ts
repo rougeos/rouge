@@ -161,6 +161,7 @@ export function folderCopier(ops: typeof kit = kit) {
     let reportedAt = -Infinity;
     let topIdentity: Uint8Array | undefined;
     let isFolderMade = false;
+    let isMoved = false;
 
     function report(force = false) {
       const now = performance.now();
@@ -369,6 +370,8 @@ export function folderCopier(ops: typeof kit = kit) {
             stopIfAsked();
             const path = [...relative, entry.name];
             const { facts, identity } = entry;
+            // An empty folder that went before its turn took nothing with it.
+            if (entry.problem === "missing" && counted.get(pathKey(path))?.length === 0) continue;
             if (entry.problem || !facts || !identity) {
               lose(path, entry.problem ?? "missing");
               continue;
@@ -431,10 +434,13 @@ export function folderCopier(ops: typeof kit = kit) {
         }
         const { folder } = result;
         try {
-          await remember(folder);
+          const made = await remember(folder);
           await fill(child.folder, folder, found, path);
           await keepFacts(child.folder, folder, entry.facts!);
           await keep(folder);
+          // Moved while it was being filled: what went into it went with it.
+          const { entries: [there] } = await ops.identifyEntries(target, [entry.name]);
+          if (there?.kind !== "identified" || Buffer.compare(there.identity, made) !== 0) isMoved = true;
         } finally {
           await folder.close();
         }
@@ -537,7 +543,7 @@ export function folderCopier(ops: typeof kit = kit) {
         kind: "copied",
         completedBytes: writtenBytes,
         isShared: isShared && !writtenBytes,
-        ...(!isThere && { isFolderUnverified: true }),
+        ...((!isThere || isMoved) && { isFolderUnverified: true }),
         ...(notKept.size && { notKept: Array.from(notKept) }),
         folder: counts(),
       };
