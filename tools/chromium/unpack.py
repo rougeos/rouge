@@ -14,6 +14,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from fetch import HERE, digest  # noqa: E402
 
 
+STAMP_TIME = 1_000_000_000
+
+
 def check(entry, src):
     path = os.path.join(src, entry["file"])
     if not os.path.isfile(path):
@@ -49,6 +52,8 @@ def main(work, *flags):
     for entry in pins.get("stamp", []):
         with open(os.path.join(src, entry["file"]), "w") as f:
             f.write(entry["text"] + "\n")
+        # One fixed time: a time of now would have a kept build compile it all again.
+        os.utime(os.path.join(src, entry["file"]), (STAMP_TIME, STAMP_TIME))
         print(f"written: {entry['file']}")
     print(f"free after unpacking: {shutil.disk_usage(work).free / 1e9:.0f} GB")
 

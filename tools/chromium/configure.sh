@@ -9,7 +9,8 @@ target=$1
 here=$(cd "$(dirname "$0")" && pwd)
 out=out/$target
 mkdir -p "$out"
-cp "$here/args/$target.gn" "$out/args.gn"
+# Left alone when it is the same, as in a kept build.
+cmp -s "$here/args/$target.gn" "$out/args.gn" || cp "$here/args/$target.gn" "$out/args.gn"
 buildtools/linux64/gn gen "$out"
 # A source or a tool that the archive or the machine lacks shows now, not well
 # into a paid run.

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Self-tests of guard.py, compare.py, table.py, change.py, package.py and
+"""Self-tests of keep.py, guard.py, compare.py, table.py, change.py, package.py and
 sample.py on
 made-up input. No Chromium, no network.
 
     python3 -I -B tools/chromium/test.py
 """
+import datetime
 import os
 import shutil
 import struct
@@ -18,6 +19,7 @@ sys.path.insert(0, HERE)
 import change  # noqa: E402
 import compare  # noqa: E402
 import guard  # noqa: E402
+import keep  # noqa: E402
 import libs  # noqa: E402
 import package  # noqa: E402
 import sample  # noqa: E402
@@ -27,6 +29,15 @@ GOOD = {"GITHUB_REPOSITORY": "rougeos/rouge", "GITHUB_EVENT_NAME": "workflow_dis
         "GITHUB_REF_TYPE": "branch", "GITHUB_REF": "refs/heads/kit/x", "STAGE": "build",
         "LABEL": "big", "MINUTES": "240"}
 RUNNERS = {"max_dollars_per_job": 30.0, "runners": {"big": {"dollars_per_minute": 0.082}}}
+TODAY = datetime.date(2027, 1, 5)
+
+
+def ledger(*dollars, day="2027-01-02"):
+    total, rows = 0.0, []
+    for d in dollars:
+        total += d
+        rows.append(f"| {day} | 1 | job | 1 | {d:.2f} | {total:.2f} |")
+    return "| Date | Run | Job | Minutes | Dollars | Sum |\n| --- | --- | --- | --- | --- | --- |\n" + "\n".join(rows)
 
 
 def elf(path, sections):
@@ -49,12 +60,38 @@ def elf(path, sections):
 
 class Guard(unittest.TestCase):
     def why(self, **changes):
-        return guard.judge({**GOOD, **changes}, RUNNERS)[0]
+        return guard.judge({**GOOD, **changes}, RUNNERS, ledger(1), TODAY)[0]
 
     def test_a_good_paid_run_and_the_free_stages(self):
-        self.assertEqual(guard.judge(GOOD, RUNNERS), (None, 0.082))
-        for stage in ("check", "compare"):
-            self.assertEqual(guard.judge({**GOOD, "STAGE": stage, "LABEL": ""}, RUNNERS), (None, None))
+        self.assertEqual(guard.judge(GOOD, RUNNERS, ledger(1), TODAY), (None, 0.082))
+        for changes in ({"STAGE": "check"}, {"STAGE": "compare"}, {"STAGE": "keep", "WHAT": "d8"},
+                        {"STAGE": "go-on", "WHAT": "d8"}):
+            self.assertEqual(guard.judge({**GOOD, "LABEL": "", **changes}, RUNNERS, "", TODAY), (None, None))
+        self.assertIn("no runner label", self.why(STAGE="go-on", WHAT="browser", LABEL=""))
+
+    def test_the_month_s_allowance(self):
+        # The job at its limit: 240 minutes, $19.68.
+        def why(rows, today=TODAY):
+            return guard.judge(GOOD, RUNNERS, rows, today)[0]
+        self.assertIsNone(why(ledger(43.41, 36.90)))
+        self.assertIn("over the $100", why(ledger(43.41, 36.92)))
+        self.assertIsNone(why(ledger(99, day="2026-12-31")))
+        self.assertIsNone(why(ledger(99), datetime.date(2027, 2, 1)))
+        self.assertIn("cannot be read", why(""))
+        self.assertIn("cannot be read", why(ledger(2, 3).replace("5.00", "4.00")))
+        with open(os.path.join(HERE, "spent.md")) as f:
+            self.assertGreaterEqual(guard.spent(f.read()), 43.41)
+
+    def test_only_this_branch_s_own_kept_build_is_taken_up(self):
+        run = {"path": guard.WORKFLOW, "head_branch": guard.BRANCH, "event": "workflow_dispatch",
+               "repository": {"full_name": guard.REPOSITORY}, "head_repository": {"full_name": guard.REPOSITORY}}
+        entries = {"d8-x64": {"run": 12, "sha256": "a" * 64}}
+        self.assertIsNone(guard.kept(entries, "d8-x64", lambda _: run)[0])
+        self.assertIn("no whole entry", guard.kept(entries, "browser-x64", lambda _: run)[0])
+        self.assertIn("no whole entry", guard.kept({"d8-x64": {"run": 12}}, "d8-x64", lambda _: run)[0])
+        for change_ in ({"path": ".github/workflows/other.yml"}, {"head_branch": "main"}, {"event": "pull_request"},
+                        {"head_repository": {"full_name": "someone/rouge"}}):
+            self.assertIn("not", guard.kept(entries, "d8-x64", lambda _: {**run, **change_})[0])
 
     def test_each_refusal(self):
         for changes, word in (({"LABEL": ""}, "no runner label"), ({"LABEL": "other"}, "not in"),
@@ -77,9 +114,11 @@ class Guard(unittest.TestCase):
         import re
         with open(os.path.join(HERE, "../../.github/workflows/chromium.yml")) as f:
             text = f.read()
-        minutes, = re.findall(r"^        MINUTES: (\d+)$", text, re.M)
+        minutes, = re.findall(r"^        MINUTES: (.+)$", text, re.M)
+        self.assertEqual(minutes, "${{ inputs.stage == 'go-on' && 60 || 180 }}")
         paid = text[text.index("\n  build:\n"):text.index("\n  compare:\n")]
-        self.assertEqual(re.findall(r"^    timeout-minutes: (.+)$", paid, re.M), [minutes])
+        self.assertEqual(re.findall(r"^    timeout-minutes: (.+)$", paid, re.M),
+                         ["180", "${{ inputs.stage == 'go-on' && 60 || 180 }}"])
 
 
 class Folders(unittest.TestCase):
@@ -134,12 +173,32 @@ class Folders(unittest.TestCase):
     def test_each_change_once(self):
         for name, _ in change.CHANGES.values():
             self.write("src/" + name, b"#ifndef A\n#define A\n#endif\n")
+        self.assertEqual({k.rpartition("-")[2] for k in change.CHANGES}, {"source", "header"})
         for kind in change.CHANGES:
             change.main(self.root, kind)
             with self.assertRaises(SystemExit):
                 change.main(self.root, kind)
         with open(os.path.join(self.root, "src", change.CHANGES["header"][0])) as f:
             self.assertTrue(f.read().endswith("Probe = 1;\n#endif\n"))
+
+    def test_the_times_a_kept_build_is_judged_by(self):
+        for name in ("same.cc", "other.cc", "gone.cc", "new.cc"):
+            self.write("src/" + name, name.encode())
+        src = os.path.join(self.root, "src")
+        for name in os.listdir(src):
+            os.utime(os.path.join(src, name), ns=(5, 5))
+        old = {"same.cc": [keep.now_of(os.path.join(src, "same.cc")), 7_000_000_001],
+               "other.cc": ["0" * 64, 7], "gone.cc": ["0" * 64, 7]}
+        # gone.cc was changed in the kept build and is not changed now.
+        again = keep.settle(src, old, ["same.cc", "other.cc", "new.cc"])
+        self.assertEqual(again, ["gone.cc", "new.cc", "other.cc"])
+        self.assertEqual(os.stat(os.path.join(src, "same.cc")).st_mtime_ns, 7_000_000_001)
+        for name in again:
+            self.assertGreater(os.stat(os.path.join(src, name)).st_mtime_ns, 10**18)
+
+    def test_the_files_a_patch_names(self):
+        path = self.write("a.patch", b"--- a/x/y.cc\n+++ b/x/y.cc\n@@ -1 +1 @@\n-a\n+b\n--- /dev/null\n+++ b/n.h\n")
+        self.assertEqual(keep.named(path), {"x/y.cc", "n.h"})
 
     def test_sample_counts_a_step_once_and_follows_includes(self):
         self.write("log", b"# ninja log v5\n0\t2000\t0\ta.o\th1\n0\t2000\t0\ta.d\th1\n0\t500\t0\tx\th2\n")

@@ -1,0 +1,4 @@
+# The kept builds that `go-on` may take up, one for each target and size
+# ([browser-x64], [d8-x64]). Written by hand after reading the run that kept
+# it: `run` is its id, `sha256` the digest its log printed. Nothing else is
+# taken up.
