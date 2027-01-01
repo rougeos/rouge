@@ -4,7 +4,7 @@ import os
 import subprocess
 
 from front import Stop, graphical_sessions
-from report import check, fact, hide, say
+from report import check, fact, hide, say, skip
 from session import PASSWORD_FILE, Person, password, run, until
 
 # In the account's own runtime folder, so that it is this account's alone and goes with it: the
@@ -64,6 +64,10 @@ def close(name):
     real computer the one who made the account takes it away."""
     run("rouge-session", "stop", name, timeout=60)
     check("account: signed out", accounts("signout", name, why=True) == 0)
-    check("account: wiped", accounts("wipe", name, why=True) == 0 and run("id", name).returncode != 0)
+    p = subprocess.run(["rouge-accounts", "wipe", name], capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+    if p.returncode and "last administrator" in p.stdout + p.stderr:
+        skip("account: wiped", "it is the last administrator, which is never removed (D131)")
+    else:
+        check("account: wiped", p.returncode == 0 and run("id", name).returncode != 0, (p.stdout + p.stderr)[-200:] if p.returncode else "")
     left = [f"/home/{name}"] if os.path.ismount(f"/home/{name}") else []
     check("account: nothing of it is left mounted", not left, left)

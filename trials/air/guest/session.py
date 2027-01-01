@@ -141,8 +141,10 @@ class Desk:
             self.front.check()  # it may have gone to the back while the picture was made
             self.pictures += 1
             path = OUT / f"{self.pictures:02d}-{re.sub(r'[^A-Za-z0-9.-]+', '-', name)[:60]}.png"
-            path.write_bytes(data)
-            path.chmod(0o600)
+            part = path.with_suffix(".part")
+            part.write_bytes(data)
+            part.chmod(0o600)
+            part.rename(path)
         except Stop:
             raise
         except Exception as e:  # noqa: BLE001

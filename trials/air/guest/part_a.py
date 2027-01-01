@@ -3,13 +3,50 @@ import os
 import time
 
 import measure
+import part_c
 from report import check, fact
 from session import App, until
+from shell import Shell
 
 APPS = [("files", "com.rougeos.Files", "files"), ("terminal", "com.rougeos.Terminal", "terminal"),
         ("notes", "com.rougeos.Notes", "notes"), ("software", "com.rougeos.Store", "software"),
         ("settings", "com.rougeos.Settings", "settings"), ("taskmanager", "com.rougeos.TaskManager", "task manager"),
         ("cosmos", "com.rougeos.Cosmos", "cosmos")]
+
+
+TITLES = {"files": "Files", "terminal": "Terminal", "notes": "Notes", "software": "Software", "settings": "Settings",
+          "taskmanager": "Task Manager", "cosmos": "Cosmos"}
+
+
+def by_menu(box, ident, title):
+    """Quit from the menu under the app's name in the bar, else from its icon in the dock: each is its
+    menu's last row. quit_hard ends it in any case."""
+    desk = box.desk
+    try:
+        shell = Shell(box.person)
+        for where, right in (("menu bar", False), ("dock", True)):
+            for surface, items in shell.surfaces():
+                is_bar = any(n == "System menu" for n, _ in items)
+                path = next((p for n, p in items if n == title), None)
+                if not path or is_bar == right:
+                    continue
+                if right:
+                    at = part_c.dock_place(desk, shell, surface, path)
+                else:
+                    x, y, w, h = shell.extents(path)
+                    unit = shell.extents(surface)[2] / desk.width or 1
+                    at = (x + w / 2) / unit, (y + h / 2) / unit
+                desk.click(*at, right=right)
+                time.sleep(1)
+                desk.key("end")
+                desk.key("ret")
+                if until(lambda: not desk.windows(ident), 8):
+                    fact(f"A.{title}: quit from its {where}", True)
+                    return
+                desk.key("esc")
+        fact(f"A.{title}: quit from a menu", False)
+    except LookupError as e:
+        fact(f"A.{title}: quit from a menu", str(e))
 
 
 def one(box, short, ident, word):
@@ -40,7 +77,10 @@ def one(box, short, ident, word):
     if not check(f"A.{short}.quit: Quit closes its window", gone, quit_chord):
         desk.shot(f"A-{short}-not-quit")
         desk.key("mod+w")
-        fact(f"A.{short}: Close Window closes it", bool(until(lambda: not desk.windows(ident), 10)))
+        closed = bool(until(lambda: not desk.windows(ident), 10))
+        fact(f"A.{short}: Close Window closes it", closed)
+        if not closed:
+            by_menu(box, ident, TITLES[short])
     time.sleep(1)
     warned, crash = measure.app_lines(app, since)
     failed = measure.failed_units(app)

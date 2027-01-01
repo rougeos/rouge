@@ -13,6 +13,7 @@ log come to DIR (default build/air/<time>/)."""
 import argparse
 import io
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -88,14 +89,23 @@ def bundle():
 
 
 def fetch(target, out):
-    rc, data, _ = target.run(f"tar -C {REMOTE}/out -cf - . 2>/dev/null", timeout=300)
-    if rc == 0:
+    """Brings the pictures taken so far, and takes away there those that came."""
+    try:
+        rc, data, _ = target.run(f"cd {REMOTE}/out 2>/dev/null && find . -name '*.png' -print0 | tar --null -T - -cf -", timeout=300)
+        if rc or not data:
+            return
+        came = []
         with tarfile.open(fileobj=io.BytesIO(data)) as t:
             for m in t.getmembers():
                 name = os.path.basename(m.name)
-                if m.isfile() and name.endswith(".png"):
-                    (out / name).write_bytes(t.extractfile(m).read())
-        target.run(f"rm -f {REMOTE}/out/*.png")
+                if m.isfile() and name.endswith(".png") and re.fullmatch(r"[A-Za-z0-9._-]+", name):
+                    # The part's own counter starts again at each part.
+                    (out / f"{int(m.mtime)}-{name}").write_bytes(t.extractfile(m).read())
+                    came.append(name)
+        if came:
+            target.run(f"cd {REMOTE}/out && rm -f -- {' '.join(came)}")
+    except (subprocess.TimeoutExpired, tarfile.TarError, OSError) as e:
+        print(f"note: the pictures did not come ({type(e).__name__})", flush=True)
 
 
 def main():
@@ -126,7 +136,22 @@ def main():
             print(f"######## {part}", flush=True)
             only = f"--only {a.only}" if a.only else ""
             began = time.time()
-            rc = target.stream(f"python3 -IBu {REMOTE}/code/main.py --account {a.account} --heartbeat {only} {part}", log, 960)
+            ended = threading.Event()
+
+            def meanwhile():
+                # A turn cut short still leaves what was seen up to then.
+                while not ended.wait(8):
+                    fetch(target, a.out)
+
+            taking = threading.Thread(target=meanwhile, daemon=True)
+            if not a.no_pictures:
+                taking.start()
+            try:
+                rc = target.stream(f"python3 -IBu {REMOTE}/code/main.py --account {a.account} --heartbeat {only} {part}", log, 960)
+            finally:
+                ended.set()
+                if taking.is_alive():
+                    taking.join()
             results.append((part, rc, round(time.time() - began)))
             stopped = stopped or rc not in (0, 1)
             if not a.no_pictures:
