@@ -11,7 +11,7 @@ import { quitApps, sayOfQuestion, watchApps, watchQuestionFeed, watchQuit, watch
 import { apps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 import { environments } from "@rouge-kit/system/environments";
 import { linkFlow, type LinkFailure, type LinkFlow } from "./linkFlow.ts";
-import { asker, plain } from "./plainText.ts";
+import { asker, plain } from "@rouge-kit/open-with/plain-text";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { questionStands, watchQuestion } from "./useQuestion.ts";
 import { watchWebLinkQuestion, webLinkQuestionStands } from "./useWebLinkQuestion.ts";

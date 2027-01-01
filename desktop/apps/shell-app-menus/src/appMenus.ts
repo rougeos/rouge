@@ -13,6 +13,8 @@
 //   not in front any more.
 // - A row of a declared menu (`isChord`, T2542) goes to no program: its shortcut goes with the hand-over, and
 //   the compositor presses it.
+// - A client with which in front the reader ends a second time soon after the first is not told to it again, for
+//   as long as that instance lives: its own menus are gone, and everyone else's stay.
 // - What an app calls its items is private: no log here has it.
 import { log } from "@rouge-kit/react/platform";
 import { handOverTo, watchFrontWindow, type FrontWindow } from "@rouge-kit/shell-feed";
@@ -67,6 +69,11 @@ interface Reading {
  *  answers in a few milliseconds, and the bar would be empty for a frame. Nothing opens in them then. */
 const TITLES_STAY_MS = 100;
 
+/** A second end of the reader within this counts against the same client in front. */
+const ENDS_WITHIN_MS = 60_000;
+/** So many of those are remembered. */
+const CLIENTS = 64;
+
 const NOTHING: OpenedAppMenu = { state: "none", rows: [] };
 
 const readings = new Set<Reading>();
@@ -86,6 +93,9 @@ let bar: AppMenuBar | undefined;
 let barEnds: ReturnType<typeof setTimeout> | undefined;
 /** The shortcuts of the present menus' declared rows, by the rows' numbers: what choosing one presses. */
 const chords = new Map<number, readonly string[]>();
+/** When the reader last ended with each client in front, and those whose menus are not read any more. */
+const ends = new Map<string, number>();
+const shutOut = new Set<string>();
 
 /** Watches the window in front from now on, so that its menus are known when they are asked for. */
 export function watchAppMenus(): void {
@@ -169,7 +179,10 @@ function follow(next: FrontWindow | undefined): void {
         sayFront();
         readAll();
       },
-      onEnd: () => setPresent(undefined),
+      onEnd: () => {
+        countEnd();
+        setPresent(undefined);
+      },
     });
   }
 }
@@ -180,8 +193,29 @@ const isSandboxed = (client: unknown): boolean => typeof client === "object" && 
 /** What makes its menus others than before. */
 const placeOf = (of: FrontWindow | undefined): string => JSON.stringify([of?.window, of?.client, of?.menus]);
 
+const clientOf = (of: FrontWindow): string => JSON.stringify(of.client);
+
+/** The reader has ended: one more for the client in front, if its menus were asked for. */
+function countEnd(): void {
+  if (!front || (front.menus === undefined && !isSandboxed(front.client))) {
+    return;
+  }
+  const client = clientOf(front);
+  const last = ends.get(client);
+  if (last !== undefined && performance.now() - last < ENDS_WITHIN_MS) {
+    shutOut.add(client);
+    log("[app-menus] the reader of the menus ended twice with one app in front: that app's menus are not read any more");
+  }
+  ends.set(client, performance.now());
+  for (const kept of [ends, shutOut]) {
+    if (kept.size > CLIENTS) {
+      kept.delete(kept.keys().next().value!);
+    }
+  }
+}
+
 function sayFront(): void {
-  if (!front) {
+  if (!front || shutOut.has(clientOf(front))) {
     reader?.say({ front: null });
     return;
   }

@@ -220,6 +220,24 @@ if (process.argv[2] === "program") {
     assert.deepEqual(second.map((line) => line.front?.window), [2]);
   }));
 
+  test("an app with which in front the reader ends twice is not read any more, and the others are", () => running(async ({ front, does, reads, told, logged }) => {
+    does({ read: true });
+    const its = { client: { process: 11 } };
+    front(2, "/dies", its);
+    const starts = () => told().filter((line) => line === "started").length;
+    await until(() => starts() === 3, () => JSON.stringify(logged));
+    await sleep(300);
+    const third = () => told().slice(told().lastIndexOf("started") + 1);
+    assert.deepEqual(third(), [{ front: null }]);
+    front(3, "/menus", { client: { process: 12 } });
+    await reads(menusOf(3));
+    // Its other windows neither.
+    front(4, "/dies", its);
+    await sleep(300);
+    assert.deepEqual(third().at(-1), { front: null });
+    assert.equal(starts(), 3);
+  }));
+
   test("menus longer than a line may be are not there, and the next window's are read", () => running(async ({ front, does, reads, isTold }) => {
     does({ read: true });
     front(2, "/huge");

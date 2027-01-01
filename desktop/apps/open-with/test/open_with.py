@@ -2,7 +2,7 @@
 """The Open With dialog (T2658) in a window under our compositor, with its real keys and pointer: a
 trial of the design, not yet a part of any run. The app is test/app/openWith.tsx:
 
-    cd desktop/apps/shell-questions
+    cd desktop/apps/open-with
     node ../../../kit/packages/cli/node/cli.mjs build --entry test/app/openWith.tsx --css ../shell/src/app.css --out test/app/dist/openWith.mjs
     python3 test/open_with.py
 

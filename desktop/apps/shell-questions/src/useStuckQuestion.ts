@@ -9,7 +9,7 @@ import type { InputBegan } from "@rouge-kit/react/platform";
 import { endApp, watchAppStates, type AppState } from "@rouge-kit/shell-app-states/watch";
 import { sayOfQuestion, watchQuestionFeed } from "@rouge-kit/shell-feed";
 import { apps, forceQuit as endStart, foreignName, useSystemValue } from "@rouge-kit/system";
-import { asker } from "./plainText.ts";
+import { asker } from "@rouge-kit/open-with/plain-text";
 import { stuckFlow, type StuckFlow } from "./stuckFlow.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { linkStands, watchLink } from "./useLinkQuestion.ts";

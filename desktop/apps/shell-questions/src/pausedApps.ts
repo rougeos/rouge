@@ -4,7 +4,7 @@
 import { t, type Text } from "@rouge-kit/intl";
 import type { PausedMemory, PausedUnit } from "@rouge-kit/shell-feed";
 import type { AppIconFile, AppNames } from "@rouge-kit/system";
-import { asker } from "./plainText.ts";
+import { asker } from "@rouge-kit/open-with/plain-text";
 
 //
 // Types.
