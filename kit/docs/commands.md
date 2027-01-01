@@ -350,7 +350,12 @@ How a key reaches the registry:
      (Quick Look). A focused element of an app's own that should let Space through does the same.
    - **Page Up and Page Down** in a list or a table go to the window's commands first, and scroll the
      list when none ran: `passKey` returns whether one did. So a PDF shown over a list turns its pages.
-3. What no element used is the window's `key` event. `CommandWindow` gives it to the registry:
+3. What no element used, and the default button did not take (Return; the renderer presses it between
+   the two), is the window's `key` event. The element that has the focus is asked of it first
+   (`onUnusedKey`): so a list, a table or a sidebar with no row chosen takes Return only where there
+   is no default button to press (T3071). From a popup's surface, which has no window-level keys, only a
+   Return with no default button in the popup is told, to the element inside the popup that has the focus and no further.
+   Otherwise `CommandWindow` gives the key to the registry:
    every binding whose stroke matches and whose command has a handler is collected; one is run and
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key
    goes on to the app's other listeners.
