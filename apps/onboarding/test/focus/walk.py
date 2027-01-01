@@ -50,10 +50,11 @@ class Ours(host_of.Ours):
         for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "SWAYSOCK"):
             env.pop(k, None)
         self.log_path = os.path.join(self.rt, "compositor.log")
+        self.app_log = os.path.join(self.work, "app.log")
         self.log = open(self.log_path, "w")
         self.comp = subprocess.Popen([host_of.COMPOSITOR, "--headless", "--size", "1280x800", "--scale", "1", "--renderer", "pixman",
                                       "--socket", self.socket, "--control", "--no-shell-folders",
-                                      "--shell", f"cd {APP} && exec {NODE} {CLI} start --bundle {BUNDLE}"],
+                                      "--shell", f"cd {APP} && exec {NODE} {CLI} start --bundle {BUNDLE} >>{self.app_log} 2>&1"],
                                      cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         if not wait(lambda: os.path.exists(self.ctl), 20):
             raise RuntimeError("our compositor did not start")
@@ -129,8 +130,8 @@ class Setup:
             host.start(dict(env, KIT_INSPECT=insp, KIT_SHELL="1", DO_NOT_TRACK="1", RUNE_CPU_FIRST="only"))
             self.a, self.inspect = None, Inspect(insp)
             if not wait(lambda: self.has_page(), 60):
-                said = [line for line in open(host.log_path, errors="replace") if "rouge_compositor::shell" not in line]
-                raise RuntimeError("the setup drew no panel: " + "".join(said[:60])[:3000])
+                said = open(host.app_log, errors="replace").read() if os.path.exists(host.app_log) else "no output"
+                raise RuntimeError("the setup drew no panel: " + said[-2500:])
         else:
             self.a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=APP, env=dict(env, **host.env()))
             self.a.wait_first_frame(60)
@@ -171,7 +172,8 @@ class Setup:
         return [f[0] for f in self.focused()]
 
     def say(self, step):
-        print(f"STEP {self.host.name} {step}: keyboard at {self.focused()}", flush=True)
+        pages = [str(n.get("id"))[11:] for n in self.nodes() if str(n.get("id")).startswith("setup-page-") and "/" not in str(n.get("id"))]
+        print(f"STEP {self.host.name} {step}: panel {pages}, keyboard at {self.focused()}", flush=True)
 
     def starts(self, name, step, want):
         """Where the keyboard is as a panel comes. `want`: an id, or None for nothing."""
