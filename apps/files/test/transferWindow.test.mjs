@@ -320,3 +320,25 @@ test("a cut-off folder copy offers Show in Files only where a folder was made, a
   await delay(50);
   assert.ok(text(missing));
 });
+
+test("what a paste could not keep is said once, not for each item", { timeout: 60000 }, async t => {
+  const { calls, start, until, ops } = await transferHost(t);
+  const sentence = "Not all permissions and details were kept";
+  // The texts as they are now, by element.
+  const shown = () => {
+    const texts = new Map();
+    for (const op of ops) {
+      if (op[0] === "c") texts.set(op[1], op[3].text);
+      else if (op[0] === "u" && "text" in op[2]) texts.set(op[1], op[2].text);
+      else if (op[0] === "d") texts.delete(op[2]);
+    }
+    return Array.from(texts.values()).filter(value => value?.replace(/[\u2066-\u2069]/gu, "") === sentence).length;
+  };
+  start("Report.pdf");
+  start("Draft.txt");
+  await until(() => calls.length === 2);
+  for (const call of calls) call.finish({ kind: "copied", completedBytes: 1, isShared: false, notKept: ["attributes"] });
+  await until(() => shown() === 1);
+  await delay(50);
+  assert.equal(shown(), 1);
+});

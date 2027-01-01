@@ -214,7 +214,7 @@
         "src/places.ts:9",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:528",
-        "src/transferRow.tsx:125",
+        "src/transferRow.tsx:127",
         "src/transferText.ts:16"
       ],
       "state": "draft",
@@ -522,7 +522,7 @@
       "where": [
         "src/fileDialog.tsx:532",
         "src/saveActions.tsx:60",
-        "src/transferWindow.tsx:151"
+        "src/transferWindow.tsx:153"
       ],
       "state": "draft",
       "translation": "취소"
@@ -1423,7 +1423,7 @@
       "source": "Retry",
       "where": [
         "src/folderStatus.tsx:44",
-        "src/transferRow.tsx:273",
+        "src/transferRow.tsx:275",
         "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
@@ -1849,7 +1849,7 @@
     "EIYwM0bw": {
       "source": "Keep both as {$stem}{$suffix}",
       "where": [
-        "src/transferRow.tsx:136"
+        "src/transferRow.tsx:138"
       ],
       "state": "draft",
       "translation": "새 이름 ‘{$stem}{$suffix}’"
@@ -1857,7 +1857,7 @@
     "ThJxbwUf": {
       "source": "{$destination} already exists",
       "where": [
-        "src/transferRow.tsx:151"
+        "src/transferRow.tsx:153"
       ],
       "state": "draft",
       "translation": "‘{$destination}’ 이미 있음"
@@ -1871,7 +1871,7 @@
         "other": "Skip copying {$original} to {$existing}"
       },
       "where": [
-        "src/transferRow.tsx:152"
+        "src/transferRow.tsx:154"
       ],
       "state": "draft",
       "translation": {
@@ -1891,7 +1891,7 @@
         "other": "Copy {$original} to {$proposed}"
       },
       "where": [
-        "src/transferRow.tsx:153"
+        "src/transferRow.tsx:155"
       ],
       "state": "draft",
       "translation": {
@@ -1905,7 +1905,7 @@
     "KWwRDwiJ": {
       "source": "The original file is unchanged.",
       "where": [
-        "src/transferRow.tsx:180"
+        "src/transferRow.tsx:182"
       ],
       "state": "draft",
       "translation": "원본 파일은 변경되지 않았습니다."
@@ -1913,7 +1913,7 @@
     "oz8wDPVC": {
       "source": "The original folder is unchanged.",
       "where": [
-        "src/transferRow.tsx:181"
+        "src/transferRow.tsx:183"
       ],
       "state": "draft",
       "translation": "원본 폴더는 바뀌지 않았습니다."
@@ -1921,7 +1921,7 @@
     "q6Ecz3zC": {
       "source": "Nothing was copied.",
       "where": [
-        "src/transferRow.tsx:181"
+        "src/transferRow.tsx:183"
       ],
       "state": "draft",
       "translation": "복사된 항목이 없습니다."
@@ -1929,7 +1929,7 @@
     "Nx72z2Ol": {
       "source": "Stop Moving {$file}",
       "where": [
-        "src/transferRow.tsx:182"
+        "src/transferRow.tsx:184"
       ],
       "state": "draft",
       "translation": "‘{$file}’ 이동 중단"
@@ -1937,7 +1937,7 @@
     "Obfbwc5U": {
       "source": "Stop Copying {$file}",
       "where": [
-        "src/transferRow.tsx:182"
+        "src/transferRow.tsx:184"
       ],
       "state": "draft",
       "translation": "‘{$file}’ 복사 중단"
@@ -1945,7 +1945,7 @@
     "dly4gBLc": {
       "source": "Stopping…",
       "where": [
-        "src/transferRow.tsx:183",
+        "src/transferRow.tsx:185",
         "src/transferSidebar.tsx:98"
       ],
       "state": "draft",
@@ -1954,7 +1954,7 @@
     "55fSBNB1": {
       "source": "Finishing…",
       "where": [
-        "src/transferRow.tsx:185",
+        "src/transferRow.tsx:187",
         "src/transferSidebar.tsx:103"
       ],
       "state": "draft",
@@ -1963,7 +1963,7 @@
     "FA0aDS1l": {
       "source": "Preparing…",
       "where": [
-        "src/transferRow.tsx:186",
+        "src/transferRow.tsx:188",
         "src/transferSidebar.tsx:102"
       ],
       "state": "draft",
@@ -1972,7 +1972,7 @@
     "b_1P1DVK": {
       "source": "Renaming…",
       "where": [
-        "src/transferRow.tsx:187",
+        "src/transferRow.tsx:189",
         "src/transferSidebar.tsx:102"
       ],
       "state": "draft",
@@ -1981,7 +1981,7 @@
     "mu1gVrHM": {
       "source": "Not started",
       "where": [
-        "src/transferRow.tsx:228"
+        "src/transferRow.tsx:230"
       ],
       "state": "draft",
       "translation": "시작하지 않음"
@@ -1989,7 +1989,7 @@
     "pdHEroId": {
       "source": "Result unknown",
       "where": [
-        "src/transferRow.tsx:229"
+        "src/transferRow.tsx:231"
       ],
       "state": "draft",
       "translation": "결과를 알 수 없음"
@@ -1997,7 +1997,7 @@
     "sHadlyt3": {
       "source": "The copied folder couldn’t be located.",
       "where": [
-        "src/transferRow.tsx:235"
+        "src/transferRow.tsx:237"
       ],
       "state": "draft",
       "translation": "복사한 폴더를 찾을 수 없습니다."
@@ -2005,7 +2005,7 @@
     "2hTAz7lb": {
       "source": "From {$original}/{$file}",
       "where": [
-        "src/transferRow.tsx:236"
+        "src/transferRow.tsx:238"
       ],
       "state": "draft",
       "translation": "원본 경로: {$original}/{$file}"
@@ -2013,7 +2013,7 @@
     "6Uau97lH": {
       "source": "Skip",
       "where": [
-        "src/transferRow.tsx:244"
+        "src/transferRow.tsx:246"
       ],
       "state": "draft",
       "translation": "건너뛰기"
@@ -2021,7 +2021,7 @@
     "7L6E9JoD": {
       "source": "Keep Both",
       "where": [
-        "src/transferRow.tsx:253"
+        "src/transferRow.tsx:255"
       ],
       "state": "draft",
       "translation": "둘 다 유지"
@@ -2029,7 +2029,7 @@
     "4i2XA44m": {
       "source": "Show in Files",
       "where": [
-        "src/transferRow.tsx:262"
+        "src/transferRow.tsx:264"
       ],
       "state": "draft",
       "translation": "파일에서 보기"
@@ -2037,7 +2037,7 @@
     "rwaD8bBQ": {
       "source": "Dismiss {$file}",
       "where": [
-        "src/transferRow.tsx:277"
+        "src/transferRow.tsx:279"
       ],
       "state": "draft",
       "translation": "‘{$file}’ 닫기"
@@ -2409,7 +2409,7 @@
     "3huacPWs": {
       "source": "{$jobs} · {$speed}",
       "where": [
-        "src/transferWindow.tsx:108"
+        "src/transferWindow.tsx:109"
       ],
       "state": "draft",
       "translation": "{$jobs} · {$speed}"
@@ -2417,7 +2417,7 @@
     "0rt9xB-A": {
       "source": "Cancel Finish",
       "where": [
-        "src/transferWindow.tsx:151"
+        "src/transferWindow.tsx:153"
       ],
       "state": "draft",
       "translation": "완료 후 종료 취소"
@@ -2425,7 +2425,7 @@
     "93O_pf9i": {
       "source": "Stop and Quit",
       "where": [
-        "src/transferWindow.tsx:156"
+        "src/transferWindow.tsx:158"
       ],
       "state": "draft",
       "translation": "중단 후 종료"
@@ -2433,7 +2433,7 @@
     "P3ptRUUJ": {
       "source": "Finish and Quit",
       "where": [
-        "src/transferWindow.tsx:159"
+        "src/transferWindow.tsx:161"
       ],
       "state": "draft",
       "translation": "완료 후 종료"

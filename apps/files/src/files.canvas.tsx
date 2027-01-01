@@ -581,6 +581,7 @@ const TryTransfers: FC<TryTransfersProps> = props => {
                 isNew={false}
                 canRetry
                 isLost={false}
+                isNotKeptSaid
                 onAction={act}
                 onDismissNotice={notice => setNotices(shown => shown.filter(other => other !== notice))}
                 onShow={() => {}}

@@ -20,6 +20,8 @@ interface TransferRowProps {
   readonly canRetry: boolean;
   /** Show in Files was pressed and the folder this copy made was not found. */
   readonly isLost: boolean;
+  /** This row says what could not be kept: one row says it for a whole paste. */
+  readonly isNotKeptSaid: boolean;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
   readonly onShow: (transfer: QueuedTransfer | TransferEvidence) => void;
@@ -159,7 +161,7 @@ function conflictText(row: QueuedTransfer, file: string, alternative: string | u
 //
 
 export const TransferRow: FC<TransferRowProps> = props => {
-  const { transfer, isNew, canRetry, isLost, onAction, onDismissNotice, onShow } = props;
+  const { transfer, isNew, canRetry, isLost, isNotKeptSaid, onAction, onDismissNotice, onShow } = props;
   const notice = "request" in transfer ? transfer : undefined;
   const row = "request" in transfer ? undefined : transfer;
   const { id, name, source, operation } = "request" in transfer ? transfer.request : transfer;
@@ -171,7 +173,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const alternative = conflict?.proposal && displayName(conflict.proposal.key);
   const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
-  const missing = missingText(result) ?? notKeptText(result);
+  const missing = missingText(result) ?? (isNotKeptSaid ? notKeptText(result) : undefined);
   // Red where something is not there that should be. A stop that the person asked for is not that.
   const isFailed = row?.phase === "failed" || !!result?.folder?.failures;
   const original = location(source);

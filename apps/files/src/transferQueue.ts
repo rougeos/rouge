@@ -1,7 +1,7 @@
 // One Files queue for all views of the same operations (T814).
-import type { NotKept } from "./copyAttributes.ts";
 import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
+import type { NotKept } from "@rouge-kit/fs";
 import type { UnfinishedWork } from "@rouge-kit/react";
 import { byteNames, isNameKey, nameBytes, nameKey } from "./byteNames.ts";
 import type { FolderCopyProgress, FolderCounts } from "./folderCopy.ts";
