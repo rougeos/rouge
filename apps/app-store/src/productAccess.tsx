@@ -3,7 +3,7 @@ import { Button, Column, Icon, Row } from "@rouge-kit/components";
 import { chevronDown, chevronRight, shieldCheck } from "@rouge-kit/icons";
 import { languageTag, select, t, Tr, useLocale } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { appsServiceError, type AppPermission } from "@rouge-kit/system";
+import { appsServiceError, folderAccessWords, isEveryFolder, type AppPermission } from "@rouge-kit/system";
 import type { AppAccessController } from "./useAppAccess.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 
@@ -200,7 +200,13 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
         const pending = app?.asks.kind === "value" &&
           ("permissions" in app || (app.isFirstStart.kind === "value" && app.isFirstStart.value))
           ? [...new Set(app.asks.value)] : [];
-        const questions = pending.length > 0 && new Intl.ListFormat(languageTag(language)).format(pending.map(word => {
+        // What the offered build asks of the person's folders, where Look lists them. Left out, or
+        // `not-known`, the question below keeps speaking of all of them.
+        const requested = app && "permissions" in app && pending.includes("files") && app.folders !== "not-known"
+          ? app.folders : undefined;
+        const folders = requested && folderAccessWords(requested);
+        const remaining = pending.filter(word => !folders || word !== "files");
+        const questions = remaining.length > 0 && new Intl.ListFormat(languageTag(language)).format(remaining.map(word => {
           switch (word) {
             case "notifications": return t.string`notifications`;
             case "files": return isInstalled ? t.string`files` : t.string`seeing and changing files in your folders`;
@@ -221,7 +227,16 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
               <Icon icon={shieldCheck} size={19} className="text-primary" />
               <Heading role="heading">{isInstalled ? t`Current Access` : t`Permission Requests`}</Heading>
             </Label>
-            {app && (
+            {folders && (
+              <Column>
+                <Body>{folders.sentence}</Body>
+                {folders.names !== undefined && <Body>{folders.names}</Body>}
+                <Meta>{isEveryFolder(requested)
+                  ? t`You decide whether to allow access to all your folders when you first open the app.`
+                  : t`You decide whether to allow this when you first open the app.`}</Meta>
+              </Column>
+            )}
+            {app && (!folders || isExpanded) && (
               <Meta>{isInstalled ? t`Installed from ${source} · ${branch}` : t`Package from ${source} · ${branch}`}</Meta>
             )}
             {isExpanded && app && <Meta><Tr>Build {commit}</Tr></Meta>}
@@ -234,9 +249,9 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
               </Body>
             ) : (
               <>
-                <Meta>{!rights.value.gets.length ? t`No access without asking. The app may request access as you use it.`
+                {(!folders || rights.value.gets.length > 0) && <Meta>{!rights.value.gets.length ? t`No access without asking. The app may request access as you use it.`
                   : isInstalled ? t`This version has the following access without asking. It may ask for more as you use it.`
-                  : t`This version would have the following access without asking. It may ask for more as you use it.`}</Meta>
+                  : t`This version would have the following access without asking. It may ask for more as you use it.`}</Meta>}
                 {app?.hasRequests === false && <Body><Tr>This package lists no permission requests for automatic access.</Tr></Body>}
                 {visible?.map(({ what, from, isAsked }, index) => (
                   <Column key={index}>

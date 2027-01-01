@@ -210,8 +210,8 @@ export const useStoreRefresh = controller(function useStoreRefresh(
   const [report, show] = useState<Report>();
   const { inventory, listOrder, recheckLocal, isCurrent } = store;
   const surface = useContext(SurfaceContext);
-  // An app's page is empty while List is read, so it is not read again there only because a
-  // source could not be fetched.
+  // An app's page has its presses off while List is read, so it is not read again there only
+  // because a source could not be fetched.
   const check = useEffectEvent(() => {
     const isWaiting = !!store.selectedId && !!inventory?.sources.some(row =>
       row.catalogueFetch === "offline" || row.catalogueFetch === "failed");

@@ -93,6 +93,9 @@ function retire(job: Job) {
 }
 
 function isSameCatalogue(old: Listing["origin"], next: Listing["origin"]) {
+  if (old === next) {
+    return true;
+  }
   const before = catalogueOf(old);
   const after = catalogueOf(next);
   return !!before && old.name === next.name && before.sourceMark === after?.sourceMark &&
@@ -106,7 +109,7 @@ export const useStoreIcons = controller(function useStoreIcons(
   catalog: Pick<ReturnType<typeof prepareListings>, "offeredFor"> | undefined,
   read: ReadIcon = readCatalogIcon,
   readOnlyPage?: Listing,
-  /** A list shows its last rows while the next answer is read: their pictures stay. */
+  /** The page shows its last answer while the next is read: what was read for it stays. */
   isHeld = false,
 ): StoreIconsController {
   const queue = useRef({ jobs: new Map<Key, Job>(), active: 0, store, rechecked: new Map<string, CatalogueOf>(), wasHeld: false });
@@ -138,14 +141,17 @@ export const useStoreIcons = controller(function useStoreIcons(
       return true;
     }
     const old = job.listing;
-    if (key === "page") {
+    // The answer after a held one has new rows and new sources. Its pictures are the held
+    // ones where the catalogue and the bundle are.
+    const isNextAnswer = queue.current.wasHeld;
+    if (key === "page" && !isNextAnswer) {
       return old === row && job.offer === store.page?.offered;
     }
     // The index gives each view fresh press targets. Only a completed
     // result image can follow its catalog and bundle into the next view. The answer after
     // held rows has new sources too, for the same catalogues.
     return old === row || (job.image !== undefined &&
-      (queue.current.wasHeld ? isSameCatalogue(old.origin, row.origin) : old.origin === row.origin) &&
+      (isNextAnswer ? isSameCatalogue(old.origin, row.origin) : old.origin === row.origin) &&
       old.bundle === row.bundle && old.branch === row.branch && old.artwork.length === row.artwork.length &&
       old.artwork.every((icon, i) => icon.size === row.artwork[i].size && icon.name === row.artwork[i].name));
   };
@@ -165,8 +171,10 @@ export const useStoreIcons = controller(function useStoreIcons(
     for (const [key, listing] of wanted) {
       const old = work.jobs.get(key);
       const isKept = old && matches(old, key, listing);
-      // A picture that followed into a new answer is that row's from here on.
-      if (isKept && !isHeld) old.listing = listing;
+      if (isKept) {
+        // A held job stays as it was read. One that follows into a new answer is that row's.
+        if (!isHeld) Object.assign(old, { listing, offer: key === "page" ? store.page?.offered : undefined });
+      }
       next.set(key, isKept ? old : {
         listing, read, offer: key === "page" ? store.page?.offered : undefined,
         request: new AbortController(), started: false, variant: 0,

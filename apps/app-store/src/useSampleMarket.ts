@@ -6,7 +6,8 @@ import type { Action, Examples, Listing, MarketController, MarketState } from ".
 
 const stages = ["waiting", "preparing", "downloading", "installing"] as const;
 // A simulated queue belongs to the sample window. Changing pages leaves it running.
-export function useSampleMarket(sample?: Examples): MarketController {
+// `arrived` is an app whose new version a check has just found.
+export function useSampleMarket(sample?: Examples, arrived?: string): MarketController {
   const local = useCatalog();
   const apps = useMemo(() => {
     if (!local.apps) return;
@@ -32,6 +33,9 @@ export function useSampleMarket(sample?: Examples): MarketController {
       ? [{ id: sample.automatic.app, stage: "downloading", group: sample.automatic, downloadPercent: sample.automatic.downloadPercent }]
       : [],
   }));
+  useEffect(() => {
+    if (arrived) setMarket(old => ({ ...old, state: { ...old.state, [arrived]: "new" } }));
+  }, [arrived]);
   const [owner, setOwner] = useState<"automatic" | "requested" | "person">("automatic");
   const active = market.jobs[0];
   useEffect(() => {

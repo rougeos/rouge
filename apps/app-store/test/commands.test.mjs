@@ -66,7 +66,7 @@ async function open(t, market = {}) {
 test("the bar has Software's menus", async t => {
   const { registry } = await open(t);
   assert.deepEqual(registry.resolveMenuBar().map(m => [String(m.title), m.items.filter(i => i.kind !== "separator").map(i => `${i.title} ${i.shortcut ?? ""}`.trim())]), [
-    ["Software", ["Quit Mod+Q"]],
+    ["Software", ["Check for Updates", "Quit Mod+Q"]],
     ["File", ["Close Window Mod+W"]],
     ["Edit", ["Undo Mod+Z", "Redo Shift+Mod+Z", "Cut Mod+X", "Copy Mod+C", "Paste Mod+V", "Select All Mod+A", "Find Mod+F"]],
     ["Go", ["Back Mod+["]],
@@ -93,6 +93,16 @@ for (const isInUse of [false, true]) {
     assert.equal(await key("["), false, "nothing to go back to");
   });
 }
+
+test("no key is given to two commands", async t => {
+  const { registry } = await open(t);
+  const ids = ["software.checkForUpdates", "edit.find", "go.back", "edit.undo", "edit.redo", "edit.cut", "edit.copy",
+    "edit.paste", "edit.selectAll", "window.close", "app.quit"];
+  for (const platform of ["mac", "other"]) {
+    const keys = ids.flatMap(id => registry.keymap.strokes(id, platform).map(stroke => JSON.stringify(stroke)));
+    assert.equal(new Set(keys).size, keys.length, keys.join(" "));
+  }
+});
 
 test("Alt-Left is Back too, where the shortcut key is Control", async t => {
   const { registry } = await open(t);

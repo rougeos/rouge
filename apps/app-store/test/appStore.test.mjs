@@ -21,6 +21,8 @@ test("pressing the selected Library returns to its list once and Back revisits t
   const market = fake(useMarket, () => ({
     apps: [app], state: { [app.id]: "installed" }, jobs: [], recent: [],
   }));
+  // The window publishes its menus to the host, which is not here.
+  t.mock.method(native, "publishCommands", () => {});
   let screen;
   t.mock.method(native, "publishCommands", () => {});
   await act(() => {
