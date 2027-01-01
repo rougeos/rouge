@@ -37,6 +37,12 @@ WRAPPER = r"""
 import json, os, signal, subprocess, sys, time
 out, trace, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
 signal.signal(signal.SIGTERM, lambda *a: None)
+# The compositor ends what it started as it leaves, and kills it if that takes long: what records
+# the program's end is one process further, which it does not know.
+recorder = os.fork()
+if recorder:
+    os.waitpid(recorder, 0)
+    sys.exit(0)
 if os.path.exists(out + ".pid"):
     while True:
         signal.pause()
@@ -139,7 +145,7 @@ def one(what, how, delay_ms, wrapper, trace):
     work = tempfile.mkdtemp(prefix="kit-early-", dir="/tmp")
     out = os.path.join(work, "program")
     env = dict(os.environ, XDG_RUNTIME_DIR=work, KIT_ADDON=os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
-               DBUS_SESSION_BUS_ADDRESS=f"unix:path={work}/bus")
+               DBUS_SESSION_BUS_ADDRESS=f"unix:path={work}/bus", KIT_TRACE_WINDOW="1")
     for name in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "KIT_NEW_INSTANCE", "DISPLAY"):
         env.pop(name, None)
     bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", f"--address=unix:path={work}/bus"], env=env,
@@ -171,7 +177,7 @@ def one(what, how, delay_ms, wrapper, trace):
         # What had come of the start when it was told, from what it said itself.
         said = read_file(out + ".err")
         stage = "first frame" if "first frame came" in said or '"first-frame"' in said else "window" if "the window is drawn on" in said else "starting"
-        told = time.monotonic()
+        told, told_ms = time.monotonic(), round(time.time() * 1000, 1)
         if how == "signal":
             send(pid, signal.SIGTERM)
         elif how == "signout":
@@ -190,7 +196,9 @@ def one(what, how, delay_ms, wrapper, trace):
         result = {"code": code, "took": round(took, 3), "stage": stage}
         if bad:
             result["red"] = "did not end" if code is None else f"signal {-code}" if code < 0 and not quiet_signal else "late"
-            result["err"] = read_file(out + ".err", 2500)
+            # Without the helper's lines, which say nothing of the start or the end.
+            lines = [l for l in read_file(out + ".err").splitlines() if not l.startswith("kit-system")]
+            result["err"] = f"told at {told_ms} ms\n" + "\n".join(lines)[-5000:]
             result["stack"] = read_file(out + ".stack")
         return result
     finally:
