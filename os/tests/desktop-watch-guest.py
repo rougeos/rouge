@@ -115,6 +115,8 @@ def hang(n):
           f"Result {now['Result']}; WatchdogUSec {was['WatchdogUSec']} at the stop")
     if not by_watch:
         return None
+    # The process is gone a moment before its manager writes that down.
+    wait(lambda: told("Main process exited", start), 10)
     asked, end = told("Watchdog timeout", start), told("Main process exited", start)
     fact(f"hang {n}: from the signal to the end of the process", f"{end[0] - asked[0]:.3f} s" if asked and end else "not said")
     dump = out(f"coredumpctl --no-pager list {pid} 2>&1")

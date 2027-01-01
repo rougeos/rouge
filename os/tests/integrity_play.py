@@ -1433,7 +1433,7 @@ def t_play():
              "'Registered applications:' with com.rougeos.Files.desktop among its tab-indented lines, then the "
              "recommended applications' heading (any other text fails); and `gio open /usr`, a folder outside Files' "
              "Home ($HOME/files), is refused by the framework (kit.opensWithin, T630): gio prints that "
-             "this app opens only what is in Home and exits 2; read every 2 s for 10 s, "
+             "this app opens only what is in Files and exits 2; read every 2 s for 10 s, "
              "no window of com.rougeos.Files is listed (each a checked reading that lists another window) while the "
              "same single process keeps the unit and the name. "
              "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. Its window is pressed, so that it has the "
@@ -2802,7 +2802,7 @@ def t_play():
             rc_m == 0 and m_default == "com.rougeos.Files.desktop" and "com.rougeos.Files.desktop" in (m_registered or []))
         ev8.append(f"--- gio mime inode/directory (rc {rc_m}): default {m_default}, registered {m_registered}\n{o_m}")
         # A folder outside Files' Home ($HOME/files), with no window open:
-        # Files declares that it opens only what is in Home (kit.opensWithin,
+        # Files declares that it opens only what is in Files (kit.opensWithin,
         # T630), so the framework refuses the call before any of the app's
         # code runs and says why (com.rougeos.Launch.NotInHome), and gio
         # prints that and ends with 2 (T631). No window in 10 s, the same
@@ -2814,7 +2814,7 @@ def t_play():
             seen_o1.append(files_no_window(f_o1))
             time.sleep(2)
         checks8["gio open /usr, outside Files' Home: refused with the reason, no window, the same process"] = (
-            rc_o1 == 2 and "this app opens only what is in Home" in o_o1 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
+            rc_o1 == 2 and "this app opens only what is in Files" in o_o1 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
         ev8.append(f"--- gio open /usr (rc {rc_o1})\n{o_o1}\n--- then, every 2 s for 10 s, no Files window: {seen_o1}; "
                    f"last: {f_o1}")
         activate = (f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "

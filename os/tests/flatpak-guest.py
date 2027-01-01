@@ -3772,17 +3772,16 @@ def repair(user, pw):
     res["restore_after"] = look(p)
     # 5. A restored snapshot of config: its nested subvolumes show as empty
     #    placeholders, which the service removes as the user and makes again.
-    #    Done in a second mount of the folder's file system, with the bind on
-    #    config taken off first (a mount point cannot be renamed) and the
-    #    second mount gone before the sign-out; the next sign-in binds config
-    #    again.
+    #    Done in a second mount of the folder's file system, gone before the
+    #    sign-out. The top of the folder is immutable but for that moment.
     top = "/run/fg-top"
     mount_top = (f"mkdir -p {top} && mount --make-private -o subvolid=5 "
                  f"\"$(findmnt -n -o SOURCE {home} | sed 's/\\[.*//')\" {top}")
     rc, res["placeholder_swap"] = sh(
-        f"echo x > {p}/fg-mark && {mount_top} && umount -l {home}/config && "
+        f"echo x > {p}/fg-mark && {mount_top} && chattr -i {top}/home && "
         f"btrfs -q subvolume snapshot {top}/home/config {top}/.fg-restored && "
-        f"mv {top}/home/config {top}/.fg-old && mv {top}/.fg-restored {top}/home/config && echo swapped")
+        f"mv {top}/home/config {top}/.fg-old && mv {top}/.fg-restored {top}/home/config && "
+        f"chattr +i {top}/home && echo swapped")
     res["placeholder_planted"] = look(f"{top}/home/config/flatpak")
     rc, res["placeholder_entries"] = sh(f"ls -A {top}/home/config/flatpak | wc -l")
     sh(f"umount {top}")

@@ -641,13 +641,11 @@ def run(user):
     pid = s.show("MainPID")
     with open(f"/proc/{pid}/status") as f:
         status = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
-    with open(f"/proc/{pid}/mountinfo") as f:
-        mounts = {x.split()[4]: x.split()[5].split(",") for x in f}
 
     def writable(path):
-        while path not in mounts:
-            path = os.path.dirname(path)
-        return "rw" in mounts[path]
+        """Asked of the path as the service reaches it: its table of mounts also
+        names the ones that lie hidden under its empty /home."""
+        return not os.statvfs(f"/proc/{pid}/root{path}").f_flag & os.ST_RDONLY
     own = [f"{home}/config/flatpak", f"{home}/config/xdg/state/rouge-apps"]
     # Of Flatpak's folder, not the apps, what the session starts of them, or the
     # person's own rules.
