@@ -2,7 +2,7 @@
 
 **Design study · 27 December 2026 · [Cosmos](17-first-party-apps.md#cosmos) · T2058, T2059, T2064, T2189 and T2230**
 
-[Cosmos has two layouts](../decisions/D581-two-layouts-for-cosmos.md): tabs on top with an address bar, or tabs on the left with a command palette. A swipe over the sidebar switches profiles. Easels are out. The choices below remain open in Q543.
+[Cosmos has two layouts](../decisions/D581-two-layouts-for-cosmos.md): tabs on top with an address bar, or tabs on the left with a command palette. A swipe over the sidebar switches profiles. Easels are out. [Pinned tabs and bookmarks](../decisions/D582-pinned-tabs-and-bookmarks-in-cosmos.md) are decided too: this study, which was written before, calls both Favorites. The other choices below remain open in Q543.
 
 ## Start with one Favorite
 

@@ -6,7 +6,7 @@ date: 2027-01-01
 decided_by: owner
 supersedes: [D555]
 superseded_by: []
-refined_by: []
+refined_by: [D582]
 refines: [D92]
 specs:
   - specs/17-first-party-apps.md
@@ -38,7 +38,7 @@ Someone who wants tabs on top with a palette, or tabs on the left with an addres
 
 The browser uses the standard tab control of our component library. First setup and the browser's settings each need the choice. Changing it keeps the profile, the tabs and their history.
 
-Which of the two a new person starts with is not decided. How a Favorite relates to a live tab, and whether several sets of tabs may share one profile, remain open in Q543.
+Which of the two a new person starts with is not decided. [D582](D582-pinned-tabs-and-bookmarks-in-cosmos.md) says how pinned tabs and bookmarks work in each. Whether several sets of tabs may share one profile remains open in Q543.
 
 ## Relationship to earlier decisions
 

@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2027-01-01T20:53Z
-blocked: Which combination would you want when you first open the Cosmos browser? Choose tabs above the page or down the side. Should the address bar stay visible, or appear when you click the site name?
+updated: 2027-01-01T20:56Z
 parent: T503
 preview: canvas kit/t2058-cosmos: Apps/Cosmos/Left Tabs and Command Palette; Apps/Cosmos/Top Tabs and Address Bar; Apps/Cosmos/Left Tabs and Address Bar; Apps/Cosmos/Top Tabs and Command Palette
 priority: high
@@ -82,3 +81,6 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - “In left mode, display the URL pill in the sidebar, the content needs to be full height.”
   - “Check ardia for reference of how this whole things should work.”
 - 2027-01-01T20:53Z Started the second design on branch kit/t2058-cosmos-2. First the standard tabs and Ardia.
+- 2027-01-01T20:56Z started
+- 2027-01-01T20:56Z The second design is being made on today's main (kit/t2058-cosmos-2): two layouts, the standard tabs, the address as a pill in the sidebar, a page of full height. The two layouts are recorded as D581, which replaces D555.
+- 2027-01-01T20:56Z unblocked
