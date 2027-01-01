@@ -31,9 +31,10 @@ type Ended (id: string, name: string, cause: Cause)
 #   failed    the last download did not finish, and why is in reason. Nothing is
 #             left half made: Fetch (or NewSession) tries again, and takes up
 #             what was already there.
-# With no network it is tried again by itself at the next sign-in or the
-# service's next start; after every other failure, and after Stop, the retry is
-# the person's. One that a restart or a sign-out cut goes on.
+# One that failed for lack of network is tried again by itself: by a List, a
+# minute or more after it failed (not on a metered line), at the next sign-in
+# or the service's next start. After every other failure, and after Stop, the
+# retry is the person's. One that a restart or a sign-out cut goes on.
 # reason: metered (with waiting only); with fetching, no_network (below);
 # with failed: no_network (the person's network or the registry cannot be
 # reached), disk_full, not_found (the registry has no such image), broken (the download
@@ -42,7 +43,15 @@ type Ended (id: string, name: string, cause: Cause)
 # seconds and something is awaited (bytes, or the registry's answer), and is
 # left out again as soon as bytes arrive. The download has not failed and goes
 # on by itself: Fetch is not needed, and does nothing. Unpacking what is there
-# is not waiting for the network.
+# is not waiting for the network. A connection that stays silent for two
+# minutes is given up and made anew; bytes of a layer that was not finished
+# are then had again, and received starts over for it. Ten minutes after the
+# last byte it ends as failed with no_network (one that never had a byte: ten
+# minutes after its start, or at once where there is an error). So it goes on
+# by itself after an outage of any length while somebody calls List, and
+# otherwise after one of under ten minutes. One that began on an unmetered line
+# asks for nothing anew on a metered one: it ends there as failed with
+# no_network, and a List goes on with it once the line is not metered.
 # received and total are bytes of the layers known so far, so total can grow
 # while the download goes on; both are left out when not known.
 type SetupState (waiting, fetching, ready, failed)

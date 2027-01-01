@@ -15,8 +15,12 @@
 //! behind.
 //!
 //! One that has received nothing for `QUIET` while there are bytes to come, or
-//! an answer to wait for, is said to wait for the network (T3010). Nothing is
-//! done about it: the download goes on as it was.
+//! an answer to wait for, is said to wait for the network (T3010). After
+//! `DROP` its pull is dropped and asked for anew, as a connection that died
+//! says nothing; one that received bytes and then fails for lack of network is
+//! asked for again after `WAITS`. Both until `GIVE_UP` after the last byte,
+//! when it has failed with "no_network" and stays wanted: a `List` then tries
+//! it after `AGAIN`.
 //!
 //! The file `fetch-wanted` beside the record says that the image is still to be
 //! downloaded without anyone asking again: "new" until it was tried once,
@@ -31,8 +35,9 @@
 //! is downloaded at its first use.
 
 use crate::record::{Person, Record, Res, dev_mode_of, new_id};
-use crate::{link, needs_image, start, state};
+use crate::{life, link, needs_image, start, state};
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -50,10 +55,22 @@ const HEADER: &str = "rouge-environment-image 2";
 const NETWORK: &str = "/run/rouge/network/state.json";
 /// The most entries of the list.
 const IMAGES: usize = 16;
-/// How long the engine may say nothing: unpacking a large layer is silent.
+/// How long the engine may say nothing while nothing is awaited: unpacking a
+/// large layer is silent.
 const SILENCE: Duration = Duration::from_secs(600);
 /// How long nothing may arrive before `List` says that the network is awaited.
 const QUIET: Duration = Duration::from_secs(15);
+/// How long nothing of that may arrive before the pull is dropped.
+const DROP: Duration = Duration::from_secs(120);
+/// How long after its last byte a download ends, or after its start where it
+/// has none.
+const GIVE_UP: Duration = Duration::from_secs(600);
+/// How long to wait before each next try after an outage; the last one stays.
+const WAITS: [u64; 4] = [10, 20, 40, 60];
+/// How soon after it failed for lack of network a `List` tries it again.
+const AGAIN: Duration = Duration::from_secs(60);
+/// Why a pull was ended by us for lack of bytes: words that `reason` knows.
+const DROPPED: &str = "no network: nothing was received, and the pull was dropped";
 /// How often how far it is, is written down.
 const EVERY: Duration = Duration::from_millis(500);
 /// The longest line of an answer, and the most of a refusal.
@@ -192,13 +209,26 @@ pub fn is_any_wanted(person: &Person) -> bool {
     !wanted(person).is_empty()
 }
 
+/// Whether the download of `id` is wanted and one that nobody has to ask for:
+/// never tried, ended for lack of network `AGAIN` or longer ago, or any at the
+/// start of `serve` (`all`).
+fn is_due(person: &Person, id: &str, all: bool) -> bool {
+    let has_waited = || {
+        read_state(person, id).is_some_and(|said| {
+            let ended = Duration::from_secs(said["at"].as_u64().unwrap_or(0));
+            said["state"] == "failed" && said["reason"] == "no_network" && since_boot().saturating_sub(ended) >= AGAIN
+        })
+    };
+    wish(person, id).is_some_and(|is_new| all || is_new || has_waited())
+}
+
 /// Which of the wanted ones may start now with nobody asking. `all`: those that
 /// were tried before too, which is for the start of `serve` alone.
 fn due(person: &Person, all: bool, metered: bool) -> Vec<String> {
     let mut due = Vec::new();
     for record in wanted(person) {
         let id = record.id;
-        if !all && wish(person, &id) != Some(true) {
+        if !is_due(person, &id, all) {
             continue;
         }
         if !metered {
@@ -243,7 +273,7 @@ pub fn by_itself(person: &Person, all: bool) {
         let started = lock.and_then(|lock| {
             // Looked at again with the lock: stopped, or tried by another.
             if let Some(lock) = lock
-                && wish(person, &id).is_some_and(|is_new| all || is_new)
+                && is_due(person, &id, all)
             {
                 fetch(person, &lock, &id)?;
             }
@@ -262,6 +292,8 @@ struct Active {
     total: Option<u64>,
     /// While the engine is asked for the image, and only then.
     heard: Option<Heard>,
+    /// A pull was given up for lack of network, and no byte has come since.
+    is_stalled: bool,
 }
 
 /// When the engine last said something new, and how far the layers were.
@@ -278,16 +310,23 @@ impl Heard {
     }
 }
 
-/// How long the computer has slept since it started: the one clock counts sleep,
-/// the other (`Instant`'s) does not, and neither moves with the time of day.
+fn clock(clock: libc::clockid_t) -> Duration {
+    let mut at = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `at` is a timespec of our own for the call to write.
+    unsafe { libc::clock_gettime(clock, &mut at) };
+    Duration::new(at.tv_sec as u64, at.tv_nsec as u32)
+}
+
+/// Since the computer started, its sleeps among it: the same for every process,
+/// and not moved by the time of day.
+fn since_boot() -> Duration {
+    clock(libc::CLOCK_BOOTTIME)
+}
+
+/// How long the computer has slept since it started: `CLOCK_MONOTONIC`, which
+/// `Instant` reads too, does not count sleep.
 fn asleep() -> Duration {
-    let read = |clock| {
-        let mut at = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // SAFETY: `at` is a timespec of our own for the call to write.
-        unsafe { libc::clock_gettime(clock, &mut at) };
-        Duration::new(at.tv_sec as u64, at.tv_nsec as u32)
-    };
-    read(libc::CLOCK_BOOTTIME).saturating_sub(read(libc::CLOCK_MONOTONIC))
+    since_boot().saturating_sub(clock(libc::CLOCK_MONOTONIC))
 }
 
 /// The sizes of the files in the folders of the engine's temporary folder, where
@@ -302,27 +341,85 @@ fn written(person: &Person, id: &str) -> Vec<u64> {
         .collect()
 }
 
+/// How long the engine, asked now, has said nothing new, and how far the
+/// layers were then. A sleep of the computer starts that anew, at the first
+/// look after it. `slept`: as `asleep` says now.
+fn silence_of(id: &str, slept: Duration) -> Option<(Duration, Layers)> {
+    let mut running = running();
+    let heard = running.get_mut(id)?.heard.as_mut()?;
+    // The two clocks are not read at one moment.
+    if slept > heard.asleep + Duration::from_secs(1) {
+        (heard.at, heard.asleep) = (Instant::now(), slept);
+    }
+    Some((heard.at.elapsed(), heard.layers.clone()))
+}
+
 /// Whether the download of `id` gets nothing that it waits for. The engine says
 /// nothing while it unpacks, and may not have said the last bytes of a layer
-/// before: a layer whose file has its whole size is there. A sleep of the
-/// computer starts the wait anew, at the first look after it. `slept`: as
-/// `asleep` says now.
+/// before: a layer whose file has its whole size is there.
 fn is_quiet(person: &Person, id: &str, slept: Duration) -> bool {
-    let layers = {
-        let mut running = running();
-        let Some(heard) = running.get_mut(id).and_then(|a| a.heard.as_mut()) else {
-            return false;
-        };
-        // The two clocks are not read at one moment.
-        if slept > heard.asleep + Duration::from_secs(1) {
-            (heard.at, heard.asleep) = (Instant::now(), slept);
+    if running().get(id).is_some_and(|a| a.is_stalled) {
+        return true;
+    }
+    silence_of(id, slept).is_some_and(|(silent, layers)| silent >= QUIET && layers.is_awaiting(written(person, id)))
+}
+
+/// What to do when the engine has said nothing for as long as it was given:
+/// how long to give it now, or why the pull ends. `since_byte`: since the last
+/// byte, or the start.
+fn unanswered(is_awaiting: bool, silent: Duration, since_byte: Duration) -> Result<Duration, &'static str> {
+    if !is_awaiting {
+        return if silent < SILENCE { Ok(DROP) } else { Err("the engine: it has said nothing for too long") };
+    }
+    let left = GIVE_UP.saturating_sub(since_byte);
+    if silent >= DROP || (left.is_zero() && silent >= QUIET) {
+        return Err(DROPPED);
+    }
+    let next = DROP.saturating_sub(silent).min(left.max(QUIET.saturating_sub(silent)));
+    Ok(next.max(Duration::from_secs(1)))
+}
+
+/// Whether the line keeps a download from asking anew: one that began on a line
+/// that was not metered asks for nothing on one that is. One that began on a
+/// metered line was asked for there.
+fn is_held(began_metered: bool, metered: bool) -> bool {
+    metered && !began_metered
+}
+
+/// After how long the pull that ended with `error` is asked for anew, within
+/// the same download; `None`: the download has ended. `tries`: how many were
+/// waited for since the last byte.
+fn again_in(error: &str, has_received: bool, since_byte: Duration, tries: usize) -> Option<Duration> {
+    let left = GIVE_UP.saturating_sub(since_byte);
+    let is_dropped = error == DROPPED;
+    if left.is_zero() || (!is_dropped && (!has_received || reason(error) != "no_network")) {
+        return None;
+    }
+    let wait = if is_dropped { Duration::ZERO } else { Duration::from_secs(WAITS[tries.min(WAITS.len() - 1)]) };
+    Some(wait.min(left))
+}
+
+/// Waits between two tries of a download, and wakes for nothing but a change of
+/// what ends one. `Ok(false)`: stopped or removed. `Err`: dev mode went off.
+fn wait_out(person: &Person, id: &str, token: &str, wait: Duration) -> Res<bool> {
+    let mut watch = life::Watch::new(person)?;
+    let state = state_of(person, id);
+    if let Some(folder) = state.parent() {
+        watch.also(folder, libc::IN_DELETE | libc::IN_MOVED_TO)?;
+    }
+    let end = Instant::now() + wait;
+    loop {
+        if dev_mode_of(person.uid) == Some(false) {
+            return Err("development mode went off".into());
         }
-        if heard.at.elapsed() < QUIET {
-            return false;
+        if !is_wanted(person, id, token) {
+            return Ok(false);
         }
-        heard.layers.clone()
-    };
-    layers.is_awaiting(written(person, id))
+        if Instant::now() >= end {
+            return Ok(true);
+        }
+        watch.until(end)?;
+    }
 }
 
 /// By environment.
@@ -427,7 +524,10 @@ fn setup_on(person: &Person, record: &Record, network: &Path) -> Value {
             }
             return Ok(state);
         }
-        said.as_object_mut().map(|s| s.remove("token"));
+        if let Some(said) = said.as_object_mut() {
+            said.remove("token");
+            said.remove("at");
+        }
         Ok(said)
     };
     // Looked at twice: it may have ended between the file and the memory.
@@ -475,7 +575,7 @@ pub fn fetch(person: &Person, _lock: &File, id: &str) -> Res<Fetch> {
     write_wish(person, id, "tried")?;
     let token = new_id()?;
     // In memory before the file says it: who reads the file finds it.
-    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None, heard: None });
+    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None, heard: None, is_stalled: false });
     let own = Person { uid: person.uid, home: person.home.clone(), runtime: person.runtime.clone() };
     let spawned = write_state(person, id, &json!({"token": token, "state": "fetching"})).and_then(|()| {
         let (id, token) = (id.to_owned(), token.clone());
@@ -520,7 +620,11 @@ fn finish(person: &Person, id: &str, token: &str, done: Res<()>) {
             rouge_peer::log!("rouge-env: the image of {id} is not downloaded: {}", short(e));
             let reason = reason(e);
             is_wanted_still = reason == "no_network";
-            Some(json!({"token": token, "state": "failed", "reason": reason}))
+            let mut said = json!({"token": token, "state": "failed", "reason": reason});
+            if is_wanted_still {
+                said["at"] = since_boot().as_secs().into();
+            }
+            Some(said)
         }
     };
     // A record that was removed has no lock, and nothing to write.
@@ -558,6 +662,7 @@ fn may_ask(person: &Person) -> Res<()> {
 
 fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
     let id = &record.id;
+    let began_metered = is_metered(Path::new(NETWORK));
     {
         let _lock = person.lock(id)?;
         // Stopped or removed since it was asked for: no engine.
@@ -576,32 +681,63 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
     if !wanted()? {
         return Ok(());
     }
-    if needs_image(person, record)? {
-        if !wanted()? {
-            return Ok(());
+    let mut last = None::<Instant>;
+    let last_byte = Cell::new(Instant::now());
+    let (has_received, tries) = (Cell::new(false), Cell::new(0));
+    let mut is_again = false;
+    // Not for one that was stopped: a look would start its engine.
+    while wanted()? && needs_image(person, record)? {
+        {
+            let _lock = person.lock(id)?;
+            if !is_wanted(person, id, token) {
+                return Ok(());
+            }
+            // The engine may have ended while nothing asked it.
+            if is_again {
+                start(person, record)?;
+            }
         }
-        let mut last = None::<Instant>;
-        let heard = |heard: Option<Heard>, layers: Option<&Layers>| {
+        let heard = |heard: Option<Heard>, news: Option<(&Layers, News)>| {
             if let Some(active) = running().get_mut(id.as_str()).filter(|a| a.token == token) {
-                if let Some(layers) = layers {
-                    (active.received, active.total) = layers.sum();
+                if let Some((layers, news)) = news {
+                    active.is_stalled &= news != News::Bytes;
+                    // Until bytes come again, how far it was stays said.
+                    if !active.is_stalled {
+                        (active.received, active.total) = layers.sum();
+                    }
                 }
                 active.heard = heard;
             }
         };
         // The wait for the registry's first answer counts too.
         heard(Some(Heard::new(Layers::default())), None);
-        let pulled = pull(&person.socket_of(id), &record.image, |layers, is_news| {
-            if is_news {
-                heard(Some(Heard::new(layers.clone())), Some(layers));
-            }
-            if last.is_some_and(|at| at.elapsed() < EVERY) {
-                return true;
-            }
-            last = Some(Instant::now());
-            // Not known goes on, as a running engine does (life.rs).
-            dev_mode_of(person.uid) != Some(false) && is_wanted(person, id, token)
-        });
+        let first = GIVE_UP.saturating_sub(last_byte.get().elapsed()).clamp(QUIET, DROP);
+        let pulled = pull(
+            &person.socket_of(id),
+            &record.image,
+            first,
+            |layers, news| {
+                if news == News::Bytes {
+                    last_byte.set(Instant::now());
+                    has_received.set(true);
+                    tries.set(0);
+                }
+                if news != News::Nothing {
+                    heard(Some(Heard::new(layers.clone())), Some((layers, news)));
+                }
+                if last.is_some_and(|at| at.elapsed() < EVERY) {
+                    return true;
+                }
+                last = Some(Instant::now());
+                // Not known goes on, as a running engine does (life.rs).
+                dev_mode_of(person.uid) != Some(false) && is_wanted(person, id, token)
+            },
+            || {
+                let (silent, layers) = silence_of(id, asleep()).unwrap_or_default();
+                let is_awaiting = layers.is_awaiting(written(person, id));
+                Ok(unanswered(is_awaiting, silent, last_byte.get().elapsed())?)
+            },
+        );
         heard(None, None);
         may_ask(person)?;
         if !is_wanted(person, id, token) {
@@ -609,10 +745,30 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
         }
         // The engine's word, whatever the stream said: a cut one says nothing,
         // and an image may be there after an error at the end.
-        if needs_image(person, record)? {
-            pulled?;
-            return Err("unexpected EOF: the download ended with no image".into());
+        if !needs_image(person, record)? {
+            break;
         }
+        let error = pulled.err().unwrap_or_else(|| "unexpected EOF: the download ended with no image".into());
+        let Some(wait) = again_in(&error, has_received.get(), last_byte.get().elapsed(), tries.get()) else {
+            return Err(error);
+        };
+        rouge_peer::log!("rouge-env: the image of {id} is asked for again in {} s: {}", wait.as_secs(), short(&error));
+        if let Some(active) = running().get_mut(id.as_str()).filter(|a| a.token == token) {
+            active.is_stalled = true;
+        }
+        if error != DROPPED {
+            tries.set(tries.get() + 1);
+            if !wait_out(person, id, token, wait)? {
+                return Ok(());
+            }
+        }
+        may_ask(person)?;
+        // Ended as it stands, for lack of network: it stays wanted, and a
+        // `List` on another line tries it.
+        if is_held(began_metered, is_metered(Path::new(NETWORK))) {
+            return Err(error);
+        }
+        is_again = true;
     }
     let _lock = person.lock(id)?;
     // Not for a record that was removed, or a download that was stopped.
@@ -652,6 +808,15 @@ fn reason(said: &str) -> &'static str {
     }
 }
 
+/// What a line of the engine's answer says that was not said before.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum News {
+    Nothing,
+    Other,
+    /// Bytes of a layer arrived.
+    Bytes,
+}
+
 /// How far the layers are: each one's bytes by its id.
 #[derive(Default, Clone)]
 struct Layers {
@@ -663,39 +828,43 @@ struct Layers {
 }
 
 impl Layers {
-    /// Takes one line of the engine's answer. `Ok(true)`: it says something
-    /// new. `Err`: what it says went wrong.
-    fn heard(&mut self, line: &[u8]) -> Res<bool> {
+    /// Takes one line of the engine's answer. `Err`: what it says went wrong.
+    fn heard(&mut self, line: &[u8]) -> Res<News> {
         let Ok(said) = serde_json::from_slice::<Value>(line) else {
-            return Ok(false);
+            return Ok(News::Nothing);
         };
         let error = said["error"].as_str().or_else(|| said["errorDetail"]["message"].as_str());
         if let Some(error) = error {
             return Err(error.to_owned());
         }
         let Some(id) = said.get("id").and_then(Value::as_str) else {
-            return Ok(false);
+            return Ok(News::Nothing);
         };
         let is_known = self.bytes.contains_key(id) || self.unsized_.contains(id);
         if id.len() > ID || (self.bytes.len() + self.unsized_.len() >= LAYERS && !is_known) {
             return Err("the engine names more layers than an image has".into());
         }
         let number = |name| said["progressDetail"][name].as_u64();
-        let is_news = if let (Some(current), Some(total)) = (number("current"), number("total")) {
+        let news = if let (Some(current), Some(total)) = (number("current"), number("total")) {
             self.unsized_.remove(id);
             let now = (current.min(total), total);
-            self.bytes.insert(id.to_owned(), now) != Some(now)
+            match self.bytes.insert(id.to_owned(), now) {
+                Some(before) if before == now => News::Nothing,
+                Some((before, _)) if now.0 <= before => News::Other,
+                None if now.0 == 0 => News::Other,
+                _ => News::Bytes,
+            }
         } else if said["status"] == "Download complete" {
             let was_unsized = self.unsized_.remove(id);
             let grew = self.bytes.get_mut(id).is_some_and(|layer| std::mem::replace(&mut layer.0, layer.1) != layer.1);
-            was_unsized || grew
-        } else if said["status"] == "Pulling fs layer" && !self.bytes.contains_key(id) {
-            self.unsized_.insert(id.to_owned())
+            if was_unsized || grew { News::Bytes } else { News::Nothing }
+        } else if said["status"] == "Pulling fs layer" && !self.bytes.contains_key(id) && self.unsized_.insert(id.to_owned()) {
+            News::Other
         } else {
-            false
+            News::Nothing
         };
         self.is_named |= said["status"] == "Pulling fs layer" || !self.bytes.is_empty();
-        Ok(is_news)
+        Ok(news)
     }
 
     /// Whether more bytes, or a first answer, are still to come. `written`: the
@@ -735,12 +904,22 @@ fn encoded(name: &str) -> String {
 }
 
 /// Pulls `image` through the engine at `socket`. `tell` hears how far the
-/// layers are and whether that is new, and says whether to go on. HTTP/1.0: the answer is not cut in pieces
+/// layers are and what is new, and says whether to go on. `silent` is asked
+/// when the engine has said nothing for `first`, and then for what it says; an
+/// error of it ends the pull, and so does the end of the connection, which the
+/// engine takes as the end of its own. HTTP/1.0: the answer is not cut in pieces
 /// and ends with the connection.
-fn pull(socket: &Path, image: &str, mut tell: impl FnMut(&Layers, bool) -> bool) -> Res<()> {
+fn pull(
+    socket: &Path,
+    image: &str,
+    first: Duration,
+    mut tell: impl FnMut(&Layers, News) -> bool,
+    mut silent: impl FnMut() -> Res<Duration>,
+) -> Res<()> {
     let failed = |e: std::io::Error| format!("the engine: {e}");
     let mut engine = UnixStream::connect(socket).map_err(failed)?;
-    engine.set_read_timeout(Some(SILENCE)).map_err(failed)?;
+    engine.set_read_timeout(Some(first)).map_err(failed)?;
+    let waits = engine.try_clone().map_err(failed)?;
     engine.set_write_timeout(Some(SILENCE)).map_err(failed)?;
     write!(
         engine,
@@ -748,26 +927,38 @@ fn pull(socket: &Path, image: &str, mut tell: impl FnMut(&Layers, bool) -> bool)
         encoded(image)
     )
     .map_err(failed)?;
-    answer(BufReader::new(engine), &mut tell)
+    answer(BufReader::new(engine), &mut tell, &mut || waits.set_read_timeout(Some(silent()?)).map_err(failed))
 }
 
 /// A line of at most `LINE` bytes into `line`; 0 at the end. A longer one is an
-/// error, not two halves.
-fn line_of(from: &mut impl BufRead, line: &mut Vec<u8>) -> Res<usize> {
+/// error, not two halves. `silent`: the socket's time for a read is over; what
+/// was read of the line stays.
+fn line_of(from: &mut impl BufRead, line: &mut Vec<u8>, silent: &mut dyn FnMut() -> Res<()>) -> Res<usize> {
+    use std::io::ErrorKind::{TimedOut, WouldBlock};
     line.clear();
-    let read = from.take(LINE).read_until(b'\n', line).map_err(|e| format!("the engine: {e}"))?;
-    if read as u64 == LINE && !line.ends_with(b"\n") {
+    loop {
+        match (&mut *from).take(LINE - line.len() as u64).read_until(b'\n', line) {
+            Ok(_) => break,
+            Err(e) if matches!(e.kind(), WouldBlock | TimedOut) => silent()?,
+            Err(e) => return Err(format!("the engine: {e}")),
+        }
+    }
+    if line.len() as u64 == LINE && !line.ends_with(b"\n") {
         return Err("the engine's answer has a line with no end".into());
     }
-    Ok(read)
+    Ok(line.len())
 }
 
-fn answer(mut from: impl BufRead, tell: &mut impl FnMut(&Layers, bool) -> bool) -> Res<()> {
+fn answer(
+    mut from: impl BufRead,
+    tell: &mut impl FnMut(&Layers, News) -> bool,
+    silent: &mut dyn FnMut() -> Res<()>,
+) -> Res<()> {
     let mut line = Vec::new();
-    line_of(&mut from, &mut line)?;
+    line_of(&mut from, &mut line, silent)?;
     let taken = line.split(|&b| b == b' ').nth(1) == Some(b"200");
     let mut headers = 0;
-    while line_of(&mut from, &mut line)? > 0 && !matches!(line.as_slice(), b"\r\n" | b"\n") {
+    while line_of(&mut from, &mut line, silent)? > 0 && !matches!(line.as_slice(), b"\r\n" | b"\n") {
         headers += 1;
         if headers > HEADERS {
             return Err("the engine's answer has too many header lines".into());
@@ -781,9 +972,9 @@ fn answer(mut from: impl BufRead, tell: &mut impl FnMut(&Layers, bool) -> bool) 
         return Err(format!("the engine refused: {}", short(&said)));
     }
     let mut layers = Layers::default();
-    while line_of(&mut from, &mut line)? > 0 {
-        let is_news = layers.heard(&line)?;
-        if !tell(&layers, is_news) {
+    while line_of(&mut from, &mut line, silent)? > 0 {
+        let news = layers.heard(&line)?;
+        if !tell(&layers, news) {
             return Err("stopped".into());
         }
     }
@@ -870,7 +1061,7 @@ mod tests {
 
     #[test]
     fn an_answer_has_its_limits() {
-        let said = |text: &str| answer(text.as_bytes(), &mut |_, _| true);
+        let said = |text: &str| answer(text.as_bytes(), &mut |_, _| true, &mut || Ok(()));
         let ok = |body: &str| said(&format!("HTTP/1.0 200 OK\r\nA: b\r\n\r\n{body}"));
         assert_eq!(ok("{}\n"), Ok(()));
         let long = format!("{{\"error\":\"{}\"}}\n", "x".repeat(LINE as usize));
@@ -884,7 +1075,7 @@ mod tests {
         answer(format!("HTTP/1.0 200 OK\n\n{}{}", layer(1), layer(2)).as_bytes(), &mut |layers, _| {
             sums.push(layers.sum());
             true
-        })
+        }, &mut || Ok(()))
         .unwrap();
         assert_eq!(sums.last(), Some(&(Some(i64::MAX as u64), Some(i64::MAX as u64))));
         let refused = said("HTTP/1.0 500 X\r\n\r\nplain\n\u{1b}[31mtext").unwrap_err();
@@ -903,7 +1094,7 @@ mod tests {
 
     /// A download as `fetch` registers one.
     fn registered(person: &Person, id: &str, token: &str, total: Option<u64>) {
-        running().insert(id.to_owned(), Active { token: token.into(), received: None, total, heard: None });
+        running().insert(id.to_owned(), Active { token: token.into(), received: None, total, heard: None, is_stalled: false });
         write_state(person, id, &json!({"token": token, "state": "fetching"})).unwrap();
     }
 
@@ -919,7 +1110,7 @@ mod tests {
         let mut layers = Layers::default();
         // As `download` does: only what is news starts the wait anew.
         let mut heard = |line: &str| {
-            let is_news = layers.heard(line.as_bytes()).unwrap();
+            let is_news = layers.heard(line.as_bytes()).unwrap() != News::Nothing;
             if is_news {
                 running().get_mut(&id).unwrap().heard = Some(Heard::new(layers.clone()));
             }
@@ -972,6 +1163,87 @@ mod tests {
         long_ago();
         assert_eq!(reason(), None);
         over(&id, "t");
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_pull_with_nothing_to_come_for_two_minutes_is_dropped_and_not_while_it_unpacks() {
+        let secs = Duration::from_secs;
+        // Awaited: given what is left of `DROP`, then dropped.
+        assert_eq!(unanswered(true, secs(15), secs(15)), Ok(DROP - secs(15)));
+        assert_eq!(unanswered(true, DROP, DROP), Err(DROPPED));
+        // `GIVE_UP` after the last byte ends it sooner.
+        assert_eq!(unanswered(true, secs(20), GIVE_UP - secs(40)), Ok(secs(40)));
+        assert_eq!(unanswered(true, secs(60), GIVE_UP), Err(DROPPED));
+        assert_eq!(unanswered(true, secs(1), GIVE_UP), Ok(QUIET - secs(1)));
+        // Unpacking: never dropped, and ends as it did before.
+        assert_eq!(unanswered(false, DROP, GIVE_UP * 2), Ok(DROP));
+        let error = unanswered(false, SILENCE, SILENCE).unwrap_err();
+        assert_eq!((reason(error), reason(DROPPED)), ("failed", "no_network"));
+    }
+
+    #[test]
+    fn a_download_that_lost_the_network_is_asked_for_again_until_ten_minutes_are_over() {
+        let secs = Duration::from_secs;
+        let lost = "dial tcp 1.2.3.4:5: connect: network is unreachable";
+        let waits: Vec<_> = (0..6).map(|tries| again_in(lost, true, secs(1), tries)).collect();
+        assert_eq!(waits, [10, 20, 40, 60, 60, 60].map(|s| Some(secs(s))));
+        assert_eq!(again_in(lost, true, GIVE_UP - secs(5), 3), Some(secs(5)));
+        assert_eq!(again_in(lost, true, GIVE_UP, 3), None);
+        // Nothing ever came: it fails at once. Dropped as silent, it is asked anew.
+        assert_eq!(again_in(lost, false, secs(1), 0), None);
+        assert_eq!(again_in(DROPPED, false, DROP, 0), Some(Duration::ZERO));
+        assert_eq!(again_in(DROPPED, false, GIVE_UP, 0), None);
+        // Another failure is the person's.
+        assert_eq!(again_in("no space left on device", true, secs(1), 0), None);
+    }
+
+    #[test]
+    fn a_download_that_began_on_an_unmetered_line_asks_nothing_anew_on_a_metered_one() {
+        assert!(is_held(false, true));
+        assert!(!is_held(false, false));
+        // Asked for on the metered line.
+        assert!(!is_held(true, true) && !is_held(true, false));
+    }
+
+    #[test]
+    fn a_wait_ends_at_once_when_the_download_is_stopped() {
+        let (top, person, record) = someone();
+        let id = record.id.clone();
+        registered(&person, &id, "t", None);
+        assert_eq!(wait_out(&person, &id, "t", Duration::from_millis(20)), Ok(true));
+        let gone = state_of(&person, &id);
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            std::fs::remove_file(gone).unwrap();
+        });
+        let asked = Instant::now();
+        assert_eq!(wait_out(&person, &id, "t", Duration::from_secs(30)), Ok(false));
+        assert!(asked.elapsed() < Duration::from_secs(10));
+        stopper.join().unwrap();
+        over(&id, "t");
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn one_that_failed_for_the_network_is_tried_by_a_list_a_minute_later() {
+        let (top, person, record) = someone();
+        person.replace(&record).unwrap();
+        let id = record.id.clone();
+        let failed = |reason: &str, ago: Duration| {
+            let at = since_boot().saturating_sub(ago).as_secs();
+            write_state(&person, &id, &json!({"token": "t", "state": "failed", "reason": reason, "at": at})).unwrap();
+        };
+        write_wish(&person, &id, "tried").unwrap();
+        failed("no_network", Duration::from_secs(5));
+        assert!(due(&person, false, false).is_empty());
+        // Neither said: what the machine has run may be less than `AGAIN`.
+        write_state(&person, &id, &json!({"token": "t", "state": "failed", "reason": "no_network", "at": 0})).unwrap();
+        assert_eq!(due(&person, false, false).len(), usize::from(since_boot() >= AGAIN));
+        assert!(due(&person, false, true).is_empty(), "metered");
+        assert_eq!(setup(&person, &record), json!({"state": "failed", "reason": "no_network"}));
+        failed("disk_full", Duration::from_secs(3600));
+        assert!(due(&person, false, false).is_empty());
         std::fs::remove_dir_all(top).unwrap();
     }
 

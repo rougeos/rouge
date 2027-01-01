@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE55; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE56; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
@@ -22,7 +22,8 @@ installed apps that ask to run commands (T2937). The download starts when the
 environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
 while an engine runs for nobody. EE53 is the person's account name in the
 environment and EE54 a linked app's terminal that is gone (T2988). EE55 is a
-download that receives nothing (T3010).
+download that receives nothing, and one whose connection dies without a word;
+EE56 one that loses its network (T3010).
 """
 import fcntl
 import glob
@@ -2283,10 +2284,11 @@ def ee41():
 # A registry of one image: the test's own, a layer of random bytes more so that
 # there is something to see go by. The file `registry.mode` says how it
 # behaves: "slow", "cut" (it breaks off in the middle of a layer), "stall" (it
-# sends half of a layer and no more while the file says so) or "mute" (it
+# sends half of a layer and no more while the file says so), "dead" (the same,
+# and that connection never goes on, whatever the file says later) or "mute" (it
 # answers nothing while the file says so).
 REGISTRY = """
-import gzip, hashlib, io, json, os, sys, tarfile, time
+import gzip, hashlib, io, json, os, select, socket, sys, tarfile, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 tmp, port = sys.argv[1], int(sys.argv[2])
 filler = io.BytesIO()
@@ -2342,9 +2344,16 @@ class Registry(BaseHTTPRequestHandler):
             while i >= len(b) // 2 and big and mode() == "stall":
                 self.wfile.flush()
                 time.sleep(0.2)
+            if i >= len(b) // 2 and big and mode() == "dead":
+                self.wfile.flush()
+                while not (select.select([self.connection], [], [], 1)[0]
+                           and self.connection.recv(1, socket.MSG_PEEK) == b""):
+                    pass
+                print("the engine closed a dead connection", file=sys.stderr, flush=True)
+                return
             self.wfile.write(b[i:i + (128 << 10)])
             # Slowly up to the stall too: the engine says how far once a second.
-            if big and mode() in ("slow", "stall"):
+            if big and mode() in ("slow", "stall", "dead"):
                 time.sleep(0.1)
 ThreadingHTTPServer(("127.0.0.1", port), Registry).serve_forever()
 """
@@ -2485,8 +2494,9 @@ class Registry:
         write(f"{TMP}/registry.mode", mode, uid=0)
 
     def stop(self):
-        os.killpg(self.process.pid, signal.SIGKILL)
-        self.process.wait()
+        if self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGKILL)
+            self.process.wait()
 
 
 def switch(on):
@@ -3227,10 +3237,16 @@ def cleanup():
     shutil.rmtree(TMP, ignore_errors=True)
 
 
+def restarts():
+    """How often the manager started the sessions' service again."""
+    return ctl("show", "-p", "NRestarts", "--value", "rouge-environments-sessions.service")[1]
+
+
 def ee55():
     """A download that receives nothing says so, and no longer once it does."""
     waits = lambda env: waited(lambda: (s := setup_of(env)).get("reason") == "no_network" and s, 40)
     ctl("start", "rouge-environments-sessions.socket")
+    ran = restarts()
     registry = Registry("mute")
     try:
         env = answered("Create", name="Quiet", folders=[WORK])["environment"]
@@ -3255,11 +3271,115 @@ def ee55():
         registry.mode("")
         done = fetched(env)
         checks["then it is there"] = done == {"state": "ready"}
-        check("EE55 a download that receives nothing says no_network until it receives again", checks,
+        answered("Remove", environment=env)
+
+        # A connection that dies and says nothing: only a new one goes on.
+        registry.mode("dead")
+        env = answered("Create", name="Dead", folders=[WORK])["environment"]
+        dead = waits(env)
+        since = time.monotonic()
+        checks["a connection that went silent: no_network"] = bool(dead) and bool(dead.get("received"))
+        registry.mode("")
+        time.sleep(30)
+        checks["new connections are not tried yet"] = setup_of(env) == dead
+        anew = fetched(env, 180)
+        took = time.monotonic() - since
+        checks["it is ready with no Fetch"] = anew == {"state": "ready"}
+        checks["after about two silent minutes"] = 90 < took < 150
+        checks["the service never ended on the way"] = restarts() == ran
+        check("EE55 a download that receives nothing says no_network, and goes on by itself", checks,
               {"early": early, "silent": silent, "going": going, "stopped": stopped, "after": after, "again": again,
-               "done": done, "journal": journal(env)})
+               "done": done, "dead": dead, "anew": anew, "took": took, "journal": journal(env)})
         answered("Remove", environment=env)
     finally:
+        registry.stop()
+
+
+def ee56():
+    """A network that goes away under a download, and comes back."""
+    ctl("start", "rouge-environments-sessions.socket")
+    checks = {}
+    lost = {"state": "fetching", "reason": "no_network"}
+    is_lost = lambda s: {k: s.get(k) for k in lost} == lost
+    ran = restarts()
+    registry = Registry("stall")
+
+    def cut(name):
+        """A download with bytes, whose registry then goes."""
+        nonlocal registry
+        registry.stop()
+        registry = Registry("stall")
+        env = answered("Create", name=name, folders=[WORK])["environment"]
+        waited(lambda: setup_of(env).get("received"), 60)
+        registry.stop()
+        # Past the engine's own tries.
+        time.sleep(8)
+        return env
+
+    try:
+        env = cut("Lost")
+        away = setup_of(env)
+        checks["the network goes: still fetching, and no_network"] = is_lost(away)
+        time.sleep(5)
+        checks["and it stays so"] = setup_of(env) == away
+        registry = Registry()
+        back = fetched(env, 90)
+        checks["it comes back: ready, with no Fetch"] = back == {"state": "ready"}
+        answered("Remove", environment=env)
+
+        env = cut("Stopped while away")
+        checks["waiting, to be stopped"] = is_lost(setup_of(env))
+        answered("Stop", environment=env)
+        checks["a Stop ends the wait"] = setup_of(env) == {"state": "waiting"}
+        registry = Registry()
+        time.sleep(45)
+        checks["and nothing is tried after it"] = (
+            setup_of(env) == {"state": "waiting"} and not is_there(env)
+            and ctl("is-active", f"rouge-environments-engine@{env}.service")[1] != "active")
+        answered("Remove", environment=env)
+
+        env = cut("Off while away")
+        # Into the second wait, which has long to go.
+        time.sleep(10)
+        checks["waiting, for development mode to go off"] = is_lost(setup_of(env))
+        switch(False)
+        off = waited(lambda: setup_of(env) == {"state": "waiting"}, 5)
+        checks["development mode off ends the wait at once"] = bool(off)
+        switch(True)
+        answered("Remove", environment=env)
+
+        # The network comes back as a metered one: nothing is asked anew there.
+        line(False)
+        env = cut("Moved to a metered line")
+        line(True)
+        registry = Registry()
+        held = waited(lambda: (s := setup_of(env))["state"] == "failed" and s, 90)
+        checks["a metered line: no new pull, and it says no_network"] = (
+            held == {"state": "failed", "reason": "no_network"} and not is_there(env))
+        # Past the minute after which a List tries again.
+        time.sleep(65)
+        checks["nor does a List there begin one"] = setup_of(env) == held and not is_there(env) and wished(env)
+        line(False)
+        checks["off the metered line it goes on"] = bool(waited(lambda: setup_of(env) == {"state": "ready"}, 60))
+        answered("Remove", environment=env)
+
+        # Never a byte: it fails at once, and a List tries it a minute later.
+        registry.stop()
+        env = answered("Create", name="Offline", folders=[WORK])["environment"]
+        failed = fetched(env)
+        since = time.monotonic()
+        checks["no network from the start: failed at once"] = failed == {"state": "failed", "reason": "no_network"}
+        registry = Registry()
+        checks["a List soon after tries nothing"] = setup_of(env) == failed
+        anew = waited(lambda: setup_of(env) == {"state": "ready"}, 150)
+        took = time.monotonic() - since
+        checks["a List a minute later does"] = bool(anew) and took > 50
+        checks["the service never ended on the way"] = restarts() == ran
+        check("EE56 a download that loses the network goes on by itself, and a Stop ends its waiting", checks,
+              {"away": away, "back": back, "failed": failed, "took": took, "journal": journal(env)})
+        answered("Remove", environment=env)
+    finally:
+        switch(True)
         registry.stop()
 
 
@@ -3288,6 +3408,7 @@ def main():
         guard("EE53", ee53)
         guard("EE54", ee54)
         guard("EE55", ee55)
+        guard("EE56", ee56)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))
