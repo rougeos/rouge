@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2027-01-01T21:27Z
+updated: 2027-01-01T21:32Z
 parent: T086
 ---
 
@@ -94,3 +94,4 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - The point on standing still stays open until the real service passes the same trials.
   - Next: the answer on the share of the disk (T2865), then both outside readings of the service.
 - 2027-01-01T21:27Z The owner answered T2865 (D583): at most twice the memory and a quarter of the disk, a small part kept ready, nothing more below 10 GB free. Next is the account service's part: it keeps that room and takes it back from open folders.
+- 2027-01-01T21:32Z Room for swap files, account service: started on base/swap-room. The kept-ready part, the figure for the swap service and the report lines are written; tests next.
