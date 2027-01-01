@@ -52,6 +52,7 @@ const images = [
   { id: "z", image: "example/z:1", name: "Z 1", isDefault: false },
   { id: "a", image: "example/a:2", name: "A 2", isDefault: true },
 ];
+const past = [{ name: "Old 1", image: "example/old:1" }];
 const folders = ["/user/Projects"];
 const tools = {
   id: "a",
@@ -67,7 +68,7 @@ async function open(t, overrides = {}) {
     writes: [],
     scans: [],
     reads: 0,
-    images: { kind: "read", images },
+    images: { kind: "read", images, past },
     result: { kind: "done" },
     ...overrides,
   };
@@ -123,6 +124,7 @@ test("the list follows changes and focus without reloading the image choices", a
   assert.equal(state.page.status, "ready");
   assert.equal(state.page.imagesStatus, "ready");
   assert.deepEqual(state.page.images, images);
+  assert.deepEqual(state.page.pastImages, past);
   assert.deepEqual(state.page.environments, [tools]);
   const { clearProblem } = state.page;
   await act(async () => state.list({ ...tools, name: "Website" }));
@@ -165,6 +167,7 @@ test("image failures leave saved environments readable and cannot enable an unli
     await act(async () => state.page.refresh());
     assert.equal(state.page.imagesStatus, status);
     assert.deepEqual(state.page.images, []);
+    assert.deepEqual(state.page.pastImages, []);
     assert.equal(state.page.status, "ready");
     await act(async () => state.page.create("Website", "a", folders));
     await act(async () => state.page.setColor(tools, "orange"));

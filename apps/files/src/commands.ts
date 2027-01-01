@@ -14,10 +14,11 @@ export const NewFolder = command("file.newFolder", { title: t`New Folder` });
 export const Find = command("edit.find", { title: t`Find` });
 export const Rename = command("file.rename", { title: t`Rename` });
 export const MoveToTrash = command("file.moveToTrash", { title: t`Move to Trash` });
+export const DeleteImmediately = command("file.deleteImmediately", { title: t`Delete Immediately…` });
 export const EnclosingFolder = command("go.enclosingFolder", { title: t`Enclosing Folder` });
 
 export const FILES_KEYMAP = defineShortcuts([
-  Open, NewWindow, NewFolder, Find, Rename, MoveToTrash, Back, Forward, EnclosingFolder, Undo, Copy, Paste, SelectAll, CloseWindow,
+  Open, NewWindow, NewFolder, Find, Rename, MoveToTrash, DeleteImmediately, Back, Forward, EnclosingFolder, Undo, Copy, Paste, SelectAll, CloseWindow,
   ShowQuickLook, CloseQuickLook, PreviousPage, NextPage,
 ], {
   "file.open": "Mod+O",
@@ -29,6 +30,7 @@ export const FILES_KEYMAP = defineShortcuts([
     { key: "Backspace", modifiers: ["mod"], doesRepeat: false },
     { key: "Delete", modifiers: [], doesRepeat: false },
   ],
+  "file.deleteImmediately": { key: "Backspace", modifiers: ["alt", "mod"], doesRepeat: false },
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
   "go.back": STANDARD_SHORTCUTS["go.back"],

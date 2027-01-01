@@ -546,14 +546,25 @@ export interface OpenOptions {
   readonly openWaitMs?: number;
 }
 
+/** How a connection is made, beyond what an app says to `LiveDb.open`. */
+export interface SqliteOptions extends OpenOptions {
+  /** A small database that two processes write (`LiveDb.open`): SQLite's rollback journal, which maps
+   *  no file, so that a full disk is an error of the one write and ends nobody (T1694). */
+  readonly isSmallShared?: boolean;
+}
+
+/** How long a connection to a small shared database waits for another's commit, or for its reading to
+ *  end, before a write (or a read) is told "database is locked". The caller's thread stands still. */
+export const SHARED_WAIT_MS = 1000;
+
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
-export async function openSqlite(path: string, options?: OpenOptions): Promise<SyncDb> {
+export async function openSqlite(path: string, options?: SqliteOptions): Promise<SyncDb> {
   return wrapSqlite(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path, options);
 }
 
 /** The same, opened in the caller's pass: the module is a runtime built-in, loaded without an
  *  await (a canvas entry's fixture database is built in the same pass as the switch to it). */
-export function openSqliteSync(path: string, options?: OpenOptions): SyncDb {
+export function openSqliteSync(path: string, options?: SqliteOptions): SyncDb {
   return wrapSqlite(createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite"), path, options);
 }
 
@@ -567,11 +578,11 @@ function forOneProcess(path: string): string {
   return `${pathToFileURL(path).href}?vfs=unix-excl`;
 }
 
-function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
+function wrapSqlite(mod: any, path: string, options?: SqliteOptions): SyncDb {
   const Ctor = isBun ? mod.Database : (mod.DatabaseSync ?? mod.Database);
   const isFile = path !== ":memory:" && path !== "";
   const nodeOptions = options?.keepsLog ? { allowExtension: true } : {};
-  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared ? forOneProcess(path) : path, nodeOptions);
+  const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(isFile && !options?.isShared && !options?.isSmallShared ? forOneProcess(path) : path, nodeOptions);
   const cache = new Map<string, any>();
   const stmt = (sql: string) => {
     let s = cache.get(sql);
@@ -586,6 +597,10 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
     close: () => raw.close(),
   };
   try {
+    if (options?.isSmallShared) {
+      useRollbackJournal(db, path, options.openWaitMs ?? SHARED_WAIT_MS);
+      return db;
+    }
     if (options?.keepsLog) keepLog(mod, raw);
     db.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}; PRAGMA journal_mode = WAL`);
     db.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON");
@@ -595,6 +610,20 @@ function wrapSqlite(mod: any, path: string, options?: OpenOptions): SyncDb {
     throw error;
   }
   return db;
+}
+
+/** A small shared database keeps SQLite's rollback journal, the mode of a new file. One that is in the
+ *  other mode is refused and left as it is: it is some other database, opened this way by mistake. */
+function useRollbackJournal(db: SyncDb, path: string, waitMs: number) {
+  db.exec(`PRAGMA busy_timeout = ${waitMs}`);
+  // The mode stands in the file's header, which is read with the list of tables.
+  db.get("SELECT 1 FROM sqlite_schema LIMIT 1");
+  const { journal_mode } = db.get<{ journal_mode: string }>("PRAGMA journal_mode")!;
+  if (journal_mode === "wal") {
+    throw new Error(`${path} keeps a write-ahead log: it is not a small shared database`);
+  }
+  // FULL: a power cut loses the last change at most, and never damages the file.
+  db.exec("PRAGMA synchronous = FULL; PRAGMA mmap_size = 0; PRAGMA foreign_keys = ON");
 }
 
 /** SQLite's own switch for keeping the log (SQLITE_FCNTL_PERSIST_WAL). node:sqlite cannot set it, so

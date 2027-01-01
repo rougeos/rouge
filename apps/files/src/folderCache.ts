@@ -1,12 +1,12 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { constants, fstat, watch, type BigIntStats, type FSWatcher } from "node:fs";
 import { access, lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
-  createFolder, identifyEntries, moveToTrash, moveWithoutReplacing, openFolder, openRegularFile, putBack, readTrashRecord,
+  createFolder, identifyEntries, moveToTrash, moveWithoutReplacing, openFolder, openRegularFile, putBack, readTrashRecord, removeFromTrash,
   type DirectoryIdentities, type FileFacts,
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
@@ -16,9 +16,10 @@ import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteName
 import { isPreviewName } from "./fileKinds.ts";
 import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
-import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import { entryBytes, entryKind, originalPath, readTrashItem, trashEntry, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
 import { accountFolder } from "../../accountFolders.ts";
 import type { ThumbnailStore } from "./visiblePictures.ts";
+import { TRASH_PATH } from "./trashPath.ts";
 import type { WindowState } from "./windowState.ts";
 
 import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts";
@@ -152,6 +153,38 @@ export type TrashProof =
   | { readonly kind: "identified"; readonly parent: Uint8Array; readonly item: Uint8Array }
   | { readonly kind: "failed"; readonly code: string }
   | { readonly kind: "missing" | "invalidName" | "unsupported" };
+
+/** One item of Trash as the person was asked about it: what it is, and what proves it is still that. */
+export interface ConfirmedTrash {
+  readonly key: string;
+  readonly name: string;
+  readonly isFolder: boolean;
+  /** Set where another row has the same name: what the question adds to tell them apart. */
+  readonly twin?: {
+    readonly show: "folder" | "date" | "both"; readonly folder: string | undefined; readonly trashedAt: number | undefined;
+  };
+  /** `changed`: another item has the name by now. `unsupported`: nothing can prove which it is. */
+  readonly proof: { readonly item: Uint8Array; readonly record?: Uint8Array } | "changed" | "unsupported";
+}
+
+export type RemovalReason = "changed" | "kept" | "denied" | "otherDisk" | "failed" | "noTrash" | "unknown" | "stopped";
+
+export interface TrashRemoval {
+  readonly removed: readonly ConfirmedTrash[];
+  /** What was confirmed and had left Trash by its turn, by another hand: put back or removed. */
+  readonly gone: readonly ConfirmedTrash[];
+  /** What was confirmed and not removed, in the order asked. `isPartly`: something of it is gone. */
+  readonly left: readonly { readonly item: ConfirmedTrash; readonly reason: RemovalReason; readonly isPartly: boolean }[];
+}
+
+// One name's one item: two names of one file share an identity.
+function deletedKey(key: string, item: Uint8Array) {
+  return `${key}\0${Buffer.from(item).toString("hex")}`;
+}
+
+function removalReason(code: string): RemovalReason {
+  return code === "EACCES" || code === "EPERM" || code === "EROFS" ? "denied" : "failed";
+}
 
 class Folder {
   readonly listeners = new Set<() => void>();
@@ -811,6 +844,14 @@ export class FolderCache extends FolderListings {
 
   readonly transfers: TransferQueue;
 
+  // Moves to Trash, Put Back and removal from Trash take turns, across every window.
+  private trashTail: Promise<unknown> = Promise.resolve();
+  // The items this session has removed for good, each by name and identity.
+  private readonly deletedItems = new Set<string>();
+  private removals = 0;
+  private readonly removalListeners = new Set<() => void>();
+  private readonly ending = new AbortController();
+
   constructor(
     home: string, identify = identifyEntries, openFile = openRegularFile,
     moveEntry: typeof moveWithoutReplacing = process.platform === "linux"
@@ -840,6 +881,25 @@ export class FolderCache extends FolderListings {
       }, this.refreshEdit.bind(this), this.moveSource, this.currentStamp.bind(this))
       : async () => ({ kind: "unsupported" });
     this.transfers = new TransferQueue(produce, undefined, transferHost, requests);
+  }
+
+  override close() {
+    this.ending.abort();
+    super.close();
+  }
+
+  /** Whether any window is removing items from Trash for good. */
+  isRemovingFromTrash = () => this.removals > 0;
+
+  subscribeRemoval = (notify: () => void) => {
+    this.removalListeners.add(notify);
+    return () => { this.removalListeners.delete(notify); };
+  };
+
+  private trashTurn<T>(run: () => Promise<T>) {
+    const turn = this.trashTail.then(run);
+    this.trashTail = turn.catch(() => {});
+    return turn;
   }
 
   protected async listDirectory(path: string, read: ReadListing) {
@@ -1535,7 +1595,7 @@ export class FolderCache extends FolderListings {
   // The caller closes directory when finished.
   async openHomeTrash(
     volume = process.platform === "linux" ? accountFolder() : undefined,
-    fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord },
+    fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord, removeFromTrash },
   ): Promise<HomeTrash | undefined> {
     if (!volume || !isAbsolute(volume) || this.closed) return;
     try {
@@ -1554,6 +1614,58 @@ export class FolderCache extends FolderListings {
       const directory = await this.pinFolder("trash", volume);
       if (!this.closed) return { directory, volume, fs };
       await directory.close();
+    } catch (error) {
+      return missingFolder(error as NodeJS.ErrnoException);
+    }
+  }
+
+  // Borrow the verified Trash. Only payloads supply rows. A missing layout
+  // gives no listing, and a change during the read invalidates the whole one.
+  async listTrash(trash: HomeTrash, signal?: AbortSignal): Promise<readonly TrashEntry[] | undefined> {
+    const check = () => {
+      signal?.throwIfAborted();
+      if (this.closed) throw staleEntry();
+    };
+    check();
+    const path = join(trash.volume, "trash");
+    const top = await trash.directory.stat({ bigint: true });
+    const root = process.platform === "linux" ? `/proc/self/fd/${trash.directory.fd}` : path;
+    const files = join(root, "files");
+    const info = join(root, "info");
+    try {
+      if (!sameFile(top, await lstat(path, { bigint: true }))) return;
+      const records = await lstat(info, { bigint: true });
+      if (!records.isDirectory() || records.dev !== top.dev) return;
+      const folder = await open(files, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY);
+      try {
+        const before = await folder.stat({ bigint: true });
+        if (before.dev !== top.dev) return;
+        check();
+        const directory = process.platform === "linux" ? `/proc/self/fd/${folder.fd}` : files;
+        const entries = await readdir(directory, { withFileTypes: true, encoding: "buffer" });
+        const rows: TrashEntry[] = [];
+        for (let i = 0; i < entries.length; i += DETAIL_BATCH) {
+          check();
+          const batch = entries.slice(i, i + DETAIL_BATCH);
+          const answers = await Promise.allSettled(batch.map(entry => trash.fs.readTrashRecord(trash.directory, entry.name)));
+          check();
+          const proof = await trash.fs.identifyEntries(folder, batch.map(entry => entry.name));
+          for (const [index, answer] of answers.entries()) {
+            if (answer.status === "rejected") throw answer.reason;
+            if (answer.value.kind === "noTrash") return;
+            const identity = proof.entries[index];
+            if (identity.kind === "missing") throw staleEntry();
+            rows.push(trashEntry(batch[index], identity, answer.value));
+          }
+        }
+        for (const [name, original] of [[files, before], [info, records], [path, top]] as const) {
+          if (!sameFile(original, await lstat(name, { bigint: true }))) throw staleEntry();
+        }
+        check();
+        return rows;
+      } finally {
+        await folder.close();
+      }
     } catch (error) {
       return missingFolder(error as NodeJS.ErrnoException);
     }
@@ -1607,7 +1719,14 @@ export class FolderCache extends FolderListings {
 
   // Pin the listed directory before asking Kit about this one item. A
   // changed listing must not transfer a selection to its replacement.
-  async moveToTrash(
+  moveToTrash(
+    trash: HomeTrash, path: string, listing: FolderSnapshot, name: string, isCurrent?: () => boolean,
+    expected?: { readonly parent: Uint8Array; readonly item: Uint8Array },
+  ) {
+    return this.trashTurn(() => this.trashListed(trash, path, listing, name, isCurrent, expected));
+  }
+
+  private async trashListed(
     trash: HomeTrash, path: string, listing: FolderSnapshot, name: string, isCurrent?: () => boolean,
     expected?: { readonly parent: Uint8Array; readonly item: Uint8Array },
   ): Promise<
@@ -1664,7 +1783,11 @@ export class FolderCache extends FolderListings {
 
   // Undo and Put Back both re-read the record. Never let a new item in
   // the Trash inherit the original destination of an older one.
-  async putBack(trash: HomeTrash, target: TrashItem, isCurrent?: () => boolean): Promise<
+  putBack(trash: HomeTrash, target: TrashItem, isCurrent?: () => boolean, keptAs?: string) {
+    return this.trashTurn(() => this.restoreEntry(trash, target, isCurrent, keptAs));
+  }
+
+  private async restoreEntry(trash: HomeTrash, target: TrashItem, isCurrent?: () => boolean, keptAs?: string): Promise<
     PutBackResult | { kind: "otherParent" | "noRecord" }
     | { kind: "restoreChanged" | "restoreUnverified"; isRecordLeft: boolean }
   > {
@@ -1691,24 +1814,149 @@ export class FolderCache extends FolderListings {
         return { kind: "otherParent" };
       }
       if (this.closed || isCurrent?.() === false) throw staleEntry();
-      const to = { directory: destination, name: entryBytes(name) };
+      // Keep Both asks for another name. The move itself refuses a taken one.
+      const arrival = keptAs ?? name;
+      const to = { directory: destination, name: entryBytes(arrival) };
       const result = await trash.fs.putBack(trash.directory, entryBytes(key), to, { item });
       if (result.kind !== "restored") return result;
 
       // Undo is spent. The pin still names the original folder even if it
       // moved, so a matching item there alone cannot confirm the path in Files.
-      await this.refreshEdit(path, name, path, name).catch(() => {});
+      await this.refreshEdit(path, arrival, path, arrival).catch(() => {});
       const status = await movedItem(to, item, trash.fs.identifyEntries);
       const here = await this.currentStamp(path, destination).catch(() => undefined);
       if (here && status === "confirmed") return result;
       if (!here || status === "changed") {
         // The listing can have changed again during the final observation.
-        await this.refreshEdit(path, name, path, name).catch(() => {});
+        await this.refreshEdit(path, arrival, path, arrival).catch(() => {});
       }
       const kind = here && status === "changed" ? "restoreChanged" : "restoreUnverified";
       return { kind, isRecordLeft: result.isRecordLeft };
     } finally {
       await destination.close().catch(() => {});
+    }
+  }
+
+  // What the person is about to be asked about, and nothing that arrives later. Each row is the item
+  // it was read from, by identity and kind: another one under its name is never removed, and neither is
+  // a row that was read with no identity. Only the account's Trash is opened.
+  async confirmTrash(
+    shown: readonly { readonly id: string; readonly name: string; readonly kind: FolderEntry["kind"];
+      readonly identity: Uint8Array | undefined }[],
+  ): Promise<readonly ConfirmedTrash[] | undefined> {
+    const trash = await this.openHomeTrash();
+    if (!trash) return;
+    const opened: FileHandle[] = [];
+    try {
+      const root = process.platform === "linux" ? `/proc/self/fd/${trash.directory.fd}` : join(trash.volume, "trash");
+      for (const name of ["files", "info"]) {
+        opened.push(await open(join(root, name), constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY));
+      }
+      const [files, info] = opened;
+      const confirmed: ConfirmedTrash[] = [];
+      for (let i = 0; i < shown.length; i += DETAIL_BATCH) {
+        if (this.closed) throw staleEntry();
+        // A key that is not one name in `files` is never looked at, so never removed.
+        const batch = shown.slice(i, i + DETAIL_BATCH).filter(row => isNameKey(row.id));
+        const names = batch.map(({ id }) => entryBytes(id));
+        const items = await trash.fs.identifyEntries(files, names);
+        const records = await trash.fs.identifyEntries(
+          info, names.map(name => Buffer.concat([name, Buffer.from(".trashinfo")])),
+        );
+        const folder = process.platform === "linux" ? `/proc/self/fd/${files.fd}` : join(trash.volume, "trash/files");
+        const kinds = await Promise.all(names.map(name => lstat(Buffer.concat([Buffer.from(folder + "/"), name]))
+          .then(entryKind, () => undefined)));
+        for (const [index, row] of batch.entries()) {
+          const item = items.entries[index];
+          const record = records.entries[index];
+          if (item.kind === "missing" || item.kind === "invalidName") continue;
+          const isChanged = item.kind === "identified" && !!row.identity
+            && (!Buffer.from(row.identity).equals(item.identity) || kinds[index] !== row.kind);
+          const proof = isChanged ? "changed"
+            : !row.identity || item.kind !== "identified" || !item.identity.length || record.kind === "unavailable"
+              || record.kind === "failed" && record.code !== "ENAMETOOLONG"
+              ? "unsupported"
+              : { item: item.identity, ...record.kind === "identified" && { record: record.identity } };
+          confirmed.push({ key: row.id, name: row.name, isFolder: row.kind === "directory", proof });
+        }
+      }
+      return confirmed;
+    } finally {
+      await Promise.all(opened.map(folder => folder.close().catch(() => {})));
+      await trash.directory.close().catch(() => {});
+    }
+  }
+
+  // Removes the confirmed items for good, one at a time. A signal or the end of the session stops
+  // before the next entry. Nothing is ever tried twice.
+  async removeTrashed(items: readonly ConfirmedTrash[], signal: AbortSignal): Promise<TrashRemoval> {
+    const stop = AbortSignal.any([signal, this.ending.signal]);
+    const count = (by: number) => {
+      this.removals += by;
+      this.removalListeners.forEach(notify => notify());
+    };
+    count(1);
+    try {
+      return await this.trashTurn(async () => {
+        const removed: ConfirmedTrash[] = [];
+        const left: TrashRemoval["left"][number][] = [];
+        const gone: ConfirmedTrash[] = [];
+        // Why no further item can be tried.
+        let ended: RemovalReason | undefined;
+        for (const item of items) {
+          const keep = (reason: RemovalReason, isPartly = false) => { left.push({ item, reason, isPartly }); };
+          ended ??= stop.aborted ? "stopped" : undefined;
+          if (ended) { keep(ended); continue; }
+          if (typeof item.proof === "string" || !isNameKey(item.key)) {
+            keep(item.proof === "changed" ? "changed" : "failed");
+            continue;
+          }
+          try {
+            // Opened afresh for each item, as the removal asks.
+            const trash = await this.openHomeTrash();
+            if (!trash) {
+              ended = "noTrash";
+              keep(ended);
+              continue;
+            }
+            let result;
+            try {
+              result = await trash.fs.removeFromTrash(trash.directory, entryBytes(item.key), { ...item.proof, signal: stop });
+            } finally {
+              await trash.directory.close().catch(() => {});
+            }
+            switch (result.kind) {
+              case "removed":
+                removed.push(item);
+                this.deletedItems.add(deletedKey(item.key, item.proof.item));
+                break;
+              // Removed by this session's other window: deleted, as confirmed. Anything else is another's
+              // doing, a Put Back or a removal, and is said.
+              case "missing":
+                (this.deletedItems.has(deletedKey(item.key, item.proof.item)) ? removed : gone).push(item);
+                break;
+              case "changed": keep("changed"); break;
+              case "stopped": keep("stopped", result.removed > 0); break;
+              case "partial":
+                keep(result.reason === "failed" ? removalReason(result.code)
+                  : result.reason === "kept" ? "kept" : "otherDisk", result.removed > 0);
+                break;
+              case "failed":
+                if (result.reason === "noTrash") ended = "noTrash";
+                keep(result.reason === "noTrash" ? "noTrash" : result.reason === "otherVolume" ? "otherDisk"
+                  : result.reason === "system" ? removalReason(result.code) : "failed");
+                break;
+            }
+          } catch {
+            // No answer: it may have gone, whole or in part. Say so and stop. The rest were never tried.
+            ended = "stopped";
+            keep("unknown");
+          }
+        }
+        return { removed, gone, left };
+      });
+    } finally {
+      count(-1);
     }
   }
 
@@ -1909,7 +2157,19 @@ export class FolderCache extends FolderListings {
   async prepareRequest(paths: readonly FilePath[], signal: AbortSignal): Promise<string | undefined> {
     if (!Array.isArray(paths) || paths.length !== 1) return;
     if (typeof paths[0] !== "string" && !types.isUint8Array(paths[0])) return;
+    if (this.isTrash(paths[0])) {
+      // A window on Trash holds the top of Files while it opens.
+      return await this.prepareFolderHint(this.home, signal) === undefined ? undefined : TRASH_PATH;
+    }
     return this.prepareFolderHint(paths[0], signal);
+  }
+
+  // The account's Trash stands beside Files, and is asked for by its own name and no other.
+  private isTrash(target: FilePath) {
+    const named = Buffer.from(join(dirname(this.home), "trash"));
+    const bytes = Buffer.from(target);
+    const end = bytes.length > named.length && bytes.at(-1) === 47 ? bytes.length - 1 : bytes.length;
+    return bytes.subarray(0, end).equals(named);
   }
 
   // Test the root before splitting components. Never resolve away a parent step,

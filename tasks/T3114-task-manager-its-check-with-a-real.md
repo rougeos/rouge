@@ -1,11 +1,11 @@
 ---
 id: T3114
 title: Task Manager: its check with a real window runs nowhere
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:13Z
+updated: 2027-01-01T23:23Z
 ---
 
 ## Goal
@@ -33,3 +33,5 @@ How a part is added: kit/docs/ci.md. Kit helps where the framework is in the way
 - 2027-01-01T21:12Z checked: The check is a part of the behaviour checks that a change to Task Manager runs
 - 2027-01-01T21:13Z started
 - 2027-01-01T21:13Z Read and accepted by the coordinator at d09c24bf75, and given to Kit for desktop 95. The red line was the check's own fault; Task Manager is unchanged. Six other checks that nothing runs are in T3117.
+- 2027-01-01T23:23Z On main with desktop 95 (238692235e; kit 53209731947 and desktop 53209782582, both processors, no failure).
+- 2027-01-01T23:23Z done

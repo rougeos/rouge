@@ -1015,8 +1015,10 @@ The service answers the person's programs outside a sandbox, and Terminal. Termi
   says nothing of it reads as `ready`.
 - The followed list is read at each change the service tells of, and about once a second while something
   is `fetching`. Nothing is asked while nothing watches it.
-- **In a sandbox** (Terminal) the service's file of changes is not there. The list still follows a
-  download; for other changes call `developmentEnvironments.refresh()`, as when the window becomes active.
+- **In a sandbox** (Terminal) the service's file of changes is not there. The list takes the service's
+  `Watch` instead (`links.list` too): one connection for the app while a list is followed, none after.
+  An image without `Watch` tells nothing of a change: call `developmentEnvironments.refresh()` as the
+  window becomes active, and keep that call for such images.
 
 ### A session, and the first download
 

@@ -1,7 +1,7 @@
 import { useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableSort } from "@rouge-kit/components";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, type Text, useLocale } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
@@ -50,6 +50,7 @@ export const DialogTable: FC<DialogTableProps> = props => {
     title, contentKey, rows, readOnlyFiles, selected, previewName, direction, emptyText, allowsSeveral, picksFolders, canOpen, testID,
     isDisabled, picture, onRowsInView, onSelect, onSelectAll, onOrder, onStepPreview, onOpen,
   } = props;
+  const { language } = useLocale();
   // Table caches text by row identity. Give marked rows a new identity
   // while keeping their original for the thumbnail reader.
   const displayed = useMemo(() => readOnlyFiles?.size
@@ -71,7 +72,7 @@ export const DialogTable: FC<DialogTableProps> = props => {
       });
     }
     return result;
-  }, [picture, rows, readOnlyFiles]);
+  }, [picture, rows, readOnlyFiles, language]);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   useCommandHandler(Open, () => onOpen(selected), { isEnabled: canOpen });
   useCommandHandler(SelectAll, onSelectAll, {

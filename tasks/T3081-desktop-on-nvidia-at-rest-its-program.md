@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T21:36Z
+updated: 2027-01-01T22:32Z
 parent: T3046
 ---
 
@@ -95,3 +95,9 @@ Measured by the OS coordinator with `build/t2279/wakes-all.py`.
   - For desktop 95, with a check that is red before, and a last count on the test PC
 - 2027-01-01T21:01Z Remedy built: renderer commit 2103cfac (branch kit/t3081-nvidia-wait): on NVIDIA, a further layer surface waits until the device is 600 ms old. Red and green hosted runs started, both processors.
 - 2027-01-01T21:36Z Check (hosted, llvmpipe, rule forced on): red on the old renderer (second swapchain at device+100 to 200 ms, arm64 and x86_64); first green run on arm64 (second at device+604 ms after a restart, zone told at once, bar drawn, at rest 0 pictures). Reruns with picture times and a sharper closed-while-waiting case are running.
+- 2027-01-01T21:54Z Rule on, hosted, both processors: after a restart of the desktop the bar picture is at device+610 ms (about +110 to +165 ms without); on a first, cold start it is level with no rule. Idle after: 0 pictures in 5 s, 0.0% of a processor.
+  - A native module of the branch for x86_64 was built in a hosted job (run 53203694228, without the terminal engine). It needs glibc 2.43.
+  - Last green runs with a corrected test of a surface closed while it waits are running.
+- 2027-01-01T22:06Z Check green on both processors with the rule forced on (hosted runs 53205427985 and 53205439595, 36 ok, 0 failures). Branches pushed, waiting for the coordinator: the rate on the PC is still to be measured.
+- 2027-01-01T22:06Z The remedy is read and in kit/joint-95 (renderer pin-2027-01-01d). What it does on the test PC is counted by OS on image 44
+- 2027-01-01T22:32Z The owner has paused the test PC (2027-01-01, 14:30). The count of wakeups there waits until they say to go on

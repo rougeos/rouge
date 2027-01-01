@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T19:19Z
+updated: 2027-01-01T21:48Z
 parent: T3030
 ---
 
@@ -40,3 +40,4 @@ Today only our two test apps start like this. An app that a person lets open at 
   - The bar's menu check, both processors: Quit is there and quits as committed (38 PASS); with the declaration rule taken out the row is missing and two checks fail.
   - Desktop run green on arm64. The kit run's two red jobs are a web test that fails the same on the base branch. x86_64 was checked by hosted jobs, not by the full desktop and kit runs, which skip it on this branch.
 - 2027-01-01T19:19Z Read by the coordinator and joined into desktop 94. Left: 94 on main, and seen once in the development image. 'Keep in Dock' for those three apps has no entry to start from; only the development image has them
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
