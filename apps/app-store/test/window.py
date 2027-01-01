@@ -103,7 +103,7 @@ def presses(app):
     """Open and Check for Updates by the keyboard (T3034), from the Library and from Updates."""
     check("software.keys.open.library", library(app), page(app))
     check("software.keys.open.focus", tab_to(app, "Open "), focused(app))
-    key("Return")
+    key("space")
     check("software.keys.open", wait_for(lambda: says(app, "Couldn’t open")), focused(app))
     item = next(n for n in nodes(app.tree()) if n.get("label") == "Updates" and n.get("id"))
     click(app, item["id"])
