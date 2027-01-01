@@ -522,7 +522,7 @@
       "where": [
         "src/fileDialog.tsx:532",
         "src/saveActions.tsx:60",
-        "src/transferWindow.tsx:121"
+        "src/transferWindow.tsx:148"
       ],
       "state": "draft",
       "translation": "취소"
@@ -1423,7 +1423,7 @@
       "source": "Retry",
       "where": [
         "src/folderStatus.tsx:44",
-        "src/transferRow.tsx:264",
+        "src/transferRow.tsx:270",
         "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
@@ -2021,7 +2021,7 @@
     "4i2XA44m": {
       "source": "Show in Files",
       "where": [
-        "src/transferRow.tsx:258"
+        "src/transferRow.tsx:259"
       ],
       "state": "draft",
       "translation": "파일에서 보기"
@@ -2029,7 +2029,7 @@
     "rwaD8bBQ": {
       "source": "Dismiss {$file}",
       "where": [
-        "src/transferRow.tsx:268"
+        "src/transferRow.tsx:274"
       ],
       "state": "draft",
       "translation": "‘{$file}’ 닫기"
@@ -2402,7 +2402,7 @@
     "3huacPWs": {
       "source": "{$jobs} · {$speed}",
       "where": [
-        "src/transferWindow.tsx:91"
+        "src/transferWindow.tsx:106"
       ],
       "state": "draft",
       "translation": "{$jobs} · {$speed}"
@@ -2410,7 +2410,7 @@
     "0rt9xB-A": {
       "source": "Cancel Finish",
       "where": [
-        "src/transferWindow.tsx:121"
+        "src/transferWindow.tsx:148"
       ],
       "state": "draft",
       "translation": "완료 후 종료 취소"
@@ -2418,7 +2418,7 @@
     "93O_pf9i": {
       "source": "Stop and Quit",
       "where": [
-        "src/transferWindow.tsx:126"
+        "src/transferWindow.tsx:153"
       ],
       "state": "draft",
       "translation": "중단 후 종료"
@@ -2426,7 +2426,7 @@
     "P3ptRUUJ": {
       "source": "Finish and Quit",
       "where": [
-        "src/transferWindow.tsx:129"
+        "src/transferWindow.tsx:156"
       ],
       "state": "draft",
       "translation": "완료 후 종료"

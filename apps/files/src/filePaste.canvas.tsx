@@ -224,7 +224,7 @@ export const ProposedSentences = entry("Proposed: when the clipboard refuses", (
 
 export const FolderRows = entry("A folder stopped, incomplete and out of space", () => (
   <Preview>
-    <Fakes fakes={[FOLDERS]}><Pasted height={334} /></Fakes>
+    <Fakes fakes={[FOLDERS]}><Pasted height={360} /></Fakes>
   </Preview>
 ), { group: "Apps/Files", size: [492, 324], padding: 32, background: "sunken" });
 

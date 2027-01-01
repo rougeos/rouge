@@ -1,6 +1,6 @@
 import type { FC } from "react";
 import { Button, Column, FileIcon, IconButton, ProgressBar, Row } from "@rouge-kit/components";
-import { x } from "@rouge-kit/icons";
+import { folderSearch, x } from "@rouge-kit/icons";
 import { select, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isNameKey } from "./byteNames.ts";
@@ -252,11 +252,17 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </>
               ) : (
                 <>
-                  {/* What there is of a folder that is not whole is there to be seen (D549). */}
+                  {/* What there is of a folder that is not whole is there to be seen (D549). A symbol, not
+                      the words: the counts beside it must be read whole. */}
                   {result?.folder && result.kind !== "copied" && (
-                    <Button size="regular" testID={`show-${id}`} onPress={() => onShow(shown.destination, shown.targetName)}>
-                      <Tr>Show in Files</Tr>
-                    </Button>
+                    <IconButton
+                      label={t`Show in Files`}
+                      icon={folderSearch}
+                      size="regular"
+                      isRound
+                      testID={`show-${id}`}
+                      onPress={() => onShow(shown.destination, shown.targetName)}
+                    />
                   )}
                   {/* A folder that was made stays: it is not copied over again. */}
                   {row?.phase === "failed" && !result?.folder && (
