@@ -423,9 +423,11 @@ def h9():
             done and seconds is not None and ("com.rougeos.Settings", True) in windows(), installed=done, seconds=seconds, windows=windows())
 
 
+exec(compile(open(f"{H}/flatport.py").read(), f"{H}/flatport.py", "exec"))
+
 for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6),
                  ("h8 why no switch", h8),
-                 ("h9 from Software", h9)):
+                 ("h9 from Software", h9), ("h10 flatport editor", h10)):
     if name.split()[0] in os.environ.get("I40_ONLY", "h1 h2 h3 h4 h5 h6 h7").split():
         part(p, name, fn)
 summary()
