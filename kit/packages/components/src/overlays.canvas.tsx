@@ -700,7 +700,7 @@ export const DialogLoss = entry("Dialog: what the main button loses", () => (
         <Judged>
           <Caption>Chosen by name</Caption>
           <JudgeDialogStage>
-            <Dialog title="Empty the Trash?" description="42 items will be deleted. You can't undo this." confirmLabel="Empty Trash" loss="chosen" onConfirm={() => {}} onCancel={() => {}} testID="loss-chosen" />
+            <Dialog title="Empty the Trash?" description="42 items will be deleted. You can’t undo this." confirmLabel="Empty Trash" loss="chosen" onConfirm={() => {}} onCancel={() => {}} testID="loss-chosen" />
           </JudgeDialogStage>
         </Judged>
         <Judged>
