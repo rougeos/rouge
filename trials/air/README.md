@@ -60,6 +60,10 @@ for the computer to answer, opens the test account's own lock with its password 
 it (no other account's: it stops there), and checks the windows with their sizes and places, the
 command and its time, the note's words, Files, typing, the network and the clock.
 
+With `--sleep-by login` (the sleep is asked of the login service, `systemctl suspend`), a screen that
+is not locked after the wake is a failure (T2204). Without it, how the screen stood is only said: a
+sleep written straight to the kernel passes the login service by.
+
 ## Stopping it by hand
 
 Any of these ends the run, releases every key and takes the input devices away:

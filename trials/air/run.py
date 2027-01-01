@@ -163,6 +163,7 @@ def main():
     p.add_argument("--out", type=Path, default=HERE.parents[1] / "build/air" / time.strftime("%Y%m%d-%H%M%S"))
     p.add_argument("--no-pictures", action="store_true", help="leave them on the system (a hosted job's files are public)")
     p.add_argument("--go", type=Path, help="of `sleep`: the file that says the system woke (default DIR/awake)")
+    p.add_argument("--sleep-by", choices=["login"], help="of g-after: the sleep is asked of the login service (systemctl suspend), so the screen must be locked after it")
     p.add_argument("--only", default="", help="of part a, these apps alone (comma list)")
     p.add_argument("parts", nargs="+", choices=PARTS + ["all"])
     a = p.parse_args()
@@ -195,6 +196,8 @@ def main():
                 continue
             print(f"######## {part}", flush=True)
             now = f"--now {time.time():.1f}" if part == "g-after" else ""
+            if part == "g-after" and a.sleep_by:
+                now += f" --sleep-by {a.sleep_by}"
             only = f"--only {a.only}" if a.only else ""
             began = time.time()
             ended = threading.Event()

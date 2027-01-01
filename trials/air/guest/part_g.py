@@ -111,7 +111,7 @@ def before(box):
     fact("G.before: left open, sleep may follow", got["windows"])
 
 
-def after(box):
+def after(box, sleep_by=None):
     person = box.person
     try:
         was = json.loads(AT.read_text())
@@ -130,6 +130,13 @@ def after(box):
         pids = measure.processes(App(Reads(person), a, ""))
         check(f"G.after: {a.rsplit('.', 1)[1]} runs as before", set(was["processes"][a]) & set(pids), {"before": len(was["processes"][a]), "now": len(pids)})
     try:
+        # A sleep asked of the login service locks the screen (T2204); one written straight to the
+        # kernel passes it by.
+        stage = exchange(control_socket(person), {"cmd": "lock_state"}, timeout=5)["lock"].get("stage")
+        if sleep_by == "login":
+            check("G.after: the screen is locked after the wake (T2204)", stage != "open", {"stage": stage})
+        else:
+            fact("G.after: the screen after the wake", stage)
         unlock(person)
         desk = Desk(person, Devices)
     except Stop as e:

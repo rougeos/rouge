@@ -101,7 +101,7 @@ def sleep_wait():
     it, and the file is made."""
     batch(["account-open"])
     go = tmp / "awake"
-    p = subprocess.Popen(run_py("sleep") + ["--go", str(go)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    p = subprocess.Popen(run_py("sleep") + ["--go", str(go), "--sleep-by", "login"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     lines, deadline = [], threading.Timer(900, p.kill)
     deadline.start()
     for line in p.stdout:
