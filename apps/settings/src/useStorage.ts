@@ -52,9 +52,11 @@ export interface StorageReport {
 export interface StorageController {
   readonly report: StorageReport | undefined;
   readonly isMeasuring: boolean;
+  // The account's own free space. It can be known before the report is.
+  readonly free: number | undefined;
 }
 
 export const useStorage = controller(function useStorage(): StorageController {
   // Until the read-only service exists, only the canvas has a report.
-  return { report: undefined, isMeasuring: false };
+  return { report: undefined, isMeasuring: false, free: undefined };
 });

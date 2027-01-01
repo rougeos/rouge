@@ -9,6 +9,7 @@ import { StorageCapacity } from "./storageCapacity.tsx";
 import { storageCategories } from "./storageCategories.ts";
 import { StorageDetails } from "./storageDetails.tsx";
 import { StorageFiles } from "./storageFiles.tsx";
+import { StorageNotice } from "./storageNotice.tsx";
 import { StorageTile } from "./storageTile.tsx";
 import { storageSize } from "./storageSize.ts";
 import { useStorage } from "./useStorage.ts";
@@ -53,14 +54,17 @@ const Note = tiwi.text`
 
 export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
   const { page, testID, onOpen } = props;
-  const { report, isMeasuring } = useStorage();
+  const { report, isMeasuring, free } = useStorage();
   if (isMeasuring) {
     return (
-      <Layout role="status" aria-label={t`Measuring storage…`} testID={`${testID}-measuring`}>
-        <Section>
-          <SectionRow label={t`Measuring storage…`} detail={t`Checking how much space the system, files and apps use.`}
-            picture={<StorageTile icon={hourglass} hue="blue" />} />
-        </Section>
+      <Layout role="none">
+        {page.kind === "overview" && <StorageNotice free={free} testID={`${testID}-notice`} />}
+        <Layout role="status" aria-label={t`Measuring storage…`} testID={`${testID}-measuring`}>
+          <Section>
+            <SectionRow label={t`Measuring storage…`} detail={t`Checking how much space the system, files and apps use.`}
+              picture={<StorageTile icon={hourglass} hue="blue" />} />
+          </Section>
+        </Layout>
       </Layout>
     );
   }
@@ -91,6 +95,7 @@ export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
     <Layout role="none" testID={testID}>
       {page.kind === "overview" && (
         <>
+          <StorageNotice free={free} testID={`${testID}-notice`} />
           <StorageCapacity report={report} testID={`${testID}-capacity`} />
           <Section title={t`System`} testID={`${testID}-system`}>
             <SectionRow label={t`Operating System`} value={system === undefined ? t`Unknown` : storageSize(system)}

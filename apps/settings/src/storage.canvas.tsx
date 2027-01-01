@@ -1,7 +1,7 @@
 // The Storage pane at the width of T372's page, without a second Settings window.
 // All measurements and names are invented. Nothing reads a disk or launches Files.
 import { useRef, useState, type FC } from "react";
-import { entry } from "@rouge-kit/canvas";
+import { entry, useKnobs } from "@rouge-kit/canvas";
 import { Column, IconButton, Row } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
@@ -89,6 +89,22 @@ const PARTIAL: StorageReport = {
   sharedRuntimes: undefined, system: undefined, reserve: undefined,
   others: { total: undefined, accounts: undefined },
 };
+
+// One person with little room left. Downloads is what differs between the two readings.
+const lowReport = (free: number, downloads: number): StorageReport => ({
+  ...SINGLE,
+  account: { ...SINGLE.account, used: SINGLE.account.capacity - free, free },
+  fileBytes: 320_600_000_000 + downloads,
+  folders: [
+    { id: "projects", name: "Projects", bytes: 150 * GB },
+    { id: "movies", name: "Movies", bytes: 121_600_000_000 },
+    { id: "downloads", name: "Downloads", bytes: downloads },
+    { id: "documents", name: "Documents", bytes: 49 * GB },
+  ],
+});
+
+const LOW = lowReport(7_400_000_000, 66_000_000_000);
+const ALMOST_FULL = lowReport(1_200_000_000, 72_200_000_000);
 
 //
 // Props.
@@ -187,10 +203,25 @@ const sample = (name: string, page: StoragePage, report: StorageReport | "measur
     <Fakes fakes={[fake(useStorage, () => ({
       report: report === "measuring" ? undefined : report,
       isMeasuring: report === "measuring",
+      free: report === "measuring" ? undefined : report?.account.free,
     }))]}>
       <StoragePreview defaultPage={page} />
     </Fakes>
   ), { group: "Apps/Settings", size: [width, height], padding: 0 });
+
+// The free space is read apart from the sizes, so the notice stands while they are measured.
+const Low: FC = () => {
+  const { isMeasuring } = useKnobs({ isMeasuring: false });
+  return (
+    <Fakes fakes={[fake(useStorage, () => ({
+      report: isMeasuring ? undefined : LOW,
+      isMeasuring,
+      free: LOW.account.free,
+    }))]}>
+      <StoragePreview defaultPage={{ kind: "overview" }} />
+    </Fakes>
+  );
+};
 
 export const Storage = sample("Storage", { kind: "overview" }, REPORT, 785);
 export const Compact = sample("Storage in a small window", { kind: "overview" }, REPORT, 660, 470);
@@ -204,3 +235,5 @@ export const Files = sample("Storage by file", { kind: "files" }, REPORT, 540);
 export const Projects = sample("Storage in Projects", { kind: "files", folderId: "projects" }, REPORT, 290);
 export const Partial = sample("Storage with missing figures", { kind: "overview" }, PARTIAL, 760);
 export const Unavailable = sample("Storage unavailable", { kind: "overview" }, undefined, 260);
+export const SpaceLow = entry("Storage when space is low", () => <Low />, { group: "Apps/Settings", size: [620, 785], padding: 0 });
+export const SpaceOut = sample("Storage when the disk is almost full", { kind: "overview" }, ALMOST_FULL, 785);
