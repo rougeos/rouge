@@ -56,7 +56,7 @@ def pick(box, app, victim=None, started=None, settle=1.0, say_it=False):
     after_start = round(time.monotonic() - started, 1) if started else None
     box.desk.click(w["x"] + point[0], w["y"] + point[1])
     time.sleep(settle)
-    if not right_row(box, app, w, point):
+    if not right_row(box, app):
         return False
     if say_it:
         fact("F.pick", {"s after Notes' window": after_start, "row's top when found": round(y), "at the press": name and round(name["bounds"][1]),
@@ -77,23 +77,23 @@ def selected_rows(app):
     return [k for k, n in table_rows(app).items() if "selected" in (n.get("states") or [])]
 
 
-def right_row(box, app, w, point):
-    """After a new order the tree can keep the rows' old places (T3075), and a press aimed by it hits
-    another row. Judged by the row that is selected, by its name: where it is another's, the other
-    places of rows are tried. No selection at all is left as it is (T3067)."""
-    got = selected_rows(app)
-    if not got or got == [VICTIM]:
-        return True
-    fact("F.pick: the place the tree gave for Notes selected another row (T3075)", got[:2])
-    box.desk.shot("F-another-row")
-    places = sorted({round(n["bounds"][1] + n["bounds"][3] / 2) for n in table_rows(app).values()} - {round(point[1])})
-    for y in places:
-        box.desk.click(w["x"] + point[0], w["y"] + y)
-        time.sleep(0.4)
+def right_row(box, app):
+    """Judged by the row that is selected, by its name: a new order can come between the read of the
+    row's place and the press. Another app's row is answered by a fresh read and another press. No
+    selection at all is left as it is (T3067)."""
+    for _ in range(3):
         if selected_rows(app) in ([VICTIM], []):
             return True
-    check("F.pick: Notes' row can be pressed", False, {"selected": selected_rows(app)[:2], "places tried": len(places)})
-    return False
+        fact("F.pick: the press selected another row, pressed again", selected_rows(app)[:2])
+        box.desk.shot("F-another-row")
+        _, name, _ = notes_row(app)
+        w = box.desk.window(APP)
+        if not name:
+            break
+        x, y, wide, high = name["bounds"]
+        box.desk.click(w["x"] + x + wide / 2, w["y"] + y + high / 2)
+        time.sleep(0.4)
+    return check("F.pick: Notes' row can be pressed", selected_rows(app) in ([VICTIM], []), {"selected": selected_rows(app)[:2]})
 
 
 def names_victim(app):

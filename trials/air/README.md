@@ -57,8 +57,8 @@ Part h needs Preview (image 40 on) and, for Command-Q there, image 41. Files ope
 image 42; before that h opens them from the dock's Downloads card and says so (`SKIP`). Its ten
 quick picks must all stay from desktop 93 on. Its two pages for Cosmos are served to the computer
 itself (127.0.0.1:8767) by a unit of the test account, and a name that cannot resolve stands for no
-network: the computer's network is never touched. A tree that keeps rows' old places (T3075) is said
-as a fact, and the row is found by what is selected. No line holds the name of a network or of a Bluetooth device; pictures can show one.
+network: the computer's network is never touched. Task Manager's rows are pressed
+where a fresh read puts them, and judged by the name of the row that is then selected. No line holds the name of a network or of a Bluetooth device; pictures can show one.
 
 ### Sleep
 
