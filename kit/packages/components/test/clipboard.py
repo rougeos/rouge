@@ -286,10 +286,11 @@ def checks(desk):
 MAC_G, MAC_R = 5, 15
 MAC_NAMES = ("not-pressed", "copy", "read", "elsewhere")
 # The files on the pasteboard, as any app of the system reads them.
-MAC_FILES = """ObjC.import('AppKit');
-var items = $.NSPasteboard.generalPasteboard.pasteboardItems, out = [];
-for (var i = 0; i < items.count; i++) out.push(ObjC.unwrap(items.objectAtIndex(i).stringForType('public.file-url')));
-JSON.stringify(out)"""
+MAC_FILES = """import AppKit
+for item in NSPasteboard.general.pasteboardItems ?? [] {
+    print(item.string(forType: .fileURL) ?? "no file url: \\(item.types.map { $0.rawValue })")
+}
+"""
 
 
 def composed(value):
@@ -310,8 +311,8 @@ def mac():
         seen = until(lambda: out(app, "start"), "error: readClipboard: notPressed")
         verdict("not-pressed", seen == "error: readClipboard: notPressed", seen)
         window.post("cmdkey", MAC_G)
-        got = [until(lambda: out(app, "copy"), "files"), said("pbpaste"), said("osascript", "-l", "JavaScript", "-e", MAC_FILES)]
-        there = [composed(unquote(u)) for u in json.loads(got[2] or "[]")]
+        got = [until(lambda: out(app, "copy"), "files"), said("pbpaste"), said("swift", "-e", MAC_FILES)]
+        there = [composed(unquote(u)) for u in got[2].splitlines()]
         want = ["files", names, ["file://" + f for f in files]]
         verdict("copy", [got[0], got[1], there] == want, {"got": got, "want": want})
         window.post("cmdkey", MAC_R)
