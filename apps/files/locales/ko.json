@@ -1538,8 +1538,8 @@
       "state": "draft",
       "translation": "“{$name}” 파일을 열 수 있는 설치된 앱이 없습니다."
     },
-    "_bNReJH3": {
-      "source": "{$app} didn’t answer, so “{$name}” may still open.",
+    "60ghNsrz": {
+      "source": "{$app} didn’t answer. “{$name}” may still open.",
       "where": [
         "src/openProblemDialog.tsx:30"
       ],
@@ -1650,19 +1650,11 @@
       "state": "draft",
       "translation": "기본 앱이 저장되지 않음"
     },
-    "rRNkJCgL": {
-      "source": "Default Apps Changed",
-      "where": [
-        "src/openProblemDialog.tsx:67"
-      ],
-      "state": "draft",
-      "translation": "기본 앱이 변경됨"
-    },
     "j2aa1lDu": {
       "source": "Couldn’t Open",
       "where": [
-        "src/openProblemDialog.tsx:69",
-        "src/openProblemDialog.tsx:74"
+        "src/openProblemDialog.tsx:68",
+        "src/openProblemDialog.tsx:73"
       ],
       "state": "draft",
       "translation": "열 수 없음"
@@ -1670,7 +1662,7 @@
     "NCR482iB": {
       "source": "Program Not Started",
       "where": [
-        "src/openProblemDialog.tsx:72"
+        "src/openProblemDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "프로그램이 실행되지 않음"
@@ -1678,7 +1670,7 @@
     "4JcNPMhK": {
       "source": "No Answer",
       "where": [
-        "src/openProblemDialog.tsx:73"
+        "src/openProblemDialog.tsx:72"
       ],
       "state": "draft",
       "translation": "응답 없음"
@@ -1686,39 +1678,31 @@
     "1DzUYyXm": {
       "source": "Files couldn’t confirm that your choice of default app was saved.",
       "where": [
-        "src/openProblemDialog.tsx:83"
+        "src/openProblemDialog.tsx:82"
       ],
       "state": "draft",
       "translation": "선택한 기본 앱이 저장되었는지 확인할 수 없었습니다."
     },
-    "3KylTnmQ": {
-      "source": "Your choice was saved, but other default apps changed at the same time.",
-      "where": [
-        "src/openProblemDialog.tsx:84"
-      ],
-      "state": "draft",
-      "translation": "선택한 항목은 저장되었지만, 동시에 다른 기본 앱도 변경되었습니다."
-    },
     "BWg5a2bJ": {
       "source": "No default app is chosen for these files, and they are of different kinds.",
       "where": [
-        "src/openProblemDialog.tsx:85"
+        "src/openProblemDialog.tsx:83"
       ],
       "state": "draft",
       "translation": "이 파일들에는 선택된 기본 앱이 없으며, 파일의 종류가 서로 다릅니다."
     },
-    "R9_c2YCT": {
-      "source": "An app didn’t answer, so some of the {$total} files may not have opened.",
+    "TiOff8TW": {
+      "source": "An app didn’t answer. Some of the {$total} files may not have opened.",
       "where": [
-        "src/openProblemDialog.tsx:93"
+        "src/openProblemDialog.tsx:91"
       ],
       "state": "draft",
-      "translation": "응답이 없는 앱이 있어 파일 {$total}개 중 일부가 열리지 않았을 수 있습니다."
+      "translation": "응답이 없는 앱이 있습니다. 파일 {$total}개 중 일부가 열리지 않았을 수 있습니다."
     },
     "jNqLh_yg": {
       "source": "{$failed} of the {$total} files couldn’t be opened.",
       "where": [
-        "src/openProblemDialog.tsx:95"
+        "src/openProblemDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "파일 {$total}개 중 {$failed}개를 열 수 없습니다."

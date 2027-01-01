@@ -27,7 +27,7 @@ function sentence(name: string, failure: OpenFailure) {
         : t`No installed app can open “${name}”.`;
     case "noAnswer": {
       const app = failure.app.name;
-      return t`${app} didn’t answer, so “${name}” may still open.`;
+      return t`${app} didn’t answer. “${name}” may still open.`;
     }
     case "startFailed": {
       const app = failure.app.name;
@@ -64,7 +64,6 @@ function sentence(name: string, failure: OpenFailure) {
 function titleOf(problem: OpenProblem) {
   switch (problem.kind) {
     case "notKept": return t`Default Not Saved`;
-    case "othersChanged": return t`Default Apps Changed`;
     case "severalKinds":
     case "files": return t`Couldn’t Open`;
     case "file": {
@@ -81,7 +80,6 @@ function description(problem: OpenProblem) {
     case "file": return sentence(problem.name, problem.failure);
     case "files": return groupSentence(problem.total, problem.failures);
     case "notKept": return t`Files couldn’t confirm that your choice of default app was saved.`;
-    case "othersChanged": return t`Your choice was saved, but other default apps changed at the same time.`;
     case "severalKinds": return t`No default app is chosen for these files, and they are of different kinds.`;
   }
 }
@@ -90,7 +88,7 @@ function description(problem: OpenProblem) {
 function groupSentence(total: number, failures: readonly OpenFailure[]) {
   const failed = failures.length;
   if (failures.some(failure => failure.kind === "noAnswer")) {
-    return t`An app didn’t answer, so some of the ${total} files may not have opened.`;
+    return t`An app didn’t answer. Some of the ${total} files may not have opened.`;
   }
   return t`${failed} of the ${total} files couldn’t be opened.`;
 }

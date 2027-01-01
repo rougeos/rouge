@@ -24,8 +24,6 @@ export type OpenProblem =
   | { readonly kind: "files"; readonly total: number; readonly failures: readonly OpenFailure[] }
   /** Open With: what was to be kept as the default was not, or not as far as Files can tell. */
   | { readonly kind: "notKept" }
-  /** Open With: another program changed other defaults as the choice was kept. */
-  | { readonly kind: "othersChanged" }
   /** Open With asks about files of one kind only. */
   | { readonly kind: "severalKinds" };
 
@@ -82,9 +80,8 @@ function outcomeProblem(paths: readonly Buffer[], outcome: OpenWithOutcome): Ope
       if (failed.length === 1) return { kind: "file", name: shownName(failed[0].path), failure: failed[0].failure };
       if (failed.length) return { kind: "files", total: paths.length, failures: failed.map(({ failure }) => failure) };
       const { kept } = outcome;
-      if (!kept) return;
-      if (kept.kind !== "saved") return { kind: "notKept" };
-      return kept.didOthersChange ? { kind: "othersChanged" } : undefined;
+      // Saved is saved: that other defaults changed with it is nothing the person can act on.
+      return kept && kept.kind !== "saved" ? { kind: "notKept" } : undefined;
     }
   }
 }

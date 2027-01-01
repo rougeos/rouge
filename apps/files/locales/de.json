@@ -1544,8 +1544,8 @@
       "state": "draft",
       "translation": "Keine installierte App kann „{$name}“ öffnen."
     },
-    "_bNReJH3": {
-      "source": "{$app} didn’t answer, so “{$name}” may still open.",
+    "60ghNsrz": {
+      "source": "{$app} didn’t answer. “{$name}” may still open.",
       "where": [
         "src/openProblemDialog.tsx:30"
       ],
@@ -1656,19 +1656,11 @@
       "state": "draft",
       "translation": "Standard nicht gesichert"
     },
-    "rRNkJCgL": {
-      "source": "Default Apps Changed",
-      "where": [
-        "src/openProblemDialog.tsx:67"
-      ],
-      "state": "draft",
-      "translation": "Standard-Apps geändert"
-    },
     "j2aa1lDu": {
       "source": "Couldn’t Open",
       "where": [
-        "src/openProblemDialog.tsx:69",
-        "src/openProblemDialog.tsx:74"
+        "src/openProblemDialog.tsx:68",
+        "src/openProblemDialog.tsx:73"
       ],
       "state": "draft",
       "translation": "Öffnen nicht möglich"
@@ -1676,7 +1668,7 @@
     "NCR482iB": {
       "source": "Program Not Started",
       "where": [
-        "src/openProblemDialog.tsx:72"
+        "src/openProblemDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "Programm nicht gestartet"
@@ -1684,7 +1676,7 @@
     "4JcNPMhK": {
       "source": "No Answer",
       "where": [
-        "src/openProblemDialog.tsx:73"
+        "src/openProblemDialog.tsx:72"
       ],
       "state": "draft",
       "translation": "Keine Antwort"
@@ -1692,31 +1684,23 @@
     "1DzUYyXm": {
       "source": "Files couldn’t confirm that your choice of default app was saved.",
       "where": [
-        "src/openProblemDialog.tsx:83"
+        "src/openProblemDialog.tsx:82"
       ],
       "state": "draft",
       "translation": "„Dateien“ konnte nicht bestätigen, dass deine Wahl der Standard-App gesichert wurde."
     },
-    "3KylTnmQ": {
-      "source": "Your choice was saved, but other default apps changed at the same time.",
-      "where": [
-        "src/openProblemDialog.tsx:84"
-      ],
-      "state": "draft",
-      "translation": "Deine Wahl wurde gesichert, aber gleichzeitig haben sich andere Standard-Apps geändert."
-    },
     "BWg5a2bJ": {
       "source": "No default app is chosen for these files, and they are of different kinds.",
       "where": [
-        "src/openProblemDialog.tsx:85"
+        "src/openProblemDialog.tsx:83"
       ],
       "state": "draft",
       "translation": "Für diese Dateien ist keine Standard-App gewählt, und sie sind von verschiedener Art."
     },
-    "R9_c2YCT": {
-      "source": "An app didn’t answer, so some of the {$total} files may not have opened.",
+    "TiOff8TW": {
+      "source": "An app didn’t answer. Some of the {$total} files may not have opened.",
       "where": [
-        "src/openProblemDialog.tsx:93"
+        "src/openProblemDialog.tsx:91"
       ],
       "state": "draft",
       "translation": "Eine App hat nicht geantwortet. Einige der {$total} Dateien wurden vielleicht nicht geöffnet."
@@ -1724,7 +1708,7 @@
     "jNqLh_yg": {
       "source": "{$failed} of the {$total} files couldn’t be opened.",
       "where": [
-        "src/openProblemDialog.tsx:95"
+        "src/openProblemDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "{$failed} der {$total} Dateien konnten nicht geöffnet werden."
