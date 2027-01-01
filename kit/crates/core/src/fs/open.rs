@@ -63,6 +63,13 @@ pub fn open_regular_file(directory: BorrowedFd<'_>, name: &OsStr) -> Result<File
     open(directory, &name, || ())
 }
 
+/// An inode's or a device's number as Node's `fstat` gives it with `bigint`: libuv keeps all 64
+/// bits and Node reads them as signed, so a number from 2^63 up is negative (a document portal's
+/// inode numbers use that bit half the time).
+pub fn node_number(number: u64) -> i128 {
+    i128::from(number)
+}
+
 /// `meanwhile` runs between reading the entry's type and opening it: where the checks put
 /// something else in its place.
 #[cfg(target_os = "linux")]
@@ -180,6 +187,15 @@ mod tests {
         s.write(b"caf\xe9 \xff", "bytes");
         assert_eq!(content(open_in(&s, b"caf\xe9 \xff").unwrap()), "bytes");
         assert!(matches!(open_in(&s, b"caf\xe9"), Err(OpenError::Missing)));
+    }
+
+    #[test]
+    fn a_number_with_the_high_bit_set_is_negative_as_node_gives_it() {
+        assert_eq!(node_number(0), 0);
+        assert_eq!(node_number(i64::MAX as u64), i128::from(i64::MAX));
+        assert_eq!(node_number(1 << 63), i128::from(i64::MIN));
+        assert_eq!(node_number(0x8000_0000_0000_0005), -0x7fff_ffff_ffff_fffb);
+        assert_eq!(node_number(u64::MAX), -1);
     }
 
     #[test]
