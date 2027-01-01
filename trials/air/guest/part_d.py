@@ -87,6 +87,7 @@ def software(box):
             return next((n for n in app.nodes() if n.get("label") == wanted and n.get("bounds") and n.get("role") == "button"), None)
         found = until(result, 90, 2)
         if not check("D.software: the app is found in the catalog", found, wanted):
+            fact("D.software: what the window says instead", app.texts()[:24])
             desk.shot("D-software-search")
             return
         def look():
