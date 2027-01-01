@@ -289,7 +289,7 @@ class Person:
 
 def start(d):
     p = Person(d)
-    d.call("setup", getattr(d, "account_size", "24G"), timeout=900)
+    d.call("setup", getattr(d, "account_size", "24G"), getattr(d, "role", "--admin"), timeout=900)
     f = d.call("facts")
     pin = getattr(d, "pin", "72fe67ec1c")
     verdict(f"the image is the one under test (kit {pin})", f["pin"].startswith(pin), **f)

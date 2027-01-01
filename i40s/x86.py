@@ -37,7 +37,9 @@ try:
     v.start()
     v.login(240)
     guest("mkdir -p /run/g7 && chmod 755 /run/g7")
-    for src, dst in ((f"{HERE}/guest.py", "probe.py"), ("os/tests/first-question-guest.py", "g38.py"), ("os/tests/guest_lib.py", "guest_lib.py")):
+    for src, dst in ((f"{HERE}/guest.py", "probe.py"), ("os/tests/first-question-guest.py", "g38.py"), ("os/tests/guest_lib.py", "guest_lib.py"),
+                     (f"{HERE}/repo.py", "repo.py"), (f"{HERE}/flatpak-repo.sh", "flatpak-repo.sh"), (f"{HERE}/software-guest.py", "software-guest.py"),
+                     (f"{HERE}/pages.py", "pages.py"), (f"{HERE}/sleepcall.py", "sleepcall.py")):
         lib.push_file(v, src, f"/run/g7/{dst}")
     guest("chmod 644 /run/g7/*.py")
     # Made for this machine alone, never printed.
@@ -61,6 +63,7 @@ try:
     D = Desk(guest, q, str(out))
     D.size = (1280, 1000)
     D.password = password
+    D.role = os.environ.get("I40_ROLE", "--admin")
     runpy.run_path(f"{HERE}/{scenario}", init_globals={"D": D, "OUT": str(out)}, run_name="scenario")
 except Exception:  # noqa: BLE001
     traceback.print_exc()
