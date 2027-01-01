@@ -232,7 +232,13 @@ export const useNotes = controller(function useNotes(
   // A refused write's draft, until it is drawn: keys that come first belong to it.
   const late = useRef<RejectedEdit>(undefined);
   // First, so that its cleanup still finds the editor open.
-  useLayoutEffect(() => () => writeHeld(db, libraryId), []);
+  useLayoutEffect(() => () => {
+    writeHeld(db, libraryId);
+    // A refused write's text must not stay over the library once its editor is gone.
+    if (heldEdit(db, libraryId)?.writer === writer) {
+      dropHeld(db, libraryId);
+    }
+  }, []);
   useLayoutEffect(() => {
     pending.current = shown;
     late.current = undefined;
@@ -465,6 +471,10 @@ export const useNotes = controller(function useNotes(
     }
     report?.(pending, "clear");
     pending.current = late.current = recovery = undefined;
+    // A refused write that was never drawn is still held: it would stay over every note.
+    if (heldEdit(db, libraryId)?.isRefused) {
+      dropHeld(db, libraryId);
+    }
     note = selected();
     setFailure(undefined);
   };

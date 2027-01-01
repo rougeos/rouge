@@ -32,7 +32,8 @@ export interface HeldEdit {
   /** The note as typed. */
   readonly note: Note;
   readonly writer: Writer;
-  /** Its write failed: it is now its writer's draft, and is here only until that is drawn. */
+  /** Its write failed: it is now its writer's draft, and is here only until that is drawn, saved, or
+   *  its writer is gone. */
   readonly isRefused?: boolean;
 }
 
@@ -119,12 +120,13 @@ export function holdEdit(db: LiveDb, base: Note, note: Note, writer: Writer) {
   }
   const before = store.get(note.libraryId);
   clearTimeout(before?.timer);
-  const since = before?.since ?? Date.now();
+  // A clock that is not set back or forward, which would change how long the text may wait.
+  const since = before?.since ?? performance.now();
   const row = before?.row ?? {};
   rows.set(note, row);
   store.set(note.libraryId, {
     base, note, writer, since, row,
-    timer: setTimeout(() => writeHeld(db, note.libraryId), Math.max(0, Math.min(QUIET, since + AT_LATEST - Date.now()))),
+    timer: setTimeout(() => writeHeld(db, note.libraryId), Math.max(0, Math.min(QUIET, since + AT_LATEST - performance.now()))),
   });
   changed();
 }
