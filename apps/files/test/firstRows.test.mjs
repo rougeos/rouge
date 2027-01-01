@@ -51,15 +51,17 @@ test("List opens with the first details and gives a stalled read only a short he
   await mkdir(home);
   const names = Array.from({ length: 80 }, (_, i) => "File-" + i);
   for (const name of [".first", ...names]) await writeFile(join(home, name), "a");
-  t.mock.method(fs, "watch", (_, options, notify) => {
-    changed = notify;
+  t.mock.method(fs, "watch", (path, options, notify) => {
+    // The listing's watch, not the one on the account's standard folders.
+    if (String(path).startsWith(home)) changed = notify;
     return { close() {}, on() {} };
   });
   const lstat = promises.lstat;
   let reads = 0;
   t.mock.method(promises, "lstat", async (path, options) => {
     const info = await lstat(path, options);
-    if (Buffer.isBuffer(path)) {
+    // Only the rows' readings: the window also watches the account's standard folders.
+    if (Buffer.isBuffer(path) && path.toString().startsWith(home)) {
       reads++;
       if (gate) {
         stalled = true;
