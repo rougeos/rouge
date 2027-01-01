@@ -1047,6 +1047,40 @@ test("a taken name stops Undo, says how far it got and keeps the rest to undo", 
   assert.equal(await readFile(join(work, "b"), "utf8"), "text of b");
 });
 
+for (const [what, kind] of [["item and its record", "noRecord"], ["item", "missing"], ["item, its name now another’s,", "otherItem"]]) {
+  test(`one ${what} gone from Trash does not keep Undo from the others`, async t => {
+    const { home, app, io, work, list } = await several(t);
+    await act(() => app.current.move());
+    const bin = join(home.volume, files);
+    await rm(join(bin, "b 2"));
+    const { putBack, readTrashRecord } = io;
+    if (kind === "noRecord") {
+      io.readTrashRecord = async (trash, key) => String(key) === "b 2" ? { kind: "missing" } : readTrashRecord(trash, key);
+    } else if (kind === "missing") {
+      io.putBack = async (trash, key, to) => String(key) === "b 2" ? { kind: "missing" } : putBack(trash, key, to);
+    } else {
+      await writeFile(join(bin, "b 2"), "another");
+      io.readTrashRecord = async (trash, key) => {
+        const record = await readTrashRecord(trash, key);
+        return String(key) === "b 2" ? { ...record, item: Buffer.of(99) } : record;
+      };
+    }
+    await act(() => app.current.undo());
+    assert.deepEqual(app.current.answer, {
+      kind, batch: { isRestore: true, done: 1, total: 3, name: "b", isStillInTrash: false },
+    });
+    const rest = kind === "otherItem" ? ["b 2"] : [];
+    assert.deepEqual(await list(), { home: ["c"], trash: ["a 2", ...rest] });
+    assert.equal(app.current.canUndo, true);
+    await act(() => app.current.undo());
+    assert.equal(app.current.answer.kind, "restored");
+    assert.deepEqual(await list(), { home: ["a", "c"], trash: rest });
+    assert.equal(await readFile(join(work, "a"), "utf8"), "text of a");
+    if (rest.length) assert.equal(await readFile(join(bin, "b 2"), "utf8"), "another");
+    assert.equal(app.current.canUndo, false);
+  });
+}
+
 test("several items stay where they are when Trash is unavailable", async t => {
   const { home, app, list } = await several(t);
   app.volume = join(home.volume, "absent");

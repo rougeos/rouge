@@ -501,13 +501,11 @@ Files uses [Kit’s rename operation](../decisions/D505-rename-without-overwriti
 
 **Decided in [D516](../decisions/D516-private-home-trash.md) (T723).** A sandboxed app’s general access to Home excludes discarded items and their original locations in Trash. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
 
-**The Trash's place (D577).** `~/files` and `~/trash/{files,info}` are plain folders side by side in one mounted volume at Home (`/home/<name>`). A person can still use any ordinary name inside `files`, including `trash` and `.Trash-<uid>`.
+**Where Trash is (D577, T2985).** Trash is `~/trash`, a plain folder beside `~/files`, with `trash/files` and `trash/info` in it. Both ends of a move are in one mounted volume, so a move is a single rename. Until desktop 90 Files reached them through a second mount at `/home/.volume/<uid>`, which is gone. A person can still use any ordinary name inside `~/files`, including `trash` and `.Trash-<uid>`.
 
-A move to the Trash and back is one rename between `~/files` and `~/trash/files`. There is no second mount and no `/home/.volume`.
+Trash is available only when `files`, `trash/files` and `trash/info` are all directories there. Report it as unavailable otherwise. Never create a substitute.
 
-Trash is available only when both `trash/files` and `trash/info` are directories. Report it as unavailable otherwise. Never create a substitute elsewhere.
-
-Write the record in `trash/info` first, with `Path=` relative to `~/files`. Then rename the item from `files/X` into `trash/files` without replacing anything. Put Back renames it the other way. Never follow a link when resolving the folders. Kit T784 supplies the reversible operations.
+Before moving `~/files/X`, check that it is still the listed item. Write the record in `trash/info` first, with `Path=` relative to `~/files`. Then rename the item into `trash/files` without replacing anything. Never follow a link when resolving the folders. Move to Trash, Undo, the Trash view and Put Back all open the same `~/trash`. Kit T784 supplies the reversible operations.
 
 An account made before this layout is not opened (spec 26 section 2), so Files meets no other layout. Under [D517](../decisions/D517-restoring-files-selection.md), Files restores the folder but leaves unconfirmed selections clear. Put Back checks the full saved identities of the item and its original parent. A path alone cannot establish a match.
 
