@@ -168,7 +168,7 @@ for (const [name, launches, expected] of [
 ]) {
   test(name, async () => {
     const home = await mkdtemp(join(dir, "home-"));
-    const user = join(home, "user");
+    const user = join(home, "files");
     await mkdir(join(user, "Work"), { recursive: true });
     await provisionData(home);
     const db = await openFilesDb();
@@ -214,7 +214,7 @@ for (const [name, launches, expected] of [
 
 async function sizeSession(t, { restore = false, windowless = false, retired = false } = {}) {
   const home = await mkdtemp(join(dir, "size-"));
-  const user = join(home, "user");
+  const user = join(home, "files");
   await mkdir(join(user, "Work"), { recursive: true });
   await provisionData(home);
   const db = await openFilesDb();
@@ -1369,7 +1369,7 @@ for (const stop of ["close", "navigate", "ended"]) {
 
 test("session ends after opening a folder but before React subscribes", async () => {
   const home = await mkdtemp(join(dir, "home-"));
-  const user = join(home, "user");
+  const user = join(home, "files");
   const work = join(user, "Work");
   await mkdir(work, { recursive: true });
   await provisionData(home);
@@ -1401,7 +1401,7 @@ test("session ends after opening a folder but before React subscribes", async ()
 for (const search of ["", "one"]) {
   test(`a supplied key checks the listing without overriding a newer search "${search}"`, async t => {
     const home = await mkdtemp(join(dir, "restore-"));
-    const user = join(home, "user");
+    const user = join(home, "files");
     await mkdir(user);
     await writeFile(join(user, "one"), "edited");
     await writeFile(join(user, "two"), "replacement");
@@ -1460,7 +1460,7 @@ for (const search of ["", "one"]) {
 for (const choose of [false, true]) {
   test(`an unwatched mount shares its refresh for the ${choose ? "new" : "saved"} choice`, { timeout: 5000 }, async t => {
     const home = await mkdtemp(join(dir, "refresh-"));
-    const user = join(home, "user");
+    const user = join(home, "files");
     await mkdir(user);
     for (const name of ["saved", "new"]) await writeFile(join(user, name), "");
     await provisionData(home);
@@ -1544,7 +1544,7 @@ async function visit(home, { main, key, identify, paths }, run) {
       renderer = create(null);
       host.render = element => renderer.update(element);
       if (main) await host.launchMain();
-      else await startFiles(join(home, "user"), db, key, identify);
+      else await startFiles(join(home, "files"), db, key, identify);
       const shown = nextDraw();
       host.launch(paths ? { kind: "open", paths } : activate);
       await shown;
@@ -1576,7 +1576,7 @@ async function nativeHome(t) {
   for (const root of roots) {
     const home = await mkdtemp(join(root, "files-proof-"));
     t.after(() => rm(home, { recursive: true, force: true }));
-    const user = join(home, "user");
+    const user = join(home, "files");
     await mkdir(user);
     const handle = await fs.open(user);
     try {
@@ -1595,7 +1595,7 @@ async function nativeHome(t) {
 
 test("Linux main saves native proof but only a supplied key can restore it", { skip, timeout: 10000 }, async t => {
   const home = await nativeHome(t);
-  const user = join(home, "user");
+  const user = join(home, "files");
   const names = ["same", "replaced", "gone"];
   for (const name of names) await writeFile(join(user, name), name);
   await provisionData(home);
@@ -1660,8 +1660,8 @@ for (const end of ["unsupported", "navigate", "quit"]) {
   test(`a pending selection stays unproven after ${end}`, { timeout: 5000 }, async t => {
     isolateSelectionReads(t);
     const home = await mkdtemp(join(dir, "pending-"));
-    await mkdir(join(home, "user", "Work"), { recursive: true });
-    await writeFile(join(home, "user", "note"), "generated");
+    await mkdir(join(home, "files", "Work"), { recursive: true });
+    await writeFile(join(home, "files", "note"), "generated");
     const started = Promise.withResolvers();
     const release = Promise.withResolvers();
     const item = { kind: "identified", identity: Uint8Array.of(1) };
@@ -1714,7 +1714,7 @@ if (process.env.FILES_PROOF_TIMING === "1") {
   test("measure selection capture on a large generated listing", { timeout: 60000 }, async t => {
     assert.equal(process.platform, "linux");
     const home = await nativeHome(t);
-    const user = join(home, "user");
+    const user = join(home, "files");
     await mkdir(join(user, "Work"));
     const names = Array.from({ length: 12000 }, (_, i) => `item-${i}`);
     for (const name of names) native.writeFileSync(join(user, name), "", { flag: "wx" });
@@ -1799,7 +1799,7 @@ if (process.env.FILES_PROOF_TIMING === "1") {
 async function windowlessSession(t, identify, serve) {
   if (identify) isolateSelectionReads(t);
   const home = await mkdtemp(join(dir, "dialog-"));
-  const user = join(home, "user");
+  const user = join(home, "files");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
   await provisionData(home);
@@ -2066,7 +2066,7 @@ test("dialog-only requests share Home without claiming the next activation or cl
 // tree, including both a windowless launch and a dismissed or refused window.
 async function transferSession(t, windowless = true) {
   const home = await mkdtemp(join(dir, "transfers-"));
-  const user = join(home, "user");
+  const user = join(home, "files");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
   await provisionData(home);
@@ -3180,7 +3180,7 @@ test("Linux Save checks the exact byte parent and one absent name through Kit", 
 
 test("a Linux folder launched by its bytes reopens at the same key", { skip: process.platform !== "linux", timeout: 5000 }, async () => {
   const home = await mkdtemp(join(dir, "restore-"));
-  const user = join(home, "user");
+  const user = join(home, "files");
   await mkdir(user);
   const folder = Buffer.concat([Buffer.from(user + "/"), Buffer.of(255)]);
   await mkdir(folder);
