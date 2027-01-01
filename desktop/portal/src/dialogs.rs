@@ -472,7 +472,7 @@ impl Dialogs {
         };
         match Request::read(kind, call) {
             Err(reason) => self.turn_away(call, "", reason, now),
-            Ok(request) if !self.apps.may_ask(&request.app, now) => self.turn_away(call, &request.app, "it asks too often", now),
+            Ok(request) if !self.apps.may_ask(&request.asker(), now) => self.turn_away(call, &request.app, "it asks too often", now),
             Ok(request) if self.is_full(&request) => self.turn_away(call, &request.app, "too many dialogs at the same time", now),
             Ok(request) => {
                 self.begin(request, Message::method_return(&header)?, now);
@@ -1111,7 +1111,8 @@ fn after(start: Instant, time: Duration) -> Instant {
     start.checked_add(time).unwrap_or(start)
 }
 
-/// How often each app has asked. All apps without an id are one.
+/// How often each app has asked. A program without an id is counted by its connection to the bus
+/// (`Request::asker`).
 #[derive(Debug, Default)]
 struct Apps(HashMap<String, Instant>);
 
@@ -1119,8 +1120,9 @@ impl Apps {
     /// Each request moves an app's time on by one step. It may be some steps ahead, and no more.
     fn may_ask(&mut self, app: &str, now: Instant) -> bool {
         self.0.retain(|_, time| *time > now);
-        // Only a program outside a sandbox can make up ids. When it has made up this many, all new
-        // ones count as one, under what is no app's id, and those that were there keep their own.
+        // Only a program outside a sandbox can make up ids, or connect again and again. When so many
+        // are counted, all new ones count as one, under what is no app's id, and those that were there
+        // keep their own.
         let app = if self.0.contains_key(app) || self.0.len() < MAX_APPS { app } else { "/" };
         let time = self.0.get(app).copied().unwrap_or(now);
         if time > after(now, ONE_IN.saturating_mul(AT_A_STROKE.saturating_sub(1))) {

@@ -138,6 +138,15 @@ impl Request {
         (sender.split('_').count() == 2 && sender.split('_').all(is_number)).then(|| format!(":{}", sender.replace('_', ".")))
     }
 
+    /// What its requests are counted by, as to how often it asks: the app's id; for a program
+    /// without one, its connection to the bus. No id holds a slash.
+    pub fn asker(&self) -> String {
+        match self.caller() {
+            Some(caller) if self.app.is_empty() => format!("/{caller}"),
+            _ => self.app.clone(),
+        }
+    }
+
     /// The window that the compositor names for it, by its handle.
     pub fn set_parent(&mut self, handle: &str) {
         if !handle.is_empty() {
@@ -320,6 +329,19 @@ pub mod tests {
             assert_eq!(request.caller().as_deref(), caller, "{path}");
             assert_eq!(request.needs_parent(), caller.is_some(), "{path}");
         }
+    }
+
+    #[test]
+    fn a_program_with_no_id_is_counted_by_its_connection() {
+        let asker = |app, path: &str| {
+            let mut request = Request::read(Kind::OpenFiles, &with((app, "", "", HashMap::new()))).expect("a request");
+            request.handle = path.to_string();
+            request.asker()
+        };
+        assert_eq!(asker("org.example.App", "/org/freedesktop/portal/desktop/request/1_42/t"), "org.example.App");
+        assert_eq!(asker("", "/org/freedesktop/portal/desktop/request/1_42/t"), "/:1.42");
+        assert_eq!(asker("", "/org/freedesktop/portal/desktop/request/1_43/t"), "/:1.43");
+        assert_eq!(asker("", "/a"), "");
     }
 
     #[test]

@@ -16,8 +16,8 @@ use smithay::{
 
 use crate::{
     awake::is_flatpak_app,
+    clients::is_process,
     dialogs::parents,
-    launched::Process,
     state::{ClientState, Comp, client_id},
 };
 
@@ -58,14 +58,11 @@ impl Comp {
     /// for.
     ///
     /// The asker's are those in Flatpak's sandbox with the id `app`, by the sandbox's own word, and
-    /// those of the process `process` that are in no sandbox, by the kernel's (T3005). A sandboxed
-    /// app's requests reach the bus through a proxy that has no window, and a sandbox's client is
-    /// never taken by a number.
+    /// those of the process `process` that are in no sandbox and still runs, by the kernel's (T3005). A
+    /// sandboxed app's requests reach the bus through a proxy that has no window, and a sandbox's
+    /// client is never taken by a number.
     pub(crate) fn window_to_ask_over(&self, app: &str, process: Option<u32>) -> Option<Window> {
-        let is_askers = |c: &ClientState| {
-            let is_process = |p: u32| c.app.is_none() && c.process.and_then(Process::pid).is_some_and(|pid| u32::try_from(pid) == Ok(p));
-            is_flatpak_app(c, app) || process.is_some_and(is_process)
-        };
+        let is_askers = |c: &ClientState| is_flatpak_app(c, app) || process.is_some_and(|number| is_process(c, number));
         let is_apps = |w: &Window| {
             let data = client_id(w).and_then(|c| self.dh.backend_handle().get_client_data(c).ok());
             data.is_some_and(|d| d.downcast_ref::<ClientState>().is_some_and(is_askers))

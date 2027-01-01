@@ -178,6 +178,10 @@ end gave and by the process that asked, and passes the handle on as the request'
 like any other. The process is the one that the bus names for the connection that asked the front end, whose name the
 front end writes into the request's path; a program outside a sandbox is found by it (T3005).
 
+A number can be used again by another process. So the service asks the bus for the connection's process with its
+descriptor (`GetConnectionCredentials`: `ProcessID` and `ProcessFD`, which our bus gives), and the answer counts only
+if that process still runs when it comes. A bus that gives no descriptor: no process is told.
+
 - **When:** at once as the request comes, while the person is still where they asked from. Files is asked once
   the answer is there.
 - **How long it waits:** 250 ms at most from the request (`ASK_WITHIN`). No answer, no such global, or "none":
@@ -313,7 +317,7 @@ The service keeps one record for each request, in one place, changed by one task
 - **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
 - **The front end's call is always answered,** also after `Close`, so that nothing waits there.
 - **At most** 8 requests for one app. An app that has none open always gets one, up to 64 in all; one that has some gets another while fewer than 16 are open. All apps with no id share one app's part. One more ends at once. Only a program outside a sandbox can make up names: accepted, for the person sees the dialogs.
-- **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. 64 apps are counted at a time, each by itself. New names beyond that count as one app together, and those that were there keep their own count.
+- **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. A program with no id is counted by its connection to the bus, so one does not use up what the others may ask. 64 are counted at a time, each by itself. New names beyond that count as one together, and those that were there keep their own count.
 - **When this service ends,** the front end tells the apps, and Files sees the name go and closes its dialogs. A request does not survive a restart of the service.
 - **Before the session is up,** or after it, there is nobody to choose: Files cannot start, and the request ends as a start that failed.
 - **A bus that takes nothing for 10 seconds** ends this program, and it is started again. Until then nothing of it could go on: no answer, no end, no question.

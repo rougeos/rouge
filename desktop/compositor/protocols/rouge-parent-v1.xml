@@ -31,7 +31,10 @@
         session bus names it for the connection that made it. Its windows count
         too, if they are of a client in no sandbox: a program outside a sandbox
         has no id that the compositor can go by. A process is this one alone:
-        not its parents, nor its children.
+        not its parents, nor its children. A window is taken by the number only
+        while the process that made its connection runs. A number can be used
+        again by another process, so whoever asks takes the answer only if the
+        asking process still runs when it comes.
       </description>
       <arg name="id" type="new_id" interface="rouge_parent_v1"/>
       <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it; may be empty"/>
